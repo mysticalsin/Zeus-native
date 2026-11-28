@@ -1408,17 +1408,39 @@ private struct WakeWordCard: View {
 
 // MARK: License
 
+/// The license card speaks Activate a license, and Use another license or Try again.
+/// Nothing is activated.
+enum SeatButtonVoice {
+    static var speakSeat: () -> Void = {}
+    /// The license card is the page on screen.
+    static var page = false
+    /// The license field has a key. The key itself stays unspoken.
+    static var keyFilled = false
+
+    static func sync(key: String) {
+        page = true
+        keyFilled = !key.trimmingCharacters(in: .whitespaces).isEmpty
+    }
+
+    static func close() {
+        page = false
+        keyFilled = false
+    }
+}
+
 private struct LicensePage: View {
     let navigation: GSNavigation
     private var license: LicenseManager { LicenseManager.shared }
 
     var body: some View {
+        Group {
         GSPageHeading(section: .license, subtitle: "")
             .padding(.bottom, -GS.cardGap)
         GSCard("Your license") {
             GSRow(symbol: "key", title: status, text: license.isLicensed ? "Your license is kept across updates." : "A one-time purchase for two Macs.") {
                 HStack(spacing: 8) {
                     GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether Zeus is licensed") { license.speakLicense() }
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the license card button says") { SeatButtonVoice.speakSeat() }
                     if license.isLicensed || license.deactivationError != nil {
                         GSDeactivateLicenseControl()
                     }
@@ -1435,6 +1457,7 @@ private struct LicensePage: View {
                         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(GS.window))
                         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(GS.buttonStroke, lineWidth: 1))
                         .accessibilityLabel("License key")
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the license card button says") { SeatButtonVoice.speakSeat() }
                     Button("Activate a license") {
                         let key = navigation.licenseKey
                         Task {
@@ -1450,6 +1473,10 @@ private struct LicensePage: View {
                 GSInfo(text: "One license covers 2 Macs.")
             }
         }
+        }
+        .onAppear { SeatButtonVoice.sync(key: navigation.licenseKey) }
+        .onDisappear { SeatButtonVoice.close() }
+        .onChange(of: navigation.licenseKey) { SeatButtonVoice.sync(key: navigation.licenseKey) }
     }
 
     private var status: String { license.statusTitle }

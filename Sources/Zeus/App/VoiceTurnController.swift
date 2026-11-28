@@ -26621,6 +26621,86 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The license card, or a spoken "what does the license card button say", says Activate a license or Use another license.
+    func saySeatButtons() {
+        presentSeatButtons(speak: true)
+    }
+
+    private func answerSeatButtons(speak: Bool) -> TurnResult {
+        presentSeatButtons(speak: speak)
+        return TurnResult(spoken: seatButtonLine())
+    }
+
+    private func presentSeatButtons(speak: Bool) {
+        let parts = seatButtonParts()
+        let line = SeatButtonAsk.line(seat: parts.seat, key: parts.key)
+        let plan = SeatButtonDraw.plan(seat: parts.seat, key: parts.key)
+        buddy.idle()
+        showSeatButtons(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same Activate a license and Use another license buttons the license card draws. Nothing is activated.
+    private func seatButtonParts() -> (seat: String, key: String) {
+        guard SeatButtonVoice.page else { return ("Away", "Away") }
+        let license = LicenseManager.shared
+        let shown = license.isLicensed || license.deactivationError != nil
+        let seat: String
+        if !shown {
+            seat = "Hidden"
+        } else if license.deactivationError != nil {
+            seat = license.busy ? "Wait" : "Again"
+        } else {
+            seat = license.busy ? "Soft" : "Use"
+        }
+        let key: String
+        if license.isLicensed {
+            key = "Hidden"
+        } else if license.busy || !SeatButtonVoice.keyFilled {
+            key = "Dim"
+        } else {
+            key = "Ready"
+        }
+        return (seat, key)
+    }
+
+    private func seatButtonLine() -> String {
+        let parts = seatButtonParts()
+        return SeatButtonAsk.line(seat: parts.seat, key: parts.key)
+    }
+
+    /// Draws Seat, then the two facts. The caller speaks the full line.
+    private func showSeatButtons(_ plan: SeatButtonDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flySeatButtons(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flySeatButtons(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flySeatButtons(_ plan: SeatButtonDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -28783,6 +28863,11 @@ final class VoiceTurnController {
         }
         if UndoButtonAsk.matches(transcript) {
             let result = answerUndoButtons(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if SeatButtonAsk.matches(transcript) {
+            let result = answerSeatButtons(speak: speak)
             remember(transcript, result.spoken)
             return result
         }
