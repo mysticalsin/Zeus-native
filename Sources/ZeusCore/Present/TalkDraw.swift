@@ -100,7 +100,7 @@ public enum TalkDrawParser {
         case "card":
             guard let x = number(object["x"]), let y = number(object["y"]),
                   let raw = object["t"] as? String else { return nil }
-            let text = String(raw.trimmingCharacters(in: .whitespacesAndNewlines).prefix(TalkDraw.maxTextCharacters))
+            let text = String(TalkDrawCardTextBox.trimmedText(raw).prefix(TalkDraw.maxTextCharacters))
             guard !text.isEmpty else { return nil }
             return .init(shape: .card(origin: .init(x: x, y: y), text: text), at: at)
         default:
@@ -147,5 +147,38 @@ public enum TalkDrawReveal {
     public static func catchUp(spokenSentences: Int) -> [Int] {
         guard spokenSentences > 0 else { return [] }
         return Array(0..<spokenSentences)
+    }
+}
+
+/// The blank check for card text inside a talk-draw mark.
+/// This type does not read a screen, a pointer, or a clock.
+public enum TalkDrawCardTextBox {
+    /// Space, tab, newline, carriage return, and no-break space. U+200B is not a member.
+    /// Linux `CharacterSet.whitespaces` and `CharacterSet.whitespacesAndNewlines` treat U+200B as blank, so card text is not asked of those sets.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
+    public static func trimmedText(_ raw: String) -> String {
+        let scalars = raw.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, blankScalars.contains(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if blankScalars.contains(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
     }
 }
