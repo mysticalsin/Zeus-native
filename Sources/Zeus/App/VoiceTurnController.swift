@@ -28857,6 +28857,68 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The chime button, or a spoken "what does the chime button say", says Play, Choose sound, or Use default.
+    func sayChimeButtons() {
+        presentChimeButtons(speak: true)
+    }
+
+    private func answerChimeButtons(speak: Bool) -> TurnResult {
+        presentChimeButtons(speak: speak)
+        return TurnResult(spoken: chimeButtonLine())
+    }
+
+    private func presentChimeButtons(speak: Bool) {
+        let parts = chimeButtonParts()
+        let line = ChimeButtonAsk.line(lock: parts.lock, wake: parts.wake)
+        let plan = ChimeButtonDraw.plan(lock: parts.lock, wake: parts.wake)
+        buddy.idle()
+        showChimeButtons(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same Play, Choose sound, and Use default buttons the lock and wake rows draw. Nothing is played.
+    private func chimeButtonParts() -> (lock: String, wake: String) {
+        guard ChimeButtonVoice.onPage else { return ("Away", "Away") }
+        return (ChimeButtonVoice.lock, ChimeButtonVoice.wake)
+    }
+
+    private func chimeButtonLine() -> String {
+        let parts = chimeButtonParts()
+        return ChimeButtonAsk.line(lock: parts.lock, wake: parts.wake)
+    }
+
+    /// Draws Chime, then the two facts. The caller speaks the full line.
+    private func showChimeButtons(_ plan: ChimeButtonDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyChimeButtons(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyChimeButtons(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyChimeButtons(_ plan: ChimeButtonDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -31194,6 +31256,11 @@ final class VoiceTurnController {
         }
         if LimitButtonAsk.matches(transcript) {
             let result = answerLimitButtons(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if ChimeButtonAsk.matches(transcript) {
+            let result = answerChimeButtons(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

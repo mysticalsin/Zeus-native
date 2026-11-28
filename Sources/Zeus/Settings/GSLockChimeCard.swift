@@ -11,6 +11,26 @@ enum ChimeLoudVoice {
     static var speakLoud: () -> Void = {}
 }
 
+/// Play, Choose sound, and Use default speak which chime buttons are up. Nothing is played.
+enum ChimeButtonVoice {
+    static var speakChime: () -> Void = {}
+    static var onPage = false
+    static var lock = "Off"
+    static var wake = "Off"
+
+    static func sync(lock: String, wake: String) {
+        onPage = true
+        self.lock = lock
+        self.wake = wake
+    }
+
+    static func close() {
+        onPage = false
+        lock = "Off"
+        wake = "Off"
+    }
+}
+
 /// Settings > Sounds. The lock and wake chimes, with a file the owner already has on this Mac.
 struct LockWakeChimesCard: View {
     private var store: SettingsStore { SettingsStore.shared }
@@ -45,6 +65,27 @@ struct LockWakeChimesCard: View {
                     detail: "Wake, unlock, or lid open.")
             GSInfo(text: "The built-in chimes are Zeus's own. Choose sound reads a file on this Mac and does not copy it into the app.")
         }
+        .onAppear { publishChimeButtons() }
+        .onDisappear { ChimeButtonVoice.close() }
+        .onChange(of: chimeToken) { publishChimeButtons() }
+    }
+
+    /// Play is dim on both rows together. Use default is dim while that row is built in. Reading them does not play a chime.
+    private var chimeToken: String { "\(chimeFace(.close))|\(chimeFace(.open))" }
+
+    private func chimeFace(_ event: ChimeEvent) -> String {
+        let on = store.bool(ChimeSettingsKey.enabled)
+        let empty = store.string(ChimeSettingsKey.pathID(event)).isEmpty
+        switch (on, empty) {
+        case (false, true): "Off"
+        case (false, false): "Pick"
+        case (true, true): "Built"
+        case (true, false): "File"
+        }
+    }
+
+    private func publishChimeButtons() {
+        ChimeButtonVoice.sync(lock: chimeFace(.close), wake: chimeFace(.open))
     }
 
     private func fileRow(_ event: ChimeEvent, symbol: String, title: String, detail: String) -> some View {
@@ -53,6 +94,7 @@ struct LockWakeChimesCard: View {
         return VStack(alignment: .leading, spacing: 0) {
             GSRow(symbol: symbol, title: title, text: "\(detail) \(name).")
             HStack(spacing: 8) {
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the chime button says") { ChimeButtonVoice.speakChime() }
                 Button("Play") { LockChimeController.shared.preview(event) }
                     .buttonStyle(GSButtonStyle())
                     .disabled(!store.bool(ChimeSettingsKey.enabled))
