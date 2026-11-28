@@ -17,6 +17,12 @@ enum TodoMicVoice {
     static var speakMic: () -> Void = {}
 }
 
+/// The to-do notices speak a microphone problem, a warning, and whether the list is on this Mac, a note, or read only.
+/// The words stay unspoken. Nothing is added.
+enum TodoNoticeVoice {
+    static var speakNotice: () -> Void = {}
+}
+
 /// The To-do tab: one input line on top, the list underneath, Glance's compact row style.
 struct TodoPage: View {
     let topBar: TopBarModel
@@ -43,6 +49,7 @@ struct TodoPage: View {
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many to-dos") { topBar.speakTodoCount() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether done to-dos are shown") { TodoShownVoice.speakList() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how the to-do line is set") { TodoLineVoice.speakLine() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether there is a to-do warning") { TodoNoticeVoice.speakNotice() }
             }
             let suggestions = Array(todo.suggestions.prefix(3))
             let headerHeight = Self.headerHeight(voiceError: todo.voiceError != nil, warning: todo.warning != nil, suggestions: suggestions.count)

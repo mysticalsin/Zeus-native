@@ -19257,6 +19257,83 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The to-do notices, or a spoken "is there a to-do warning", say the banners and where the list is kept.
+    func sayTodoNotice() {
+        presentTodoNotice(speak: true)
+    }
+
+    private func answerTodoNotice(speak: Bool) -> TurnResult {
+        presentTodoNotice(speak: speak)
+        return TurnResult(spoken: todoNoticeLine())
+    }
+
+    private func presentTodoNotice(speak: Bool) {
+        let parts = todoNoticeParts()
+        let line = TodoNoticeAsk.line(hear: parts.hear, warn: parts.warn, keep: parts.keep)
+        let plan = TodoNoticeDraw.plan(hear: parts.hear, warn: parts.warn, keep: parts.keep)
+        buddy.idle()
+        showTodoNotice(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same banners and footer the to-do page draws. The words stay unspoken, and nothing is added.
+    private func todoNoticeParts() -> (hear: String, warn: String, keep: String) {
+        let todo = TodoController.shared
+        let hear = Self.filled(todo.voiceError) ? "Problem" : "Clear"
+        let warn = Self.filled(todo.warning) ? "Problem" : "Clear"
+        let keep: String
+        if Self.filled(todo.noteName) {
+            keep = "Note"
+        } else if todo.connection?.access == .readOnly {
+            keep = "Locked"
+        } else {
+            keep = "Mac"
+        }
+        return (hear, warn, keep)
+    }
+
+    private static func filled(_ text: String?) -> Bool {
+        guard let text else { return false }
+        return !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private func todoNoticeLine() -> String {
+        let parts = todoNoticeParts()
+        return TodoNoticeAsk.line(hear: parts.hear, warn: parts.warn, keep: parts.keep)
+    }
+
+    /// Draws Notice, then the three facts. The caller speaks the full line.
+    private func showTodoNotice(_ plan: TodoNoticeDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyTodoNotice(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyTodoNotice(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyTodoNotice(_ plan: TodoNoticeDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -20889,6 +20966,11 @@ final class VoiceTurnController {
         }
         if CalendarAddAsk.matches(transcript) {
             let result = answerCalendarAdd(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if TodoNoticeAsk.matches(transcript) {
+            let result = answerTodoNotice(speak: speak)
             remember(transcript, result.spoken)
             return result
         }
