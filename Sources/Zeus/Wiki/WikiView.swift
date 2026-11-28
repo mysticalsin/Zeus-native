@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import ZeusCore
 
@@ -21,6 +22,40 @@ enum MemoryBannerVoice {
 /// Titles and reasons stay unspoken. Nothing is reviewed, exported, or promoted.
 enum MemoryReviewVoice {
     static var speakReview: () -> Void = {}
+}
+
+/// The Memory page speaks Pin or Unpin, and whether Export and Promote can be pressed.
+/// Nothing is pinned, exported, or deleted.
+enum WikiButtonVoice {
+    static var speakPage: () -> Void = {}
+    static var onPage = false
+    static var pin = "Away"
+    static var hand = "Away"
+
+    static func sync(page: WikiPage?, promotionOpen: Bool, acknowledged: Bool) {
+        onPage = true
+        guard let page else {
+            pin = "Away"
+            hand = "Away"
+            return
+        }
+        pin = page.pinned ? "Unpin" : "Pin"
+        if page.scope == .global {
+            hand = page.needsReview ? "Soft" : "Own"
+        } else if page.needsReview {
+            hand = "Hold"
+        } else if promotionOpen {
+            hand = acknowledged ? "Send" : "Wait"
+        } else {
+            hand = "Lift"
+        }
+    }
+
+    static func close() {
+        onPage = false
+        pin = "Away"
+        hand = "Away"
+    }
 }
 
 /// The Memory window: pages on the left, one page on the right. Content state belongs to the
@@ -47,6 +82,35 @@ struct WikiView: View {
         .sheet(isPresented: Binding(get: { controller.graphOpen }, set: { controller.graphOpen = $0 })) {
             WikiGraphView(controller: controller)
         }
+        .onAppear { publishWikiButtons() }
+        .onDisappear { WikiButtonVoice.close() }
+        .onChange(of: wikiToken) { publishWikiButtons() }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { note in
+            guard (note.object as? NSWindow)?.title == "Memory" else { return }
+            WikiButtonVoice.close()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didMiniaturizeNotification)) { note in
+            guard (note.object as? NSWindow)?.title == "Memory" else { return }
+            WikiButtonVoice.close()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didDeminiaturizeNotification)) { note in
+            guard (note.object as? NSWindow)?.title == "Memory" else { return }
+            publishWikiButtons()
+        }
+    }
+
+    /// Pin, Export, and Promote as the page draws them. Reading this does not export or delete.
+    private var wikiToken: String {
+        let page = controller.selectedPage
+        return "\(page?.id ?? "")|\(page?.pinned == true)|\(page?.scope == .global)|\(page?.needsReview == true)|\(controller.promotionOpen)|\(controller.allFindingsAcknowledged)"
+    }
+
+    private func publishWikiButtons() {
+        WikiButtonVoice.sync(
+            page: controller.selectedPage,
+            promotionOpen: controller.promotionOpen,
+            acknowledged: controller.allFindingsAcknowledged
+        )
     }
 }
 
@@ -64,6 +128,9 @@ private struct WikiTopBar: View {
                 .font(.system(size: 11)).foregroundStyle(Theme.cloudSecondary)
                 .lineLimit(1)
             Spacer(minLength: 0)
+            Button { WikiButtonVoice.speakPage() } label: { Image(systemName: "speaker.wave.2.fill") }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Say what the memory page button says")
             Button("Send to vault…") { controller.beginVaultExport() }
                 .accessibilityHint("Choose Memory pages and review a new note before exporting to your configured vault.")
             Button("Update from meetings") { controller.refreshFromMeetings(force: true) }
@@ -506,6 +573,9 @@ private struct WikiActions: View {
 
     var body: some View {
         HStack(spacing: 8) {
+            Button { WikiButtonVoice.speakPage() } label: { Image(systemName: "speaker.wave.2.fill") }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Say what the memory page button says")
             Button(page.pinned ? "Unpin" : "Pin") { controller.togglePin(page.id) }
                 .accessibilityHint("Keeps this page at the top of the list.")
             if page.scope == .global {

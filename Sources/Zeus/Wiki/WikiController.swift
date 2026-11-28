@@ -681,11 +681,15 @@ final class WikiController {
         refreshFromMeetings()
         window?.makeKeyAndOrderFront(nil)
         NSApp.activate()
+        WikiButtonVoice.sync(page: selectedPage, promotionOpen: promotionOpen, acknowledged: allFindingsAcknowledged)
     }
 
     private func makeWindow() -> NSWindow {
         let delegate = WikiWindowDelegate(
-            onClose: { [weak self] in self?.flushEdit() },
+            onClose: { [weak self] in
+                self?.flushEdit()
+                WikiButtonVoice.close()
+            },
             onBecomeKey: { [weak self] in self?.refreshFromMeetings() }
         )
         windowDelegate = delegate
