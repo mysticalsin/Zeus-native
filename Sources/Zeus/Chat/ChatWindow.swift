@@ -2,6 +2,11 @@ import AppKit
 import SwiftUI
 import ZeusCore
 
+/// The chat search speaks whether a search is typed and whether it narrows the list. Titles stay unspoken.
+enum ChatSearchVoice {
+    static var speakSearch: () -> Void = {}
+}
+
 /// The floating chat window: history on the left, the conversation on the right, in the
 /// notch's own dark glass. It floats over other apps and remembers where it was.
 @MainActor
@@ -128,6 +133,7 @@ private struct ChatSidebar: View {
                     .textFieldStyle(.plain).font(TopBarStyle.label(12)).foregroundStyle(Theme.cloudPrimary)
                 GlyphButton(symbol: "square.and.pencil", size: 11, tint: Theme.bolt, label: "New chat") { chat.newChat() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the chat window is open") { ChatPaneVoice.speakPane() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how the chat search is set") { ChatSearchVoice.speakSearch() }
             }
             .padding(.horizontal, 8)
             .frame(height: 30)
