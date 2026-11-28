@@ -29354,6 +29354,68 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The mode list button, or a spoken "what does the mode list button say", says Use or Edit.
+    func sayModeRows() {
+        presentModeRows(speak: true)
+    }
+
+    private func answerModeRows(speak: Bool) -> TurnResult {
+        presentModeRows(speak: speak)
+        return TurnResult(spoken: modeRowLine())
+    }
+
+    private func presentModeRows(speak: Bool) {
+        let parts = modeRowParts()
+        let line = ModeRowAsk.line(use: parts.use, edit: parts.edit)
+        let plan = ModeRowDraw.plan(use: parts.use, edit: parts.edit)
+        buddy.idle()
+        showModeRows(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same Use and Edit buttons the mode rows draw. Nothing is selected.
+    private func modeRowParts() -> (use: String, edit: String) {
+        guard ModeRowVoice.onPage else { return ("Away", "Away") }
+        return (ModeRowVoice.use, ModeRowVoice.edit)
+    }
+
+    private func modeRowLine() -> String {
+        let parts = modeRowParts()
+        return ModeRowAsk.line(use: parts.use, edit: parts.edit)
+    }
+
+    /// Draws List, then the two facts. The caller speaks the full line.
+    private func showModeRows(_ plan: ModeRowDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyModeRows(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyModeRows(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyModeRows(_ plan: ModeRowDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -31731,6 +31793,11 @@ final class VoiceTurnController {
         }
         if WikiButtonAsk.matches(transcript) {
             let result = answerWikiButtons(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if ModeRowAsk.matches(transcript) {
+            let result = answerModeRows(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

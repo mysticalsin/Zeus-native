@@ -50,6 +50,26 @@ enum AddButtonVoice {
     static var speakAdd: () -> Void = {}
 }
 
+/// Each mode says Use or Edit. Nothing is selected or opened.
+enum ModeRowVoice {
+    static var speakRows: () -> Void = {}
+    static var onPage = false
+    static var use = "Away"
+    static var edit = "Away"
+
+    static func sync(use: String, edit: String) {
+        onPage = true
+        self.use = use
+        self.edit = edit
+    }
+
+    static func close() {
+        onPage = false
+        use = "Away"
+        edit = "Away"
+    }
+}
+
 /// The vocabulary buttons speak Save vocabulary, and whether Copy is on a recent dictation.
 /// Nothing is saved, opened, or copied.
 enum VocabButtonVoice {
@@ -287,6 +307,7 @@ struct DictationSettingsPage: View {
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many extra dictation modes") { ExtraModeVoice.speakExtra() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the dictation mode button says") { ModeWriteVoice.speakWrite() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the add mode button says") { AddButtonVoice.speakAdd() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the mode list button says") { ModeRowVoice.speakRows() }
             }
             Text("A mode decides how your words are written. Voice writes exactly what you said. The others tidy it with your own AI first.")
                 .font(GS.rowText).foregroundStyle(GS.secondary).padding(.bottom, 4)
@@ -309,6 +330,33 @@ struct DictationSettingsPage: View {
                     .buttonStyle(GSButtonStyle()).disabled(controller == nil)
             }
         }
+        .onAppear { publishModeRows() }
+        .onDisappear { ModeRowVoice.close() }
+        .onChange(of: modeRowToken) { publishModeRows() }
+    }
+
+    /// Use and Edit as the mode rows draw them. Reading this does not select or open a mode.
+    private var modeRowToken: String {
+        let modes = topBar?.dictationModes ?? DictationMode.builtIns
+        return "\(controller == nil)|\(topBar == nil)|\(topBar?.selectedModeKey ?? "")|\(modes.map(\.key).joined(separator: ","))"
+    }
+
+    private func publishModeRows() {
+        let modes = topBar?.dictationModes ?? DictationMode.builtIns
+        let edit = modes.isEmpty ? "Hidden" : (controller == nil ? "Dim" : "Ready")
+        let use: String
+        if modes.isEmpty {
+            use = "Quiet"
+        } else if let topBar {
+            let selected = modes.contains { $0.key == topBar.selectedModeKey }
+            let others = modes.contains { $0.key != topBar.selectedModeKey }
+            if selected, !others { use = "Quiet" }
+            else if selected { use = "Some" }
+            else { use = "All" }
+        } else {
+            use = "Dim"
+        }
+        ModeRowVoice.sync(use: use, edit: edit)
     }
 
     private func modeRow(_ mode: DictationMode) -> some View {
@@ -316,6 +364,7 @@ struct DictationSettingsPage: View {
         let custom = !DictationMode.builtIns.contains { $0.key == mode.key }
         return GSRow(symbol: mode.symbol, title: mode.name, text: mode.usesAI ? "Tidied by your AI before it is written." : "Exactly what you said, with no AI rewrite. The speech engine below does the listening.") {
             HStack(spacing: 10) {
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the mode list button says") { ModeRowVoice.speakRows() }
                 if selected { GSStatus(ok: true, text: "In use") }
                 else { Button("Use") { topBar?.selectedModeKey = mode.key }.buttonStyle(GSButtonStyle()).disabled(topBar == nil).accessibilityLabel("Use \(mode.name)") }
                 Button("Edit") { page.editingKey == mode.key ? (page.editingKey = nil) : startEditing(mode, isNew: false) }
