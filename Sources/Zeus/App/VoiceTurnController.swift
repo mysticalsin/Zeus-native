@@ -20583,6 +20583,92 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The saved equaliser shapes, or a spoken "which equaliser preset is saved", say the shapes.
+    func sayBandShape() {
+        presentBandShape(speak: true)
+    }
+
+    private func answerBandShape(speak: Bool) -> TurnResult {
+        presentBandShape(speak: speak)
+        return TurnResult(spoken: bandShapeLine())
+    }
+
+    private func presentBandShape(speak: Bool) {
+        let parts = bandShapeParts()
+        let line = BandShapeAsk.line(book: parts.book, face: parts.face, loud: parts.loud)
+        let plan = BandShapeDraw.plan(book: parts.book, face: parts.face, loud: parts.loud)
+        buddy.idle()
+        showBandShape(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The saved book. Reading it does not start a tap, and app names stay unspoken.
+    private func bandShapeParts() -> (book: String, face: String, loud: String) {
+        let decoded = AppSoundBook.decode(UserDefaults.standard.data(forKey: AppSoundBook.storageKey))
+        if decoded.failed { return ("Unread", "Hidden", "Hidden") }
+        let apps = Array(decoded.book.apps.values)
+        guard !apps.isEmpty else { return ("Empty", "Hidden", "Hidden") }
+        let faces = Set(apps.map { Self.bandShapeFace($0) })
+        let face = faces.count == 1 ? (faces.first ?? "Mixed") : "Mixed"
+        let full = apps.map { abs($0.clamped().volume - 1) <= 0.001 }
+        let loud: String
+        if full.allSatisfy({ $0 }) { loud = "Full" }
+        else if full.allSatisfy({ !$0 }) { loud = "Cut" }
+        else { loud = "Split" }
+        return ("Ready", face, loud)
+    }
+
+    private static func bandShapeFace(_ settings: AppSoundSettings) -> String {
+        switch EqualiserPreset.matching(settings.clamped().gainsDB) {
+        case .flat: "Flat"
+        case .moreBass: "Bass"
+        case .lessBass: "LessBass"
+        case .moreTreble: "Treble"
+        case .lessTreble: "LessTreble"
+        case .clearVoice: "Voice"
+        case .fullerSound: "Fuller"
+        case .smallSpeakers: "Small"
+        case nil: "Custom"
+        }
+    }
+
+    private func bandShapeLine() -> String {
+        let parts = bandShapeParts()
+        return BandShapeAsk.line(book: parts.book, face: parts.face, loud: parts.loud)
+    }
+
+    /// Draws Shape, then the three facts. The caller speaks the full line.
+    private func showBandShape(_ plan: BandShapeDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyBandShape(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyBandShape(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyBandShape(_ plan: BandShapeDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -22305,6 +22391,11 @@ final class VoiceTurnController {
         }
         if MemoryBannerAsk.matches(transcript) {
             let result = answerMemoryBanner(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if BandShapeAsk.matches(transcript) {
+            let result = answerBandShape(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

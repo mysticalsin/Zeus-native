@@ -27,6 +27,12 @@ enum BandLiveVoice {
     }
 }
 
+/// The saved equaliser shapes speak the shared preset and whether the volumes are full.
+/// App names stay unspoken. Nothing is tapped or changed.
+enum BandShapeVoice {
+    static var speakShape: () -> Void = {}
+}
+
 // Settings > Sounds > "Per-app sound": the owner's switch, one line that says what the equaliser is doing, and a row
 // per app with its own shape switch, volume and ten bands. The card only asks the controller; it never starts one.
 
@@ -145,6 +151,7 @@ struct GSEqualiserCard: View {
                 Spacer(minLength: 0)
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how per-app sound is set") { BandSetupVoice.speakBands() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the equaliser is doing") { BandLiveVoice.speakLive() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which equaliser preset is saved") { BandShapeVoice.speakShape() }
             }
             GSToggleRow(
                 symbol: "slider.vertical.3", title: EqualiserCardActions.switchTitle,
