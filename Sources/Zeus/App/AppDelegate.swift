@@ -603,6 +603,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             LabsButtonVoice.speakLabs = { [weak self] in self?.voice.sayLabsButtons() }
             VocabButtonVoice.speakButtons = { [weak self] in self?.voice.sayVocabButtons() }
             MicTestVoice.speakTest = { [weak self] in self?.voice.sayMicTest() }
+            NetButtonVoice.speakNet = { [weak self] in self?.voice.sayNetButtons() }
             ExtraPreferences.speakEvents = { [weak self] in self?.voice.saySoundEvents() }
             OtherAppsVoice.speakApps = { [weak self] in self?.voice.sayOtherApps() }
             HomeSlots.speakStyles = { [weak self] in self?.voice.sayHomeStyles() }

@@ -18,6 +18,12 @@ enum FlingPeerVoice {
     static var speakPeers: () -> Void = {}
 }
 
+/// The Fling settings buttons speak Open System Settings, and whether Remove is on a paired Mac.
+/// Nothing is opened or removed.
+enum NetButtonVoice {
+    static var speakNet: () -> Void = {}
+}
+
 /// Settings › Shelf: the Fling switch, who can see this Mac, where arrivals go, and the paired Macs. Every row is a
 /// catalog row (`scripts/gen-settings-catalog.py`); Fling does nothing until the first switch is on.
 @MainActor
@@ -32,6 +38,7 @@ struct ShelfSettingsPage: View {
             HStack {
                 Spacer(minLength: 0)
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how Fling is set") { FlingVoice.speakFling() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Fling settings button says") { NetButtonVoice.speakNet() }
             }
             GSToggleRow(symbol: "paperplane", title: "Send and receive with nearby Macs",
                         text: "Drag files from the Shelf onto a nearby Mac running Zeus. Off until you turn it on. Turning it on makes macOS ask once for Local Network access.",
@@ -40,8 +47,11 @@ struct ShelfSettingsPage: View {
                 GSDivider()
                 GSRow(symbol: "network.slash", title: "Local Network is off for Zeus",
                       text: "macOS is blocking Zeus from finding nearby Macs. Turn Zeus on in System Settings, Privacy and Security, Local Network.") {
-                    Button("Open System Settings") { NSWorkspace.shared.open(FlingService.localNetworkSettingsURL) }
-                        .buttonStyle(GSButtonStyle())
+                    HStack(spacing: 8) {
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Fling settings button says") { NetButtonVoice.speakNet() }
+                        Button("Open System Settings") { NSWorkspace.shared.open(FlingService.localNetworkSettingsURL) }
+                            .buttonStyle(GSButtonStyle())
+                    }
                 }
             }
             GSDivider()
@@ -109,9 +119,14 @@ struct ShelfSettingsPage: View {
                 ForEach(Array(paired.enumerated()), id: \.element.id) { index, mac in
                     if index > 0 { GSDivider() }
                     GSRow(symbol: "laptopcomputer", title: mac.name, text: "Paired. Last seen \(Self.lastSeen(mac.lastSeen)).") {
-                        Button("Remove") { _ = fling?.removePairedMac(id: mac.id) }
-                            .buttonStyle(GSButtonStyle())
-                            .accessibilityLabel("Remove \(mac.name)")
+                        HStack(spacing: 8) {
+                            if index == 0 {
+                                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Fling settings button says") { NetButtonVoice.speakNet() }
+                            }
+                            Button("Remove") { _ = fling?.removePairedMac(id: mac.id) }
+                                .buttonStyle(GSButtonStyle())
+                                .accessibilityLabel("Remove \(mac.name)")
+                        }
                     }
                 }
                 GSInfo(text: "Remove deletes the key from the Keychain. That Mac must pair again before it can send.")

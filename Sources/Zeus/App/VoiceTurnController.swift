@@ -25230,6 +25230,70 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The Fling settings buttons, or a spoken "what does the fling settings button say", say Open System Settings.
+    func sayNetButtons() {
+        presentNetButtons(speak: true)
+    }
+
+    private func answerNetButtons(speak: Bool) -> TurnResult {
+        presentNetButtons(speak: speak)
+        return TurnResult(spoken: netButtonLine())
+    }
+
+    private func presentNetButtons(speak: Bool) {
+        let parts = netButtonParts()
+        let line = NetButtonAsk.line(page: parts.page, mac: parts.mac)
+        let plan = NetButtonDraw.plan(page: parts.page, mac: parts.mac)
+        buddy.idle()
+        showNetButtons(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same Open System Settings and Remove buttons the Fling page draws. Names are not spoken.
+    private func netButtonParts() -> (page: String, mac: String) {
+        let fling = FlingService.current
+        let page = fling?.localNetworkDenied == true ? "Shown" : "Hidden"
+        let mac = fling?.pairedMacs.isEmpty == false ? "Shown" : "Hidden"
+        return (page, mac)
+    }
+
+    private func netButtonLine() -> String {
+        let parts = netButtonParts()
+        return NetButtonAsk.line(page: parts.page, mac: parts.mac)
+    }
+
+    /// Draws Net, then the two facts. The caller speaks the full line.
+    private func showNetButtons(_ plan: NetButtonDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyNetButtons(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyNetButtons(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyNetButtons(_ plan: NetButtonDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -27287,6 +27351,11 @@ final class VoiceTurnController {
         }
         if MicTestAsk.matches(transcript) {
             let result = answerMicTest(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if NetButtonAsk.matches(transcript) {
+            let result = answerNetButtons(speak: speak)
             remember(transcript, result.spoken)
             return result
         }
