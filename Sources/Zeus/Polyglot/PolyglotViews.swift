@@ -156,6 +156,12 @@ enum PolyglotBarVoice {
     static var speakBar: () -> Void = {}
 }
 
+/// The Polyglot page speaks Start or Stop, and Pop out or Close the floating captions.
+/// Nothing is started or popped out.
+enum PolyglotButtonVoice {
+    static var speakButtons: () -> Void = {}
+}
+
 /// The Polyglot banners speak whether a language pack is needed or downloading, and whether a notice can open Settings.
 /// The words stay unspoken. Nothing is downloaded or started.
 enum PolyglotBannerVoice {
@@ -181,6 +187,7 @@ struct PolyglotPage: View {
                         }
                         Spacer(minLength: 4)
                         GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say if Polyglot is on") { topBar.speakPolyglot() }
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Polyglot start button says") { PolyglotButtonVoice.speakButtons() }
                     }
                     HStack(spacing: 6) {
                         ForEach(PolyglotSource.allCases) { source in sourceButton(source, settings: settings) }
