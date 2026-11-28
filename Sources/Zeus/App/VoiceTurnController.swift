@@ -30506,6 +30506,68 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The install row button, or a spoken "what does the install row button say", says Copy or Docs.
+    func sayInstallButtons() {
+        presentInstallButtons(speak: true)
+    }
+
+    private func answerInstallButtons(speak: Bool) -> TurnResult {
+        presentInstallButtons(speak: speak)
+        return TurnResult(spoken: installButtonLine())
+    }
+
+    private func presentInstallButtons(speak: Bool) {
+        let parts = installButtonParts()
+        let line = InstallButtonAsk.line(copy: parts.copy, docs: parts.docs)
+        let plan = InstallButtonDraw.plan(copy: parts.copy, docs: parts.docs)
+        buddy.idle()
+        showInstallButtons(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same Copy and Docs buttons the install row draws. The command is not spoken.
+    private func installButtonParts() -> (copy: String, docs: String) {
+        guard InstallButtonVoice.onPage else { return ("Away", "Away") }
+        return (InstallButtonVoice.copy, InstallButtonVoice.docs)
+    }
+
+    private func installButtonLine() -> String {
+        let parts = installButtonParts()
+        return InstallButtonAsk.line(copy: parts.copy, docs: parts.docs)
+    }
+
+    /// Draws Install, then the two facts. The caller speaks the full line.
+    private func showInstallButtons(_ plan: InstallButtonDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyInstallButtons(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyInstallButtons(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyInstallButtons(_ plan: InstallButtonDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -32973,6 +33035,11 @@ final class VoiceTurnController {
         }
         if LlmButtonAsk.matches(transcript) {
             let result = answerLlmButtons(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if InstallButtonAsk.matches(transcript) {
+            let result = answerInstallButtons(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

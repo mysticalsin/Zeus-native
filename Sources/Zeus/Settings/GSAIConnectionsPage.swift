@@ -7,6 +7,26 @@ enum ExtraOfferVoice {
     static var speakOffers: () -> Void = {}
 }
 
+/// Copy and Docs on an open install row. Nothing is copied or opened.
+enum InstallButtonVoice {
+    static var speakInstall: () -> Void = {}
+    static var onPage = false
+    static var copy = "Away"
+    static var docs = "Away"
+
+    static func sync(copy: String, docs: String) {
+        onPage = true
+        self.copy = copy
+        self.docs = docs
+    }
+
+    static func close() {
+        onPage = false
+        copy = "Away"
+        docs = "Away"
+    }
+}
+
 /// Settings > Integrations: every AI Zeus can follow or hand work to, each with its own mark,
 /// Connect, Check again, a status and "Offer for new chats". Installed tools are found by looking
 /// for files and local ports only.
@@ -19,12 +39,19 @@ struct AIConnectionsPage: View {
         GSPageHeading(section: .integrations, subtitle: "Your agents, followed from the notch.")
             .padding(.bottom, -GS.cardGap)
         GSCard("Agents") {
+            HStack {
+                Spacer(minLength: 0)
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the install row button says") { InstallButtonVoice.speakInstall() }
+            }
             ForEach(Array([AIProvider.claudeCode, .codex, .cursor, .gemini].enumerated()), id: \.element) { index, provider in
                 if index > 0 { GSDivider() }
                 connection(provider)
             }
             if let message = services.connectMessage { GSInfo(text: message) }
         }
+        .onAppear { publishInstallButtons() }
+        .onDisappear { InstallButtonVoice.close() }
+        .onChange(of: installToken) { publishInstallButtons() }
         GSCard("Apps") {
             connection(.chatgpt)
             GSDivider()
@@ -73,6 +100,21 @@ struct AIConnectionsPage: View {
             return "Not found on this Mac. Install shows the official command."
         }
         return base
+    }
+
+    /// Copy follows a command Zeus can show. Docs follows an open install row. Reading this does not copy or open it.
+    private var installToken: String {
+        guard let provider = model.installShown, model.step(provider, services: services) == .install else { return "closed" }
+        return AIConnectFlow.installCommand(provider) == nil ? "docs" : "both"
+    }
+
+    private func publishInstallButtons() {
+        guard let provider = model.installShown, model.step(provider, services: services) == .install else {
+            InstallButtonVoice.sync(copy: "Hidden", docs: "Hidden")
+            return
+        }
+        let copy = AIConnectFlow.installCommand(provider) == nil ? "Hidden" : "Shown"
+        InstallButtonVoice.sync(copy: copy, docs: "Shown")
     }
 
     private func connection(_ provider: AIProvider) -> some View {
@@ -126,6 +168,7 @@ private struct InstallRow: View {
     var body: some View {
         GSRow(title: "Install", text: AIConnectFlow.installCommand(provider) ?? "Get it from the official download page.") {
             HStack(spacing: 10) {
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the install row button says") { InstallButtonVoice.speakInstall() }
                 if let command = AIConnectFlow.installCommand(provider) {
                     Button("Copy") {
                         NSPasteboard.general.clearContents()
