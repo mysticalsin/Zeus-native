@@ -12,6 +12,12 @@ enum AwakeMenuVoice {
     static var speakMenu: () -> Void = {}
 }
 
+/// The keep-awake status rows speak the battery and how the last session ended.
+/// The lid and the heat stay on their own buttons. Nothing is started.
+enum AwakeStatusVoice {
+    static var speakStatus: () -> Void = {}
+}
+
 /// The Insomnia tab: type how long (or until when) the Mac stays awake, Start, and the lid-closed
 /// toggle right beside it, so "close the lid and keep coding" is one glance. Status on the right.
 struct InsomniaPage: View {
@@ -219,9 +225,9 @@ private struct InsomniaStatus: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             line("laptopcomputer", "Lid", insomnia.lidText, speaker: StatusSpeaker(label: "Say the lid") { insomnia.speakLid() })
-            line("battery.75percent", "Battery", insomnia.batteryText)
+            line("battery.75percent", "Battery", insomnia.batteryText, speaker: StatusSpeaker(label: "Say the keep awake battery") { AwakeStatusVoice.speakStatus() })
             line("thermometer.medium", "Heat", insomnia.heatText, speaker: StatusSpeaker(label: "Say the heat") { insomnia.speakHeat() })
-            line("flag.checkered", "Ended", insomnia.endText)
+            line("flag.checkered", "Ended", insomnia.endText, speaker: StatusSpeaker(label: "Say how the last keep awake session ended") { AwakeStatusVoice.speakStatus() })
             line("snowflake", "Frozen apps", "\(insomnia.frozenCount)")
             line("personalhotspot", "Hotspot", insomnia.hotspotSSID.isEmpty ? "Not set" : insomnia.hotspotStatus)
             line("arrow.uturn.right", "Last nudge", insomnia.nudgeAgents ? insomnia.lastNudge : "Off")

@@ -20349,6 +20349,92 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The keep-awake status, or a spoken "is the mac on power for keep awake", says the battery and the ending.
+    func sayAwakeStatus() {
+        presentAwakeStatus(speak: true)
+    }
+
+    private func answerAwakeStatus(speak: Bool) -> TurnResult {
+        presentAwakeStatus(speak: speak)
+        return TurnResult(spoken: awakeStatusLine())
+    }
+
+    private func presentAwakeStatus(speak: Bool) {
+        let parts = awakeStatusParts()
+        let line = AwakeStatusAsk.line(power: parts.power, level: parts.level, end: parts.end)
+        let plan = AwakeStatusDraw.plan(power: parts.power, level: parts.level, end: parts.end)
+        buddy.idle()
+        showAwakeStatus(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same battery and ending the status rows draw. Nothing is started.
+    private func awakeStatusParts() -> (power: String, level: String, end: String) {
+        let insomnia = InsomniaController.shared
+        let reading = PowerMonitor.shared.power
+        let power: String
+        let level: String
+        if let percent = reading.batteryPercent {
+            if reading.isCharging { power = "Charging" }
+            else if reading.onBattery { power = "Battery" }
+            else { power = "Plugged" }
+            level = (0...100).contains(percent) ? String(percent) : "Bad"
+        } else {
+            power = "Mains"
+            level = "None"
+        }
+        let end: String
+        if let reason = insomnia.session.lastEnd {
+            switch reason {
+            case .timeUp: end = "Time"
+            case .tooHot: end = "Hot"
+            case .lowBattery: end = "Low"
+            }
+        } else if insomnia.isRunning {
+            end = "Running"
+        } else {
+            end = "None"
+        }
+        return (power, level, end)
+    }
+
+    private func awakeStatusLine() -> String {
+        let parts = awakeStatusParts()
+        return AwakeStatusAsk.line(power: parts.power, level: parts.level, end: parts.end)
+    }
+
+    /// Draws Status, then the three facts. The caller speaks the full line.
+    private func showAwakeStatus(_ plan: AwakeStatusDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyAwakeStatus(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyAwakeStatus(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyAwakeStatus(_ plan: AwakeStatusDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -22056,6 +22142,11 @@ final class VoiceTurnController {
         }
         if ScribeLineAsk.matches(transcript) {
             let result = answerScribeLine(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if AwakeStatusAsk.matches(transcript) {
+            let result = answerAwakeStatus(speak: speak)
             remember(transcript, result.spoken)
             return result
         }
