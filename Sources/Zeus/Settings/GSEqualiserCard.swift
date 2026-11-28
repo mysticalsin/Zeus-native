@@ -7,6 +7,26 @@ enum BandSetupVoice {
     static var speakBands: () -> Void = {}
 }
 
+/// The live equaliser speaks what it is doing and how many apps it is shaping. Names stay unspoken, and nothing is tapped.
+enum BandLiveVoice {
+    static var speakLive: () -> Void = {}
+    /// Not checked until the equaliser exists. Reading this does not start a tap.
+    static var snapshot: () -> (live: String, apps: String) = { ("Not checked", "0") }
+
+    static func parts(of state: EqualiserLifecycle.State) -> (live: String, apps: String) {
+        switch state {
+        case .off: return ("Off", "0")
+        case .waitingForSound: return ("Waiting", "0")
+        case .probing: return ("Checking", "0")
+        case .running(let apps):
+            if apps.isEmpty { return ("Idle", "0") }
+            return ("Shaping", String(apps.count))
+        case .paused: return ("Paused", "0")
+        case .stopped: return ("Stopped", "0")
+        }
+    }
+}
+
 // Settings > Sounds > "Per-app sound": the owner's switch, one line that says what the equaliser is doing, and a row
 // per app with its own shape switch, volume and ten bands. The card only asks the controller; it never starts one.
 
@@ -124,6 +144,7 @@ struct GSEqualiserCard: View {
             HStack {
                 Spacer(minLength: 0)
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how per-app sound is set") { BandSetupVoice.speakBands() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the equaliser is doing") { BandLiveVoice.speakLive() }
             }
             GSToggleRow(
                 symbol: "slider.vertical.3", title: EqualiserCardActions.switchTitle,

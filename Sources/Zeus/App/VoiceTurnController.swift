@@ -14338,6 +14338,67 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The live equaliser, or a spoken "what is the equaliser doing", says the state and how many apps are being shaped.
+    func sayBandLive() {
+        presentBandLive(speak: true)
+    }
+
+    private func answerBandLive(speak: Bool) -> TurnResult {
+        presentBandLive(speak: speak)
+        return TurnResult(spoken: bandLiveLine())
+    }
+
+    private func presentBandLive(speak: Bool) {
+        let parts = bandLiveParts()
+        let line = BandLiveAsk.line(live: parts.live, apps: parts.apps)
+        let plan = BandLiveDraw.plan(live: parts.live, apps: parts.apps)
+        buddy.idle()
+        showBandLive(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The equaliser's current state. A missing controller has not been checked. Reading it does not start a tap or say an app name.
+    private func bandLiveParts() -> (live: String, apps: String) {
+        BandLiveVoice.snapshot()
+    }
+
+    private func bandLiveLine() -> String {
+        let parts = bandLiveParts()
+        return BandLiveAsk.line(live: parts.live, apps: parts.apps)
+    }
+
+    /// Draws Live, then the state and the app count. The caller speaks the full line.
+    private func showBandLive(_ plan: BandLiveDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyBandLive(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyBandLive(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyBandLive(_ plan: BandLiveDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -15615,6 +15676,11 @@ final class VoiceTurnController {
         }
         if StickyBoardAsk.matches(transcript) {
             let result = answerStickyBoard(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if BandLiveAsk.matches(transcript) {
+            let result = answerBandLive(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

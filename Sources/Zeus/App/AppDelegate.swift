@@ -425,6 +425,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             PolyglotBarVoice.speakBar = { [weak self] in self?.voice.sayPolyglotBar() }
             ExtraModeVoice.speakExtra = { [weak self] in self?.voice.sayExtraMode() }
             StickyBoardVoice.speakBoard = { [weak self] in self?.voice.sayStickyBoard() }
+            BandLiveVoice.snapshot = { [weak self] in
+                guard let state = self?.equaliser?.state else { return ("Not checked", "0") }
+                return BandLiveVoice.parts(of: state)
+            }
+            BandLiveVoice.speakLive = { [weak self] in self?.voice.sayBandLive() }
             ExtraPreferences.speakEvents = { [weak self] in self?.voice.saySoundEvents() }
             OtherAppsVoice.speakApps = { [weak self] in self?.voice.sayOtherApps() }
             HomeSlots.speakStyles = { [weak self] in self?.voice.sayHomeStyles() }
