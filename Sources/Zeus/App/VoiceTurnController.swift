@@ -18178,6 +18178,88 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The feels-like card, or a spoken "does it feel warmer than the air", says the printed gap.
+    func sayFeelsCard() {
+        presentFeelsCard(speak: true)
+    }
+
+    private func answerFeelsCard(speak: Bool) -> TurnResult {
+        presentFeelsCard(speak: speak)
+        return TurnResult(spoken: feelsCardLine())
+    }
+
+    private func presentFeelsCard(speak: Bool) {
+        let parts = feelsCardParts()
+        let line = FeelsCardAsk.line(see: parts.see, gap: parts.gap, by: parts.by)
+        let plan = FeelsCardDraw.plan(see: parts.see, gap: parts.gap, by: parts.by)
+        buddy.idle()
+        showFeelsCard(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same two temperatures the feels-like card prints. The city stays unspoken, and nothing is fetched.
+    private func feelsCardParts() -> (see: String, gap: String, by: String) {
+        guard let bar = notch.topBar else { return ("Missing", "Hidden", "Hidden") }
+        let stored = HomeSlots.settingIDs.map { SettingsStore.shared.string($0) }
+        let onHome = HomeSlots(stored).kinds.contains(.weather)
+        let style = HomeWidgetKind.weather.resolveVariant(SettingsStore.shared.string(HomeWidgetKind.weather.variantSettingID))
+        guard onHome, style == "feels" else { return ("Off", "Hidden", "Hidden") }
+        guard let weather = bar.weather else { return ("Missing", "Hidden", "Hidden") }
+        guard let air = Self.shownDegrees(weather.temperature, useCelsius: bar.useCelsius),
+              let feel = Self.shownDegrees(weather.apparent, useCelsius: bar.useCelsius) else {
+            return ("Ready", "Bad", "0")
+        }
+        let gap = feel - air
+        if gap == 0 { return ("Ready", "Same", "0") }
+        if gap > 0 { return ("Ready", "Warm", String(gap)) }
+        return ("Ready", "Cool", String(-gap))
+    }
+
+    /// The same rounding the Home temperature label uses.
+    private static func shownDegrees(_ celsius: Double, useCelsius: Bool) -> Int? {
+        let value = useCelsius ? celsius : celsius * 9 / 5 + 32
+        guard value.isFinite else { return nil }
+        guard let exact = Int(exactly: value.rounded()), (-200...200).contains(exact) else { return nil }
+        return exact
+    }
+
+    private func feelsCardLine() -> String {
+        let parts = feelsCardParts()
+        return FeelsCardAsk.line(see: parts.see, gap: parts.gap, by: parts.by)
+    }
+
+    /// Draws Feels, then the three facts. The caller speaks the full line.
+    private func showFeelsCard(_ plan: FeelsCardDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyFeelsCard(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyFeelsCard(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyFeelsCard(_ plan: FeelsCardDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -19735,6 +19817,11 @@ final class VoiceTurnController {
         }
         if ReminderLineAsk.matches(transcript) {
             let result = answerReminderLine(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if FeelsCardAsk.matches(transcript) {
+            let result = answerFeelsCard(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

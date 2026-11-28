@@ -304,7 +304,11 @@ struct HomeWidgetCard: View {
 
     private func weatherFeels(_ weather: WeatherSnapshot) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            caption("Feels like", place.isEmpty ? weather.phrase : "\(place) · \(weather.phrase)")
+            HStack(spacing: 6) {
+                caption("Feels like", place.isEmpty ? weather.phrase : "\(place) · \(weather.phrase)")
+                Spacer(minLength: 0)
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether it feels warmer than the air") { FeelsCardVoice.speakCard() }
+            }
             Spacer(minLength: 0)
             Text(topBar.temperature(weather.apparent)).font(GlanceType.numeral).foregroundStyle(.white)
             Text("Actual \(topBar.temperature(weather.temperature)) · Humidity \(weather.humidity)%")
@@ -990,6 +994,12 @@ struct MiniMonth: View {
             }
         }
     }
+}
+
+/// The feels-like card speaks whether it matches the air, or how many degrees warmer or cooler it is.
+/// It does not fetch the forecast or speak the city.
+enum FeelsCardVoice {
+    static var speakCard: () -> Void = {}
 }
 
 /// The day row speaks how many forecast days there are and whether four fit. It does not fetch the forecast.
