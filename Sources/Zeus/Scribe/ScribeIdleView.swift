@@ -420,6 +420,7 @@ private struct ScribeRecentMeetings: View {
                 Text("Recent meetings").font(TopBarStyle.label(11, .semibold)).foregroundStyle(Theme.cloudPrimary)
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the meeting end button says") { MeetButtonVoice.speakMeet() }
                 NotchActionButton(title: "Memory", tint: Theme.cloudSecondary, filled: false) {
                     ScribeMemoryWindowController.shared.show()
                 }
