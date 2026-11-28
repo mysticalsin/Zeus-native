@@ -21299,6 +21299,90 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The keep-awake side, or a spoken "how many apps are frozen for keep awake", says the side rows.
+    func sayAwakeSide() {
+        presentAwakeSide(speak: true)
+    }
+
+    private func answerAwakeSide(speak: Bool) -> TurnResult {
+        presentAwakeSide(speak: speak)
+        return TurnResult(spoken: awakeSideLine())
+    }
+
+    private func presentAwakeSide(speak: Bool) {
+        let parts = awakeSideParts()
+        let line = AwakeSideAsk.line(freeze: parts.freeze, spot: parts.spot, nudge: parts.nudge)
+        let plan = AwakeSideDraw.plan(freeze: parts.freeze, spot: parts.spot, nudge: parts.nudge)
+        buddy.idle()
+        showAwakeSide(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same side rows the status panel draws. Names stay unspoken, and nothing is started.
+    private func awakeSideParts() -> (freeze: String, spot: String, nudge: String) {
+        let insomnia = InsomniaController.shared
+        let count = insomnia.frozenCount
+        let freeze = (0...99).contains(count) ? String(count) : "100"
+        let spot: String
+        if insomnia.hotspotSSID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            spot = "Unset"
+        } else if insomnia.hotspotStatus.hasPrefix("Trying") {
+            spot = "Trying"
+        } else if insomnia.hotspotStatus == "Online" {
+            spot = "Online"
+        } else if insomnia.hotspotStatus == "Not needed" {
+            spot = "Idle"
+        } else {
+            spot = "Other"
+        }
+        let nudge: String
+        if !insomnia.nudgeAgents {
+            nudge = "Off"
+        } else if insomnia.lastNudge == "None yet" {
+            nudge = "Waiting"
+        } else {
+            nudge = "Sent"
+        }
+        return (freeze, spot, nudge)
+    }
+
+    private func awakeSideLine() -> String {
+        let parts = awakeSideParts()
+        return AwakeSideAsk.line(freeze: parts.freeze, spot: parts.spot, nudge: parts.nudge)
+    }
+
+    /// Draws Side, then the three facts. The caller speaks the full line.
+    private func showAwakeSide(_ plan: AwakeSideDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyAwakeSide(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyAwakeSide(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyAwakeSide(_ plan: AwakeSideDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -23071,6 +23155,11 @@ final class VoiceTurnController {
         }
         if RoutineEngineAsk.matches(transcript) {
             let result = answerRoutineEngine(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if AwakeSideAsk.matches(transcript) {
+            let result = answerAwakeSide(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

@@ -18,6 +18,12 @@ enum AwakeStatusVoice {
     static var speakStatus: () -> Void = {}
 }
 
+/// The keep-awake side rows speak frozen apps, the hotspot, and whether a nudge is off.
+/// Names and the hotspot name stay unspoken. Nothing is started.
+enum AwakeSideVoice {
+    static var speakSide: () -> Void = {}
+}
+
 /// The Insomnia tab: type how long (or until when) the Mac stays awake, Start, and the lid-closed
 /// toggle right beside it, so "close the lid and keep coding" is one glance. Status on the right.
 struct InsomniaPage: View {
@@ -228,9 +234,9 @@ private struct InsomniaStatus: View {
             line("battery.75percent", "Battery", insomnia.batteryText, speaker: StatusSpeaker(label: "Say the keep awake battery") { AwakeStatusVoice.speakStatus() })
             line("thermometer.medium", "Heat", insomnia.heatText, speaker: StatusSpeaker(label: "Say the heat") { insomnia.speakHeat() })
             line("flag.checkered", "Ended", insomnia.endText, speaker: StatusSpeaker(label: "Say how the last keep awake session ended") { AwakeStatusVoice.speakStatus() })
-            line("snowflake", "Frozen apps", "\(insomnia.frozenCount)")
-            line("personalhotspot", "Hotspot", insomnia.hotspotSSID.isEmpty ? "Not set" : insomnia.hotspotStatus)
-            line("arrow.uturn.right", "Last nudge", insomnia.nudgeAgents ? insomnia.lastNudge : "Off")
+            line("snowflake", "Frozen apps", "\(insomnia.frozenCount)", speaker: StatusSpeaker(label: "Say how many apps are frozen") { AwakeSideVoice.speakSide() })
+            line("personalhotspot", "Hotspot", insomnia.hotspotSSID.isEmpty ? "Not set" : insomnia.hotspotStatus, speaker: StatusSpeaker(label: "Say whether the keep awake hotspot is set") { AwakeSideVoice.speakSide() })
+            line("arrow.uturn.right", "Last nudge", insomnia.nudgeAgents ? insomnia.lastNudge : "Off", speaker: StatusSpeaker(label: "Say whether the keep awake nudge is off") { AwakeSideVoice.speakSide() })
             Spacer(minLength: 0)
             if !insomnia.setup.isReady {
                 HStack(spacing: 8) {
