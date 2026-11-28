@@ -17,6 +17,11 @@ enum RecordlyScreenVoice {
     static var speakScreen: () -> Void = {}
 }
 
+/// The Recordly button speaks the word on it, and the countdown digit. It does not start or stop a recording.
+enum RecordlyButtonVoice {
+    static var speakButton: () -> Void = {}
+}
+
 struct RecordlyPage: View {
     let topBar: TopBarModel
     let recordly: RecordlyController
@@ -33,6 +38,7 @@ struct RecordlyPage: View {
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how Recordly export is set") { RecordlyExportVoice.speakExport() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what Recordly captures") { RecordlyCaptureVoice.speakCapture() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which Recordly screen is open") { RecordlyScreenVoice.speakScreen() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Recordly button says") { RecordlyButtonVoice.speakButton() }
             }
             HStack(spacing: 8) {
             Tile(padding: 0) {
@@ -312,6 +318,7 @@ private struct RecordlyGrid: View {
                 RecordlySourceSwitcher(recordly: recordly)
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what Recordly captures") { RecordlyCaptureVoice.speakCapture() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which Recordly screen is open") { RecordlyScreenVoice.speakScreen() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Recordly button says") { RecordlyButtonVoice.speakButton() }
                 Spacer(minLength: 8)
                 if !recordly.screenRecordingGranted {
                     RecordlyPermissionPill(recordly: recordly, compact: false).transition(.opacity)

@@ -16076,6 +16076,76 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The Recordly button, or a spoken "what does the recordly button say", says that word and any countdown digit.
+    func sayRecordlyButton() {
+        presentRecordlyButton(speak: true)
+    }
+
+    private func answerRecordlyButton(speak: Bool) -> TurnResult {
+        presentRecordlyButton(speak: speak)
+        return TurnResult(spoken: recordlyButtonLine())
+    }
+
+    private func presentRecordlyButton(speak: Bool) {
+        let parts = recordlyButtonParts()
+        let line = RecordlyButtonAsk.line(place: parts.place, word: parts.word, left: parts.left)
+        let plan = RecordlyButtonDraw.plan(place: parts.place, word: parts.word, left: parts.left)
+        buddy.idle()
+        showRecordlyButton(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same word the capture button shows. Reading it does not start, stop, or name a source.
+    private func recordlyButtonParts() -> (place: String, word: String, left: String) {
+        let recordly = RecordlyController.shared
+        if case .editor = recordly.phase { return ("Hidden", "Hidden", "Hidden") }
+        if recordly.isCountingDown {
+            guard let left = recordly.countdownRemaining, (1...3).contains(left) else { return ("Shown", "Bad", "0") }
+            return ("Shown", "Countdown", String(left))
+        }
+        if recordly.isStopping { return ("Shown", "Saving", "None") }
+        if recordly.isRecording { return ("Shown", "Stop", "None") }
+        if recordly.isStarting { return ("Shown", "Starting", "None") }
+        return ("Shown", "Record", "None")
+    }
+
+    private func recordlyButtonLine() -> String {
+        let parts = recordlyButtonParts()
+        return RecordlyButtonAsk.line(place: parts.place, word: parts.word, left: parts.left)
+    }
+
+    /// Draws Button, then the three facts. The caller speaks the full line.
+    private func showRecordlyButton(_ plan: RecordlyButtonDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyRecordlyButton(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyRecordlyButton(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyRecordlyButton(_ plan: RecordlyButtonDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -17483,6 +17553,11 @@ final class VoiceTurnController {
         }
         if MemoryPagesAsk.matches(transcript) {
             let result = answerMemoryPages(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if RecordlyButtonAsk.matches(transcript) {
+            let result = answerRecordlyButton(speak: speak)
             remember(transcript, result.spoken)
             return result
         }
