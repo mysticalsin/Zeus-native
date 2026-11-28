@@ -29,6 +29,12 @@ enum ScribeDeleteVoice {
     static var speakDelete: () -> Void = {}
 }
 
+/// The recording input speaks whether the microphone is recorded and whether meeting audio is arriving.
+/// The warning words stay unspoken. Nothing is started or stopped.
+enum ScribeInputVoice {
+    static var speakInput: () -> Void = {}
+}
+
 /// The end screen speaks whether Scribe is counting down or finishing, and why. It does not end the meeting.
 enum ScribeEndVoice {
     static var speakEnd: () -> Void = {}
@@ -79,6 +85,7 @@ struct ScribePage: View {
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the Scribe microphone line is clear") { ScribeLineVoice.speakLine() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether a speaker name is waiting") { ScribeSpeakerVoice.speakSpeakers() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the saved meeting delete button says") { ScribeDeleteVoice.speakDelete() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the Scribe microphone is being recorded") { ScribeInputVoice.speakInput() }
             }
             // Persistent until the person retries or dismisses it; the controller also announces it.
             // At most one storage banner is shown, the most urgent first; the rest are counted, and each
@@ -724,6 +731,7 @@ struct ScribeInputStatus: View {
         let mic = scribe.micIndicator
         let system = scribe.systemIndicator
         HStack(spacing: 14) {
+            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the Scribe microphone is being recorded") { ScribeInputVoice.speakInput() }
             HStack(spacing: 5) {
                 Image(systemName: mic.isRecorded ? "mic.fill" : "mic.slash.fill")
                     .font(.system(size: 10, weight: .bold))

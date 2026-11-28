@@ -555,6 +555,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             PrompterStartVoice.speakStart = { [weak self] in self?.voice.sayPrompterStart() }
             ScribeDeleteVoice.speakDelete = { [weak self] in self?.voice.sayScribeDelete() }
             FlingStripVoice.speakStrip = { [weak self] in self?.voice.sayFlingStrip() }
+            ScribeInputVoice.speakInput = { [weak self] in self?.voice.sayScribeInput() }
             ExtraPreferences.speakEvents = { [weak self] in self?.voice.saySoundEvents() }
             OtherAppsVoice.speakApps = { [weak self] in self?.voice.sayOtherApps() }
             HomeSlots.speakStyles = { [weak self] in self?.voice.sayHomeStyles() }
