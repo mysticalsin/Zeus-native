@@ -1706,6 +1706,26 @@ enum AllowRowVoice {
     }
 }
 
+/// Calendar and Reminders each say Allow until that permission is on. Nothing is requested.
+enum DateAllowVoice {
+    static var speakDates: () -> Void = {}
+    static var onPage = false
+    static var day = "Away"
+    static var task = "Away"
+
+    static func sync(day: String, task: String) {
+        onPage = true
+        self.day = day
+        self.task = task
+    }
+
+    static func close() {
+        onPage = false
+        day = "Away"
+        task = "Away"
+    }
+}
+
 private struct PermissionsPage: View {
     let context: GSContext
 
@@ -1719,9 +1739,10 @@ private struct PermissionsPage: View {
                     try? await Task.sleep(for: .seconds(1))
                 }
             }
-            .onAppear { publishAllowRows() }
-            .onDisappear { AllowRowVoice.close() }
+            .onAppear { publishAllowRows(); publishDateButtons() }
+            .onDisappear { AllowRowVoice.close(); DateAllowVoice.close() }
             .onChange(of: allowToken) { publishAllowRows() }
+            .onChange(of: dateToken) { publishDateButtons() }
         if let sweep = context.sweep { allowAll(sweep) }
         GSCard("Access") {
             HStack {
@@ -1730,6 +1751,7 @@ private struct PermissionsPage: View {
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say accessibility, calendar and reminders") { GrantVoice.speakGrants() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say location, disk and key access") { LocalAccessVoice.speakLocal() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the access allow button says") { AllowRowVoice.speakAllow() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the calendar allow button says") { DateAllowVoice.speakDates() }
             }
             perm("accessibility", "Accessibility", "Shortcuts, volume, brightness and agents", context.services.granted(.accessibility)) { context.permissions.request(.accessibility) }
             GSDivider()
@@ -1801,6 +1823,16 @@ private struct PermissionsPage: View {
         AllowRowVoice.sync(
             access: context.services.granted(.accessibility) ? "Hidden" : "Allow",
             place: context.services.locationAllowed ? "Hidden" : "Allow"
+        )
+    }
+
+    /// Calendar and Reminders as those rows draw them. Reading this does not request access.
+    private var dateToken: String { "\(context.services.granted(.calendar))|\(context.services.granted(.reminders))" }
+
+    private func publishDateButtons() {
+        DateAllowVoice.sync(
+            day: context.services.granted(.calendar) ? "Hidden" : "Allow",
+            task: context.services.granted(.reminders) ? "Hidden" : "Allow"
         )
     }
 
