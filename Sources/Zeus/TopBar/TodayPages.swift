@@ -211,6 +211,23 @@ enum ReminderLineVoice {
     static var speakLine: () -> Void = {}
 }
 
+/// The reminders page speaks Allow Reminders or Open Settings, and whether Flag and Complete are on each reminder.
+/// Titles stay unspoken. Nothing is allowed, flagged, or completed.
+enum ReminderButtonVoice {
+    static var speakButtons: () -> Void = {}
+
+    static func parts(of reminders: RemindersController) -> (gate: String, flag: String) {
+        if !reminders.allowed {
+            return (reminders.access == .notDetermined ? "Ask" : "Settings", "Hidden")
+        }
+        let shown = reminders.visibleItems
+        guard !shown.isEmpty else { return ("Open", "Hidden") }
+        let flagged = shown.filter(\.flagged).count
+        let flag = flagged == 0 ? "Flag" : (flagged == shown.count ? "Unflag" : "Mixed")
+        return ("Open", flag)
+    }
+}
+
 struct RemindersPage: View {
     let topBar: TopBarModel
     @Bindable var reminders: RemindersController
@@ -223,6 +240,7 @@ struct RemindersPage: View {
                         Spacer(minLength: 0)
                         GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many reminders are showing") { ReminderCountVoice.speakCount() }
                         GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether a new reminder is typed") { ReminderLineVoice.speakLine() }
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the reminders button says") { ReminderButtonVoice.speakButtons() }
                     }
                     GlanceEmpty(symbol: "list.bullet.circle.fill", tint: Theme.ember,
                                 text: reminders.access == .notDetermined ? "See and tick off your Apple Reminders here." : "Zeus can't see Reminders. Turn it on in System Settings, Privacy, Reminders.",
@@ -237,6 +255,7 @@ struct RemindersPage: View {
                         GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which reminders are showing") { ReminderListVoice.speakList() }
                         GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many reminders are showing") { ReminderCountVoice.speakCount() }
                         GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether a new reminder is typed") { ReminderLineVoice.speakLine() }
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the reminders button says") { ReminderButtonVoice.speakButtons() }
                         ForEach(ReminderFilter.allCases) { filter in
                             ReminderChip(title: filter.rawValue, count: reminders.count(for: filter), selected: reminders.filter == filter) { reminders.filter = filter }
                         }
