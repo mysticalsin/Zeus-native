@@ -16834,6 +16834,77 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The calendar side, or a spoken "what is the calendar side showing", says the open event or the reminder list.
+    func sayCalendarSide() {
+        presentCalendarSide(speak: true)
+    }
+
+    private func answerCalendarSide(speak: Bool) -> TurnResult {
+        presentCalendarSide(speak: speak)
+        return TurnResult(spoken: calendarSideLine())
+    }
+
+    private func presentCalendarSide(speak: Bool) {
+        let parts = calendarSideParts()
+        let line = CalendarSideAsk.line(pane: parts.pane, body: parts.body, tail: parts.tail)
+        let plan = CalendarSideDraw.plan(pane: parts.pane, body: parts.body, tail: parts.tail)
+        buddy.idle()
+        showCalendarSide(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same event or reminder list the side panel draws. Titles stay unspoken.
+    /// Nothing is opened, joined, or fetched.
+    private func calendarSideParts() -> (pane: String, body: String, tail: String) {
+        guard let bar = notch.topBar else { return ("Missing", "Off", "Hidden") }
+        if let id = bar.calendarDetailID,
+           let event = bar.calendarEvents.first(where: { $0.id == id }) ?? bar.events.first(where: { $0.id == id }) {
+            return ("Event", event.isAllDay ? "All" : "Timed", event.meetingURL == nil ? "Plain" : "Join")
+        }
+        guard CalendarSideRead.allowed() else { return ("List", "Off", "Hidden") }
+        let open = bar.openReminders.count
+        if open == 0 { return ("List", "Clear", "None") }
+        if open <= CalendarSideAsk.shown { return ("List", "Full", String(open)) }
+        return ("List", "Part", String(CalendarSideAsk.shown))
+    }
+
+    private func calendarSideLine() -> String {
+        let parts = calendarSideParts()
+        return CalendarSideAsk.line(pane: parts.pane, body: parts.body, tail: parts.tail)
+    }
+
+    /// Draws Side, then the three facts. The caller speaks the full line.
+    private func showCalendarSide(_ plan: CalendarSideDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyCalendarSide(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyCalendarSide(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyCalendarSide(_ plan: CalendarSideDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -18296,6 +18367,11 @@ final class VoiceTurnController {
         }
         if ClipTextAsk.matches(transcript) {
             let result = answerClipText(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if CalendarSideAsk.matches(transcript) {
+            let result = answerCalendarSide(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

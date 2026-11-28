@@ -932,6 +932,19 @@ private struct CalendarDayList: View {
     }
 }
 
+/// The calendar side speaks the open event's span and join, or the reminder list beside the day.
+/// It does not open an event, join it, or speak a title.
+enum CalendarSideVoice {
+    static var speakSide: () -> Void = {}
+}
+
+/// The same access check the side list uses. Reading it does not ask for Reminders.
+enum CalendarSideRead {
+    static func allowed() -> Bool {
+        TopBarStyle.isSnapshot || EKEventStore.authorizationStatus(for: .reminder) == .fullAccess
+    }
+}
+
 /// Details of the picked event, or the open reminders when none is picked.
 private struct CalendarSidePanel: View {
     let topBar: TopBarModel
@@ -942,6 +955,8 @@ private struct CalendarSidePanel: View {
                 HStack(spacing: 6) {
                     Capsule().fill(Color(hex: event.colorHex)).frame(width: 3, height: 16)
                     Text(event.title).font(TopBarStyle.label(13, .bold)).foregroundStyle(Theme.cloudPrimary).lineLimit(2)
+                    Spacer(minLength: 0)
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the calendar side is showing") { CalendarSideVoice.speakSide() }
                 }
                 Text(event.isAllDay ? "All day, \(event.start.formatted(ZeusDates.style.weekday(.abbreviated).day().month(.abbreviated)))"
                      : "\(event.start.formatted(ZeusDates.style.weekday(.abbreviated).day().month(.abbreviated).hour().minute())) – \(event.end.formatted(ZeusDates.style.hour().minute()))")
@@ -959,15 +974,19 @@ private struct CalendarSidePanel: View {
             }
         } else {
             VStack(alignment: .leading, spacing: 6) {
-                Text("REMINDERS").font(TopBarStyle.label(9.5, .bold)).foregroundStyle(Theme.ember)
-                let remindersAllowed = TopBarStyle.isSnapshot || EKEventStore.authorizationStatus(for: .reminder) == .fullAccess
+                HStack(spacing: 6) {
+                    Text("REMINDERS").font(TopBarStyle.label(9.5, .bold)).foregroundStyle(Theme.ember)
+                    Spacer(minLength: 0)
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the calendar side is showing") { CalendarSideVoice.speakSide() }
+                }
+                let remindersAllowed = CalendarSideRead.allowed()
                 if !remindersAllowed {
                     Text("Allow Reminders to see them here.").font(TopBarStyle.label(11)).foregroundStyle(Theme.cloudQuiet)
                     NotchActionButton(title: "Allow Reminders", tint: Theme.bolt) { topBar.openPermissions() }
                 } else if topBar.openReminders.isEmpty {
                     Text("All done").font(TopBarStyle.label(11)).foregroundStyle(Theme.cloudQuiet)
                 }
-                ForEach(remindersAllowed ? Array(topBar.openReminders.prefix(6)) : []) { reminder in
+                ForEach(remindersAllowed ? Array(topBar.openReminders.prefix(CalendarSideAsk.shown)) : []) { reminder in }
                     HStack(spacing: 6) {
                         Circle().strokeBorder(Theme.cloudSecondary, lineWidth: 1.2).frame(width: 11, height: 11)
                         Text(reminder.title).font(TopBarStyle.label(11)).foregroundStyle(Theme.cloudPrimary).lineLimit(1)
