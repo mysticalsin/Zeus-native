@@ -1086,6 +1086,27 @@ enum NameButtonVoice {
     }
 }
 
+/// Confirm, Not them, and Accept speak whether each is on a speaker row.
+/// Names stay unspoken. Nothing is confirmed or accepted.
+enum ConfirmButtonVoice {
+    static var speakConfirm: () -> Void = {}
+    static var rows: [String: (confirm: Bool, accept: Bool)] = [:]
+
+    static func sync(id: String, confirm: Bool, accept: Bool) {
+        rows[id] = (confirm, accept)
+    }
+
+    static func release(_ id: String) {
+        rows[id] = nil
+    }
+
+    static var parts: (confirm: String, accept: String) {
+        let confirm = rows.values.contains { $0.confirm }
+        let accept = rows.values.contains { $0.accept }
+        return (confirm ? "Shown" : "Hidden", accept ? "Shown" : "Hidden")
+    }
+}
+
 /// One speaker of the meeting: colour dot, name, talk time and a thin bar for their share of the talking.
 /// With tools, the name is a button: tap it, type a name, press Return. A suggestion shows as "Name?" with Accept.
 private struct ScribeSpeakerRow: View {
@@ -1111,6 +1132,7 @@ private struct ScribeSpeakerRow: View {
                 Circle().fill(tint).frame(width: 7, height: 7)
                 if canRename {
                     GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the name button says") { NameButtonVoice.speakName() }
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the confirm button says") { ConfirmButtonVoice.speakConfirm() }
                     Button { startEditing() } label: {
                         Text(shownName)
                             .font(TopBarStyle.label(11, .semibold)).foregroundStyle(Theme.cloudPrimary).lineLimit(1)
@@ -1153,10 +1175,11 @@ private struct ScribeSpeakerRow: View {
         .accessibilityElement(children: editing ? .contain : .ignore)
         .accessibilityLabel(entry.speaker.displayName)
         .accessibilityValue("\(time), \(percent) percent of the talking")
-        .onAppear { syncName() }
-        .onDisappear { NameButtonVoice.release(entry.speaker.id) }
-        .onChange(of: editing) { syncName() }
+        .onAppear { syncName(); syncConfirm() }
+        .onDisappear { NameButtonVoice.release(entry.speaker.id); ConfirmButtonVoice.release(entry.speaker.id) }
+        .onChange(of: editing) { syncName(); syncConfirm() }
         .onChange(of: draft) { syncName() }
+        .onChange(of: confirmFlags) { syncConfirm() }
     }
 
     private var suggestion: ScribeNameSuggestion? {
@@ -1245,6 +1268,18 @@ private struct ScribeSpeakerRow: View {
             }
         }
         .padding(.top, 3)
+    }
+
+    private var confirmFlags: String {
+        let waiting = !editing && identity != nil && identity?.confirmed == false
+        let offered = !editing && suggestion != nil
+        return "\(waiting)-\(offered)"
+    }
+
+    private func syncConfirm() {
+        let waiting = !editing && identity != nil && identity?.confirmed == false
+        let offered = !editing && suggestion != nil
+        ConfirmButtonVoice.sync(id: entry.speaker.id, confirm: waiting, accept: offered)
     }
 
     private func syncName() {
