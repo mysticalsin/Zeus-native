@@ -88,6 +88,12 @@ enum ChatMenuVoice {
     static var speakMenu: () -> Void = {}
 }
 
+/// The chat bar speaks whether Conversation and Visual explanation are on the window.
+/// It does not open the window or start an explanation.
+enum ChatBarVoice {
+    static var speakBar: () -> Void = {}
+}
+
 /// The chat link speaks whether this chat has a visual explanation, and whether a sidebar link is unsaved or gone.
 /// The warning words stay unspoken. Nothing is saved or opened.
 enum ChatLinkVoice {
@@ -109,6 +115,7 @@ struct ChatWindowView: View {
             VStack(spacing: 0) {
                 if visualEnabled == "true" {
                     HStack {
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the conversation buttons are on the chat") { ChatBarVoice.speakBar() }
                         Button("Conversation") { showingVisual = false; explanation?.stop() }
                             .buttonStyle(.borderless)
                         Button { if explanation == nil { explanation = makeExplanation() }; showingVisual = true } label: {
@@ -159,6 +166,7 @@ private struct ChatSidebar: View {
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether this chat has a visual explanation") { ChatLinkVoice.speakLink() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how the chat search is set") { ChatSearchVoice.speakSearch() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the chat pin says") { ChatMenuVoice.speakMenu() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the conversation buttons are on the chat") { ChatBarVoice.speakBar() }
             }
             .padding(.horizontal, 8)
             .frame(height: 30)
