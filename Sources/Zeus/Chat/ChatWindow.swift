@@ -82,6 +82,12 @@ enum ChatPaneVoice {
     static var pinnedCount: () -> Int = { 0 }
 }
 
+/// The chat link speaks whether this chat has a visual explanation, and whether a sidebar link is unsaved or gone.
+/// The warning words stay unspoken. Nothing is saved or opened.
+enum ChatLinkVoice {
+    static var speakLink: () -> Void = {}
+}
+
 struct ChatWindowView: View {
     let chat: ChatModel
     var makeExplanation: () -> ExplanationController? = { nil }
@@ -107,9 +113,14 @@ struct ChatWindowView: View {
                     Divider()
                 }
                 if let error = chat.visualStoreError {
-                    Text(error).font(.caption).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 14).padding(.vertical, 8)
-                        .accessibilityIdentifier("explanation.sidebar-save-error")
+                    HStack(alignment: .top, spacing: 8) {
+                        Text(error).font(.caption).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("explanation.sidebar-save-error")
+                        Spacer(minLength: 0)
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether this chat has a visual explanation") { ChatLinkVoice.speakLink() }
+                    }
+                    .padding(.horizontal, 14).padding(.vertical, 8)
                 }
                 if showingVisual, visualEnabled == "true", let explanation {
                     ExplanationPane(controller: explanation, conversationID: chat.current.id) {
@@ -139,6 +150,7 @@ private struct ChatSidebar: View {
                     .textFieldStyle(.plain).font(TopBarStyle.label(12)).foregroundStyle(Theme.cloudPrimary)
                 GlyphButton(symbol: "square.and.pencil", size: 11, tint: Theme.bolt, label: "New chat") { chat.newChat() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the chat window is open") { ChatPaneVoice.speakPane() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether this chat has a visual explanation") { ChatLinkVoice.speakLink() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how the chat search is set") { ChatSearchVoice.speakSearch() }
             }
             .padding(.horizontal, 8)
