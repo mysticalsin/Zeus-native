@@ -9,6 +9,26 @@ enum SpeakerSetupVoice {
     static var namesOn: () -> Bool = { AXIsProcessTrusted() }
 }
 
+/// Tell voices apart and Follow speakers live speak Download, Cancel, or Try again. Nothing is downloaded.
+enum ModelButtonVoice {
+    static var speakModel: () -> Void = {}
+    static var onPage = false
+    static var apart = "Hidden"
+    static var live = "Hidden"
+
+    static func sync(apart: String, live: String) {
+        onPage = true
+        self.apart = apart
+        self.live = live
+    }
+
+    static func close() {
+        onPage = false
+        apart = "Hidden"
+        live = "Hidden"
+    }
+}
+
 /// Settings: Speaker recognition for Scribe. One optional model (about 150 MB, on this Mac) that tells similar
 /// voices apart, and the voices the owner chose to remember. The model downloads only when Download is clicked.
 @MainActor
@@ -23,6 +43,7 @@ struct SpeakerRecognitionCard: View {
             HStack {
                 Spacer(minLength: 0)
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how speaker recognition is set") { SpeakerSetupVoice.speakSetup() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the speaker model button says") { ModelButtonVoice.speakModel() }
             }
             modelRow
             GSDivider()
@@ -50,7 +71,32 @@ struct SpeakerRecognitionCard: View {
             model.refresh()
             live.refresh()
             voices.reload()
+            publishModelButtons()
         }
+        .onDisappear { ModelButtonVoice.close() }
+        .onChange(of: modelButtonToken) { publishModelButtons() }
+    }
+
+    private var modelSpeak: some View {
+        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the speaker model button says") { ModelButtonVoice.speakModel() }
+    }
+
+    /// Download, Cancel, or Try again on each model row. Reading the state does not download.
+    private var modelButtonToken: String {
+        "\(modelFace(model.state))|\(modelFace(live.state))"
+    }
+
+    private func modelFace(_ state: ModelPreparation.State) -> String {
+        switch state {
+        case .ready: "Hidden"
+        case .preparing: "Cancel"
+        case .failed: "Retry"
+        case .idle: "Download"
+        }
+    }
+
+    private func publishModelButtons() {
+        ModelButtonVoice.sync(apart: modelFace(model.state), live: modelFace(live.state))
     }
 
     @ViewBuilder private var modelRow: some View {
@@ -61,14 +107,17 @@ struct SpeakerRecognitionCard: View {
                     GSStatus(ok: true, text: "Ready")
                 case .preparing:
                     if let progress = model.progress { GSStatus(ok: false, text: "\(Int((progress * 100).rounded()))%") }
+                    modelSpeak
                     Button("Cancel") { model.cancel() }
                         .buttonStyle(GSButtonStyle())
                         .accessibilityLabel("Cancel the speaker model download")
                 case .failed:
                     GSStatus(ok: false, text: "Failed")
+                    modelSpeak
                     Button("Try again") { model.prepare() }
                         .buttonStyle(GSButtonStyle(prominent: true))
                 case .idle:
+                    modelSpeak
                     Button("Download") { model.prepare() }
                         .buttonStyle(GSButtonStyle(prominent: true))
                         .accessibilityLabel("Download the speaker recognition model")
@@ -85,14 +134,17 @@ struct SpeakerRecognitionCard: View {
                     GSStatus(ok: true, text: "Ready")
                 case .preparing:
                     if let progress = live.progress { GSStatus(ok: false, text: "\(Int((progress * 100).rounded()))%") }
+                    modelSpeak
                     Button("Cancel") { live.cancel() }
                         .buttonStyle(GSButtonStyle())
                         .accessibilityLabel("Cancel the live speaker model download")
                 case .failed:
                     GSStatus(ok: false, text: "Failed")
+                    modelSpeak
                     Button("Try again") { live.prepare() }
                         .buttonStyle(GSButtonStyle(prominent: true))
                 case .idle:
+                    modelSpeak
                     Button("Download") { live.prepare() }
                         .buttonStyle(GSButtonStyle(prominent: true))
                         .accessibilityLabel("Download the live speaker model")
