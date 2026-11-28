@@ -41,6 +41,14 @@ enum BandRowVoice {
     static var snapshot: () -> (book: String, play: String, skip: String) = { ("Away", "Hidden", "Hidden") }
 }
 
+/// The equaliser row buttons speak Reset to flat and Forget this app, and whether Try again is up.
+/// App names stay unspoken. Nothing is reset or forgotten.
+enum FlatButtonVoice {
+    static var speakFlat: () -> Void = {}
+    /// The app row that is open on the card. Nil when the card is off screen or every row is closed.
+    static var openID: String?
+}
+
 /// The equaliser stop buttons speak Try again, and whether Open System Settings is beside it.
 /// Names stay unspoken. Nothing is tapped.
 enum BandStopVoice {
@@ -170,6 +178,7 @@ struct GSEqualiserCard: View {
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which equaliser preset is saved") { BandShapeVoice.speakShape() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether an equaliser app is playing") { BandRowVoice.speakRows() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the equaliser stop button says") { BandStopVoice.speakStop() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the equaliser row button says") { FlatButtonVoice.speakFlat() }
             }
             GSToggleRow(
                 symbol: "slider.vertical.3", title: EqualiserCardActions.switchTitle,
@@ -206,10 +215,13 @@ struct GSEqualiserCard: View {
                     toggleOpen: { toggleOpen(row.bundleID) })
             }
         }
+        .onAppear { FlatButtonVoice.openID = openID }
+        .onDisappear { FlatButtonVoice.openID = nil }
     }
 
     private func toggleOpen(_ id: String) {
         openID = openID == id ? nil : id
+        FlatButtonVoice.openID = openID
     }
 }
 
@@ -348,6 +360,7 @@ private struct EqualiserBandPanel: View {
                         }),
                     options: presetOptions, label: "Preset for \(row.displayName)")
                 Spacer(minLength: 0)
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the equaliser row button says") { FlatButtonVoice.speakFlat() }
                 Button(EqualiserCardActions.resetTitle) { actions?.resetToFlat(row) }
                     .buttonStyle(GSButtonStyle())
                     .accessibilityLabel("Reset \(row.displayName) to flat")

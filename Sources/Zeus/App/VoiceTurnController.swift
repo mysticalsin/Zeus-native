@@ -25958,6 +25958,70 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The equaliser row buttons, or a spoken "what does the equaliser row button say", say Reset to flat and Forget this app.
+    func sayFlatButtons() {
+        presentFlatButtons(speak: true)
+    }
+
+    private func answerFlatButtons(speak: Bool) -> TurnResult {
+        presentFlatButtons(speak: speak)
+        return TurnResult(spoken: flatButtonLine())
+    }
+
+    private func presentFlatButtons(speak: Bool) {
+        let parts = flatButtonParts()
+        let line = FlatButtonAsk.line(row: parts.row, stop: parts.stop)
+        let plan = FlatButtonDraw.plan(row: parts.row, stop: parts.stop)
+        buddy.idle()
+        showFlatButtons(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same Reset to flat, Forget, and Try again buttons the equaliser card draws. Nothing is tapped.
+    private func flatButtonParts() -> (row: String, stop: String) {
+        let row = FlatButtonVoice.openID == nil ? "Hidden" : "Shown"
+        let word = BandStopVoice.snapshot().word
+        let stop = (word == "Again" || word == "Both") ? word : "Hidden"
+        return (row, stop)
+    }
+
+    private func flatButtonLine() -> String {
+        let parts = flatButtonParts()
+        return FlatButtonAsk.line(row: parts.row, stop: parts.stop)
+    }
+
+    /// Draws Flat, then the two facts. The caller speaks the full line.
+    private func showFlatButtons(_ plan: FlatButtonDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyFlatButtons(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyFlatButtons(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyFlatButtons(_ plan: FlatButtonDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -28070,6 +28134,11 @@ final class VoiceTurnController {
         }
         if MeetButtonAsk.matches(transcript) {
             let result = answerMeetButtons(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if FlatButtonAsk.matches(transcript) {
+            let result = answerFlatButtons(speak: speak)
             remember(transcript, result.spoken)
             return result
         }
