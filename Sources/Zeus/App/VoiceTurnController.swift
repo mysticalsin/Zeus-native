@@ -16905,6 +16905,94 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// Scribe's notices, or a spoken "does scribe have a storage notice", say the first one and how many wait behind it.
+    func sayScribeNotice() {
+        presentScribeNotice(speak: true)
+    }
+
+    private func answerScribeNotice(speak: Bool) -> TurnResult {
+        presentScribeNotice(speak: speak)
+        return TurnResult(spoken: scribeNoticeLine())
+    }
+
+    private func presentScribeNotice(speak: Bool) {
+        let parts = scribeNoticeParts()
+        let line = ScribeNoticeAsk.line(front: parts.front, more: parts.more)
+        let plan = ScribeNoticeDraw.plan(front: parts.front, more: parts.more)
+        buddy.idle()
+        showScribeNotice(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same notices the page lists, most urgent first. Warning words and titles stay unspoken.
+    /// Nothing is dismissed, retried, or deleted.
+    private func scribeNoticeParts() -> (front: String, more: String) {
+        let scribe = ScribeController.shared
+        var count = 0
+        var front: String?
+        if let first = scribe.unsavedMeetings.first {
+            front = scribe.pendingDiscardID == first.id ? "Confirm" : "Unsaved"
+            count += scribe.unsavedMeetings.count
+        }
+        if scribe.loadIssue != nil {
+            if front == nil { front = "Load" }
+            count += 1
+        }
+        if scribe.cleanupIssue != nil {
+            if front == nil { front = "Cleanup" }
+            count += 1
+        }
+        if scribe.checkpointIssue != nil {
+            if front == nil { front = "Checkpoint" }
+            count += 1
+        }
+        if scribe.deleteIssue != nil {
+            if front == nil { front = "Delete" }
+            count += 1
+        }
+        guard let front, count > 0 else { return ("Clear", "None") }
+        let more = count - 1
+        guard more <= 99 else { return ("100", "100") }
+        return (front, String(more))
+    }
+
+    private func scribeNoticeLine() -> String {
+        let parts = scribeNoticeParts()
+        return ScribeNoticeAsk.line(front: parts.front, more: parts.more)
+    }
+
+    /// Draws Notices, then the two facts. The caller speaks the full line.
+    private func showScribeNotice(_ plan: ScribeNoticeDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyScribeNotice(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyScribeNotice(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyScribeNotice(_ plan: ScribeNoticeDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -18372,6 +18460,11 @@ final class VoiceTurnController {
         }
         if CalendarSideAsk.matches(transcript) {
             let result = answerCalendarSide(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if ScribeNoticeAsk.matches(transcript) {
+            let result = answerScribeNotice(speak: speak)
             remember(transcript, result.spoken)
             return result
         }
