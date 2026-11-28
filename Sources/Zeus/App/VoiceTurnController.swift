@@ -23738,6 +23738,79 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The session Send button, or a spoken "what does the session send button say", says that button.
+    func saySessionSend() {
+        presentSessionSend(speak: true)
+    }
+
+    private func answerSessionSend(speak: Bool) -> TurnResult {
+        presentSessionSend(speak: speak)
+        return TurnResult(spoken: sessionSendLine())
+    }
+
+    private func presentSessionSend(speak: Bool) {
+        let parts = sessionSendParts()
+        let line = SessionSendAsk.line(word: parts.word, open: parts.open)
+        let plan = SessionSendDraw.plan(word: parts.word, open: parts.open)
+        buddy.idle()
+        showSessionSend(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same Send and Open the session reply draws. The words stay unspoken. Nothing is sent.
+    private func sessionSendParts() -> (word: String, open: String) {
+        guard notch.model.presentation == .panel, notch.topBar?.selectedTab == .chat else { return ("Away", "Hidden") }
+        let hub = AgentHub.shared
+        guard let id = hub.selectedSession, hub.sessions.contains(where: { $0.id == id }) else { return ("Away", "Hidden") }
+        let open = AgentTerminals.shared.canJump(to: id) ? "Shown" : "Hidden"
+        let word: String
+        if hub.sending {
+            word = "Busy"
+        } else if hub.canReply(to: id), !hub.replyDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            word = "Ready"
+        } else {
+            word = "Dim"
+        }
+        return (word, open)
+    }
+
+    private func sessionSendLine() -> String {
+        let parts = sessionSendParts()
+        return SessionSendAsk.line(word: parts.word, open: parts.open)
+    }
+
+    /// Draws Send, then the two facts. The caller speaks the full line.
+    private func showSessionSend(_ plan: SessionSendDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flySessionSend(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flySessionSend(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flySessionSend(_ plan: SessionSendDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -25685,6 +25758,11 @@ final class VoiceTurnController {
         }
         if MeetingCopyAsk.matches(transcript) {
             let result = answerMeetingCopy(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if SessionSendAsk.matches(transcript) {
+            let result = answerSessionSend(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

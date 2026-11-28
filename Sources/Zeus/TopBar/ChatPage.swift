@@ -16,6 +16,12 @@ enum SessionReplyVoice {
     static var speakReply: () -> Void = {}
 }
 
+/// The session Send button speaks Send or Sending, and whether Open is on the page.
+/// The words stay unspoken. Nothing is sent.
+enum SessionSendVoice {
+    static var speakSend: () -> Void = {}
+}
+
 /// Chat tab as the agent hub. Running Claude Code, Codex, Gemini and Cursor sessions on the left,
 /// the selected one on the right with a reply field that types into its terminal (after an approval
 /// card); "New chat" picks an agent, a project folder and an instruction and starts it in a terminal.
@@ -234,6 +240,7 @@ private struct AgentReplyPane: View {
                     .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                     .disabled(!canType)
                     .opacity(canType ? 1 : 0.5)
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the session send button says") { SessionSendVoice.speakSend() }
                 if AgentTerminals.shared.canJump(to: session.id) {
                     CardButton(title: "Open", tint: Theme.cloudSecondary, filled: false) { hub.openTerminal(session.id) }
                 }
