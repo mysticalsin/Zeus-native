@@ -27792,6 +27792,70 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The add event button, or a spoken "what does the add event button say", says Add or Open Settings.
+    func sayEventButtons() {
+        presentEventButtons(speak: true)
+    }
+
+    private func answerEventButtons(speak: Bool) -> TurnResult {
+        presentEventButtons(speak: speak)
+        return TurnResult(spoken: eventButtonLine())
+    }
+
+    private func presentEventButtons(speak: Bool) {
+        let parts = eventButtonParts()
+        let line = EventButtonAsk.line(add: parts.add, side: parts.side)
+        let plan = EventButtonDraw.plan(add: parts.add, side: parts.side)
+        buddy.idle()
+        showEventButtons(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same Add button and month arrows the calendar page draws. Nothing is added.
+    private func eventButtonParts() -> (add: String, side: String) {
+        guard let bar = notch.topBar else { return ("Away", "Away") }
+        let add = bar.quickAddText.trimmingCharacters(in: .whitespaces).isEmpty ? "Dim" : "Ready"
+        let side = bar.calendarAccess == .denied ? "Settings" : "Month"
+        return (add, side)
+    }
+
+    private func eventButtonLine() -> String {
+        let parts = eventButtonParts()
+        return EventButtonAsk.line(add: parts.add, side: parts.side)
+    }
+
+    /// Draws Event, then the two facts. The caller speaks the full line.
+    private func showEventButtons(_ plan: EventButtonDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyEventButtons(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyEventButtons(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyEventButtons(_ plan: EventButtonDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -30044,6 +30108,11 @@ final class VoiceTurnController {
         }
         if CamButtonAsk.matches(transcript) {
             let result = answerCamButtons(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if EventButtonAsk.matches(transcript) {
+            let result = answerEventButtons(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

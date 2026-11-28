@@ -781,6 +781,11 @@ enum CalendarAddVoice {
     static var speakNote: () -> Void = {}
 }
 
+/// The add event button speaks Add, and Open Settings or the month arrows. Nothing is added.
+enum EventButtonVoice {
+    static var speakEvent: () -> Void = {}
+}
+
 /// The picked day speaks how many events are showing and how many are all day. Nothing is added.
 enum DayEventsVoice {
     static var speakDay: () -> Void = {}
@@ -796,12 +801,17 @@ struct CalendarPage: View {
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which day the calendar is showing") { CalendarPageVoice.speakPage() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which month the calendar grid is showing") { CalendarGridVoice.speakGrid() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many events are on this day") { DayEventsVoice.speakDay() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the add event button says") { EventButtonVoice.speakEvent() }
             }
             QuickAddEventBar(topBar: topBar)
             if topBar.calendarAccess == .denied {
-                AccessPrompt(symbol: "calendar", title: "See and add events",
-                             detail: "Calendar access is off. Turn it on in System Settings, Privacy & Security, Calendars.",
-                             button: "Open Settings") { topBar.openPermissions() }
+                ZStack(alignment: .topTrailing) {
+                    AccessPrompt(symbol: "calendar", title: "See and add events",
+                                 detail: "Calendar access is off. Turn it on in System Settings, Privacy & Security, Calendars.",
+                                 button: "Open Settings") { topBar.openPermissions() }
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the add event button says") { EventButtonVoice.speakEvent() }
+                        .padding(8)
+                }
             } else {
                 HStack(spacing: 8) {
                     Tile(padding: 8) { CalendarMonthGrid(topBar: topBar) }
@@ -836,6 +846,7 @@ private struct QuickAddEventBar: View {
                 Text(note).font(.system(size: 10.5)).foregroundStyle(Theme.cloudSecondary).lineLimit(1).truncationMode(.tail).frame(maxWidth: 300, alignment: .trailing)
             }
             GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the calendar add note says") { CalendarAddVoice.speakNote() }
+            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the add event button says") { EventButtonVoice.speakEvent() }
             Button(action: submit) {
                 Text("Add").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.black)
                     .padding(.horizontal, 12).frame(height: 22).background(Capsule().fill(Color.white))
@@ -877,6 +888,7 @@ private struct CalendarMonthGrid: View {
             HStack(spacing: 4) {
                 Text(ZeusDates.string(topBar.calendarMonth, template: "MMMMy")).font(TopBarStyle.label(12, .bold)).foregroundStyle(Theme.cloudPrimary)
                 Spacer()
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the add event button says") { EventButtonVoice.speakEvent() }
                 navButton("chevron.left", "Previous month") { topBar.showMonth(offset: -1) }
                 Button { topBar.goToToday() } label: {
                     Text("Today").font(TopBarStyle.label(10, .semibold)).foregroundStyle(Theme.cloudSecondary)
