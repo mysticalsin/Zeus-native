@@ -116,16 +116,21 @@ final class AboutYouModel {
 }
 
 @MainActor
-final class AboutYouWindow {
+final class AboutYouWindow: NSObject, NSWindowDelegate {
     static let shared = AboutYouWindow()
     private var window: NSWindow?
+    private var model: AboutYouModel?
+    private var flowUp = false
 
     func show() {
         if let window {
             window.makeKeyAndOrderFront(nil)
             NSApp.activate()
+            flowUp = true
             return
         }
+        let model = AboutYouModel()
+        self.model = model
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 560, height: 470),
                               styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
         window.title = "Teach Zeus About You"
@@ -133,11 +138,34 @@ final class AboutYouWindow {
         window.isMovableByWindowBackground = true
         window.isReleasedWhenClosed = false
         window.backgroundColor = NSColor(Theme.storm)
-        window.contentView = NSHostingView(rootView: AboutYouView(model: AboutYouModel(), close: { [weak window] in window?.close() }))
+        window.delegate = self
+        window.contentView = NSHostingView(rootView: AboutYouView(model: model, close: { [weak window] in window?.close() }))
         window.center()
         window.makeKeyAndOrderFront(nil)
         NSApp.activate()
         self.window = window
+        flowUp = true
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        flowUp = false
+    }
+
+    /// The footer buttons on screen. Reading them does not move the step or write a note.
+    func buttonFaces() -> (face: String, back: String) {
+        guard flowUp, let model else { return ("Away", "Away") }
+        switch model.step {
+        case .intro:
+            return ("Start", "Hidden")
+        case .vault:
+            return (model.vault == nil ? "Skip" : "Go", "Shown")
+        case .questions:
+            return (model.profile.isComplete ? "Go" : "Dim", "Shown")
+        case .review:
+            return (model.vault == nil ? "Soft" : "Save", "Shown")
+        case .done:
+            return (model.written == nil ? "Done" : "Filed", "Hidden")
+        }
     }
 }
 
@@ -264,8 +292,13 @@ struct AboutYouView: View {
             title("Thanks, \(model.profile.name.trimmingCharacters(in: .whitespaces))")
             body("Your profile note is in your vault's inbox. You can come back here any time from Settings.")
             if let written = model.written {
-                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([written]) }
-                    .buttonStyle(ZeusButtonStyle(prominent: false))
+                HStack(spacing: 8) {
+                    Button { YouButtonVoice.speakYou() } label: { Image(systemName: "speaker.wave.2.fill") }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Say what the about you button says")
+                    Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([written]) }
+                        .buttonStyle(ZeusButtonStyle(prominent: false))
+                }
             }
         }
     }
@@ -274,6 +307,9 @@ struct AboutYouView: View {
 
     private var footer: some View {
         HStack {
+            Button { YouButtonVoice.speakYou() } label: { Image(systemName: "speaker.wave.2.fill") }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Say what the about you button says")
             if model.step != .intro, model.step != .done {
                 Button("Back") { model.back() }
                     .keyboardShortcut(.cancelAction)
@@ -335,6 +371,11 @@ enum TeachYouVoice {
     static var speakYou: () -> Void = {}
 }
 
+/// The About You footer speaks Not Now, Get Started, Back, Continue, Save Note, or Done. Nothing is saved.
+enum YouButtonVoice {
+    static var speakYou: () -> Void = {}
+}
+
 /// Settings › General: re-open the flow.
 struct AboutYouSettingsRow: View {
     var body: some View {
@@ -344,6 +385,9 @@ struct AboutYouSettingsRow: View {
                 Button { TeachYouVoice.speakYou() } label: { Image(systemName: "speaker.wave.2.fill") }
                     .buttonStyle(.borderless)
                     .accessibilityLabel("Say whether Zeus has been taught about you")
+                Button { YouButtonVoice.speakYou() } label: { Image(systemName: "speaker.wave.2.fill") }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Say what the about you button says")
             }
             Text("Your name, your work and where your notes live. Nothing leaves this Mac.")
                 .font(.callout).foregroundStyle(.secondary)
