@@ -474,6 +474,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             DictationShownVoice.speakShown = { [weak self] in self?.voice.sayDictationShown() }
             ScriptPreviewVoice.speakPreview = { [weak self] in self?.voice.sayScriptPreview() }
             AgendaCardVoice.speakCard = { [weak self] in self?.voice.sayAgendaCard() }
+            HourStripVoice.speakStrip = { [weak self] in self?.voice.sayHourStrip() }
             ExtraPreferences.speakEvents = { [weak self] in self?.voice.saySoundEvents() }
             OtherAppsVoice.speakApps = { [weak self] in self?.voice.sayOtherApps() }
             HomeSlots.speakStyles = { [weak self] in self?.voice.sayHomeStyles() }

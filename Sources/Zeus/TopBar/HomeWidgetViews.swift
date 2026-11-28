@@ -259,7 +259,7 @@ struct HomeWidgetCard: View {
     }
 
     private func weatherHourly(_ weather: WeatherSnapshot) -> some View {
-        let hours = Array(weather.hours.prefix(8))
+        let hours = Array(weather.hours.prefix(HourStripAsk.shown))
         return VStack(alignment: .leading, spacing: 2) {
             caption("Next hours", place.isEmpty ? weather.phrase : "\(place) · \(topBar.temperature(weather.temperature))")
             Spacer(minLength: 0)

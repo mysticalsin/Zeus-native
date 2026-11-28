@@ -17399,6 +17399,71 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The hour strip, or a spoken "how many forecast hours", says the count and whether eight fit.
+    func sayHourStrip() {
+        presentHourStrip(speak: true)
+    }
+
+    private func answerHourStrip(speak: Bool) -> TurnResult {
+        presentHourStrip(speak: speak)
+        return TurnResult(spoken: hourStripLine())
+    }
+
+    private func presentHourStrip(speak: Bool) {
+        let parts = hourStripParts()
+        let line = HourStripAsk.line(see: parts.see, count: parts.count, strip: parts.strip)
+        let plan = HourStripDraw.plan(see: parts.see, count: parts.count, strip: parts.strip)
+        buddy.idle()
+        showHourStrip(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same hours the forecast strip draws. Temperatures stay unspoken, and nothing is fetched.
+    private func hourStripParts() -> (see: String, count: String, strip: String) {
+        guard let weather = notch.topBar?.weather else { return ("Missing", "Hidden", "Hidden") }
+        let count = weather.hours.count
+        guard count <= 99 else { return ("100", "100", "Some") }
+        if count == 0 { return ("Empty", "0", "None") }
+        return ("Ready", String(count), count > HourStripAsk.shown ? "Some" : "All")
+    }
+
+    private func hourStripLine() -> String {
+        let parts = hourStripParts()
+        return HourStripAsk.line(see: parts.see, count: parts.count, strip: parts.strip)
+    }
+
+    /// Draws Hours, then the three facts. The caller speaks the full line.
+    private func showHourStrip(_ plan: HourStripDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyHourStrip(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyHourStrip(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyHourStrip(_ plan: HourStripDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -18901,6 +18966,11 @@ final class VoiceTurnController {
         }
         if AgendaCardAsk.matches(transcript) {
             let result = answerAgendaCard(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if HourStripAsk.matches(transcript) {
+            let result = answerHourStrip(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

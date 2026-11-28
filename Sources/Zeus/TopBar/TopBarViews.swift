@@ -1045,6 +1045,11 @@ enum WeatherAirVoice {
     static var speakAir: () -> Void = {}
 }
 
+/// The hour strip speaks how many forecast hours there are and whether eight fit. It does not fetch.
+enum HourStripVoice {
+    static var speakStrip: () -> Void = {}
+}
+
 struct WeatherPage: View {
     let topBar: TopBarModel
 
@@ -1064,6 +1069,7 @@ struct WeatherPage: View {
                     GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say if rain is coming") { topBar.speakRain() }
                     GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the forecast is ready") { WeatherPageVoice.speakPage() }
                     GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the humidity and wind") { WeatherAirVoice.speakAir() }
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the hour strip fits") { HourStripVoice.speakStrip() }
                     GlyphButton(symbol: "arrow.clockwise", size: 11, tint: Theme.cloudSecondary, label: "Refresh weather") { topBar.refreshWeather() }
                 }
                 if let rain = weather.rainSoon() {
@@ -1071,7 +1077,7 @@ struct WeatherPage: View {
                         .font(TopBarStyle.label(11, .semibold)).foregroundStyle(Theme.sky)
                 }
                 HStack(spacing: 6) {
-                    ForEach(Array(weather.hours.prefix(8).enumerated()), id: \.offset) { _, hour in
+                    ForEach(Array(weather.hours.prefix(HourStripAsk.shown).enumerated()), id: \.offset) { _, hour in
                         VStack(spacing: 4) {
                             Text(hour.time.formatted(ZeusDates.style.hour())).font(TopBarStyle.label(9.5)).foregroundStyle(Theme.cloudQuiet)
                             Image(systemName: WeatherSnapshot.symbol(for: hour.sky, isDay: true))
@@ -1090,6 +1096,7 @@ struct WeatherPage: View {
                     Spacer(minLength: 0)
                     GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the forecast is ready") { WeatherPageVoice.speakPage() }
                     GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the humidity and wind") { WeatherAirVoice.speakAir() }
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the hour strip fits") { HourStripVoice.speakStrip() }
                 }
                 if topBar.weatherCity.trimmingCharacters(in: .whitespaces).isEmpty, !TimeZone.current.identifier.contains("/") {
                     AccessPrompt(symbol: "cloud.sun.fill", title: "Weather", detail: "Type your city in Settings to see the weather.",
