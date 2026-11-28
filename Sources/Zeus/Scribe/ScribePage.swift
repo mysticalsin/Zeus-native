@@ -23,6 +23,12 @@ enum ScribeButtonVoice {
     static var speakButtons: () -> Void = {}
 }
 
+/// The open meeting speaks Delete permanently, and whether Keep is on the page.
+/// The note and the title stay unspoken. Nothing is deleted.
+enum ScribeDeleteVoice {
+    static var speakDelete: () -> Void = {}
+}
+
 /// The end screen speaks whether Scribe is counting down or finishing, and why. It does not end the meeting.
 enum ScribeEndVoice {
     static var speakEnd: () -> Void = {}
@@ -72,6 +78,7 @@ struct ScribePage: View {
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what stage Scribe is on") { ScribeStageVoice.speakStage() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the Scribe microphone line is clear") { ScribeLineVoice.speakLine() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether a speaker name is waiting") { ScribeSpeakerVoice.speakSpeakers() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the saved meeting delete button says") { ScribeDeleteVoice.speakDelete() }
             }
             // Persistent until the person retries or dismisses it; the controller also announces it.
             // At most one storage banner is shown, the most urgent first; the rest are counted, and each
@@ -512,6 +519,7 @@ private struct ScribeRecapDetail: View {
                 setActionItem: { scribe.setActionItem($0, done: $1, for: recap.id) },
                 close: { scribe.closeRecap() },
                 actions: {
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the saved meeting delete button says") { ScribeDeleteVoice.speakDelete() }
                     if scribe.pendingDeleteID == recap.id {
                         ScribeDeleteConfirm(scribe: scribe, id: recap.id)
                     } else {

@@ -22403,6 +22403,71 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The saved meeting, or a spoken "what does the saved meeting delete button say", says Delete and Keep.
+    func sayScribeDelete() {
+        presentScribeDelete(speak: true)
+    }
+
+    private func answerScribeDelete(speak: Bool) -> TurnResult {
+        presentScribeDelete(speak: speak)
+        return TurnResult(spoken: scribeDeleteLine())
+    }
+
+    private func presentScribeDelete(speak: Bool) {
+        let parts = scribeDeleteParts()
+        let line = ScribeDeleteAsk.line(see: parts.see, ask: parts.ask, note: parts.note)
+        let plan = ScribeDeleteDraw.plan(see: parts.see, ask: parts.ask, note: parts.note)
+        buddy.idle()
+        showScribeDelete(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same Delete and Keep buttons the open meeting draws. The note and the title stay unspoken.
+    private func scribeDeleteParts() -> (see: String, ask: String, note: String) {
+        let scribe = ScribeController.shared
+        guard let recap = scribe.openedRecap else { return ("Away", "Hidden", "Hidden") }
+        let ask = scribe.pendingDeleteID == recap.id ? "Confirm" : "Ready"
+        let note = (recap.transcriptionNote != nil || recap.micExcludedDuringCall) ? "Waiting" : "Clear"
+        return ("Open", ask, note)
+    }
+
+    private func scribeDeleteLine() -> String {
+        let parts = scribeDeleteParts()
+        return ScribeDeleteAsk.line(see: parts.see, ask: parts.ask, note: parts.note)
+    }
+
+    /// Draws Delete, then the three facts. The caller speaks the full line.
+    private func showScribeDelete(_ plan: ScribeDeleteDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyScribeDelete(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyScribeDelete(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyScribeDelete(_ plan: ScribeDeleteDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -24255,6 +24320,11 @@ final class VoiceTurnController {
         }
         if PrompterStartAsk.matches(transcript) {
             let result = answerPrompterStart(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if ScribeDeleteAsk.matches(transcript) {
+            let result = answerScribeDelete(speak: speak)
             remember(transcript, result.spoken)
             return result
         }
