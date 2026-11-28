@@ -443,6 +443,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             HomeNoteVoice.speakNote = { [weak self] in self?.voice.sayHomeNote() }
             AgentWorkVoice.speakWork = { [weak self] in self?.voice.sayAgentWork() }
             DictationListVoice.speakList = { [weak self] in self?.voice.sayDictationList() }
+            TodoLineVoice.speakLine = { [weak self] in self?.voice.sayTodoLine() }
             ExtraPreferences.speakEvents = { [weak self] in self?.voice.saySoundEvents() }
             OtherAppsVoice.speakApps = { [weak self] in self?.voice.sayOtherApps() }
             HomeSlots.speakStyles = { [weak self] in self?.voice.sayHomeStyles() }

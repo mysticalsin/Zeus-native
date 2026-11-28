@@ -15265,6 +15265,70 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The to-do line, or a spoken "is the to-do line empty", says whether a to-do is typed and how many suggestions are showing.
+    func sayTodoLine() {
+        presentTodoLine(speak: true)
+    }
+
+    private func answerTodoLine(speak: Bool) -> TurnResult {
+        presentTodoLine(speak: speak)
+        return TurnResult(spoken: todoLineLine())
+    }
+
+    private func presentTodoLine(speak: Bool) {
+        let parts = todoLineParts()
+        let line = TodoLineAsk.line(draft: parts.draft, ideas: parts.ideas)
+        let plan = TodoLineDraw.plan(draft: parts.draft, ideas: parts.ideas)
+        buddy.idle()
+        showTodoLine(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The typed line and the suggestions the page can show. The words stay unread. Nothing is added.
+    private func todoLineParts() -> (draft: String, ideas: String) {
+        let todo = TodoController.shared
+        let typed = !todo.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let ideas = min(todo.suggestions.count, 3)
+        return (typed ? "Typed" : "Empty", String(ideas))
+    }
+
+    private func todoLineLine() -> String {
+        let parts = todoLineParts()
+        return TodoLineAsk.line(draft: parts.draft, ideas: parts.ideas)
+    }
+
+    /// Draws Line, then the field and the suggestions. The caller speaks the full line.
+    private func showTodoLine(_ plan: TodoLineDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyTodoLine(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyTodoLine(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyTodoLine(_ plan: TodoLineDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -16612,6 +16676,11 @@ final class VoiceTurnController {
         }
         if DictationListAsk.matches(transcript) {
             let result = answerDictationList(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if TodoLineAsk.matches(transcript) {
+            let result = answerTodoLine(speak: speak)
             remember(transcript, result.spoken)
             return result
         }
