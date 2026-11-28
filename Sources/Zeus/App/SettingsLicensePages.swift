@@ -15,6 +15,12 @@ final class SecretDrafts {
     var note = ""
 }
 
+/// The account buttons speak Sign out and whether the key buttons say Save or Remove.
+/// Nothing is saved or removed.
+enum AccountButtonVoice {
+    static var speakAccount: () -> Void = {}
+}
+
 /// Assistant: account (your own keys, or ChatGPT sign-in later), model and behaviour.
 struct AssistantSettings: View {
     let account: AssistantAccount
@@ -32,11 +38,16 @@ struct AssistantSettings: View {
                          note: account.isSignedIn ? account.saved.map(\.title).sorted().joined(separator: ", ") + " saved in the Keychain."
                                                   : "Add a key below, or sign in with ChatGPT when it arrives.",
                          icon: ("person.crop.circle.fill", Color(hex: 0x10A37F))) {
+                    HStack(spacing: 6) {
+                    Button { AccountButtonVoice.speakAccount() } label: { Image(systemName: "speaker.wave.2.fill") }
+                        .buttonStyle(GlassButtonStyle(kind: .secondary, compact: true))
+                        .accessibilityLabel("Say what the account button says")
                     if account.isSignedIn {
                         Button(drafts.confirmSignOut ? "Press again" : "Sign out") {
                             if drafts.confirmSignOut { account.signOut(); drafts.confirmSignOut = false } else { drafts.confirmSignOut = true }
                         }
                         .buttonStyle(GlassButtonStyle(kind: .danger, compact: true))
+                    }
                     }
                 }
                 GlassDivider()

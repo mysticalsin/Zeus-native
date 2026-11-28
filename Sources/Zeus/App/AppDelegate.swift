@@ -592,6 +592,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             ChatFixVoice.speakFix = { [weak self] in self?.voice.sayChatFix() }
             VoiceDesignVoice.speakDesign = { [weak self] in self?.voice.sayVoiceDesign() }
             BrowserButtonVoice.speakButton = { [weak self] in self?.voice.sayBrowserButton() }
+            AccountButtonVoice.speakAccount = { [weak self] in self?.voice.sayAccountButtons() }
             ExtraPreferences.speakEvents = { [weak self] in self?.voice.saySoundEvents() }
             OtherAppsVoice.speakApps = { [weak self] in self?.voice.sayOtherApps() }
             HomeSlots.speakStyles = { [weak self] in self?.voice.sayHomeStyles() }

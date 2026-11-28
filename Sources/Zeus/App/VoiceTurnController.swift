@@ -24501,6 +24501,82 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The account buttons, or a spoken "what does the account button say", say Sign out and the key buttons.
+    func sayAccountButtons() {
+        presentAccountButtons(speak: true)
+    }
+
+    private func answerAccountButtons(speak: Bool) -> TurnResult {
+        presentAccountButtons(speak: speak)
+        return TurnResult(spoken: accountButtonLine())
+    }
+
+    private func presentAccountButtons(speak: Bool) {
+        let parts = accountButtonParts()
+        let line = AccountButtonAsk.line(face: parts.face, keys: parts.keys)
+        let plan = AccountButtonDraw.plan(face: parts.face, keys: parts.keys)
+        buddy.idle()
+        showAccountButtons(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same Sign out and key buttons the account page draws. The keys are not spoken.
+    private func accountButtonParts() -> (face: String, keys: String) {
+        let account = AssistantAccount.shared
+        let drafts = SecretDrafts.shared
+        let face: String
+        if !account.isSignedIn { face = "Hidden" }
+        else if drafts.confirmSignOut { face = "Press" }
+        else { face = "Out" }
+        let marks = AssistantAccount.Provider.allCases.map { provider -> String in
+            if account.saved.contains(provider) { return "Remove" }
+            return (drafts.keys[provider] ?? "").isEmpty ? "Dim" : "Ready"
+        }
+        let keys: String
+        if marks.allSatisfy({ $0 == "Remove" }) { keys = "Remove" }
+        else if marks.allSatisfy({ $0 == "Dim" }) { keys = "Dim" }
+        else if marks.allSatisfy({ $0 == "Ready" }) { keys = "Ready" }
+        else { keys = "Mixed" }
+        return (face, keys)
+    }
+
+    private func accountButtonLine() -> String {
+        let parts = accountButtonParts()
+        return AccountButtonAsk.line(face: parts.face, keys: parts.keys)
+    }
+
+    /// Draws Account, then the two facts. The caller speaks the full line.
+    private func showAccountButtons(_ plan: AccountButtonDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyAccountButtons(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyAccountButtons(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyAccountButtons(_ plan: AccountButtonDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -26503,6 +26579,11 @@ final class VoiceTurnController {
         }
         if BrowserButtonAsk.matches(transcript) {
             let result = answerBrowserButton(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if AccountButtonAsk.matches(transcript) {
+            let result = answerAccountButtons(speak: speak)
             remember(transcript, result.spoken)
             return result
         }
