@@ -1040,6 +1040,11 @@ enum WeatherPageVoice {
     static var speakPage: () -> Void = {}
 }
 
+/// The humidity and wind speak the numbers on the forecast. They do not fetch the weather.
+enum WeatherAirVoice {
+    static var speakAir: () -> Void = {}
+}
+
 struct WeatherPage: View {
     let topBar: TopBarModel
 
@@ -1058,6 +1063,7 @@ struct WeatherPage: View {
                     GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the weather") { sayForecast() }
                     GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say if rain is coming") { topBar.speakRain() }
                     GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the forecast is ready") { WeatherPageVoice.speakPage() }
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the humidity and wind") { WeatherAirVoice.speakAir() }
                     GlyphButton(symbol: "arrow.clockwise", size: 11, tint: Theme.cloudSecondary, label: "Refresh weather") { topBar.refreshWeather() }
                 }
                 if let rain = weather.rainSoon() {
@@ -1083,6 +1089,7 @@ struct WeatherPage: View {
                 HStack {
                     Spacer(minLength: 0)
                     GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the forecast is ready") { WeatherPageVoice.speakPage() }
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the humidity and wind") { WeatherAirVoice.speakAir() }
                 }
                 if topBar.weatherCity.trimmingCharacters(in: .whitespaces).isEmpty, !TimeZone.current.identifier.contains("/") {
                     AccessPrompt(symbol: "cloud.sun.fill", title: "Weather", detail: "Type your city in Settings to see the weather.",
