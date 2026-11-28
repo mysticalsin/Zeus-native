@@ -440,6 +440,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             LearnedBoardVoice.speakBoard = { [weak self] in self?.voice.sayLearnedBoard() }
             ChatSearchVoice.speakSearch = { [weak self] in self?.voice.sayChatSearch() }
             WeatherPageVoice.speakPage = { [weak self] in self?.voice.sayWeatherPage() }
+            HomeNoteVoice.speakNote = { [weak self] in self?.voice.sayHomeNote() }
             ExtraPreferences.speakEvents = { [weak self] in self?.voice.saySoundEvents() }
             OtherAppsVoice.speakApps = { [weak self] in self?.voice.sayOtherApps() }
             HomeSlots.speakStyles = { [weak self] in self?.voice.sayHomeStyles() }

@@ -1,6 +1,11 @@
 import SwiftUI
 import ZeusCore
 
+/// The Home note speaks whether one is saved and whether its card is on Home. The words stay unspoken.
+enum HomeNoteVoice {
+    static var speakNote: () -> Void = {}
+}
+
 /// Sizes of the customise bar under Home's cards.
 enum HomeCustomize {
     static let rowHeight: CGFloat = 28
@@ -552,6 +557,7 @@ struct HomeWidgetCard: View {
                     caption("Note", text.isEmpty ? "Pinned to Home" : "Pinned")
                     Spacer(minLength: 4)
                     GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Read my note") { sayNote() }
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether a home note is saved") { HomeNoteVoice.speakNote() }
                 }
                 if text.isEmpty {
                     Spacer(minLength: 0)
