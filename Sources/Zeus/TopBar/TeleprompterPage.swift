@@ -13,6 +13,12 @@ enum PrompterMoveVoice {
     static var speakMove: () -> Void = {}
 }
 
+/// The setup page speaks whether Start is dim or ready, and whether Follow my voice is on.
+/// The script stays unspoken. Nothing is started.
+enum PrompterStartVoice {
+    static var speakStart: () -> Void = {}
+}
+
 /// The notch teleprompter. Your script reads just under the camera; it follows your voice,
 /// holds while you hover, and the notch hides from screen sharing while it runs.
 struct TeleprompterPage: View {
@@ -120,6 +126,7 @@ private struct PrompterSetup: View {
                         GlyphButton(symbol: "textformat.size.larger", size: 10, label: "Larger") { topBar.prompterTextSize = min(34, topBar.prompterTextSize + 2) }
                     }
                     Spacer(minLength: 0)
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the prompter start button says") { PrompterStartVoice.speakStart() }
                     NotchActionButton(title: "Start  3 · 2 · 1", tint: Theme.bolt) { topBar.startPrompter() }
                         .disabled(script.blocks.isEmpty)
                     Text("Hidden from screen sharing while it runs.").font(TopBarStyle.label(9.5)).foregroundStyle(Theme.cloudQuiet)
