@@ -514,6 +514,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             AwakeMenuVoice.speakMenu = { [weak self] in self?.voice.sayAwakeMenu() }
             ChatLinkVoice.speakLink = { [weak self] in self?.voice.sayChatLink() }
             TilingAccessVoice.speakAccess = { [weak self] in self?.voice.sayTilingAccess() }
+            ScribeLineVoice.speakLine = { [weak self] in self?.voice.sayScribeLine() }
             ExtraPreferences.speakEvents = { [weak self] in self?.voice.saySoundEvents() }
             OtherAppsVoice.speakApps = { [weak self] in self?.voice.sayOtherApps() }
             HomeSlots.speakStyles = { [weak self] in self?.voice.sayHomeStyles() }

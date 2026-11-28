@@ -20274,6 +20274,81 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The live Scribe lines, or a spoken "is the scribe microphone line clear", say those lines.
+    func sayScribeLine() {
+        presentScribeLine(speak: true)
+    }
+
+    private func answerScribeLine(speak: Bool) -> TurnResult {
+        presentScribeLine(speak: speak)
+        return TurnResult(spoken: scribeLineLine())
+    }
+
+    private func presentScribeLine(speak: Bool) {
+        let parts = scribeLineParts()
+        let line = ScribeLineAsk.line(see: parts.see, hear: parts.hear, sound: parts.sound, write: parts.write)
+        let plan = ScribeLineDraw.plan(see: parts.see, hear: parts.hear, sound: parts.sound, write: parts.write)
+        buddy.idle()
+        showScribeLine(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same lines the recording page draws. The warning words stay unspoken.
+    private func scribeLineParts() -> (see: String, hear: String, sound: String, write: String) {
+        let scribe = ScribeController.shared
+        guard case .recording = scribe.presentation(at: Date(), reduceMotion: true) else {
+            return ("Away", "Hidden", "Hidden", "Hidden")
+        }
+        let hear: String
+        if scribe.microphoneNote == nil {
+            hear = "Clear"
+        } else if scribe.micMute == .unknown {
+            hear = "Unknown"
+        } else {
+            hear = "Shared"
+        }
+        let sound = scribe.systemAudioStalled ? "Stalled" : "Clear"
+        let write = scribe.transcriptionIssue == nil ? "Clear" : "Problem"
+        return ("Live", hear, sound, write)
+    }
+
+    private func scribeLineLine() -> String {
+        let parts = scribeLineParts()
+        return ScribeLineAsk.line(see: parts.see, hear: parts.hear, sound: parts.sound, write: parts.write)
+    }
+
+    /// Draws Lines, then the four facts. The caller speaks the full line.
+    private func showScribeLine(_ plan: ScribeLineDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyScribeLine(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyScribeLine(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyScribeLine(_ plan: ScribeLineDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -21976,6 +22051,11 @@ final class VoiceTurnController {
         }
         if TilingAccessAsk.matches(transcript) {
             let result = answerTilingAccess(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if ScribeLineAsk.matches(transcript) {
+            let result = answerScribeLine(speak: speak)
             remember(transcript, result.spoken)
             return result
         }
