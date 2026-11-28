@@ -36,7 +36,7 @@ public enum BannerDismissRulesBox {
     /// Comma-separated bundle ids. Each piece is trimmed and lowercased. Empty pieces are dropped.
     public static func parseTickedApps(_ raw: String) -> Set<String> {
         Set(raw.split(separator: ",").map {
-            $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            BannerTickedAppsBox.trimmedPiece(String($0)).lowercased()
         }.filter { !$0.isEmpty })
     }
 
