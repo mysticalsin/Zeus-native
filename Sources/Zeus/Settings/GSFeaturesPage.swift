@@ -139,6 +139,7 @@ struct FeaturesSettingsPage: View {
             HStack {
                 Spacer(minLength: 0)
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how research is set") { ResearchSetupVoice.speakSetup() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the research button says") { FolderButtonVoice.speakFolder() }
             }
             GSRow(symbol: "magnifyingglass", title: "Depth", text: "Quick takes a few searches. Deep reads many sources and takes minutes. You can always say \u{201C}deep research\u{201D}.") {
                 GSPopup(selection: store.stringBinding("research.depth"), options: FeatureSettings.researchDepthChoices)
@@ -146,6 +147,7 @@ struct FeaturesSettingsPage: View {
             GSDivider()
             GSRow(symbol: "folder", title: "Save reports in", text: folderText) {
                 HStack(spacing: 8) {
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the research button says") { FolderButtonVoice.speakFolder() }
                     Button("Choose") { chooseFolder() }.buttonStyle(GSButtonStyle())
                     if !store.string("research.folder").isEmpty { Button("Default") { store.set("research.folder", "") }.buttonStyle(GSButtonStyle()) }
                 }
@@ -229,6 +231,12 @@ struct GSTextInput: View {
     }
 }
 
+/// The research buttons speak Choose, and whether Default is beside it. Allow on the Scribe card stays in that answer.
+/// A folder path stays unspoken. Nothing is chosen or requested.
+enum FolderButtonVoice {
+    static var speakFolder: () -> Void = {}
+}
+
 /// Scribe's one row, "When a meeting starts", and the row that names what blocks an automatic start, if anything.
 /// It draws what it is given: the page supplies the choice, the block and the Allow action.
 struct ScribeAutoStartCard: View {
@@ -254,10 +262,13 @@ struct ScribeAutoStartCard: View {
                 GSDivider()
                 GSRow(symbol: block == .firstRecordingOwed ? "record.circle" : "mic.slash", title: words) {
                     if block == .microphoneNotAsked || block == .microphoneDenied {
-                        Button("Allow") { allow(block) }
-                            .buttonStyle(GSButtonStyle())
-                            .accessibilityLabel("Allow microphone")
-                            .padding(.trailing, 13.5)
+                        HStack(spacing: 8) {
+                            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the research button says") { FolderButtonVoice.speakFolder() }
+                            Button("Allow") { allow(block) }
+                                .buttonStyle(GSButtonStyle())
+                                .accessibilityLabel("Allow microphone")
+                        }
+                        .padding(.trailing, 13.5)
                     }
                 }
             }

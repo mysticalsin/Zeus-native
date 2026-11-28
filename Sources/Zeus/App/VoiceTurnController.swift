@@ -26022,6 +26022,71 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The research button, or a spoken "what does the research button say", says Choose or Default.
+    func sayFolderButtons() {
+        presentFolderButtons(speak: true)
+    }
+
+    private func answerFolderButtons(speak: Bool) -> TurnResult {
+        presentFolderButtons(speak: speak)
+        return TurnResult(spoken: folderButtonLine())
+    }
+
+    private func presentFolderButtons(speak: Bool) {
+        let parts = folderButtonParts()
+        let line = FolderButtonAsk.line(save: parts.save, allow: parts.allow)
+        let plan = FolderButtonDraw.plan(save: parts.save, allow: parts.allow)
+        buddy.idle()
+        showFolderButtons(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same Choose, Default, and Allow buttons the features page draws. Nothing is chosen.
+    private func folderButtonParts() -> (save: String, allow: String) {
+        let store = SettingsStore.shared
+        let save = store.string("research.folder").isEmpty ? "Only" : "Both"
+        let block = store.autoStartBlock()
+        let allow = (block == .microphoneNotAsked || block == .microphoneDenied) ? "Shown" : "Hidden"
+        return (save, allow)
+    }
+
+    private func folderButtonLine() -> String {
+        let parts = folderButtonParts()
+        return FolderButtonAsk.line(save: parts.save, allow: parts.allow)
+    }
+
+    /// Draws Folder, then the two facts. The caller speaks the full line.
+    private func showFolderButtons(_ plan: FolderButtonDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyFolderButtons(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyFolderButtons(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyFolderButtons(_ plan: FolderButtonDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -28139,6 +28204,11 @@ final class VoiceTurnController {
         }
         if FlatButtonAsk.matches(transcript) {
             let result = answerFlatButtons(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if FolderButtonAsk.matches(transcript) {
+            let result = answerFolderButtons(speak: speak)
             remember(transcript, result.spoken)
             return result
         }
