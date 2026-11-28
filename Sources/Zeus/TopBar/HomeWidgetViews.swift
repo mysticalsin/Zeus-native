@@ -319,7 +319,11 @@ struct HomeWidgetCard: View {
     private func weatherWind(_ weather: WeatherSnapshot) -> some View {
         let speed = topBar.useCelsius ? weather.wind : weather.wind * 0.621371
         return VStack(alignment: .leading, spacing: 0) {
-            caption("Wind", place.isEmpty ? weather.phrase : place)
+            HStack(spacing: 6) {
+                caption("Wind", place.isEmpty ? weather.phrase : place)
+                Spacer(minLength: 0)
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how fast the wind card is") { WindCardVoice.speakCard() }
+            }
             Spacer(minLength: 0)
             HStack(alignment: .lastTextBaseline, spacing: 6) {
                 WindGauge(fraction: min(1, weather.wind / 60), tint: Color(red: 0.55, green: 0.85, blue: 0.95))
@@ -1006,6 +1010,11 @@ struct MiniMonth: View {
 /// The feels-like card speaks whether it matches the air, or how many degrees warmer or cooler it is.
 /// It does not fetch the forecast or speak the city.
 enum FeelsCardVoice {
+    static var speakCard: () -> Void = {}
+}
+
+/// The wind card speaks the speed it prints, in kilometers or miles. It does not fetch the forecast or speak the city.
+enum WindCardVoice {
     static var speakCard: () -> Void = {}
 }
 

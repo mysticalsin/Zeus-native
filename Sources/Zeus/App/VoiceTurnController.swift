@@ -18465,6 +18465,77 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The wind card, or a spoken "how fast is the home wind card", says the printed speed.
+    func sayWindCard() {
+        presentWindCard(speak: true)
+    }
+
+    private func answerWindCard(speak: Bool) -> TurnResult {
+        presentWindCard(speak: speak)
+        return TurnResult(spoken: windCardLine())
+    }
+
+    private func presentWindCard(speak: Bool) {
+        let parts = windCardParts()
+        let line = WindCardAsk.line(see: parts.see, unit: parts.unit, pace: parts.pace)
+        let plan = WindCardDraw.plan(see: parts.see, unit: parts.unit, pace: parts.pace)
+        buddy.idle()
+        showWindCard(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same speed and unit the wind card prints. The city stays unspoken, and nothing is fetched.
+    private func windCardParts() -> (see: String, unit: String, pace: String) {
+        guard let bar = notch.topBar else { return ("Missing", "Hidden", "Hidden") }
+        let stored = HomeSlots.settingIDs.map { SettingsStore.shared.string($0) }
+        let onHome = HomeSlots(stored).kinds.contains(.weather)
+        let style = HomeWidgetKind.weather.resolveVariant(SettingsStore.shared.string(HomeWidgetKind.weather.variantSettingID))
+        guard onHome, style == "wind" else { return ("Off", "Hidden", "Hidden") }
+        guard let weather = bar.weather else { return ("Missing", "Hidden", "Hidden") }
+        let speed = bar.useCelsius ? weather.wind : weather.wind * 0.621371
+        guard speed.isFinite, let printed = Int(exactly: speed.rounded()), (0...WindCardAsk.limit).contains(printed) else {
+            return ("Ready", "Bad", "0")
+        }
+        return ("Ready", bar.useCelsius ? "Kilometers" : "Miles", String(printed))
+    }
+
+    private func windCardLine() -> String {
+        let parts = windCardParts()
+        return WindCardAsk.line(see: parts.see, unit: parts.unit, pace: parts.pace)
+    }
+
+    /// Draws Wind, then the three facts. The caller speaks the full line.
+    private func showWindCard(_ plan: WindCardDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyWindCard(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyWindCard(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyWindCard(_ plan: WindCardDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -20042,6 +20113,11 @@ final class VoiceTurnController {
         }
         if ScribeEndAsk.matches(transcript) {
             let result = answerScribeEnd(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if WindCardAsk.matches(transcript) {
+            let result = answerWindCard(speak: speak)
             remember(transcript, result.spoken)
             return result
         }
