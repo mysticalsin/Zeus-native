@@ -181,12 +181,35 @@ private extension View {
 
 // MARK: General
 
+/// Codex, Claude Code, and Open guide. Nothing is chosen or opened.
+enum AgentPickVoice {
+    static var speakPick: () -> Void = {}
+    static var onPage = false
+    static var pick = "Away"
+    static var guide = "Away"
+
+    static func sync(pick: String) {
+        onPage = true
+        self.pick = pick
+        guide = "Shown"
+    }
+
+    static func close() {
+        onPage = false
+        pick = "Away"
+        guide = "Away"
+    }
+}
+
 private struct GeneralPage: View {
     let navigation: GSNavigation
     let openGuide: () -> Void
     var body: some View {
         GSPageHeading(section: .general, subtitle: "")
             .padding(.bottom, -GS.cardGap)
+            .onAppear { publishAgentButtons() }
+            .onDisappear { AgentPickVoice.close() }
+            .onChange(of: agentToken) { publishAgentButtons() }
         // Window appearance and Language are not rows: the windows are drawn dark only and Zeus speaks English only.
         GSCard("Your defaults") {
             GSRow(symbol: "display.2", title: "Show the notch on") {
@@ -197,7 +220,10 @@ private struct GeneralPage: View {
             }
             GSDivider()
             GSRow(symbol: "bubble.left.and.bubble.right", title: "Default agent", text: "For new conversations opened from the notch.") {
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the default agent") { DefaultAgentVoice.speakAgent() }
+                HStack(spacing: 8) {
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the default agent") { DefaultAgentVoice.speakAgent() }
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the default agent button says") { AgentPickVoice.speakPick() }
+                }
             }
             HStack(spacing: 12) {
                 agentChoice("Codex")
@@ -257,6 +283,18 @@ private struct GeneralPage: View {
 
     private var keepAwake: KeepAwakeSession { .shared }
 
+    /// Codex or Claude Code as the pictures draw them. Reading this does not change the agent.
+    private var agentToken: String {
+        let value = store.string("general.defaultAgent")
+        if value.isEmpty || value == "Codex" { return "Codex" }
+        if value == "Claude Code" { return "Claude" }
+        return "Other"
+    }
+
+    private func publishAgentButtons() {
+        AgentPickVoice.sync(pick: agentToken)
+    }
+
     private func agentChoice(_ name: String) -> some View {
         let selected = SettingsStore.binding("general.defaultAgent").wrappedValue == name || (name == "Codex" && store.string("general.defaultAgent").isEmpty)
         return Button { store.set("general.defaultAgent", name) } label: {
@@ -288,9 +326,12 @@ struct GSSetupCard: View {
     var body: some View {
         GSCard("Setup") {
             GSRow(symbol: "sparkles", title: "Show setup guide", text: "Open the guide again, even if you closed it earlier.", detail: "Revisit agents and permissions.") {
-                Button("Open guide", action: openGuide)
-                    .buttonStyle(GSButtonStyle())
-                    .ownedJourneyControl("settings.general.openGuide")
+                HStack(spacing: 8) {
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the default agent button says") { AgentPickVoice.speakPick() }
+                    Button("Open guide", action: openGuide)
+                        .buttonStyle(GSButtonStyle())
+                        .ownedJourneyControl("settings.general.openGuide")
+                }
             }
         }
     }

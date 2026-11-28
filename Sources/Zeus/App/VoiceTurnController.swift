@@ -30036,6 +30036,68 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The default agent button, or a spoken "what does the default agent button say", says Codex or Claude Code.
+    func sayAgentButtons() {
+        presentAgentButtons(speak: true)
+    }
+
+    private func answerAgentButtons(speak: Bool) -> TurnResult {
+        presentAgentButtons(speak: speak)
+        return TurnResult(spoken: agentButtonLine())
+    }
+
+    private func presentAgentButtons(speak: Bool) {
+        let parts = agentButtonParts()
+        let line = AgentPickAsk.line(pick: parts.pick, guide: parts.guide)
+        let plan = AgentPickDraw.plan(pick: parts.pick, guide: parts.guide)
+        buddy.idle()
+        showAgentButtons(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same Codex, Claude Code, and Open guide buttons the general page draws. Nothing is chosen.
+    private func agentButtonParts() -> (pick: String, guide: String) {
+        guard AgentPickVoice.onPage else { return ("Away", "Away") }
+        return (AgentPickVoice.pick, AgentPickVoice.guide)
+    }
+
+    private func agentButtonLine() -> String {
+        let parts = agentButtonParts()
+        return AgentPickAsk.line(pick: parts.pick, guide: parts.guide)
+    }
+
+    /// Draws Pick, then the two facts. The caller speaks the full line.
+    private func showAgentButtons(_ plan: AgentPickDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyAgentButtons(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyAgentButtons(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyAgentButtons(_ plan: AgentPickDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -32468,6 +32530,11 @@ final class VoiceTurnController {
         }
         if DiskAllowAsk.matches(transcript) {
             let result = answerDiskButtons(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if AgentPickAsk.matches(transcript) {
+            let result = answerAgentButtons(speak: speak)
             remember(transcript, result.spoken)
             return result
         }
