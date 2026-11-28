@@ -1380,6 +1380,12 @@ enum ShelfGroupVoice {
     static var speakGroup: () -> Void = {}
 }
 
+/// The shelf file menu speaks Save to Brain, and whether Make Sticky is on a text file.
+/// Names stay unspoken. Nothing is saved or stuck.
+enum ShelfBrainVoice {
+    static var speakBrain: () -> Void = {}
+}
+
 struct ShelfPage: View {
     let topBar: TopBarModel
     /// The stack whose files are laid out in a ribbon, if one is open.
@@ -1399,6 +1405,7 @@ struct ShelfPage: View {
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether a file is over the shelf") { ShelfDropVoice.speakDrop() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether AirDrop is on the shelf") { ShelfSendVoice.speakSend() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what a shelf stack says") { ShelfGroupVoice.speakGroup() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the shelf file menu says") { ShelfBrainVoice.speakBrain() }
                 Text("Drag them out again, AirDrop, or transcribe audio")
                     .font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudQuiet).multilineTextAlignment(.center)
             }

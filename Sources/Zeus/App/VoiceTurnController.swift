@@ -23368,6 +23368,82 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The shelf file menu, or a spoken "what does the shelf file menu say", says those buttons.
+    func sayShelfBrain() {
+        presentShelfBrain(speak: true)
+    }
+
+    private func answerShelfBrain(speak: Bool) -> TurnResult {
+        presentShelfBrain(speak: speak)
+        return TurnResult(spoken: shelfBrainLine())
+    }
+
+    private func presentShelfBrain(speak: Bool) {
+        let parts = shelfBrainParts()
+        let line = ShelfBrainAsk.line(face: parts.face, stick: parts.stick)
+        let plan = ShelfBrainDraw.plan(face: parts.face, stick: parts.stick)
+        buddy.idle()
+        showShelfBrain(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same menu a loose shelf file draws. Names stay unspoken, and nothing is saved.
+    private func shelfBrainParts() -> (face: String, stick: String) {
+        guard let bar = notch.topBar else { return ("Empty", "Hidden") }
+        let files: [TopBarModel.ShelfItem] = ShelfStacks.cells(bar.shelf).compactMap { cell in
+            if case .item(let item) = cell { return item }
+            return nil
+        }
+        guard !files.isEmpty else { return ("Empty", "Hidden") }
+        let sticky = files.filter { Self.shelfFileCanStick($0.url) }.count
+        if sticky == 0 { return ("Files", "None") }
+        return ("Files", sticky == files.count ? "All" : "Some")
+    }
+
+    /// The same gate the menu uses before it reads the file. The words stay unread.
+    private static func shelfFileCanStick(_ url: URL) -> Bool {
+        guard ["txt", "md", "markdown", "text"].contains(url.pathExtension.lowercased()) else { return false }
+        guard let values = try? url.resourceValues(forKeys: [.fileSizeKey]), let size = values.fileSize else { return false }
+        return size <= 200_000
+    }
+
+    private func shelfBrainLine() -> String {
+        let parts = shelfBrainParts()
+        return ShelfBrainAsk.line(face: parts.face, stick: parts.stick)
+    }
+
+    /// Draws Brain, then the two facts. The caller speaks the full line.
+    private func showShelfBrain(_ plan: ShelfBrainDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyShelfBrain(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyShelfBrain(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyShelfBrain(_ plan: ShelfBrainDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -25290,6 +25366,11 @@ final class VoiceTurnController {
         }
         if RecordlyGoAsk.matches(transcript) {
             let result = answerRecordlyGo(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if ShelfBrainAsk.matches(transcript) {
+            let result = answerShelfBrain(speak: speak)
             remember(transcript, result.spoken)
             return result
         }
