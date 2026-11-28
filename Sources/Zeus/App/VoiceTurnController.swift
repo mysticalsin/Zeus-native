@@ -14399,6 +14399,69 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The music display hold, or a spoken "is music keeping the display awake", says the switch and the live hold.
+    func sayMusicHold() {
+        presentMusicHold(speak: true)
+    }
+
+    private func answerMusicHold(speak: Bool) -> TurnResult {
+        presentMusicHold(speak: speak)
+        return TurnResult(spoken: musicHoldLine())
+    }
+
+    private func presentMusicHold(speak: Bool) {
+        let parts = musicHoldParts()
+        let line = MusicHoldAsk.line(ask: parts.ask, hold: parts.hold)
+        let plan = MusicHoldDraw.plan(ask: parts.ask, hold: parts.hold)
+        buddy.idle()
+        showMusicHold(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The Day to day switch, and whether the display assertion is held. Reading them does not start a hold or change the switch.
+    private func musicHoldParts() -> (ask: String, hold: String) {
+        let ask = SettingsStore.shared.bool(MusicAwakeHold.settingID) ? "On" : "Off"
+        let hold = MusicAwakeHold.shared.isHolding ? "On" : "Off"
+        return (ask, hold)
+    }
+
+    private func musicHoldLine() -> String {
+        let parts = musicHoldParts()
+        return MusicHoldAsk.line(ask: parts.ask, hold: parts.hold)
+    }
+
+    /// Draws Music, then the switch and the live hold. The caller speaks the full line.
+    private func showMusicHold(_ plan: MusicHoldDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyMusicHold(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyMusicHold(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyMusicHold(_ plan: MusicHoldDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -15681,6 +15744,11 @@ final class VoiceTurnController {
         }
         if BandLiveAsk.matches(transcript) {
             let result = answerBandLive(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if MusicHoldAsk.matches(transcript) {
+            let result = answerMusicHold(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

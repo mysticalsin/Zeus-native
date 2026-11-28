@@ -8,6 +8,11 @@ enum DayToDayVoice {
     static var speakDay: () -> Void = {}
 }
 
+/// The music display hold speaks the switch and whether the screen is being held. It does not start a hold.
+enum MusicHoldVoice {
+    static var speakHold: () -> Void = {}
+}
+
 /// The Agent notifications card speaks errors, the stall, and quiet while sharing. It does not ask macOS.
 enum NotifySetupVoice {
     static var speakNotices: () -> Void = {}
@@ -178,6 +183,7 @@ private struct GeneralPage: View {
             HStack {
                 Spacer(minLength: 0)
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what's on day to day") { DayToDayVoice.speakDay() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether music holds the display") { MusicHoldVoice.speakHold() }
             }
             GSToggleRow(symbol: "power", title: "Launch Zeus at login", text: "Ready as soon as you sign in to your Mac.", isOn: bool("general.launchAtLogin"))
             GSDivider()

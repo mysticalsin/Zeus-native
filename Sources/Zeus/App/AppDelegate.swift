@@ -430,6 +430,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 return BandLiveVoice.parts(of: state)
             }
             BandLiveVoice.speakLive = { [weak self] in self?.voice.sayBandLive() }
+            MusicHoldVoice.speakHold = { [weak self] in self?.voice.sayMusicHold() }
             ExtraPreferences.speakEvents = { [weak self] in self?.voice.saySoundEvents() }
             OtherAppsVoice.speakApps = { [weak self] in self?.voice.sayOtherApps() }
             HomeSlots.speakStyles = { [weak self] in self?.voice.sayHomeStyles() }
