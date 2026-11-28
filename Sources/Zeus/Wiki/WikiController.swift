@@ -684,6 +684,17 @@ final class WikiController {
         WikiButtonVoice.sync(page: selectedPage, promotionOpen: promotionOpen, acknowledged: allFindingsAcknowledged)
         MemoryBarVoice.sync(find: query.isEmpty ? "Dim" : "Ready", fresh: learningPaused ? "Dim" : "Ready")
         republishGraphButtons()
+        republishForgetButtons()
+    }
+
+    /// Forget this meeting, and Forget with Cancel, after the Memory window is showing again. Nothing is forgotten.
+    func republishForgetButtons() {
+        guard window?.isVisible == true, let page = selectedPage else {
+            ForgetButtonVoice.close()
+            return
+        }
+        let meet = page.sources.contains { if case .meeting = $0 { return true }; return false }
+        ForgetButtonVoice.sync(meet: meet ? "Shown" : "Hidden", ask: pendingForget == nil ? "Hidden" : "Shown")
     }
 
     /// Graph or List, and more in List, after the Memory window is showing again. Nothing is switched.
@@ -706,6 +717,7 @@ final class WikiController {
                 ConnButtonVoice.close()
                 GraphButtonVoice.close()
                 VaultSendVoice.close()
+                ForgetButtonVoice.close()
             },
             onBecomeKey: { [weak self] in self?.refreshFromMeetings() }
         )

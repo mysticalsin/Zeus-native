@@ -58,6 +58,26 @@ enum WikiButtonVoice {
     }
 }
 
+/// Forget this meeting, and Forget with Cancel. Nothing is forgotten.
+enum ForgetButtonVoice {
+    static var speakForget: () -> Void = {}
+    static var onPage = false
+    static var meet = "Away"
+    static var ask = "Away"
+
+    static func sync(meet: String, ask: String) {
+        onPage = true
+        self.meet = meet
+        self.ask = ask
+    }
+
+    static func close() {
+        onPage = false
+        meet = "Away"
+        ask = "Away"
+    }
+}
+
 /// Send to vault, Clear search, and Update from meetings. Nothing is exported or refreshed.
 enum MemoryBarVoice {
     static var speakBar: () -> Void = {}
@@ -103,7 +123,7 @@ struct WikiView: View {
             WikiGraphView(controller: controller)
         }
         .onAppear { publishWikiButtons(); publishMemoryBar() }
-        .onDisappear { WikiButtonVoice.close(); MemoryBarVoice.close(); ConnButtonVoice.close(); GraphButtonVoice.close(); VaultSendVoice.close() }
+        .onDisappear { WikiButtonVoice.close(); MemoryBarVoice.close(); ConnButtonVoice.close(); GraphButtonVoice.close(); VaultSendVoice.close(); ForgetButtonVoice.close() }
         .onChange(of: wikiToken) { publishWikiButtons() }
         .onChange(of: barToken) { publishMemoryBar() }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { note in
@@ -113,6 +133,7 @@ struct WikiView: View {
             ConnButtonVoice.close()
             GraphButtonVoice.close()
             VaultSendVoice.close()
+            ForgetButtonVoice.close()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didMiniaturizeNotification)) { note in
             guard (note.object as? NSWindow)?.title == "Memory" else { return }
@@ -121,12 +142,14 @@ struct WikiView: View {
             ConnButtonVoice.close()
             GraphButtonVoice.close()
             VaultSendVoice.close()
+            ForgetButtonVoice.close()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didDeminiaturizeNotification)) { note in
             guard (note.object as? NSWindow)?.title == "Memory" else { return }
             publishWikiButtons()
             publishMemoryBar()
             controller.republishGraphButtons()
+            controller.republishForgetButtons()
         }
     }
 
@@ -479,9 +502,12 @@ private struct WikiSources: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("Learned from")
-                .font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.cloudPrimary)
-                .accessibilityAddTraits(.isHeader)
+            HStack(spacing: 6) {
+                Text("Learned from")
+                    .font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.cloudPrimary)
+                    .accessibilityAddTraits(.isHeader)
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the forget meeting button says") { ForgetButtonVoice.speakForget() }
+            }
             if page.sources.isEmpty {
                 Text("No sources.").font(.system(size: 11)).foregroundStyle(Theme.cloudSecondary)
             } else {
@@ -509,6 +535,20 @@ private struct WikiSources: View {
         } message: {
             Text("Its decisions and action items are removed from every page, and Zeus won't learn from it again.")
         }
+        .onAppear { publishForgetButtons() }
+        .onDisappear { ForgetButtonVoice.close() }
+        .onChange(of: forgetToken) { publishForgetButtons() }
+    }
+
+    /// Forget this meeting follows a meeting source. Forget and Cancel follow the open ask. Reading this does not forget it.
+    private var forgetToken: String {
+        let meet = page.sources.contains { if case .meeting = $0 { return true }; return false }
+        return "\(meet)|\(controller.pendingForget != nil)"
+    }
+
+    private func publishForgetButtons() {
+        let meet = page.sources.contains { if case .meeting = $0 { return true }; return false }
+        ForgetButtonVoice.sync(meet: meet ? "Shown" : "Hidden", ask: controller.pendingForget == nil ? "Hidden" : "Shown")
     }
 
     @ViewBuilder
@@ -534,6 +574,7 @@ private struct WikiSources: View {
                 Spacer(minLength: 0)
                 Button("Forget this meeting") { controller.requestForget(id) }
                     .accessibilityLabel("Forget everything from \(controller.title(forMeeting: id))")
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the forget meeting button says") { ForgetButtonVoice.speakForget() }
             }
         case .preference(let key):
             Text("Preference: \(key)").font(.system(size: 11)).foregroundStyle(Theme.cloudSecondary)

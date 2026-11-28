@@ -30568,6 +30568,68 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The forget meeting button, or a spoken "what does the forget meeting button say", says Forget this meeting or Cancel.
+    func sayForgetButtons() {
+        presentForgetButtons(speak: true)
+    }
+
+    private func answerForgetButtons(speak: Bool) -> TurnResult {
+        presentForgetButtons(speak: speak)
+        return TurnResult(spoken: forgetButtonLine())
+    }
+
+    private func presentForgetButtons(speak: Bool) {
+        let parts = forgetButtonParts()
+        let line = ForgetButtonAsk.line(meet: parts.meet, ask: parts.ask)
+        let plan = ForgetButtonDraw.plan(meet: parts.meet, ask: parts.ask)
+        buddy.idle()
+        showForgetButtons(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same Forget this meeting, Forget, and Cancel buttons the Memory page draws. Nothing is forgotten.
+    private func forgetButtonParts() -> (meet: String, ask: String) {
+        guard ForgetButtonVoice.onPage else { return ("Away", "Away") }
+        return (ForgetButtonVoice.meet, ForgetButtonVoice.ask)
+    }
+
+    private func forgetButtonLine() -> String {
+        let parts = forgetButtonParts()
+        return ForgetButtonAsk.line(meet: parts.meet, ask: parts.ask)
+    }
+
+    /// Draws Recall, then the two facts. The caller speaks the full line.
+    private func showForgetButtons(_ plan: ForgetButtonDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyForgetButtons(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyForgetButtons(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyForgetButtons(_ plan: ForgetButtonDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -33040,6 +33102,11 @@ final class VoiceTurnController {
         }
         if InstallButtonAsk.matches(transcript) {
             let result = answerInstallButtons(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if ForgetButtonAsk.matches(transcript) {
+            let result = answerForgetButtons(speak: speak)
             remember(transcript, result.spoken)
             return result
         }
