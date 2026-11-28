@@ -17,6 +17,27 @@ enum PrompterPlayVoice {
     static var speakPlay: () -> Void = {}
 }
 
+/// Smaller text, Larger text, Slower, and Faster speak which size buttons are up.
+/// Nothing is resized or sped up.
+enum SizeButtonVoice {
+    static var speakSize: () -> Void = {}
+    static var onPage = false
+    static var text = "Shown"
+    static var speed = "Hidden"
+
+    static func sync(words: Bool) {
+        onPage = true
+        text = "Shown"
+        speed = words ? "Hidden" : "Shown"
+    }
+
+    static func close() {
+        onPage = false
+        text = "Shown"
+        speed = "Hidden"
+    }
+}
+
 /// The prompter menu speaks Follow slides or Stop following slides, and whether Rec is recording.
 /// It does not follow slides or start a recording.
 enum PrompterSlidesVoice {
@@ -71,6 +92,9 @@ struct PrompterWindowView: View {
         .background(Theme.storm.opacity(0.94), in: RoundedRectangle(cornerRadius: Theme.panelRadius + 6, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: Theme.panelRadius + 6, style: .continuous).strokeBorder(TopBarStyle.tileStroke))
         .preferredColorScheme(.dark)
+        .onAppear { SizeButtonVoice.sync(words: model.mode == .words) }
+        .onDisappear { SizeButtonVoice.close() }
+        .onChange(of: model.mode) { SizeButtonVoice.sync(words: model.mode == .words) }
     }
 
     /// "SLIDE 7/24 · Next: Roadmap", with a live dot while the slideshow plays.
@@ -257,12 +281,14 @@ struct PrompterWindowView: View {
                 .accessibilityLabel("Prompter options")
             }
             if model.mode != .words {
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the prompter size button says") { SizeButtonVoice.speakSize() }
                 GlyphButton(symbol: "tortoise.fill", size: 10, label: "Slower (Down arrow)") { model.roll.adjustSpeed(by: -4) }
                 Text("\(Int(model.roll.speed))").font(TopBarStyle.label(10.5).monospacedDigit()).foregroundStyle(Theme.cloudQuiet)
                     .accessibilityLabel("Speed \(Int(model.roll.speed))")
                 GlyphButton(symbol: "hare.fill", size: 10, label: "Faster (Up arrow)") { model.roll.adjustSpeed(by: 4) }
             }
             divider
+            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the prompter size button says") { SizeButtonVoice.speakSize() }
             GlyphButton(symbol: "textformat.size.smaller", size: 10, label: "Smaller text (-)") {
                 model.fontSize = max(model.fontSize - 2, PrompterWindowModel.fontRange.lowerBound)
             }

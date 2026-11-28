@@ -29043,6 +29043,68 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The prompter size button, or a spoken "what does the prompter size button say", says Smaller text or Faster.
+    func saySizeButtons() {
+        presentSizeButtons(speak: true)
+    }
+
+    private func answerSizeButtons(speak: Bool) -> TurnResult {
+        presentSizeButtons(speak: speak)
+        return TurnResult(spoken: sizeButtonLine())
+    }
+
+    private func presentSizeButtons(speak: Bool) {
+        let parts = sizeButtonParts()
+        let line = SizeButtonAsk.line(text: parts.text, speed: parts.speed)
+        let plan = SizeButtonDraw.plan(text: parts.text, speed: parts.speed)
+        buddy.idle()
+        showSizeButtons(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same Smaller text, Larger text, Slower, and Faster buttons the prompter window draws. Nothing is resized.
+    private func sizeButtonParts() -> (text: String, speed: String) {
+        guard SizeButtonVoice.onPage else { return ("Away", "Away") }
+        return (SizeButtonVoice.text, SizeButtonVoice.speed)
+    }
+
+    private func sizeButtonLine() -> String {
+        let parts = sizeButtonParts()
+        return SizeButtonAsk.line(text: parts.text, speed: parts.speed)
+    }
+
+    /// Draws Size, then the two facts. The caller speaks the full line.
+    private func showSizeButtons(_ plan: SizeButtonDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flySizeButtons(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flySizeButtons(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flySizeButtons(_ plan: SizeButtonDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -31395,6 +31457,11 @@ final class VoiceTurnController {
         }
         if UseButtonAsk.matches(transcript) {
             let result = answerUseButtons(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if SizeButtonAsk.matches(transcript) {
+            let result = answerSizeButtons(speak: speak)
             remember(transcript, result.spoken)
             return result
         }
