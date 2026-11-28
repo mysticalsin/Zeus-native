@@ -876,11 +876,34 @@ private struct TopBarTabsCard: View {
 
 // MARK: Sounds
 
+/// The cue and voice-cue previews say Play. Nothing is played.
+enum CuePlayVoice {
+    static var speakCue: () -> Void = {}
+    static var onPage = false
+    static var cue = "Away"
+    static var voice = "Away"
+
+    static func sync(voice: String) {
+        onPage = true
+        cue = "Ready"
+        self.voice = voice
+    }
+
+    static func close() {
+        onPage = false
+        cue = "Away"
+        voice = "Away"
+    }
+}
+
 private struct SoundsPage: View {
     let context: GSContext
     var body: some View {
         GSPageHeading(section: .sounds, subtitle: "")
             .padding(.bottom, -GS.cardGap)
+            .onAppear { publishCuePlay() }
+            .onDisappear { CuePlayVoice.close() }
+            .onChange(of: cueToken) { publishCuePlay() }
         GSCard("Sound feedback") {
             HStack {
                 Spacer(minLength: 0)
@@ -904,6 +927,7 @@ private struct SoundsPage: View {
             HStack {
                 Spacer(minLength: 0)
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the cue sounds") { SoundCatalog.speakCues() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the cue play button says") { CuePlayVoice.speakCue() }
             }
             cue("play.circle", "Run start", "When an agent starts a new task.", "sound.startStyle", SoundStyles.runStart, .start)
             GSDivider()
@@ -945,6 +969,7 @@ private struct SoundsPage: View {
             HStack {
                 Spacer(minLength: 0)
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which voice cues play") { ExtraPreferences.speakVoiceCues() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the cue play button says") { CuePlayVoice.speakCue() }
             }
             voiceCue("ear", "Zeus is listening", "Hey Zeus heard, or the talk key went down.", \.soundListenStart, .listenStart)
             GSDivider()
@@ -958,6 +983,13 @@ private struct SoundsPage: View {
         .opacity(ExtraPreferences.shared.soundsOn ? 1 : 0.5)
         // Shaping does not depend on Zeus's own sounds, so this card sits outside the dimmed cards above.
         GSEqualiserCard(controller: context.equaliser(), isOn: bool("audio.equaliser"))
+    }
+
+    /// Voice cue previews as the sounds page draws them. Reading this does not play a cue.
+    private var cueToken: String { ExtraPreferences.shared.soundsOn ? "Ready" : "Dim" }
+
+    private func publishCuePlay() {
+        CuePlayVoice.sync(voice: cueToken)
     }
 
     private func cue(_ symbol: String, _ title: String, _ text: String, _ id: String, _ options: [String], _ event: ZeusSound.Event) -> some View {
