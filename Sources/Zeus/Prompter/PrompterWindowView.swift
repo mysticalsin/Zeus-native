@@ -17,6 +17,12 @@ enum PrompterPlayVoice {
     static var speakPlay: () -> Void = {}
 }
 
+/// The prompter menu speaks Follow slides or Stop following slides, and whether Rec is recording.
+/// It does not follow slides or start a recording.
+enum PrompterSlidesVoice {
+    static var speakSlides: () -> Void = {}
+}
+
 struct PrompterActions {
     let toggle: () -> Void
     let restart: () -> Void
@@ -200,6 +206,7 @@ struct PrompterWindowView: View {
                         label: model.isRunning ? "Pause (Space or Control-Option-P)" : "Start (Space or Control-Option-P)", action: actions.toggle)
             GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the prompter button says") { PrompterPlayVoice.speakPlay() }
             GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how the prompter script is set") { PrompterRollVoice.speakRoll() }
+            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the prompter slides menu says") { PrompterSlidesVoice.speakSlides() }
             GlyphButton(symbol: "backward.end.fill", size: 10, label: "Previous cue (Left arrow)") { actions.jumpCue(false) }
             GlyphButton(symbol: "forward.end.fill", size: 10, label: "Next cue (Right arrow)") { actions.jumpCue(true) }
             GlyphButton(symbol: "arrow.counterclockwise", size: 10, label: "Start over (R)", action: actions.restart)

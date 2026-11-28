@@ -193,6 +193,10 @@ final class PrompterWindowController {
     func playButton() -> (running: Bool, countdown: Int?) {
         (model.isRunning, model.roll.countdownRemaining(at: Date()))
     }
+    /// The slides menu word and whether Rec is already recording. Does not follow slides or start a recording.
+    func slideMenu() -> (following: Bool, recording: Bool) {
+        (model.isFollowingSlides, model.recordingSince != nil)
+    }
     var isFollowingSlides: Bool { model.isFollowingSlides }
 
     func toggle() { isVisible ? close() : show() }
@@ -798,6 +802,12 @@ final class PrompterHub {
     func playButton() -> (running: Bool, countdown: Int?)? {
         guard let controller, controller.isVisible else { return nil }
         return controller.playButton()
+    }
+
+    /// The open window's slides menu and Rec button, or nil when that window is not up. Does not open it.
+    func slideMenu() -> (following: Bool, recording: Bool)? {
+        guard let controller, controller.isVisible else { return nil }
+        return controller.slideMenu()
     }
 
     /// The prompter on the open slideshow's notes (the notch's Slides button).
