@@ -19627,6 +19627,79 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The chat line, or a spoken "is send ready on the chat line", says whether Send or Stop is on.
+    func sayChatLine() {
+        presentChatLine(speak: true)
+    }
+
+    private func answerChatLine(speak: Bool) -> TurnResult {
+        presentChatLine(speak: speak)
+        return TurnResult(spoken: chatLineLine())
+    }
+
+    private func presentChatLine(speak: Bool) {
+        let parts = chatLineParts()
+        let line = ChatLineAsk.line(field: parts.field, hold: parts.hold, button: parts.button)
+        let plan = ChatLineDraw.plan(field: parts.field, hold: parts.hold, button: parts.button)
+        buddy.idle()
+        showChatLine(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same line the chat composer draws. The words stay unspoken, and nothing is sent.
+    private func chatLineParts() -> (field: String, hold: String, button: String) {
+        let chat = ChatModel.shared
+        let typed = !chat.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let field = typed ? "Typed" : "Empty"
+        let hold = chat.busyElsewhere ? "Busy" : "Free"
+        let button: String
+        if chat.isSendingHere {
+            button = "Stop"
+        } else if typed, !chat.busyElsewhere {
+            button = "Ready"
+        } else {
+            button = "Dim"
+        }
+        return (field, hold, button)
+    }
+
+    private func chatLineLine() -> String {
+        let parts = chatLineParts()
+        return ChatLineAsk.line(field: parts.field, hold: parts.hold, button: parts.button)
+    }
+
+    /// Draws Chat, then the three facts. The caller speaks the full line.
+    private func showChatLine(_ plan: ChatLineDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyChatLine(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyChatLine(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyChatLine(_ plan: ChatLineDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -21284,6 +21357,11 @@ final class VoiceTurnController {
         }
         if ShelfDropAsk.matches(transcript) {
             let result = answerShelfDrop(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if ChatLineAsk.matches(transcript) {
+            let result = answerChatLine(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

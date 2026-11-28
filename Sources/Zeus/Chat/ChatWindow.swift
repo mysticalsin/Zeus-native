@@ -7,6 +7,12 @@ enum ChatSearchVoice {
     static var speakSearch: () -> Void = {}
 }
 
+/// The chat line speaks whether it is empty, whether another chat is answering, and whether Send or Stop is on.
+/// The words stay unspoken. Nothing is sent or stopped.
+enum ChatLineVoice {
+    static var speakLine: () -> Void = {}
+}
+
 /// The floating chat window: history on the left, the conversation on the right, in the
 /// notch's own dark glass. It floats over other apps and remembers where it was.
 @MainActor
@@ -324,6 +330,7 @@ struct ChatComposer: View {
                 .focused($focused)
                 .accessibilityIdentifier("chat.message")
                 .onSubmit { chat.send() }
+            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether Send is ready") { ChatLineVoice.speakLine() }
             if chat.isSendingHere {
                 GlyphButton(symbol: "stop.fill", size: 11, tint: Theme.cloudPrimary, label: "Stop") { chat.stop() }
             } else {
