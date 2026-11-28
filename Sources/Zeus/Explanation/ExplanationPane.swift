@@ -45,6 +45,29 @@ enum UndoButtonVoice {
     }
 }
 
+/// Capture selected display and Copy measurements speak ready or dim. Nothing is captured or copied.
+enum ShotButtonVoice {
+    static var speakShot: () -> Void = {}
+    static var options = false
+    static var measures = false
+    static var shotReady = false
+    static var copyReady = false
+
+    static func sync(options: Bool, measures: Bool, shotReady: Bool, copyReady: Bool) {
+        self.options = options
+        self.measures = measures
+        self.shotReady = shotReady
+        self.copyReady = copyReady
+    }
+
+    static func close() {
+        options = false
+        measures = false
+        shotReady = false
+        copyReady = false
+    }
+}
+
 /// The scene send button speaks ready or dim, and whether Remove snapshot is on the page.
 /// Nothing is sent or removed.
 enum SceneButtonVoice {
@@ -88,6 +111,7 @@ struct ExplanationPane: View {
     @AppStorage("opt.explanation.voice") private var voiceIdentifier = ""
     @State private var showing3D = false
     @State private var settingsOpen = false
+    @State private var measuresOpen = false
     @State private var installedVoices: [ExplanationSystemVoices.Choice] = []
     @State private var visible = false
     @State private var selectedDisplay: UInt32 = 0
@@ -186,8 +210,14 @@ struct ExplanationPane: View {
         }
         .task(id: conversationID) { await controller.open(conversationID: conversationID) }
         .disabled(controller.isClosing)
-        .onAppear { visible = true; controller.reduceMotion = reduceMotion; updateClock(); cacheSnapshot(); UndoButtonVoice.sync(controller); SceneButtonVoice.sync(controller) }
-        .onDisappear { visible = false; controller.displayClockActive(false); controller.stop(); UndoButtonVoice.closePane(); SceneButtonVoice.close() }
+        .onAppear { visible = true; controller.reduceMotion = reduceMotion; updateClock(); cacheSnapshot(); UndoButtonVoice.sync(controller); SceneButtonVoice.sync(controller); syncShot() }
+        .onDisappear { visible = false; controller.displayClockActive(false); controller.stop(); UndoButtonVoice.closePane(); SceneButtonVoice.close(); ShotButtonVoice.close() }
+        .onChange(of: settingsOpen) { syncShot() }
+        .onChange(of: measuresOpen) { syncShot() }
+        .onChange(of: selectedDisplay) { syncShot() }
+        .onChange(of: controller.canInteract) { syncShot() }
+        .onChange(of: controller.screenContext.isCapturing) { syncShot() }
+        .onChange(of: diagnosticsJSON != nil) { syncShot() }
         .onChange(of: controller.canUndo) { UndoButtonVoice.sync(controller) }
         .onChange(of: controller.canRedo) { UndoButtonVoice.sync(controller) }
         .onChange(of: controller.draft) { SceneButtonVoice.sync(controller) }
@@ -212,6 +242,7 @@ struct ExplanationPane: View {
             GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the explanation playback button says") { BeatButtonVoice.speakBeat() }
             GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the explanation retry button says") { RetryButtonVoice.speakRetry() }
             GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the undo button says") { UndoButtonVoice.speakUndo() }
+            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the capture display button says") { ShotButtonVoice.speakShot() }
             Button {
                 if !settingsOpen { installedVoices = ExplanationSystemVoices.installed() }
                 settingsOpen.toggle()
@@ -352,11 +383,14 @@ struct ExplanationPane: View {
                     Text(screen.localizedName).tag((screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value ?? 0)
                 }
             }
-            Button("Capture selected display") { controller.captureDisplay(selectedDisplay) }
-                .disabled(!controller.canInteract || selectedDisplay == 0 || controller.screenContext.isCapturing)
+            HStack(spacing: 8) {
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the capture display button says") { ShotButtonVoice.speakShot() }
+                Button("Capture selected display") { controller.captureDisplay(selectedDisplay) }
+                    .disabled(!controller.canInteract || selectedDisplay == 0 || controller.screenContext.isCapturing)
+            }
             Text("macOS Screen Recording permission must already be granted by you. This captures one display once.")
                 .font(.caption2).foregroundStyle(.secondary)
-            DisclosureGroup("Performance diagnostics") {
+            DisclosureGroup("Performance diagnostics", isExpanded: $measuresOpen) {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Timing and counts only, kept in memory. No speech, prompts, images, credentials or conversation identifiers.")
                     Text("Audio timing starts at the player callback. Visual timing measures submitted scene state, not display presentation. Cue lateness uses media time; process CPU and physical memory footprint include all of Zeus. Cancellation measures synchronous cleanup only.")
@@ -364,6 +398,7 @@ struct ExplanationPane: View {
                     Text("Failure counts cover model-provider, narration and response-validation failures after sending. Microphone, renderer and storage failures are not included in these counts.")
                         .foregroundStyle(.secondary)
                     HStack {
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the capture display button says") { ShotButtonVoice.speakShot() }
                         Button("Refresh measurements", action: refreshDiagnostics)
                         Button("Copy measurements") {
                             guard let diagnosticsJSON else { return }
@@ -379,6 +414,14 @@ struct ExplanationPane: View {
             }
         }.font(.caption).padding(12).background(TopBarStyle.tile, in: RoundedRectangle(cornerRadius: 12))
     }
+    private func syncShot() {
+        ShotButtonVoice.sync(
+            options: settingsOpen,
+            measures: measuresOpen,
+            shotReady: controller.canInteract && selectedDisplay != 0 && !controller.screenContext.isCapturing,
+            copyReady: diagnosticsJSON != nil)
+    }
+
     private func refreshDiagnostics() {
         let encoder = JSONEncoder(); encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         diagnosticsJSON = (try? encoder.encode(controller.diagnosticsReport()))
