@@ -201,9 +201,30 @@ final class WikiMCPExportModel: Identifiable {
     }
 }
 
+/// Close, Stop, Review export, and the recovery buttons. Nothing is sent or stopped.
+enum VaultSendVoice {
+    static var speakSend: () -> Void = {}
+    static var onSheet = false
+    static var left = "Away"
+    static var side = "Away"
+
+    static func sync(left: String, side: String) {
+        onSheet = true
+        self.left = left
+        self.side = side
+    }
+
+    static func close() {
+        onSheet = false
+        left = "Away"
+        side = "Away"
+    }
+}
+
 struct WikiMCPExportSheet: View {
     let model: WikiMCPExportModel
     let close: () -> Void
+    @State private var sheetUp = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -247,6 +268,7 @@ struct WikiMCPExportSheet: View {
             }
             if let message = model.message { Text(message).font(.callout).accessibilityLabel(message) }
             HStack {
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the vault export button says") { VaultSendVoice.speakSend() }
                 Button(model.busy ? "Stop" : "Close") { model.cancel(); close() }.keyboardShortcut(.cancelAction)
                 if model.busy { ProgressView().controlSize(.small) }
                 Spacer()
@@ -269,7 +291,9 @@ struct WikiMCPExportSheet: View {
             }
         }.padding(24).frame(width: 660, height: 620)
             .interactiveDismissDisabled(model.busy)
-            .onDisappear { model.cancel() }
+            .onAppear { sheetUp = true; publishVaultSend() }
+            .onDisappear { sheetUp = false; VaultSendVoice.close(); model.cancel() }
+            .onChange(of: vaultSendToken) { if sheetUp { publishVaultSend() } }
             .confirmationDialog("Abandon this export's recovery?", isPresented: Binding(
                 get: { model.confirmingAbandon }, set: { model.confirmingAbandon = $0 }), titleVisibility: .visible) {
                     Button("Abandon recovery", role: .destructive) { model.abandonRecovery() }
@@ -277,5 +301,31 @@ struct WikiMCPExportSheet: View {
                 } message: {
                     Text("The note may already exist in your vault. Zeus will erase its private recovery draft and keep the export ID and destination. A future export creates a different note and could duplicate that content.")
                 }
+    }
+
+    /// Close, Stop, and Review export as the sheet draws them. Reading this does not send.
+    private var vaultSendToken: String {
+        let state = model.outcome.map { "\($0.state)" } ?? ""
+        let sensitive = model.draft.map { "\($0.sensitiveFindingCount)" } ?? ""
+        return "\(model.busy)|\(state)|\(model.mayRetry)|\(model.draft != nil)|\(sensitive)|\(model.acknowledgedSensitive)|\(model.selectedIDs.count)|\(model.confirmingAbandon)"
+    }
+
+    private func publishVaultSend() {
+        if model.busy {
+            VaultSendVoice.sync(left: "Stop", side: "None")
+        } else if model.confirmingAbandon {
+            VaultSendVoice.sync(left: "Close", side: "Ask")
+        } else if model.outcome?.state == .uncertain {
+            VaultSendVoice.sync(left: "Close", side: model.mayRetry ? "Retry" : "Check")
+        } else if model.outcome != nil {
+            VaultSendVoice.sync(left: "Close", side: "New")
+        } else if let draft = model.draft {
+            let waiting = draft.sensitiveFindingCount > 0 && !model.acknowledgedSensitive
+            VaultSendVoice.sync(left: "Close", side: waiting ? "Wait" : "Send")
+        } else if model.selectedIDs.isEmpty || model.selectedIDs.count > WikiExportDraft.maxPages {
+            VaultSendVoice.sync(left: "Close", side: "Pick")
+        } else {
+            VaultSendVoice.sync(left: "Close", side: "Review")
+        }
     }
 }

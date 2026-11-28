@@ -692,6 +692,7 @@ final class WikiController {
                 WikiButtonVoice.close()
                 MemoryBarVoice.close()
                 ConnButtonVoice.close()
+                VaultSendVoice.close()
             },
             onBecomeKey: { [weak self] in self?.refreshFromMeetings() }
         )
