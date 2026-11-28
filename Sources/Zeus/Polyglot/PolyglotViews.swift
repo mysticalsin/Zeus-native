@@ -156,6 +156,12 @@ enum PolyglotBarVoice {
     static var speakBar: () -> Void = {}
 }
 
+/// The Polyglot banners speak whether a language pack is needed or downloading, and whether a notice can open Settings.
+/// The words stay unspoken. Nothing is downloaded or started.
+enum PolyglotBannerVoice {
+    static var speakBanner: () -> Void = {}
+}
+
 /// The Polyglot tab: start and stop, the source and target, and the live captions.
 struct PolyglotPage: View {
     let polyglot: PolyglotController
@@ -218,6 +224,7 @@ struct PolyglotPage: View {
                     HStack(spacing: 8) {
                         Circle().fill(polyglot.isListening ? TopBarStyle.rec : Color.white.opacity(0.25)).frame(width: 7, height: 7)
                         Text(languagePair).font(TopBarStyle.label(11, .semibold)).foregroundStyle(Theme.cloudSecondary)
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether Polyglot needs a language pack") { PolyglotBannerVoice.speakBanner() }
                         Spacer()
                         if polyglot.isListening { LevelBars(color: Theme.cloudSecondary, active: true, level: polyglot.level, height: 12) }
                     }

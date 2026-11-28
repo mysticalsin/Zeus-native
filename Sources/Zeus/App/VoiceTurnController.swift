@@ -19981,6 +19981,82 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The Polyglot banners, or a spoken "does polyglot need a language pack", say the pack and the notice.
+    func sayPolyglotBanner() {
+        presentPolyglotBanner(speak: true)
+    }
+
+    private func answerPolyglotBanner(speak: Bool) -> TurnResult {
+        presentPolyglotBanner(speak: speak)
+        return TurnResult(spoken: polyglotBannerLine())
+    }
+
+    private func presentPolyglotBanner(speak: Bool) {
+        let parts = polyglotBannerParts()
+        let line = PolyglotBannerAsk.line(pack: parts.pack, note: parts.note)
+        let plan = PolyglotBannerDraw.plan(pack: parts.pack, note: parts.note)
+        buddy.idle()
+        showPolyglotBanner(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same banners the Polyglot page draws. The words stay unspoken, and nothing is downloaded.
+    private func polyglotBannerParts() -> (pack: String, note: String) {
+        let polyglot = PolyglotController.shared
+        let pack: String
+        if polyglot.packNeeded != nil {
+            pack = polyglot.isDownloadingPack ? "Loading" : "Needed"
+        } else {
+            pack = "Clear"
+        }
+        let note: String
+        if polyglot.notice == nil {
+            note = "None"
+        } else if polyglot.permissionPane == nil {
+            note = "Plain"
+        } else {
+            note = "Settings"
+        }
+        return (pack, note)
+    }
+
+    private func polyglotBannerLine() -> String {
+        let parts = polyglotBannerParts()
+        return PolyglotBannerAsk.line(pack: parts.pack, note: parts.note)
+    }
+
+    /// Draws Banner, then the two facts. The caller speaks the full line.
+    private func showPolyglotBanner(_ plan: PolyglotBannerDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyPolyglotBanner(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyPolyglotBanner(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyPolyglotBanner(_ plan: PolyglotBannerDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -21663,6 +21739,11 @@ final class VoiceTurnController {
         }
         if RecordlyChipAsk.matches(transcript) {
             let result = answerRecordlyChips(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if PolyglotBannerAsk.matches(transcript) {
+            let result = answerPolyglotBanner(speak: speak)
             remember(transcript, result.spoken)
             return result
         }
