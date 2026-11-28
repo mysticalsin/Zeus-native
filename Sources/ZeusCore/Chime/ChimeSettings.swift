@@ -118,7 +118,7 @@ public enum ChimeSettingsPersistence {
 
     /// A stored percent (0 to 100). Missing or unreadable text keeps the default.
     private static func volume(from text: String?) -> Double {
-        guard let text, let number = Double(text.trimmingCharacters(in: .whitespacesAndNewlines)), number.isFinite else {
+        guard let text, let number = Double(ChimeVolumeBox.trimmedVolume(text)), number.isFinite else {
             return ChimeSettingsSnapshot.defaultVolume
         }
         return min(max(number / 100, 0), 1)
@@ -165,5 +165,38 @@ public enum ChimeBookmark {
     public static func replacement(stale: Bool, refreshed: Data?) -> Data? {
         guard stale, let refreshed, !refreshed.isEmpty else { return nil }
         return refreshed
+    }
+}
+
+/// The blank check for the stored percent in `ChimeSettingsPersistence.volume(from:)`.
+/// This type does not play audio, read a clock, or open a file.
+public enum ChimeVolumeBox {
+    /// Space, tab, newline, carriage return, and no-break space. U+200B is not a member.
+    /// Linux `CharacterSet.whitespacesAndNewlines` treats U+200B as blank, so a percent is not asked of that set.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
+    public static func trimmedVolume(_ raw: String) -> String {
+        let scalars = raw.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, blankScalars.contains(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if blankScalars.contains(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
     }
 }
