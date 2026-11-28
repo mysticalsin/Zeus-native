@@ -15122,6 +15122,71 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The agent queue, or a spoken "how many agents are working", says the working count and who needs you.
+    func sayAgentWork() {
+        presentAgentWork(speak: true)
+    }
+
+    private func answerAgentWork(speak: Bool) -> TurnResult {
+        presentAgentWork(speak: speak)
+        return TurnResult(spoken: agentWorkLine())
+    }
+
+    private func presentAgentWork(speak: Bool) {
+        let parts = agentWorkParts()
+        let line = AgentWorkAsk.line(work: parts.work, need: parts.need)
+        let plan = AgentWorkDraw.plan(work: parts.work, need: parts.need)
+        buddy.idle()
+        showAgentWork(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// How many sessions are working, and how many need you. Names stay unread. Nothing is started or stopped.
+    private func agentWorkParts() -> (work: String, need: String) {
+        let sessions = notch.model.sessions
+        let working = sessions.filter { $0.status == .working }.count
+        let needing = sessions.filter { $0.status == .needsYou }.count
+        if working > 99 || needing > 99 { return ("100", "0") }
+        return (String(working), String(needing))
+    }
+
+    private func agentWorkLine() -> String {
+        let parts = agentWorkParts()
+        return AgentWorkAsk.line(work: parts.work, need: parts.need)
+    }
+
+    /// Draws Queue, then the two counts. The caller speaks the full line.
+    private func showAgentWork(_ plan: AgentWorkDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyAgentWork(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyAgentWork(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyAgentWork(_ plan: AgentWorkDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -16459,6 +16524,11 @@ final class VoiceTurnController {
         }
         if HomeNoteAsk.matches(transcript) {
             let result = answerHomeNote(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if AgentWorkAsk.matches(transcript) {
+            let result = answerAgentWork(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

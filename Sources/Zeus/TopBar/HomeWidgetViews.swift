@@ -6,6 +6,11 @@ enum HomeNoteVoice {
     static var speakNote: () -> Void = {}
 }
 
+/// The agent queue speaks how many are working and how many need you. Names stay unspoken.
+enum AgentWorkVoice {
+    static var speakWork: () -> Void = {}
+}
+
 /// Sizes of the customise bar under Home's cards.
 enum HomeCustomize {
     static let rowHeight: CGFloat = 28
@@ -619,6 +624,7 @@ struct HomeWidgetCard: View {
                     caption("Agents", agentSummary)
                     Spacer(minLength: 4)
                     GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say who's working") { topBar.speakAgents() }
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many agents are working") { AgentWorkVoice.speakWork() }
                     GlanceRoundButton(symbol: "arrow.up.right", filled: true, label: "Open Agents") { topBar.selectedTab = .agents }
                 }
                 Spacer(minLength: 0)
