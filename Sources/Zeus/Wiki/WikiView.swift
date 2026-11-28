@@ -17,6 +17,12 @@ enum MemoryBannerVoice {
     static var speakBanner: () -> Void = {}
 }
 
+/// Memory review speaks how many pages need review and how many are shared.
+/// Titles and reasons stay unspoken. Nothing is reviewed, exported, or promoted.
+enum MemoryReviewVoice {
+    static var speakReview: () -> Void = {}
+}
+
 /// The Memory window: pages on the left, one page on the right. Content state belongs to the
 /// controller; keyboard focus stays with the native view.
 struct WikiView: View {
@@ -79,6 +85,9 @@ private struct WikiTopBar: View {
             Button { MemoryBannerVoice.speakBanner() } label: { Image(systemName: "speaker.wave.2.fill") }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Say whether Memory settings could be read")
+            Button { MemoryReviewVoice.speakReview() } label: { Image(systemName: "speaker.wave.2.fill") }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Say how many memory pages need review")
         }
         .padding(.horizontal, 14).padding(.vertical, 10)
     }
@@ -338,6 +347,9 @@ private struct WikiReviewBanner: View {
                 .font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.cloudPrimary)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
+            Button { MemoryReviewVoice.speakReview() } label: { Image(systemName: "speaker.wave.2.fill") }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Say how many memory pages need review")
             Button("I've reviewed this") { controller.markReviewed() }
                 .accessibilityHint("Confirms you checked this page. Export and promotion become available again.")
         }

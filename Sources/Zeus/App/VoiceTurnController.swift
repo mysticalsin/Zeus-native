@@ -21084,6 +21084,72 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// Memory review, or a spoken "how many memory pages need review", says the review.
+    func sayMemoryReview() {
+        presentMemoryReview(speak: true)
+    }
+
+    private func answerMemoryReview(speak: Bool) -> TurnResult {
+        presentMemoryReview(speak: speak)
+        return TurnResult(spoken: memoryReviewLine())
+    }
+
+    private func presentMemoryReview(speak: Bool) {
+        let parts = memoryReviewParts()
+        let line = MemoryReviewAsk.line(file: parts.file, wait: parts.wait, share: parts.share)
+        let plan = MemoryReviewDraw.plan(file: parts.file, wait: parts.wait, share: parts.share)
+        buddy.idle()
+        showMemoryReview(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The saved pages. An unreadable folder stays unread. Titles stay unspoken, and nothing is exported.
+    private func memoryReviewParts() -> (file: String, wait: String, share: String) {
+        let loaded = WikiStore.standard.loadPages()
+        guard loaded.failures.isEmpty else { return ("Unread", "Hidden", "Hidden") }
+        let waiting = loaded.pages.filter(\.needsReview).count
+        let shared = loaded.pages.filter { $0.scope == .global }.count
+        guard (0...999).contains(waiting), (0...999).contains(shared) else { return ("Clear", "1000", "0") }
+        return ("Clear", String(waiting), String(shared))
+    }
+
+    private func memoryReviewLine() -> String {
+        let parts = memoryReviewParts()
+        return MemoryReviewAsk.line(file: parts.file, wait: parts.wait, share: parts.share)
+    }
+
+    /// Draws Review, then the three facts. The caller speaks the full line.
+    private func showMemoryReview(_ plan: MemoryReviewDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyMemoryReview(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyMemoryReview(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyMemoryReview(_ plan: MemoryReviewDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -22841,6 +22907,11 @@ final class VoiceTurnController {
         }
         if FocusButtonAsk.matches(transcript) {
             let result = answerFocusButtons(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if MemoryReviewAsk.matches(transcript) {
+            let result = answerMemoryReview(speak: speak)
             remember(transcript, result.spoken)
             return result
         }
