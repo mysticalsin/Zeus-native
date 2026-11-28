@@ -936,6 +936,12 @@ struct AnalogClock: View {
     }
 }
 
+/// The month card speaks how many days have an event and whether today is one of them.
+/// It does not open the calendar or speak an event name.
+enum MonthCardVoice {
+    static var speakCard: () -> Void = {}
+}
+
 /// A month in a card: weekday initials, the days, today filled, a dot under days with events.
 struct MiniMonth: View {
     let events: [TopBarModel.CalendarItem]
@@ -953,6 +959,7 @@ struct MiniMonth: View {
                 Text(ZeusDates.string(now, template: "MMMM")).font(.system(size: 10.5, weight: .semibold)).foregroundStyle(Color.white.opacity(0.78))
                 Spacer(minLength: 4)
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the date") { sayDate() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether today is busy on the month card") { MonthCardVoice.speakCard() }
                 Button(action: open) {
                     Image(systemName: "arrow.up.right").font(.system(size: 9, weight: .bold)).foregroundStyle(Color.white.opacity(0.6))
                 }
