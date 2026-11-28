@@ -533,6 +533,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             ScribeSpeakerVoice.speakSpeakers = { [weak self] in self?.voice.sayScribeSpeakers() }
             MusicOpenVoice.speakOpen = { [weak self] in self?.voice.sayMusicOpen() }
             ShelfSendVoice.speakSend = { [weak self] in self?.voice.sayShelfSend() }
+            ClipboardPinVoice.speakPin = { [weak self] in self?.voice.sayClipboardPin() }
             ExtraPreferences.speakEvents = { [weak self] in self?.voice.saySoundEvents() }
             OtherAppsVoice.speakApps = { [weak self] in self?.voice.sayOtherApps() }
             HomeSlots.speakStyles = { [weak self] in self?.voice.sayHomeStyles() }

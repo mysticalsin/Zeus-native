@@ -1170,6 +1170,12 @@ enum ClipboardPageVoice {
     static var speakPage: () -> Void = {}
 }
 
+/// The clipboard pin speaks Pin, Unpin, or both, and whether that button is on the row or in the menu.
+/// The words on a clip stay unspoken. Nothing is pinned or removed.
+enum ClipboardPinVoice {
+    static var speakPin: () -> Void = {}
+}
+
 struct ClipboardPage: View {
     let topBar: TopBarModel
 
@@ -1187,6 +1193,7 @@ struct ClipboardPage: View {
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many clipboard images") { ClipKindsVoice.speakKinds() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many clipboard text items") { ClipTextVoice.speakText() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the clipboard page is empty") { ClipboardPageVoice.speakPage() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the clipboard pin says") { ClipboardPinVoice.speakPin() }
                 AccessPrompt(symbol: "doc.on.clipboard", title: "Clipboard empty",
                              detail: "Copy anything. Click an item to copy it again. Passwords that password managers mark as concealed are never kept.",
                              button: nil) {}
@@ -1222,6 +1229,7 @@ struct ClipboardPage: View {
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many clipboard images") { ClipKindsVoice.speakKinds() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many clipboard text items") { ClipTextVoice.speakText() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the clipboard page is empty") { ClipboardPageVoice.speakPage() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the clipboard pin says") { ClipboardPinVoice.speakPin() }
                     GlyphButton(symbol: "trash", size: 10, tint: Theme.cloudSecondary, label: "Clear clipboard") {
                         topBar.clipboard.clear()
                     }
