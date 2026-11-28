@@ -136,6 +136,10 @@ struct GlanceHomeCards: View {
                 .padding(.horizontal, -4)
         }
         .overlay(alignment: .topTrailing) { if !editing { BeamerHomeChip().padding(6) } }
+        .overlay(alignment: .topLeading) {
+            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Home strip button says") { HomeStripVoice.speakStrip() }
+                .padding(6)
+        }
         // The 0.7 s press is pointer-only: a right-click menu and a VoiceOver action reach customise mode too.
         .contextMenu {
             if !editing { Button("Customize Home") { topBar.beginHomeCustomize() } }

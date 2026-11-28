@@ -22927,6 +22927,87 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The Home strip, or a spoken "what does the home strip button say", says those buttons.
+    func sayHomeStrip() {
+        presentHomeStrip(speak: true)
+    }
+
+    private func answerHomeStrip(speak: Bool) -> TurnResult {
+        presentHomeStrip(speak: speak)
+        return TurnResult(spoken: homeStripLine())
+    }
+
+    private func presentHomeStrip(speak: Bool) {
+        let parts = homeStripParts()
+        let line = HomeStripAsk.line(cup: parts.cup, cell: parts.cell)
+        let plan = HomeStripDraw.plan(cup: parts.cup, cell: parts.cell)
+        buddy.idle()
+        showHomeStrip(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same buttons the Home strip draws. Nothing is added or ended.
+    private func homeStripParts() -> (cup: String, cell: String) {
+        guard let bar = notch.topBar else { return ("Away", "Hidden") }
+        if bar.selectedTab != .home { return ("Away", "Hidden") }
+        if bar.homeCustomizing { return ("Edit", "Hidden") }
+        let strip = bar.homeStrip
+        guard strip.isVisible else { return ("Away", "Hidden") }
+        var cup = "Quiet"
+        var cell = "Hidden"
+        for chip in strip.chips {
+            switch chip {
+            case .battery(_, let charging, let low):
+                if low { cell = "Low" }
+                else if charging { cell = "Charge" }
+                else { cell = "Plain" }
+            case .keepAwake(_, let openEnded):
+                cup = openEnded ? "Open" : "Timed"
+            case .keepAwakeEnded:
+                cup = "Ended"
+            }
+        }
+        if cup == "Quiet", cell == "Hidden" { return ("Away", "Hidden") }
+        return (cup, cell)
+    }
+
+    private func homeStripLine() -> String {
+        let parts = homeStripParts()
+        return HomeStripAsk.line(cup: parts.cup, cell: parts.cell)
+    }
+
+    /// Draws Strip, then the two facts. The caller speaks the full line.
+    private func showHomeStrip(_ plan: HomeStripDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyHomeStrip(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyHomeStrip(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyHomeStrip(_ plan: HomeStripDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -24819,6 +24900,11 @@ final class VoiceTurnController {
         }
         if ModeButtonAsk.matches(transcript) {
             let result = answerModeButtons(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if HomeStripAsk.matches(transcript) {
+            let result = answerHomeStrip(speak: speak)
             remember(transcript, result.spoken)
             return result
         }
