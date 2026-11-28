@@ -1792,6 +1792,12 @@ enum CommandSetupVoice {
     static var speakCommand: () -> Void = {}
 }
 
+/// Open extensions and Got it speak whether each button is on its card.
+/// Nothing is opened or dismissed.
+enum ExtButtonVoice {
+    static var speakExt: () -> Void = {}
+}
+
 private struct PrivacyPage: View {
     let context: GSContext
     @AppStorage(DriveAutonomy.settingsKey) private var driveAutonomy = DriveAutonomy.default.rawValue
@@ -1814,6 +1820,7 @@ private struct PrivacyPage: View {
             HStack {
                 Spacer(minLength: 0)
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what Zeus shares") { ShareSetupVoice.speakShare() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the extensions button says") { ExtButtonVoice.speakExt() }
             }
             GSToggleRow(symbol: "text.quote", title: "Synced lyrics",
                         text: "Sends the song title and artist to fetch lyrics kept on this Mac.", detail: "Off until you turn it on.",
@@ -1825,7 +1832,10 @@ private struct PrivacyPage: View {
             if let reload = store.statusOverrides[BrowserMediaFeed.statusID] {
                 GSDivider()
                 GSRow(symbol: "arrow.clockwise", title: "Zeus extension", text: reload.1) {
-                    Button("Open extensions") { store.actions["music.openExtensions"]?() }.buttonStyle(GSButtonStyle())
+                    HStack(spacing: 8) {
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the extensions button says") { ExtButtonVoice.speakExt() }
+                        Button("Open extensions") { store.actions["music.openExtensions"]?() }.buttonStyle(GSButtonStyle())
+                    }
                 }
             }
         }
@@ -1847,11 +1857,15 @@ private struct PrivacyPage: View {
             HStack {
                 Spacer(minLength: 0)
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how command-line control is set") { CommandSetupVoice.speakCommand() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the extensions button says") { ExtButtonVoice.speakExt() }
             }
             if cliAccess.noticePending {
                 GSRow(symbol: "info.circle", title: "Command-line control was reset",
                       text: "This setting lives in your Keychain, and Zeus turned it off once.", detail: "Turn it on again below if you use the zeus command.") {
-                    Button("Got it") { cliAccess.dismissNotice() }.buttonStyle(GSButtonStyle())
+                    HStack(spacing: 8) {
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the extensions button says") { ExtButtonVoice.speakExt() }
+                        Button("Got it") { cliAccess.dismissNotice() }.buttonStyle(GSButtonStyle())
+                    }
                 }
                 GSDivider()
             }
