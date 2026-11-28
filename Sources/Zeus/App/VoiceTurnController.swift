@@ -28300,6 +28300,68 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The drawn notch button, or a spoken "what does the drawn notch button say", says Calibrate, Choose displays, or Reset, Cancel, and Done.
+    func sayDrawButtons() {
+        presentDrawButtons(speak: true)
+    }
+
+    private func answerDrawButtons(speak: Bool) -> TurnResult {
+        presentDrawButtons(speak: speak)
+        return TurnResult(spoken: drawButtonLine())
+    }
+
+    private func presentDrawButtons(speak: Bool) {
+        let parts = drawButtonParts()
+        let line = DrawButtonAsk.line(face: parts.face, adjust: parts.adjust)
+        let plan = DrawButtonDraw.plan(face: parts.face, adjust: parts.adjust)
+        buddy.idle()
+        showDrawButtons(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same Calibrate, Choose displays, and calibration buttons the card draws. Nothing is calibrated.
+    private func drawButtonParts() -> (face: String, adjust: String) {
+        guard DrawButtonVoice.onPage else { return ("Away", "Away") }
+        return (DrawButtonVoice.face, DrawButtonVoice.adjust)
+    }
+
+    private func drawButtonLine() -> String {
+        let parts = drawButtonParts()
+        return DrawButtonAsk.line(face: parts.face, adjust: parts.adjust)
+    }
+
+    /// Draws Draw, then the two facts. The caller speaks the full line.
+    private func showDrawButtons(_ plan: DrawButtonDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyDrawButtons(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyDrawButtons(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyDrawButtons(_ plan: DrawButtonDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -30592,6 +30654,11 @@ final class VoiceTurnController {
         }
         if DayButtonAsk.matches(transcript) {
             let result = answerDayButtons(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if DrawButtonAsk.matches(transcript) {
+            let result = answerDrawButtons(speak: speak)
             remember(transcript, result.spoken)
             return result
         }
