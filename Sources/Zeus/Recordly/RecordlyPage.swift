@@ -52,6 +52,14 @@ enum RecordlyNewVoice {
     static var speakNew: () -> Void = {}
 }
 
+/// The saved clip buttons speak Open, Show in Finder, and Copy, and Edit or Done.
+/// Nothing is opened or copied.
+enum ClipButtonVoice {
+    static var speakClip: () -> Void = {}
+    /// True while the saved clip's edit controls are open. The editor keeps this current.
+    static var editing = false
+}
+
 /// The Recordly source buttons speak Display and Window, and Load windows, Cancel, Check again, or Refresh.
 /// Nothing is listed or started.
 enum WindowButtonVoice {
@@ -1443,6 +1451,9 @@ private struct RecordlyEditor: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
+        .onAppear { ClipButtonVoice.editing = showsEditing }
+        .onDisappear { ClipButtonVoice.editing = false }
+        .onChange(of: showsEditing) { ClipButtonVoice.editing = showsEditing }
     }
 }
 
