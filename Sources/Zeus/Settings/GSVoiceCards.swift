@@ -61,6 +61,27 @@ enum CatalogButtonVoice {
     static var speakCatalog: () -> Void = {}
 }
 
+/// Use speaks whether a designed preview can be kept, and whether Play or Stop is beside it.
+/// Nothing is used or played.
+enum UseButtonVoice {
+    static var speakUse: () -> Void = {}
+    static var onPage = false
+    static var use = "Hidden"
+    static var hear = "Hidden"
+
+    static func sync(use: String, hear: String) {
+        onPage = true
+        self.use = use
+        self.hear = hear
+    }
+
+    static func close() {
+        onPage = false
+        use = "Hidden"
+        hear = "Hidden"
+    }
+}
+
 /// Settings > Voice: one voice section (QA19 simplicity), with takeover TTS provider chain inline.
 struct ZeusVoiceCards: View {
     let navigation: GSNavigation
@@ -81,6 +102,7 @@ struct ZeusVoiceCards: View {
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which voice keys are saved") { VoiceKeyVoice.speakKeys() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Mac voice button says") { HintButtonVoice.speakHint() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the voice design button says") { VoiceDesignVoice.speakDesign() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the use voice button says") { UseButtonVoice.speakUse() }
             }
             GSRow(symbol: "key", title: "ElevenLabs key", text: voice.elevenKeySaved ? "Saved in Keychain. Zeus uses ElevenLabs only when you pick it below." : "Optional cloud voice. Create a key at elevenlabs.io, then paste it here. Stored only in your Keychain. A saved key does not select this voice.") {
                 HStack(spacing: 10) {
@@ -329,7 +351,12 @@ struct ZeusVoiceCards: View {
             }
             designRows
         }
-        .onAppear { now = Date() }
+        .onAppear {
+            now = Date()
+            publishUseButtons()
+        }
+        .onDisappear { UseButtonVoice.close() }
+        .onChange(of: useToken) { publishUseButtons() }
         .onReceive(Timer.publish(every: 30, on: .main, in: .common).autoconnect()) { now = $0 }
         GSCard("Speech to text") {
             GSRow(symbol: "waveform.and.mic", title: "Hears you with", text: settings.engine.detail) {
@@ -344,12 +371,30 @@ struct ZeusVoiceCards: View {
         .task { await SpeechEngineBoard.shared.refresh() }
     }
 
+    /// Use is dim while a design is working. Play or Stop needs a preview. Reading them does not use or play one.
+    private var useToken: String {
+        let parts = useParts()
+        return "\(parts.use)|\(parts.hear)"
+    }
+
+    private func useParts() -> (use: String, hear: String) {
+        guard voice.elevenKeySaved, !designer.previews.isEmpty else { return ("Hidden", "Hidden") }
+        let hear = designer.previews.contains { designer.playingID == $0.id } ? "Stop" : "Play"
+        return (designer.busy ? "Dim" : "Ready", hear)
+    }
+
+    private func publishUseButtons() {
+        let parts = useParts()
+        UseButtonVoice.sync(use: parts.use, hear: parts.hear)
+    }
+
     @ViewBuilder private var designRows: some View {
         if voice.elevenKeySaved {
             GSDivider()
             GSRow(symbol: "wand.and.stars", title: voice.hasDesignedVoice ? "Design a new Zeus voice" : "Create Zeus voice", text: designer.status) {
                 HStack(spacing: 8) {
                     GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the voice design button says") { VoiceDesignVoice.speakDesign() }
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the use voice button says") { UseButtonVoice.speakUse() }
                     if designer.busy { ProgressView().controlSize(.small) }
                     else {
                         Button(designer.previews.isEmpty ? (voice.hasDesignedVoice ? "Design" : "Create Zeus voice") : "Again") { designer.design() }
@@ -363,6 +408,7 @@ struct ZeusVoiceCards: View {
                     HStack(spacing: 10) {
                         Button(designer.playingID == preview.id ? "Stop" : "Play") { designer.togglePlay(preview) }
                             .buttonStyle(GSButtonStyle())
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the use voice button says") { UseButtonVoice.speakUse() }
                         Button("Use") { designer.use(preview) }
                             .buttonStyle(GSButtonStyle(prominent: true)).disabled(designer.busy)
                     }
