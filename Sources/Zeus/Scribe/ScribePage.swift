@@ -6,6 +6,11 @@ enum MeetingListVoice {
     static var speakList: () -> Void = {}
 }
 
+/// Open meeting notes speak how many decisions and action items are showing. The words stay unspoken.
+enum MeetingNotesVoice {
+    static var speakNotes: () -> Void = {}
+}
+
 /// Scribe's tab. The stage (idle, recording, writing, notes ...) changes only on session-machine events;
 /// The view clock only draws the beam, transcript reveal and wash; it never advances a recording.
 struct ScribePage: View {
@@ -24,6 +29,7 @@ struct ScribePage: View {
                 Spacer(minLength: 0)
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say if recording") { topBar.speakRecording() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many meetings are saved") { MeetingListVoice.speakList() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many meeting decisions") { MeetingNotesVoice.speakNotes() }
             }
             // Persistent until the person retries or dismisses it; the controller also announces it.
             // At most one storage banner is shown, the most urgent first; the rest are counted, and each

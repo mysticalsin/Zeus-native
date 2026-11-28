@@ -461,6 +461,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             FolderScopeVoice.speakFolders = { [weak self] in self?.voice.sayFolderScope() }
             SessionReplyVoice.speakReply = { [weak self] in self?.voice.saySessionReply() }
             TrackPlaceVoice.speakPlace = { [weak self] in self?.voice.sayTrackPlace() }
+            MeetingNotesVoice.speakNotes = { [weak self] in self?.voice.sayMeetingNotes() }
             ExtraPreferences.speakEvents = { [weak self] in self?.voice.saySoundEvents() }
             OtherAppsVoice.speakApps = { [weak self] in self?.voice.sayOtherApps() }
             HomeSlots.speakStyles = { [weak self] in self?.voice.sayHomeStyles() }

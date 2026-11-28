@@ -16478,6 +16478,85 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The open meeting notes, or a spoken "how many meeting decisions", says the two counts. The words stay unspoken.
+    func sayMeetingNotes() {
+        presentMeetingNotes(speak: true)
+    }
+
+    private func answerMeetingNotes(speak: Bool) -> TurnResult {
+        presentMeetingNotes(speak: speak)
+        return TurnResult(spoken: meetingNotesLine())
+    }
+
+    private func presentMeetingNotes(speak: Bool) {
+        let parts = meetingNotesParts()
+        let line = MeetingNotesAsk.line(see: parts.see, decisions: parts.decisions, actions: parts.actions)
+        let plan = MeetingNotesDraw.plan(see: parts.see, decisions: parts.decisions, actions: parts.actions)
+        buddy.idle()
+        showMeetingNotes(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The notes already on the Scribe page. Reading them does not start a meeting, and the words stay unspoken.
+    private func meetingNotesParts() -> (see: String, decisions: String, actions: String) {
+        let scribe = ScribeController.shared
+        switch scribe.phase {
+        case .processing:
+            return ("Writing", "Hidden", "Hidden")
+        case .complete:
+            return meetingNoteCounts(scribe.notes ?? ScribeMeetingNotes())
+        case .idle:
+            if let recap = scribe.openedRecap { return meetingNoteCounts(recap.notes) }
+            return ("Hidden", "Hidden", "Hidden")
+        default:
+            return ("Hidden", "Hidden", "Hidden")
+        }
+    }
+
+    private func meetingNoteCounts(_ notes: ScribeMeetingNotes) -> (see: String, decisions: String, actions: String) {
+        let decisions = notes.decisions.count
+        let actions = notes.actionItems.count
+        guard decisions <= 99, actions <= 99 else { return ("Ready", "100", "0") }
+        return ("Ready", String(decisions), String(actions))
+    }
+
+    private func meetingNotesLine() -> String {
+        let parts = meetingNotesParts()
+        return MeetingNotesAsk.line(see: parts.see, decisions: parts.decisions, actions: parts.actions)
+    }
+
+    /// Draws Notes, then the three facts. The caller speaks the full line.
+    private func showMeetingNotes(_ plan: MeetingNotesDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyMeetingNotes(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyMeetingNotes(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyMeetingNotes(_ plan: MeetingNotesDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -17915,6 +17994,11 @@ final class VoiceTurnController {
         }
         if TrackPlaceAsk.matches(transcript) {
             let result = answerTrackPlace(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if MeetingNotesAsk.matches(transcript) {
+            let result = answerMeetingNotes(speak: speak)
             remember(transcript, result.spoken)
             return result
         }
