@@ -1882,6 +1882,11 @@ private struct RunningCardMini: View {
     }
 }
 
+/// Downloads and Desktop access speak whether each has been asked. Nothing is requested.
+enum FolderScopeVoice {
+    static var speakFolders: () -> Void = {}
+}
+
 private struct AirDropPermissionRow: View {
     private var status: FolderAccess.Status { FolderAccess.status(for: .downloads) }
 
@@ -1889,6 +1894,7 @@ private struct AirDropPermissionRow: View {
         GSRow(symbol: "airdrop", title: "Glow when AirDrop arrives",
               text: status == .denied ? "Turn on Zeus for the Downloads folder in System Settings." : "Blue intake glow and drops the file on the shelf.") {
             HStack(spacing: 8) {
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether Downloads and Desktop are allowed") { FolderScopeVoice.speakFolders() }
                 if status == .granted {
                     Toggle("Glow when AirDrop arrives", isOn: Binding(
                         get: { SettingsStore.shared.bool("lights.airDrop") },
@@ -1921,6 +1927,7 @@ private struct ScreenshotPermissionRow: View {
         GSRow(symbol: "camera", title: "Screenshot cue",
               text: status == .denied ? "Turn on Zeus for the Desktop folder in System Settings." : "Camera cue and shelf drop for new screenshots.") {
             HStack(spacing: 8) {
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether Downloads and Desktop are allowed") { FolderScopeVoice.speakFolders() }
                 if status == .granted {
                     Toggle("Screenshot cue", isOn: Binding(
                         get: { SettingsStore.shared.bool("lights.screenshot") },

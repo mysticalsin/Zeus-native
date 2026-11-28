@@ -458,6 +458,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             RecordlyButtonVoice.speakButton = { [weak self] in self?.voice.sayRecordlyButton() }
             NewChatFormVoice.speakForm = { [weak self] in self?.voice.sayNewChatForm() }
             UsageCardsVoice.speakCards = { [weak self] in self?.voice.sayUsageCards() }
+            FolderScopeVoice.speakFolders = { [weak self] in self?.voice.sayFolderScope() }
             ExtraPreferences.speakEvents = { [weak self] in self?.voice.saySoundEvents() }
             OtherAppsVoice.speakApps = { [weak self] in self?.voice.sayOtherApps() }
             HomeSlots.speakStyles = { [weak self] in self?.voice.sayHomeStyles() }
