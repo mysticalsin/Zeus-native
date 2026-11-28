@@ -14190,6 +14190,82 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// Extra dictation modes, or a spoken "how many extra dictation modes", says the count and which kind is in use.
+    func sayExtraMode() {
+        presentExtraMode(speak: true)
+    }
+
+    private func answerExtraMode(speak: Bool) -> TurnResult {
+        presentExtraMode(speak: speak)
+        return TurnResult(spoken: extraModeLine())
+    }
+
+    private func presentExtraMode(speak: Bool) {
+        let parts = extraModeParts()
+        let line = ExtraModeAsk.line(extra: parts.extra, using: parts.using)
+        let plan = ExtraModeDraw.plan(extra: parts.extra, using: parts.using)
+        buddy.idle()
+        showExtraMode(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// Modes saved beside the built-in set, and whether the chosen key is one of them. A mode's instructions stay unread.
+    /// Reading the folder does not start dictation or add a mode. A file that will not decode is skipped, as the Modes card skips it.
+    private func extraModeParts() -> (extra: String, using: String) {
+        let folder = ZeusPaths.supportDirectory.appendingPathComponent("Dictation/modes", isDirectory: true)
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        let built = Set(DictationMode.builtIns.map(\.key))
+        var yours = Set<String>()
+        for file in files where file.pathExtension == "json" {
+            guard let data = try? Data(contentsOf: file),
+                  let mode = try? JSONDecoder().decode(DictationMode.self, from: data),
+                  !built.contains(mode.key) else { continue }
+            yours.insert(mode.key)
+        }
+        guard yours.count <= 99 else { return ("100", "Built-in") }
+        let key = UserDefaults.standard.string(forKey: "dictation.mode") ?? "voice"
+        if built.contains(key) { return (String(yours.count), "Built-in") }
+        if yours.contains(key) { return (String(yours.count), "Yours") }
+        return ("0", "Missing")
+    }
+
+    private func extraModeLine() -> String {
+        let parts = extraModeParts()
+        return ExtraModeAsk.line(extra: parts.extra, using: parts.using)
+    }
+
+    /// Draws Extra, then the count and which kind is in use. The caller speaks the full line.
+    private func showExtraMode(_ plan: ExtraModeDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyExtraMode(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyExtraMode(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyExtraMode(_ plan: ExtraModeDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -15457,6 +15533,11 @@ final class VoiceTurnController {
         }
         if PolyglotBarAsk.matches(transcript) {
             let result = answerPolyglotBar(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if ExtraModeAsk.matches(transcript) {
+            let result = answerExtraMode(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

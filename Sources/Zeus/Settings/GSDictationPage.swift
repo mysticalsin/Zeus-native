@@ -8,6 +8,11 @@ enum DictationModeVoice {
     static var speakMode: () -> Void = {}
 }
 
+/// Extra modes speak how many you added and whether one of those is in use. A mode's words stay unspoken.
+enum ExtraModeVoice {
+    static var speakExtra: () -> Void = {}
+}
+
 /// The Recording card speaks the pill, the check, pause music, and typing. It does not start dictation.
 enum DictationRecordVoice {
     static var speakRecord: () -> Void = {}
@@ -251,6 +256,7 @@ struct DictationSettingsPage: View {
             HStack {
                 Spacer(minLength: 0)
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the dictation mode") { DictationModeVoice.speakMode() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many extra dictation modes") { ExtraModeVoice.speakExtra() }
             }
             Text("A mode decides how your words are written. Voice writes exactly what you said. The others tidy it with your own AI first.")
                 .font(GS.rowText).foregroundStyle(GS.secondary).padding(.bottom, 4)
