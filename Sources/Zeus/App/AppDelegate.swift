@@ -623,6 +623,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             ClipButtonVoice.speakClip = { [weak self] in self?.voice.sayClipButtons() }
             DropButtonVoice.speakDrop = { [weak self] in self?.voice.sayDropButtons() }
             BeamButtonVoice.speakBeam = { [weak self] in self?.voice.sayBeamButtons() }
+            BellButtonVoice.speakBell = { [weak self] in self?.voice.sayBellButtons() }
+            BellButtonVoice.read = { [weak self] in self?.bellButtonWords() ?? ("Hidden", "Hidden") }
             RetryButtonVoice.read = { [weak self] in self?.retryButtonWords() ?? ("Hidden", "Hidden") }
             ExtraPreferences.speakEvents = { [weak self] in self?.voice.saySoundEvents() }
             OtherAppsVoice.speakApps = { [weak self] in self?.voice.sayOtherApps() }
@@ -1450,6 +1452,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var permissionSweep = PermissionSweepRunner(services: guideServices)
 
     /// The same Allow all and automation buttons the Permissions page draws. Nothing is requested.
+    /// The Notifications Allow button and the banner row's Open System Settings button. Nothing is requested.
+    private func bellButtonWords() -> (note: String, pane: String) {
+        let note = guideServices.notificationsAllowed ? "Hidden" : "Allow"
+        let pane = SystemNotificationService.shared.authorization == .denied ? "Settings" : "Hidden"
+        return (note, pane)
+    }
+
     private func permissionButtonWords() -> (sweep: String, auto: String) {
         let sweep: String
         if permissionSweep.needsRestart { sweep = "Restart" }

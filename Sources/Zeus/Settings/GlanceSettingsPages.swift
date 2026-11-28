@@ -79,6 +79,13 @@ enum PermButtonVoice {
     static var read: () -> (sweep: String, auto: String) = { ("Hidden", "Allow") }
 }
 
+/// The Notifications row and the banner row speak Allow, or Open System Settings.
+/// Nothing is requested.
+enum BellButtonVoice {
+    static var speakBell: () -> Void = {}
+    static var read: () -> (note: String, pane: String) = { ("Hidden", "Hidden") }
+}
+
 /// What the Settings pages read and do.
 @MainActor
 @Observable
@@ -970,6 +977,7 @@ private struct GSNotificationsPage: View {
                     .toggleStyle(GSToggleStyle())
                     .labelsHidden()
                     .accessibilityLabel("Show system notifications")
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the alert allow button says") { BellButtonVoice.speakBell() }
                     if systemNotifications.authorization == .denied {
                         Button("Open System Settings") { systemNotifications.openSystemSettingsAfterUserAction() }
                             .buttonStyle(GSButtonStyle())
@@ -1597,7 +1605,7 @@ private struct PermissionsPage: View {
             GSDivider()
             perm("checklist", "Reminders", "Read, create and complete tasks", context.services.granted(.reminders)) { context.permissions.request(.reminders) }
             GSDivider()
-            perm("bell.badge", "Notifications", "Zeus alerts in macOS", context.services.notificationsAllowed) { context.services.allowNotifications() }
+            perm("bell.badge", "Notifications", "Zeus alerts in macOS", context.services.notificationsAllowed, speak: { BellButtonVoice.speakBell() }) { context.services.allowNotifications() }
             GSDivider()
             perm("internaldrive", "Full Disk Access", "Lets Zeus read banners from other apps for the notification mirror. Optional.", context.services.fullDiskAccess) { context.services.allowFullDiskAccess() }
             GSDivider()
@@ -1731,10 +1739,15 @@ private struct PermissionsPage: View {
         }
     }
 
-    private func perm(_ symbol: String, _ title: String, _ text: String, _ granted: Bool, _ allow: @escaping () -> Void) -> some View {
+    private func perm(_ symbol: String, _ title: String, _ text: String, _ granted: Bool, speak: (() -> Void)? = nil, allow: @escaping () -> Void) -> some View {
         GSRow(symbol: symbol, title: title, text: text) {
-            if granted { GSStatus(ok: true, text: "Allowed") } else {
-                Button("Allow", action: allow).buttonStyle(GSButtonStyle()).accessibilityLabel("Allow \(title)")
+            HStack(spacing: 8) {
+                if let speak {
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the alert allow button says") { speak() }
+                }
+                if granted { GSStatus(ok: true, text: "Allowed") } else {
+                    Button("Allow", action: allow).buttonStyle(GSButtonStyle()).accessibilityLabel("Allow \(title)")
+                }
             }
         }
     }
