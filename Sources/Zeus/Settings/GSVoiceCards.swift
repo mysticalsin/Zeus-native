@@ -26,6 +26,12 @@ enum CloudVoiceVoice {
     static var speakCloud: () -> Void = {}
 }
 
+/// The voice design buttons speak Create, Design, or Again, and whether Play or Stop is on a preview.
+/// Nothing is designed or played.
+enum VoiceDesignVoice {
+    static var speakDesign: () -> Void = {}
+}
+
 /// Settings > Voice: one voice section (QA19 simplicity), with takeover TTS provider chain inline.
 struct ZeusVoiceCards: View {
     let navigation: GSNavigation
@@ -44,6 +50,7 @@ struct ZeusVoiceCards: View {
             HStack {
                 Spacer(minLength: 0)
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which voice keys are saved") { VoiceKeyVoice.speakKeys() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the voice design button says") { VoiceDesignVoice.speakDesign() }
             }
             GSRow(symbol: "key", title: "ElevenLabs key", text: voice.elevenKeySaved ? "Saved in Keychain. Zeus uses ElevenLabs only when you pick it below." : "Optional cloud voice. Create a key at elevenlabs.io, then paste it here. Stored only in your Keychain. A saved key does not select this voice.") {
                 HStack(spacing: 10) {
@@ -297,10 +304,13 @@ struct ZeusVoiceCards: View {
         if voice.elevenKeySaved {
             GSDivider()
             GSRow(symbol: "wand.and.stars", title: voice.hasDesignedVoice ? "Design a new Zeus voice" : "Create Zeus voice", text: designer.status) {
-                if designer.busy { ProgressView().controlSize(.small) }
-                else {
-                    Button(designer.previews.isEmpty ? (voice.hasDesignedVoice ? "Design" : "Create Zeus voice") : "Again") { designer.design() }
-                        .buttonStyle(GSButtonStyle(prominent: designer.previews.isEmpty))
+                HStack(spacing: 8) {
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the voice design button says") { VoiceDesignVoice.speakDesign() }
+                    if designer.busy { ProgressView().controlSize(.small) }
+                    else {
+                        Button(designer.previews.isEmpty ? (voice.hasDesignedVoice ? "Design" : "Create Zeus voice") : "Again") { designer.design() }
+                            .buttonStyle(GSButtonStyle(prominent: designer.previews.isEmpty))
+                    }
                 }
             }
             ForEach(Array(designer.previews.enumerated()), id: \.element.id) { index, preview in
