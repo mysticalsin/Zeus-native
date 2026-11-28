@@ -45,6 +45,25 @@ enum UndoButtonVoice {
     }
 }
 
+/// The scene send button speaks ready or dim, and whether Remove snapshot is on the page.
+/// Nothing is sent or removed.
+enum SceneButtonVoice {
+    static var speakScene: () -> Void = {}
+    static var sendReady = false
+    static var snap = false
+
+    static func sync(_ controller: ExplanationController) {
+        let draft = !controller.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        sendReady = draft && controller.history != nil
+        snap = controller.screenContext.snapshot != nil
+    }
+
+    static func close() {
+        sendReady = false
+        snap = false
+    }
+}
+
 /// Narration voice, the explanation microphone, caption mode, and Whisper. Names stay unspoken. Nothing starts.
 enum ExplainHearVoice {
     static var speakHear: () -> Void = {}
@@ -142,7 +161,10 @@ struct ExplanationPane: View {
                             .font(.caption)
                         Text("When included, these pixels are sent to your configured model. Image support depends on that endpoint.")
                             .font(.caption2).foregroundStyle(.secondary)
-                        Button("Remove snapshot") { controller.clearSnapshot() }.buttonStyle(.borderless)
+                        HStack(spacing: 8) {
+                            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the scene send button says") { SceneButtonVoice.speakScene() }
+                            Button("Remove snapshot") { controller.clearSnapshot() }.buttonStyle(.borderless)
+                        }
                     }
                     if settingsOpen { inputSettings }
                     if let history = controller.history, !history.messages.isEmpty {
@@ -164,14 +186,16 @@ struct ExplanationPane: View {
         }
         .task(id: conversationID) { await controller.open(conversationID: conversationID) }
         .disabled(controller.isClosing)
-        .onAppear { visible = true; controller.reduceMotion = reduceMotion; updateClock(); cacheSnapshot(); UndoButtonVoice.sync(controller) }
-        .onDisappear { visible = false; controller.displayClockActive(false); controller.stop(); UndoButtonVoice.closePane() }
+        .onAppear { visible = true; controller.reduceMotion = reduceMotion; updateClock(); cacheSnapshot(); UndoButtonVoice.sync(controller); SceneButtonVoice.sync(controller) }
+        .onDisappear { visible = false; controller.displayClockActive(false); controller.stop(); UndoButtonVoice.closePane(); SceneButtonVoice.close() }
         .onChange(of: controller.canUndo) { UndoButtonVoice.sync(controller) }
         .onChange(of: controller.canRedo) { UndoButtonVoice.sync(controller) }
+        .onChange(of: controller.draft) { SceneButtonVoice.sync(controller) }
+        .onChange(of: controller.history != nil) { SceneButtonVoice.sync(controller) }
         .onChange(of: reduceMotion) { controller.reduceMotion = reduceMotion; updateClock() }
         .onChange(of: controller.scene?.hasModel3D == true) { _, has in if has { showing3D = true } }
         .onChange(of: controller.wantsDisplayClock) { updateClock() }
-        .onChange(of: controller.screenContext.snapshot?.geometry.captureID) { cacheSnapshot() }
+        .onChange(of: controller.screenContext.snapshot?.geometry.captureID) { cacheSnapshot(); SceneButtonVoice.sync(controller) }
         .onChange(of: controller.scene?.objects.values.contains(where: { $0.space == .world })) {
             showing3D = controller.scene?.objects.values.contains(where: { $0.space == .world }) == true
         }
@@ -267,6 +291,7 @@ struct ExplanationPane: View {
                     .disabled(!controller.canUndo).accessibilityLabel("Undo scene change") }
                 Button { controller.redo() } label: { Image(systemName: "arrow.uturn.forward") }
                     .disabled(!controller.canRedo).accessibilityLabel("Redo scene change")
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the scene send button says") { SceneButtonVoice.speakScene() }
                 Button(action: submit) { Image(systemName: "arrow.up.circle.fill").font(.system(size: 23)).foregroundStyle(Theme.bolt) }
                     .disabled(controller.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || controller.history == nil)
                     .accessibilityLabel("Send visual explanation request").accessibilityIdentifier("explanation.send")
