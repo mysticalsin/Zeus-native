@@ -15476,6 +15476,77 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The keep-awake page, or a spoken "is keep awake running", says whether it is running and how it ends.
+    func sayAwakeRun() {
+        presentAwakeRun(speak: true)
+    }
+
+    private func answerAwakeRun(speak: Bool) -> TurnResult {
+        presentAwakeRun(speak: speak)
+        return TurnResult(spoken: awakeRunLine())
+    }
+
+    private func presentAwakeRun(speak: Bool) {
+        let parts = awakeRunParts()
+        let line = AwakeRunAsk.line(run: parts.run, end: parts.end)
+        let plan = AwakeRunDraw.plan(run: parts.run, end: parts.end)
+        buddy.idle()
+        showAwakeRun(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The session already on screen. Reading it does not start, stop, or arm lid-closed mode.
+    private func awakeRunParts() -> (run: String, end: String) {
+        let insomnia = InsomniaController.shared
+        let session = insomnia.session
+        if session.isActive {
+            return ("On", session.isOpenEnded ? "Open" : "Timed")
+        }
+        switch insomnia.entryMode {
+        case .until:
+            return InsomniaDuration.parseClock(insomnia.untilText) == nil ? ("Off", "Needs") : ("Off", "Until")
+        case .length:
+            return insomnia.duration.indefinite ? ("Off", "Open") : ("Off", "Timed")
+        }
+    }
+
+    private func awakeRunLine() -> String {
+        let parts = awakeRunParts()
+        return AwakeRunAsk.line(run: parts.run, end: parts.end)
+    }
+
+    /// Draws Awake, then the two facts. The caller speaks the full line.
+    private func showAwakeRun(_ plan: AwakeRunDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyAwakeRun(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyAwakeRun(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyAwakeRun(_ plan: AwakeRunDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -16838,6 +16909,11 @@ final class VoiceTurnController {
         }
         if TileLayoutAsk.matches(transcript) {
             let result = answerTileLayout(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if AwakeRunAsk.matches(transcript) {
+            let result = answerAwakeRun(speak: speak)
             remember(transcript, result.spoken)
             return result
         }
