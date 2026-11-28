@@ -22144,6 +22144,72 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The chat list menu, or a spoken "what does the chat pin say", says Pin, Copy, and Delete.
+    func sayChatMenu() {
+        presentChatMenu(speak: true)
+    }
+
+    private func answerChatMenu(speak: Bool) -> TurnResult {
+        presentChatMenu(speak: speak)
+        return TurnResult(spoken: chatMenuLine())
+    }
+
+    private func presentChatMenu(speak: Bool) {
+        let parts = chatMenuParts()
+        let line = ChatMenuAsk.line(see: parts.see, word: parts.word)
+        let plan = ChatMenuDraw.plan(see: parts.see, word: parts.word)
+        buddy.idle()
+        showChatMenu(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same menu the visible chat rows draw. Titles stay unspoken, and nothing is pinned or deleted.
+    private func chatMenuParts() -> (see: String, word: String) {
+        guard ChatPaneVoice.windowOpen() else { return ("Closed", "Hidden") }
+        let rows = ChatModel.shared.sections.flatMap(\.conversations)
+        guard !rows.isEmpty else { return ("Empty", "Hidden") }
+        let pinned = rows.filter(\.pinned).count
+        let word = pinned == 0 ? "Pin" : (pinned == rows.count ? "Unpin" : "Mixed")
+        return ("List", word)
+    }
+
+    private func chatMenuLine() -> String {
+        let parts = chatMenuParts()
+        return ChatMenuAsk.line(see: parts.see, word: parts.word)
+    }
+
+    /// Draws Menu, then the two facts. The caller speaks the full line.
+    private func showChatMenu(_ plan: ChatMenuDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyChatMenu(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyChatMenu(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyChatMenu(_ plan: ChatMenuDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -23976,6 +24042,11 @@ final class VoiceTurnController {
         }
         if TilingPauseAsk.matches(transcript) {
             let result = answerTilingPause(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if ChatMenuAsk.matches(transcript) {
+            let result = answerChatMenu(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

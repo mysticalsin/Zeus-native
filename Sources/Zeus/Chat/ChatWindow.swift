@@ -82,6 +82,12 @@ enum ChatPaneVoice {
     static var pinnedCount: () -> Int = { 0 }
 }
 
+/// The chat list menu speaks Pin or Unpin, and whether Copy and Delete are on each chat.
+/// Titles stay unspoken. Nothing is pinned, copied, or deleted.
+enum ChatMenuVoice {
+    static var speakMenu: () -> Void = {}
+}
+
 /// The chat link speaks whether this chat has a visual explanation, and whether a sidebar link is unsaved or gone.
 /// The warning words stay unspoken. Nothing is saved or opened.
 enum ChatLinkVoice {
@@ -152,6 +158,7 @@ private struct ChatSidebar: View {
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the chat window is open") { ChatPaneVoice.speakPane() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether this chat has a visual explanation") { ChatLinkVoice.speakLink() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how the chat search is set") { ChatSearchVoice.speakSearch() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the chat pin says") { ChatMenuVoice.speakMenu() }
             }
             .padding(.horizontal, 8)
             .frame(height: 30)
