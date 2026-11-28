@@ -604,6 +604,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             VocabButtonVoice.speakButtons = { [weak self] in self?.voice.sayVocabButtons() }
             MicTestVoice.speakTest = { [weak self] in self?.voice.sayMicTest() }
             NetButtonVoice.speakNet = { [weak self] in self?.voice.sayNetButtons() }
+            PermButtonVoice.speakButtons = { [weak self] in self?.voice.sayPermButtons() }
+            PermButtonVoice.read = { [weak self] in self?.permissionButtonWords() ?? ("Hidden", "Allow") }
             ExtraPreferences.speakEvents = { [weak self] in self?.voice.saySoundEvents() }
             OtherAppsVoice.speakApps = { [weak self] in self?.voice.sayOtherApps() }
             HomeSlots.speakStyles = { [weak self] in self?.voice.sayHomeStyles() }
@@ -1397,6 +1399,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// "Allow all" (Settings > Permissions). One per app so a sweep macOS interrupts can resume at launch.
     private lazy var permissionSweep = PermissionSweepRunner(services: guideServices)
+
+    /// The same Allow all and automation buttons the Permissions page draws. Nothing is requested.
+    private func permissionButtonWords() -> (sweep: String, auto: String) {
+        let sweep: String
+        if permissionSweep.needsRestart { sweep = "Restart" }
+        else if permissionSweep.isRunning { sweep = "Stop" }
+        else if !permissionSweep.allAllowed { sweep = "Allow" }
+        else { sweep = "Hidden" }
+        let model = guideServices.permissions
+        let auto: String
+        if model.automationAsking {
+            auto = "Wait"
+        } else if model.automationPending && !guideServices.granted(.automation) {
+            auto = "Check"
+        } else if guideServices.granted(.automation) {
+            auto = Automation.allowedTargets.count < Automation.players.count ? "More" : "Hidden"
+        } else {
+            auto = "Allow"
+        }
+        return (sweep, auto)
+    }
 
     /// Settings (Sources/Zeus/Settings), Glance's window and sections.
     private lazy var glanceSettings: GlanceSettingsWindowController = {

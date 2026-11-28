@@ -72,6 +72,13 @@ enum RunningCardVoice {
     static var speakCard: () -> Void = {}
 }
 
+/// The permission buttons speak Allow all, and whether the automation button says Allow or Allow more.
+/// Nothing is requested.
+enum PermButtonVoice {
+    static var speakButtons: () -> Void = {}
+    static var read: () -> (sweep: String, auto: String) = { ("Hidden", "Allow") }
+}
+
 /// What the Settings pages read and do.
 @MainActor
 @Observable
@@ -1618,6 +1625,7 @@ private struct PermissionsPage: View {
             HStack {
                 Spacer(minLength: 0)
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which apps Zeus can script") { ScriptSetupVoice.speakScript() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the permission button says") { PermButtonVoice.speakButtons() }
             }
             GSRow(symbol: "music.note", title: "Automation",
                   text: context.permissions.automationMessage
@@ -1664,13 +1672,16 @@ private struct PermissionsPage: View {
         }
         return GSCard {
             GSRow(symbol: "checkmark.shield", title: sweep.progressLine, text: text, detail: detail) {
-                if sweep.needsRestart {
-                    Button("Restart Zeus now") { sweep.restartZeus() }.buttonStyle(GSButtonStyle(prominent: true))
-                } else if sweep.isRunning {
-                    Button("Stop") { sweep.cancel() }.buttonStyle(GSButtonStyle()).accessibilityLabel("Stop allowing")
-                } else if !sweep.allAllowed {
-                    Button("Allow all") { sweep.start() }.buttonStyle(GSButtonStyle(prominent: true))
-                        .accessibilityHint("Asks macOS for each access in turn and opens System Settings where a switch is needed.")
+                HStack(spacing: 8) {
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the permission button says") { PermButtonVoice.speakButtons() }
+                    if sweep.needsRestart {
+                        Button("Restart Zeus now") { sweep.restartZeus() }.buttonStyle(GSButtonStyle(prominent: true))
+                    } else if sweep.isRunning {
+                        Button("Stop") { sweep.cancel() }.buttonStyle(GSButtonStyle()).accessibilityLabel("Stop allowing")
+                    } else if !sweep.allAllowed {
+                        Button("Allow all") { sweep.start() }.buttonStyle(GSButtonStyle(prominent: true))
+                            .accessibilityHint("Asks macOS for each access in turn and opens System Settings where a switch is needed.")
+                    }
                 }
             }
         }
