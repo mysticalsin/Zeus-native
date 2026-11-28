@@ -17,6 +17,12 @@ enum ScribeNoticeVoice {
     static var speakNotices: () -> Void = {}
 }
 
+/// The storage notice speaks its buttons, and whether another notice is waiting.
+/// The warning words stay unspoken. Nothing is dismissed, retried, or discarded.
+enum ScribeButtonVoice {
+    static var speakButtons: () -> Void = {}
+}
+
 /// The end screen speaks whether Scribe is counting down or finishing, and why. It does not end the meeting.
 enum ScribeEndVoice {
     static var speakEnd: () -> Void = {}
@@ -61,6 +67,7 @@ struct ScribePage: View {
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many meetings are saved") { MeetingListVoice.speakList() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many meeting decisions") { MeetingNotesVoice.speakNotes() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether Scribe has a storage notice") { ScribeNoticeVoice.speakNotices() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Scribe notice button says") { ScribeButtonVoice.speakButtons() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether Scribe is asking to end the meeting") { ScribeEndVoice.speakEnd() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what stage Scribe is on") { ScribeStageVoice.speakStage() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the Scribe microphone line is clear") { ScribeLineVoice.speakLine() }
@@ -139,6 +146,7 @@ private struct ScribeIssueBanner: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityLabel("Warning: \(text)")
             Spacer(minLength: 0)
+            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Scribe notice button says") { ScribeButtonVoice.speakButtons() }
             if let actionTitle {
                 NotchActionButton(title: actionTitle, tint: TopBarStyle.rec) { action() }
             }
@@ -170,6 +178,7 @@ private struct ScribeUnsavedBanner: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityLabel("Warning: \(text)")
             Spacer(minLength: 0)
+            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Scribe notice button says") { ScribeButtonVoice.speakButtons() }
             if confirming {
                 NotchActionButton(title: "Keep meeting", tint: TopBarStyle.rec) { scribe.keepUnsaved() }
                 NotchActionButton(title: "Discard meeting", tint: Theme.cloudSecondary, filled: false) {
