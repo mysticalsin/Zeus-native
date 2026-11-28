@@ -64,7 +64,7 @@ public struct Vocabulary: Codable, Equatable, Sendable {
             let line = VocabularyLineBox.trimmedLine(String(raw))
             guard !line.isEmpty, !line.hasPrefix("#") else { continue }
             if let arrow = line.range(of: "->") {
-                let from = line[..<arrow.lowerBound].trimmingCharacters(in: .whitespaces)
+                let from = VocabularyFromBox.trimmedFrom(String(line[..<arrow.lowerBound]))
                 let to = line[arrow.upperBound...].trimmingCharacters(in: .whitespaces)
                 if !from.isEmpty { vocabulary.replacements.append(Replacement(original: from, with: to)) }
             } else {
@@ -390,6 +390,39 @@ public enum VocabularyLineBox {
     /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
     public static func trimmedLine(_ line: String) -> String {
         let scalars = line.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, blankScalars.contains(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if blankScalars.contains(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
+    }
+}
+
+/// The blank trim for the original side of an arrow inside `Vocabulary.parse`.
+/// This type does not read a file, a network, or a clock.
+public enum VocabularyFromBox {
+    /// Space, tab, newline, carriage return, and no-break space. U+200B is not a member.
+    /// Linux `CharacterSet.whitespaces` treats U+200B as blank, so a replacement original is not asked of that set.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
+    public static func trimmedFrom(_ from: String) -> String {
+        let scalars = from.unicodeScalars
         var start = scalars.startIndex
         var end = scalars.endIndex
         while start < end, blankScalars.contains(scalars[start]) {
