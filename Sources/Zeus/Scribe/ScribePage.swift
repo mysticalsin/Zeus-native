@@ -17,6 +17,11 @@ enum ScribeNoticeVoice {
     static var speakNotices: () -> Void = {}
 }
 
+/// The end screen speaks whether Scribe is counting down or finishing, and why. It does not end the meeting.
+enum ScribeEndVoice {
+    static var speakEnd: () -> Void = {}
+}
+
 /// Scribe's tab. The stage (idle, recording, writing, notes ...) changes only on session-machine events;
 /// The view clock only draws the beam, transcript reveal and wash; it never advances a recording.
 struct ScribePage: View {
@@ -37,6 +42,7 @@ struct ScribePage: View {
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many meetings are saved") { MeetingListVoice.speakList() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many meeting decisions") { MeetingNotesVoice.speakNotes() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether Scribe has a storage notice") { ScribeNoticeVoice.speakNotices() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether Scribe is asking to end the meeting") { ScribeEndVoice.speakEnd() }
             }
             // Persistent until the person retries or dismisses it; the controller also announces it.
             // At most one storage banner is shown, the most urgent first; the rest are counted, and each
@@ -849,9 +855,12 @@ private struct ScribeConfirmEnd: View {
             VStack(spacing: 8) {
                 let heading = scribe.endStopRequested ? "Finishing recording…"
                     : "Meeting ending in \(scribe.endingRemaining ?? 9)s"
-                Text(heading).font(TopBarStyle.label(14, .semibold)).foregroundStyle(Theme.cloudPrimary)
-                    .accessibilityHidden(true)
-                    .background { ScribeAccessibilityFocusAnchor(label: heading, focusToken: scribe.focusToken) }
+                HStack(spacing: 8) {
+                    Text(heading).font(TopBarStyle.label(14, .semibold)).foregroundStyle(Theme.cloudPrimary)
+                        .accessibilityHidden(true)
+                        .background { ScribeAccessibilityFocusAnchor(label: heading, focusToken: scribe.focusToken) }
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether Scribe is asking to end the meeting") { ScribeEndVoice.speakEnd() }
+                }
                 Text(scribe.endingReason == .boundCallAppClosed
                      ? "The call app closed. Keep recording to continue this meeting."
                      : "You asked to stop. Keep recording to cancel the countdown.")
