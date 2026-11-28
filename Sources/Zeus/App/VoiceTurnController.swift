@@ -24023,6 +24023,67 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The prompter notes buttons, or a spoken "what does the prompter notes button say", say Try again.
+    func sayPrompterNotes() {
+        presentPrompterNotes(speak: true)
+    }
+
+    private func answerPrompterNotes(speak: Bool) -> TurnResult {
+        presentPrompterNotes(speak: speak)
+        return TurnResult(spoken: prompterNoteLine())
+    }
+
+    private func presentPrompterNotes(speak: Bool) {
+        let parts = prompterNoteParts()
+        let line = PrompterNoteAsk.line(see: parts.see, word: parts.word)
+        let plan = PrompterNoteDraw.plan(see: parts.see, word: parts.word)
+        buddy.idle()
+        showPrompterNotes(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same empty-notes buttons the open window draws. Nothing is reloaded.
+    private func prompterNoteParts() -> (see: String, word: String) {
+        PrompterHub.shared.noteButtons()
+    }
+
+    private func prompterNoteLine() -> String {
+        let parts = prompterNoteParts()
+        return PrompterNoteAsk.line(see: parts.see, word: parts.word)
+    }
+
+    /// Draws Notes, then the two facts. The caller speaks the full line.
+    private func showPrompterNotes(_ plan: PrompterNoteDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyPrompterNotes(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyPrompterNotes(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyPrompterNotes(_ plan: PrompterNoteDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -25990,6 +26051,11 @@ final class VoiceTurnController {
         }
         if PackButtonAsk.matches(transcript) {
             let result = answerPackButtons(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if PrompterNoteAsk.matches(transcript) {
+            let result = answerPrompterNotes(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

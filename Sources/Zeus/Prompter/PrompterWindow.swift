@@ -197,6 +197,13 @@ final class PrompterWindowController {
     func slideMenu() -> (following: Bool, recording: Bool) {
         (model.isFollowingSlides, model.recordingSince != nil)
     }
+
+    /// The empty-notes buttons. Hidden unless a blocking empty state fills the window.
+    /// Does not reload notes or open Settings.
+    func noteButtons() -> String {
+        guard let state = model.emptyState, state.isBlocking else { return "Hidden" }
+        return state.opensPermissions ? "Both" : "Again"
+    }
     var isFollowingSlides: Bool { model.isFollowingSlides }
 
     func toggle() { isVisible ? close() : show() }
@@ -808,6 +815,12 @@ final class PrompterHub {
     func slideMenu() -> (following: Bool, recording: Bool)? {
         guard let controller, controller.isVisible else { return nil }
         return controller.slideMenu()
+    }
+
+    /// The empty-notes buttons, or Away when that window is not up. Does not open it.
+    func noteButtons() -> (see: String, word: String) {
+        guard let controller, controller.isVisible else { return ("Away", "Hidden") }
+        return ("Open", controller.noteButtons())
     }
 
     /// The prompter on the open slideshow's notes (the notch's Slides button).
