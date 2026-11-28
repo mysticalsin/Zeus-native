@@ -94,6 +94,9 @@ struct HomeWidgetCard: View {
             default: musicArt(playing)
             }
         }
+        .overlay(alignment: .topLeading) {
+            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which music face is on home") { MusicCardVoice.speakCard() }
+        }
     }
 
     /// Previous and Next are drawn only where the shown source can honour them; Play stays centred without them.
@@ -1024,6 +1027,11 @@ enum WindCardVoice {
 
 /// The clock card speaks which face is on Home, and whether that face prints the seconds. It does not say the time.
 enum ClockCardVoice {
+    static var speakCard: () -> Void = {}
+}
+
+/// The music card speaks which face is on Home, and whether a track is playing. It does not play or speak a title.
+enum MusicCardVoice {
     static var speakCard: () -> Void = {}
 }
 
