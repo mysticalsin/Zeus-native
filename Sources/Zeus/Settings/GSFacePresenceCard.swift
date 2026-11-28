@@ -6,6 +6,11 @@ enum FacePresenceSetVoice {
     static var speakSet: () -> Void = {}
 }
 
+/// The enroll button speaks Enroll, and whether Delete is on a saved face. Nothing is enrolled or deleted.
+enum EnrollButtonVoice {
+    static var speakEnroll: () -> Void = {}
+}
+
 /// What the Face presence card shows, as plain values: one status, one row per enrolled face, whether Enroll can be
 /// tapped and which lock choice is picked. Built from the machine and the vault records, so the view has no rules.
 /// Faces carry a name and a switch only: no sample or embedding reaches a view.
@@ -63,6 +68,7 @@ struct GSFacePresenceCard: View {
             HStack {
                 Spacer(minLength: 0)
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how face presence is set") { FacePresenceSetVoice.speakSet() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the enroll button says") { EnrollButtonVoice.speakEnroll() }
             }
             GSToggleRow(symbol: "person.crop.circle", title: "Face presence", isOn: $isOn)
             GSDivider()
@@ -88,6 +94,9 @@ struct GSFacePresenceCard: View {
                 GSDivider()
                 GSRow(symbol: "person.fill", title: face.name) {
                     HStack(spacing: 14) {
+                        if face.id == model.faces.first?.id {
+                            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the enroll button says") { EnrollButtonVoice.speakEnroll() }
+                        }
                         Toggle(face.name, isOn: Binding(get: { face.isEnabled }, set: { setFace(face.id, $0) }))
                             .toggleStyle(GSToggleStyle()).labelsHidden()
                         Button { deleteFace(face.id) } label: { Image(systemName: "trash") }
@@ -98,9 +107,12 @@ struct GSFacePresenceCard: View {
             }
             GSDivider()
             GSRow(symbol: "plus.circle", title: "Enroll") {
-                Button("Enroll", action: enroll)
-                    .buttonStyle(GSButtonStyle())
-                    .disabled(!model.enrollEnabled)
+                HStack(spacing: 8) {
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the enroll button says") { EnrollButtonVoice.speakEnroll() }
+                    Button("Enroll", action: enroll)
+                        .buttonStyle(GSButtonStyle())
+                        .disabled(!model.enrollEnabled)
+                }
             }
             GSDivider()
             GSRow(symbol: "timer", title: "Lock after absent for") {

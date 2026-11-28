@@ -608,6 +608,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             PermButtonVoice.read = { [weak self] in self?.permissionButtonWords() ?? ("Hidden", "Allow") }
             BeatButtonVoice.speakBeat = { [weak self] in self?.voice.sayBeatButtons() }
             BeatButtonVoice.read = { [weak self] in self?.beatButtonWords() ?? ("Away", "Away") }
+            EnrollButtonVoice.speakEnroll = { [weak self] in self?.voice.sayEnrollButtons() }
             ExtraPreferences.speakEvents = { [weak self] in self?.voice.saySoundEvents() }
             OtherAppsVoice.speakApps = { [weak self] in self?.voice.sayOtherApps() }
             HomeSlots.speakStyles = { [weak self] in self?.voice.sayHomeStyles() }

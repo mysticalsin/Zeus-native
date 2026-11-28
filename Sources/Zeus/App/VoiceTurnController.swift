@@ -25416,6 +25416,70 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The enroll button, or a spoken "what does the enroll button say", says Enroll.
+    func sayEnrollButtons() {
+        presentEnrollButtons(speak: true)
+    }
+
+    private func answerEnrollButtons(speak: Bool) -> TurnResult {
+        presentEnrollButtons(speak: speak)
+        return TurnResult(spoken: enrollButtonLine())
+    }
+
+    private func presentEnrollButtons(speak: Bool) {
+        let parts = enrollButtonParts()
+        let line = EnrollButtonAsk.line(tap: parts.tap, drop: parts.drop)
+        let plan = EnrollButtonDraw.plan(tap: parts.tap, drop: parts.drop)
+        buddy.idle()
+        showEnrollButtons(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same Enroll and Delete buttons the face presence card draws. Names are not spoken.
+    private func enrollButtonParts() -> (tap: String, drop: String) {
+        let controller = FacePresenceController.shared
+        let tap = controller.machine.canEnroll ? "Ready" : "Dim"
+        let drop = controller.faces.isEmpty ? "Hidden" : "Shown"
+        return (tap, drop)
+    }
+
+    private func enrollButtonLine() -> String {
+        let parts = enrollButtonParts()
+        return EnrollButtonAsk.line(tap: parts.tap, drop: parts.drop)
+    }
+
+    /// Draws Enroll, then the two facts. The caller speaks the full line.
+    private func showEnrollButtons(_ plan: EnrollButtonDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyEnrollButtons(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyEnrollButtons(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyEnrollButtons(_ plan: EnrollButtonDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -27488,6 +27552,11 @@ final class VoiceTurnController {
         }
         if BeatButtonAsk.matches(transcript) {
             let result = answerBeatButtons(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if EnrollButtonAsk.matches(transcript) {
+            let result = answerEnrollButtons(speak: speak)
             remember(transcript, result.spoken)
             return result
         }
