@@ -490,6 +490,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             RecordlyClockVoice.speakClock = { [weak self] in self?.voice.sayRecordlyClock() }
             ScribeEndVoice.speakEnd = { [weak self] in self?.voice.sayScribeEnd() }
             WindCardVoice.speakCard = { [weak self] in self?.voice.sayWindCard() }
+            ClockCardVoice.speakCard = { [weak self] in self?.voice.sayClockCard() }
             ExtraPreferences.speakEvents = { [weak self] in self?.voice.saySoundEvents() }
             OtherAppsVoice.speakApps = { [weak self] in self?.voice.sayOtherApps() }
             HomeSlots.speakStyles = { [weak self] in self?.voice.sayHomeStyles() }

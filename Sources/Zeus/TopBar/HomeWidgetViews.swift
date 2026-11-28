@@ -438,6 +438,7 @@ struct HomeWidgetCard: View {
                 .accessibilityElement(children: .combine)
                 Spacer(minLength: 0)
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the time") { sayClock() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which clock face is on home") { ClockCardVoice.speakCard() }
             }
             .frame(maxHeight: .infinity, alignment: .top)
         }
@@ -450,6 +451,7 @@ struct HomeWidgetCard: View {
                     caption("Clock", ZeusDates.string(context.date, template: "EEEEMMMd"))
                     Spacer(minLength: 4)
                     GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the time") { sayClock() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which clock face is on home") { ClockCardVoice.speakCard() }
                 }
                 Spacer(minLength: 0)
                 Text(context.date.formatted(ZeusDates.style.hour().minute())).font(GlanceType.numeral).monospacedDigit().foregroundStyle(.white)
@@ -467,6 +469,7 @@ struct HomeWidgetCard: View {
                     caption("Clock", ZeusDates.string(context.date, template: "EEEEMMMd"))
                     Spacer(minLength: 4)
                     GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the time") { sayClock() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which clock face is on home") { ClockCardVoice.speakCard() }
                 }
                 Spacer(minLength: 0)
                 HStack(alignment: .lastTextBaseline, spacing: 2) {
@@ -494,6 +497,7 @@ struct HomeWidgetCard: View {
                         Text(ZeusDates.string(context.date, template: "EEEE")).font(GlanceType.media).foregroundStyle(.white)
                         Spacer(minLength: 0)
                         GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the time") { sayClock() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which clock face is on home") { ClockCardVoice.speakCard() }
                     }
                     Text(ZeusDates.string(context.date, template: "MMMd")).font(GlanceType.title).foregroundStyle(Color.white.opacity(0.55))
                 }
@@ -1015,6 +1019,11 @@ enum FeelsCardVoice {
 
 /// The wind card speaks the speed it prints, in kilometers or miles. It does not fetch the forecast or speak the city.
 enum WindCardVoice {
+    static var speakCard: () -> Void = {}
+}
+
+/// The clock card speaks which face is on Home, and whether that face prints the seconds. It does not say the time.
+enum ClockCardVoice {
     static var speakCard: () -> Void = {}
 }
 
