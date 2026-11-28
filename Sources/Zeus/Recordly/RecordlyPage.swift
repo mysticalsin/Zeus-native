@@ -34,6 +34,26 @@ enum RecordlyBannerVoice {
     static var speakBanner: () -> Void = {}
 }
 
+/// Try again and Open Screen Recording settings. Nothing is retried or opened.
+enum NoticeButtonVoice {
+    static var speakNotice: () -> Void = {}
+    static var onCapture = false
+    static var retry = "Hidden"
+    static var open = "Hidden"
+
+    static func sync(capture: Bool, retry: Bool, open: Bool) {
+        onCapture = capture
+        self.retry = capture && retry ? "Shown" : "Hidden"
+        self.open = capture && open ? "Shown" : "Hidden"
+    }
+
+    static func close() {
+        onCapture = false
+        retry = "Hidden"
+        open = "Hidden"
+    }
+}
+
 /// The Recordly chips speak whether system audio is off, on, or locked, and whether cursor zoom is on.
 /// Nothing is toggled or started.
 enum RecordlyChipVoice {
@@ -112,6 +132,7 @@ struct RecordlyPage: View {
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Recordly button says") { RecordlyButtonVoice.speakButton() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Recordly clock says") { RecordlyClockVoice.speakClock() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether Recordly has a notice") { RecordlyBannerVoice.speakBanner() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the recordly notice button says") { NoticeButtonVoice.speakNotice() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Recordly chips say") { RecordlyChipVoice.speakChips() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many zoom regions are on the saved clip") { RecordlyClipVoice.speakClip() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Recordly New button says") { RecordlyNewVoice.speakNew() }
@@ -135,8 +156,16 @@ struct RecordlyPage: View {
         }
         .animation(reduceMotion ? .easeInOut(duration: Motion.crossfadeDuration) : TopBarStyle.pageSpring, value: isEditor)
         // Lists the displays and selects the main one with no click and no Screen Recording permission.
-        .onAppear { recordly.pageAppeared() }
-        .onDisappear { recordly.pageDisappeared() }
+        .onAppear { recordly.pageAppeared(); publishNoticeButtons() }
+        .onDisappear { recordly.pageDisappeared(); NoticeButtonVoice.close() }
+        .onChange(of: noticeToken) { publishNoticeButtons() }
+    }
+
+    /// Try again and Open Screen Recording settings as the capture screen draws them. Reading this does not retry.
+    private var noticeToken: String { "\(isEditor)|\(recordly.failureReason != nil)|\(recordly.screenRecordingGranted)" }
+
+    private func publishNoticeButtons() {
+        NoticeButtonVoice.sync(capture: !isEditor, retry: recordly.failureReason != nil, open: !recordly.screenRecordingGranted)
     }
 }
 
@@ -904,6 +933,7 @@ private struct RecordlyNotices: View {
                         .lineLimit(needsPermission ? 1 : 2)
                         .help(summary)
                     if recordly.failureReason != nil {
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the recordly notice button says") { NoticeButtonVoice.speakNotice() }
                         Button("Try again") { recordly.retry() }.buttonStyle(.plain)
                             .font(TopBarStyle.label(10, .semibold)).foregroundStyle(Theme.cloudPrimary)
                             .fixedSize()
