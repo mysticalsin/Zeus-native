@@ -24977,6 +24977,69 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The Polyglot settings buttons, or a spoken "what does the polyglot settings button say", say Open or Pop out.
+    func sayPolyglotApp() {
+        presentPolyglotApp(speak: true)
+    }
+
+    private func answerPolyglotApp(speak: Bool) -> TurnResult {
+        presentPolyglotApp(speak: speak)
+        return TurnResult(spoken: polyglotAppLine())
+    }
+
+    private func presentPolyglotApp(speak: Bool) {
+        let parts = polyglotAppParts()
+        let line = PolyglotAppAsk.line(app: parts.app, float: parts.float)
+        let plan = PolyglotAppDraw.plan(app: parts.app, float: parts.float)
+        buddy.idle()
+        showPolyglotApp(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same Open and Pop out buttons the Polyglot settings page draws. Nothing is opened.
+    private func polyglotAppParts() -> (app: String, float: String) {
+        let app = PolyglotSettings.installedAppURL == nil ? "Hidden" : "Shown"
+        let float = PolyglotController.shared.isPoppedOut ? "Close" : "Pop"
+        return (app, float)
+    }
+
+    private func polyglotAppLine() -> String {
+        let parts = polyglotAppParts()
+        return PolyglotAppAsk.line(app: parts.app, float: parts.float)
+    }
+
+    /// Draws Open, then the two facts. The caller speaks the full line.
+    private func showPolyglotApp(_ plan: PolyglotAppDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyPolyglotApp(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyPolyglotApp(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyPolyglotApp(_ plan: PolyglotAppDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -27014,6 +27077,11 @@ final class VoiceTurnController {
         }
         if ModeWriteAsk.matches(transcript) {
             let result = answerModeWrite(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if PolyglotAppAsk.matches(transcript) {
+            let result = answerPolyglotApp(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

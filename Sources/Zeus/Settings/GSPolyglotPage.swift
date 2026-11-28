@@ -2,6 +2,12 @@ import AppKit
 import SwiftUI
 import ZeusCore
 
+/// The Polyglot settings buttons speak Open Polyglot.app, and Pop out or Close.
+/// Nothing is opened or popped out.
+enum PolyglotAppVoice {
+    static var speakApp: () -> Void = {}
+}
+
 /// Settings > Polyglot: live translated captions, native to Zeus.
 @MainActor
 struct PolyglotSettingsPage: View {
@@ -52,7 +58,10 @@ struct PolyglotSettingsPage: View {
             GSDivider()
             GSRow(symbol: "pip.enter", title: "Floating captions",
                   text: "A strip that stays on top on every desktop and is hidden from screen sharing and recordings.") {
-                Button(polyglot.isPoppedOut ? "Close" : "Pop out") { polyglot.togglePopOut() }.buttonStyle(GSButtonStyle())
+                HStack(spacing: 8) {
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Polyglot settings button says") { PolyglotAppVoice.speakApp() }
+                    Button(polyglot.isPoppedOut ? "Close" : "Pop out") { polyglot.togglePopOut() }.buttonStyle(GSButtonStyle())
+                }
             }
         }
         GSCard("Shortcut") {
@@ -84,7 +93,10 @@ struct PolyglotSettingsPage: View {
                 GSDivider()
                 GSRow(symbol: "arrow.up.forward.app", title: "Polyglot.app is installed",
                       text: "Your Python-engine Polyglot, with the call modes and reply helper.") {
-                    Button("Open Polyglot.app") { NSWorkspace.shared.open(app) }.buttonStyle(GSButtonStyle())
+                    HStack(spacing: 8) {
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Polyglot settings button says") { PolyglotAppVoice.speakApp() }
+                        Button("Open Polyglot.app") { NSWorkspace.shared.open(app) }.buttonStyle(GSButtonStyle())
+                    }
                 }
             }
         }
