@@ -22210,6 +22210,73 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// A shelf stack, or a spoken "what does a shelf stack say", says Open stack, Save, and Ungroup.
+    func sayShelfGroup() {
+        presentShelfGroup(speak: true)
+    }
+
+    private func answerShelfGroup(speak: Bool) -> TurnResult {
+        presentShelfGroup(speak: speak)
+        return TurnResult(spoken: shelfGroupLine())
+    }
+
+    private func presentShelfGroup(speak: Bool) {
+        let parts = shelfGroupParts()
+        let line = ShelfGroupAsk.line(face: parts.face, send: parts.send)
+        let plan = ShelfGroupDraw.plan(face: parts.face, send: parts.send)
+        buddy.idle()
+        showShelfGroup(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same menu a stack cell draws. Names stay unspoken, and nothing is opened or sent.
+    private func shelfGroupParts() -> (face: String, send: String) {
+        guard let bar = notch.topBar else { return ("Missing", "Hidden") }
+        let stacked = ShelfStacks.cells(bar.shelf).contains { cell in
+            if case .stack = cell { return true }
+            return false
+        }
+        guard stacked else { return ("None", "Hidden") }
+        return ("Here", bar.fling?.isEnabled == true ? "On" : "Off")
+    }
+
+    private func shelfGroupLine() -> String {
+        let parts = shelfGroupParts()
+        return ShelfGroupAsk.line(face: parts.face, send: parts.send)
+    }
+
+    /// Draws Group, then the two facts. The caller speaks the full line.
+    private func showShelfGroup(_ plan: ShelfGroupDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyShelfGroup(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyShelfGroup(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyShelfGroup(_ plan: ShelfGroupDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -24047,6 +24114,11 @@ final class VoiceTurnController {
         }
         if ChatMenuAsk.matches(transcript) {
             let result = answerChatMenu(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if ShelfGroupAsk.matches(transcript) {
+            let result = answerShelfGroup(speak: speak)
             remember(transcript, result.spoken)
             return result
         }
