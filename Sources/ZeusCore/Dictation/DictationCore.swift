@@ -61,7 +61,7 @@ public struct Vocabulary: Codable, Equatable, Sendable {
     public static func parse(_ text: String) -> Vocabulary {
         var vocabulary = Vocabulary()
         for raw in text.split(whereSeparator: \.isNewline) {
-            let line = raw.trimmingCharacters(in: .whitespaces)
+            let line = VocabularyLineBox.trimmedLine(String(raw))
             guard !line.isEmpty, !line.hasPrefix("#") else { continue }
             if let arrow = line.range(of: "->") {
                 let from = line[..<arrow.lowerBound].trimmingCharacters(in: .whitespaces)
@@ -357,6 +357,39 @@ public enum VocabularyHintBox {
     /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
     public static func trimmedWord(_ word: String) -> String {
         let scalars = word.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, blankScalars.contains(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if blankScalars.contains(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
+    }
+}
+
+/// The blank trim for a line inside `Vocabulary.parse`.
+/// This type does not read a file, a network, or a clock.
+public enum VocabularyLineBox {
+    /// Space, tab, newline, carriage return, and no-break space. U+200B is not a member.
+    /// Linux `CharacterSet.whitespaces` treats U+200B as blank, so a vocabulary line is not asked of that set.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
+    public static func trimmedLine(_ line: String) -> String {
+        let scalars = line.unicodeScalars
         var start = scalars.startIndex
         var end = scalars.endIndex
         while start < end, blankScalars.contains(scalars[start]) {
