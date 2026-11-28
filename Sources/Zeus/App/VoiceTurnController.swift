@@ -27417,6 +27417,72 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The take notes button, or a spoken "what does the take notes button say", says Take notes or Open Microphone settings.
+    func sayNotesButtons() {
+        presentNotesButtons(speak: true)
+    }
+
+    private func answerNotesButtons(speak: Bool) -> TurnResult {
+        presentNotesButtons(speak: speak)
+        return TurnResult(spoken: notesButtonLine())
+    }
+
+    private func presentNotesButtons(speak: Bool) {
+        let parts = notesButtonParts()
+        let line = NotesButtonAsk.line(notes: parts.notes, mic: parts.mic)
+        let plan = NotesButtonDraw.plan(notes: parts.notes, mic: parts.mic)
+        buddy.idle()
+        showNotesButtons(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same Take notes and Open Microphone settings buttons the idle page draws. Nothing is started.
+    private func notesButtonParts() -> (notes: String, mic: String) {
+        let scribe = ScribeController.shared
+        let state = scribe.presentation(at: Date(), reduceMotion: true)
+        guard case .idle = state, scribe.openedRecap == nil else { return ("Hidden", "Hidden") }
+        let notes = ScribeUpNextModel.shared.meeting == nil ? "Hidden" : "Shown"
+        let mic = ScribeAccess.read().microphone == .denied ? "Shown" : "Hidden"
+        return (notes, mic)
+    }
+
+    private func notesButtonLine() -> String {
+        let parts = notesButtonParts()
+        return NotesButtonAsk.line(notes: parts.notes, mic: parts.mic)
+    }
+
+    /// Draws Notes, then the two facts. The caller speaks the full line.
+    private func showNotesButtons(_ plan: NotesButtonDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyNotesButtons(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyNotesButtons(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyNotesButtons(_ plan: NotesButtonDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -29639,6 +29705,11 @@ final class VoiceTurnController {
         }
         if ConfirmButtonAsk.matches(transcript) {
             let result = answerConfirmButtons(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if NotesButtonAsk.matches(transcript) {
+            let result = answerNotesButtons(speak: speak)
             remember(transcript, result.spoken)
             return result
         }
