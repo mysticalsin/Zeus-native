@@ -32,6 +32,12 @@ enum VoiceDesignVoice {
     static var speakDesign: () -> Void = {}
 }
 
+/// The test voice and answer voice buttons speak Test voice or Speaking, and Preview or Playing.
+/// Nothing is played.
+enum VoiceTryVoice {
+    static var speakTry: () -> Void = {}
+}
+
 /// Settings > Voice: one voice section (QA19 simplicity), with takeover TTS provider chain inline.
 struct ZeusVoiceCards: View {
     let navigation: GSNavigation
@@ -142,16 +148,22 @@ struct ZeusVoiceCards: View {
             }
             GSDivider()
             GSRow(symbol: "waveform.badge.mic", title: "Test voice", text: "Speaks a short line in English and in French and times the first sound.") {
-                Button(testModel.running ? "Speaking" : "Test voice") { testModel.run(speaker: Self.previewSpeaker) }
-                    .buttonStyle(GSButtonStyle(prominent: true)).disabled(testModel.running)
+                HStack(spacing: 8) {
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the test voice button says") { VoiceTryVoice.speakTry() }
+                    Button(testModel.running ? "Speaking" : "Test voice") { testModel.run(speaker: Self.previewSpeaker) }
+                        .buttonStyle(GSButtonStyle(prominent: true)).disabled(testModel.running)
+                }
             }
             ForEach(testModel.rows) { row in
                 GSInfo(text: row.summary)
             }
             GSDivider()
             GSRow(symbol: "waveform.badge.mic", title: "Answer voice") {
-                Button(voice.testing ? "Playing" : "Preview") { voice.test(with: Self.previewSpeaker) }
-                    .buttonStyle(GSButtonStyle(prominent: true)).disabled(voice.testing)
+                HStack(spacing: 8) {
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the test voice button says") { VoiceTryVoice.speakTry() }
+                    Button(voice.testing ? "Playing" : "Preview") { voice.test(with: Self.previewSpeaker) }
+                        .buttonStyle(GSButtonStyle(prominent: true)).disabled(voice.testing)
+                }
             }
             if let line = voice.previewMessage {
                 GSDivider()
