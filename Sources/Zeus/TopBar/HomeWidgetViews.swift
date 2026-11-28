@@ -11,6 +11,11 @@ enum AgentWorkVoice {
     static var speakWork: () -> Void = {}
 }
 
+/// The world clock card speaks how many cities are saved and whether every one is showing. Names stay unspoken.
+enum WorldClockCardVoice {
+    static var speakCities: () -> Void = {}
+}
+
 /// Sizes of the customise bar under Home's cards.
 enum HomeCustomize {
     static let rowHeight: CGFloat = 28
@@ -489,6 +494,7 @@ struct HomeWidgetCard: View {
                         Text("World clock").font(GlanceType.title).foregroundStyle(Color.white.opacity(0.70))
                         Spacer(minLength: 4)
                         GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the world clock") { sayWorld(at: context.date) }
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many world clock cities") { WorldClockCardVoice.speakCities() }
                     }
                     Spacer(minLength: 0)
                     ForEach(zones.prefix(3), id: \.identifier) { zone in

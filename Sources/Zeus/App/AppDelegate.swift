@@ -462,6 +462,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             SessionReplyVoice.speakReply = { [weak self] in self?.voice.saySessionReply() }
             TrackPlaceVoice.speakPlace = { [weak self] in self?.voice.sayTrackPlace() }
             MeetingNotesVoice.speakNotes = { [weak self] in self?.voice.sayMeetingNotes() }
+            WorldClockCardVoice.speakCities = { [weak self] in self?.voice.sayWorldClockCard() }
             ExtraPreferences.speakEvents = { [weak self] in self?.voice.saySoundEvents() }
             OtherAppsVoice.speakApps = { [weak self] in self?.voice.sayOtherApps() }
             HomeSlots.speakStyles = { [weak self] in self?.voice.sayHomeStyles() }
