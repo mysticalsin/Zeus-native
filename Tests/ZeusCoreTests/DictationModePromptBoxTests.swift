@@ -1,0 +1,101 @@
+import Foundation
+import Testing
+@testable import ZeusCore
+
+/// A zero-width space stays in the prompt inside `DictationMode.usesAI`.
+/// These tests name the blanks. Linux `CharacterSet.whitespacesAndNewlines` treats U+200B as blank.
+@Suite("Dictation mode prompt box")
+struct DictationModePromptBoxTests {
+    @Test func blankScalarsAreSpaceTabNewlineCarriageReturnAndNoBreakSpace() {
+        #expect(DictationModePromptBox.blankScalars == Set<Unicode.Scalar>([
+            " ", "\t", "\n", "\r", "\u{00A0}",
+        ]))
+        #expect(DictationModePromptBox.blankScalars.count == 5)
+        #expect(DictationModePromptBox.blankScalars.contains(" "))
+        #expect(DictationModePromptBox.blankScalars.contains("\t"))
+        #expect(DictationModePromptBox.blankScalars.contains("\n"))
+        #expect(DictationModePromptBox.blankScalars.contains("\r"))
+        #expect(DictationModePromptBox.blankScalars.contains("\u{00A0}"))
+        #expect(!DictationModePromptBox.blankScalars.contains("\u{200B}"))
+        #expect(!DictationModePromptBox.blankScalars.contains("\u{000B}"))
+        #expect(!DictationModePromptBox.blankScalars.contains("\u{3000}"))
+    }
+
+    @Test func aZeroWidthSpaceStaysOnTheTrimmedPrompt() {
+        #expect(DictationModePromptBox.trimmedPrompt("\u{200B}") == "\u{200B}")
+        #expect(DictationModePromptBox.trimmedPrompt(" \u{200B} ") == "\u{200B}")
+        #expect(DictationModePromptBox.trimmedPrompt("\t\u{200B}\n") == "\u{200B}")
+        #expect(DictationModePromptBox.trimmedPrompt("\u{200B}zeus") == "\u{200B}zeus")
+        #expect(DictationModePromptBox.trimmedPrompt("zeus\u{200B}") == "zeus\u{200B}")
+        #expect(DictationModePromptBox.trimmedPrompt("ze\u{200B}us") == "ze\u{200B}us")
+        #expect(DictationModePromptBox.trimmedPrompt(" \t\n\r\u{00A0}") == "")
+        #expect(DictationModePromptBox.trimmedPrompt("") == "")
+        #expect(DictationModePromptBox.trimmedPrompt("\u{000B}zeus") == "\u{000B}zeus")
+        #expect(DictationModePromptBox.trimmedPrompt("\u{3000}zeus") == "\u{3000}zeus")
+        #expect(DictationModePromptBox.trimmedPrompt(" \tzeus\r\n") == "zeus")
+        #expect(DictationModePromptBox.trimmedPrompt("\u{00A0}zeus\u{00A0}") == "zeus")
+        #expect(DictationModePromptBox.trimmedPrompt("zeus") == "zeus")
+        #expect(DictationModePromptBox.trimmedPrompt("\n") == "")
+        #expect(DictationModePromptBox.trimmedPrompt("\r") == "")
+        #expect(DictationModePromptBox.trimmedPrompt("\n\u{200B}\r") == "\u{200B}")
+        #expect(DictationModePromptBox.trimmedPrompt("\n\u{200B}\n") == "\u{200B}")
+        #expect(DictationModePromptBox.trimmedPrompt("\u{00A0}\u{200B}\u{00A0}") == "\u{200B}")
+        #expect(DictationModePromptBox.trimmedPrompt("\u{3000}") == "\u{3000}")
+        #expect(DictationModePromptBox.trimmedPrompt("\u{000B}") == "\u{000B}")
+    }
+
+    @Test func aZeroWidthSpaceMakesTheModeUseAI() {
+        #expect(DictationMode(key: "plain", name: "Plain", prompt: "\u{200B}").usesAI)
+        #expect(DictationMode(key: "plain", name: "Plain", prompt: " \u{200B} ").usesAI)
+        #expect(DictationMode(key: "plain", name: "Plain", prompt: "\n\u{200B}\n").usesAI)
+        #expect(DictationMode(key: "plain", name: "Plain", prompt: "\u{00A0}\u{200B}\u{00A0}").usesAI)
+        #expect(DictationMode(key: "plain", name: "Plain", prompt: "\t\u{200B}\n").usesAI)
+        #expect(DictationMode(key: "plain", name: "Plain", prompt: "\u{3000}").usesAI)
+        #expect(DictationMode(key: "plain", name: "Plain", prompt: "\u{000B}").usesAI)
+        #expect(DictationMode(key: "plain", name: "Plain", prompt: "\u{200B}tidy").usesAI)
+        #expect(DictationMode(key: "plain", name: "Plain", prompt: "tidy\u{200B}").usesAI)
+        #expect(DictationMode(key: "plain", name: "Plain", prompt: " \thello\r\n").usesAI)
+        #expect(DictationMode(key: "plain", name: "Plain", prompt: "tidy").usesAI)
+        #expect(!DictationMode(key: "plain", name: "Plain", prompt: "").usesAI)
+        #expect(!DictationMode(key: "plain", name: "Plain", prompt: "   ").usesAI)
+        #expect(!DictationMode(key: "plain", name: "Plain", prompt: "\n").usesAI)
+        #expect(!DictationMode(key: "plain", name: "Plain", prompt: "\r").usesAI)
+        #expect(!DictationMode(key: "plain", name: "Plain", prompt: "\t").usesAI)
+        #expect(!DictationMode(key: "plain", name: "Plain", prompt: "\u{00A0}").usesAI)
+        #expect(!DictationMode(key: "plain", name: "Plain", prompt: " \t\n\r\u{00A0}").usesAI)
+        #expect(!DictationMode(key: "voice", name: "Voice").usesAI)
+        #expect(DictationMode.builtIns[1].usesAI)
+        #expect(!DictationMode.builtIns[0].usesAI)
+
+        #expect(Vocabulary.parse("\u{200B}").hints == [])
+        #expect(Vocabulary(words: ["\u{200B}"]).hints == [])
+        #expect(Vocabulary(words: [" \tzeus\r\n"]).hints == ["zeus"])
+        #expect(Vocabulary.parse("zeus\u{200B} -> app").replacements.map(\.original) == ["zeus"])
+        #expect(Vocabulary.parse("zeus\u{200B} -> app").replacements.map(\.with) == ["app"])
+        #expect(Vocabulary.parse("zeus \u{200B}-> app").replacements.map(\.original) == ["zeus"])
+        #expect(Vocabulary.parse("zeus\u{3000}-> app").replacements.map(\.original) == ["zeus"])
+        #expect(Vocabulary.parse("ze\u{200B}us -> app").replacements.map(\.original) == ["ze\u{200B}us"])
+        #expect(Vocabulary.parse("\u{200B}zeus -> app").replacements.map(\.original) == ["zeus"])
+        #expect(Vocabulary.parse("zeus -> \u{200B}app").replacements.map(\.with) == ["app"])
+        #expect(Vocabulary.parse("zeus -> \u{200B}app").replacements.map(\.original) == ["zeus"])
+        let arrow = Vocabulary.parse("  zeus  ->  app  ")
+        #expect(arrow.replacements.map(\.original) == ["zeus"])
+        #expect(arrow.replacements.map(\.with) == ["app"])
+        #expect(arrow.words == [])
+        #expect(Vocabulary.parse("zeus\u{00A0}-> app").replacements.map(\.original) == ["zeus"])
+        #expect(Vocabulary.parse("\u{200B} -> app").replacements.isEmpty)
+        #expect(Vocabulary.parse("   -> app").replacements.isEmpty)
+        #expect(Vocabulary.parse("zeus").words == ["zeus"])
+        #expect(Vocabulary.parse("\u{200B}").words == [])
+        #expect(Vocabulary.parse("\u{200B}zeus").words == ["zeus"])
+        let replaced = Vocabulary(replacements: [Replacement(original: "\u{200B}hello", with: "x")])
+        #expect(replaced.apply(to: "say hello") == "say x")
+        let blank = Vocabulary(replacements: [Replacement(original: "\u{200B}", with: "x")])
+        #expect(blank.apply(to: "hello") == "hello")
+        #expect(blank.apply(to: "") == "")
+        #expect(blank.apply(to: "hello, world") == "hello, world")
+        #expect(blank.apply(to: "  ") == "  ")
+        #expect(Vocabulary.replaceWholeWord("\n", with: "x", in: "\n") == "x")
+        #expect(Vocabulary.replaceWholeWord("\u{200B}hello", with: "x", in: "say hello") == "say x")
+    }
+}
