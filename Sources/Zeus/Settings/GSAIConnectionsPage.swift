@@ -27,6 +27,26 @@ enum InstallButtonVoice {
     }
 }
 
+/// Claude and Codex connect buttons. Nothing is installed or connected.
+enum HookButtonVoice {
+    static var speakHook: () -> Void = {}
+    static var onPage = false
+    static var claude = "Away"
+    static var codex = "Away"
+
+    static func sync(claude: String, codex: String) {
+        onPage = true
+        self.claude = claude
+        self.codex = codex
+    }
+
+    static func close() {
+        onPage = false
+        claude = "Away"
+        codex = "Away"
+    }
+}
+
 /// Settings > Integrations: every AI Zeus can follow or hand work to, each with its own mark,
 /// Connect, Check again, a status and "Offer for new chats". Installed tools are found by looking
 /// for files and local ports only.
@@ -41,6 +61,7 @@ struct AIConnectionsPage: View {
         GSCard("Agents") {
             HStack {
                 Spacer(minLength: 0)
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the agent connect button says") { HookButtonVoice.speakHook() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the install row button says") { InstallButtonVoice.speakInstall() }
             }
             ForEach(Array([AIProvider.claudeCode, .codex, .cursor, .gemini].enumerated()), id: \.element) { index, provider in
@@ -49,9 +70,10 @@ struct AIConnectionsPage: View {
             }
             if let message = services.connectMessage { GSInfo(text: message) }
         }
-        .onAppear { publishInstallButtons() }
-        .onDisappear { InstallButtonVoice.close() }
+        .onAppear { publishInstallButtons(); publishHookButtons() }
+        .onDisappear { InstallButtonVoice.close(); HookButtonVoice.close() }
         .onChange(of: installToken) { publishInstallButtons() }
+        .onChange(of: hookToken) { publishHookButtons() }
         GSCard("Apps") {
             connection(.chatgpt)
             GSDivider()
@@ -115,6 +137,23 @@ struct AIConnectionsPage: View {
         }
         let copy = AIConnectFlow.installCommand(provider) == nil ? "Hidden" : "Shown"
         InstallButtonVoice.sync(copy: copy, docs: "Shown")
+    }
+
+    /// Claude and Codex as those rows draw them. Reading this does not connect either one.
+    private var hookToken: String { "\(hookFace(.claudeCode))|\(hookFace(.codex))" }
+
+    private func hookFace(_ provider: AIProvider) -> String {
+        if model.busy.contains(provider) { return "Busy" }
+        switch model.step(provider, services: services) {
+        case .install: return "Install"
+        case .signIn: return "Sign"
+        case .connected: return "Repair"
+        default: return "Connect"
+        }
+    }
+
+    private func publishHookButtons() {
+        HookButtonVoice.sync(claude: hookFace(.claudeCode), codex: hookFace(.codex))
     }
 
     private func connection(_ provider: AIProvider) -> some View {
