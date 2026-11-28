@@ -997,6 +997,11 @@ private struct EventRow: View {
     }
 }
 
+/// The weather page speaks whether the forecast is ready and whether the rain banner is showing. It does not fetch.
+enum WeatherPageVoice {
+    static var speakPage: () -> Void = {}
+}
+
 struct WeatherPage: View {
     let topBar: TopBarModel
 
@@ -1014,6 +1019,7 @@ struct WeatherPage: View {
                     Spacer()
                     GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the weather") { sayForecast() }
                     GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say if rain is coming") { topBar.speakRain() }
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the forecast is ready") { WeatherPageVoice.speakPage() }
                     GlyphButton(symbol: "arrow.clockwise", size: 11, tint: Theme.cloudSecondary, label: "Refresh weather") { topBar.refreshWeather() }
                 }
                 if let rain = weather.rainSoon() {
@@ -1035,13 +1041,18 @@ struct WeatherPage: View {
                 }
             }
         } else {
-            // With no city typed and a time zone that names none (UTC, GMT) no fetch ever starts.
-            if topBar.weatherCity.trimmingCharacters(in: .whitespaces).isEmpty, !TimeZone.current.identifier.contains("/") {
-                AccessPrompt(symbol: "cloud.sun.fill", title: "Weather", detail: "Type your city in Settings to see the weather.",
-                             button: "Open Settings") { topBar.openSettings() }
-            } else {
-                AccessPrompt(symbol: "cloud.sun.fill", title: "Weather", detail: topBar.weatherError ?? "Loading the forecast for your city…",
-                             button: "Try again") { topBar.refreshWeather() }
+            VStack(spacing: 8) {
+                HStack {
+                    Spacer(minLength: 0)
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the forecast is ready") { WeatherPageVoice.speakPage() }
+                }
+                if topBar.weatherCity.trimmingCharacters(in: .whitespaces).isEmpty, !TimeZone.current.identifier.contains("/") {
+                    AccessPrompt(symbol: "cloud.sun.fill", title: "Weather", detail: "Type your city in Settings to see the weather.",
+                                 button: "Open Settings") { topBar.openSettings() }
+                } else {
+                    AccessPrompt(symbol: "cloud.sun.fill", title: "Weather", detail: topBar.weatherError ?? "Loading the forecast for your city…",
+                                 button: "Try again") { topBar.refreshWeather() }
+                }
             }
         }
     }
