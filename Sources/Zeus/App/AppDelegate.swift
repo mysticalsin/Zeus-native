@@ -628,6 +628,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             AppsButtonVoice.speakApps = { [weak self] in self?.voice.sayAppsButtons() }
             UndoButtonVoice.speakUndo = { [weak self] in self?.voice.sayUndoButtons() }
             SeatButtonVoice.speakSeat = { [weak self] in self?.voice.saySeatButtons() }
+            MarkButtonVoice.speakMark = { [weak self] in self?.voice.sayMarkButtons() }
             RetryButtonVoice.read = { [weak self] in self?.retryButtonWords() ?? ("Hidden", "Hidden") }
             ExtraPreferences.speakEvents = { [weak self] in self?.voice.saySoundEvents() }
             OtherAppsVoice.speakApps = { [weak self] in self?.voice.sayOtherApps() }
@@ -1635,8 +1636,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 menuBarBadgeHost = host
             }
             menuBarBadgeHost?.isHidden = false
+            MarkButtonVoice.menuShown = true
         } else {
             menuBarBadgeHost?.isHidden = true
+            MarkButtonVoice.menuShown = false
         }
     }
 

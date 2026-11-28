@@ -7,6 +7,20 @@ enum UpdateSetupVoice {
     static var speakUpdates: () -> Void = {}
 }
 
+/// Check now and the update button speak whether Check now is on the About card,
+/// and whether Dismiss is beside the update button. Nothing is fetched or dismissed.
+enum MarkButtonVoice {
+    static var speakMark: () -> Void = {}
+    /// Settings is on screen, so the page badge can show Dismiss.
+    static var settingsUp = false
+    /// The About card is the page on screen.
+    static var about = false
+    /// The Settings page is drawing the update badge.
+    static var settingsBadge = false
+    /// The menu bar is drawing the update button.
+    static var menuShown = false
+}
+
 /// The links the About page offers. A link that is nil is not drawn.
 enum AboutLinks {
     /// Set this to the owner's LinkedIn profile URL; the button stays hidden while it is nil.
@@ -71,10 +85,13 @@ struct AboutPage: View {
             }
             GSRow(symbol: "arrow.triangle.2.circlepath", title: "Check for Updates",
                   text: checked ? "Checked. An available update appears at the top of this page." : nil) {
-                Button("Check now") {
-                    UpdateCoordinator.shared.refreshBadge()
-                    checked = true
-                }.buttonStyle(GSButtonStyle())
+                HStack(spacing: 8) {
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the update button says") { MarkButtonVoice.speakMark() }
+                    Button("Check now") {
+                        UpdateCoordinator.shared.refreshBadge()
+                        checked = true
+                    }.buttonStyle(GSButtonStyle())
+                }
             }
             GSDivider()
             GSRow(symbol: "doc.text", title: "Acknowledgements", text: "Open-source projects and fonts that ship with Zeus.") {
@@ -89,6 +106,8 @@ struct AboutPage: View {
             .frame(maxWidth: .infinity)
             .padding(.top, 2)
         .sheet(isPresented: $showNotices) { AboutNoticesSheet() }
+        .onAppear { MarkButtonVoice.about = true }
+        .onDisappear { MarkButtonVoice.about = false }
     }
 
     private func linkButton(_ title: String, symbol: String, url: URL) -> some View {

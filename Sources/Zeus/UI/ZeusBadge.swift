@@ -63,13 +63,18 @@ struct SettingsUpdateBadgeRow: View {
 
     var body: some View {
         if case .available(let offer, _) = updates.badgeState {
-            ZeusBadge(
-                text: UpdateBadgeLogic.rollLabel(from: nil, to: offer.latest),
-                pulsingDot: true,
-                dismiss: { updates.dismissCurrent() },
-                action: { updates.performUpdate() }
-            )
+            HStack(spacing: 8) {
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the update button says") { MarkButtonVoice.speakMark() }
+                ZeusBadge(
+                    text: UpdateBadgeLogic.rollLabel(from: nil, to: offer.latest),
+                    pulsingDot: true,
+                    dismiss: { updates.dismissCurrent() },
+                    action: { updates.performUpdate() }
+                )
+            }
             .padding(.bottom, 8)
+            .onAppear { MarkButtonVoice.settingsBadge = true }
+            .onDisappear { MarkButtonVoice.settingsBadge = false }
         }
     }
 }

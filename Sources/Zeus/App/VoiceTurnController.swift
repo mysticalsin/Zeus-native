@@ -26701,6 +26701,76 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The update button, or a spoken "what does the update button say", says Check now or that Dismiss is beside it.
+    func sayMarkButtons() {
+        presentMarkButtons(speak: true)
+    }
+
+    private func answerMarkButtons(speak: Bool) -> TurnResult {
+        presentMarkButtons(speak: speak)
+        return TurnResult(spoken: markButtonLine())
+    }
+
+    private func presentMarkButtons(speak: Bool) {
+        let parts = markButtonParts()
+        let line = MarkButtonAsk.line(now: parts.now, mark: parts.mark)
+        let plan = MarkButtonDraw.plan(now: parts.now, mark: parts.mark)
+        buddy.idle()
+        showMarkButtons(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same Check now and update buttons Settings draws. Nothing is fetched or dismissed.
+    private func markButtonParts() -> (now: String, mark: String) {
+        let now = (MarkButtonVoice.settingsUp && MarkButtonVoice.about) ? "Now" : "Hidden"
+        let mark: String
+        if MarkButtonVoice.settingsUp && MarkButtonVoice.settingsBadge {
+            mark = "Page"
+        } else if !MarkButtonVoice.settingsUp && MarkButtonVoice.menuShown {
+            mark = "Bar"
+        } else {
+            mark = "Hidden"
+        }
+        return (now, mark)
+    }
+
+    private func markButtonLine() -> String {
+        let parts = markButtonParts()
+        return MarkButtonAsk.line(now: parts.now, mark: parts.mark)
+    }
+
+    /// Draws Mark, then the two facts. The caller speaks the full line.
+    private func showMarkButtons(_ plan: MarkButtonDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyMarkButtons(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyMarkButtons(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyMarkButtons(_ plan: MarkButtonDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -28868,6 +28938,11 @@ final class VoiceTurnController {
         }
         if SeatButtonAsk.matches(transcript) {
             let result = answerSeatButtons(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if MarkButtonAsk.matches(transcript) {
+            let result = answerMarkButtons(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

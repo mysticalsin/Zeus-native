@@ -168,15 +168,22 @@ final class GlanceSettingsWindowController: NSObject, NSWindowDelegate {
         context.refresh()
         NSApp.activate()
         window?.makeKeyAndOrderFront(nil)
+        MarkButtonVoice.settingsUp = true
     }
 
     /// Command-W and the red button end calibration without saving, whether or not the page's `onDisappear` fires.
     func windowWillClose(_ notification: Notification) {
+        MarkButtonVoice.settingsUp = false
         context.drawnNotch?.send(.surfaceGone(.settingsClosed))
     }
 
     func windowDidMiniaturize(_ notification: Notification) {
+        MarkButtonVoice.settingsUp = false
         context.drawnNotch?.send(.surfaceGone(.settingsMinimised))
+    }
+
+    func windowDidDeminiaturize(_ notification: Notification) {
+        MarkButtonVoice.settingsUp = true
     }
 
     func step(_ delta: Int) {
