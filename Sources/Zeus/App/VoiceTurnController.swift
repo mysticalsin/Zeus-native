@@ -17536,6 +17536,85 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The week strip, or a spoken "is today a busy day", says the busy days and whether today is one.
+    func sayWeekStrip() {
+        presentWeekStrip(speak: true)
+    }
+
+    private func answerWeekStrip(speak: Bool) -> TurnResult {
+        presentWeekStrip(speak: speak)
+        return TurnResult(spoken: weekStripLine())
+    }
+
+    private func presentWeekStrip(speak: Bool) {
+        let parts = weekStripParts()
+        let line = WeekStripAsk.line(see: parts.see, busy: parts.busy, today: parts.today)
+        let plan = WeekStripDraw.plan(see: parts.see, busy: parts.busy, today: parts.today)
+        buddy.idle()
+        showWeekStrip(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same seven days and dots the week strip draws. Names stay unspoken, and nothing is fetched.
+    private func weekStripParts() -> (see: String, busy: String, today: String) {
+        guard let bar = notch.topBar else { return ("Missing", "0", "Hidden") }
+        let stored = HomeSlots.settingIDs.map { SettingsStore.shared.string($0) }
+        let onHome = HomeSlots(stored).kinds.contains(.calendar)
+        let style = HomeWidgetKind.calendar.resolveVariant(SettingsStore.shared.string(HomeWidgetKind.calendar.variantSettingID))
+        guard onHome, style == "week" else { return ("Off", "Hidden", "Hidden") }
+        let calendar = ZeusDates.calendar()
+        let today = calendar.startOfDay(for: Date())
+        let start = calendar.dateInterval(of: .weekOfYear, for: today)?.start ?? today
+        let days = (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: start) }
+        guard days.count == 7 else { return ("100", "8", "On") }
+        let all = bar.events + bar.calendarEvents
+        var busy = 0
+        var todayBusy = false
+        for day in days {
+            let has = all.contains { calendar.isDate($0.start, inSameDayAs: day) }
+            if has { busy += 1 }
+            if has, calendar.isDate(day, inSameDayAs: today) { todayBusy = true }
+        }
+        return ("Ready", String(busy), todayBusy ? "On" : "Off")
+    }
+
+    private func weekStripLine() -> String {
+        let parts = weekStripParts()
+        return WeekStripAsk.line(see: parts.see, busy: parts.busy, today: parts.today)
+    }
+
+    /// Draws Strip, then the three facts. The caller speaks the full line.
+    private func showWeekStrip(_ plan: WeekStripDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyWeekStrip(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyWeekStrip(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyWeekStrip(_ plan: WeekStripDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -19048,6 +19127,11 @@ final class VoiceTurnController {
         }
         if FocusRingAsk.matches(transcript) {
             let result = answerFocusRing(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if WeekStripAsk.matches(transcript) {
+            let result = answerWeekStrip(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

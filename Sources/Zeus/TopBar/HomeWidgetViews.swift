@@ -374,6 +374,7 @@ struct HomeWidgetCard: View {
                 caption("This week", "\(calendar.component(.weekOfYear, from: today)) · \(ZeusDates.string(today, template: "MMMM"))")
                 Spacer()
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say this week") { topBar.speakWeek() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether today is a busy day") { WeekStripVoice.speakStrip() }
                 openCalendar()
             }
             Spacer(minLength: 0)
@@ -978,6 +979,12 @@ struct MiniMonth: View {
             }
         }
     }
+}
+
+/// The week strip speaks how many of the seven days are busy and whether today is one of them.
+/// It does not fetch the calendar or speak an event name.
+enum WeekStripVoice {
+    static var speakStrip: () -> Void = {}
 }
 
 /// The agenda card speaks how many events are coming up and whether both rows fit.
