@@ -25167,6 +25167,69 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The dictation test button, or a spoken "what does the dictation test button say", says Test microphone or Stop.
+    func sayMicTest() {
+        presentMicTest(speak: true)
+    }
+
+    private func answerMicTest(speak: Bool) -> TurnResult {
+        presentMicTest(speak: speak)
+        return TurnResult(spoken: micTestLine())
+    }
+
+    private func presentMicTest(speak: Bool) {
+        let parts = micTestParts()
+        let line = MicTestAsk.line(test: parts.test, play: parts.play)
+        let plan = MicTestDraw.plan(test: parts.test, play: parts.play)
+        buddy.idle()
+        showMicTest(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same test and preview buttons the dictation page draws. Nothing is tested.
+    private func micTestParts() -> (test: String, play: String) {
+        let test = MicrophoneTester.shared.running ? "Stop" : "Idle"
+        let play = DictationSettings.shared.cueStyle == .none ? "Dim" : "Ready"
+        return (test, play)
+    }
+
+    private func micTestLine() -> String {
+        let parts = micTestParts()
+        return MicTestAsk.line(test: parts.test, play: parts.play)
+    }
+
+    /// Draws Hear, then the two facts. The caller speaks the full line.
+    private func showMicTest(_ plan: MicTestDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyMicTest(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyMicTest(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyMicTest(_ plan: MicTestDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -27219,6 +27282,11 @@ final class VoiceTurnController {
         }
         if VocabButtonAsk.matches(transcript) {
             let result = answerVocabButtons(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if MicTestAsk.matches(transcript) {
+            let result = answerMicTest(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

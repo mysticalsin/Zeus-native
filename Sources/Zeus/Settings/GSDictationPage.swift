@@ -50,6 +50,12 @@ enum VocabButtonVoice {
     static var speakButtons: () -> Void = {}
 }
 
+/// The dictation test and preview buttons speak Test microphone or Stop, and whether Play is dim.
+/// Nothing is tested and the sound is not played.
+enum MicTestVoice {
+    static var speakTest: () -> Void = {}
+}
+
 /// Draft text for the Dictation page (this toolchain has no SwiftUI `@State` macro).
 @MainActor
 @Observable
@@ -181,6 +187,7 @@ struct DictationSettingsPage: View {
             GSDivider()
             GSRow(symbol: "waveform.badge.mic", title: "Test", text: tester.problem ?? tester.verdict ?? (tester.running ? "Say a few words." : "Speak and watch the level move.")) {
                 HStack(spacing: 12) {
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the dictation test button says") { MicTestVoice.speakTest() }
                     LevelMeter(level: tester.level).frame(width: 110, height: 8)
                         .accessibilityLabel("Microphone level").accessibilityValue("\(Int(tester.level * 100)) percent")
                     Button(tester.running ? "Stop" : "Test microphone") {
@@ -212,8 +219,11 @@ struct DictationSettingsPage: View {
             }
             GSDivider()
             GSRow(symbol: "play.circle", title: "Preview", text: "Plays the start sound, then the stop sound.") {
-                Button("Play") { DictationCuePlayer.preview() }
-                    .buttonStyle(GSButtonStyle()).disabled(settings.cueStyle == .none)
+                HStack(spacing: 8) {
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the dictation test button says") { MicTestVoice.speakTest() }
+                    Button("Play") { DictationCuePlayer.preview() }
+                        .buttonStyle(GSButtonStyle()).disabled(settings.cueStyle == .none)
+                }
             }
             GSDivider()
             GSRow(symbol: "speaker.wave.1", title: "Volume", text: "\(settings.cueVolume)%") {
