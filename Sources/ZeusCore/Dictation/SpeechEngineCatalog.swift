@@ -174,7 +174,7 @@ public enum TranscriptPolish {
         let matches = expression.matches(in: text, range: NSRange(text.startIndex..., in: text))
         for match in matches.reversed() {
             guard let whole = Range(match.range, in: result), let tail = Range(match.range(at: 2), in: result) else { continue }
-            var replacement = result[tail].trimmingCharacters(in: .whitespaces)
+            var replacement = ExplicitMeantReplacementBox.trimmedReplacement(String(result[tail]))
             guard !replacement.isEmpty else { continue }
             // Punctuation inside a quoted example is content, never a dictation command.
             let prefix = result[..<whole.lowerBound]
@@ -432,6 +432,40 @@ public enum VocabularyKnownWordBox {
     /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
     public static func trimmedWord(_ word: String) -> String {
         let scalars = word.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, blankScalars.contains(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if blankScalars.contains(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
+    }
+}
+
+/// The blank trim for the replacement inside `TranscriptPolish.selfCorrect`.
+/// The call is the tail trim in `replaceExplicitMeantCorrection`.
+/// This type does not read a file, a network, or a clock.
+public enum ExplicitMeantReplacementBox {
+    /// Space, tab, newline, carriage return, and no-break space. U+200B is not a member.
+    /// Linux `CharacterSet.whitespacesAndNewlines` treats U+200B as blank, so a meant replacement is not asked of that set.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
+    public static func trimmedReplacement(_ replacement: String) -> String {
+        let scalars = replacement.unicodeScalars
         var start = scalars.startIndex
         var end = scalars.endIndex
         while start < end, blankScalars.contains(scalars[start]) {
