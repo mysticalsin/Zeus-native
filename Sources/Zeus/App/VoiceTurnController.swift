@@ -19187,6 +19187,76 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The calendar add line, or a spoken "what does the calendar add note say", says the note kind.
+    func sayCalendarAdd() {
+        presentCalendarAdd(speak: true)
+    }
+
+    private func answerCalendarAdd(speak: Bool) -> TurnResult {
+        presentCalendarAdd(speak: speak)
+        return TurnResult(spoken: calendarAddLine())
+    }
+
+    private func presentCalendarAdd(speak: Bool) {
+        let parts = calendarAddParts()
+        let line = CalendarAddAsk.line(field: parts.field, note: parts.note)
+        let plan = CalendarAddDraw.plan(field: parts.field, note: parts.note)
+        buddy.idle()
+        showCalendarAdd(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same line and note the add bar draws. The words stay unspoken, and nothing is added.
+    private func calendarAddParts() -> (field: String, note: String) {
+        guard let bar = notch.topBar else { return ("Gone", "None") }
+        let typed = !bar.quickAddText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let field = typed ? "Typed" : "Empty"
+        guard let raw = bar.quickAddNote?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
+            return (field, "None")
+        }
+        if raw.hasPrefix("Say what and when") { return (field, "Guide") }
+        if raw.hasPrefix("Calendar access is off") { return (field, "Access") }
+        if raw.hasPrefix("Added ") { return (field, "Added") }
+        return (field, "Problem")
+    }
+
+    private func calendarAddLine() -> String {
+        let parts = calendarAddParts()
+        return CalendarAddAsk.line(field: parts.field, note: parts.note)
+    }
+
+    /// Draws Add, then the two facts. The caller speaks the full line.
+    private func showCalendarAdd(_ plan: CalendarAddDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyCalendarAdd(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyCalendarAdd(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyCalendarAdd(_ plan: CalendarAddDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -20814,6 +20884,11 @@ final class VoiceTurnController {
         }
         if ZoneDayAsk.matches(transcript) {
             let result = answerZoneDay(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if CalendarAddAsk.matches(transcript) {
+            let result = answerCalendarAdd(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

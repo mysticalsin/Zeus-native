@@ -753,6 +753,12 @@ enum CalendarGridVoice {
     static var speakGrid: () -> Void = {}
 }
 
+/// The calendar add line speaks whether it is typed and what kind of note is beside it.
+/// The words stay unspoken. Nothing is added.
+enum CalendarAddVoice {
+    static var speakNote: () -> Void = {}
+}
+
 /// The picked day speaks how many events are showing and how many are all day. Nothing is added.
 enum DayEventsVoice {
     static var speakDay: () -> Void = {}
@@ -807,6 +813,7 @@ private struct QuickAddEventBar: View {
             if let note = topBar.quickAddNote {
                 Text(note).font(.system(size: 10.5)).foregroundStyle(Theme.cloudSecondary).lineLimit(1).truncationMode(.tail).frame(maxWidth: 300, alignment: .trailing)
             }
+            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the calendar add note says") { CalendarAddVoice.speakNote() }
             Button(action: submit) {
                 Text("Add").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.black)
                     .padding(.horizontal, 12).frame(height: 22).background(Capsule().fill(Color.white))
