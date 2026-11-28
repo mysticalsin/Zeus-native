@@ -115,6 +115,26 @@ final class MemorySettingsModel: ObservableObject {
     }
 }
 
+/// Choose and Disconnect speak which vault buttons are up. Nothing is connected or disconnected.
+enum VaultButtonVoice {
+    static var speakVault: () -> Void = {}
+    static var onPage = false
+    static var pick = "Ready"
+    static var drop = "Hidden"
+
+    static func sync(linked: Bool) {
+        onPage = true
+        pick = "Ready"
+        drop = linked ? "Shown" : "Hidden"
+    }
+
+    static func close() {
+        onPage = false
+        pick = "Ready"
+        drop = "Hidden"
+    }
+}
+
 struct MemorySettingsPage: View {
     @StateObject private var model = MemorySettingsModel()
 
@@ -126,11 +146,17 @@ struct MemorySettingsPage: View {
                     Button { BrainSetupVoice.speakBrain() } label: { Image(systemName: "speaker.wave.2.fill") }
                         .buttonStyle(GlassButtonStyle(kind: .secondary, compact: true))
                         .accessibilityLabel("Say how the second brain is set")
+                    Button { VaultButtonVoice.speakVault() } label: { Image(systemName: "speaker.wave.2.fill") }
+                        .buttonStyle(GlassButtonStyle(kind: .secondary, compact: true))
+                        .accessibilityLabel("Say what the vault button says")
                 }
                 GlassRow(title: "Vault folder",
                          note: model.connection.map { "\($0.source.name) · \($0.source.path)" }
                             ?? "Choose an Obsidian vault or Markdown folder to connect.") {
                     HStack(spacing: 8) {
+                        Button { VaultButtonVoice.speakVault() } label: { Image(systemName: "speaker.wave.2.fill") }
+                            .buttonStyle(GlassButtonStyle(kind: .secondary, compact: true))
+                            .accessibilityLabel("Say what the vault button says")
                         Button("Choose…") { model.pickVault() }
                             .buttonStyle(GlassButtonStyle(kind: .primary, compact: true))
                         if model.connection != nil {
@@ -162,7 +188,13 @@ struct MemorySettingsPage: View {
             }
             AboutYouSettingsRow()
         }
+        .onAppear { VaultButtonVoice.sync(linked: model.connection != nil) }
+        .onDisappear { VaultButtonVoice.close() }
+        .onChange(of: vaultToken) { VaultButtonVoice.sync(linked: model.connection != nil) }
     }
+
+    /// Choose is on the page. Disconnect is on only while a vault is connected. Reading that does not open a folder.
+    private var vaultToken: String { model.connection == nil ? "Hidden" : "Shown" }
 }
 
 struct TeleprompterSettingsPage: View {
