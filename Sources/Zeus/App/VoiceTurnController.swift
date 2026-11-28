@@ -23664,6 +23664,80 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The meeting Copy button, or a spoken "what does the meeting copy button say", says that button.
+    func sayMeetingCopy() {
+        presentMeetingCopy(speak: true)
+    }
+
+    private func answerMeetingCopy(speak: Bool) -> TurnResult {
+        presentMeetingCopy(speak: speak)
+        return TurnResult(spoken: meetingCopyLine())
+    }
+
+    private func presentMeetingCopy(speak: Bool) {
+        let parts = meetingCopyParts()
+        let line = MeetingCopyAsk.line(copy: parts.copy, box: parts.box)
+        let plan = MeetingCopyDraw.plan(copy: parts.copy, box: parts.box)
+        buddy.idle()
+        showMeetingCopy(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same Copy button and action boxes the open meeting draws. The words stay unspoken.
+    private func meetingCopyParts() -> (copy: String, box: String) {
+        guard let recap = ScribeController.shared.openedRecap else { return ("Away", "Hidden") }
+        let copy = recap.transcript.isEmpty ? "Hidden" : "Shown"
+        let items = recap.notes.actionItems
+        let box: String
+        if items.isEmpty {
+            box = "None"
+        } else if items.allSatisfy(\.done) {
+            box = "Done"
+        } else if items.allSatisfy({ !$0.done }) {
+            box = "Open"
+        } else {
+            box = "Mixed"
+        }
+        return (copy, box)
+    }
+
+    private func meetingCopyLine() -> String {
+        let parts = meetingCopyParts()
+        return MeetingCopyAsk.line(copy: parts.copy, box: parts.box)
+    }
+
+    /// Draws Copy, then the two facts. The caller speaks the full line.
+    private func showMeetingCopy(_ plan: MeetingCopyDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyMeetingCopy(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyMeetingCopy(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyMeetingCopy(_ plan: MeetingCopyDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -25606,6 +25680,11 @@ final class VoiceTurnController {
         }
         if ChatBubbleAsk.matches(transcript) {
             let result = answerChatBubble(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if MeetingCopyAsk.matches(transcript) {
+            let result = answerMeetingCopy(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

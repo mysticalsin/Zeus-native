@@ -571,6 +571,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             MusicScrubVoice.speakScrub = { [weak self] in self?.voice.sayMusicScrub() }
             MuteButtonVoice.speakMute = { [weak self] in self?.voice.sayMuteButtons() }
             ChatBubbleVoice.speakBubble = { [weak self] in self?.voice.sayChatBubble() }
+            MeetingCopyVoice.speakCopy = { [weak self] in self?.voice.sayMeetingCopy() }
             ExtraPreferences.speakEvents = { [weak self] in self?.voice.saySoundEvents() }
             OtherAppsVoice.speakApps = { [weak self] in self?.voice.sayOtherApps() }
             HomeSlots.speakStyles = { [weak self] in self?.voice.sayHomeStyles() }

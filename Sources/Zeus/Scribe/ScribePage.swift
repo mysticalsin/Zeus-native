@@ -29,6 +29,12 @@ enum ScribeDeleteVoice {
     static var speakDelete: () -> Void = {}
 }
 
+/// The meeting transcript speaks Copy, and whether the action boxes are open or done.
+/// The words stay unspoken. Nothing is copied or checked.
+enum MeetingCopyVoice {
+    static var speakCopy: () -> Void = {}
+}
+
 /// The recording input speaks whether the microphone is recorded and whether meeting audio is arriving.
 /// The warning words stay unspoken. Nothing is started or stopped.
 enum ScribeInputVoice {
@@ -1464,6 +1470,7 @@ private struct ScribeMeetingBody<Actions: View>: View {
                 Text("Transcript").font(TopBarStyle.label(10, .semibold)).foregroundStyle(ScribeNotesStyle.accent)
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the meeting copy button says") { MeetingCopyVoice.speakCopy() }
                 if let speakerTools, !segments.isEmpty {
                     Button("Copy") { speakerTools.copyTranscript() }
                         .buttonStyle(.plain)
