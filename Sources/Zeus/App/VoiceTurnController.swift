@@ -20823,6 +20823,72 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The clipboard page, or a spoken "does the clipboard page say it is empty", says the page.
+    func sayClipboardPage() {
+        presentClipboardPage(speak: true)
+    }
+
+    private func answerClipboardPage(speak: Bool) -> TurnResult {
+        presentClipboardPage(speak: speak)
+        return TurnResult(spoken: clipboardPageLine())
+    }
+
+    private func presentClipboardPage(speak: Bool) {
+        let parts = clipboardPageParts()
+        let line = ClipboardPageAsk.line(store: parts.store, list: parts.list, clear: parts.clear)
+        let plan = ClipboardPageDraw.plan(store: parts.store, list: parts.list, clear: parts.clear)
+        buddy.idle()
+        showClipboardPage(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same empty page or visible list the clipboard draws. Nothing is copied or cleared.
+    private func clipboardPageParts() -> (store: String, list: String, clear: String) {
+        guard let bar = notch.topBar else { return ("Missing", "Hidden", "Hidden") }
+        let entries = bar.clipboard.entries
+        if entries.isEmpty { return ("Empty", "Hidden", "Hidden") }
+        let found = Set(bar.clipboard.search(ClipboardSearchState.shared.query).map(\.id))
+        let visible = entries.filter { bar.clipboardFilter.includes($0) && found.contains($0.id) }
+        return ("Holding", visible.isEmpty ? "Narrow" : "Full", "Shown")
+    }
+
+    private func clipboardPageLine() -> String {
+        let parts = clipboardPageParts()
+        return ClipboardPageAsk.line(store: parts.store, list: parts.list, clear: parts.clear)
+    }
+
+    /// Draws Page, then the three facts. The caller speaks the full line.
+    private func showClipboardPage(_ plan: ClipboardPageDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyClipboardPage(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyClipboardPage(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyClipboardPage(_ plan: ClipboardPageDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -22560,6 +22626,11 @@ final class VoiceTurnController {
         }
         if RecordlyClipAsk.matches(transcript) {
             let result = answerRecordlyClip(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if ClipboardPageAsk.matches(transcript) {
+            let result = answerClipboardPage(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

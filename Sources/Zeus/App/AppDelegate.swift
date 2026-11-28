@@ -521,6 +521,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             BandShapeVoice.speakShape = { [weak self] in self?.voice.sayBandShape() }
             ContinuityButtonVoice.speakButtons = { [weak self] in self?.voice.sayContinuityButtons() }
             RecordlyClipVoice.speakClip = { [weak self] in self?.voice.sayRecordlyClip() }
+            ClipboardPageVoice.speakPage = { [weak self] in self?.voice.sayClipboardPage() }
             ExtraPreferences.speakEvents = { [weak self] in self?.voice.saySoundEvents() }
             OtherAppsVoice.speakApps = { [weak self] in self?.voice.sayOtherApps() }
             HomeSlots.speakStyles = { [weak self] in self?.voice.sayHomeStyles() }
