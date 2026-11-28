@@ -18900,6 +18900,75 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The countdown card, or a spoken "what the countdown card says", says the day word it prints.
+    func sayCountCard() {
+        presentCountCard(speak: true)
+    }
+
+    private func answerCountCard(speak: Bool) -> TurnResult {
+        presentCountCard(speak: speak)
+        return TurnResult(spoken: countCardLine())
+    }
+
+    private func presentCountCard(speak: Bool) {
+        let parts = countCardParts()
+        let line = CountCardAsk.line(see: parts.see, when: parts.when, count: parts.count)
+        let plan = CountCardDraw.plan(see: parts.see, when: parts.when, count: parts.count)
+        buddy.idle()
+        showCountCard(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same day count the countdown card prints. The title stays unspoken, and the date is not changed.
+    private func countCardParts() -> (see: String, when: String, count: String) {
+        let stored = HomeSlots.settingIDs.map { SettingsStore.shared.string($0) }
+        guard HomeSlots(stored).kinds.contains(.countdown) else { return ("Off", "Hidden", "Hidden") }
+        guard let target = TodoQuickAdd.day(SettingsStore.shared.string("home.countdown.date")) else {
+            return ("Empty", "Hidden", "Hidden")
+        }
+        let days = CountdownAsk.days(to: target, now: Date(), calendar: ZeusDates.calendar())
+        if days == 0 { return ("Ready", "Today", "0") }
+        let magnitude = abs(days)
+        return ("Ready", days > 0 ? "Ahead" : "Ago", String(magnitude))
+    }
+
+    private func countCardLine() -> String {
+        let parts = countCardParts()
+        return CountCardAsk.line(see: parts.see, when: parts.when, count: parts.count)
+    }
+
+    /// Draws Count, then the three facts. The caller speaks the full line.
+    private func showCountCard(_ plan: CountCardDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyCountCard(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyCountCard(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyCountCard(_ plan: CountCardDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -20507,6 +20576,11 @@ final class VoiceTurnController {
         }
         if BatteryCardAsk.matches(transcript) {
             let result = answerBatteryCard(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if CountCardAsk.matches(transcript) {
+            let result = answerCountCard(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

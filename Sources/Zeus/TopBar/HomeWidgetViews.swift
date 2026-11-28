@@ -568,6 +568,7 @@ struct HomeWidgetCard: View {
                         GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the countdown") {
                             topBar.speakCountdown(title, days)
                         }
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the countdown card says") { CountCardVoice.speakCard() }
                     }
                     Spacer(minLength: 0)
                     HStack(alignment: .lastTextBaseline, spacing: 6) {
@@ -582,6 +583,7 @@ struct HomeWidgetCard: View {
                         GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the countdown") {
                             topBar.speakNoCountdown()
                         }
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the countdown card says") { CountCardVoice.speakCard() }
                     }
                     Spacer(minLength: 0)
                     Text("Appearance › Home").font(GlanceType.title).foregroundStyle(Color.white.opacity(0.4))
@@ -1056,6 +1058,11 @@ enum SummaryCardVoice {
 /// The battery card speaks its caption and percent, and whether the number is marked low.
 /// It does not change the power settings.
 enum BatteryCardVoice {
+    static var speakCard: () -> Void = {}
+}
+
+/// The countdown card speaks whether it is on Home and the day word it prints. It does not say the title.
+enum CountCardVoice {
     static var speakCard: () -> Void = {}
 }
 
