@@ -27608,6 +27608,68 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The memory window button, or a spoken "what does the memory window button say", says Clear search or With.
+    func sayMemoryButtons() {
+        presentMemoryButtons(speak: true)
+    }
+
+    private func answerMemoryButtons(speak: Bool) -> TurnResult {
+        presentMemoryButtons(speak: speak)
+        return TurnResult(spoken: memoryButtonLine())
+    }
+
+    private func presentMemoryButtons(speak: Bool) {
+        let parts = memoryButtonParts()
+        let line = MemoryButtonAsk.line(clear: parts.clear, with: parts.with)
+        let plan = MemoryButtonDraw.plan(clear: parts.clear, with: parts.with)
+        buddy.idle()
+        showMemoryButtons(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same Clear search and With buttons the memory window draws. Nothing is opened or filtered.
+    private func memoryButtonParts() -> (clear: String, with: String) {
+        guard MemoryButtonVoice.windowUp else { return ("Away", "Away") }
+        return (MemoryButtonVoice.clear ? "Shown" : "Hidden", MemoryButtonVoice.withMenu ? "Shown" : "Hidden")
+    }
+
+    private func memoryButtonLine() -> String {
+        let parts = memoryButtonParts()
+        return MemoryButtonAsk.line(clear: parts.clear, with: parts.with)
+    }
+
+    /// Draws Memory, then the two facts. The caller speaks the full line.
+    private func showMemoryButtons(_ plan: MemoryButtonDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyMemoryButtons(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyMemoryButtons(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyMemoryButtons(_ plan: MemoryButtonDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -29845,6 +29907,11 @@ final class VoiceTurnController {
         }
         if ShotButtonAsk.matches(transcript) {
             let result = answerShotButtons(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if MemoryButtonAsk.matches(transcript) {
+            let result = answerMemoryButtons(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

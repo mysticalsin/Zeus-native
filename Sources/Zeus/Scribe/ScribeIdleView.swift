@@ -430,6 +430,7 @@ private struct ScribeRecentMeetings: View {
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the meeting end button says") { MeetButtonVoice.speakMeet() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the memory window button says") { MemoryButtonVoice.speakMemory() }
                 NotchActionButton(title: "Memory", tint: Theme.cloudSecondary, filled: false) {
                     ScribeMemoryWindowController.shared.show()
                 }
