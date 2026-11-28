@@ -26,6 +26,26 @@ enum JevButtonVoice {
     }
 }
 
+/// Save key and Remove speak which Jev key buttons are up. The key stays unspoken. Nothing is saved.
+enum JevKeyVoice {
+    static var speakKey: () -> Void = {}
+    static var onPage = false
+    static var save = "Hidden"
+    static var drop = "Hidden"
+
+    static func sync(save: String, drop: String) {
+        onPage = true
+        self.save = save
+        self.drop = drop
+    }
+
+    static func close() {
+        onPage = false
+        save = "Hidden"
+        drop = "Hidden"
+    }
+}
+
 /// Draft for the Jev key field (this toolchain has no SwiftUI `@State` macro).
 @MainActor
 @Observable
@@ -69,7 +89,10 @@ struct EnginePage: View {
             GSDivider()
             if testMode {
                 GSRow(symbol: "key", title: "API key", text: "Disabled in Test Mode. No Keychain item is read or written.") {
-                    Text("Unavailable").font(OB.font(13.5, .semibold)).foregroundStyle(GS.secondary)
+                    HStack(spacing: 8) {
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Jev key button says") { JevKeyVoice.speakKey() }
+                        Text("Unavailable").font(OB.font(13.5, .semibold)).foregroundStyle(GS.secondary)
+                    }
                 }
             } else {
                 GSRow(symbol: "key", title: "API key", text: center.hasJevKey ? "Saved in your Keychain. Zeus reads it once." : "Kept in your Keychain. Without a key Jev never runs.") {
@@ -83,6 +106,7 @@ struct EnginePage: View {
                             .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(GS.buttonStroke, lineWidth: 1))
                             .accessibilityLabel("Jev API key")
                             .onSubmit(saveKey)
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Jev key button says") { JevKeyVoice.speakKey() }
                         Button("Save key", action: saveKey).buttonStyle(GSButtonStyle()).disabled(page.jevKeyDraft.isEmpty)
                         if center.hasJevKey {
                             Button("Remove") { center.saveJevKey("") }.buttonStyle(GSButtonStyle())
@@ -152,9 +176,16 @@ struct EnginePage: View {
             }
             if let message = center.jevMessage { GSInfo(text: message) }
         }
-        .onAppear { publishJevButtons() }
-        .onDisappear { JevButtonVoice.close() }
+        .onAppear {
+            publishJevButtons()
+            publishJevKeyButtons()
+        }
+        .onDisappear {
+            JevButtonVoice.close()
+            JevKeyVoice.close()
+        }
         .onChange(of: jevButtonToken) { publishJevButtons() }
+        .onChange(of: jevKeyToken) { publishJevKeyButtons() }
         GSCard("Recent answers") {
             if center.history.isEmpty {
                 GSRow(title: "Nothing yet", text: "Commands you give appear here with the engine that understood them.")
@@ -210,6 +241,24 @@ struct EnginePage: View {
     private func publishJevButtons() {
         let parts = jevButtonParts()
         JevButtonVoice.sync(pause: parts.pause, trial: parts.trial)
+    }
+
+    /// Save key follows an empty field. Remove follows a saved key. Reading them does not save or remove it.
+    private var jevKeyToken: String {
+        let parts = jevKeyParts()
+        return "\(parts.save)|\(parts.drop)"
+    }
+
+    private func jevKeyParts() -> (save: String, drop: String) {
+        if testMode { return ("Hidden", "Hidden") }
+        let save = page.jevKeyDraft.isEmpty ? "Dim" : "Ready"
+        let drop = center.hasJevKey ? "Shown" : "Hidden"
+        return (save, drop)
+    }
+
+    private func publishJevKeyButtons() {
+        let parts = jevKeyParts()
+        JevKeyVoice.sync(save: parts.save, drop: parts.drop)
     }
 
     /// Return in an empty field must not remove the saved key; Remove is the only way to delete it.
