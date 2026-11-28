@@ -326,6 +326,12 @@ enum AlertGroupsVoice {
     static var speakGroups: () -> Void = {}
 }
 
+/// The notifications buttons speak Show, open Full Disk Access, try again, all clear, or Clear all.
+/// Nothing is turned on, opened, or cleared.
+enum AlertButtonVoice {
+    static var speakButtons: () -> Void = {}
+}
+
 struct NotificationsPage: View {
     let topBar: TopBarModel
     @Bindable var notifications: NotificationsController
@@ -337,6 +343,7 @@ struct NotificationsPage: View {
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many notifications") { topBar.speakAlerts() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether notch alerts are on") { AlertMirrorVoice.speakMirror() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many apps have alerts") { AlertGroupsVoice.speakGroups() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the notifications button says") { AlertButtonVoice.speakButtons() }
             }
         Group {
             if !notifications.enabled {
