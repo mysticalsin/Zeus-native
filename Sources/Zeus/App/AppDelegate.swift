@@ -451,6 +451,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             ReminderCountVoice.speakCount = { [weak self] in self?.voice.sayReminderCount() }
             ShelfMediaVoice.speakMedia = { [weak self] in self?.voice.sayShelfMedia() }
             PairListVoice.speakList = { [weak self] in self?.voice.sayPairList() }
+            RoutineHistoryVoice.speakHistory = { [weak self] in self?.voice.sayRoutineHistory() }
             ExtraPreferences.speakEvents = { [weak self] in self?.voice.saySoundEvents() }
             OtherAppsVoice.speakApps = { [weak self] in self?.voice.sayOtherApps() }
             HomeSlots.speakStyles = { [weak self] in self?.voice.sayHomeStyles() }

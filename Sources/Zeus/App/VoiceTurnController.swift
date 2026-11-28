@@ -15811,6 +15811,73 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// Routine history, or a spoken "how many routines have run", says the count and how many visible runs failed.
+    func sayRoutineHistory() {
+        presentRoutineHistory(speak: true)
+    }
+
+    private func answerRoutineHistory(speak: Bool) -> TurnResult {
+        presentRoutineHistory(speak: speak)
+        return TurnResult(spoken: routineHistoryLine())
+    }
+
+    private func presentRoutineHistory(speak: Bool) {
+        let parts = routineHistoryParts()
+        let line = RoutineHistoryAsk.line(kept: parts.kept, list: parts.list, fail: parts.fail)
+        let plan = RoutineHistoryDraw.plan(kept: parts.kept, list: parts.list, fail: parts.fail)
+        buddy.idle()
+        showRoutineHistory(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The history file. An unreadable file stays unread. Reading it does not run a routine, and names stay unspoken.
+    private func routineHistoryParts() -> (kept: String, list: String, fail: String) {
+        let checked = RoutineStore.standard.loadChecked()
+        guard !checked.unreadable else { return ("Bad", "All", "0") }
+        let runs = checked.contents.runs
+        guard runs.count <= 999 else { return ("1000", "Some", "0") }
+        let failed = runs.prefix(RoutineHistoryAsk.shownLimit).filter(\.failed).count
+        let list = runs.count > RoutineHistoryAsk.shownLimit ? "Some" : "All"
+        return (String(runs.count), list, String(failed))
+    }
+
+    private func routineHistoryLine() -> String {
+        let parts = routineHistoryParts()
+        return RoutineHistoryAsk.line(kept: parts.kept, list: parts.list, fail: parts.fail)
+    }
+
+    /// Draws History, then the three facts. The caller speaks the full line.
+    private func showRoutineHistory(_ plan: RoutineHistoryDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyRoutineHistory(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyRoutineHistory(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyRoutineHistory(_ plan: RoutineHistoryDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -17198,6 +17265,11 @@ final class VoiceTurnController {
         }
         if PairListAsk.matches(transcript) {
             let result = answerPairList(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if RoutineHistoryAsk.matches(transcript) {
+            let result = answerRoutineHistory(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

@@ -6,6 +6,11 @@ enum RoutineListVoice {
     static var speakList: () -> Void = {}
 }
 
+/// Routine history speaks how many runs are kept and how many of the visible ones failed. Nothing is run.
+enum RoutineHistoryVoice {
+    static var speakHistory: () -> Void = {}
+}
+
 /// Settings › Routines: saved prompts that run on a schedule through the model router.
 struct RoutinesSettingsView: View {
     let runner = RoutineRunner.shared
@@ -40,6 +45,12 @@ struct RoutinesSettingsView: View {
                 Text("Runs at the set time while the Mac is awake; if it was asleep, a missed routine runs once when it wakes. Results appear as a quiet card and stay in History.")
             }
             Section("History") {
+                HStack {
+                    Spacer()
+                    Button { RoutineHistoryVoice.speakHistory() } label: { Image(systemName: "speaker.wave.2.fill") }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("Say how many routines have run")
+                }
                 if runner.runs.isEmpty {
                     Text("Nothing has run yet.").foregroundStyle(.secondary)
                 }
