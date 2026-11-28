@@ -598,6 +598,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             BeamerPauseVoice.speakPause = { [weak self] in self?.voice.sayBeamerPause() }
             CloudKeyVoice.speakKeys = { [weak self] in self?.voice.sayCloudKeys() }
             SpeechKeyVoice.speakKey = { [weak self] in self?.voice.saySpeechKey() }
+            ModeWriteVoice.speakWrite = { [weak self] in self?.voice.sayModeWrite() }
             ExtraPreferences.speakEvents = { [weak self] in self?.voice.saySoundEvents() }
             OtherAppsVoice.speakApps = { [weak self] in self?.voice.sayOtherApps() }
             HomeSlots.speakStyles = { [weak self] in self?.voice.sayHomeStyles() }

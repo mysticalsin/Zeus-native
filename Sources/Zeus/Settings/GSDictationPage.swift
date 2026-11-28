@@ -38,6 +38,12 @@ enum DictationKeepVoice {
     static var speakKeep: () -> Void = {}
 }
 
+/// The dictation mode editor speaks Save mode, and whether a new mode or a saved mode is open.
+/// Nothing is saved.
+enum ModeWriteVoice {
+    static var speakWrite: () -> Void = {}
+}
+
 /// Draft text for the Dictation page (this toolchain has no SwiftUI `@State` macro).
 @MainActor
 @Observable
@@ -257,6 +263,7 @@ struct DictationSettingsPage: View {
                 Spacer(minLength: 0)
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the dictation mode") { DictationModeVoice.speakMode() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many extra dictation modes") { ExtraModeVoice.speakExtra() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the dictation mode button says") { ModeWriteVoice.speakWrite() }
             }
             Text("A mode decides how your words are written. Voice writes exactly what you said. The others tidy it with your own AI first.")
                 .font(GS.rowText).foregroundStyle(GS.secondary).padding(.bottom, 4)
@@ -314,6 +321,7 @@ struct DictationSettingsPage: View {
                 .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(GS.buttonStroke, lineWidth: 1))
                 .accessibilityLabel("Mode instructions")
             HStack(spacing: 10) {
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the dictation mode button says") { ModeWriteVoice.speakWrite() }
                 Button("Save mode") {
                     var edited = mode
                     edited.name = page.name.trimmingCharacters(in: .whitespaces).isEmpty ? mode.name : page.name
