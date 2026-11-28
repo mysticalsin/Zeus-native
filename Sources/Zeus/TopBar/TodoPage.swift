@@ -12,6 +12,11 @@ enum TodoLineVoice {
     static var speakLine: () -> Void = {}
 }
 
+/// The to-do mic speaks whether it is listening and whether the line is empty. It does not start listening.
+enum TodoMicVoice {
+    static var speakMic: () -> Void = {}
+}
+
 /// The To-do tab: one input line on top, the list underneath, Glance's compact row style.
 struct TodoPage: View {
     let topBar: TopBarModel
@@ -33,6 +38,7 @@ struct TodoPage: View {
                     if !todo.listening { todo.voicePartial = "" }
                     todo.toggleVoice()
                 }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the to-do mic is on") { TodoMicVoice.speakMic() }
                 GlyphButton(symbol: "plus", size: 12, tint: Theme.accent, label: "Add") { todo.submitDraft() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many to-dos") { topBar.speakTodoCount() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether done to-dos are shown") { TodoShownVoice.speakList() }
