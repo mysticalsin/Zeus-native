@@ -20209,6 +20209,71 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The tiling access row, or a spoken "is accessibility on for tiling", says the row.
+    func sayTilingAccess() {
+        presentTilingAccess(speak: true)
+    }
+
+    private func answerTilingAccess(speak: Bool) -> TurnResult {
+        presentTilingAccess(speak: speak)
+        return TurnResult(spoken: tilingAccessLine())
+    }
+
+    private func presentTilingAccess(speak: Bool) {
+        let parts = tilingAccessParts()
+        let line = TilingAccessAsk.line(permit: parts.permit, note: parts.note, door: parts.door)
+        let plan = TilingAccessDraw.plan(permit: parts.permit, note: parts.note, door: parts.door)
+        buddy.idle()
+        showTilingAccess(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same row the Tiling page draws. The note words stay unspoken, and Permissions is not opened.
+    private func tilingAccessParts() -> (permit: String, note: String, door: String) {
+        let tiling = TilingController.shared
+        let permit = tiling.accessibilityOn ? "On" : "Off"
+        let note = tiling.keyClashNote == nil ? "None" : "Clash"
+        let door = tiling.accessibilityOn ? "Hidden" : "Shown"
+        return (permit, note, door)
+    }
+
+    private func tilingAccessLine() -> String {
+        let parts = tilingAccessParts()
+        return TilingAccessAsk.line(permit: parts.permit, note: parts.note, door: parts.door)
+    }
+
+    /// Draws Access, then the three facts. The caller speaks the full line.
+    private func showTilingAccess(_ plan: TilingAccessDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyTilingAccess(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyTilingAccess(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyTilingAccess(_ plan: TilingAccessDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -21906,6 +21971,11 @@ final class VoiceTurnController {
         }
         if ChatLinkAsk.matches(transcript) {
             let result = answerChatLink(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if TilingAccessAsk.matches(transcript) {
+            let result = answerTilingAccess(speak: speak)
             remember(transcript, result.spoken)
             return result
         }
