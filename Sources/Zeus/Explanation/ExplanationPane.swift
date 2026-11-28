@@ -7,6 +7,13 @@ enum ExplainSetupVoice {
     static var speakSetup: () -> Void = {}
 }
 
+/// The explanation playback buttons speak Next caption, Pause, or Resume, and Stop, Return to scene, or Replay.
+/// Nothing is played or stopped.
+enum BeatButtonVoice {
+    static var speakBeat: () -> Void = {}
+    static var read: () -> (lead: String, tail: String) = { ("Away", "Away") }
+}
+
 /// Narration voice, the explanation microphone, caption mode, and Whisper. Names stay unspoken. Nothing starts.
 enum ExplainHearVoice {
     static var speakHear: () -> Void = {}
@@ -139,6 +146,7 @@ struct ExplanationPane: View {
                 Text(status).font(TopBarStyle.label(10)).foregroundStyle(.secondary)
             }
             Spacer(minLength: 4)
+            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the explanation playback button says") { BeatButtonVoice.speakBeat() }
             Button {
                 if !settingsOpen { installedVoices = ExplanationSystemVoices.installed() }
                 settingsOpen.toggle()
@@ -162,6 +170,7 @@ struct ExplanationPane: View {
     private var playbackControls: some View {
         VStack(spacing: 8) {
             HStack(spacing: 12) {
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the explanation playback button says") { BeatButtonVoice.speakBeat() }
                 if controller.muted {
                     Button("Next caption", systemImage: "forward.end.fill", action: controller.advanceCaption)
                         .disabled(controller.phase != .captions)

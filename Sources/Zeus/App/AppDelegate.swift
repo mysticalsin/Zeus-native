@@ -606,6 +606,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             NetButtonVoice.speakNet = { [weak self] in self?.voice.sayNetButtons() }
             PermButtonVoice.speakButtons = { [weak self] in self?.voice.sayPermButtons() }
             PermButtonVoice.read = { [weak self] in self?.permissionButtonWords() ?? ("Hidden", "Allow") }
+            BeatButtonVoice.speakBeat = { [weak self] in self?.voice.sayBeatButtons() }
+            BeatButtonVoice.read = { [weak self] in self?.beatButtonWords() ?? ("Away", "Away") }
             ExtraPreferences.speakEvents = { [weak self] in self?.voice.saySoundEvents() }
             OtherAppsVoice.speakApps = { [weak self] in self?.voice.sayOtherApps() }
             HomeSlots.speakStyles = { [weak self] in self?.voice.sayHomeStyles() }
@@ -1241,6 +1243,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return pointing?.guideClick(at: point) ?? false
         }
         return pointing
+    }
+
+    /// The same playback buttons the explanation pane draws. Nothing is played or stopped.
+    private func beatButtonWords() -> (lead: String, tail: String) {
+        guard let controller = explanation else { return ("Away", "Away") }
+        let shown = controller.isBusy || controller.canReplay || controller.isReplaying
+        guard shown else { return ("Away", "Away") }
+        let live = controller.canInteract
+        let lead: String
+        if controller.muted {
+            lead = (live && controller.phase == .captions) ? "Next" : "Soft"
+        } else if controller.isBusy {
+            if controller.phase == .paused { lead = live ? "Resume" : "Rest" }
+            else if controller.phase == .speaking { lead = live ? "Pause" : "Hold" }
+            else { lead = "Hold" }
+        } else {
+            lead = "Away"
+        }
+        let tail: String
+        if controller.isReplaying { tail = live ? "Return" : "Back" }
+        else if controller.isBusy { tail = live ? "Stop" : "Halt" }
+        else { tail = (live && controller.canReplay) ? "Replay" : "Dim" }
+        return (lead, tail)
     }
 
     private func visualExplanation() -> ExplanationController? {
