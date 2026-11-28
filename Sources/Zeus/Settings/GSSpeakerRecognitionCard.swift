@@ -29,6 +29,26 @@ enum ModelButtonVoice {
     }
 }
 
+/// Delete all and Keep speak which saved-voice buttons are up. Nothing is deleted.
+enum WipeButtonVoice {
+    static var speakWipe: () -> Void = {}
+    static var onPage = false
+    static var wipe = "Dim"
+    static var keep = "Hidden"
+
+    static func sync(wipe: String, keep: String) {
+        onPage = true
+        self.wipe = wipe
+        self.keep = keep
+    }
+
+    static func close() {
+        onPage = false
+        wipe = "Dim"
+        keep = "Hidden"
+    }
+}
+
 /// Settings: Speaker recognition for Scribe. One optional model (about 150 MB, on this Mac) that tells similar
 /// voices apart, and the voices the owner chose to remember. The model downloads only when Download is clicked.
 @MainActor
@@ -58,9 +78,12 @@ struct SpeakerRecognitionCard: View {
                 ForEach(voices.voices) { voice in
                     GSDivider()
                     GSRow(symbol: "person.wave.2", title: voice.name, text: "Saved \(voice.updatedAt.formatted(date: .abbreviated, time: .omitted))") {
-                        Button("Delete") { voices.delete(voice.id) }
-                            .buttonStyle(GSButtonStyle())
-                            .accessibilityLabel("Delete the saved voice of \(voice.name)")
+                        HStack(spacing: 8) {
+                            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the saved voice button says") { WipeButtonVoice.speakWipe() }
+                            Button("Delete") { voices.delete(voice.id) }
+                                .buttonStyle(GSButtonStyle())
+                                .accessibilityLabel("Delete the saved voice of \(voice.name)")
+                        }
                     }
                 }
             }
@@ -72,9 +95,14 @@ struct SpeakerRecognitionCard: View {
             live.refresh()
             voices.reload()
             publishModelButtons()
+            publishWipeButtons()
         }
-        .onDisappear { ModelButtonVoice.close() }
+        .onDisappear {
+            ModelButtonVoice.close()
+            WipeButtonVoice.close()
+        }
         .onChange(of: modelButtonToken) { publishModelButtons() }
+        .onChange(of: wipeToken) { publishWipeButtons() }
     }
 
     private var modelSpeak: some View {
@@ -97,6 +125,22 @@ struct SpeakerRecognitionCard: View {
 
     private func publishModelButtons() {
         ModelButtonVoice.sync(apart: modelFace(model.state), live: modelFace(live.state))
+    }
+
+    /// Delete all, and Keep only while that button is asking again. Reading them does not delete a voice.
+    private var wipeToken: String {
+        let parts = wipeParts()
+        return "\(parts.wipe)|\(parts.keep)"
+    }
+
+    private func wipeParts() -> (wipe: String, keep: String) {
+        if confirmingDeleteAll { return ("Again", "Shown") }
+        return (voices.voices.isEmpty ? "Dim" : "Ready", "Hidden")
+    }
+
+    private func publishWipeButtons() {
+        let parts = wipeParts()
+        WipeButtonVoice.sync(wipe: parts.wipe, keep: parts.keep)
     }
 
     @ViewBuilder private var modelRow: some View {
@@ -188,16 +232,20 @@ struct SpeakerRecognitionCard: View {
         GSRow(symbol: "person.2", title: "Saved voices", text: "Kept only on this Mac, never uploaded.") {
             if confirmingDeleteAll {
                 HStack(spacing: 8) {
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the saved voice button says") { WipeButtonVoice.speakWipe() }
                     Button("Delete all") { voices.deleteAll(); confirmingDeleteAll = false }
                         .buttonStyle(GSButtonStyle(prominent: true))
                     Button("Keep") { confirmingDeleteAll = false }
                         .buttonStyle(GSButtonStyle())
                 }
             } else {
-                Button("Delete all") { confirmingDeleteAll = true }
-                    .buttonStyle(GSButtonStyle())
-                    .disabled(voices.voices.isEmpty)
-                    .accessibilityLabel("Delete all saved voices")
+                HStack(spacing: 8) {
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the saved voice button says") { WipeButtonVoice.speakWipe() }
+                    Button("Delete all") { confirmingDeleteAll = true }
+                        .buttonStyle(GSButtonStyle())
+                        .disabled(voices.voices.isEmpty)
+                        .accessibilityLabel("Delete all saved voices")
+                }
             }
         }
     }

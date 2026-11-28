@@ -28609,6 +28609,68 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The saved voice button, or a spoken "what does the saved voice button say", says Delete all or Keep.
+    func sayWipeButtons() {
+        presentWipeButtons(speak: true)
+    }
+
+    private func answerWipeButtons(speak: Bool) -> TurnResult {
+        presentWipeButtons(speak: speak)
+        return TurnResult(spoken: wipeButtonLine())
+    }
+
+    private func presentWipeButtons(speak: Bool) {
+        let parts = wipeButtonParts()
+        let line = WipeButtonAsk.line(wipe: parts.wipe, keep: parts.keep)
+        let plan = WipeButtonDraw.plan(wipe: parts.wipe, keep: parts.keep)
+        buddy.idle()
+        showWipeButtons(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same Delete all and Keep buttons the saved-voices row draws. Nothing is deleted.
+    private func wipeButtonParts() -> (wipe: String, keep: String) {
+        guard WipeButtonVoice.onPage else { return ("Away", "Away") }
+        return (WipeButtonVoice.wipe, WipeButtonVoice.keep)
+    }
+
+    private func wipeButtonLine() -> String {
+        let parts = wipeButtonParts()
+        return WipeButtonAsk.line(wipe: parts.wipe, keep: parts.keep)
+    }
+
+    /// Draws Saved, then the two facts. The caller speaks the full line.
+    private func showWipeButtons(_ plan: WipeButtonDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyWipeButtons(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyWipeButtons(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyWipeButtons(_ plan: WipeButtonDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -30926,6 +30988,11 @@ final class VoiceTurnController {
         }
         if WakeButtonAsk.matches(transcript) {
             let result = answerWakeButtons(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if WipeButtonAsk.matches(transcript) {
+            let result = answerWipeButtons(speak: speak)
             remember(transcript, result.spoken)
             return result
         }
