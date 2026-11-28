@@ -27290,6 +27290,72 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The calendar close button, or a spoken "what does the calendar close button say", says Close or Allow Reminders.
+    func saySideButtons() {
+        presentSideButtons(speak: true)
+    }
+
+    private func answerSideButtons(speak: Bool) -> TurnResult {
+        presentSideButtons(speak: speak)
+        return TurnResult(spoken: sideButtonLine())
+    }
+
+    private func presentSideButtons(speak: Bool) {
+        let parts = sideButtonParts()
+        let line = SideButtonAsk.line(close: parts.close, extra: parts.extra)
+        let plan = SideButtonDraw.plan(close: parts.close, extra: parts.extra)
+        buddy.idle()
+        showSideButtons(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same Close, Join, and Allow Reminders buttons the calendar side draws. Nothing is opened.
+    private func sideButtonParts() -> (close: String, extra: String) {
+        guard let bar = notch.topBar else { return ("Hidden", "Hidden") }
+        if let id = bar.calendarDetailID,
+           let event = bar.calendarEvents.first(where: { $0.id == id }) ?? bar.events.first(where: { $0.id == id }) {
+            return ("Shown", event.meetingURL == nil ? "Hidden" : "Join")
+        }
+        return ("Hidden", CalendarSideRead.allowed() ? "Hidden" : "Allow")
+    }
+
+    private func sideButtonLine() -> String {
+        let parts = sideButtonParts()
+        return SideButtonAsk.line(close: parts.close, extra: parts.extra)
+    }
+
+    /// Draws Side, then the two facts. The caller speaks the full line.
+    private func showSideButtons(_ plan: SideButtonDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flySideButtons(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flySideButtons(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flySideButtons(_ plan: SideButtonDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -29502,6 +29568,11 @@ final class VoiceTurnController {
         }
         if CardButtonAsk.matches(transcript) {
             let result = answerCardButtons(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if SideButtonAsk.matches(transcript) {
+            let result = answerSideButtons(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

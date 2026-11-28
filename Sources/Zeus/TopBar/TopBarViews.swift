@@ -978,6 +978,12 @@ enum CalendarSideVoice {
     static var speakSide: () -> Void = {}
 }
 
+/// Close and Join, or Allow Reminders, speak what the calendar side buttons say.
+/// Nothing is closed, joined, or requested.
+enum SideButtonVoice {
+    static var speakSide: () -> Void = {}
+}
+
 /// The same access check the side list uses. Reading it does not ask for Reminders.
 enum CalendarSideRead {
     static func allowed() -> Bool {
@@ -997,6 +1003,7 @@ private struct CalendarSidePanel: View {
                     Text(event.title).font(TopBarStyle.label(13, .bold)).foregroundStyle(Theme.cloudPrimary).lineLimit(2)
                     Spacer(minLength: 0)
                     GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the calendar side is showing") { CalendarSideVoice.speakSide() }
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the calendar close button says") { SideButtonVoice.speakSide() }
                 }
                 Text(event.isAllDay ? "All day, \(event.start.formatted(ZeusDates.style.weekday(.abbreviated).day().month(.abbreviated)))"
                      : "\(event.start.formatted(ZeusDates.style.weekday(.abbreviated).day().month(.abbreviated).hour().minute())) – \(event.end.formatted(ZeusDates.style.hour().minute()))")
@@ -1018,6 +1025,7 @@ private struct CalendarSidePanel: View {
                     Text("REMINDERS").font(TopBarStyle.label(9.5, .bold)).foregroundStyle(Theme.ember)
                     Spacer(minLength: 0)
                     GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the calendar side is showing") { CalendarSideVoice.speakSide() }
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the calendar close button says") { SideButtonVoice.speakSide() }
                 }
                 let remindersAllowed = CalendarSideRead.allowed()
                 if !remindersAllowed {
