@@ -6,6 +6,11 @@ enum MemoryLearnVoice {
     static var speakLearn: () -> Void = {}
 }
 
+/// Memory pages speak how many are saved and how many are pinned. Titles stay unspoken.
+enum MemoryPagesVoice {
+    static var speakPages: () -> Void = {}
+}
+
 /// The Memory window: pages on the left, one page on the right. Content state belongs to the
 /// controller; keyboard focus stays with the native view.
 struct WikiView: View {
@@ -161,6 +166,9 @@ private struct WikiSidebar: View {
                 Text("\(pages.count) of \(controller.pages.count) pages")
                     .font(.caption).foregroundStyle(Theme.cloudSecondary)
                     .accessibilityIdentifier("memory.results")
+                Button { MemoryPagesVoice.speakPages() } label: { Image(systemName: "speaker.wave.2.fill") }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Say how many memory pages")
                 Spacer(minLength: 0)
                 Button("Clear search") { controller.query = ""; searchFocused = true }
                     .font(.caption)

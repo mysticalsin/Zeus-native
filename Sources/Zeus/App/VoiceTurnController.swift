@@ -16012,6 +16012,70 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// Memory, or a spoken "how many memory pages", says the saved count and how many are pinned.
+    func sayMemoryPages() {
+        presentMemoryPages(speak: true)
+    }
+
+    private func answerMemoryPages(speak: Bool) -> TurnResult {
+        presentMemoryPages(speak: speak)
+        return TurnResult(spoken: memoryPagesLine())
+    }
+
+    private func presentMemoryPages(speak: Bool) {
+        let parts = memoryPagesParts()
+        let line = MemoryPagesAsk.line(saved: parts.saved, pinned: parts.pinned)
+        let plan = MemoryPagesDraw.plan(saved: parts.saved, pinned: parts.pinned)
+        buddy.idle()
+        showMemoryPages(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The saved pages. A file that cannot be read stays unread. Titles stay unspoken, and nothing is opened.
+    private func memoryPagesParts() -> (saved: String, pinned: String) {
+        let loaded = WikiStore.standard.loadPages()
+        guard loaded.failures.isEmpty else { return ("Bad", "0") }
+        guard loaded.pages.count <= 999 else { return ("1000", "0") }
+        return (String(loaded.pages.count), String(loaded.pages.filter(\.pinned).count))
+    }
+
+    private func memoryPagesLine() -> String {
+        let parts = memoryPagesParts()
+        return MemoryPagesAsk.line(saved: parts.saved, pinned: parts.pinned)
+    }
+
+    /// Draws Pages, then the two counts. The caller speaks the full line.
+    private func showMemoryPages(_ plan: MemoryPagesDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyMemoryPages(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyMemoryPages(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyMemoryPages(_ plan: MemoryPagesDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -17414,6 +17478,11 @@ final class VoiceTurnController {
         }
         if AlertGroupsAsk.matches(transcript) {
             let result = answerAlertGroups(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if MemoryPagesAsk.matches(transcript) {
+            let result = answerMemoryPages(speak: speak)
             remember(transcript, result.spoken)
             return result
         }
