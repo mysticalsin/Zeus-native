@@ -667,6 +667,7 @@ struct HomeWidgetCard: View {
                     Spacer(minLength: 4)
                     GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say who's working") { topBar.speakAgents() }
                     GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many agents are working") { AgentWorkVoice.speakWork() }
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the agents card says") { AgentCardVoice.speakCard() }
                     GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether Stop all is showing") { AgentListVoice.speakList() }
                     GlanceRoundButton(symbol: "arrow.up.right", filled: true, label: "Open Agents") { topBar.selectedTab = .agents }
                 }
@@ -1063,6 +1064,12 @@ enum BatteryCardVoice {
 
 /// The countdown card speaks whether it is on Home and the day word it prints. It does not say the title.
 enum CountCardVoice {
+    static var speakCard: () -> Void = {}
+}
+
+/// The agents card speaks the caption it prints: nobody running, or how many are listed and working.
+/// Names stay unspoken. Nothing is stopped.
+enum AgentCardVoice {
     static var speakCard: () -> Void = {}
 }
 

@@ -18969,6 +18969,72 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The agents card, or a spoken "what does the agents card say", says the caption it prints.
+    func sayAgentCard() {
+        presentAgentCard(speak: true)
+    }
+
+    private func answerAgentCard(speak: Bool) -> TurnResult {
+        presentAgentCard(speak: speak)
+        return TurnResult(spoken: agentCardLine())
+    }
+
+    private func presentAgentCard(speak: Bool) {
+        let parts = agentCardParts()
+        let line = AgentCardAsk.line(see: parts.see, listed: parts.listed, work: parts.work)
+        let plan = AgentCardDraw.plan(see: parts.see, listed: parts.listed, work: parts.work)
+        buddy.idle()
+        showAgentCard(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same counts the agents card caption prints. Names stay unspoken, and nothing is stopped.
+    private func agentCardParts() -> (see: String, listed: String, work: String) {
+        let stored = HomeSlots.settingIDs.map { SettingsStore.shared.string($0) }
+        guard HomeSlots(stored).kinds.contains(.agents) else { return ("Off", "Hidden", "Hidden") }
+        let sessions = notch.model.sessions
+        guard sessions.count <= AgentCardAsk.limit else { return ("On", "100", "0") }
+        let working = sessions.filter { $0.status == .working }.count
+        return ("On", String(sessions.count), String(working))
+    }
+
+    private func agentCardLine() -> String {
+        let parts = agentCardParts()
+        return AgentCardAsk.line(see: parts.see, listed: parts.listed, work: parts.work)
+    }
+
+    /// Draws Crew, then the three facts. The caller speaks the full line.
+    private func showAgentCard(_ plan: AgentCardDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyAgentCard(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyAgentCard(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyAgentCard(_ plan: AgentCardDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -20581,6 +20647,11 @@ final class VoiceTurnController {
         }
         if CountCardAsk.matches(transcript) {
             let result = answerCountCard(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if AgentCardAsk.matches(transcript) {
+            let result = answerAgentCard(speak: speak)
             remember(transcript, result.spoken)
             return result
         }
