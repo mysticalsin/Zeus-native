@@ -523,6 +523,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             RecordlyClipVoice.speakClip = { [weak self] in self?.voice.sayRecordlyClip() }
             ClipboardPageVoice.speakPage = { [weak self] in self?.voice.sayClipboardPage() }
             VolumeMarkVoice.speakMark = { [weak self] in self?.voice.sayVolumeMark() }
+            PrompterPlayVoice.speakPlay = { [weak self] in self?.voice.sayPrompterPlay() }
             ExtraPreferences.speakEvents = { [weak self] in self?.voice.saySoundEvents() }
             OtherAppsVoice.speakApps = { [weak self] in self?.voice.sayOtherApps() }
             HomeSlots.speakStyles = { [weak self] in self?.voice.sayHomeStyles() }

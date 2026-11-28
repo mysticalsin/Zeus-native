@@ -70,6 +70,7 @@ struct FeaturesSettingsPage: View {
             HStack {
                 Spacer(minLength: 0)
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how the prompter is set") { PrompterSetupVoice.speakSetup() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the prompter button says") { PrompterPlayVoice.speakPlay() }
             }
             GSToggleRow(symbol: "play.rectangle", title: "Follow my presentation", text: "Opens the prompter on its own when a Keynote or PowerPoint slideshow starts, with each slide\u{2019}s notes.",
                         isOn: prompter($followPresentation))

@@ -188,6 +188,11 @@ final class PrompterWindowController {
     }
 
     var isVisible: Bool { window?.isVisible == true }
+
+    /// The play button and countdown the window is showing. Does not start or pause.
+    func playButton() -> (running: Bool, countdown: Int?) {
+        (model.isRunning, model.roll.countdownRemaining(at: Date()))
+    }
     var isFollowingSlides: Bool { model.isFollowingSlides }
 
     func toggle() { isVisible ? close() : show() }
@@ -787,6 +792,12 @@ final class PrompterHub {
     func settingsChanged() {
         controller?.reloadPreferences()
         updateWatcher()
+    }
+
+    /// The open window's play button, or nil when that window is not up. Does not open it.
+    func playButton() -> (running: Bool, countdown: Int?)? {
+        guard let controller, controller.isVisible else { return nil }
+        return controller.playButton()
     }
 
     /// The prompter on the open slideshow's notes (the notch's Slides button).
