@@ -585,6 +585,12 @@ enum TrackPlaceVoice {
     static var speakPlace: () -> Void = {}
 }
 
+/// The shuffle and repeat buttons speak whether each is missing, ready, or waiting to be read.
+/// They do not shuffle or repeat.
+enum ModeButtonVoice {
+    static var speakModes: () -> Void = {}
+}
+
 struct MusicControls: View {
     let topBar: TopBarModel
     var size: CGFloat = 13
@@ -598,6 +604,7 @@ struct MusicControls: View {
         let unknown = Theme.cloudSecondary.opacity(0.5)
         HStack(spacing: 4) {
             Spacer(minLength: 0)
+            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the shuffle button is on the music page") { ModeButtonVoice.speakModes() }
             if shown.contains(.shuffle) {
                 GlyphButton(symbol: "shuffle", size: size, tint: modes.shuffle == nil ? unknown : known, label: "Shuffle",
                             active: modes.shuffle == true, value: MusicModeRules.spokenShuffle(modes.shuffle)) { topBar.musicCommand(.toggleShuffle) }

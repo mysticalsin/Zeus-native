@@ -22858,6 +22858,75 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The shuffle and repeat buttons, or a spoken "is the shuffle button on the music page", say those faces.
+    func sayModeButtons() {
+        presentModeButtons(speak: true)
+    }
+
+    private func answerModeButtons(speak: Bool) -> TurnResult {
+        presentModeButtons(speak: speak)
+        return TurnResult(spoken: modeButtonLine())
+    }
+
+    private func presentModeButtons(speak: Bool) {
+        let parts = modeButtonParts()
+        let line = ModeButtonAsk.line(mix: parts.mix, again: parts.again)
+        let plan = ModeButtonDraw.plan(mix: parts.mix, again: parts.again)
+        buddy.idle()
+        showModeButtons(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same faces the music page draws. Nothing is shuffled or repeated.
+    private func modeButtonParts() -> (mix: String, again: String) {
+        guard let bar = notch.topBar else { return ("Hidden", "Hidden") }
+        let controls = NowPlayingDisplay.visibleControls(for: bar.nowPlaying)
+        let modes = bar.musicModes
+        func face(_ shown: Bool, known: Bool) -> String {
+            guard shown else { return "Hidden" }
+            return known ? "Ready" : "Dim"
+        }
+        return (face(controls.contains(.shuffle), modes.shuffle != nil),
+                face(controls.contains(.repeatMode), modes.repeatMode != nil))
+    }
+
+    private func modeButtonLine() -> String {
+        let parts = modeButtonParts()
+        return ModeButtonAsk.line(mix: parts.mix, again: parts.again)
+    }
+
+    /// Draws Modes, then the two facts. The caller speaks the full line.
+    private func showModeButtons(_ plan: ModeButtonDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyModeButtons(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyModeButtons(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyModeButtons(_ plan: ModeButtonDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -24745,6 +24814,11 @@ final class VoiceTurnController {
         }
         if PrompterSlidesAsk.matches(transcript) {
             let result = answerPrompterSlides(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if ModeButtonAsk.matches(transcript) {
+            let result = answerModeButtons(speak: speak)
             remember(transcript, result.spoken)
             return result
         }
