@@ -217,6 +217,9 @@ struct StickiesSettingsPage: View {
                         Button { StickyBoardVoice.speakBoard() } label: { Image(systemName: "speaker.wave.2.fill") }
                             .buttonStyle(GlassButtonStyle(kind: .secondary, compact: true))
                             .accessibilityLabel("Say how the stickies are set")
+                        Button { StickyButtonVoice.speakButtons() } label: { Image(systemName: "speaker.wave.2.fill") }
+                            .buttonStyle(GlassButtonStyle(kind: .secondary, compact: true))
+                            .accessibilityLabel("Say what the sticky button says")
                         Button("New sticky") { _ = StickiesController.shared.new() }
                             .buttonStyle(GlassButtonStyle(kind: .primary, compact: true))
                     }
