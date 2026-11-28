@@ -19565,6 +19565,68 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The shelf drop well, or a spoken "is a file over the shelf", says whether the shelf is holding files.
+    func sayShelfDrop() {
+        presentShelfDrop(speak: true)
+    }
+
+    private func answerShelfDrop(speak: Bool) -> TurnResult {
+        presentShelfDrop(speak: speak)
+        return TurnResult(spoken: shelfDropLine())
+    }
+
+    private func presentShelfDrop(speak: Bool) {
+        let parts = shelfDropParts()
+        let line = ShelfDropAsk.line(aim: parts.aim, hold: parts.hold)
+        let plan = ShelfDropDraw.plan(aim: parts.aim, hold: parts.hold)
+        buddy.idle()
+        showShelfDrop(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same well the shelf page draws. Names stay unspoken, and nothing is added.
+    private func shelfDropParts() -> (aim: String, hold: String) {
+        guard let bar = notch.topBar else { return ("Gone", "Empty") }
+        return (bar.shelfTargeted ? "Hot" : "Rest", bar.shelf.isEmpty ? "Empty" : "Holding")
+    }
+
+    private func shelfDropLine() -> String {
+        let parts = shelfDropParts()
+        return ShelfDropAsk.line(aim: parts.aim, hold: parts.hold)
+    }
+
+    /// Draws Drop, then the two facts. The caller speaks the full line.
+    private func showShelfDrop(_ plan: ShelfDropDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyShelfDrop(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyShelfDrop(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyShelfDrop(_ plan: ShelfDropDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -21217,6 +21279,11 @@ final class VoiceTurnController {
         }
         if RecordlyBannerAsk.matches(transcript) {
             let result = answerRecordlyBanner(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if ShelfDropAsk.matches(transcript) {
+            let result = answerShelfDrop(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

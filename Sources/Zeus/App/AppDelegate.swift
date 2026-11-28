@@ -504,6 +504,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             ScribeStageVoice.speakStage = { [weak self] in self?.voice.sayScribeStage() }
             ClosedWingVoice.speakWings = { [weak self] in self?.voice.sayClosedWings() }
             RecordlyBannerVoice.speakBanner = { [weak self] in self?.voice.sayRecordlyBanner() }
+            ShelfDropVoice.speakDrop = { [weak self] in self?.voice.sayShelfDrop() }
             ExtraPreferences.speakEvents = { [weak self] in self?.voice.saySoundEvents() }
             OtherAppsVoice.speakApps = { [weak self] in self?.voice.sayOtherApps() }
             HomeSlots.speakStyles = { [weak self] in self?.voice.sayHomeStyles() }
