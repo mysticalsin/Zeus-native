@@ -24839,6 +24839,79 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The speech key button, or a spoken "what does the speech key button say", says Save key.
+    func saySpeechKey() {
+        presentSpeechKey(speak: true)
+    }
+
+    private func answerSpeechKey(speak: Bool) -> TurnResult {
+        presentSpeechKey(speak: speak)
+        return TurnResult(spoken: speechKeyLine())
+    }
+
+    private func presentSpeechKey(speak: Bool) {
+        let parts = speechKeyParts()
+        let line = SpeechKeyAsk.line(engine: parts.engine, save: parts.save)
+        let plan = SpeechKeyDraw.plan(engine: parts.engine, save: parts.save)
+        buddy.idle()
+        showSpeechKey(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same Save key editor the speech engine card draws. The key is not spoken.
+    private func speechKeyParts() -> (engine: String, save: String) {
+        let board = SpeechEngineBoard.shared
+        let engine: String
+        switch board.editingKey {
+        case nil: engine = "Hidden"
+        case .elevenLabs: engine = "Eleven"
+        case .openAI: engine = "Open"
+        default: engine = "Other"
+        }
+        let save: String
+        if board.editingKey == nil { save = "Hidden" }
+        else if board.keyDraft.isEmpty { save = "Dim" }
+        else { save = "Ready" }
+        return (engine, save)
+    }
+
+    private func speechKeyLine() -> String {
+        let parts = speechKeyParts()
+        return SpeechKeyAsk.line(engine: parts.engine, save: parts.save)
+    }
+
+    /// Draws Speech, then the two facts. The caller speaks the full line.
+    private func showSpeechKey(_ plan: SpeechKeyDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flySpeechKey(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flySpeechKey(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flySpeechKey(_ plan: SpeechKeyDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -26866,6 +26939,11 @@ final class VoiceTurnController {
         }
         if CloudKeyAsk.matches(transcript) {
             let result = answerCloudKeys(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if SpeechKeyAsk.matches(transcript) {
+            let result = answerSpeechKey(speak: speak)
             remember(transcript, result.spoken)
             return result
         }
