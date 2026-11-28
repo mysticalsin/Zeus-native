@@ -827,11 +827,10 @@ private struct PanelBody: View {
             }
             .frame(height: barHeight)
 
-            if model.canStopAll {
-                HStack {
-                    Spacer(minLength: 0)
-                    StopAllButton()
-                }
+            HStack {
+                Spacer(minLength: 0)
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether Stop all is showing") { AgentListVoice.speakList() }
+                if model.canStopAll { StopAllButton() }
             }
 
             if let approval = model.approval {
@@ -893,11 +892,10 @@ private struct TopBarPanelBody: View {
     private var agents: some View {
         PageScroll(.vertical) {
             VStack(spacing: 8) {
-                if model.canStopAll {
-                    HStack {
-                        Spacer(minLength: 0)
-                        StopAllButton()
-                    }
+                HStack {
+                    Spacer(minLength: 0)
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether Stop all is showing") { AgentListVoice.speakList() }
+                    if model.canStopAll { StopAllButton() }
                 }
                 if model.sessions.isEmpty {
                     VStack(spacing: 6) {

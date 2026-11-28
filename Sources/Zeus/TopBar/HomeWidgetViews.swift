@@ -11,6 +11,12 @@ enum AgentWorkVoice {
     static var speakWork: () -> Void = {}
 }
 
+/// The agent list speaks how many are listed, whether Stop all is showing, and whether the picker is open.
+/// It does not stop a run or speak a name.
+enum AgentListVoice {
+    static var speakList: () -> Void = {}
+}
+
 /// The world clock card speaks how many cities are saved and whether every one is showing. Names stay unspoken.
 enum WorldClockCardVoice {
     static var speakCities: () -> Void = {}
@@ -631,6 +637,7 @@ struct HomeWidgetCard: View {
                     Spacer(minLength: 4)
                     GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say who's working") { topBar.speakAgents() }
                     GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many agents are working") { AgentWorkVoice.speakWork() }
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether Stop all is showing") { AgentListVoice.speakList() }
                     GlanceRoundButton(symbol: "arrow.up.right", filled: true, label: "Open Agents") { topBar.selectedTab = .agents }
                 }
                 Spacer(minLength: 0)

@@ -17139,6 +17139,69 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The agent list, or a spoken "is stop all showing", says the count, Stop all, and the picker.
+    func sayAgentList() {
+        presentAgentList(speak: true)
+    }
+
+    private func answerAgentList(speak: Bool) -> TurnResult {
+        presentAgentList(speak: speak)
+        return TurnResult(spoken: agentListLine())
+    }
+
+    private func presentAgentList(speak: Bool) {
+        let parts = agentListParts()
+        let line = AgentListAsk.line(count: parts.count, stop: parts.stop, pick: parts.pick)
+        let plan = AgentListDraw.plan(count: parts.count, stop: parts.stop, pick: parts.pick)
+        buddy.idle()
+        showAgentList(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same list the notch draws. Names stay unspoken, and nothing is stopped.
+    private func agentListParts() -> (count: String, stop: String, pick: String) {
+        let model = notch.model
+        guard model.sessions.count <= 99 else { return ("100", "Hidden", "Closed") }
+        return (String(model.sessions.count), model.canStopAll ? "Shown" : "Hidden", model.picker == nil ? "Closed" : "Open")
+    }
+
+    private func agentListLine() -> String {
+        let parts = agentListParts()
+        return AgentListAsk.line(count: parts.count, stop: parts.stop, pick: parts.pick)
+    }
+
+    /// Draws List, then the three facts. The caller speaks the full line.
+    private func showAgentList(_ plan: AgentListDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyAgentList(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyAgentList(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyAgentList(_ plan: AgentListDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -18621,6 +18684,11 @@ final class VoiceTurnController {
         }
         if WeatherAirAsk.matches(transcript) {
             let result = answerWeatherAir(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if AgentListAsk.matches(transcript) {
+            let result = answerAgentList(speak: speak)
             remember(transcript, result.spoken)
             return result
         }
