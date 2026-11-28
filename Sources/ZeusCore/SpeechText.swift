@@ -90,7 +90,7 @@ public struct SentenceSplitter: Sendable {
     /// Whatever is left once the reply has finished.
     public mutating func flush() -> String? {
         defer { buffer = "" }
-        let rest = buffer.trimmingCharacters(in: .whitespacesAndNewlines)
+        let rest = SentenceFlushBox.trimmedRest(buffer)
         return rest.isEmpty ? nil : rest
     }
 }
