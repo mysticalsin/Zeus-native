@@ -22468,6 +22468,71 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The nearby strip, or a spoken "what does the fling strip button say", says the button.
+    func sayFlingStrip() {
+        presentFlingStrip(speak: true)
+    }
+
+    private func answerFlingStrip(speak: Bool) -> TurnResult {
+        presentFlingStrip(speak: speak)
+        return TurnResult(spoken: flingStripLine())
+    }
+
+    private func presentFlingStrip(speak: Bool) {
+        let parts = flingStripParts()
+        let line = FlingStripAsk.line(act: parts.act, pair: parts.pair)
+        let plan = FlingStripDraw.plan(act: parts.act, pair: parts.pair)
+        buddy.idle()
+        showFlingStrip(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same buttons the nearby strip draws. Names stay unspoken, and nothing is turned on.
+    private func flingStripParts() -> (act: String, pair: String) {
+        guard let fling = FlingService.current else { return ("Away", "Hidden") }
+        if !fling.isEnabled { return ("Turn", "Hidden") }
+        if fling.localNetworkDenied { return ("Settings", "Hidden") }
+        let unpaired = fling.nearby.contains { !$0.paired }
+        return ("Look", unpaired ? "Some" : "None")
+    }
+
+    private func flingStripLine() -> String {
+        let parts = flingStripParts()
+        return FlingStripAsk.line(act: parts.act, pair: parts.pair)
+    }
+
+    /// Draws Strip, then the two facts. The caller speaks the full line.
+    private func showFlingStrip(_ plan: FlingStripDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyFlingStrip(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyFlingStrip(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyFlingStrip(_ plan: FlingStripDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -24325,6 +24390,11 @@ final class VoiceTurnController {
         }
         if ScribeDeleteAsk.matches(transcript) {
             let result = answerScribeDelete(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if FlingStripAsk.matches(transcript) {
+            let result = answerFlingStrip(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

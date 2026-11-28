@@ -9,6 +9,12 @@ enum FlingNearbyVoice {
     static var speakNearby: () -> Void = {}
 }
 
+/// The nearby strip speaks Turn on, Open Settings, or Pair, and whether AirDrop is on the strip.
+/// Names stay unspoken. Nothing is turned on, paired, or sent.
+enum FlingStripVoice {
+    static var speakStrip: () -> Void = {}
+}
+
 /// The strip above the Shelf's files: off, refused, or the Macs nearby with AirDrop last.
 struct FlingNearbyStrip: View {
     let fling: any FlingSending
@@ -19,6 +25,7 @@ struct FlingNearbyStrip: View {
     var body: some View {
         HStack(spacing: 6) {
             GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many Macs are nearby") { FlingNearbyVoice.speakNearby() }
+            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the fling strip button says") { FlingStripVoice.speakStrip() }
             Group {
                 if !fling.isEnabled { offRow }
                 else if fling.localNetworkDenied { deniedRow }
