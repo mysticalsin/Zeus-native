@@ -22004,6 +22004,77 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The focus chips, or a spoken "which focus chip is lit", say the lit chip.
+    func sayFocusChips() {
+        presentFocusChips(speak: true)
+    }
+
+    private func answerFocusChips(speak: Bool) -> TurnResult {
+        presentFocusChips(speak: speak)
+        return TurnResult(spoken: focusChipLine())
+    }
+
+    private func presentFocusChips(speak: Bool) {
+        let parts = focusChipParts()
+        let line = FocusChipAsk.line(pick: parts.pick, round: parts.round)
+        let plan = FocusChipDraw.plan(pick: parts.pick, round: parts.round)
+        buddy.idle()
+        showFocusChips(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same chips the focus page draws. Nothing is started or extended.
+    private func focusChipParts() -> (pick: String, round: String) {
+        guard let focus = notch.topBar?.focus else { return ("Missing", "Hidden") }
+        let minutes = focus.focusLength / 60
+        guard minutes.isFinite, minutes >= 0, minutes < 10000 else { return ("Bad", "Hidden") }
+        let pick: String
+        switch Int(minutes) {
+        case 15: pick = "Fifteen"
+        case 25: pick = "Twenty"
+        case 50: pick = "Fifty"
+        default: pick = "None"
+        }
+        return (pick, focus.phase == .idle ? "Idle" : "Going")
+    }
+
+    private func focusChipLine() -> String {
+        let parts = focusChipParts()
+        return FocusChipAsk.line(pick: parts.pick, round: parts.round)
+    }
+
+    /// Draws Chips, then the two facts. The caller speaks the full line.
+    private func showFocusChips(_ plan: FocusChipDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyFocusChips(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyFocusChips(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyFocusChips(_ plan: FocusChipDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -23826,6 +23897,11 @@ final class VoiceTurnController {
         }
         if DictationCopyAsk.matches(transcript) {
             let result = answerDictationCopy(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if FocusChipAsk.matches(transcript) {
+            let result = answerFocusChips(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

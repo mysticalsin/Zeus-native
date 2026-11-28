@@ -538,6 +538,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             PrompterMoveVoice.speakMove = { [weak self] in self?.voice.sayPrompterMove() }
             ScribeButtonVoice.speakButtons = { [weak self] in self?.voice.sayScribeButtons() }
             DictationCopyVoice.speakCopy = { [weak self] in self?.voice.sayDictationCopy() }
+            FocusChipVoice.speakChips = { [weak self] in self?.voice.sayFocusChips() }
             ExtraPreferences.speakEvents = { [weak self] in self?.voice.saySoundEvents() }
             OtherAppsVoice.speakApps = { [weak self] in self?.voice.sayOtherApps() }
             HomeSlots.speakStyles = { [weak self] in self?.voice.sayHomeStyles() }

@@ -1479,6 +1479,12 @@ enum FocusButtonVoice {
     static var speakButtons: () -> Void = {}
 }
 
+/// The focus chips speak which of 15, 25, or 50 is lit, and whether a round is going.
+/// Nothing is started or extended.
+enum FocusChipVoice {
+    static var speakChips: () -> Void = {}
+}
+
 /// The music buttons speak Play or Pause, and which skip buttons are drawn. They do not play or skip.
 enum MusicButtonsVoice {
     static var speakButtons: () -> Void = {}
@@ -1534,9 +1540,11 @@ struct FocusPage: View {
                         GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether focus is running") { FocusClockVoice.speakClock() }
                         GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the focus ring says") { FocusRingVoice.speakRing() }
                         GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the focus button says") { FocusButtonVoice.speakButtons() }
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which focus chip is lit") { FocusChipVoice.speakChips() }
                     }
                     Text("Drag the ring to set the time").font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudQuiet)
                     HStack(spacing: 6) {
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which focus chip is lit") { FocusChipVoice.speakChips() }
                         ForEach([15, 25, 50], id: \.self) { minutes in
                             chip("\(minutes) min", selected: Int(timer.focusLength / 60) == minutes) {
                                 topBar.focus.focusLength = Double(minutes * 60)
