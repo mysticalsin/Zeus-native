@@ -241,7 +241,7 @@ public struct AIConnectionSession {
     @discardableResult
     public mutating func saveDraft(plugID: String, store: KeychainStore) -> AIConnectionSaveResult {
         guard let plug = registry.plug(id: plugID), let account = plug.keychainAccount else { return .refused }
-        let secret = draft(for: plugID).trimmingCharacters(in: .whitespacesAndNewlines)
+        let secret = AIConnectionDraftBox.trimmedDraft(draft(for: plugID))
         guard !secret.isEmpty else { return .empty }
         guard store.set(secret, for: account) else { return .refused }
         drafts[plugID] = ""
@@ -299,6 +299,39 @@ public enum AIConnectionSecretBox {
 
     /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
     public static func trimmedSecret(_ raw: String) -> String {
+        let scalars = raw.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, blankScalars.contains(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if blankScalars.contains(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
+    }
+}
+
+/// The blank check for the draft secret in `AIConnectionSession.saveDraft`.
+/// This type does not open a network connection, read the Keychain, or store a preference.
+public enum AIConnectionDraftBox {
+    /// Space, tab, newline, carriage return, and no-break space. U+200B is not a member.
+    /// Linux `CharacterSet.whitespacesAndNewlines` treats U+200B as blank, so a draft is not asked of that set.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
+    public static func trimmedDraft(_ raw: String) -> String {
         let scalars = raw.unicodeScalars
         var start = scalars.startIndex
         var end = scalars.endIndex
