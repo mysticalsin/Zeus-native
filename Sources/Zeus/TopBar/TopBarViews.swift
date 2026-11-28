@@ -640,6 +640,12 @@ final class LyricsToggle: ObservableObject {
     @Published var show = TopBarStyle.isSnapshot && LyricsToggle.snapshotShow
 }
 
+/// The music progress line speaks whether it is up and whether you can drag it.
+/// It does not seek or skip.
+enum MusicScrubVoice {
+    static var speakScrub: () -> Void = {}
+}
+
 struct MusicPage: View {
     let topBar: TopBarModel
     /// The SwiftUI @State macro is unavailable to this toolchain, so the toggle lives in an ObservableObject.
@@ -673,6 +679,7 @@ struct MusicPage: View {
                         GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether lyrics are showing") { LyricShowVoice.speakLyrics() }
                         GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the play button says") { MusicButtonsVoice.speakButtons() }
                         GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the open music button says") { MusicOpenVoice.speakOpen() }
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether you can drag the music progress") { MusicScrubVoice.speakScrub() }
                     }
                     VStack(alignment: .leading, spacing: 8) {
                         if showLyrics {
