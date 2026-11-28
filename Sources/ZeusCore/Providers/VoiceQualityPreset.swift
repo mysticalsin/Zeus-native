@@ -53,7 +53,7 @@ public enum VoiceQualityKeyGate {
     public static let maxLength = 256
 
     public static func accepted(_ raw: String) -> String? {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = VoiceQualityKeyBox.trimmedKey(raw)
         guard VoiceProviderKeyPolicy.accepts(trimmed) else { return nil }
         return trimmed
     }
