@@ -14266,6 +14266,78 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The stickies, or a spoken "how many stickies are saved", says the count and how many sit on an edge.
+    func sayStickyBoard() {
+        presentStickyBoard(speak: true)
+    }
+
+    private func answerStickyBoard(speak: Bool) -> TurnResult {
+        presentStickyBoard(speak: speak)
+        return TurnResult(spoken: stickyBoardLine())
+    }
+
+    private func presentStickyBoard(speak: Bool) {
+        let parts = stickyBoardParts()
+        let line = StickyBoardAsk.line(saved: parts.saved, edge: parts.edge)
+        let plan = StickyBoardDraw.plan(saved: parts.saved, edge: parts.edge)
+        buddy.idle()
+        showStickyBoard(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The saved notes, and how many are tucked on a screen edge. A missing file is none.
+    /// A file that will not decode stays unread. Reading it does not open a note or speak its words.
+    private func stickyBoardParts() -> (saved: String, edge: String) {
+        let url = ZeusPaths.supportDirectory.appendingPathComponent("stickies.json")
+        var directory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &directory) else { return ("0", "0") }
+        guard !directory.boolValue,
+              let data = try? Data(contentsOf: url), !data.isEmpty else { return ("Bad", "0") }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        guard let notes = try? decoder.decode([StickyNote].self, from: data), notes.count <= 999 else {
+            return ("1000", "0")
+        }
+        return (String(notes.count), String(notes.filter(\.isOnEdge).count))
+    }
+
+    private func stickyBoardLine() -> String {
+        let parts = stickyBoardParts()
+        return StickyBoardAsk.line(saved: parts.saved, edge: parts.edge)
+    }
+
+    /// Draws Stickies, then the saved count and the edge count. The caller speaks the full line.
+    private func showStickyBoard(_ plan: StickyBoardDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyStickyBoard(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyStickyBoard(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyStickyBoard(_ plan: StickyBoardDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -15538,6 +15610,11 @@ final class VoiceTurnController {
         }
         if ExtraModeAsk.matches(transcript) {
             let result = answerExtraMode(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if StickyBoardAsk.matches(transcript) {
+            let result = answerStickyBoard(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

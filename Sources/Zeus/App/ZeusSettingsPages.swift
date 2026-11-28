@@ -203,13 +203,23 @@ struct AgentsSettingsPage: View {
     }
 }
 
+/// The stickies speak how many are saved and how many sit on a screen edge. A note's words stay unspoken.
+enum StickyBoardVoice {
+    static var speakBoard: () -> Void = {}
+}
+
 struct StickiesSettingsPage: View {
     var body: some View {
         VStack(spacing: Glass.gap) {
             GlassCard(title: "Stickies") {
                 GlassRow(title: "New sticky", note: "A little note that stays on your screen.") {
-                    Button("New sticky") { _ = StickiesController.shared.new() }
-                        .buttonStyle(GlassButtonStyle(kind: .primary, compact: true))
+                    HStack(spacing: 8) {
+                        Button { StickyBoardVoice.speakBoard() } label: { Image(systemName: "speaker.wave.2.fill") }
+                            .buttonStyle(GlassButtonStyle(kind: .secondary, compact: true))
+                            .accessibilityLabel("Say how the stickies are set")
+                        Button("New sticky") { _ = StickiesController.shared.new() }
+                            .buttonStyle(GlassButtonStyle(kind: .primary, compact: true))
+                    }
                 }
                 GlassDivider()
                 GlassRow(title: "Save to second brain", note: "Uses your Memory vault inbox when connected.") {

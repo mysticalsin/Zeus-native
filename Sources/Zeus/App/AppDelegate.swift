@@ -424,6 +424,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             UsageMeterVoice.speakMeter = { [weak self] in self?.voice.sayUsageMeter() }
             PolyglotBarVoice.speakBar = { [weak self] in self?.voice.sayPolyglotBar() }
             ExtraModeVoice.speakExtra = { [weak self] in self?.voice.sayExtraMode() }
+            StickyBoardVoice.speakBoard = { [weak self] in self?.voice.sayStickyBoard() }
             ExtraPreferences.speakEvents = { [weak self] in self?.voice.saySoundEvents() }
             OtherAppsVoice.speakApps = { [weak self] in self?.voice.sayOtherApps() }
             HomeSlots.speakStyles = { [weak self] in self?.voice.sayHomeStyles() }
