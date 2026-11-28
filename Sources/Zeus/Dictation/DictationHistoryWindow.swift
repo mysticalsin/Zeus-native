@@ -8,6 +8,13 @@ enum HistButtonVoice {
     static var speakHist: () -> Void = {}
 }
 
+/// Copy and Add to Vocabulary speak whether a dictation is selected and a suggestion is waiting.
+/// The text stays unspoken. Nothing is copied or taught.
+enum TeachButtonVoice {
+    static var speakTeach: () -> Void = {}
+    static var read: () -> (copy: String, teach: String) = { ("Hidden", "Hidden") }
+}
+
 /// Dictation history in its own window: read, correct, teach the vocabulary from a fix, and
 /// run a past dictation again with another mode or engine.
 @MainActor
@@ -28,6 +35,14 @@ final class DictationHistoryWindow {
         else if DictationHub.shared.controller == nil { work = "Dim" }
         else { work = "Ready" }
         return (save, work)
+    }
+
+    /// Copy and Add to Vocabulary as the window draws them. Does not open the window or teach.
+    func teachFaces() -> (copy: String, teach: String) {
+        guard let window, window.isVisible, let bar = shownBar, let id = state.selection,
+              bar.dictationHistory.contains(where: { $0.id == id }) else { return ("Hidden", "Hidden") }
+        let teach = state.suggestion.map { !$0.isEmpty } == true ? "Shown" : "Hidden"
+        return ("Shown", teach)
     }
 
     func show(topBar: TopBarModel) {
@@ -124,7 +139,12 @@ struct DictationHistoryView: View {
             if let id = state.selection, let record = topBar.dictationHistory.first(where: { $0.id == id }) {
                 DictationRecordDetail(topBar: topBar, record: record, state: state)
             } else {
-                Text("Select a dictation").foregroundStyle(.secondary)
+                VStack(spacing: 8) {
+                    Button { TeachButtonVoice.speakTeach() } label: { Image(systemName: "speaker.wave.2.fill") }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("Say what the teach button says")
+                    Text("Select a dictation").foregroundStyle(.secondary)
+                }
             }
         }
         .onAppear { state.selection = state.selection ?? topBar.dictationHistory.first?.id }
@@ -152,6 +172,9 @@ private struct DictationRecordDetail: View {
                     Button("Save Correction") { saveCorrection() }
                         .disabled(state.draft == record.result)
                         .keyboardShortcut("s", modifiers: .command)
+                    Button { TeachButtonVoice.speakTeach() } label: { Image(systemName: "speaker.wave.2.fill") }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("Say what the teach button says")
                     Button("Copy") {
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(state.draft, forType: .string)
@@ -175,6 +198,9 @@ private struct DictationRecordDetail: View {
                         Label("Expect the word “\(word)”", systemImage: "character.book.closed")
                     }
                     HStack {
+                        Button { TeachButtonVoice.speakTeach() } label: { Image(systemName: "speaker.wave.2.fill") }
+                            .buttonStyle(.borderless)
+                            .accessibilityLabel("Say what the teach button says")
                         Button("Add to Vocabulary") {
                             controller?.learn(suggestion)
                             state.suggestion = nil

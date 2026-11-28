@@ -431,6 +431,7 @@ struct DictationSettingsPage: View {
                 HStack(spacing: 8) {
                     GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the vocabulary button says") { VocabButtonVoice.speakButtons() }
                     GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the dictation history button says") { HistButtonVoice.speakHist() }
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the teach button says") { TeachButtonVoice.speakTeach() }
                     Button("Open history") { if let topBar { DictationHistoryWindow.shared.show(topBar: topBar) } }.buttonStyle(GSButtonStyle())
                         .disabled(topBar == nil)
                 }
