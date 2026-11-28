@@ -1,0 +1,95 @@
+# Toto Mac runbook
+
+Run this on a logged-in Mac. Do not set `CI` or `GITHUB_ACTIONS`. Do not script
+a permission dialog. Do not install over the copy of Zeus the person already uses.
+Build into a scratch directory and keep the previous app until this run is done.
+
+The pull request body has a lock: `tip`, `tree`, and `digest`. The tip and the
+tree must match this checkout. The digest matches only when the row text matches
+too. A different Mac path must not change the row text.
+
+## 1. Check out the locked tip
+
+```sh
+git fetch origin cursor/e2e-feature-proof-ae47
+git checkout --detach <tip from the pull request>
+git status --porcelain
+git rev-parse HEAD
+git rev-parse 'HEAD^{tree}'
+```
+
+`git status --porcelain` prints nothing. `HEAD` equals the tip. `HEAD^{tree}` equals the tree.
+
+## 2. Decision twins
+
+Swift 6.2 is required (`swiftc` on `PATH`).
+
+```sh
+bash qa/feature-proof/run.sh --output "$HOME/AI-Brain-build/zeus-feature-proof/run-$(date +%Y%m%d-%H%M%S)"
+```
+
+Expect exit 0. The printed tip and tree match step 1. Fifteen rows are `pass`.
+Six rows are `pending-mac`. Four rows are `not-executed`. Exit 0 does not pass
+the pending rows.
+
+If the tree is dirty, the command exits 2 and writes nothing. Do not delete
+files to force a second story for the same tip. Commit the real change, then run
+once on that new tip.
+
+## 3. Canopy notch pixels
+
+```sh
+bash scripts/canopy-notch-proof.sh
+```
+
+Expect exit 3 and the word `pending`. That is the honest result while
+`Sources/Zeus/TopBar` and `Sources/Zeus/Notch` do not call `CanopySlot.offer`.
+Exit 2 means a call appeared and this script still has no pixel receipt. Neither
+exit is a pass. Do not grant Bluetooth for this step. The decision proof in
+step 2 already ran without a radio.
+
+## 4. HeyClicky device receipt
+
+Build an app in the scratch tree. This does not replace an installed Zeus.
+
+```sh
+SCRATCH="$HOME/AI-Brain-build/zeus-feature-proof/app-$(git rev-parse --short=12 HEAD)"
+git worktree add "$SCRATCH" HEAD
+cd "$SCRATCH"
+bash scripts/bundle.sh
+```
+
+`scripts/bundle.sh` writes `build/Zeus.app` in that worktree. If the bundle step
+cannot sign, stop and record the script's stderr. Do not point the self-test at
+a different app than this tip.
+
+The self-test refuses to run when `CI` or `GITHUB_ACTIONS` is set. It opens
+Zeus's own fixture windows. Missing Screen Recording or Accessibility is a
+blocked row, not a scripted grant.
+
+```sh
+RECEIPT="$HOME/AI-Brain-build/zeus-feature-proof/pointing-$(date +%Y%m%d-%H%M%S).json"
+bash scripts/pointing-selftest.sh "$SCRATCH/build/Zeus.app" --receipt "$RECEIPT"
+python3 -I qa/closed-loop/pointing_receipt.py "$RECEIPT" --rc $?
+```
+
+Read both exits:
+
+| pointing-selftest.sh | Meaning |
+| --- | --- |
+| 0 | Every required check passed. `pointing_receipt.py` must also exit 0. |
+| 3 | The receipt is valid and at least one required check is blocked on a privacy pane. The pane name is in the receipt. The person opens that pane themselves. |
+| 1 | The receipt is missing, failed, or rejected. This is a failure. |
+| 78 | The script saw `CI` or `GITHUB_ACTIONS` and refused. Unset them and run again. |
+| 64 | The app path or the receipt path is wrong. The receipt path has to be absolute. |
+
+`pointing_receipt.py` exits 0 when every required check passed, 3 when the only
+gaps are permission blocks, and 1 when the receipt is rejected. A blocked
+capture or Accessibility row stays `pending-mac` in the feature-proof matrix
+until this receipt shows that check `passed`.
+
+## 5. What to bring back
+
+Copy `matrix.json` from step 2 and, if step 4 wrote one, the pointing receipt.
+Report the tip, the tree, the two exits, and which receipt rows are `passed`
+versus `blocked`. Do not edit a `pending-mac` row into `pass` because the app launched.
