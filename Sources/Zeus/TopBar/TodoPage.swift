@@ -29,6 +29,12 @@ enum TodoClearVoice {
     static var speakClear: () -> Void = {}
 }
 
+/// The to-do row speaks Move up, Move down, Change due date, and Delete, and whether a due chip is up.
+/// Titles stay unspoken. Nothing is moved or deleted.
+enum TodoRowVoice {
+    static var speakRow: () -> Void = {}
+}
+
 /// The To-do tab: one input line on top, the list underneath, Glance's compact row style.
 struct TodoPage: View {
     let topBar: TopBarModel
@@ -56,6 +62,7 @@ struct TodoPage: View {
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether done to-dos are shown") { TodoShownVoice.speakList() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how the to-do line is set") { TodoLineVoice.speakLine() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether there is a to-do warning") { TodoNoticeVoice.speakNotice() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the to-do row button says") { TodoRowVoice.speakRow() }
             }
             let suggestions = Array(todo.suggestions.prefix(3))
             let headerHeight = Self.headerHeight(voiceError: todo.voiceError != nil, warning: todo.warning != nil, suggestions: suggestions.count)

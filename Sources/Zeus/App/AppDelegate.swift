@@ -563,6 +563,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             ModeButtonVoice.speakModes = { [weak self] in self?.voice.sayModeButtons() }
             HomeStripVoice.speakStrip = { [weak self] in self?.voice.sayHomeStrip() }
             ReceiptButtonVoice.speakReceipt = { [weak self] in self?.voice.sayReceiptButton() }
+            TodoRowVoice.speakRow = { [weak self] in self?.voice.sayTodoRow() }
             ExtraPreferences.speakEvents = { [weak self] in self?.voice.saySoundEvents() }
             OtherAppsVoice.speakApps = { [weak self] in self?.voice.sayOtherApps() }
             HomeSlots.speakStyles = { [weak self] in self?.voice.sayHomeStyles() }

@@ -23086,6 +23086,76 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The to-do row, or a spoken "what does the to-do row button say", says those buttons.
+    func sayTodoRow() {
+        presentTodoRow(speak: true)
+    }
+
+    private func answerTodoRow(speak: Bool) -> TurnResult {
+        presentTodoRow(speak: speak)
+        return TurnResult(spoken: todoRowLine())
+    }
+
+    private func presentTodoRow(speak: Bool) {
+        let parts = todoRowParts()
+        let line = TodoRowAsk.line(face: parts.face, chip: parts.chip)
+        let plan = TodoRowDraw.plan(face: parts.face, chip: parts.chip)
+        buddy.idle()
+        showTodoRow(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same buttons the to-do list draws. Titles stay unspoken, and nothing is moved or deleted.
+    private func todoRowParts() -> (face: String, chip: String) {
+        guard let bar = notch.topBar else { return ("Away", "Hidden") }
+        let rows = TodoController.shared.visible
+        guard !rows.isEmpty else { return ("Away", "Hidden") }
+        if let pointed = rows.first(where: { bar.hovered == "t\($0.id)" }) {
+            let others = rows.contains { $0.id != pointed.id && $0.due != nil }
+            if pointed.due != nil, !others { return ("Row", "Tucked") }
+            if pointed.due != nil || others { return ("Row", "Some") }
+            return ("Row", "None")
+        }
+        return ("Menu", rows.contains { $0.due != nil } ? "Some" : "None")
+    }
+
+    private func todoRowLine() -> String {
+        let parts = todoRowParts()
+        return TodoRowAsk.line(face: parts.face, chip: parts.chip)
+    }
+
+    /// Draws Row, then the two facts. The caller speaks the full line.
+    private func showTodoRow(_ plan: TodoRowDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyTodoRow(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyTodoRow(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyTodoRow(_ plan: TodoRowDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -24988,6 +25058,11 @@ final class VoiceTurnController {
         }
         if ReceiptButtonAsk.matches(transcript) {
             let result = answerReceiptButton(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if TodoRowAsk.matches(transcript) {
+            let result = answerTodoRow(speak: speak)
             remember(transcript, result.spoken)
             return result
         }
