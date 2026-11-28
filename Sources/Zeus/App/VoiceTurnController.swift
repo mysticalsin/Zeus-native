@@ -21728,6 +21728,69 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The done to-do footer, or a spoken "what does the done to-do button say", says the buttons.
+    func sayTodoClear() {
+        presentTodoClear(speak: true)
+    }
+
+    private func answerTodoClear(speak: Bool) -> TurnResult {
+        presentTodoClear(speak: speak)
+        return TurnResult(spoken: todoClearLine())
+    }
+
+    private func presentTodoClear(speak: Bool) {
+        let parts = todoClearParts()
+        let line = TodoClearAsk.line(have: parts.have, word: parts.word, clear: parts.clear)
+        let plan = TodoClearDraw.plan(have: parts.have, word: parts.word, clear: parts.clear)
+        buddy.idle()
+        showTodoClear(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same footer the to-do page draws. Titles stay unspoken, and nothing is cleared.
+    private func todoClearParts() -> (have: String, word: String, clear: String) {
+        let todo = TodoController.shared
+        guard todo.items.contains(where: \.done) else { return ("None", "Hidden", "Hidden") }
+        return ("Some", todo.showDone ? "Hide" : "Show", "Shown")
+    }
+
+    private func todoClearLine() -> String {
+        let parts = todoClearParts()
+        return TodoClearAsk.line(have: parts.have, word: parts.word, clear: parts.clear)
+    }
+
+    /// Draws Clear, then the three facts. The caller speaks the full line.
+    private func showTodoClear(_ plan: TodoClearDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyTodoClear(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyTodoClear(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyTodoClear(_ plan: TodoClearDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -23530,6 +23593,11 @@ final class VoiceTurnController {
         }
         if ClipboardPinAsk.matches(transcript) {
             let result = answerClipboardPin(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if TodoClearAsk.matches(transcript) {
+            let result = answerTodoClear(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

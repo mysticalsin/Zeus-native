@@ -23,6 +23,12 @@ enum TodoNoticeVoice {
     static var speakNotice: () -> Void = {}
 }
 
+/// The done to-do footer speaks Show done or Hide done, and whether Clear done is on the page.
+/// Titles stay unspoken. Nothing is shown, hidden, or cleared.
+enum TodoClearVoice {
+    static var speakClear: () -> Void = {}
+}
+
 /// The To-do tab: one input line on top, the list underneath, Glance's compact row style.
 struct TodoPage: View {
     let topBar: TopBarModel
@@ -82,6 +88,7 @@ struct TodoPage: View {
                     .font(.system(size: 9, weight: .semibold)).foregroundStyle(Theme.cloudQuiet)
                 Text(footer).font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudQuiet).lineLimit(1)
                 Spacer()
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the done to-do button says") { TodoClearVoice.speakClear() }
                 if todo.items.contains(where: \.done) {
                     Button(todo.showDone ? "Hide done" : "Show done") { todo.showDone.toggle() }
                         .buttonStyle(PressableStyle()).font(TopBarStyle.label(10, .semibold)).foregroundStyle(Theme.cloudSecondary)
