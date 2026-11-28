@@ -346,7 +346,7 @@ public struct ExplanationHistory: Codable, Equatable, Sendable {
     private func validateStructure() throws {
         guard version == Self.formatVersion else { throw HistoryError.unsupportedVersion(version) }
         guard createdAt.timeIntervalSinceReferenceDate.isFinite, updatedAt.timeIntervalSinceReferenceDate.isFinite,
-              createdAt <= updatedAt, !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              createdAt <= updatedAt, !ExplanationHistoryTitleBox.trimmedTitle(title).isEmpty,
               title.utf8.count <= 512, !title.utf8.contains(0),
               (0...ExplanationLimits.revision).contains(revision),
               messages.count <= Self.maxMessages, messages.reduce(0, { $0 + $1.text.utf8.count }) <= Self.maxConversationBytes,
@@ -816,6 +816,39 @@ public enum ExplanationMessageBox {
 
     /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
     public static func trimmedText(_ raw: String) -> String {
+        let scalars = raw.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, blankScalars.contains(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if blankScalars.contains(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
+    }
+}
+
+/// The blank check for the title trim in `ExplanationHistory.validateStructure`.
+/// This type does not read a vault, a file, or a clock.
+public enum ExplanationHistoryTitleBox {
+    /// Space, tab, newline, carriage return, and no-break space. U+200B is not a member.
+    /// Linux `CharacterSet.whitespacesAndNewlines` treats U+200B as blank, so a title is not asked of that set.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
+    public static func trimmedTitle(_ raw: String) -> String {
         let scalars = raw.unicodeScalars
         var start = scalars.startIndex
         var end = scalars.endIndex
