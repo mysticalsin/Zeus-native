@@ -6,6 +6,12 @@ enum HotspotSetupVoice {
     static var speakHotspot: () -> Void = {}
 }
 
+/// The hotspot buttons speak whether Save is dim and whether Remove is on the page.
+/// Nothing is saved or removed.
+enum HotspotButtonVoice {
+    static var speakButtons: () -> Void = {}
+}
+
 /// The lid-closed rule speaks whether it is ready and how many apps freeze. Names stay unspoken, and the rule is not installed.
 enum FreezeSetupVoice {
     static var speakFreeze: () -> Void = {}
@@ -128,6 +134,7 @@ struct InsomniaSettingsPage: View {
             GSDivider()
             GSRow(symbol: "key", title: "Hotspot password", text: insomnia.hasHotspotPassword ? "Saved in your Keychain, never in a file." : "Optional. Kept in your Keychain only; without it Zeus uses the password macOS already knows.") {
                 HStack(spacing: 10) {
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the hotspot button says") { HotspotButtonVoice.speakButtons() }
                     SecureField(insomnia.hasHotspotPassword ? "Saved" : "Password", text: Binding(get: { page.passwordDraft }, set: { page.passwordDraft = $0 }))
                         .textFieldStyle(.plain)
                         .snapshotSafeText(page.passwordDraft, placeholder: insomnia.hasHotspotPassword ? "Saved" : "Password", secure: true)
