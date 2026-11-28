@@ -55,6 +55,12 @@ enum HintButtonVoice {
     static var speakHint: () -> Void = {}
 }
 
+/// The voice catalog buttons speak Load voices, and Preview, Loading, or Stop.
+/// Nothing is loaded or played.
+enum CatalogButtonVoice {
+    static var speakCatalog: () -> Void = {}
+}
+
 /// Settings > Voice: one voice section (QA19 simplicity), with takeover TTS provider chain inline.
 struct ZeusVoiceCards: View {
     let navigation: GSNavigation
@@ -204,6 +210,7 @@ struct ZeusVoiceCards: View {
             HStack {
                 Spacer(minLength: 0)
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the cloud voices") { CloudVoiceVoice.speakCloud() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the voice preview button says") { CatalogButtonVoice.speakCatalog() }
             }
             GSRow(symbol: "key", title: "OpenAI TTS key", text: openAINote ?? (voice.openAIKeySaved ? "Saved in Keychain." : "Backup voice. Create a key at platform.openai.com, then paste it here. Stored only in your Keychain.")) {
                 HStack(spacing: 10) {
@@ -268,7 +275,10 @@ struct ZeusVoiceCards: View {
                     if voice.loadingLibrary {
                         ProgressView().controlSize(.small)
                     } else if voice.library.isEmpty {
-                        Button("Load voices") { Task { await voice.loadLibrary() } }.buttonStyle(GSButtonStyle())
+                        HStack(spacing: 8) {
+                            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the voice preview button says") { CatalogButtonVoice.speakCatalog() }
+                            Button("Load voices") { Task { await voice.loadLibrary() } }.buttonStyle(GSButtonStyle())
+                        }
                     } else {
                         GSPopup(selection: Binding(get: { voice.library.first { $0.id == voice.elevenVoiceID }?.name ?? voice.elevenVoiceID },
                                                    set: { name in if let item = voice.library.first(where: { $0.name == name }) { voice.setElevenVoice(item.id) } }),
@@ -411,6 +421,7 @@ struct ZeusVoiceCards: View {
             GSPopup(selection: Binding(get: { voices.first { $0.id == selected }.map(rowTitle) ?? selected },
                                        set: { title in if let item = voices.first(where: { rowTitle($0) == title }) { choose(item.id) } }),
                     options: voices.map(rowTitle), label: label)
+            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the voice preview button says") { CatalogButtonVoice.speakCatalog() }
             Button(preview.isActive(provider, selected) ? (preview.loading ? "Loading" : "Stop") : "Preview") {
                 preview.toggle(provider, voice: selected)
             }

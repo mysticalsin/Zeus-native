@@ -25685,6 +25685,83 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The voice preview button, or a spoken "what does the voice preview button say", says Preview, Loading, or Stop.
+    func sayCatalogButtons() {
+        presentCatalogButtons(speak: true)
+    }
+
+    private func answerCatalogButtons(speak: Bool) -> TurnResult {
+        presentCatalogButtons(speak: speak)
+        return TurnResult(spoken: catalogButtonLine())
+    }
+
+    private func presentCatalogButtons(speak: Bool) {
+        let parts = catalogButtonParts()
+        let line = CatalogButtonAsk.line(list: parts.list, hear: parts.hear)
+        let plan = CatalogButtonDraw.plan(list: parts.list, hear: parts.hear)
+        buddy.idle()
+        showCatalogButtons(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same Load voices and Preview buttons the voice page draws. Nothing is loaded or played.
+    private func catalogButtonParts() -> (list: String, hear: String) {
+        let voice = VoiceSettings.shared
+        let preview = VoicePreviewModel.shared
+        let list: String
+        if !voice.elevenKeySaved { list = "Hidden" }
+        else if voice.loadingLibrary { list = "Busy" }
+        else if voice.library.isEmpty { list = "Load" }
+        else { list = "Menu" }
+        let openAI = voice.openAIKeySaved && !voice.openAIRetired()
+        let gemini = voice.geminiKeySaved
+        let active = (openAI && preview.isActive(.openAICompatible, voice.openAIVoice))
+            || (gemini && preview.isActive(.gemini, voice.geminiVoice))
+        let hear: String
+        if !openAI && !gemini { hear = "Hidden" }
+        else if active && preview.loading { hear = "Loading" }
+        else if active { hear = "Stop" }
+        else { hear = "Preview" }
+        return (list, hear)
+    }
+
+    private func catalogButtonLine() -> String {
+        let parts = catalogButtonParts()
+        return CatalogButtonAsk.line(list: parts.list, hear: parts.hear)
+    }
+
+    /// Draws Pick, then the two facts. The caller speaks the full line.
+    private func showCatalogButtons(_ plan: CatalogButtonDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyCatalogButtons(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyCatalogButtons(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyCatalogButtons(_ plan: CatalogButtonDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -27777,6 +27854,11 @@ final class VoiceTurnController {
         }
         if StickyButtonAsk.matches(transcript) {
             let result = answerStickyButtons(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if CatalogButtonAsk.matches(transcript) {
+            let result = answerCatalogButtons(speak: speak)
             remember(transcript, result.spoken)
             return result
         }
