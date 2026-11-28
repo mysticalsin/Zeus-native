@@ -264,7 +264,7 @@ public actor VoiceProviderSession {
     }
 
     public func saveKey(providerID: String, key: String) async {
-        let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = ProviderSessionKeyBox.trimmedKey(key)
         guard let descriptor = ProviderRegistry.descriptor(providerID) else {
             log.record("provider rejected unregistered id")
             return
