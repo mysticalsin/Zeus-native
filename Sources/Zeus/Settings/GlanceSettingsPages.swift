@@ -1901,6 +1901,12 @@ enum FolderScopeVoice {
     static var speakFolders: () -> Void = {}
 }
 
+/// The AirDrop and screenshot buttons speak Allow, Open System Settings, or that the button is hidden.
+/// Nothing is requested.
+enum DropButtonVoice {
+    static var speakDrop: () -> Void = {}
+}
+
 private struct AirDropPermissionRow: View {
     private var status: FolderAccess.Status { FolderAccess.status(for: .downloads) }
 
@@ -1909,6 +1915,7 @@ private struct AirDropPermissionRow: View {
               text: status == .denied ? "Turn on Zeus for the Downloads folder in System Settings." : "Blue intake glow and drops the file on the shelf.") {
             HStack(spacing: 8) {
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether Downloads and Desktop are allowed") { FolderScopeVoice.speakFolders() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the AirDrop button says") { DropButtonVoice.speakDrop() }
                 if status == .granted {
                     Toggle("Glow when AirDrop arrives", isOn: Binding(
                         get: { SettingsStore.shared.bool("lights.airDrop") },
@@ -1942,6 +1949,7 @@ private struct ScreenshotPermissionRow: View {
               text: status == .denied ? "Turn on Zeus for the Desktop folder in System Settings." : "Camera cue and shelf drop for new screenshots.") {
             HStack(spacing: 8) {
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether Downloads and Desktop are allowed") { FolderScopeVoice.speakFolders() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the AirDrop button says") { DropButtonVoice.speakDrop() }
                 if status == .granted {
                     Toggle("Screenshot cue", isOn: Binding(
                         get: { SettingsStore.shared.bool("lights.screenshot") },
