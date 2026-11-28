@@ -980,6 +980,12 @@ struct MiniMonth: View {
     }
 }
 
+/// The agenda card speaks how many events are coming up and whether both rows fit.
+/// It does not open the calendar or speak a title.
+enum AgendaCardVoice {
+    static var speakCard: () -> Void = {}
+}
+
 /// The next events as a list: colour bar, title, time.
 struct AgendaList: View {
     let events: [TopBarModel.CalendarItem]
@@ -995,9 +1001,10 @@ struct AgendaList: View {
                 }
                 Spacer()
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the agenda") { say() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the agenda card fits") { AgendaCardVoice.speakCard() }
                 GlanceRoundButton(symbol: "arrow.up.right", size: 24, filled: true, label: "Open Calendar", action: open)
             }
-            ForEach(events.prefix(2)) { event in
+            ForEach(events.prefix(AgendaCardAsk.shown)) { event in }
                 HStack(spacing: 6) {
                     Capsule().fill(Color(hex: event.colorHex)).frame(width: 3, height: 16)
                     Text(event.title).font(.system(size: 12, weight: .medium)).foregroundStyle(.white).lineLimit(1)
