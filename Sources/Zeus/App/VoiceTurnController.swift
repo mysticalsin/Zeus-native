@@ -15616,6 +15616,73 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The reminders page, or a spoken "how many reminders are showing", says the count and how many are flagged.
+    func sayReminderCount() {
+        presentReminderCount(speak: true)
+    }
+
+    private func answerReminderCount(speak: Bool) -> TurnResult {
+        presentReminderCount(speak: speak)
+        return TurnResult(spoken: reminderCountLine())
+    }
+
+    private func presentReminderCount(speak: Bool) {
+        let parts = reminderCountParts()
+        let line = ReminderCountAsk.line(see: parts.see, shown: parts.shown, mark: parts.mark)
+        let plan = ReminderCountDraw.plan(see: parts.see, shown: parts.shown, mark: parts.mark)
+        buddy.idle()
+        showReminderCount(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The list already loaded. Reading it does not fetch reminders, ask for access, or tick one.
+    private func reminderCountParts() -> (see: String, shown: String, mark: String) {
+        let reminders = RemindersController.shared
+        if !reminders.allowed { return ("Off", "Hidden", "Hidden") }
+        let shown = reminders.visibleItems
+        if !reminders.loaded, shown.isEmpty { return ("Loading", "Hidden", "Hidden") }
+        guard shown.count <= 99 else { return ("Ready", "100", "0") }
+        if shown.isEmpty { return ("Ready", "0", reminders.items.isEmpty ? "Clear" : "Narrow") }
+        return ("Ready", String(shown.count), String(shown.filter(\.flagged).count))
+    }
+
+    private func reminderCountLine() -> String {
+        let parts = reminderCountParts()
+        return ReminderCountAsk.line(see: parts.see, shown: parts.shown, mark: parts.mark)
+    }
+
+    /// Draws Reminders, then the three facts. The caller speaks the full line.
+    private func showReminderCount(_ plan: ReminderCountDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyReminderCount(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyReminderCount(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyReminderCount(_ plan: ReminderCountDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -16988,6 +17055,11 @@ final class VoiceTurnController {
         }
         if DayEventsAsk.matches(transcript) {
             let result = answerDayEvents(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if ReminderCountAsk.matches(transcript) {
+            let result = answerReminderCount(speak: speak)
             remember(transcript, result.spoken)
             return result
         }
