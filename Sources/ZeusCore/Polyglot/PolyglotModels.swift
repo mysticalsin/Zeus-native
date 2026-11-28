@@ -201,7 +201,7 @@ public enum PolyglotTextFilter {
     ]
 
     public static func isPhantom(_ text: String) -> Bool {
-        let cleaned = text.lowercased().trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
+        let cleaned = PolyglotPhantomBox.trimmedPhantom(text)
         if cleaned.isEmpty { return true }
         if cleaned.unicodeScalars.allSatisfy({ !CharacterSet.letters.contains($0) && !CharacterSet.decimalDigits.contains($0) }) { return true }
         return phantoms.contains { phantom in cleaned == phantom || (phantom.count > 8 && cleaned.hasPrefix(phantom)) }
@@ -217,4 +217,42 @@ public enum PolyglotCaptionSize: String, CaseIterable, Identifiable, Sendable {
     /// Points for the translated line; the original is smaller.
     public var translationPoints: Double { self == .small ? 14 : self == .medium ? 17 : 21 }
     public var originalPoints: Double { self == .small ? 11 : self == .medium ? 13 : 16 }
+}
+
+/// The caption trim in `PolyglotTextFilter.isPhantom`.
+/// This type does not read a vault, a file, or a clock.
+public enum PolyglotPhantomBox {
+    /// Space, tab, newline, carriage return, and no-break space. U+200B is not a member.
+    /// Linux `CharacterSet.whitespacesAndNewlines` treats U+200B as blank, so a caption is not asked of that set.
+    /// A punctuation mark is still dropped. U+200B is not punctuation.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// Lowercased, then leading and trailing blanks and punctuation. A zero-width space stays.
+    public static func trimmedPhantom(_ text: String) -> String {
+        let scalars = text.lowercased().unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, drops(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if drops(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
+    }
+
+    private static func drops(_ scalar: Unicode.Scalar) -> Bool {
+        blankScalars.contains(scalar) || CharacterSet.punctuationCharacters.contains(scalar)
+    }
 }
