@@ -17756,6 +17756,75 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The up next card, or a spoken "is a meeting waiting", says the people count and whether the row fits.
+    func sayUpNext() {
+        presentUpNext(speak: true)
+    }
+
+    private func answerUpNext(speak: Bool) -> TurnResult {
+        presentUpNext(speak: speak)
+        return TurnResult(spoken: upNextLine())
+    }
+
+    private func presentUpNext(speak: Bool) {
+        let parts = upNextParts()
+        let line = UpNextAsk.line(see: parts.see, people: parts.people, row: parts.row)
+        let plan = UpNextDraw.plan(see: parts.see, people: parts.people, row: parts.row)
+        buddy.idle()
+        showUpNext(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same up next card the idle page draws. Titles and names stay unspoken.
+    /// Nothing is started or fetched.
+    private func upNextParts() -> (see: String, people: String, row: String) {
+        let scribe = ScribeController.shared
+        let state = scribe.presentation(at: Date(), reduceMotion: true)
+        guard case .idle = state, scribe.openedRecap == nil else { return ("Hidden", "Hidden", "Hidden") }
+        guard let meeting = ScribeUpNextModel.shared.meeting else { return ("Ready", "Hidden", "Hidden") }
+        let count = meeting.slot.attendeeNames.count
+        guard count <= 99 else { return ("100", "100", "Some") }
+        if count == 0 { return ("Waiting", "0", "None") }
+        return ("Waiting", String(count), count > UpNextAsk.shown ? "Some" : "All")
+    }
+
+    private func upNextLine() -> String {
+        let parts = upNextParts()
+        return UpNextAsk.line(see: parts.see, people: parts.people, row: parts.row)
+    }
+
+    /// Draws Wait, then the three facts. The caller speaks the full line.
+    private func showUpNext(_ plan: UpNextDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyUpNext(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyUpNext(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyUpNext(_ plan: UpNextDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -19283,6 +19352,11 @@ final class VoiceTurnController {
         }
         if DayRowAsk.matches(transcript) {
             let result = answerDayRow(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if UpNextAsk.matches(transcript) {
+            let result = answerUpNext(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

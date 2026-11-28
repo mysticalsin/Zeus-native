@@ -4,6 +4,12 @@ import AVFoundation
 import SwiftUI
 import ZeusCore
 
+/// The up next card speaks whether a meeting is waiting and whether the people row fits.
+/// It does not start Scribe or speak a name.
+enum UpNextVoice {
+    static var speakCard: () -> Void = {}
+}
+
 // The idle Scribe page (docs/SCRIBE-RECORDLY-REDESIGN.md). Red never appears here: the capture control is a
 // glass ring, permission problems are banners with a button, and the one moving thing is a slow decorative wave
 // that is drawn by the app (the microphone stays off until the person presses the control).
@@ -122,6 +128,10 @@ private struct ScribeUpNextCard: View {
         .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.white.opacity(0.07)))
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.white.opacity(0.10), lineWidth: 1))
+        .overlay(alignment: .topTrailing) {
+            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether a meeting is waiting") { UpNextVoice.speakCard() }
+                .padding(8)
+        }
     }
 }
 
@@ -183,7 +193,7 @@ private struct ScribeUpNextDetail: View {
                     .font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudSecondary).lineLimit(1)
             }
             .fixedSize()
-            ScribeInitialStack(names: meeting.slot.attendeeNames)
+            ScribeInitialStack(names: meeting.slot.attendeeNames, limit: UpNextAsk.shown)
         }
     }
 
