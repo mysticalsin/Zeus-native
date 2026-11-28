@@ -21,6 +21,24 @@ enum MarkButtonVoice {
     static var menuShown = false
 }
 
+/// Show, Privacy settings, GitHub, and Done speak which About buttons are up.
+/// Nothing is opened or dismissed.
+enum AboutButtonVoice {
+    static var speakAbout: () -> Void = {}
+    static var onPage = false
+    static var done = false
+
+    static func sync(sheet: Bool) {
+        onPage = true
+        done = sheet
+    }
+
+    static func close() {
+        onPage = false
+        done = false
+    }
+}
+
 /// The links the About page offers. A link that is nil is not drawn.
 enum AboutLinks {
     /// Set this to the owner's LinkedIn profile URL; the button stays hidden while it is nil.
@@ -95,7 +113,10 @@ struct AboutPage: View {
             }
             GSDivider()
             GSRow(symbol: "doc.text", title: "Acknowledgements", text: "Open-source projects and fonts that ship with Zeus.") {
-                Button("Show") { showNotices = true }.buttonStyle(GSButtonStyle())
+                HStack(spacing: 8) {
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the about page button says") { AboutButtonVoice.speakAbout() }
+                    Button("Show") { showNotices = true }.buttonStyle(GSButtonStyle())
+                }
             }
             GSDivider()
             GSRow(symbol: "lock.shield", title: "Privacy", text: AboutInfo.privacySummary) {
@@ -106,8 +127,15 @@ struct AboutPage: View {
             .frame(maxWidth: .infinity)
             .padding(.top, 2)
         .sheet(isPresented: $showNotices) { AboutNoticesSheet() }
-        .onAppear { MarkButtonVoice.about = true }
-        .onDisappear { MarkButtonVoice.about = false }
+        .onAppear {
+            MarkButtonVoice.about = true
+            AboutButtonVoice.sync(sheet: showNotices)
+        }
+        .onDisappear {
+            MarkButtonVoice.about = false
+            AboutButtonVoice.close()
+        }
+        .onChange(of: showNotices) { AboutButtonVoice.sync(sheet: showNotices) }
     }
 
     private func linkButton(_ title: String, symbol: String, url: URL) -> some View {
@@ -156,6 +184,7 @@ private struct AboutNoticesSheet: View {
                 Text("Acknowledgements").font(GS.cardTitle).foregroundStyle(GS.text)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the about page button says") { AboutButtonVoice.speakAbout() }
                 Button("Done") { dismiss() }.buttonStyle(GSButtonStyle(prominent: true))
                     .keyboardShortcut(.defaultAction)
             }
