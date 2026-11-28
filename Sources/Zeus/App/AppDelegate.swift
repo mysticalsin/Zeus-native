@@ -558,6 +558,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             ScribeInputVoice.speakInput = { [weak self] in self?.voice.sayScribeInput() }
             ReminderButtonVoice.speakButtons = { [weak self] in self?.voice.sayReminderButtons() }
             ChatBarVoice.speakBar = { [weak self] in self?.voice.sayChatBar() }
+            NotchAlertVoice.speakAlert = { [weak self] in self?.voice.sayNotchAlert() }
             ExtraPreferences.speakEvents = { [weak self] in self?.voice.saySoundEvents() }
             OtherAppsVoice.speakApps = { [weak self] in self?.voice.sayOtherApps() }
             HomeSlots.speakStyles = { [weak self] in self?.voice.sayHomeStyles() }

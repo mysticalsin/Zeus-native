@@ -2,6 +2,12 @@ import AppKit
 import SwiftUI
 import ZeusCore
 
+/// The alert under the notch speaks Open, Snooze, Clear, and Reply when you point at it.
+/// Titles stay unspoken. Nothing is opened, replied to, or cleared.
+enum NotchAlertVoice {
+    static var speakAlert: () -> Void = {}
+}
+
 // MARK: Shared material
 
 /// Dark glass used by every alert surface: a 1 px inner highlight and a very low accent glow.
@@ -249,6 +255,13 @@ struct AlertStackView: View {
     private var reduceMotion: Bool { Motion.reduced }
 
     var body: some View {
+        VStack(spacing: 4) {
+            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the alert under the notch says") { NotchAlertVoice.speakAlert() }
+            stackBody
+        }
+    }
+
+    private var stackBody: some View {
         ZStack(alignment: .top) {
             ForEach(Array(stack.visible.enumerated()), id: \.element.id) { depth, item in
                 AlertCapsule(item: item, depth: depth, hovered: stack.isHovered, hiddenCount: stack.hiddenCount,
