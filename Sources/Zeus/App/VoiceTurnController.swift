@@ -19833,6 +19833,75 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The waves hint, or a spoken "what does the waves page hint say", says the overlay and the Allow button.
+    func sayWavesHint() {
+        presentWavesHint(speak: true)
+    }
+
+    private func answerWavesHint(speak: Bool) -> TurnResult {
+        presentWavesHint(speak: speak)
+        return TurnResult(spoken: wavesHintLine())
+    }
+
+    private func presentWavesHint(speak: Bool) {
+        let parts = wavesHintParts()
+        let line = WavesHintAsk.line(hint: parts.hint, button: parts.button)
+        let plan = WavesHintDraw.plan(hint: parts.hint, button: parts.button)
+        buddy.idle()
+        showWavesHint(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same hint the waves page draws. The song stays unspoken, and the spectrum is not started.
+    private func wavesHintParts() -> (hint: String, button: String) {
+        let service = AudioSpectrumService.shared
+        switch service.permission {
+        case .refused:
+            return ("Off", "Shown")
+        case .notAsked:
+            return ("Wait", "Hidden")
+        case .allowed:
+            return service.overall < 0.02 ? ("Quiet", "Hidden") : ("Move", "Hidden")
+        }
+    }
+
+    private func wavesHintLine() -> String {
+        let parts = wavesHintParts()
+        return WavesHintAsk.line(hint: parts.hint, button: parts.button)
+    }
+
+    /// Draws Hint, then the two facts. The caller speaks the full line.
+    private func showWavesHint(_ plan: WavesHintDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyWavesHint(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyWavesHint(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyWavesHint(_ plan: WavesHintDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -21505,6 +21574,11 @@ final class VoiceTurnController {
         }
         if DictationChipAsk.matches(transcript) {
             let result = answerDictationChip(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if WavesHintAsk.matches(transcript) {
+            let result = answerWavesHint(speak: speak)
             remember(transcript, result.spoken)
             return result
         }
