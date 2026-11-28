@@ -21591,6 +21591,76 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The shelf send row, or a spoken "is airdrop on the shelf", says AirDrop or Fling to.
+    func sayShelfSend() {
+        presentShelfSend(speak: true)
+    }
+
+    private func answerShelfSend(speak: Bool) -> TurnResult {
+        presentShelfSend(speak: speak)
+        return TurnResult(spoken: shelfSendLine())
+    }
+
+    private func presentShelfSend(speak: Bool) {
+        let parts = shelfSendParts()
+        let line = ShelfSendAsk.line(face: parts.face, send: parts.send, hear: parts.hear)
+        let plan = ShelfSendDraw.plan(face: parts.face, send: parts.send, hear: parts.hear)
+        buddy.idle()
+        showShelfSend(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same send row a loose shelf file draws. Names stay unspoken, and nothing is sent.
+    private func shelfSendParts() -> (face: String, send: String, hear: String) {
+        guard let bar = notch.topBar else { return ("Missing", "Hidden", "Hidden") }
+        if bar.shelf.isEmpty { return ("Empty", "Hidden", "Hidden") }
+        let files: [TopBarModel.ShelfItem] = ShelfStacks.cells(bar.shelf).compactMap { cell in
+            if case .item(let item) = cell { return item }
+            return nil
+        }
+        guard !files.isEmpty else { return ("Stacks", "Hidden", "Hidden") }
+        let send = bar.fling?.isEnabled == true ? "Fling" : "Air"
+        let hear = files.contains(where: \.isMedia) ? "On" : "Off"
+        return ("Files", send, hear)
+    }
+
+    private func shelfSendLine() -> String {
+        let parts = shelfSendParts()
+        return ShelfSendAsk.line(face: parts.face, send: parts.send, hear: parts.hear)
+    }
+
+    /// Draws Send, then the three facts. The caller speaks the full line.
+    private func showShelfSend(_ plan: ShelfSendDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyShelfSend(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyShelfSend(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyShelfSend(_ plan: ShelfSendDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -23383,6 +23453,11 @@ final class VoiceTurnController {
         }
         if MusicOpenAsk.matches(transcript) {
             let result = answerMusicOpen(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if ShelfSendAsk.matches(transcript) {
+            let result = answerShelfSend(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

@@ -1343,6 +1343,12 @@ enum ShelfDropVoice {
     static var speakDrop: () -> Void = {}
 }
 
+/// The shelf file row speaks AirDrop or Fling to, and whether Transcribe is on a media file.
+/// Names stay unspoken. Nothing is sent or transcribed.
+enum ShelfSendVoice {
+    static var speakSend: () -> Void = {}
+}
+
 struct ShelfPage: View {
     let topBar: TopBarModel
     /// The stack whose files are laid out in a ribbon, if one is open.
@@ -1360,6 +1366,7 @@ struct ShelfPage: View {
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many shelf files are media") { ShelfMediaVoice.speakMedia() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how the shelf grid is set") { ShelfGridVoice.speakGrid() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether a file is over the shelf") { ShelfDropVoice.speakDrop() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether AirDrop is on the shelf") { ShelfSendVoice.speakSend() }
                 Text("Drag them out again, AirDrop, or transcribe audio")
                     .font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudQuiet).multilineTextAlignment(.center)
             }
