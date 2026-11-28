@@ -484,6 +484,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             ShelfGridVoice.speakGrid = { [weak self] in self?.voice.sayShelfGrid() }
             TodoMicVoice.speakMic = { [weak self] in self?.voice.sayTodoMic() }
             SourceChipVoice.speakChips = { [weak self] in self?.voice.saySourceChips() }
+            ReminderLineVoice.speakLine = { [weak self] in self?.voice.sayReminderLine() }
             ExtraPreferences.speakEvents = { [weak self] in self?.voice.saySoundEvents() }
             OtherAppsVoice.speakApps = { [weak self] in self?.voice.sayOtherApps() }
             HomeSlots.speakStyles = { [weak self] in self?.voice.sayHomeStyles() }

@@ -18114,6 +18114,70 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The new reminder line, or a spoken "is a new reminder typed", says whether it is hidden, empty, or typed.
+    func sayReminderLine() {
+        presentReminderLine(speak: true)
+    }
+
+    private func answerReminderLine(speak: Bool) -> TurnResult {
+        presentReminderLine(speak: speak)
+        return TurnResult(spoken: reminderLineLine())
+    }
+
+    private func presentReminderLine(speak: Bool) {
+        let parts = reminderLineParts()
+        let line = ReminderLineAsk.line(see: parts.see, draft: parts.draft)
+        let plan = ReminderLineDraw.plan(see: parts.see, draft: parts.draft)
+        buddy.idle()
+        showReminderLine(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same line the reminders page draws. The words stay unspoken, and nothing is added.
+    private func reminderLineParts() -> (see: String, draft: String) {
+        let reminders = RemindersController.shared
+        guard reminders.allowed else { return ("Off", "Hidden") }
+        let typed = !reminders.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return ("Open", typed ? "Typed" : "Empty")
+    }
+
+    private func reminderLineLine() -> String {
+        let parts = reminderLineParts()
+        return ReminderLineAsk.line(see: parts.see, draft: parts.draft)
+    }
+
+    /// Draws Draft, then the two facts. The caller speaks the full line.
+    private func showReminderLine(_ plan: ReminderLineDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyReminderLine(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyReminderLine(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyReminderLine(_ plan: ReminderLineDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -19666,6 +19730,11 @@ final class VoiceTurnController {
         }
         if SourceChipAsk.matches(transcript) {
             let result = answerSourceChips(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if ReminderLineAsk.matches(transcript) {
+            let result = answerReminderLine(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

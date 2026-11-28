@@ -206,6 +206,11 @@ enum ReminderCountVoice {
     static var speakCount: () -> Void = {}
 }
 
+/// The new reminder line speaks whether it is hidden, empty, or typed. It does not add a reminder.
+enum ReminderLineVoice {
+    static var speakLine: () -> Void = {}
+}
+
 struct RemindersPage: View {
     let topBar: TopBarModel
     @Bindable var reminders: RemindersController
@@ -217,6 +222,7 @@ struct RemindersPage: View {
                     HStack {
                         Spacer(minLength: 0)
                         GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many reminders are showing") { ReminderCountVoice.speakCount() }
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether a new reminder is typed") { ReminderLineVoice.speakLine() }
                     }
                     GlanceEmpty(symbol: "list.bullet.circle.fill", tint: Theme.ember,
                                 text: reminders.access == .notDetermined ? "See and tick off your Apple Reminders here." : "Zeus can't see Reminders. Turn it on in System Settings, Privacy, Reminders.",
@@ -230,6 +236,7 @@ struct RemindersPage: View {
                         GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the next reminder") { sayNextReminder() }
                         GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which reminders are showing") { ReminderListVoice.speakList() }
                         GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many reminders are showing") { ReminderCountVoice.speakCount() }
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether a new reminder is typed") { ReminderLineVoice.speakLine() }
                         ForEach(ReminderFilter.allCases) { filter in
                             ReminderChip(title: filter.rawValue, count: reminders.count(for: filter), selected: reminders.filter == filter) { reminders.filter = filter }
                         }
