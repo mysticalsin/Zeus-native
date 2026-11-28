@@ -1500,6 +1500,11 @@ enum DictationListVoice {
     static var speakList: () -> Void = {}
 }
 
+/// The history list speaks whether every saved dictation is showing. The words stay unspoken.
+enum DictationShownVoice {
+    static var speakShown: () -> Void = {}
+}
+
 struct DictationPage: View {
     let topBar: TopBarModel
 
@@ -1538,13 +1543,14 @@ struct DictationPage: View {
                         Text("\(wordsToday) words today").font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudQuiet)
                         GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many words") { topBar.speakWords() }
                         GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many dictations are saved") { DictationListVoice.speakList() }
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the dictation history shows every one") { DictationShownVoice.speakShown() }
                     }
                     if topBar.dictationHistory.isEmpty {
                         Text("Your dictations appear here, on this Mac only.").font(TopBarStyle.label(11)).foregroundStyle(Theme.cloudQuiet)
                     }
                     PageScroll(.vertical) {
                         VStack(spacing: 4) {
-                            ForEach(topBar.dictationHistory.prefix(20)) { record in
+                            ForEach(topBar.dictationHistory.prefix(DictationShownAsk.shown)) { record in }
                                 HStack(spacing: 6) {
                                     Text(record.result).font(TopBarStyle.label(11)).foregroundStyle(Theme.cloudPrimary).lineLimit(1)
                                     Spacer(minLength: 4)
