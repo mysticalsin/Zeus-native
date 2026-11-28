@@ -21,6 +21,30 @@ enum BeatButtonVoice {
     static var read: () -> (lead: String, tail: String) = { ("Away", "Away") }
 }
 
+/// Undo and Redo speak ready or dim while the visual explanation pane is up.
+/// Nothing is undone or redone.
+enum UndoButtonVoice {
+    static var speakUndo: () -> Void = {}
+    /// The chat window is on screen. Hiding it does not close the pane's last reading.
+    static var windowUp = false
+    /// The visual explanation pane is in the window.
+    static var pane = false
+    static var undo = false
+    static var redo = false
+
+    static func sync(_ controller: ExplanationController) {
+        pane = true
+        undo = controller.canUndo
+        redo = controller.canRedo
+    }
+
+    static func closePane() {
+        pane = false
+        undo = false
+        redo = false
+    }
+}
+
 /// Narration voice, the explanation microphone, caption mode, and Whisper. Names stay unspoken. Nothing starts.
 enum ExplainHearVoice {
     static var speakHear: () -> Void = {}
@@ -140,8 +164,10 @@ struct ExplanationPane: View {
         }
         .task(id: conversationID) { await controller.open(conversationID: conversationID) }
         .disabled(controller.isClosing)
-        .onAppear { visible = true; controller.reduceMotion = reduceMotion; updateClock(); cacheSnapshot() }
-        .onDisappear { visible = false; controller.displayClockActive(false); controller.stop() }
+        .onAppear { visible = true; controller.reduceMotion = reduceMotion; updateClock(); cacheSnapshot(); UndoButtonVoice.sync(controller) }
+        .onDisappear { visible = false; controller.displayClockActive(false); controller.stop(); UndoButtonVoice.closePane() }
+        .onChange(of: controller.canUndo) { UndoButtonVoice.sync(controller) }
+        .onChange(of: controller.canRedo) { UndoButtonVoice.sync(controller) }
         .onChange(of: reduceMotion) { controller.reduceMotion = reduceMotion; updateClock() }
         .onChange(of: controller.scene?.hasModel3D == true) { _, has in if has { showing3D = true } }
         .onChange(of: controller.wantsDisplayClock) { updateClock() }
@@ -161,6 +187,7 @@ struct ExplanationPane: View {
             Spacer(minLength: 4)
             GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the explanation playback button says") { BeatButtonVoice.speakBeat() }
             GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the explanation retry button says") { RetryButtonVoice.speakRetry() }
+            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the undo button says") { UndoButtonVoice.speakUndo() }
             Button {
                 if !settingsOpen { installedVoices = ExplanationSystemVoices.installed() }
                 settingsOpen.toggle()
@@ -235,8 +262,9 @@ struct ExplanationPane: View {
                 }.keyboardShortcut(shortcut == "Command-Shift-V" ? "v" : " ", modifiers: [.command, .shift])
                     .accessibilityLabel("Start or finish spoken request").buttonStyle(.borderless)
                 Spacer(minLength: 0)
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the undo button says") { UndoButtonVoice.speakUndo() }
                 Button { controller.undo() } label: { Image(systemName: "arrow.uturn.backward") }
-                    .disabled(!controller.canUndo).accessibilityLabel("Undo scene change")
+                    .disabled(!controller.canUndo).accessibilityLabel("Undo scene change") }
                 Button { controller.redo() } label: { Image(systemName: "arrow.uturn.forward") }
                     .disabled(!controller.canRedo).accessibilityLabel("Redo scene change")
                 Button(action: submit) { Image(systemName: "arrow.up.circle.fill").font(.system(size: 23)).foregroundStyle(Theme.bolt) }

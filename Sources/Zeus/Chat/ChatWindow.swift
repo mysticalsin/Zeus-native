@@ -30,6 +30,7 @@ final class ChatWindowController {
         if let window {
             window.makeKeyAndOrderFront(nil)
             NSApp.activate()
+            UndoButtonVoice.windowUp = true
             return
         }
         let panel = ChatPanel(contentRect: CGRect(x: 0, y: 0, width: 680, height: 520),
@@ -42,7 +43,10 @@ final class ChatWindowController {
         panel.level = .floating
         panel.collectionBehavior = [.fullScreenAuxiliary, .moveToActiveSpace]
         panel.isReleasedWhenClosed = false
-        panel.onHide = { [weak self] in self?.stopExplanation() }
+        panel.onHide = { [weak self] in
+            UndoButtonVoice.windowUp = false
+            self?.stopExplanation()
+        }
         panel.hidesOnDeactivate = false
         panel.backgroundColor = NSColor(Theme.storm)
         panel.minSize = CGSize(width: 480, height: 360)
@@ -51,6 +55,7 @@ final class ChatWindowController {
         panel.setFrameAutosaveName("ZeusChat")
         panel.makeKeyAndOrderFront(nil)
         NSApp.activate()
+        UndoButtonVoice.windowUp = true
         window = panel
     }
 
