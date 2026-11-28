@@ -527,6 +527,7 @@ struct HomeWidgetCard: View {
                         Spacer(minLength: 4)
                         GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the world clock") { sayWorld(at: context.date) }
                         GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many world clock cities") { WorldClockCardVoice.speakCities() }
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether a world clock city is a day ahead") { ZoneDayVoice.speakDays() }
                     }
                     Spacer(minLength: 0)
                     ForEach(zones.prefix(3), id: \.identifier) { zone in
@@ -741,6 +742,12 @@ enum CountdownMath {
         default: "days to go"
         }
     }
+}
+
+/// The world clock day marks speak whether a shown city is a day ahead, behind, or on today.
+/// City names and clock times stay unspoken.
+enum ZoneDayVoice {
+    static var speakDays: () -> Void = {}
 }
 
 /// "Europe/London, America/New_York": the zones the world clock shows.
