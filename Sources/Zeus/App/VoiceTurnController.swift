@@ -18678,6 +18678,72 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The focus card, or a spoken "what does the focus card say", says the word and the button.
+    func sayFocusCard() {
+        presentFocusCard(speak: true)
+    }
+
+    private func answerFocusCard(speak: Bool) -> TurnResult {
+        presentFocusCard(speak: speak)
+        return TurnResult(spoken: focusCardLine())
+    }
+
+    private func presentFocusCard(speak: Bool) {
+        let parts = focusCardParts()
+        let line = FocusCardAsk.line(see: parts.see, word: parts.word, button: parts.button)
+        let plan = FocusCardDraw.plan(see: parts.see, word: parts.word, button: parts.button)
+        buddy.idle()
+        showFocusCard(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same caption and button the Home focus card draws. The time stays unspoken, and nothing is started.
+    private func focusCardParts() -> (see: String, word: String, button: String) {
+        let stored = HomeSlots.settingIDs.map { SettingsStore.shared.string($0) }
+        guard HomeSlots(stored).kinds.contains(.focus) else { return ("Off", "Hidden", "Hidden") }
+        guard let timer = notch.topBar?.focus else { return ("On", "Bad", "Start") }
+        guard timer.phase != .idle else { return ("On", "Ready", "Start") }
+        if timer.phase == .rest { return ("On", "Break", "Stop") }
+        return ("On", "Focusing", "Stop")
+    }
+
+    private func focusCardLine() -> String {
+        let parts = focusCardParts()
+        return FocusCardAsk.line(see: parts.see, word: parts.word, button: parts.button)
+    }
+
+    /// Draws Focus, then the three facts. The caller speaks the full line.
+    private func showFocusCard(_ plan: FocusCardDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyFocusCard(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyFocusCard(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyFocusCard(_ plan: FocusCardDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -20270,6 +20336,11 @@ final class VoiceTurnController {
         }
         if MusicCardAsk.matches(transcript) {
             let result = answerMusicCard(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if FocusCardAsk.matches(transcript) {
+            let result = answerFocusCard(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

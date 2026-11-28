@@ -208,6 +208,7 @@ struct HomeWidgetCard: View {
                         caption("Focus", running ? (timer.phase == .rest ? "Break" : "Focusing") : "Ready")
                         Spacer(minLength: 4)
                         GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the time left") { topBar.speakTimeLeft() }
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the focus card says") { FocusCardVoice.speakCard() }
                         GlanceRoundButton(symbol: running ? "stop.fill" : "play.fill", filled: true, label: running ? "Stop focus" : "Start focus") {
                             if running {
                                 if topBar.focus.isPlainTimer { topBar.focus.stop() }
@@ -1032,6 +1033,12 @@ enum ClockCardVoice {
 
 /// The music card speaks which face is on Home, and whether a track is playing. It does not play or speak a title.
 enum MusicCardVoice {
+    static var speakCard: () -> Void = {}
+}
+
+/// The focus card speaks Ready, Focusing, or Break, and whether the button says Start or Stop.
+/// It does not start or stop a round.
+enum FocusCardVoice {
     static var speakCard: () -> Void = {}
 }
 
