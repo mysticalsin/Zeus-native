@@ -94,6 +94,12 @@ enum ChatBarVoice {
     static var speakBar: () -> Void = {}
 }
 
+/// A chat message menu speaks Make Sticky and Save to Brain, or that a failed reply has neither.
+/// The words stay unspoken. Nothing is saved or stuck.
+enum ChatBubbleVoice {
+    static var speakBubble: () -> Void = {}
+}
+
 /// The chat link speaks whether this chat has a visual explanation, and whether a sidebar link is unsaved or gone.
 /// The warning words stay unspoken. Nothing is saved or opened.
 enum ChatLinkVoice {
@@ -167,6 +173,7 @@ private struct ChatSidebar: View {
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how the chat search is set") { ChatSearchVoice.speakSearch() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the chat pin says") { ChatMenuVoice.speakMenu() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the conversation buttons are on the chat") { ChatBarVoice.speakBar() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what a chat message menu says") { ChatBubbleVoice.speakBubble() }
             }
             .padding(.horizontal, 8)
             .frame(height: 30)

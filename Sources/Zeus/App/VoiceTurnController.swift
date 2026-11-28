@@ -23582,6 +23582,88 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// A chat message menu, or a spoken "what does a chat message menu say", says those buttons.
+    func sayChatBubble() {
+        presentChatBubble(speak: true)
+    }
+
+    private func answerChatBubble(speak: Bool) -> TurnResult {
+        presentChatBubble(speak: speak)
+        return TurnResult(spoken: chatBubbleLine())
+    }
+
+    private func presentChatBubble(speak: Bool) {
+        let parts = chatBubbleParts()
+        let line = ChatBubbleAsk.line(see: parts.see, fail: parts.fail)
+        let plan = ChatBubbleDraw.plan(see: parts.see, fail: parts.fail)
+        buddy.idle()
+        showChatBubble(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same menu a drawn chat message has. The words stay unspoken. Nothing is saved.
+    private func chatBubbleParts() -> (see: String, fail: String) {
+        let window = ChatPaneVoice.windowOpen()
+        let notchTranscript: Bool = {
+            guard !window, let bar = notch.topBar, bar.selectedTab == .chat else { return false }
+            let hub = AgentHub.shared
+            if hub.sessions.contains(where: { $0.id == hub.selectedSession }) { return false }
+            let chat = ChatModel.shared
+            return !chat.current.messages.isEmpty || chat.isSendingHere
+        }()
+        guard window || notchTranscript else { return ("Away", "Hidden") }
+        let all = ChatModel.shared.current.messages
+        let shown = window ? all : Array(all.suffix(3))
+        let stickable = shown.filter { !$0.text.isEmpty && !$0.failed }.count
+        let failed = shown.contains { $0.failed }
+        let see: String
+        if shown.isEmpty || stickable == 0 {
+            see = "Quiet"
+        } else if stickable == shown.count {
+            see = "All"
+        } else {
+            see = "Some"
+        }
+        return (see, failed ? "Here" : "Hidden")
+    }
+
+    private func chatBubbleLine() -> String {
+        let parts = chatBubbleParts()
+        return ChatBubbleAsk.line(see: parts.see, fail: parts.fail)
+    }
+
+    /// Draws Bubble, then the two facts. The caller speaks the full line.
+    private func showChatBubble(_ plan: ChatBubbleDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyChatBubble(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyChatBubble(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyChatBubble(_ plan: ChatBubbleDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -25519,6 +25601,11 @@ final class VoiceTurnController {
         }
         if MuteButtonAsk.matches(transcript) {
             let result = answerMuteButtons(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if ChatBubbleAsk.matches(transcript) {
+            let result = answerChatBubble(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

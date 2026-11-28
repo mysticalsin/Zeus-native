@@ -570,6 +570,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             ShelfBrainVoice.speakBrain = { [weak self] in self?.voice.sayShelfBrain() }
             MusicScrubVoice.speakScrub = { [weak self] in self?.voice.sayMusicScrub() }
             MuteButtonVoice.speakMute = { [weak self] in self?.voice.sayMuteButtons() }
+            ChatBubbleVoice.speakBubble = { [weak self] in self?.voice.sayChatBubble() }
             ExtraPreferences.speakEvents = { [weak self] in self?.voice.saySoundEvents() }
             OtherAppsVoice.speakApps = { [weak self] in self?.voice.sayOtherApps() }
             HomeSlots.speakStyles = { [weak self] in self?.voice.sayHomeStyles() }
