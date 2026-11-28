@@ -11,6 +11,12 @@ enum MemoryPagesVoice {
     static var speakPages: () -> Void = {}
 }
 
+/// The Memory banners speak whether settings could be read, whether learning is paused, and whether a page warning is waiting.
+/// The warning words stay unspoken. Nothing is reset or learned.
+enum MemoryBannerVoice {
+    static var speakBanner: () -> Void = {}
+}
+
 /// The Memory window: pages on the left, one page on the right. Content state belongs to the
 /// controller; keyboard focus stays with the native view.
 struct WikiView: View {
@@ -70,6 +76,9 @@ private struct WikiTopBar: View {
             Button { MemoryLearnVoice.speakLearn() } label: { Image(systemName: "speaker.wave.2.fill") }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Say whether memory learning is on")
+            Button { MemoryBannerVoice.speakBanner() } label: { Image(systemName: "speaker.wave.2.fill") }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Say whether Memory settings could be read")
         }
         .padding(.horizontal, 14).padding(.vertical, 10)
     }
@@ -80,6 +89,12 @@ private struct WikiBanners: View {
 
     var body: some View {
         VStack(spacing: 6) {
+            HStack {
+                Spacer(minLength: 0)
+                Button { MemoryBannerVoice.speakBanner() } label: { Image(systemName: "speaker.wave.2.fill") }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Say whether Memory settings could be read")
+            }
             if controller.settingsUnreadable {
                 WikiBanner(
                     text: "Memory's settings couldn't be read, so learning stays paused. Deleting and forgetting meetings still work. Resetting keeps a copy of the unreadable file and turns learning on again.",
