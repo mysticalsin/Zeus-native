@@ -316,6 +316,12 @@ private struct TodoField: NSViewRepresentable {
 }
 
 
+/// Today's brain list speaks how many tasks are showing and how many are for today.
+/// It does not scan a folder or speak a task name.
+enum BrainTodayVoice {
+    static var speakToday: () -> Void = {}
+}
+
 /// "What do I have today?" from the second brain, shown beside the Today tab.
 @MainActor
 @Observable
@@ -355,6 +361,7 @@ struct BrainTodayCard: View {
                 Image(systemName: "brain.head.profile").font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.bolt)
                 Text("TODAY · FROM YOUR BRAIN").font(TopBarStyle.label(9.5, .bold)).foregroundStyle(Theme.cloudSecondary)
                 Spacer(minLength: 0)
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many brain tasks are showing") { BrainTodayVoice.speakToday() }
             }
             if model.root == nil, model.loadedAt != nil {
                 Text("Connect your second brain in Settings > Memory and Zeus lists what's on today.")

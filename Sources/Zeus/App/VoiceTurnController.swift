@@ -16701,6 +16701,74 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// Today's brain list, or a spoken "how many brain tasks are showing", says the count and how many are for today.
+    func sayBrainToday() {
+        presentBrainToday(speak: true)
+    }
+
+    private func answerBrainToday(speak: Bool) -> TurnResult {
+        presentBrainToday(speak: speak)
+        return TurnResult(spoken: brainTodayLine())
+    }
+
+    private func presentBrainToday(speak: Bool) {
+        let parts = brainTodayParts()
+        let line = BrainTodayAsk.line(see: parts.see, shown: parts.shown, today: parts.today)
+        let plan = BrainTodayDraw.plan(see: parts.see, shown: parts.shown, today: parts.today)
+        buddy.idle()
+        showBrainToday(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same list the Today card already drew. Names and paths stay unspoken, and no folder is scanned.
+    private func brainTodayParts() -> (see: String, shown: String, today: String) {
+        let model = BrainTodayModel.shared
+        if model.loadedAt != nil, model.root == nil { return ("Missing", "Hidden", "Hidden") }
+        if model.tasks.isEmpty {
+            return model.loadedAt == nil ? ("Reading", "Hidden", "Hidden") : ("Clear", "0", "None")
+        }
+        guard model.tasks.count <= 99 else { return ("100", "100", "100") }
+        let today = model.tasks.filter(\.dueToday).count
+        return ("Ready", String(model.tasks.count), String(today))
+    }
+
+    private func brainTodayLine() -> String {
+        let parts = brainTodayParts()
+        return BrainTodayAsk.line(see: parts.see, shown: parts.shown, today: parts.today)
+    }
+
+    /// Draws Brain, then the three facts. The caller speaks the full line.
+    private func showBrainToday(_ plan: BrainTodayDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyBrainToday(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyBrainToday(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyBrainToday(_ plan: BrainTodayDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -18153,6 +18221,11 @@ final class VoiceTurnController {
         }
         if NotchShapeAsk.matches(transcript) {
             let result = answerNotchShape(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if BrainTodayAsk.matches(transcript) {
+            let result = answerBrainToday(speak: speak)
             remember(transcript, result.spoken)
             return result
         }
