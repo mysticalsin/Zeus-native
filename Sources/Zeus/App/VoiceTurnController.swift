@@ -96,6 +96,8 @@ final class VoiceTurnController {
     /// The speech-trace generation opened by the current press. A late deliver from an older turn ignores it.
     private var speechGeneration = 0
     private var liveWords = LiveWordsHUD()
+    private let levelSlot = LatestValueSlot<Double>()
+    private let partialSlot = LatestValueSlot<String>()
     private var heardSomething = false
     private var handsFreeTask: Task<Void, Never>?
     /// Hands-free follow-ups after the wake word (O20): end after 90 s of silence, Esc, or ✕.
@@ -122,23 +124,24 @@ final class VoiceTurnController {
         speech.sttPathName = STTFlushLines.talkHold
         self.speaker = speaker ?? Speaker(languageCode: speech.localeIdentifier)
         self.presenter = presenter ?? TalkVisualPresenter()
-        speech.onLevel = { [weak buddy] level in
-            Task { @MainActor in buddy?.model.audioLevel = level }
-        }
-        // Live partials warm the fast path up (rules) and time
-        // the end of a hands-free turn.
-        speech.onPartial = { [weak self] text in
+        let levels = levelSlot
+        let partials = partialSlot
+        speech.onLevel = { [weak buddy, levels] level in
+            guard levels.offer(level) else { return }
             Task { @MainActor in
-                guard let self, self.listening else { return }
-                self.lastPartialAt = .now
-                self.heardSomething = !text.trimmingCharacters(in: .whitespaces).isEmpty
-                self.liveWords.applyPartial(text)
-                if !self.liveWords.visible.isEmpty {
-                    self.buddy.showCaption(self.liveWords.visible)
+                while let next = levels.take() {
+                    buddy?.model.audioLevel = next
                 }
-                // A matching command is armed here and runs only if these words are still the final ones.
-                FastPath.shared.partial(text)
-                self.armAhead(text)
+            }
+        }
+        // Live partials warm the fast path and time the end of a hands-free turn.
+        // A burst keeps the newest text and publishes one caption when the words change.
+        speech.onPartial = { [weak self, partials] text in
+            guard partials.offer(text) else { return }
+            Task { @MainActor in
+                while let next = partials.take() {
+                    self?.consumePartial(next)
+                }
             }
         }
         FastActions.shared.onLateProblem = { [weak self] text in
@@ -154,6 +157,19 @@ final class VoiceTurnController {
         // Perf rule: nothing warms at launch. The talk key going down warms the brain connection, the lean
         // `claude` process and the voice (`KeyDownWarmer`, `Speaker.prewarm`) while Tony is still speaking.
         BrainWarmScheduler.shared.start()
+    }
+
+    /// One live partial, after a burst has collapsed to the newest text.
+    private func consumePartial(_ text: String) {
+        guard listening else { return }
+        lastPartialAt = .now
+        heardSomething = !text.trimmingCharacters(in: .whitespaces).isEmpty
+        if liveWords.applyPartial(text), !liveWords.visible.isEmpty {
+            buddy.showCaption(liveWords.visible)
+        }
+        // A matching command is armed here and runs only if these words are still the final ones.
+        FastPath.shared.partial(text)
+        armAhead(text)
     }
 
     /// After the words sit still for 0.7 s, start the fastest brain. Commands stay on the instant path.

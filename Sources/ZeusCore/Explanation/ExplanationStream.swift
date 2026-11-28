@@ -291,12 +291,26 @@ indirect enum ExplanationJSONValue {
     case object([String: ExplanationJSONValue]), array([ExplanationJSONValue]), string(String), scalar
 }
 
+/// A JSON string with no escape and no raw control byte. The explain scanner uses this
+/// instead of building a decoder for every plain key and value.
+public enum ExplanationPlainString {
+    public static func decode<Bytes: Sequence<UInt8>>(_ bytes: Bytes) -> String? {
+        for byte in bytes where byte == 92 || byte < 0x20 { return nil }
+        return String(bytes: bytes, encoding: .utf8)
+    }
+}
+
 /// A bounded lexical pass retains object keys before Foundation can discard
 /// duplicates. JSONDecoder subsequently validates complete JSON and scalar types.
 private struct ExplanationJSONScanner {
     let bytes: [UInt8]
     var offset = 0
     var nodes = 0
+    var escapedStrings = JSONDecoder()
+
+    init(bytes: [UInt8]) {
+        self.bytes = bytes
+    }
     mutating func parse() throws -> ExplanationJSONValue {
         let result = try value(depth: 0)
         whitespace()
@@ -339,13 +353,20 @@ private struct ExplanationJSONScanner {
     private mutating func string() throws -> String {
         let start = offset
         guard take(34) else { throw ExplanationFailure.invalid("JSON string") }
+        var escaped = false
         while offset < bytes.count {
             let byte = bytes[offset]; offset += 1
-            if byte == 34 { return try JSONDecoder().decode(String.self, from: Data(bytes[start..<offset])) }
-            if byte == 92 {
-                guard offset < bytes.count else { throw ExplanationFailure.invalid("JSON string escape") }
-                offset += 1
+            if byte == 34, !escaped {
+                let body = bytes[(start + 1)..<(offset - 1)]
+                if let text = ExplanationPlainString.decode(body) { return text }
+                return try escapedStrings.decode(String.self, from: Data(bytes[start..<offset]))
             }
+            if byte == 92, !escaped {
+                guard offset < bytes.count else { throw ExplanationFailure.invalid("JSON string escape") }
+                escaped = true
+                continue
+            }
+            escaped = false
         }
         throw ExplanationFailure.invalid("unterminated JSON string")
     }

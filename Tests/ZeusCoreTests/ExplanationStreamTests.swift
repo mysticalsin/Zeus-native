@@ -78,6 +78,27 @@ import Testing
         #expect(throws: ExplanationFailure.cancelled) { try cancelled.finish() }
     }
 
+    @Test func plainStringsMatchTheDecoderAndEscapesStayOnTheDecoder() throws {
+        let literal = Data("\"Say hello cafe 12345\"".utf8)
+        let decoded = try JSONDecoder().decode(String.self, from: literal)
+        #expect(ExplanationPlainString.decode(literal.dropFirst().dropLast()) == decoded)
+        #expect(ExplanationPlainString.decode(Array("Say \\\"hi\\\"".utf8)) == nil)
+        #expect(ExplanationPlainString.decode([0x01]) == nil)
+        var event = ExplanationProtocolFixtures.event()
+        event.speech.text = "Say \"hi\" café"
+        var stream = try stream()
+        #expect(try stream.append(ExplanationProtocolFixtures.line(event)) == [event])
+        try stream.finish()
+    }
+
+    @Test func escapedSpeechRoundTripsThroughTheLeanScanner() throws {
+        var event = ExplanationProtocolFixtures.event()
+        event.speech.text = "Say \"hi\" café"
+        var stream = try stream()
+        #expect(try stream.append(ExplanationProtocolFixtures.line(event)) == [event])
+        try stream.finish()
+    }
+
     @Test func frameTurnAndIdentityBudgetsBoundRetryAndMemory() throws {
         var frame = try stream()
         #expect(throws: ExplanationFailure.self) { try frame.append(Data(repeating: 32, count: ExplanationLimits.frameBytes + 2)) }
