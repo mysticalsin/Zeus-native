@@ -1758,6 +1758,26 @@ enum DateAllowVoice {
     }
 }
 
+/// Full Disk Access says Allow, and Allow Input Monitoring is separate. Nothing is requested.
+enum DiskAllowVoice {
+    static var speakDisk: () -> Void = {}
+    static var onPage = false
+    static var disk = "Away"
+    static var key = "Away"
+
+    static func sync(disk: String, key: String) {
+        onPage = true
+        self.disk = disk
+        self.key = key
+    }
+
+    static func close() {
+        onPage = false
+        disk = "Away"
+        key = "Away"
+    }
+}
+
 private struct PermissionsPage: View {
     let context: GSContext
 
@@ -1771,10 +1791,11 @@ private struct PermissionsPage: View {
                     try? await Task.sleep(for: .seconds(1))
                 }
             }
-            .onAppear { publishAllowRows(); publishDateButtons() }
-            .onDisappear { AllowRowVoice.close(); DateAllowVoice.close() }
+            .onAppear { publishAllowRows(); publishDateButtons(); publishDiskButtons() }
+            .onDisappear { AllowRowVoice.close(); DateAllowVoice.close(); DiskAllowVoice.close() }
             .onChange(of: allowToken) { publishAllowRows() }
             .onChange(of: dateToken) { publishDateButtons() }
+            .onChange(of: diskToken) { publishDiskButtons() }
         if let sweep = context.sweep { allowAll(sweep) }
         GSCard("Access") {
             HStack {
@@ -1784,6 +1805,7 @@ private struct PermissionsPage: View {
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say location, disk and key access") { LocalAccessVoice.speakLocal() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the access allow button says") { AllowRowVoice.speakAllow() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the calendar allow button says") { DateAllowVoice.speakDates() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the disk allow button says") { DiskAllowVoice.speakDisk() }
             }
             perm("accessibility", "Accessibility", "Shortcuts, volume, brightness and agents", context.services.granted(.accessibility)) { context.permissions.request(.accessibility) }
             GSDivider()
@@ -1865,6 +1887,16 @@ private struct PermissionsPage: View {
         DateAllowVoice.sync(
             day: context.services.granted(.calendar) ? "Hidden" : "Allow",
             task: context.services.granted(.reminders) ? "Hidden" : "Allow"
+        )
+    }
+
+    /// Full Disk Access and Allow Input Monitoring as those rows draw them. Reading this does not request access.
+    private var diskToken: String { "\(context.services.fullDiskAccess)|\(KeyListenAccess.granted)" }
+
+    private func publishDiskButtons() {
+        DiskAllowVoice.sync(
+            disk: context.services.fullDiskAccess ? "Hidden" : "Allow",
+            key: KeyListenAccess.granted ? "Hidden" : "Shown"
         )
     }
 
