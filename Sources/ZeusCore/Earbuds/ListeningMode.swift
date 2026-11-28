@@ -350,10 +350,7 @@ public enum ListeningModeMachine {
         }
         guard mode != bound.current else { return (state, []) }
         bound.current = mode
-        bound.choices = bound.choices.map { choice in
-            guard choice.mode == mode else { return choice }
-            return ModeChoice(mode: choice.mode, offer: .available)
-        }
+        bound.choices = marking(bound.choices, mode, .available)
         if bound.refused == mode { bound.refused = nil }
         var next = state
         next.route = .ready(bound)
@@ -410,17 +407,11 @@ public enum ListeningModeMachine {
         bound.current = current
         if let refuse, refuse != current {
             bound.refused = refuse
-            bound.choices = bound.choices.map { choice in
-                guard choice.mode == refuse else { return choice }
-                return ModeChoice(mode: choice.mode, offer: .refused)
-            }
+            bound.choices = marking(bound.choices, refuse, .refused)
         } else if bound.refused == current {
             bound.refused = nil
         }
-        bound.choices = bound.choices.map { choice in
-            guard choice.mode == current else { return choice }
-            return ModeChoice(mode: choice.mode, offer: .available)
-        }
+        bound.choices = marking(bound.choices, current, .available)
         let announced: [Effect] = [.announce(outcome)]
         if setting.closeAfter {
             return (parked(state, .dormant), announced + [.stopListening, .unwatchOutput])
@@ -429,6 +420,13 @@ public enum ListeningModeMachine {
         next.route = .ready(bound)
         next.flight = nil
         return (next, announced)
+    }
+
+    private static func marking(_ choices: [ModeChoice], _ mode: ListeningMode, _ offer: ModeChoice.Offer) -> [ModeChoice] {
+        choices.map { choice in
+            guard choice.mode == mode else { return choice }
+            return ModeChoice(mode: choice.mode, offer: offer)
+        }
     }
 
     private static func parked(_ state: State, _ route: Route) -> State {

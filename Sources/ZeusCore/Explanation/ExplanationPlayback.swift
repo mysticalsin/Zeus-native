@@ -476,11 +476,9 @@ public struct ExplanationPresentation: Equatable, Sendable {
         }
         for transition in transitions.values {
             guard var object = scene.objects[transition.id] else { continue }
-            var t = min(1, max(0, (mediaTime - transition.began) / transition.animation.duration))
-            if transition.animation.curve == .easeInOut { t = t * t * (3 - 2 * t) }
-            let from = transition.from, to = transition.animation.to
-            let value = ExplanationVector3(x: from.x + (to.x - from.x) * t,
-                y: from.y + (to.y - from.y) * t, z: from.z + (to.z - from.z) * t)
+            let t = ExplanationMotionBlend.unit(
+                elapsed: mediaTime - transition.began, duration: transition.animation.duration, curve: transition.animation.curve)
+            let value = ExplanationMotionBlend.vector(transition.from, transition.animation.to, unit: t)
             switch transition.animation.property {
             case .position: object.transform.position = value
             case .rotation: object.transform.rotation = value
@@ -498,31 +496,37 @@ public struct ExplanationPresentation: Equatable, Sendable {
 
     public static func replay(from baseline: ExplanationScene, events: [ExplanationEvent], cues: [ExplanationCueAdmission], at mediaTime: Double,
                               reduceMotion: Bool = false, registry: ExplanationRegistry = .empty) throws -> ExplanationScene {
-        guard events.count <= ExplanationLimits.events, cues.count <= ExplanationLimits.events * ExplanationLimits.cuesPerEvent else {
-            throw ExplanationFailure.limitExceeded("presentation replay")
+        switch ExplanationReplayRules.clock(mediaTime: mediaTime, eventCount: events.count, cueCount: cues.count) {
+        case .tooMany: throw ExplanationFailure.limitExceeded("presentation replay")
+        case .refused: throw ExplanationFailure.invalid("presentation time")
+        case .admitted: break
         }
         var presentation = try Self(scene: baseline, registry: registry)
         var previous = 0.0, nextCue = 0
         var priorSequence: Int?
-        for event in events {
-            if let priorSequence, event.sequence != priorSequence + 1 { throw ExplanationFailure.sequenceGap }
+        for (eventIndex, event) in events.enumerated() {
+            if !ExplanationReplayRules.sequenceContinues(previous: priorSequence, next: event.sequence) {
+                throw ExplanationFailure.sequenceGap
+            }
             try presentation.begin(event, registry: registry)
             priorSequence = event.sequence
             var cueIndex = 0
             while nextCue < cues.count, cues[nextCue].event.beatID == event.beatID {
                 let cue = cues[nextCue]
-                guard cue.event == event, cue.cueIndex == cueIndex,
-                      cue.presentationTime >= previous, cue.presentationTime <= mediaTime else {
-                    throw ExplanationFailure.invalid("replay cue order")
-                }
+                guard ExplanationReplayRules.cueAdmitted(
+                    cue: cue, event: event, index: cueIndex, previousTime: previous, mediaTime: mediaTime
+                ) else { throw ExplanationFailure.invalid("replay cue order") }
                 try presentation.apply(cue, registry: registry)
                 previous = cue.presentationTime; nextCue += 1; cueIndex += 1
             }
-            if event.beatID != events.last?.beatID, cueIndex != event.cues.count {
+            let isLast = eventIndex == events.count - 1
+            if !ExplanationReplayRules.earlierBeatComplete(applied: cueIndex, expected: event.cues.count, isLast: isLast) {
                 throw ExplanationFailure.invalid("incomplete previous replay beat")
             }
         }
-        guard nextCue == cues.count else { throw ExplanationFailure.invalid("orphan replay cue") }
+        guard ExplanationReplayRules.consumedEveryCue(consumed: nextCue, total: cues.count) else {
+            throw ExplanationFailure.invalid("orphan replay cue")
+        }
         return try presentation.sample(at: mediaTime, reduceMotion: reduceMotion)
     }
 
@@ -567,11 +571,9 @@ public struct ExplanationReplayPresentation: Equatable, Sendable {
     public mutating func sample(events incomingEvents: [ExplanationEvent], cues incomingCues: [ExplanationCueAdmission],
                                 at mediaTime: Double, reduceMotion: Bool = false,
                                 registry incomingRegistry: ExplanationRegistry = .empty) throws -> ExplanationScene {
-        guard mediaTime.isFinite, mediaTime >= 0,
-              incomingEvents.count <= ExplanationLimits.events,
-              incomingCues.count <= ExplanationLimits.events * ExplanationLimits.cuesPerEvent else {
-            throw ExplanationFailure.invalid("replay update bounds")
-        }
+        guard ExplanationReplayRules.clock(
+            mediaTime: mediaTime, eventCount: incomingEvents.count, cueCount: incomingCues.count
+        ) == .admitted else { throw ExplanationFailure.invalid("replay update bounds") }
         let extendsPrefix = incomingRegistry == registry && incomingEvents.starts(with: events) && incomingCues.starts(with: cues)
         var next = extendsPrefix ? self : try Self(scene: baseline, registry: incomingRegistry)
         let priorEventCount = next.events.count
@@ -583,22 +585,26 @@ public struct ExplanationReplayPresentation: Equatable, Sendable {
         for eventIndex in max(0, priorEventCount - 1)..<incomingEvents.count {
             let event = incomingEvents[eventIndex]
             if eventIndex >= priorEventCount {
-                if let prior = next.events.last, event.sequence != prior.sequence + 1 { throw ExplanationFailure.sequenceGap }
+                if let prior = next.events.last,
+                   !ExplanationReplayRules.sequenceContinues(previous: prior.sequence, next: event.sequence) {
+                    throw ExplanationFailure.sequenceGap
+                }
                 try next.presentation.begin(event, registry: incomingRegistry)
                 next.events.append(event); next.counts.append(0)
             }
             while cueCursor < incomingCues.count, incomingCues[cueCursor].event.beatID == event.beatID {
                 let cue = incomingCues[cueCursor]
-                guard cue.event == event, cue.cueIndex == next.counts[eventIndex],
-                      cue.presentationTime.isFinite, cue.presentationTime >= previousTime,
-                      cue.presentationTime <= mediaTime else { throw ExplanationFailure.invalid("replay cue order") }
+                guard ExplanationReplayRules.cueAdmitted(
+                    cue: cue, event: event, index: next.counts[eventIndex], previousTime: previousTime, mediaTime: mediaTime
+                ) else { throw ExplanationFailure.invalid("replay cue order") }
                 try next.presentation.apply(cue, registry: incomingRegistry)
                 next.cues.append(cue); next.counts[eventIndex] += 1
                 previousTime = cue.presentationTime; cueCursor += 1
             }
-            if eventIndex < incomingEvents.count - 1, next.counts[eventIndex] != event.cues.count {
-                throw ExplanationFailure.invalid("incomplete previous replay beat")
-            }
+            let isLast = eventIndex == incomingEvents.count - 1
+            if !ExplanationReplayRules.earlierBeatComplete(
+                applied: next.counts[eventIndex], expected: event.cues.count, isLast: isLast
+            ) { throw ExplanationFailure.invalid("incomplete previous replay beat") }
         }
         guard cueCursor == incomingCues.count else { throw ExplanationFailure.invalid("orphan replay cue") }
         let scene = try next.presentation.sample(at: mediaTime, reduceMotion: reduceMotion)

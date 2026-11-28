@@ -62,6 +62,41 @@ struct PointingInkTrailTests {
         #expect(trail.strokes.isEmpty)
     }
 
+    @Test func wrapperMatchesTheBoxOnARecordedStroke() {
+        var box = PointingInkTrailBox()
+        var trail = PointingInkTrail()
+        let samples: [(Double, Double, Double)] = [(0, 0, 0), (10, 0, 0.03), (.nan, 1, 0.04), (20, 4, 0.06), (20.2, 4, 0.07)]
+        for sample in samples {
+            let boxStep = box.add(.init(x: sample.0, y: sample.1), at: sample.2)
+            let trailStep = trail.add(p(sample.0, sample.1), at: sample.2)
+            #expect(Self.same(boxStep, trailStep))
+        }
+        #expect(trail.droppedPoints == box.droppedPoints)
+        #expect(trail.strokes.count == box.strokes.count)
+        for (drawn, raw) in zip(trail.strokes, box.strokes) {
+            #expect(drawn.count == raw.count)
+            for (point, value) in zip(drawn, raw) {
+                #expect(point.x == value.x && point.y == value.y)
+            }
+        }
+        let drawn = trail.smoothed
+        let raw = box.smoothed
+        #expect(drawn.count == raw.count)
+        for (stroke, values) in zip(drawn, raw) {
+            #expect(stroke.count == values.count)
+            for (point, value) in zip(stroke, values) {
+                #expect(point.x == value.x && point.y == value.y)
+            }
+        }
+    }
+
+    private static func same(_ box: PointingInkTrailBox.Step, _ trail: PointingInkTrail.Step) -> Bool {
+        switch (box, trail) {
+        case (.dropped, .dropped), (.began, .began), (.extended, .extended): true
+        default: false
+        }
+    }
+
     @Test func smoothingKeepsEndpointsAndSharpCorners() {
         let corner = p(100, 0)
         let path = [p(0, 0), p(50, 0), corner, p(100, 50), p(100, 100)]

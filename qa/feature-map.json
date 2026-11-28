@@ -3467,6 +3467,45 @@
             {
               "file": "Tests/ZeusCoreTests/ExplanationCardPlacementTests.swift",
               "function": "cardContentReportsWorldAndCaptionSizeForPlacement"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplanationPlaybackTests.swift",
+              "function": "replayRebuildMatchesTheIncrementalCache"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplanationPlaybackTests.swift",
+              "function": "heldOutClocksAreRefusedOnBothReplayPaths"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplanationPlaybackTests.swift",
+              "function": "anEarlierBeatMustFinishBeforeTheNextEvenWhenIdentifiersMatch"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplanationPlaybackTests.swift",
+              "function": "onScreenPoseUsesTheSharedMotionBlend"
+            }
+          ]
+        },
+        {
+          "id": "F09.quality-lane",
+          "check": "portable-regressions",
+          "acceptance": "A revised spoken partial does not commit an action. Canopy refuses a blank id and a protected notch cue. The listening-mode row keeps one choice list.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/PartialActionQualityTests.swift",
+              "function": "aSupersededPartialDoesNotCommit"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/PartialActionQualityTests.swift",
+              "function": "theAcceptanceReportRefusesARevisedPartial"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/EarbudsCuePolicyTests.swift",
+              "function": "aBlankIdIsRefusedEvenWhenTheNotchIsClear"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ListeningModeTests.swift",
+              "function": "aWriteIsReadBackBeforeReady"
             }
           ]
         },
@@ -4467,6 +4506,10 @@
             {
               "file": "Tests/ZeusCoreTests/PointingInkTrailTests.swift",
               "function": "nonFinitePointsAreRejected"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/PointingInkTrailTests.swift",
+              "function": "wrapperMatchesTheBoxOnARecordedStroke"
             },
             {
               "file": "Tests/ZeusCoreTests/PointingInkTrailTests.swift",
