@@ -734,6 +734,11 @@ enum CalendarPageVoice {
     static var speakPage: () -> Void = {}
 }
 
+/// The calendar grid speaks the month on screen and whether a quick add is typed. The words stay unspoken.
+enum CalendarGridVoice {
+    static var speakGrid: () -> Void = {}
+}
+
 struct CalendarPage: View {
     let topBar: TopBarModel
 
@@ -742,6 +747,7 @@ struct CalendarPage: View {
             HStack {
                 Spacer(minLength: 0)
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which day the calendar is showing") { CalendarPageVoice.speakPage() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which month the calendar grid is showing") { CalendarGridVoice.speakGrid() }
             }
             QuickAddEventBar(topBar: topBar)
             if topBar.calendarAccess == .denied {
