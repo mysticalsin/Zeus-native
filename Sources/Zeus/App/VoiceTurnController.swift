@@ -18260,6 +18260,74 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The next-event card, or a spoken "is anything waiting on the next card", says whether it has started.
+    func sayNextCard() {
+        presentNextCard(speak: true)
+    }
+
+    private func answerNextCard(speak: Bool) -> TurnResult {
+        presentNextCard(speak: speak)
+        return TurnResult(spoken: nextCardLine())
+    }
+
+    private func presentNextCard(speak: Bool) {
+        let parts = nextCardParts()
+        let line = NextCardAsk.line(see: parts.see, when: parts.when)
+        let plan = NextCardDraw.plan(see: parts.see, when: parts.when)
+        buddy.idle()
+        showNextCard(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same timed event the next-event card draws. The title stays unspoken, and nothing is fetched.
+    private func nextCardParts() -> (see: String, when: String) {
+        guard let bar = notch.topBar else { return ("Gone", "Hidden") }
+        let stored = HomeSlots.settingIDs.map { SettingsStore.shared.string($0) }
+        let onHome = HomeSlots(stored).kinds.contains(.calendar)
+        let style = HomeWidgetKind.calendar.resolveVariant(SettingsStore.shared.string(HomeWidgetKind.calendar.variantSettingID))
+        guard onHome, style == "next" else { return ("Off", "Hidden") }
+        let now = Date()
+        guard let next = bar.events.first(where: { $0.end > now && !$0.isAllDay }) else { return ("Clear", "Hidden") }
+        return ("Waiting", next.start <= now ? "Now" : "Ahead")
+    }
+
+    private func nextCardLine() -> String {
+        let parts = nextCardParts()
+        return NextCardAsk.line(see: parts.see, when: parts.when)
+    }
+
+    /// Draws Next, then the two facts. The caller speaks the full line.
+    private func showNextCard(_ plan: NextCardDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyNextCard(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyNextCard(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyNextCard(_ plan: NextCardDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -19822,6 +19890,11 @@ final class VoiceTurnController {
         }
         if FeelsCardAsk.matches(transcript) {
             let result = answerFeelsCard(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if NextCardAsk.matches(transcript) {
+            let result = answerNextCard(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

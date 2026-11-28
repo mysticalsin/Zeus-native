@@ -486,6 +486,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             SourceChipVoice.speakChips = { [weak self] in self?.voice.saySourceChips() }
             ReminderLineVoice.speakLine = { [weak self] in self?.voice.sayReminderLine() }
             FeelsCardVoice.speakCard = { [weak self] in self?.voice.sayFeelsCard() }
+            NextCardVoice.speakCard = { [weak self] in self?.voice.sayNextCard() }
             ExtraPreferences.speakEvents = { [weak self] in self?.voice.saySoundEvents() }
             OtherAppsVoice.speakApps = { [weak self] in self?.voice.sayOtherApps() }
             HomeSlots.speakStyles = { [weak self] in self?.voice.sayHomeStyles() }

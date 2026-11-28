@@ -359,6 +359,7 @@ struct HomeWidgetCard: View {
                 caption("Calendar", subtitle)
                 Spacer(minLength: 4)
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what's next") { sayNext() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether anything is waiting on the next card") { NextCardVoice.speakCard() }
                 openCalendar()
             }
             Spacer(minLength: 0)
@@ -938,6 +939,12 @@ struct AnalogClock: View {
         path.addLine(to: point(center, angle, length))
         gc.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: width, lineCap: .round))
     }
+}
+
+/// The next-event card speaks whether it is on Home and whether the timed event has started.
+/// It does not open the calendar or speak the title.
+enum NextCardVoice {
+    static var speakCard: () -> Void = {}
 }
 
 /// The month card speaks how many days have an event and whether today is one of them.
