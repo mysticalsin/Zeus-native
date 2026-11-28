@@ -294,7 +294,7 @@ public enum ZeusTagParser {
         var label: String?
         var screen: Int?
         for field in fields {
-            let value = field.trimmingCharacters(in: .whitespaces)
+            let value = LabelAndScreenBox.trimmedField(field)
             if value.hasPrefix("screen"), let number = Int(value.dropFirst("screen".count)) {
                 screen = number
             } else if !value.isEmpty, label == nil {
