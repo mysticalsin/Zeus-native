@@ -658,6 +658,11 @@ enum ApprovalCardVoice {
     static var speakCard: () -> Void = {}
 }
 
+/// Deny, Approve, and the plan and question buttons. Nothing is approved or denied.
+enum VerdictButtonVoice {
+    static var speakVerdict: () -> Void = {}
+}
+
 private struct ApprovalBody: View {
     let approval: NotchModel.Approval
     let compact: Bool
@@ -688,6 +693,7 @@ private struct ApprovalBody: View {
                 .foregroundStyle(Theme.cloudSecondary)
                 .lineLimit(1)
             GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether an approval is waiting") { ApprovalCardVoice.speakCard() }
+            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the approval button says") { VerdictButtonVoice.speakVerdict() }
             Spacer(minLength: 4)
             if approval.risk == .high {
                 Label("DANGER", systemImage: "exclamationmark.triangle.fill")

@@ -30098,6 +30098,85 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The approval button, or a spoken "what does the approval button say", says Deny, Approve, or Approve Plan.
+    func sayVerdictButtons() {
+        presentVerdictButtons(speak: true)
+    }
+
+    private func answerVerdictButtons(speak: Bool) -> TurnResult {
+        presentVerdictButtons(speak: speak)
+        return TurnResult(spoken: verdictButtonLine())
+    }
+
+    private func presentVerdictButtons(speak: Bool) {
+        let parts = verdictButtonParts()
+        let line = VerdictButtonAsk.line(kind: parts.kind, chat: parts.chat)
+        let plan = VerdictButtonDraw.plan(kind: parts.kind, chat: parts.chat)
+        buddy.idle()
+        showVerdictButtons(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same Deny, Approve, and plan buttons the approval card draws. Nothing is approved.
+    private func verdictButtonParts() -> (kind: String, chat: String) {
+        guard notch.model.presentation != .closed, let approval = notch.model.approval else { return ("Away", "Away") }
+        let own = approval.detail?.hasOwnActions == true
+        let chat = approval.trustChat != nil && !own ? "Shown" : "Hidden"
+        if own, MeetingState.hideDetails { return ("Deny", "Hidden") }
+        if let kind = approval.detail?.kind {
+            switch kind {
+            case .plan:
+                return ("Plan", "Hidden")
+            case .questions(let questions):
+                if questions.count > 1 || questions.contains(where: \.multiSelect) {
+                    let ready = approval.detail?.isComplete(questions) == true
+                    return (ready ? "Send" : "Wait", "Hidden")
+                }
+                return ("Quiz", "Hidden")
+            case .diff:
+                return ("Both", chat)
+            }
+        }
+        return ("Both", chat)
+    }
+
+    private func verdictButtonLine() -> String {
+        let parts = verdictButtonParts()
+        return VerdictButtonAsk.line(kind: parts.kind, chat: parts.chat)
+    }
+
+    /// Draws Verdict, then the two facts. The caller speaks the full line.
+    private func showVerdictButtons(_ plan: VerdictButtonDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyVerdictButtons(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyVerdictButtons(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyVerdictButtons(_ plan: VerdictButtonDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -32535,6 +32614,11 @@ final class VoiceTurnController {
         }
         if AgentPickAsk.matches(transcript) {
             let result = answerAgentButtons(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if VerdictButtonAsk.matches(transcript) {
+            let result = answerVerdictButtons(speak: speak)
             remember(transcript, result.spoken)
             return result
         }
