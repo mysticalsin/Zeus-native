@@ -23876,6 +23876,74 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The Home customize bar, or a spoken "what does the home customize bar say", says the checked slot.
+    func sayHomeEdit() {
+        presentHomeEdit(speak: true)
+    }
+
+    private func answerHomeEdit(speak: Bool) -> TurnResult {
+        presentHomeEdit(speak: speak)
+        return TurnResult(spoken: homeEditLine())
+    }
+
+    private func presentHomeEdit(speak: Bool) {
+        let parts = homeEditParts()
+        let line = HomeEditAsk.line(kind: parts.kind, style: parts.style)
+        let plan = HomeEditDraw.plan(kind: parts.kind, style: parts.style)
+        buddy.idle()
+        showHomeEdit(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same slot and style the customize bar draws. Nothing is changed.
+    private func homeEditParts() -> (kind: String, style: String) {
+        guard notch.model.presentation == .panel,
+              let bar = notch.topBar, bar.selectedTab == .home, bar.homeCustomizing else { return ("Away", "Hidden") }
+        let slot = bar.homePickerSlot ?? 1
+        let slots = HomeSlots((1...HomeSlots.count).map { SettingsStore.shared.string(HomeSlots.settingID(slot: $0)) })
+        let widget = slots[slot]
+        let stored = SettingsStore.shared.string(widget.variantSettingID)
+        let style = widget.variants.first { $0.id == widget.resolveVariant(stored) }?.title ?? "Hidden"
+        return (widget.title, widget.variants.isEmpty ? "Hidden" : style)
+    }
+
+    private func homeEditLine() -> String {
+        let parts = homeEditParts()
+        return HomeEditAsk.line(kind: parts.kind, style: parts.style)
+    }
+
+    /// Draws Edit, then the two facts. The caller speaks the full line.
+    private func showHomeEdit(_ plan: HomeEditDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyHomeEdit(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyHomeEdit(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyHomeEdit(_ plan: HomeEditDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -25833,6 +25901,11 @@ final class VoiceTurnController {
         }
         if PolyglotButtonAsk.matches(transcript) {
             let result = answerPolyglotButtons(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if HomeEditAsk.matches(transcript) {
+            let result = answerHomeEdit(speak: speak)
             remember(transcript, result.spoken)
             return result
         }
