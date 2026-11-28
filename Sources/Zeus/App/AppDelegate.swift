@@ -494,6 +494,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             MusicCardVoice.speakCard = { [weak self] in self?.voice.sayMusicCard() }
             FocusCardVoice.speakCard = { [weak self] in self?.voice.sayFocusCard() }
             SummaryCardVoice.speakCard = { [weak self] in self?.voice.saySummaryCard() }
+            BatteryCardVoice.speakCard = { [weak self] in self?.voice.sayBatteryCard() }
             ExtraPreferences.speakEvents = { [weak self] in self?.voice.saySoundEvents() }
             OtherAppsVoice.speakApps = { [weak self] in self?.voice.sayOtherApps() }
             HomeSlots.speakStyles = { [weak self] in self?.voice.sayHomeStyles() }

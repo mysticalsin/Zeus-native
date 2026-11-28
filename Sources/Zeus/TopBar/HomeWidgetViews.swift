@@ -632,6 +632,7 @@ struct HomeWidgetCard: View {
                         caption("Battery", charging ? "Charging" : (topBar.battery?.pluggedIn == true ? "Plugged in" : "On battery"))
                         Spacer(minLength: 4)
                         GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the battery") { sayBattery() }
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the battery card says") { BatteryCardVoice.speakCard() }
                     }
                     Spacer(minLength: 0)
                     HStack(alignment: .lastTextBaseline) {
@@ -646,6 +647,7 @@ struct HomeWidgetCard: View {
                         caption("Battery", "No battery on this Mac")
                         Spacer(minLength: 4)
                         GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the battery") { sayBattery() }
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the battery card says") { BatteryCardVoice.speakCard() }
                     }
                     Spacer(minLength: 0)
                 }
@@ -1048,6 +1050,12 @@ enum FocusCardVoice {
 
 /// The weather summary speaks the sky and the degrees it prints. It does not fetch the forecast or speak the city.
 enum SummaryCardVoice {
+    static var speakCard: () -> Void = {}
+}
+
+/// The battery card speaks its caption and percent, and whether the number is marked low.
+/// It does not change the power settings.
+enum BatteryCardVoice {
     static var speakCard: () -> Void = {}
 }
 

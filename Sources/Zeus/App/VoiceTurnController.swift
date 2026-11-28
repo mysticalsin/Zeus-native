@@ -18830,6 +18830,76 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The battery card, or a spoken "what does the battery card say", says the caption and the percent.
+    func sayBatteryCard() {
+        presentBatteryCard(speak: true)
+    }
+
+    private func answerBatteryCard(speak: Bool) -> TurnResult {
+        presentBatteryCard(speak: speak)
+        return TurnResult(spoken: batteryCardLine())
+    }
+
+    private func presentBatteryCard(speak: Bool) {
+        let parts = batteryCardParts()
+        let line = BatteryCardAsk.line(see: parts.see, word: parts.word, level: parts.level)
+        let plan = BatteryCardDraw.plan(see: parts.see, word: parts.word, level: parts.level)
+        buddy.idle()
+        showBatteryCard(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same caption and percent the battery card draws. Nothing about power is changed.
+    private func batteryCardParts() -> (see: String, word: String, level: String) {
+        let stored = HomeSlots.settingIDs.map { SettingsStore.shared.string($0) }
+        guard HomeSlots(stored).kinds.contains(.battery) else { return ("Off", "Hidden", "Hidden") }
+        guard let bar = notch.topBar else { return ("Gone", "Hidden", "Hidden") }
+        guard let level = bar.battery?.level, (0...100).contains(level) else {
+            return bar.battery == nil ? ("None", "None", "Hidden") : ("Ready", "Bad", "0")
+        }
+        let charging = bar.battery?.charging == true
+        let plugged = bar.battery?.pluggedIn == true
+        let word = charging ? "Charging" : (plugged ? "Plugged" : "Battery")
+        return ("Ready", word, String(level))
+    }
+
+    private func batteryCardLine() -> String {
+        let parts = batteryCardParts()
+        return BatteryCardAsk.line(see: parts.see, word: parts.word, level: parts.level)
+    }
+
+    /// Draws Cell, then the three facts. The caller speaks the full line.
+    private func showBatteryCard(_ plan: BatteryCardDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyBatteryCard(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyBatteryCard(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyBatteryCard(_ plan: BatteryCardDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -20432,6 +20502,11 @@ final class VoiceTurnController {
         }
         if SummaryCardAsk.matches(transcript) {
             let result = answerSummaryCard(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if BatteryCardAsk.matches(transcript) {
+            let result = answerBatteryCard(speak: speak)
             remember(transcript, result.spoken)
             return result
         }
