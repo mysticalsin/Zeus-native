@@ -27483,6 +27483,67 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The recordly page button, or a spoken "what does the recordly page button say", says Previous page or Next page.
+    func sayPageButtons() {
+        presentPageButtons(speak: true)
+    }
+
+    private func answerPageButtons(speak: Bool) -> TurnResult {
+        presentPageButtons(speak: speak)
+        return TurnResult(spoken: pageButtonLine())
+    }
+
+    private func presentPageButtons(speak: Bool) {
+        let parts = pageButtonParts()
+        let line = PageButtonAsk.line(back: parts.back, next: parts.next)
+        let plan = PageButtonDraw.plan(back: parts.back, next: parts.next)
+        buddy.idle()
+        showPageButtons(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same Previous page and Next page buttons the window list draws. Nothing is turned.
+    private func pageButtonParts() -> (back: String, next: String) {
+        (PageButtonVoice.back, PageButtonVoice.next)
+    }
+
+    private func pageButtonLine() -> String {
+        let parts = pageButtonParts()
+        return PageButtonAsk.line(back: parts.back, next: parts.next)
+    }
+
+    /// Draws Page, then the two facts. The caller speaks the full line.
+    private func showPageButtons(_ plan: PageButtonDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyPageButtons(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyPageButtons(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyPageButtons(_ plan: PageButtonDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -29710,6 +29771,11 @@ final class VoiceTurnController {
         }
         if NotesButtonAsk.matches(transcript) {
             let result = answerNotesButtons(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if PageButtonAsk.matches(transcript) {
+            let result = answerPageButtons(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

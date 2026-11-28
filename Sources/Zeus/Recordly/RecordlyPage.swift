@@ -68,6 +68,28 @@ enum WindowButtonVoice {
     static var detailOpen = false
 }
 
+/// The window-list pager speaks Previous page and Next page. It does not turn the page or reload windows.
+enum PageButtonVoice {
+    static var speakPage: () -> Void = {}
+    static var back = "Hidden"
+    static var next = "Hidden"
+
+    static func sync(pages: Int, current: Int) {
+        guard pages > 1 else {
+            back = "Hidden"
+            next = "Hidden"
+            return
+        }
+        back = current > 0 ? "Ready" : "Dim"
+        next = current < pages - 1 ? "Ready" : "Dim"
+    }
+
+    static func close() {
+        back = "Hidden"
+        next = "Hidden"
+    }
+}
+
 struct RecordlyPage: View {
     let topBar: TopBarModel
     let recordly: RecordlyController
@@ -81,6 +103,7 @@ struct RecordlyPage: View {
                 Spacer(minLength: 0)
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many screens") { topBar.speakScreens() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Recordly source button says") { WindowButtonVoice.speakWindow() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the recordly page button says") { PageButtonVoice.speakPage() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say if recording") { topBar.speakRecording() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how Recordly export is set") { RecordlyExportVoice.speakExport() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what Recordly captures") { RecordlyCaptureVoice.speakCapture() }
@@ -634,6 +657,7 @@ private struct RecordlyWindowGrid: View {
                 Text(text).font(TopBarStyle.label(9)).foregroundStyle(Theme.cloudSecondary).lineLimit(1).help(text)
             }
             Spacer(minLength: 4)
+            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the recordly page button says") { PageButtonVoice.speakPage() }
             if pages > 1 {
                 pagerButton("chevron.left", label: "Previous page", enabled: current > 0) { turn(to: current - 1) }
                 Text("\(current + 1) / \(pages)")
@@ -645,6 +669,10 @@ private struct RecordlyWindowGrid: View {
                 .disabled(!recordly.canChooseSource)
                 .accessibilityLabel("Refresh windows")
         }
+        .onAppear { PageButtonVoice.sync(pages: pages, current: current) }
+        .onDisappear { PageButtonVoice.close() }
+        .onChange(of: pages) { PageButtonVoice.sync(pages: pages, current: current) }
+        .onChange(of: current) { PageButtonVoice.sync(pages: pages, current: current) }
     }
 
     private func turn(to target: Int) {
