@@ -1110,6 +1110,11 @@ enum ClipKindsVoice {
     static var speakKinds: () -> Void = {}
 }
 
+/// Clipboard text and files speak how many text items and how many files are kept. The words stay unspoken.
+enum ClipTextVoice {
+    static var speakText: () -> Void = {}
+}
+
 struct ClipboardPage: View {
     let topBar: TopBarModel
 
@@ -1125,6 +1130,7 @@ struct ClipboardPage: View {
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which clips are showing") { ClipboardFilterVoice.speakFilter() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how the clipboard search is set") { ClipSearchVoice.speakSearch() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many clipboard images") { ClipKindsVoice.speakKinds() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many clipboard text items") { ClipTextVoice.speakText() }
                 AccessPrompt(symbol: "doc.on.clipboard", title: "Clipboard empty",
                              detail: "Copy anything. Click an item to copy it again. Passwords that password managers mark as concealed are never kept.",
                              button: nil) {}
@@ -1158,6 +1164,7 @@ struct ClipboardPage: View {
                     GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which clips are showing") { ClipboardFilterVoice.speakFilter() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how the clipboard search is set") { ClipSearchVoice.speakSearch() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many clipboard images") { ClipKindsVoice.speakKinds() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many clipboard text items") { ClipTextVoice.speakText() }
                     GlyphButton(symbol: "trash", size: 10, tint: Theme.cloudSecondary, label: "Clear clipboard") {
                         topBar.clipboard.clear()
                     }

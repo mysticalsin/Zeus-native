@@ -16769,6 +16769,71 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The clipboard, or a spoken "how many clipboard text items", says the text count and the file count.
+    func sayClipText() {
+        presentClipText(speak: true)
+    }
+
+    private func answerClipText(speak: Bool) -> TurnResult {
+        presentClipText(speak: speak)
+        return TurnResult(spoken: clipTextLine())
+    }
+
+    private func presentClipText(speak: Bool) {
+        let parts = clipTextParts()
+        let line = ClipTextAsk.line(text: parts.text, files: parts.files)
+        let plan = ClipTextDraw.plan(text: parts.text, files: parts.files)
+        buddy.idle()
+        showClipText(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The clips already kept. Counts match the Text and Files chips. Words, paths, and apps stay unspoken.
+    private func clipTextParts() -> (text: String, files: String) {
+        guard let entries = notch.topBar?.clipboard.entries else { return ("Missing", "0") }
+        let texts = entries.filter { ClipboardFilter.text.includes($0) }.count
+        let files = entries.filter { ClipboardFilter.files.includes($0) }.count
+        guard texts <= 99, files <= 99 else { return ("100", "0") }
+        return (String(texts), String(files))
+    }
+
+    private func clipTextLine() -> String {
+        let parts = clipTextParts()
+        return ClipTextAsk.line(text: parts.text, files: parts.files)
+    }
+
+    /// Draws Held, then the two facts. The caller speaks the full line.
+    private func showClipText(_ plan: ClipTextDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyClipText(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyClipText(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyClipText(_ plan: ClipTextDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -18226,6 +18291,11 @@ final class VoiceTurnController {
         }
         if BrainTodayAsk.matches(transcript) {
             let result = answerBrainToday(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if ClipTextAsk.matches(transcript) {
+            let result = answerClipText(speak: speak)
             remember(transcript, result.spoken)
             return result
         }
