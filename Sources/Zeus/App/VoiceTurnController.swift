@@ -24084,6 +24084,72 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The admin-rule button, or a spoken "what does the admin rule button say", says Remove, Set up, or Waiting.
+    func sayRuleButtons() {
+        presentRuleButtons(speak: true)
+    }
+
+    private func answerRuleButtons(speak: Bool) -> TurnResult {
+        presentRuleButtons(speak: speak)
+        return TurnResult(spoken: ruleButtonLine())
+    }
+
+    private func presentRuleButtons(speak: Bool) {
+        let parts = ruleButtonParts()
+        let line = RuleButtonAsk.line(face: parts.face, list: parts.list)
+        let plan = RuleButtonDraw.plan(face: parts.face, list: parts.list)
+        buddy.idle()
+        showRuleButtons(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same rule button and freeze-list button the settings page draws. Nothing is installed.
+    private func ruleButtonParts() -> (face: String, list: String) {
+        let insomnia = InsomniaController.shared
+        let face: String
+        if insomnia.setup.isReady { face = insomnia.setupBusy ? "Held" : "Remove" }
+        else { face = insomnia.setupBusy ? "Wait" : "Setup" }
+        let list = InsomniaPageState.shared.pickerOpen ? "Done" : "Add"
+        return (face, list)
+    }
+
+    private func ruleButtonLine() -> String {
+        let parts = ruleButtonParts()
+        return RuleButtonAsk.line(face: parts.face, list: parts.list)
+    }
+
+    /// Draws Rule, then the two facts. The caller speaks the full line.
+    private func showRuleButtons(_ plan: RuleButtonDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyRuleButtons(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyRuleButtons(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyRuleButtons(_ plan: RuleButtonDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -26056,6 +26122,11 @@ final class VoiceTurnController {
         }
         if PrompterNoteAsk.matches(transcript) {
             let result = answerPrompterNotes(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if RuleButtonAsk.matches(transcript) {
+            let result = answerRuleButtons(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

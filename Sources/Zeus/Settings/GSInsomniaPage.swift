@@ -11,6 +11,12 @@ enum FreezeSetupVoice {
     static var speakFreeze: () -> Void = {}
 }
 
+/// The admin-rule button speaks Remove, Set up, or Waiting, and whether the freeze list says Done.
+/// Nothing is installed or removed.
+enum RuleButtonVoice {
+    static var speakRule: () -> Void = {}
+}
+
 /// The Insomnia cards speak lid-closed mode, mute, and Low Power Mode. They do not install the rule.
 enum InsomniaSetupVoice {
     static var speakSetup: () -> Void = {}
@@ -46,6 +52,7 @@ struct InsomniaSettingsPage: View {
             }
             GSRow(symbol: "lock.shield", title: "Admin rule", text: insomnia.setup.text) {
                 HStack(spacing: 10) {
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the admin rule button says") { RuleButtonVoice.speakRule() }
                     GSStatus(ok: insomnia.setup.isReady, text: insomnia.setup.isReady ? "Set up" : "Not set up")
                     if insomnia.setup.isReady {
                         Button("Remove", action: insomnia.uninstallRule).buttonStyle(GSButtonStyle()).disabled(insomnia.setupBusy)
@@ -79,11 +86,14 @@ struct InsomniaSettingsPage: View {
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how the lid-closed rule is set") { FreezeSetupVoice.speakFreeze() }
             }
             GSRow(symbol: "snowflake", title: "Freeze these apps", text: "Paused while the lid is closed, resumed when it opens. Zeus, terminals, editors and agents are never frozen.") {
+                HStack(spacing: 8) {
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the admin rule button says") { RuleButtonVoice.speakRule() }
                 Button(page.pickerOpen ? "Done" : "Add from running apps") {
                     page.running = insomnia.freezableRunningApps()
                     page.pickerOpen.toggle()
                 }
                 .buttonStyle(GSButtonStyle())
+                }
             }
             if insomnia.freezeBundleIDs.isEmpty, !page.pickerOpen {
                 GSInfo(text: "No apps yet. Chat apps like Slack or Discord are good picks.")
