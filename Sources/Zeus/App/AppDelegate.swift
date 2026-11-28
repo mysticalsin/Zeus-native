@@ -478,6 +478,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             FocusRingVoice.speakRing = { [weak self] in self?.voice.sayFocusRing() }
             WeekStripVoice.speakStrip = { [weak self] in self?.voice.sayWeekStrip() }
             MusicButtonsVoice.speakButtons = { [weak self] in self?.voice.sayMusicButtons() }
+            DayRowVoice.speakRow = { [weak self] in self?.voice.sayDayRow() }
             ExtraPreferences.speakEvents = { [weak self] in self?.voice.saySoundEvents() }
             OtherAppsVoice.speakApps = { [weak self] in self?.voice.sayOtherApps() }
             HomeSlots.speakStyles = { [weak self] in self?.voice.sayHomeStyles() }

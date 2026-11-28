@@ -17686,6 +17686,76 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The day row, or a spoken "how many forecast days", says the count and whether four fit.
+    func sayDayRow() {
+        presentDayRow(speak: true)
+    }
+
+    private func answerDayRow(speak: Bool) -> TurnResult {
+        presentDayRow(speak: speak)
+        return TurnResult(spoken: dayRowLine())
+    }
+
+    private func presentDayRow(speak: Bool) {
+        let parts = dayRowParts()
+        let line = DayRowAsk.line(see: parts.see, count: parts.count, row: parts.row)
+        let plan = DayRowDraw.plan(see: parts.see, count: parts.count, row: parts.row)
+        buddy.idle()
+        showDayRow(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same days the Home day row draws. Temperatures stay unspoken, and nothing is fetched.
+    private func dayRowParts() -> (see: String, count: String, row: String) {
+        guard notch.topBar != nil else { return ("Missing", "0", "Hidden") }
+        let stored = HomeSlots.settingIDs.map { SettingsStore.shared.string($0) }
+        let onHome = HomeSlots(stored).kinds.contains(.weather)
+        let style = HomeWidgetKind.weather.resolveVariant(SettingsStore.shared.string(HomeWidgetKind.weather.variantSettingID))
+        guard onHome, style == "days" else { return ("Off", "Hidden", "Hidden") }
+        guard let weather = notch.topBar?.weather else { return ("Missing", "Hidden", "Hidden") }
+        let count = weather.days.count
+        guard count <= 99 else { return ("100", "100", "Some") }
+        if count == 0 { return ("Empty", "0", "None") }
+        return ("Ready", String(count), count > DayRowAsk.shown ? "Some" : "All")
+    }
+
+    private func dayRowLine() -> String {
+        let parts = dayRowParts()
+        return DayRowAsk.line(see: parts.see, count: parts.count, row: parts.row)
+    }
+
+    /// Draws Days, then the three facts. The caller speaks the full line.
+    private func showDayRow(_ plan: DayRowDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyDayRow(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyDayRow(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyDayRow(_ plan: DayRowDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -19208,6 +19278,11 @@ final class VoiceTurnController {
         }
         if MusicButtonsAsk.matches(transcript) {
             let result = answerMusicButtons(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if DayRowAsk.matches(transcript) {
+            let result = answerDayRow(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

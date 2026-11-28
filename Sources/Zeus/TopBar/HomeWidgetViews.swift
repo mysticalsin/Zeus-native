@@ -276,9 +276,13 @@ struct HomeWidgetCard: View {
     }
 
     private func weatherDays(_ weather: WeatherSnapshot) -> some View {
-        let days = Array(weather.days.prefix(4))
+        let days = Array(weather.days.prefix(DayRowAsk.shown))
         return VStack(alignment: .leading, spacing: 0) {
-            Text(place.isEmpty ? "Days" : "Days · \(place)").font(GlanceType.title).foregroundStyle(Color.white.opacity(0.70)).lineLimit(1)
+            HStack(spacing: 6) {
+                Text(place.isEmpty ? "Days" : "Days · \(place)").font(GlanceType.title).foregroundStyle(Color.white.opacity(0.70)).lineLimit(1)
+                Spacer(minLength: 0)
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the day row fits") { DayRowVoice.speakRow() }
+            }
             Spacer(minLength: 0)
             if days.isEmpty {
                 Text("Forecast updating").font(GlanceType.title).foregroundStyle(Color.white.opacity(0.5))
@@ -979,6 +983,11 @@ struct MiniMonth: View {
             }
         }
     }
+}
+
+/// The day row speaks how many forecast days there are and whether four fit. It does not fetch the forecast.
+enum DayRowVoice {
+    static var speakRow: () -> Void = {}
 }
 
 /// The week strip speaks how many of the seven days are busy and whether today is one of them.
