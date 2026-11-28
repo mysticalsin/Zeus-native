@@ -28362,6 +28362,68 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The Jev button, or a spoken "what does the jev button say", says Confirm no charge or Try with Jev.
+    func sayJevButtons() {
+        presentJevButtons(speak: true)
+    }
+
+    private func answerJevButtons(speak: Bool) -> TurnResult {
+        presentJevButtons(speak: speak)
+        return TurnResult(spoken: jevButtonLine())
+    }
+
+    private func presentJevButtons(speak: Bool) {
+        let parts = jevButtonParts()
+        let line = JevButtonAsk.line(pause: parts.pause, trial: parts.trial)
+        let plan = JevButtonDraw.plan(pause: parts.pause, trial: parts.trial)
+        buddy.idle()
+        showJevButtons(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same Confirm no charge and Try with Jev buttons the Engine page draws. Nothing is billed.
+    private func jevButtonParts() -> (pause: String, trial: String) {
+        guard JevButtonVoice.onPage else { return ("Away", "Away") }
+        return (JevButtonVoice.pause, JevButtonVoice.trial)
+    }
+
+    private func jevButtonLine() -> String {
+        let parts = jevButtonParts()
+        return JevButtonAsk.line(pause: parts.pause, trial: parts.trial)
+    }
+
+    /// Draws Jev, then the two facts. The caller speaks the full line.
+    private func showJevButtons(_ plan: JevButtonDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyJevButtons(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyJevButtons(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyJevButtons(_ plan: JevButtonDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -30659,6 +30721,11 @@ final class VoiceTurnController {
         }
         if DrawButtonAsk.matches(transcript) {
             let result = answerDrawButtons(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if JevButtonAsk.matches(transcript) {
+            let result = answerJevButtons(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

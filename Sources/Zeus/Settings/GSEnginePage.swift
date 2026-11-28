@@ -6,6 +6,26 @@ enum JevSetupVoice {
     static var speakJev: () -> Void = {}
 }
 
+/// Confirm no charge and Try with Jev speak which Jev buttons are up. Nothing is billed or retried.
+enum JevButtonVoice {
+    static var speakButtons: () -> Void = {}
+    static var onPage = false
+    static var pause = "Hidden"
+    static var trial = "Hidden"
+
+    static func sync(pause: String, trial: Bool) {
+        onPage = true
+        self.pause = pause
+        self.trial = trial ? "Shown" : "Hidden"
+    }
+
+    static func close() {
+        onPage = false
+        pause = "Hidden"
+        trial = "Hidden"
+    }
+}
+
 /// Draft for the Jev key field (this toolchain has no SwiftUI `@State` macro).
 @MainActor
 @Observable
@@ -42,6 +62,7 @@ struct EnginePage: View {
             GSRow(symbol: "bolt", title: "Jev", text: center.jevReadiness.statusText) {
                 HStack(spacing: 8) {
                     GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how Jev is set") { JevSetupVoice.speakJev() }
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Jev button says") { JevButtonVoice.speakButtons() }
                     GSStatus(ok: center.jevReadiness == .ready, text: center.jevReadiness == .ready ? "On" : "Off")
                 }
             }
@@ -107,6 +128,7 @@ struct EnginePage: View {
                             .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(GS.window))
                             .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(GS.buttonStroke, lineWidth: 1))
                             .accessibilityLabel("Billed cloud model input tokens")
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Jev button says") { JevButtonVoice.speakButtons() }
                         Button("Record usage", action: reconcileBilledUsage)
                             .buttonStyle(GSButtonStyle()).disabled(parsedBilledInputTokens == nil)
                     }
@@ -114,18 +136,25 @@ struct EnginePage: View {
                 GSRow(title: "No charge", text: "Choose only after provider usage confirms this request was not billed.") {
                     if page.confirmingNoCharge {
                         HStack(spacing: 8) {
+                            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Jev button says") { JevButtonVoice.speakButtons() }
                             Button("Yes, not billed") { confirmNoCharge() }
                                 .buttonStyle(GSButtonStyle(prominent: true))
                                 .accessibilityLabel("Yes, provider usage shows this request was not billed")
                             Button("Cancel") { page.confirmingNoCharge = false }.buttonStyle(GSButtonStyle())
                         }
                     } else {
-                        Button("Confirm no charge") { page.confirmingNoCharge = true }.buttonStyle(GSButtonStyle())
+                        HStack(spacing: 8) {
+                            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Jev button says") { JevButtonVoice.speakButtons() }
+                            Button("Confirm no charge") { page.confirmingNoCharge = true }.buttonStyle(GSButtonStyle())
+                        }
                     }
                 }
             }
             if let message = center.jevMessage { GSInfo(text: message) }
         }
+        .onAppear { publishJevButtons() }
+        .onDisappear { JevButtonVoice.close() }
+        .onChange(of: jevButtonToken) { publishJevButtons() }
         GSCard("Recent answers") {
             if center.history.isEmpty {
                 GSRow(title: "Nothing yet", text: "Commands you give appear here with the engine that understood them.")
@@ -136,6 +165,7 @@ struct EnginePage: View {
                     HStack(spacing: 8) {
                         EngineBadge(engine: record.engineName)
                         if !testMode, record.decision?.source != .jev, center.jevAvailable {
+                            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Jev button says") { JevButtonVoice.speakButtons() }
                             Button("Try with Jev") { Task { await center.tryWithJev(record) } }
                                 .buttonStyle(GSButtonStyle()).accessibilityLabel("Run \(record.utterance) again with Jev")
                         }
@@ -161,6 +191,25 @@ struct EnginePage: View {
         .background(Color.orange.opacity(0.09), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.orange.opacity(0.5)))
         .accessibilityElement(children: .combine)
+    }
+
+    /// Confirm no charge, or Try with Jev. Reading them does not bill a request or retry one.
+    private var jevButtonToken: String {
+        let parts = jevButtonParts()
+        return "\(parts.pause)|\(parts.trial)"
+    }
+
+    private func jevButtonParts() -> (pause: String, trial: Bool) {
+        let pause = center.jevReservationStatus == .reconciliationRequired
+            ? (page.confirmingNoCharge ? "Yes" : "Ask")
+            : "Hidden"
+        let trial = !testMode && center.jevAvailable && center.history.prefix(6).contains { $0.decision?.source != .jev }
+        return (pause, trial)
+    }
+
+    private func publishJevButtons() {
+        let parts = jevButtonParts()
+        JevButtonVoice.sync(pause: parts.pause, trial: parts.trial)
     }
 
     /// Return in an empty field must not remove the saved key; Remove is the only way to delete it.
