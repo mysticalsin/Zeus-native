@@ -46,6 +46,26 @@ enum JevKeyVoice {
     }
 }
 
+/// Set limit and Remove speak which monthly-limit buttons are up. The amount stays unspoken.
+enum LimitButtonVoice {
+    static var speakLimit: () -> Void = {}
+    static var onPage = false
+    static var set = "Dim"
+    static var drop = "Hidden"
+
+    static func sync(set: String, drop: String) {
+        onPage = true
+        self.set = set
+        self.drop = drop
+    }
+
+    static func close() {
+        onPage = false
+        set = "Dim"
+        drop = "Hidden"
+    }
+}
+
 /// Draft for the Jev key field (this toolchain has no SwiftUI `@State` macro).
 @MainActor
 @Observable
@@ -127,6 +147,7 @@ struct EnginePage: View {
                         .accessibilityLabel("Jev monthly limit in US dollars")
                         .accessibilityIdentifier("settings.engine.jevLimit")
                         .onSubmit(saveCap)
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the limit button says") { LimitButtonVoice.speakLimit() }
                     Button("Set limit", action: saveCap).buttonStyle(GSButtonStyle()).disabled(parsedCapDraft == nil)
                     if (center.jevBudget.monthlyCap ?? 0) > 0 {
                         Button("Remove") { page.capDraft = ""; center.setJevCap(nil) }.buttonStyle(GSButtonStyle())
@@ -179,13 +200,16 @@ struct EnginePage: View {
         .onAppear {
             publishJevButtons()
             publishJevKeyButtons()
+            publishLimitButtons()
         }
         .onDisappear {
             JevButtonVoice.close()
             JevKeyVoice.close()
+            LimitButtonVoice.close()
         }
         .onChange(of: jevButtonToken) { publishJevButtons() }
         .onChange(of: jevKeyToken) { publishJevKeyButtons() }
+        .onChange(of: limitToken) { publishLimitButtons() }
         GSCard("Recent answers") {
             if center.history.isEmpty {
                 GSRow(title: "Nothing yet", text: "Commands you give appear here with the engine that understood them.")
@@ -259,6 +283,23 @@ struct EnginePage: View {
     private func publishJevKeyButtons() {
         let parts = jevKeyParts()
         JevKeyVoice.sync(save: parts.save, drop: parts.drop)
+    }
+
+    /// Set limit follows a real amount. Remove follows a saved limit. Reading them does not save or clear it.
+    private var limitToken: String {
+        let parts = limitParts()
+        return "\(parts.set)|\(parts.drop)"
+    }
+
+    private func limitParts() -> (set: String, drop: String) {
+        let set = parsedCapDraft == nil ? "Dim" : "Ready"
+        let drop = (center.jevBudget.monthlyCap ?? 0) > 0 ? "Shown" : "Hidden"
+        return (set, drop)
+    }
+
+    private func publishLimitButtons() {
+        let parts = limitParts()
+        LimitButtonVoice.sync(set: parts.set, drop: parts.drop)
     }
 
     /// Return in an empty field must not remove the saved key; Remove is the only way to delete it.
