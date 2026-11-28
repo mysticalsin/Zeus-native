@@ -17908,6 +17908,74 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The shelf grid, or a spoken "how many loose shelf files", says the loose files and the stacks.
+    func sayShelfGrid() {
+        presentShelfGrid(speak: true)
+    }
+
+    private func answerShelfGrid(speak: Bool) -> TurnResult {
+        presentShelfGrid(speak: speak)
+        return TurnResult(spoken: shelfGridLine())
+    }
+
+    private func presentShelfGrid(speak: Bool) {
+        let parts = shelfGridParts()
+        let line = ShelfGridAsk.line(files: parts.files, stacks: parts.stacks)
+        let plan = ShelfGridDraw.plan(files: parts.files, stacks: parts.stacks)
+        buddy.idle()
+        showShelfGrid(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same cells the shelf grid draws. Names stay unspoken, and nothing is moved.
+    private func shelfGridParts() -> (files: String, stacks: String) {
+        guard let shelf = notch.topBar?.shelf else { return ("Missing", "0") }
+        let cells = ShelfStacks.cells(shelf)
+        let loose = cells.reduce(into: 0) { count, cell in
+            if case .item = cell { count += 1 }
+        }
+        let stacks = cells.count - loose
+        guard loose <= 999, stacks <= 999 else { return ("1000", "0") }
+        return (String(loose), String(stacks))
+    }
+
+    private func shelfGridLine() -> String {
+        let parts = shelfGridParts()
+        return ShelfGridAsk.line(files: parts.files, stacks: parts.stacks)
+    }
+
+    /// Draws Cells, then the two facts. The caller speaks the full line.
+    private func showShelfGrid(_ plan: ShelfGridDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyShelfGrid(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyShelfGrid(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyShelfGrid(_ plan: ShelfGridDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -19445,6 +19513,11 @@ final class VoiceTurnController {
         }
         if MonthCardAsk.matches(transcript) {
             let result = answerMonthCard(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if ShelfGridAsk.matches(transcript) {
+            let result = answerShelfGrid(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

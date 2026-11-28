@@ -1309,6 +1309,11 @@ enum ShelfMediaVoice {
     static var speakMedia: () -> Void = {}
 }
 
+/// The shelf grid speaks how many loose files and how many stacks it draws. Names stay unspoken.
+enum ShelfGridVoice {
+    static var speakGrid: () -> Void = {}
+}
+
 struct ShelfPage: View {
     let topBar: TopBarModel
     /// The stack whose files are laid out in a ribbon, if one is open.
@@ -1324,6 +1329,7 @@ struct ShelfPage: View {
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what's on the shelf") { topBar.speakShelf() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say shelf verification and stacks") { ShelfStackVoice.speakStacks() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many shelf files are media") { ShelfMediaVoice.speakMedia() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how the shelf grid is set") { ShelfGridVoice.speakGrid() }
                 Text("Drag them out again, AirDrop, or transcribe audio")
                     .font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudQuiet).multilineTextAlignment(.center)
             }

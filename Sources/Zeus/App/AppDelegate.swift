@@ -481,6 +481,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             DayRowVoice.speakRow = { [weak self] in self?.voice.sayDayRow() }
             UpNextVoice.speakCard = { [weak self] in self?.voice.sayUpNext() }
             MonthCardVoice.speakCard = { [weak self] in self?.voice.sayMonthCard() }
+            ShelfGridVoice.speakGrid = { [weak self] in self?.voice.sayShelfGrid() }
             ExtraPreferences.speakEvents = { [weak self] in self?.voice.saySoundEvents() }
             OtherAppsVoice.speakApps = { [weak self] in self?.voice.sayOtherApps() }
             HomeSlots.speakStyles = { [weak self] in self?.voice.sayHomeStyles() }
