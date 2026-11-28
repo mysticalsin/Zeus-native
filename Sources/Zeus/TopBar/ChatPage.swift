@@ -6,6 +6,11 @@ enum ChatHubVoice {
     static var speakHub: () -> Void = {}
 }
 
+/// The new chat form speaks whether an instruction is typed and whether a folder is chosen. It does not start a chat.
+enum NewChatFormVoice {
+    static var speakForm: () -> Void = {}
+}
+
 /// Chat tab as the agent hub. Running Claude Code, Codex, Gemini and Cursor sessions on the left,
 /// the selected one on the right with a reply field that types into its terminal (after an approval
 /// card); "New chat" picks an agent, a project folder and an instruction and starts it in a terminal.
@@ -35,6 +40,7 @@ struct ChatPage: View {
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many chats") { chat.speakChats() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether history or a new chat is open") { ChatHubVoice.speakHub() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the chat window is open") { ChatPaneVoice.speakPane() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how the new chat form is set") { NewChatFormVoice.speakForm() }
                 if chat.isSending {
                     Text("Writing…").font(TopBarStyle.label(11, .medium)).foregroundStyle(Theme.cloudQuiet).transition(.opacity)
                 }

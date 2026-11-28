@@ -16146,6 +16146,71 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The new chat form, or a spoken "is the new chat form open", says whether it is filled. Nothing is started.
+    func sayNewChatForm() {
+        presentNewChatForm(speak: true)
+    }
+
+    private func answerNewChatForm(speak: Bool) -> TurnResult {
+        presentNewChatForm(speak: speak)
+        return TurnResult(spoken: newChatFormLine())
+    }
+
+    private func presentNewChatForm(speak: Bool) {
+        let parts = newChatFormParts()
+        let line = NewChatFormAsk.line(form: parts.form, line: parts.line, folder: parts.folder)
+        let plan = NewChatFormDraw.plan(form: parts.form, line: parts.line, folder: parts.folder)
+        buddy.idle()
+        showNewChatForm(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The form already on the chat page. The instruction and the folder name stay unspoken, and nothing is launched.
+    private func newChatFormParts() -> (form: String, line: String, folder: String) {
+        let hub = AgentHub.shared
+        guard hub.creating else { return ("Closed", "Hidden", "Hidden") }
+        let typed = !hub.newInstruction.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let name = URL(fileURLWithPath: hub.newDirectory).lastPathComponent
+        return ("Open", typed ? "Typed" : "Empty", name.isEmpty ? "None" : "Set")
+    }
+
+    private func newChatFormLine() -> String {
+        let parts = newChatFormParts()
+        return NewChatFormAsk.line(form: parts.form, line: parts.line, folder: parts.folder)
+    }
+
+    /// Draws Form, then the three facts. The caller speaks the full line.
+    private func showNewChatForm(_ plan: NewChatFormDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyNewChatForm(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyNewChatForm(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyNewChatForm(_ plan: NewChatFormDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -17558,6 +17623,11 @@ final class VoiceTurnController {
         }
         if RecordlyButtonAsk.matches(transcript) {
             let result = answerRecordlyButton(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if NewChatFormAsk.matches(transcript) {
+            let result = answerNewChatForm(speak: speak)
             remember(transcript, result.spoken)
             return result
         }
