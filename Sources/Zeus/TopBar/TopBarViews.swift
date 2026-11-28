@@ -254,6 +254,12 @@ enum OpenPageVoice {
     static var speakPage: () -> Void = {}
 }
 
+/// The notch header speaks whether the island is closed, peeked, or open, and which card is showing.
+/// It does not open or close the notch.
+enum NotchShapeVoice {
+    static var speakShape: () -> Void = {}
+}
+
 /// Tab icons along the top of the open notch, split around the camera housing like the
 /// menu bar itself. The selected tab sits on a sliding pill.
 struct TopBarHeader: View {
@@ -284,6 +290,7 @@ struct TopBarHeader: View {
             .background(Capsule().fill(GlanceTint.capsule))
             .overlay(Capsule().strokeBorder(GlanceTint.capsuleRim, lineWidth: 1))
             Spacer(minLength: 0)
+            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the notch is open") { NotchShapeVoice.speakShape() }
             GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which tab is open") { OpenPageVoice.speakPage() }
             Button { MoreMenu.show(topBar: topBar) } label: {
                 Image(systemName: "ellipsis")

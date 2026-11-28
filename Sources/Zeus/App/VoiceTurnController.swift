@@ -16620,6 +16620,87 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The notch, or a spoken "is the notch open", says the shape and the card that is showing.
+    func sayNotchShape() {
+        presentNotchShape(speak: true)
+    }
+
+    private func answerNotchShape(speak: Bool) -> TurnResult {
+        presentNotchShape(speak: speak)
+        return TurnResult(spoken: notchShapeLine())
+    }
+
+    private func presentNotchShape(speak: Bool) {
+        let parts = notchShapeParts()
+        let line = NotchShapeAsk.line(shape: parts.shape, face: parts.face)
+        let plan = NotchShapeDraw.plan(shape: parts.shape, face: parts.face)
+        buddy.idle()
+        showNotchShape(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same shape and card the island draws. Page names, alert text, and agent names stay unspoken.
+    /// The notch is not opened or closed.
+    private func notchShapeParts() -> (shape: String, face: String) {
+        let model = notch.model
+        switch model.presentation {
+        case .panel:
+            return ("Panel", "Page")
+        case .closed:
+            return ("Closed", model.alerts.visible.isEmpty ? "None" : "Alert")
+        case .peek:
+            return ("Peek", peekFace(model))
+        }
+    }
+
+    /// The peek card, in the same order the island draws it.
+    private func peekFace(_ model: NotchModel) -> String {
+        if model.approval != nil { return "Ask" }
+        if model.completion != nil { return "Done" }
+        if model.failure != nil || model.peekSession?.status == .stalled { return "Trouble" }
+        if model.selectionEdit != nil { return "Edit" }
+        if model.workBehind?.streaming == true { return "Work" }
+        if model.recap != nil { return "Recap" }
+        return "None"
+    }
+
+    private func notchShapeLine() -> String {
+        let parts = notchShapeParts()
+        return NotchShapeAsk.line(shape: parts.shape, face: parts.face)
+    }
+
+    /// Draws Notch, then the two facts. The caller speaks the full line.
+    private func showNotchShape(_ plan: NotchShapeDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyNotchShape(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyNotchShape(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyNotchShape(_ plan: NotchShapeDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -18067,6 +18148,11 @@ final class VoiceTurnController {
         }
         if WorldClockCardAsk.matches(transcript) {
             let result = answerWorldClockCard(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if NotchShapeAsk.matches(transcript) {
+            let result = answerNotchShape(speak: speak)
             remember(transcript, result.spoken)
             return result
         }
