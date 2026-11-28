@@ -44,6 +44,12 @@ enum ModeWriteVoice {
     static var speakWrite: () -> Void = {}
 }
 
+/// Add a mode and Remove speak whether Add a mode is dim, and whether a custom mode says Remove.
+/// Nothing is added or removed.
+enum AddButtonVoice {
+    static var speakAdd: () -> Void = {}
+}
+
 /// The vocabulary buttons speak Save vocabulary, and whether Copy is on a recent dictation.
 /// Nothing is saved, opened, or copied.
 enum VocabButtonVoice {
@@ -280,6 +286,7 @@ struct DictationSettingsPage: View {
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the dictation mode") { DictationModeVoice.speakMode() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many extra dictation modes") { ExtraModeVoice.speakExtra() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the dictation mode button says") { ModeWriteVoice.speakWrite() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the add mode button says") { AddButtonVoice.speakAdd() }
             }
             Text("A mode decides how your words are written. Voice writes exactly what you said. The others tidy it with your own AI first.")
                 .font(GS.rowText).foregroundStyle(GS.secondary).padding(.bottom, 4)
@@ -297,6 +304,7 @@ struct DictationSettingsPage: View {
                         isOn: Binding(get: { settings.autoSwitch }, set: { settings.autoSwitch = $0 }))
             GSDivider()
             GSRow(symbol: "plus.circle", title: "New mode") {
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the add mode button says") { AddButtonVoice.speakAdd() }
                 Button("Add a mode") { startEditing(DictationMode(key: "mode-\(Int(Date().timeIntervalSince1970))", name: "New mode", symbol: "sparkles", prompt: "Rewrite this dictation clearly. Keep every fact. Return only the result."), isNew: true) }
                     .buttonStyle(GSButtonStyle()).disabled(controller == nil)
             }
