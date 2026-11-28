@@ -49,6 +49,12 @@ enum LabsButtonVoice {
     static var speakLabs: () -> Void = {}
 }
 
+/// The Mac voice buttons speak Open Spoken Content and Dismiss, or that the note is hidden.
+/// Nothing is opened or dismissed.
+enum HintButtonVoice {
+    static var speakHint: () -> Void = {}
+}
+
 /// Settings > Voice: one voice section (QA19 simplicity), with takeover TTS provider chain inline.
 struct ZeusVoiceCards: View {
     let navigation: GSNavigation
@@ -67,6 +73,7 @@ struct ZeusVoiceCards: View {
             HStack {
                 Spacer(minLength: 0)
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which voice keys are saved") { VoiceKeyVoice.speakKeys() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Mac voice button says") { HintButtonVoice.speakHint() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the voice design button says") { VoiceDesignVoice.speakDesign() }
             }
             GSRow(symbol: "key", title: "ElevenLabs key", text: voice.elevenKeySaved ? "Saved in Keychain. Zeus uses ElevenLabs only when you pick it below." : "Optional cloud voice. Create a key at elevenlabs.io, then paste it here. Stored only in your Keychain. A saved key does not select this voice.") {
@@ -152,6 +159,7 @@ struct ZeusVoiceCards: View {
                 GSRow(symbol: "person.badge.plus", title: "A better Mac voice",
                       text: "Only the basic Mac voices are installed. Without a cloud key Zeus sounds best with an Enhanced or Premium voice. Nothing is downloaded until you choose one.") {
                     HStack(spacing: 10) {
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Mac voice button says") { HintButtonVoice.speakHint() }
                         Button("Open Spoken Content") { Self.openSpokenContent(); voice.macVoiceHintDismissed = true }
                             .buttonStyle(GSButtonStyle(prominent: true))
                         Button("Dismiss") { voice.macVoiceHintDismissed = true }.buttonStyle(GSButtonStyle())
