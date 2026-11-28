@@ -21,6 +21,26 @@ enum BeatButtonVoice {
     static var read: () -> (lead: String, tail: String) = { ("Away", "Away") }
 }
 
+/// Speak and Hold to talk. Nothing is spoken or started.
+enum TalkButtonVoice {
+    static var speakTalk: () -> Void = {}
+    static var onPane = false
+    static var speak = "Away"
+    static var talk = "Away"
+
+    static func sync(speak: String, talk: String) {
+        onPane = true
+        self.speak = speak
+        self.talk = talk
+    }
+
+    static func close() {
+        onPane = false
+        speak = "Away"
+        talk = "Away"
+    }
+}
+
 /// Undo and Redo speak ready or dim while the visual explanation pane is up.
 /// Nothing is undone or redone.
 enum UndoButtonVoice {
@@ -231,15 +251,15 @@ struct ExplanationPane: View {
         }
         .task(id: conversationID) { await controller.open(conversationID: conversationID) }
         .disabled(controller.isClosing)
-        .onAppear { visible = true; controller.reduceMotion = reduceMotion; updateClock(); cacheSnapshot(); UndoButtonVoice.sync(controller); SceneButtonVoice.sync(controller); syncShot(); LoopButtonVoice.sync(controller) }
-        .onDisappear { visible = false; controller.displayClockActive(false); controller.stop(); UndoButtonVoice.closePane(); SceneButtonVoice.close(); ShotButtonVoice.close(); LoopButtonVoice.close() }
-        .onChange(of: controller.microphone.state) { LoopButtonVoice.sync(controller) }
+        .onAppear { visible = true; controller.reduceMotion = reduceMotion; updateClock(); cacheSnapshot(); UndoButtonVoice.sync(controller); SceneButtonVoice.sync(controller); syncShot(); LoopButtonVoice.sync(controller); publishTalk() }
+        .onDisappear { visible = false; controller.displayClockActive(false); controller.stop(); UndoButtonVoice.closePane(); SceneButtonVoice.close(); ShotButtonVoice.close(); LoopButtonVoice.close(); TalkButtonVoice.close() }
+        .onChange(of: controller.microphone.state) { LoopButtonVoice.sync(controller); publishTalk() }
         .onChange(of: controller.scene?.objects.isEmpty) { LoopButtonVoice.sync(controller) }
         .onChange(of: controller.scene?.hasModel3D) { LoopButtonVoice.sync(controller) }
         .onChange(of: settingsOpen) { syncShot() }
         .onChange(of: measuresOpen) { syncShot() }
         .onChange(of: selectedDisplay) { syncShot() }
-        .onChange(of: controller.canInteract) { syncShot() }
+        .onChange(of: controller.canInteract) { syncShot(); publishTalk() }
         .onChange(of: controller.screenContext.isCapturing) { syncShot() }
         .onChange(of: diagnosticsJSON != nil) { syncShot() }
         .onChange(of: controller.canUndo) { UndoButtonVoice.sync(controller) }
@@ -338,6 +358,7 @@ struct ExplanationPane: View {
                     isEnabled: controller.history != nil && controller.microphone.state != .transcribing,
                     begin: controller.beginListening, finish: controller.finishListening, cancel: controller.cancelListening)
                     .frame(width: 112, height: 28)
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the explanation talk button says") { TalkButtonVoice.speakTalk() }
                 Button("Speak") {
                     if controller.microphone.state == .listening { controller.finishListening() }
                     else { controller.beginListening() }
@@ -447,6 +468,15 @@ struct ExplanationPane: View {
             measures: measuresOpen,
             shotReady: controller.canInteract && selectedDisplay != 0 && !controller.screenContext.isCapturing,
             copyReady: diagnosticsJSON != nil)
+    }
+
+    /// Speak and Hold to talk as the composer draws them. Reading this does not start listening.
+    private func publishTalk() {
+        guard visible else { TalkButtonVoice.close(); return }
+        let listening = controller.microphone.state == .listening
+        let pressable = controller.canInteract && controller.microphone.state != .transcribing
+        let talk = listening ? "Stop" : (pressable ? "Hold" : "Soft")
+        TalkButtonVoice.sync(speak: controller.canInteract ? "Ready" : "Dim", talk: talk)
     }
 
     private func refreshDiagnostics() {
