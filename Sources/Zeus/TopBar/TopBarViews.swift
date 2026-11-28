@@ -665,6 +665,7 @@ struct MusicPage: View {
                         GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say shuffle and repeat") { PlaybackModeVoice.speakModes() }
                         GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether lyrics are showing") { LyricShowVoice.speakLyrics() }
                         GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the play button says") { MusicButtonsVoice.speakButtons() }
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the open music button says") { MusicOpenVoice.speakOpen() }
                     }
                     VStack(alignment: .leading, spacing: 8) {
                         if showLyrics {
@@ -1466,6 +1467,12 @@ enum FocusButtonVoice {
 /// The music buttons speak Play or Pause, and which skip buttons are drawn. They do not play or skip.
 enum MusicButtonsVoice {
     static var speakButtons: () -> Void = {}
+}
+
+/// The Open button speaks Music, Spotify, or Chrome, and whether the lyrics button is drawn.
+/// The track and the site stay unspoken. Nothing is opened or played.
+enum MusicOpenVoice {
+    static var speakOpen: () -> Void = {}
 }
 
 struct FocusPage: View {
