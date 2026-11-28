@@ -17,6 +17,26 @@ enum AgentListVoice {
     static var speakList: () -> Void = {}
 }
 
+/// Start focus and Open Agents on the Home cards. Nothing is started or opened.
+enum HomeCardVoice {
+    static var speakCards: () -> Void = {}
+    static var onHome = false
+    static var focus = "Away"
+    static var agents = "Away"
+
+    static func sync(focus: String, agents: String) {
+        onHome = true
+        self.focus = focus
+        self.agents = agents
+    }
+
+    static func close() {
+        onHome = false
+        focus = "Away"
+        agents = "Away"
+    }
+}
+
 /// The world clock card speaks how many cities are saved and whether every one is showing. Names stay unspoken.
 enum WorldClockCardVoice {
     static var speakCities: () -> Void = {}
@@ -209,6 +229,7 @@ struct HomeWidgetCard: View {
                         Spacer(minLength: 4)
                         GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the time left") { topBar.speakTimeLeft() }
                         GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the focus card says") { FocusCardVoice.speakCard() }
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the home card button says") { HomeCardVoice.speakCards() }
                         GlanceRoundButton(symbol: running ? "stop.fill" : "play.fill", filled: true, label: running ? "Stop focus" : "Start focus") {
                             if running {
                                 if topBar.focus.isPlainTimer { topBar.focus.stop() }
@@ -670,6 +691,7 @@ struct HomeWidgetCard: View {
                     GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many agents are working") { AgentWorkVoice.speakWork() }
                     GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the agents card says") { AgentCardVoice.speakCard() }
                     GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether Stop all is showing") { AgentListVoice.speakList() }
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the home card button says") { HomeCardVoice.speakCards() }
                     GlanceRoundButton(symbol: "arrow.up.right", filled: true, label: "Open Agents") { topBar.selectedTab = .agents }
                 }
                 Spacer(minLength: 0)

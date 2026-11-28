@@ -152,6 +152,29 @@ struct GlanceHomeCards: View {
                 if !topBar.homeCustomizing { topBar.beginHomeCustomize() }
             })
         }
+        .onAppear { publishHomeCards() }
+        .onDisappear { HomeCardVoice.close() }
+        .onChange(of: homeCardToken) { publishHomeCards() }
+    }
+
+    /// Start focus and Open Agents as the Home cards draw them. Reading this does not start a round.
+    private var homeCardToken: String {
+        let slots = HomeSlots((1...HomeSlots.count).map { store.string(HomeSlots.settingID(slot: $0)) })
+        let focus = (1...HomeSlots.count).contains { slots[$0] == .focus }
+        let agents = (1...HomeSlots.count).contains { slots[$0] == .agents }
+        return "\(topBar.selectedTab)|\(topBar.menuOpen)|\(topBar.homeCustomizing)|\(focus)|\(agents)|\(topBar.focus.phase)"
+    }
+
+    private func publishHomeCards() {
+        guard topBar.selectedTab == .home, !topBar.menuOpen, !topBar.homeCustomizing else {
+            HomeCardVoice.close()
+            return
+        }
+        let slots = HomeSlots((1...HomeSlots.count).map { store.string(HomeSlots.settingID(slot: $0)) })
+        let hasFocus = (1...HomeSlots.count).contains { slots[$0] == .focus }
+        let hasAgents = (1...HomeSlots.count).contains { slots[$0] == .agents }
+        let focus = hasFocus ? (topBar.focus.phase == .idle ? "Start" : "Stop") : "Hidden"
+        HomeCardVoice.sync(focus: focus, agents: hasAgents ? "Shown" : "Hidden")
     }
 }
 
