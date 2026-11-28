@@ -98,7 +98,7 @@ public struct GoogleCloudTTSAdapter: TTSProvider, Sendable {
     }
 
     static func languageCode(for voice: ProviderVoice) -> String {
-        if let language = voice.language?.trimmingCharacters(in: .whitespacesAndNewlines), !language.isEmpty { return language }
+        if let language = voice.language.map(GoogleCloudLanguageBox.trimmedLanguage), !language.isEmpty { return language }
         let parts = voice.id.split(separator: "-")
         if parts.count >= 2 { return "\(parts[0])-\(parts[1])" }
         return "en-US"
