@@ -27731,6 +27731,67 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The camera allow button, or a spoken "what does the camera allow button say", says Allow or Open System Settings.
+    func sayCamButtons() {
+        presentCamButtons(speak: true)
+    }
+
+    private func answerCamButtons(speak: Bool) -> TurnResult {
+        presentCamButtons(speak: speak)
+        return TurnResult(spoken: camButtonLine())
+    }
+
+    private func presentCamButtons(speak: Bool) {
+        let parts = camButtonParts()
+        let line = CamButtonAsk.line(camera: parts.camera, screen: parts.screen)
+        let plan = CamButtonDraw.plan(camera: parts.camera, screen: parts.screen)
+        buddy.idle()
+        showCamButtons(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same camera and screen-recording buttons the permissions card draws. Nothing is requested.
+    private func camButtonParts() -> (camera: String, screen: String) {
+        CamButtonVoice.read()
+    }
+
+    private func camButtonLine() -> String {
+        let parts = camButtonParts()
+        return CamButtonAsk.line(camera: parts.camera, screen: parts.screen)
+    }
+
+    /// Draws Camera, then the two facts. The caller speaks the full line.
+    private func showCamButtons(_ plan: CamButtonDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyCamButtons(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyCamButtons(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyCamButtons(_ plan: CamButtonDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -29978,6 +30039,11 @@ final class VoiceTurnController {
         }
         if BlockButtonAsk.matches(transcript) {
             let result = answerBlockButtons(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if CamButtonAsk.matches(transcript) {
+            let result = answerCamButtons(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

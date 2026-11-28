@@ -78,6 +78,12 @@ enum HearButtonVoice {
     static var speakHear: () -> Void = {}
 }
 
+/// The camera and screen-recording buttons speak Allow or Open System Settings. Nothing is requested.
+enum CamButtonVoice {
+    static var speakCam: () -> Void = {}
+    static var read: () -> (camera: String, screen: String) = { ("Hidden", "Hidden") }
+}
+
 /// The permission buttons speak Allow all, and whether the automation button says Allow or Allow more.
 /// Nothing is requested.
 enum PermButtonVoice {
@@ -1654,11 +1660,11 @@ private struct PermissionsPage: View {
             GSDivider()
             voicePerm("waveform", "Speech recognition", "Turns what you say into words on this Mac", VoicePermissions.speech, .speech, speak: { HearButtonVoice.speakHear() })
             GSDivider()
-            capturePerm("camera", "Camera", "Records you while you read in the teleprompter", context.permissions.cameraPermissionState, .camera) {
+            capturePerm("camera", "Camera", "Records you while you read in the teleprompter", context.permissions.cameraPermissionState, .camera, buttonSpeak: { CamButtonVoice.speakCam() }) {
                 context.permissions.request(.camera)
             }
             GSDivider()
-            capturePerm("rectangle.dashed.badge.record", "Screen Recording", "Screenshots during a turn and system audio for Waves", context.permissions.screenPermissionState, .screen, speak: { PermissionsModel.speakScreen() }) {
+            capturePerm("rectangle.dashed.badge.record", "Screen Recording", "Screenshots during a turn and system audio for Waves", context.permissions.screenPermissionState, .screen, speak: { PermissionsModel.speakScreen() }, buttonSpeak: { CamButtonVoice.speakCam() }) {
                 context.permissions.request(.screen)
             }
             GSDivider()
@@ -1765,11 +1771,14 @@ private struct PermissionsPage: View {
     }
 
     /// Camera and Screen Recording: request-only (never starts capture).
-    private func capturePerm(_ symbol: String, _ title: String, _ text: String, _ state: PermissionState, _ kind: PermissionsModel.Kind, speak: (() -> Void)? = nil, allow: @escaping () -> Void) -> some View {
+    private func capturePerm(_ symbol: String, _ title: String, _ text: String, _ state: PermissionState, _ kind: PermissionsModel.Kind, speak: (() -> Void)? = nil, buttonSpeak: (() -> Void)? = nil, allow: @escaping () -> Void) -> some View {
         GSRow(symbol: symbol, title: title, text: state == .denied ? "Turn \(title) on under Privacy in System Settings." : text) {
             HStack(spacing: 8) {
                 if let speak {
                     GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the screen can be seen") { speak() }
+                }
+                if let buttonSpeak {
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the camera allow button says") { buttonSpeak() }
                 }
                 switch state {
                 case .authorized: GSStatus(ok: true, text: "Allowed")

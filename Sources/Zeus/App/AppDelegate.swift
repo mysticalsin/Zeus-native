@@ -646,6 +646,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             ShotButtonVoice.speakShot = { [weak self] in self?.voice.sayShotButtons() }
             MemoryButtonVoice.speakMemory = { [weak self] in self?.voice.sayMemoryButtons() }
             BlockButtonVoice.speakBlock = { [weak self] in self?.voice.sayBlockButtons() }
+            CamButtonVoice.speakCam = { [weak self] in self?.voice.sayCamButtons() }
+            CamButtonVoice.read = { [weak self] in
+                guard let model = self?.permissions else { return ("Hidden", "Hidden") }
+                func face(_ state: PermissionState) -> String {
+                    switch state {
+                    case .authorized: "Hidden"
+                    case .notDetermined: "Allow"
+                    case .denied: "Settings"
+                    }
+                }
+                return (face(model.cameraPermissionState), face(model.screenPermissionState))
+            }
             RetryButtonVoice.read = { [weak self] in self?.retryButtonWords() ?? ("Hidden", "Hidden") }
             ExtraPreferences.speakEvents = { [weak self] in self?.voice.saySoundEvents() }
             OtherAppsVoice.speakApps = { [weak self] in self?.voice.sayOtherApps() }
