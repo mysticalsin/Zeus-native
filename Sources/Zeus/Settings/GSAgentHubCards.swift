@@ -8,6 +8,12 @@ enum QuietSetupVoice {
     static var speakQuiet: () -> Void = {}
 }
 
+/// The mute buttons speak Mute or Unmute, and whether Clear all and Stop trusting are up.
+/// Names stay unspoken. Nothing is muted or cleared.
+enum MuteButtonVoice {
+    static var speakMute: () -> Void = {}
+}
+
 /// The Other apps card speaks the mirror, the peek, and details. It does not read Notification Center.
 enum OtherAppsVoice {
     static var speakApps: () -> Void = {}
@@ -84,6 +90,10 @@ struct GSOtherAppsCards: View {
             }
         }
         GSCard("Apps that notify you") {
+            HStack {
+                Spacer(minLength: 0)
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the mute button says") { MuteButtonVoice.speakMute() }
+            }
             let muted = NotificationPeekRules.mutedSet(store.string("notify.mutedApps"))
             let seen = Set(notifications.items.map { $0.app.lowercased() })
             let ids = Array(muted.union(seen)).sorted()
@@ -144,6 +154,7 @@ struct GSTrustedChatsCard: View {
             HStack {
                 Spacer(minLength: 0)
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many apps are muted and chats are trusted") { QuietSetupVoice.speakQuiet() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the mute button says") { MuteButtonVoice.speakMute() }
             }
             GSRow(symbol: "checkmark.shield", title: "Chats you allowed", text: "\u{201C}Allow this whole chat\u{201D} approves a chat's requests without a card, except risky commands. Cleared when Zeus quits.") {
                 if !trusted.entries.isEmpty {

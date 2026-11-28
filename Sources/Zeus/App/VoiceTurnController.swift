@@ -23507,6 +23507,81 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The mute buttons, or a spoken "what does the mute button say", say those words.
+    func sayMuteButtons() {
+        presentMuteButtons(speak: true)
+    }
+
+    private func answerMuteButtons(speak: Bool) -> TurnResult {
+        presentMuteButtons(speak: speak)
+        return TurnResult(spoken: muteButtonLine())
+    }
+
+    private func presentMuteButtons(speak: Bool) {
+        let parts = muteButtonParts()
+        let line = MuteButtonAsk.line(word: parts.word, trust: parts.trust)
+        let plan = MuteButtonDraw.plan(word: parts.word, trust: parts.trust)
+        buddy.idle()
+        showMuteButtons(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same buttons the notification settings draw. Names stay unspoken. Nothing is muted or cleared.
+    private func muteButtonParts() -> (word: String, trust: String) {
+        let muted = NotificationPeekRules.mutedSet(SettingsStore.shared.string("notify.mutedApps"))
+        let seen = Set(NotificationsController.shared.items.map { $0.app.lowercased() })
+        let ids = muted.union(seen)
+        let word: String
+        if ids.isEmpty {
+            word = "None"
+        } else if ids.isSubset(of: muted) {
+            word = "Unmute"
+        } else if muted.intersection(ids).isEmpty {
+            word = "Mute"
+        } else {
+            word = "Mixed"
+        }
+        let trust = TrustedChatStore.shared.entries.isEmpty ? "Hidden" : "Shown"
+        return (word, trust)
+    }
+
+    private func muteButtonLine() -> String {
+        let parts = muteButtonParts()
+        return MuteButtonAsk.line(word: parts.word, trust: parts.trust)
+    }
+
+    /// Draws Mute, then the two facts. The caller speaks the full line.
+    private func showMuteButtons(_ plan: MuteButtonDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyMuteButtons(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyMuteButtons(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyMuteButtons(_ plan: MuteButtonDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -25439,6 +25514,11 @@ final class VoiceTurnController {
         }
         if MusicScrubAsk.matches(transcript) {
             let result = answerMusicScrub(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if MuteButtonAsk.matches(transcript) {
+            let result = answerMuteButtons(speak: speak)
             remember(transcript, result.spoken)
             return result
         }
