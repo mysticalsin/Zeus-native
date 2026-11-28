@@ -6,6 +6,11 @@ enum LockChimeVoice {
     static var speakChimes: () -> Void = {}
 }
 
+/// The chime volume speaks how loud the lock chimes are and whether sound feedback lets them play. It does not play them.
+enum ChimeLoudVoice {
+    static var speakLoud: () -> Void = {}
+}
+
 /// Settings > Sounds. The lock and wake chimes, with a file the owner already has on this Mac.
 struct LockWakeChimesCard: View {
     private var store: SettingsStore { SettingsStore.shared }
@@ -15,6 +20,7 @@ struct LockWakeChimesCard: View {
             HStack {
                 Spacer(minLength: 0)
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how lock and wake is set") { LockChimeVoice.speakChimes() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how loud the lock chimes are") { ChimeLoudVoice.speakLoud() }
             }
             GSToggleRow(symbol: "lock.laptopcomputer", title: "Lock and wake chimes",
                         text: "A soft chime when the Mac locks or sleeps, and another when it wakes. Quiet while Sound feedback is off, during a meeting, or when Focus status is not available. Zeus does not ask for Focus.",
