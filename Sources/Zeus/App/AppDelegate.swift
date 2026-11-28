@@ -437,6 +437,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             RecordlyScreenVoice.speakScreen = { [weak self] in self?.voice.sayRecordlyScreen() }
             CalendarGridVoice.speakGrid = { [weak self] in self?.voice.sayCalendarGrid() }
             WavesLiveVoice.speakLive = { [weak self] in self?.voice.sayWavesLive() }
+            LearnedBoardVoice.speakBoard = { [weak self] in self?.voice.sayLearnedBoard() }
             ExtraPreferences.speakEvents = { [weak self] in self?.voice.saySoundEvents() }
             OtherAppsVoice.speakApps = { [weak self] in self?.voice.sayOtherApps() }
             HomeSlots.speakStyles = { [weak self] in self?.voice.sayHomeStyles() }

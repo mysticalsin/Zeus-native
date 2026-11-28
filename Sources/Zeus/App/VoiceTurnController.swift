@@ -14852,6 +14852,76 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// Learned shortcuts, or a spoken "how many learned shortcuts are saved", says the count and whether one was saved today.
+    func sayLearnedBoard() {
+        presentLearnedBoard(speak: true)
+    }
+
+    private func answerLearnedBoard(speak: Bool) -> TurnResult {
+        presentLearnedBoard(speak: speak)
+        return TurnResult(spoken: learnedBoardLine())
+    }
+
+    private func presentLearnedBoard(speak: Bool) {
+        let parts = learnedBoardParts()
+        let line = LearnedBoardAsk.line(saved: parts.saved, today: parts.today)
+        let plan = LearnedBoardDraw.plan(saved: parts.saved, today: parts.today)
+        buddy.idle()
+        showLearnedBoard(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The saved shortcuts, and whether one was saved today. A missing file is none. A file that will not decode stays unread.
+    /// The phrases stay unread. Nothing is learned or undone.
+    private func learnedBoardParts() -> (saved: String, today: String) {
+        let url = ZeusPaths.learnedShortcuts
+        var directory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &directory) else { return ("0", "None") }
+        guard !directory.boolValue, let data = try? Data(contentsOf: url), !data.isEmpty,
+              let book = try? JSONDecoder().decode(LearnedBook.self, from: data), book.items.count <= 999 else {
+            return ("Bad", "None")
+        }
+        let today = book.items.contains { ZeusDates.calendar().isDateInToday($0.savedAt) }
+        return (String(book.items.count), today ? "Today" : "None")
+    }
+
+    private func learnedBoardLine() -> String {
+        let parts = learnedBoardParts()
+        return LearnedBoardAsk.line(saved: parts.saved, today: parts.today)
+    }
+
+    /// Draws Learned, then the count and today. The caller speaks the full line.
+    private func showLearnedBoard(_ plan: LearnedBoardDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyLearnedBoard(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyLearnedBoard(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyLearnedBoard(_ plan: LearnedBoardDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -16169,6 +16239,11 @@ final class VoiceTurnController {
         }
         if WavesLiveAsk.matches(transcript) {
             let result = answerWavesLive(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if LearnedBoardAsk.matches(transcript) {
+            let result = answerLearnedBoard(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

@@ -1141,8 +1141,17 @@ private struct ShortcutsPage: View {
         GSCard("Answer from the keyboard") {
             GSToggleRow(symbol: "keyboard", title: "Answer permissions from the keyboard", text: "Approve, deny or open a request with a key while its card is waiting.", isOn: bool("shortcut.answerKeys"))
         }
+        HStack {
+            Spacer(minLength: 0)
+            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many learned shortcuts") { LearnedBoardVoice.speakBoard() }
+        }
         LearnedShortcutsCard()
     }
+}
+
+/// Learned shortcuts speak how many are saved and whether one was saved today. The phrases stay unspoken.
+enum LearnedBoardVoice {
+    static var speakBoard: () -> Void = {}
 }
 
 private struct LearnedShortcutsCard: View {
