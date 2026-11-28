@@ -8,6 +8,12 @@ enum BeamerPauseVoice {
     static var speakPause: () -> Void = {}
 }
 
+/// The Beamer card speaks Install, Start, Machines panel, Allow, and Switch to.
+/// Nothing is installed or started.
+enum BeamButtonVoice {
+    static var speakBeam: () -> Void = {}
+}
+
 /// The Zeus and Beamer card speaks start, the crossing light, and the Continuity tab. It does not start Beamer.
 enum BeamerSetupVoice {
     static var speakSetup: () -> Void = {}
@@ -32,6 +38,7 @@ struct BeamerSettingsPage: View {
             GSRow(symbol: "rectangle.connected.to.line.below", title: status.headline,
                   text: status.version.map { "Beamer \($0)" } ?? (status.availability == .notInstalled ? installNote : "Pair machines inside Beamer, once.")) {
                 HStack(spacing: 10) {
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Beamer card button says") { BeamButtonVoice.speakBeam() }
                     switch status.availability {
                     case .notInstalled:
                         // QA7 round 11 (report-11.md hang): no `beamer.downloadedImage` read
