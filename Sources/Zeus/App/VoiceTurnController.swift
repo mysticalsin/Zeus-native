@@ -14128,6 +14128,68 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The Polyglot bar, or a spoken "is the polyglot bar pinned", says the pin and the floating captions.
+    func sayPolyglotBar() {
+        presentPolyglotBar(speak: true)
+    }
+
+    private func answerPolyglotBar(speak: Bool) -> TurnResult {
+        presentPolyglotBar(speak: speak)
+        return TurnResult(spoken: polyglotBarLine())
+    }
+
+    private func presentPolyglotBar(speak: Bool) {
+        let parts = polyglotBarParts()
+        let line = PolyglotBarAsk.line(pin: parts.pin, float: parts.float)
+        let plan = PolyglotBarDraw.plan(pin: parts.pin, float: parts.float)
+        buddy.idle()
+        showPolyglotBar(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The pin and the floating strip the Polyglot page shows. Reading them does not start a translation or copy a line.
+    private func polyglotBarParts() -> (pin: String, float: String) {
+        let bar = PolyglotController.shared
+        return (bar.isPinned ? "On" : "Off", bar.isPoppedOut ? "Open" : "Closed")
+    }
+
+    private func polyglotBarLine() -> String {
+        let parts = polyglotBarParts()
+        return PolyglotBarAsk.line(pin: parts.pin, float: parts.float)
+    }
+
+    /// Draws Bar, then the pin and the floating captions. The caller speaks the full line.
+    private func showPolyglotBar(_ plan: PolyglotBarDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyPolyglotBar(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyPolyglotBar(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyPolyglotBar(_ plan: PolyglotBarDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -15390,6 +15452,11 @@ final class VoiceTurnController {
         }
         if UsageMeterAsk.matches(transcript) {
             let result = answerUsageMeter(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if PolyglotBarAsk.matches(transcript) {
+            let result = answerPolyglotBar(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

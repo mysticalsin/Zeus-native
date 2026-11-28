@@ -151,6 +151,11 @@ struct PolyglotBanner: View {
 
 // MARK: The notch page
 
+/// The Polyglot bar speaks whether it is pinned and whether the floating captions are open. It does not start or copy.
+enum PolyglotBarVoice {
+    static var speakBar: () -> Void = {}
+}
+
 /// The Polyglot tab: start and stop, the source and target, and the live captions.
 struct PolyglotPage: View {
     let polyglot: PolyglotController
@@ -192,6 +197,7 @@ struct PolyglotPage: View {
                     .buttonStyle(PressableStyle())
                     .accessibilityLabel("Translate to \(PolyglotLanguage.name(for: settings.target))")
                     HStack(spacing: 4) {
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the Polyglot bar is pinned") { PolyglotBarVoice.speakBar() }
                         GlyphButton(symbol: polyglot.isPinned ? "pin.fill" : "pin", size: 12,
                                     tint: polyglot.isPinned ? Theme.bolt : Theme.cloudSecondary,
                                     label: polyglot.isPinned ? "Unpin Polyglot bar" : "Pin Polyglot bar") { polyglot.togglePin() }
