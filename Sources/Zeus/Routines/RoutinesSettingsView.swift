@@ -17,6 +17,12 @@ enum RoutineWhenVoice {
     static var speakWhen: () -> Void = {}
 }
 
+/// The routine engines speak whether Zeus chooses, the work stays on this Mac, or the choices are mixed.
+/// Names and prompts stay unspoken. Nothing is run.
+enum RoutineEngineVoice {
+    static var speakEngine: () -> Void = {}
+}
+
 /// Settings › Routines: saved prompts that run on a schedule through the model router.
 struct RoutinesSettingsView: View {
     let runner = RoutineRunner.shared
@@ -39,6 +45,9 @@ struct RoutinesSettingsView: View {
                     Button { RoutineWhenVoice.speakWhen() } label: { Image(systemName: "speaker.wave.2.fill") }
                         .buttonStyle(.borderless)
                         .accessibilityLabel("Say when routines run")
+                    Button { RoutineEngineVoice.speakEngine() } label: { Image(systemName: "speaker.wave.2.fill") }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("Say which routine engine is saved")
                 }
                 if runner.routines.isEmpty {
                     Text("No routines yet. A routine is a prompt Zeus runs for you, for example a weekday morning summary.")

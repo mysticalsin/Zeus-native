@@ -21216,6 +21216,89 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The routine engines, or a spoken "which routine engine is saved", say the engines.
+    func sayRoutineEngine() {
+        presentRoutineEngine(speak: true)
+    }
+
+    private func answerRoutineEngine(speak: Bool) -> TurnResult {
+        presentRoutineEngine(speak: speak)
+        return TurnResult(spoken: routineEngineLine())
+    }
+
+    private func presentRoutineEngine(speak: Bool) {
+        let parts = routineEngineParts()
+        let line = RoutineEngineAsk.line(file: parts.file, pick: parts.pick, same: parts.same)
+        let plan = RoutineEngineDraw.plan(file: parts.file, pick: parts.pick, same: parts.same)
+        buddy.idle()
+        showRoutineEngine(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The engines already saved. An unreadable file stays unread. Names stay unspoken, and nothing is run.
+    private func routineEngineParts() -> (file: String, pick: String, same: String) {
+        let checked = RoutineStore.standard.loadChecked()
+        guard !checked.unreadable else { return ("Unread", "Hidden", "Hidden") }
+        let routines = checked.contents.routines
+        guard !routines.isEmpty else { return ("Empty", "Hidden", "Hidden") }
+        let choices = routines.map(\.engine)
+        if choices.allSatisfy(Self.routineEngineIsAuto) { return ("Ready", "Auto", "Hidden") }
+        let fixed = choices.compactMap(Self.routineEngineFixed)
+        guard fixed.count == choices.count else { return ("Ready", "Mixed", "Several") }
+        if fixed.allSatisfy(\.isLocal) { return ("Ready", "Local", "One") }
+        if fixed.allSatisfy({ !$0.isLocal }) {
+            return ("Ready", "Cloud", Set(fixed).count == 1 ? "One" : "Several")
+        }
+        return ("Ready", "Mixed", "Several")
+    }
+
+    private static func routineEngineIsAuto(_ choice: RouterChoice) -> Bool {
+        if case .auto = choice { return true }
+        return false
+    }
+
+    private static func routineEngineFixed(_ choice: RouterChoice) -> RouterEngine? {
+        if case .engine(let engine) = choice { return engine }
+        return nil
+    }
+
+    private func routineEngineLine() -> String {
+        let parts = routineEngineParts()
+        return RoutineEngineAsk.line(file: parts.file, pick: parts.pick, same: parts.same)
+    }
+
+    /// Draws Engine, then the three facts. The caller speaks the full line.
+    private func showRoutineEngine(_ plan: RoutineEngineDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyRoutineEngine(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyRoutineEngine(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyRoutineEngine(_ plan: RoutineEngineDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -22983,6 +23066,11 @@ final class VoiceTurnController {
         }
         if AlertButtonAsk.matches(transcript) {
             let result = answerAlertButtons(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if RoutineEngineAsk.matches(transcript) {
+            let result = answerRoutineEngine(speak: speak)
             remember(transcript, result.spoken)
             return result
         }
