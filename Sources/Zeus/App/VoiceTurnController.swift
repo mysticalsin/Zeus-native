@@ -24285,6 +24285,83 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The chat shortcut button, or a spoken "what does the chat shortcut button say", says Turn Chat off or Move Chat.
+    func sayChatFix() {
+        presentChatFix(speak: true)
+    }
+
+    private func answerChatFix(speak: Bool) -> TurnResult {
+        presentChatFix(speak: speak)
+        return TurnResult(spoken: chatFixLine())
+    }
+
+    private func presentChatFix(speak: Bool) {
+        let parts = chatFixParts()
+        let line = ChatFixAsk.line(face: parts.face, note: parts.note)
+        let plan = ChatFixDraw.plan(face: parts.face, note: parts.note)
+        buddy.idle()
+        showChatFix(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same clash button and warning the Shortcuts page draws. Nothing is moved.
+    private func chatFixParts() -> (face: String, note: String) {
+        let talk = Preferences.shared.pushToTalk
+        let dictation = DictationSettings.shared
+        let voiceOverOn = NSWorkspace.shared.isVoiceOverEnabled
+        let heard = VoiceKey.effectiveTalkKey(chosen: talk, dictation: dictation.enabled ? dictation.key : nil,
+                                              pointing: PointingSettings.enabled ? PointingSettings.shortcut : nil,
+                                              voiceOverOn: voiceOverOn)
+        let shared = dictation.enabled && talk == dictation.key
+        let clash = VoiceKey.chatClash(talk: talk, heard: heard, chat: ChatHotkeyMonitor.shared.hotkey,
+                                       shared: shared, voiceOverOn: voiceOverOn, holders: [])
+        let face: String
+        if let clash {
+            face = clash.fix == .off ? "Off" : (clash.fix == .controlOptionC ? "Move" : "Gone")
+        } else {
+            face = "Hidden"
+        }
+        let note = ChatHotkeyMonitor.shared.problem == nil ? "Clear" : "Note"
+        return (face, note)
+    }
+
+    private func chatFixLine() -> String {
+        let parts = chatFixParts()
+        return ChatFixAsk.line(face: parts.face, note: parts.note)
+    }
+
+    /// Draws Fix, then the two facts. The caller speaks the full line.
+    private func showChatFix(_ plan: ChatFixDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyChatFix(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyChatFix(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyChatFix(_ plan: ChatFixDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -26272,6 +26349,11 @@ final class VoiceTurnController {
         }
         if BandStopAsk.matches(transcript) {
             let result = answerBandStop(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if ChatFixAsk.matches(transcript) {
+            let result = answerChatFix(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

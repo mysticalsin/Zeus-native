@@ -1089,6 +1089,7 @@ private struct ShortcutsPage: View {
                   text: "Opens the chat window from any app.") {
                 HStack(spacing: 8) {
                     GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the chat shortcut") { ChatHotkeyMonitor.speakChat() }
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the chat shortcut button says") { ChatFixVoice.speakFix() }
                     GSPopup(selection: Binding(get: { Self.title(chat) },
                                                set: { value in
                                                    guard let new = ChatHotkey.allCases.first(where: { Self.title($0) == value }) else { return }
@@ -1104,6 +1105,7 @@ private struct ShortcutsPage: View {
                     Image(systemName: "exclamationmark.triangle").font(.system(size: 11.5))
                     Text(clash.sentence).font(OB.font(13)).fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 8)
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the chat shortcut button says") { ChatFixVoice.speakFix() }
                     Button(clash.fix == .off ? "Turn Chat off" : "Move Chat to \(Self.title(clash.fix))") {
                         ChatHotkeyMonitor.shared.set(clash.fix)
                         chat = clash.fix

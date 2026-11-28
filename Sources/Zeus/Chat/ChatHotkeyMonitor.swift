@@ -3,6 +3,12 @@ import Carbon.HIToolbox
 import SwiftUI
 import ZeusCore
 
+/// The chat-shortcut clash button speaks Turn Chat off or Move Chat, and whether a warning is on the page.
+/// Nothing is moved.
+enum ChatFixVoice {
+    static var speakFix: () -> Void = {}
+}
+
 /// A system-wide shortcut for the chat window through Carbon's hot key API: no
 /// Accessibility or Input Monitoring permission, and the key press never reaches other apps.
 @MainActor
