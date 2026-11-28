@@ -33,6 +33,14 @@ enum BandShapeVoice {
     static var speakShape: () -> Void = {}
 }
 
+/// The equaliser rows speak whether apps are playing and whether any are left out.
+/// Names and the reason stay unspoken. Nothing is tapped or changed.
+enum BandRowVoice {
+    static var speakRows: () -> Void = {}
+    /// Not checked until the equaliser exists. Reading this does not start a tap.
+    static var snapshot: () -> (book: String, play: String, skip: String) = { ("Away", "Hidden", "Hidden") }
+}
+
 // Settings > Sounds > "Per-app sound": the owner's switch, one line that says what the equaliser is doing, and a row
 // per app with its own shape switch, volume and ten bands. The card only asks the controller; it never starts one.
 
@@ -152,6 +160,7 @@ struct GSEqualiserCard: View {
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how per-app sound is set") { BandSetupVoice.speakBands() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the equaliser is doing") { BandLiveVoice.speakLive() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which equaliser preset is saved") { BandShapeVoice.speakShape() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether an equaliser app is playing") { BandRowVoice.speakRows() }
             }
             GSToggleRow(
                 symbol: "slider.vertical.3", title: EqualiserCardActions.switchTitle,

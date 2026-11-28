@@ -429,6 +429,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 guard let state = self?.equaliser?.state else { return ("Not checked", "0") }
                 return BandLiveVoice.parts(of: state)
             }
+            BandRowVoice.snapshot = { [weak self] in
+                guard let rows = self?.equaliser?.status.rows else { return ("Away", "Hidden", "Hidden") }
+                guard !rows.isEmpty else { return ("Empty", "Hidden", "Hidden") }
+                let playing = rows.filter(\.isPlaying).count
+                let play = playing == 0 ? "None" : (playing == rows.count ? "All" : "Some")
+                let left = rows.filter { $0.exclusion != nil }.count
+                let skip = left == 0 ? "None" : (left == rows.count ? "All" : "Some")
+                return ("Ready", play, skip)
+            }
             BandLiveVoice.speakLive = { [weak self] in self?.voice.sayBandLive() }
             MusicHoldVoice.speakHold = { [weak self] in self?.voice.sayMusicHold() }
             AlertMirrorVoice.speakMirror = { [weak self] in self?.voice.sayAlertMirror() }
@@ -542,6 +551,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             TilingPauseVoice.speakPause = { [weak self] in self?.voice.sayTilingPause() }
             ChatMenuVoice.speakMenu = { [weak self] in self?.voice.sayChatMenu() }
             ShelfGroupVoice.speakGroup = { [weak self] in self?.voice.sayShelfGroup() }
+            BandRowVoice.speakRows = { [weak self] in self?.voice.sayBandRows() }
             ExtraPreferences.speakEvents = { [weak self] in self?.voice.saySoundEvents() }
             OtherAppsVoice.speakApps = { [weak self] in self?.voice.sayOtherApps() }
             HomeSlots.speakStyles = { [weak self] in self?.voice.sayHomeStyles() }
