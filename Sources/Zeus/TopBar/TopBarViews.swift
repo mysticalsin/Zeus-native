@@ -1416,6 +1416,11 @@ enum FocusClockVoice {
     static var speakClock: () -> Void = {}
 }
 
+/// The focus ring speaks the word in the middle and how far around it has gone. It does not start a round.
+enum FocusRingVoice {
+    static var speakRing: () -> Void = {}
+}
+
 struct FocusPage: View {
     let topBar: TopBarModel
 
@@ -1458,6 +1463,7 @@ struct FocusPage: View {
                         GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many rounds") { topBar.speakRounds() }
                         GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the focus and break lengths") { FocusLengthVoice.speakLength() }
                         GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether focus is running") { FocusClockVoice.speakClock() }
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the focus ring says") { FocusRingVoice.speakRing() }
                     }
                     Text("Drag the ring to set the time").font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudQuiet)
                     HStack(spacing: 6) {
