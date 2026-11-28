@@ -1551,6 +1551,7 @@ private struct ScribeMeetingBody<Actions: View>: View {
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the meeting copy button says") { MeetingCopyVoice.speakCopy() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the transcript block button says") { BlockButtonVoice.speakBlock() }
                 if let speakerTools, !segments.isEmpty {
                     Button("Copy") { speakerTools.copyTranscript() }
                         .buttonStyle(.plain)

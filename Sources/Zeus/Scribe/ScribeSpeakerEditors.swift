@@ -7,6 +7,24 @@ private let editorAccent: Color = {
     return Color(red: rgb.red, green: rgb.green, blue: rgb.blue)
 }()
 
+/// The transcript block speaks Reassign this block to and Assign selected words to. It does not reassign or assign.
+enum BlockButtonVoice {
+    static var speakBlock: () -> Void = {}
+    static var rows: [String: (tools: Bool, reassign: Bool, words: Bool)] = [:]
+
+    static func sync(id: String, tools: Bool, reassign: Bool, words: Bool) {
+        rows[id] = (tools, reassign, words)
+    }
+
+    static func release(_ id: String) { rows[id] = nil }
+
+    static var parts: (reassign: String, words: String) {
+        let live = rows.values.filter { $0.tools }
+        guard !live.isEmpty else { return ("Away", "Away") }
+        return (live.contains { $0.reassign } ? "Open" : "Closed", live.contains { $0.words } ? "Open" : "Closed")
+    }
+}
+
 /// One block of the recap transcript: speaker chip, time and text, with "Reassign this block to" and
 /// "Assign selected words to" in its context menu. Without speaker tools it is a plain block.
 struct ScribeTranscriptBlock: View {
@@ -20,19 +38,22 @@ struct ScribeTranscriptBlock: View {
 
     var body: some View {
         let rgb = ScribeSpeakerPalette.color(for: segment.speaker)
-        VStack(alignment: .leading, spacing: 1) {
-            HStack(spacing: 4) {
-                Text(segment.speaker.displayName)
-                    .font(TopBarStyle.label(9, .semibold))
-                    .foregroundStyle(Color(red: rgb.red, green: rgb.green, blue: rgb.blue))
-                Text("\u{00B7} \(RecordlyElapsed.format(segment.start))")
-                    .font(TopBarStyle.label(9).monospacedDigit()).foregroundStyle(Theme.cloudSecondary)
+        HStack(alignment: .top, spacing: 4) {
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(spacing: 4) {
+                    Text(segment.speaker.displayName)
+                        .font(TopBarStyle.label(9, .semibold))
+                        .foregroundStyle(Color(red: rgb.red, green: rgb.green, blue: rgb.blue))
+                    Text("\u{00B7} \(RecordlyElapsed.format(segment.start))")
+                        .font(TopBarStyle.label(9).monospacedDigit()).foregroundStyle(Theme.cloudSecondary)
+                }
+                Text(segment.text).font(TopBarStyle.label(11)).foregroundStyle(Theme.cloudPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            Text(segment.text).font(TopBarStyle.label(11)).foregroundStyle(Theme.cloudPrimary)
-                .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the transcript block button says") { BlockButtonVoice.speakBlock() }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
         .contextMenu { menu }
         .popover(isPresented: $reassigning) {
             ScribeNamePicker(title: "Reassign this block to", names: names) { name in
@@ -46,6 +67,11 @@ struct ScribeTranscriptBlock: View {
                 selectingWords = false
             }
         }
+        .onAppear { BlockButtonVoice.sync(id: segment.id, tools: tools != nil, reassign: reassigning, words: selectingWords) }
+        .onDisappear { BlockButtonVoice.release(segment.id) }
+        .onChange(of: reassigning) { _, _ in BlockButtonVoice.sync(id: segment.id, tools: tools != nil, reassign: reassigning, words: selectingWords) }
+        .onChange(of: selectingWords) { _, _ in BlockButtonVoice.sync(id: segment.id, tools: tools != nil, reassign: reassigning, words: selectingWords) }
+        .onChange(of: tools != nil) { _, _ in BlockButtonVoice.sync(id: segment.id, tools: tools != nil, reassign: reassigning, words: selectingWords) }
     }
 
     @ViewBuilder private var menu: some View {
