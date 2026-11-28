@@ -25762,6 +25762,67 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The explanation retry buttons, or a spoken "what does the explanation retry button say", say Retry opening or Retry save.
+    func sayRetryButtons() {
+        presentRetryButtons(speak: true)
+    }
+
+    private func answerRetryButtons(speak: Bool) -> TurnResult {
+        presentRetryButtons(speak: speak)
+        return TurnResult(spoken: retryButtonLine())
+    }
+
+    private func presentRetryButtons(speak: Bool) {
+        let parts = retryButtonParts()
+        let line = RetryButtonAsk.line(open: parts.open, save: parts.save)
+        let plan = RetryButtonDraw.plan(open: parts.open, save: parts.save)
+        buddy.idle()
+        showRetryButtons(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same Retry opening and Retry save buttons the explanation pane draws. Nothing is opened.
+    private func retryButtonParts() -> (open: String, save: String) {
+        RetryButtonVoice.read()
+    }
+
+    private func retryButtonLine() -> String {
+        let parts = retryButtonParts()
+        return RetryButtonAsk.line(open: parts.open, save: parts.save)
+    }
+
+    /// Draws Retry, then the two facts. The caller speaks the full line.
+    private func showRetryButtons(_ plan: RetryButtonDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyRetryButtons(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyRetryButtons(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyRetryButtons(_ plan: RetryButtonDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -27859,6 +27920,11 @@ final class VoiceTurnController {
         }
         if CatalogButtonAsk.matches(transcript) {
             let result = answerCatalogButtons(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if RetryButtonAsk.matches(transcript) {
+            let result = answerRetryButtons(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

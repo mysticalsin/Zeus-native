@@ -613,6 +613,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             HintButtonVoice.speakHint = { [weak self] in self?.voice.sayHintButtons() }
             StickyButtonVoice.speakButtons = { [weak self] in self?.voice.sayStickyButtons() }
             CatalogButtonVoice.speakCatalog = { [weak self] in self?.voice.sayCatalogButtons() }
+            RetryButtonVoice.speakRetry = { [weak self] in self?.voice.sayRetryButtons() }
+            RetryButtonVoice.read = { [weak self] in self?.retryButtonWords() ?? ("Hidden", "Hidden") }
             ExtraPreferences.speakEvents = { [weak self] in self?.voice.saySoundEvents() }
             OtherAppsVoice.speakApps = { [weak self] in self?.voice.sayOtherApps() }
             HomeSlots.speakStyles = { [weak self] in self?.voice.sayHomeStyles() }
@@ -1248,6 +1250,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return pointing?.guideClick(at: point) ?? false
         }
         return pointing
+    }
+
+    /// The same Retry opening and Retry save buttons the explanation pane draws. Nothing is opened.
+    private func retryButtonWords() -> (open: String, save: String) {
+        guard let controller = explanation else { return ("Hidden", "Hidden") }
+        let open = (!controller.canInteract && controller.phase != .loading && !controller.isClosing) ? "Shown" : "Hidden"
+        let save = controller.saveProblem == nil ? "Hidden" : "Shown"
+        return (open, save)
     }
 
     /// The same playback buttons the explanation pane draws. Nothing is played or stopped.

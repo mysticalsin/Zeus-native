@@ -7,6 +7,13 @@ enum ExplainSetupVoice {
     static var speakSetup: () -> Void = {}
 }
 
+/// The explanation retry buttons speak Retry opening this conversation, and Retry save.
+/// Nothing is opened or saved.
+enum RetryButtonVoice {
+    static var speakRetry: () -> Void = {}
+    static var read: () -> (open: String, save: String) = { ("Hidden", "Hidden") }
+}
+
 /// The explanation playback buttons speak Next caption, Pause, or Resume, and Stop, Return to scene, or Replay.
 /// Nothing is played or stopped.
 enum BeatButtonVoice {
@@ -84,13 +91,19 @@ struct ExplanationPane: View {
                     if let problem = controller.problem { notice(problem, symbol: "exclamationmark.triangle") }
                     if !controller.canInteract, controller.phase != .loading, !controller.isClosing {
                         notice("This conversation is not ready. Any earlier scene shown here is retained for recovery; sending is disabled.", symbol: "lock")
-                        Button("Retry opening this conversation") { Task { await controller.open(conversationID: conversationID) } }.buttonStyle(.borderless)
+                        HStack(spacing: 8) {
+                            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the explanation retry button says") { RetryButtonVoice.speakRetry() }
+                            Button("Retry opening this conversation") { Task { await controller.open(conversationID: conversationID) } }.buttonStyle(.borderless)
+                        }
                     }
                     if let problem = controller.saveProblem {
                         notice(problem, symbol: "externaldrive.badge.exclamationmark")
-                        Button("Retry save") {
-                            Task { await controller.flushPendingSaves(); await controller.open(conversationID: conversationID) }
-                        }.buttonStyle(.borderless)
+                        HStack(spacing: 8) {
+                            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the explanation retry button says") { RetryButtonVoice.speakRetry() }
+                            Button("Retry save") {
+                                Task { await controller.flushPendingSaves(); await controller.open(conversationID: conversationID) }
+                            }.buttonStyle(.borderless)
+                        }
                     }
                     if controller.screenContext.snapshot != nil {
                         if let image = snapshotImage {
@@ -147,6 +160,7 @@ struct ExplanationPane: View {
             }
             Spacer(minLength: 4)
             GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the explanation playback button says") { BeatButtonVoice.speakBeat() }
+            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the explanation retry button says") { RetryButtonVoice.speakRetry() }
             Button {
                 if !settingsOpen { installedVoices = ExplanationSystemVoices.installed() }
                 settingsOpen.toggle()
