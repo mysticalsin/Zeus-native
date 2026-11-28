@@ -19494,6 +19494,77 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// Recordly's notices, or a spoken "does recordly have a notice", say the permission and the notice.
+    func sayRecordlyBanner() {
+        presentRecordlyBanner(speak: true)
+    }
+
+    private func answerRecordlyBanner(speak: Bool) -> TurnResult {
+        presentRecordlyBanner(speak: speak)
+        return TurnResult(spoken: recordlyBannerLine())
+    }
+
+    private func presentRecordlyBanner(speak: Bool) {
+        let parts = recordlyBannerParts()
+        let line = RecordlyBannerAsk.line(permit: parts.permit, note: parts.note)
+        let plan = RecordlyBannerDraw.plan(permit: parts.permit, note: parts.note)
+        buddy.idle()
+        showRecordlyBanner(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same permission and notice line Recordly draws. The words stay unspoken, and nothing is retried.
+    private func recordlyBannerParts() -> (permit: String, note: String) {
+        let recordly = RecordlyController.shared
+        let permit = recordly.screenRecordingGranted ? "On" : "Off"
+        let note: String
+        if recordly.failureReason != nil {
+            note = "Retry"
+        } else if recordly.displayNotice != nil || recordly.actionNotice != nil || recordly.selectionNotice != nil {
+            note = "Notice"
+        } else {
+            note = "None"
+        }
+        return (permit, note)
+    }
+
+    private func recordlyBannerLine() -> String {
+        let parts = recordlyBannerParts()
+        return RecordlyBannerAsk.line(permit: parts.permit, note: parts.note)
+    }
+
+    /// Draws Banner, then the two facts. The caller speaks the full line.
+    private func showRecordlyBanner(_ plan: RecordlyBannerDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyRecordlyBanner(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyRecordlyBanner(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyRecordlyBanner(_ plan: RecordlyBannerDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -21141,6 +21212,11 @@ final class VoiceTurnController {
         }
         if ClosedWingAsk.matches(transcript) {
             let result = answerClosedWings(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if RecordlyBannerAsk.matches(transcript) {
+            let result = answerRecordlyBanner(speak: speak)
             remember(transcript, result.spoken)
             return result
         }
