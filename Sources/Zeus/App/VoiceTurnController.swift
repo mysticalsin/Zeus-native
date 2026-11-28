@@ -16344,6 +16344,72 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// A session reply, or a spoken "is a session reply open", says whether it is typed and sending. Nothing is sent.
+    func saySessionReply() {
+        presentSessionReply(speak: true)
+    }
+
+    private func answerSessionReply(speak: Bool) -> TurnResult {
+        presentSessionReply(speak: speak)
+        return TurnResult(spoken: sessionReplyLine())
+    }
+
+    private func presentSessionReply(speak: Bool) {
+        let parts = sessionReplyParts()
+        let line = SessionReplyAsk.line(pane: parts.pane, line: parts.line, send: parts.send)
+        let plan = SessionReplyDraw.plan(pane: parts.pane, line: parts.line, send: parts.send)
+        buddy.idle()
+        showSessionReply(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The reply already on the selected session. The words stay unspoken, and nothing is sent.
+    private func sessionReplyParts() -> (pane: String, line: String, send: String) {
+        let hub = AgentHub.shared
+        guard let id = hub.selectedSession, hub.sessions.contains(where: { $0.id == id }) else {
+            return ("Hidden", "Hidden", "Hidden")
+        }
+        let typed = !hub.replyDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return ("Open", typed ? "Typed" : "Empty", hub.sending ? "Sending" : "Ready")
+    }
+
+    private func sessionReplyLine() -> String {
+        let parts = sessionReplyParts()
+        return SessionReplyAsk.line(pane: parts.pane, line: parts.line, send: parts.send)
+    }
+
+    /// Draws Reply, then the three facts. The caller speaks the full line.
+    private func showSessionReply(_ plan: SessionReplyDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flySessionReply(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flySessionReply(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flySessionReply(_ plan: SessionReplyDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -17771,6 +17837,11 @@ final class VoiceTurnController {
         }
         if FolderScopeAsk.matches(transcript) {
             let result = answerFolderScope(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if SessionReplyAsk.matches(transcript) {
+            let result = answerSessionReply(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

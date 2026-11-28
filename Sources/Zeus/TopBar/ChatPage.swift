@@ -11,6 +11,11 @@ enum NewChatFormVoice {
     static var speakForm: () -> Void = {}
 }
 
+/// A session reply speaks whether it is open, typed, and sending. The words stay unspoken.
+enum SessionReplyVoice {
+    static var speakReply: () -> Void = {}
+}
+
 /// Chat tab as the agent hub. Running Claude Code, Codex, Gemini and Cursor sessions on the left,
 /// the selected one on the right with a reply field that types into its terminal (after an approval
 /// card); "New chat" picks an agent, a project folder and an instruction and starts it in a terminal.
@@ -41,6 +46,7 @@ struct ChatPage: View {
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether history or a new chat is open") { ChatHubVoice.speakHub() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the chat window is open") { ChatPaneVoice.speakPane() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how the new chat form is set") { NewChatFormVoice.speakForm() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether a session reply is open") { SessionReplyVoice.speakReply() }
                 if chat.isSending {
                     Text("Writing…").font(TopBarStyle.label(11, .medium)).foregroundStyle(Theme.cloudQuiet).transition(.opacity)
                 }
@@ -214,6 +220,7 @@ private struct AgentReplyPane: View {
                     Text(session.project).font(TopBarStyle.label(11.5)).foregroundStyle(Theme.cloudQuiet)
                 }
                 Spacer(minLength: 0)
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether a session reply is open") { SessionReplyVoice.speakReply() }
                 Text(session.status.label).font(TopBarStyle.label(11, .semibold)).foregroundStyle(session.status.color)
             }
             Text(MeetingState.hideDetails ? "Details hidden" : (session.reason ?? session.task))
