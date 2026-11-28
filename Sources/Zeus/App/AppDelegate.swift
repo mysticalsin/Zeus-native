@@ -686,6 +686,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             AgentPickVoice.speakPick = { [weak self] in self?.voice.sayAgentButtons() }
             VerdictButtonVoice.speakVerdict = { [weak self] in self?.voice.sayVerdictButtons() }
             HomeCardVoice.speakCards = { [weak self] in self?.voice.sayHomeCards() }
+            AgentRowVoice.speakRow = { [weak self] in self?.voice.sayAgentRows() }
             TeachButtonVoice.read = { DictationHistoryWindow.shared.teachFaces() }
             CamButtonVoice.read = { [weak self] in
                 guard let model = self?.permissions else { return ("Hidden", "Hidden") }

@@ -37,6 +37,11 @@ enum HomeCardVoice {
     }
 }
 
+/// Stop and Open terminal on an agent row. Nothing is stopped or opened.
+enum AgentRowVoice {
+    static var speakRow: () -> Void = {}
+}
+
 /// The world clock card speaks how many cities are saved and whether every one is showing. Names stay unspoken.
 enum WorldClockCardVoice {
     static var speakCities: () -> Void = {}

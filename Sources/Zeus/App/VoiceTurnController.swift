@@ -30239,6 +30239,74 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The agent row button, or a spoken "what does the agent row button say", says Stop or Open terminal.
+    func sayAgentRows() {
+        presentAgentRows(speak: true)
+    }
+
+    private func answerAgentRows(speak: Bool) -> TurnResult {
+        presentAgentRows(speak: speak)
+        return TurnResult(spoken: agentRowLine())
+    }
+
+    private func presentAgentRows(speak: Bool) {
+        let parts = agentRowParts()
+        let line = AgentRowAsk.line(stop: parts.stop, jump: parts.jump)
+        let plan = AgentRowDraw.plan(stop: parts.stop, jump: parts.jump)
+        buddy.idle()
+        showAgentRows(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same Stop and Open terminal buttons the agent rows draw. Nothing is stopped.
+    private func agentRowParts() -> (stop: String, jump: String) {
+        guard notch.model.presentation == .panel else { return ("Away", "Away") }
+        if let bar = notch.topBar, bar.selectedTab != .agents { return ("Away", "Away") }
+        let sessions = notch.model.sessions
+        let stop = sessions.contains { session in
+            notch.model.stopHandlers[session.id] != nil && (session.status == .working || session.status == .needsYou)
+        }
+        let jump = sessions.contains { AgentTerminals.shared.canJump(to: $0.id) }
+        return (stop ? "Shown" : "Hidden", jump ? "Shown" : "Hidden")
+    }
+
+    private func agentRowLine() -> String {
+        let parts = agentRowParts()
+        return AgentRowAsk.line(stop: parts.stop, jump: parts.jump)
+    }
+
+    /// Draws Row, then the two facts. The caller speaks the full line.
+    private func showAgentRows(_ plan: AgentRowDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyAgentRows(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyAgentRows(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyAgentRows(_ plan: AgentRowDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -32686,6 +32754,11 @@ final class VoiceTurnController {
         }
         if HomeCardAsk.matches(transcript) {
             let result = answerHomeCards(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if AgentRowAsk.matches(transcript) {
+            let result = answerAgentRows(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

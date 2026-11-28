@@ -982,6 +982,7 @@ private struct AgentCard: View {
             if let onStop, session.status == .working || session.status == .needsYou {
                 GlyphButton(symbol: "stop.fill", size: 11, tint: Theme.cloudSecondary, label: "Stop \(session.agent)") { onStop() }
             }
+            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the agent row button says") { AgentRowVoice.speakRow() }
             JumpToTerminalButton(session: session.id, agent: session.agent)
         }
         .padding(.horizontal, 14)
