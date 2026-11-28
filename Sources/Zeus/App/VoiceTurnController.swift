@@ -21448,6 +21448,79 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The saved-meeting speaker list, or a spoken "is a speaker name waiting to be confirmed", says the buttons.
+    func sayScribeSpeakers() {
+        presentScribeSpeakers(speak: true)
+    }
+
+    private func answerScribeSpeakers(speak: Bool) -> TurnResult {
+        presentScribeSpeakers(speak: speak)
+        return TurnResult(spoken: scribeSpeakerLine())
+    }
+
+    private func presentScribeSpeakers(speak: Bool) {
+        let parts = scribeSpeakerParts()
+        let line = ScribeSpeakerAsk.line(see: parts.see, wait: parts.wait, undo: parts.undo, fold: parts.fold)
+        let plan = ScribeSpeakerDraw.plan(see: parts.see, wait: parts.wait, undo: parts.undo, fold: parts.fold)
+        buddy.idle()
+        showScribeSpeakers(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same speaker buttons the recap draws. Names and the undo words stay unspoken.
+    private func scribeSpeakerParts() -> (see: String, wait: String, undo: String, fold: String) {
+        let scribe = ScribeController.shared
+        guard let recap = scribe.openedRecap else { return ("Away", "Hidden", "Hidden", "Hidden") }
+        let stats = ScribeSpeakerStats(segments: recap.transcript)
+        guard stats.isWorthShowing else { return ("Quiet", "Hidden", "Hidden", "Hidden") }
+        let book = recap.speakerBook ?? ScribeSpeakerBook()
+        let waiting = stats.speakers.contains { entry in
+            book.identities.contains { identity in
+                ScribeSpeakerNames.key(identity.name) == ScribeSpeakerNames.key(entry.speaker.displayName) && identity.needsConfirmation
+            }
+        }
+        let undo = scribe.speakerUndoTitle(for: recap.id) != nil
+        let folded = !book.folds.isEmpty
+        return ("Here", waiting ? "Confirm" : "Clear", undo ? "Ready" : "None", folded ? "Shown" : "None")
+    }
+
+    private func scribeSpeakerLine() -> String {
+        let parts = scribeSpeakerParts()
+        return ScribeSpeakerAsk.line(see: parts.see, wait: parts.wait, undo: parts.undo, fold: parts.fold)
+    }
+
+    /// Draws Speakers, then the four facts. The caller speaks the full line.
+    private func showScribeSpeakers(_ plan: ScribeSpeakerDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyScribeSpeakers(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyScribeSpeakers(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyScribeSpeakers(_ plan: ScribeSpeakerDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -23230,6 +23303,11 @@ final class VoiceTurnController {
         }
         if RecordlyNewAsk.matches(transcript) {
             let result = answerRecordlyNew(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if ScribeSpeakerAsk.matches(transcript) {
+            let result = answerScribeSpeakers(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

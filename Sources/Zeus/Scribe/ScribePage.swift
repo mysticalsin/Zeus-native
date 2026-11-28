@@ -35,6 +35,12 @@ enum ScribeLineVoice {
     static var speakLine: () -> Void = {}
 }
 
+/// The saved-meeting speaker list speaks a name waiting to be confirmed, an undo, and folded voices.
+/// Names and the undo words stay unspoken. Nothing is confirmed, undone, or restored.
+enum ScribeSpeakerVoice {
+    static var speakSpeakers: () -> Void = {}
+}
+
 /// Scribe's tab. The stage (idle, recording, writing, notes ...) changes only on session-machine events;
 /// The view clock only draws the beam, transcript reveal and wash; it never advances a recording.
 struct ScribePage: View {
@@ -58,6 +64,7 @@ struct ScribePage: View {
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether Scribe is asking to end the meeting") { ScribeEndVoice.speakEnd() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what stage Scribe is on") { ScribeStageVoice.speakStage() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the Scribe microphone line is clear") { ScribeLineVoice.speakLine() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether a speaker name is waiting") { ScribeSpeakerVoice.speakSpeakers() }
             }
             // Persistent until the person retries or dismisses it; the controller also announces it.
             // At most one storage banner is shown, the most urgent first; the rest are counted, and each
@@ -1267,6 +1274,10 @@ private struct ScribeMeetingBody<Actions: View>: View {
                         card("Decisions") { bullets(notes.decisions, empty: "None found.") }
                         if stats.isWorthShowing {
                             card("Speakers") {
+                                HStack {
+                                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether a speaker name is waiting") { ScribeSpeakerVoice.speakSpeakers() }
+                                    Spacer()
+                                }
                                 speakerHistoryControls
                                 ForEach(Array(stats.speakers.enumerated()), id: \.offset) { _, entry in
                                     ScribeSpeakerRow(
