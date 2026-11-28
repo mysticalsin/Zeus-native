@@ -298,6 +298,26 @@ struct GSSetupCard: View {
 
 // MARK: Appearance
 
+/// Say it and Reset on the appearance page. Nothing is spoken or moved.
+enum LookButtonVoice {
+    static var speakLook: () -> Void = {}
+    static var onPage = false
+    static var say = "Away"
+    static var reset = "Away"
+
+    static func sync(say: String) {
+        onPage = true
+        self.say = say
+        reset = "Shown"
+    }
+
+    static func close() {
+        onPage = false
+        say = "Away"
+        reset = "Away"
+    }
+}
+
 private struct AppearancePage: View {
     let context: GSContext
     let navigation: GSNavigation
@@ -322,9 +342,19 @@ private struct AppearancePage: View {
         )
     }
 
+    /// Say it as the dark-mode row draws it. Reading this does not speak or move the notch.
+    private var lookToken: String { context.topBar == nil ? "Dim" : "Ready" }
+
+    private func publishLookButtons() {
+        LookButtonVoice.sync(say: lookToken)
+    }
+
     var body: some View {
         GSPageHeading(section: .appearance, subtitle: "")
             .padding(.bottom, -GS.cardGap)
+            .onAppear { publishLookButtons() }
+            .onDisappear { LookButtonVoice.close() }
+            .onChange(of: lookToken) { publishLookButtons() }
         GSCard("Your look") {
             HStack(spacing: 12) {
                 style("Glass", "")
@@ -345,9 +375,12 @@ private struct AppearancePage: View {
             }
             GSDivider()
             GSRow(symbol: "circle.lefthalf.filled", title: "Dark Mode", text: "Whether the Mac is using Dark Mode.") {
-                Button("Say it") { context.topBar?.speakDarkMode() }
-                    .buttonStyle(GSButtonStyle())
-                    .disabled(context.topBar == nil)
+                HStack(spacing: 8) {
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the appearance button says") { LookButtonVoice.speakLook() }
+                    Button("Say it") { context.topBar?.speakDarkMode() }
+                        .buttonStyle(GSButtonStyle())
+                        .disabled(context.topBar == nil)
+                }
             }
             GSDivider()
             GSRow(symbol: "rectangle.3.group", title: "Home style", text: "The frame of the Home band: cards, no frame, or no frame with colour.") {
@@ -381,9 +414,12 @@ private struct AppearancePage: View {
             }
             GSDivider()
             GSRow(symbol: "arrow.counterclockwise", title: "Reset position", text: "Back to flush with the top of the screen.") {
-                Button("Reset") { TopBarPositionModel.shared.reset() }
-                    .buttonStyle(GSButtonStyle())
-                    .ownedJourneyControl("settings.appearance.topBarPositionReset")
+                HStack(spacing: 8) {
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the appearance button says") { LookButtonVoice.speakLook() }
+                    Button("Reset") { TopBarPositionModel.shared.reset() }
+                        .buttonStyle(GSButtonStyle())
+                        .ownedJourneyControl("settings.appearance.topBarPositionReset")
+                }
             }
             GSDivider()
             HStack {
