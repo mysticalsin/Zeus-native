@@ -26833,6 +26833,68 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The name button, or a spoken "what does the name button say", says Save name or that the editor is closed.
+    func sayNameButtons() {
+        presentNameButtons(speak: true)
+    }
+
+    private func answerNameButtons(speak: Bool) -> TurnResult {
+        presentNameButtons(speak: speak)
+        return TurnResult(spoken: nameButtonLine())
+    }
+
+    private func presentNameButtons(speak: Bool) {
+        let parts = nameButtonParts()
+        let line = NameButtonAsk.line(save: parts.save, play: parts.play)
+        let plan = NameButtonDraw.plan(save: parts.save, play: parts.play)
+        buddy.idle()
+        showNameButtons(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same Save name and Play 3 seconds buttons the speaker editor draws. Nothing is saved.
+    private func nameButtonParts() -> (save: String, play: String) {
+        guard NameButtonVoice.editing else { return ("Hidden", "Hidden") }
+        return (NameButtonVoice.saveReady ? "Ready" : "Dim", NameButtonVoice.play ? "Shown" : "Hidden")
+    }
+
+    private func nameButtonLine() -> String {
+        let parts = nameButtonParts()
+        return NameButtonAsk.line(save: parts.save, play: parts.play)
+    }
+
+    /// Draws Name, then the two facts. The caller speaks the full line.
+    private func showNameButtons(_ plan: NameButtonDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyNameButtons(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyNameButtons(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyNameButtons(_ plan: NameButtonDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -29010,6 +29072,11 @@ final class VoiceTurnController {
         }
         if SceneButtonAsk.matches(transcript) {
             let result = answerSceneButtons(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if NameButtonAsk.matches(transcript) {
+            let result = answerNameButtons(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

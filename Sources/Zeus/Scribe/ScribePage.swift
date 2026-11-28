@@ -1056,6 +1056,35 @@ struct ScribeSpeakerTools {
     }
 }
 
+/// The name editor speaks Save name or that it is dim, and whether Play 3 seconds is on the editor.
+/// Names stay unspoken. Nothing is saved or played.
+enum NameButtonVoice {
+    static var speakName: () -> Void = {}
+    static var ownerID: String?
+    static var editing = false
+    static var play = false
+    static var saveReady = false
+
+    static func sync(id: String, editing: Bool, play: Bool, saveReady: Bool) {
+        if editing {
+            ownerID = id
+            self.editing = true
+            self.play = play
+            self.saveReady = saveReady
+        } else if ownerID == id {
+            release(id)
+        }
+    }
+
+    static func release(_ id: String) {
+        guard ownerID == id else { return }
+        ownerID = nil
+        editing = false
+        play = false
+        saveReady = false
+    }
+}
+
 /// One speaker of the meeting: colour dot, name, talk time and a thin bar for their share of the talking.
 /// With tools, the name is a button: tap it, type a name, press Return. A suggestion shows as "Name?" with Accept.
 private struct ScribeSpeakerRow: View {
@@ -1080,6 +1109,7 @@ private struct ScribeSpeakerRow: View {
             HStack(spacing: 6) {
                 Circle().fill(tint).frame(width: 7, height: 7)
                 if canRename {
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the name button says") { NameButtonVoice.speakName() }
                     Button { startEditing() } label: {
                         Text(shownName)
                             .font(TopBarStyle.label(11, .semibold)).foregroundStyle(Theme.cloudPrimary).lineLimit(1)
@@ -1122,6 +1152,10 @@ private struct ScribeSpeakerRow: View {
         .accessibilityElement(children: editing ? .contain : .ignore)
         .accessibilityLabel(entry.speaker.displayName)
         .accessibilityValue("\(time), \(percent) percent of the talking")
+        .onAppear { syncName() }
+        .onDisappear { NameButtonVoice.release(entry.speaker.id) }
+        .onChange(of: editing) { syncName() }
+        .onChange(of: draft) { syncName() }
     }
 
     private var suggestion: ScribeNameSuggestion? {
@@ -1203,12 +1237,22 @@ private struct ScribeSpeakerRow: View {
                     .font(TopBarStyle.label(9)).foregroundStyle(Theme.cloudSecondary)
             }
             HStack(spacing: 6) {
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the name button says") { NameButtonVoice.speakName() }
                 NotchActionButton(title: "Save name", tint: TopBarStyle.rec) { commit() }
                     .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 NotchActionButton(title: "Cancel", tint: Theme.cloudSecondary, filled: false) { editing = false }
             }
         }
         .padding(.top, 3)
+    }
+
+    private func syncName() {
+        NameButtonVoice.sync(
+            id: entry.speaker.id,
+            editing: editing,
+            play: editing && tools?.playSample != nil,
+            saveReady: !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        )
     }
 
     private func startEditing() {
