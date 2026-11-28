@@ -1650,8 +1650,29 @@ enum AccessVoice {
     }
 }
 
+/// Accessibility and Location each say Allow until that permission is on. Nothing is requested.
+enum AllowRowVoice {
+    static var speakAllow: () -> Void = {}
+    static var onPage = false
+    static var access = "Away"
+    static var place = "Away"
+
+    static func sync(access: String, place: String) {
+        onPage = true
+        self.access = access
+        self.place = place
+    }
+
+    static func close() {
+        onPage = false
+        access = "Away"
+        place = "Away"
+    }
+}
+
 private struct PermissionsPage: View {
     let context: GSContext
+
     var body: some View {
         GSPageHeading(section: .permissions, subtitle: "")
             .padding(.bottom, -GS.cardGap)
@@ -1662,6 +1683,9 @@ private struct PermissionsPage: View {
                     try? await Task.sleep(for: .seconds(1))
                 }
             }
+            .onAppear { publishAllowRows() }
+            .onDisappear { AllowRowVoice.close() }
+            .onChange(of: allowToken) { publishAllowRows() }
         if let sweep = context.sweep { allowAll(sweep) }
         GSCard("Access") {
             HStack {
@@ -1669,6 +1693,7 @@ private struct PermissionsPage: View {
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the microphone, speech and camera permissions") { AccessVoice.speakAccess() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say accessibility, calendar and reminders") { GrantVoice.speakGrants() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say location, disk and key access") { LocalAccessVoice.speakLocal() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the access allow button says") { AllowRowVoice.speakAllow() }
             }
             perm("accessibility", "Accessibility", "Shortcuts, volume, brightness and agents", context.services.granted(.accessibility)) { context.permissions.request(.accessibility) }
             GSDivider()
@@ -1731,6 +1756,16 @@ private struct PermissionsPage: View {
             }
         }
         GSTrustedChatsCard()
+    }
+
+    /// Accessibility and Location as those rows draw them. Reading this does not request access.
+    private var allowToken: String { "\(context.services.granted(.accessibility))|\(context.services.locationAllowed)" }
+
+    private func publishAllowRows() {
+        AllowRowVoice.sync(
+            access: context.services.granted(.accessibility) ? "Hidden" : "Allow",
+            place: context.services.locationAllowed ? "Hidden" : "Allow"
+        )
     }
 
     /// One button for everything: macOS still asks for each, but Zeus asks in turn, opens the right pane
