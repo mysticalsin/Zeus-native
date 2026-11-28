@@ -18,6 +18,12 @@ enum TilingPauseVoice {
     static var speakPause: () -> Void = {}
 }
 
+/// The tiling key buttons speak which pair is checked, and whether the key card is up.
+/// The chords stay unspoken. Nothing is changed.
+enum TilingKeyVoice {
+    static var speakKeys: () -> Void = {}
+}
+
 /// The Tiling tab: the switch and the state beside it, the gaps and the key pair, a picture of the layout as it
 /// is now, and the keys. The design note is `docs/TILING-DESIGN.md`.
 ///
@@ -142,6 +148,7 @@ private struct TilingControls: View {
         HStack(spacing: 6) {
             Text("Keys").font(TopBarStyle.label(10.5)).foregroundStyle(Theme.cloudSecondary)
             Spacer(minLength: 4)
+            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which tiling key button is checked") { TilingKeyVoice.speakKeys() }
             ForEach(TileModifierBase.allCases, id: \.self) { base in
                 let selected = tiling.config.base == base
                 Button { tiling.chooseBase(base) } label: {

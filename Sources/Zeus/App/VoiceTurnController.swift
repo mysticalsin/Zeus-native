@@ -23228,6 +23228,74 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The tiling key buttons, or a spoken "which tiling key button is checked", say the checked pair.
+    func sayTilingKeys() {
+        presentTilingKeys(speak: true)
+    }
+
+    private func answerTilingKeys(speak: Bool) -> TurnResult {
+        presentTilingKeys(speak: speak)
+        return TurnResult(spoken: tilingKeyLine())
+    }
+
+    private func presentTilingKeys(speak: Bool) {
+        let parts = tilingKeyParts()
+        let line = TilingKeyAsk.line(pair: parts.pair, card: parts.card)
+        let plan = TilingKeyDraw.plan(pair: parts.pair, card: parts.card)
+        buddy.idle()
+        showTilingKeys(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same checked button the tiling page draws. The chords stay unspoken. Nothing is changed.
+    private func tilingKeyParts() -> (pair: String, card: String) {
+        let pair: String
+        switch TilingController.shared.config.base {
+        case .controlOption: pair = "Control"
+        case .optionCommand: pair = "Option"
+        case .controlOptionCommand: pair = "Both"
+        }
+        let card = TilingKeySheet.shared.ownedWindows.isEmpty ? "Hidden" : "Up"
+        return (pair, card)
+    }
+
+    private func tilingKeyLine() -> String {
+        let parts = tilingKeyParts()
+        return TilingKeyAsk.line(pair: parts.pair, card: parts.card)
+    }
+
+    /// Draws Keys, then the two facts. The caller speaks the full line.
+    private func showTilingKeys(_ plan: TilingKeyDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyTilingKeys(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyTilingKeys(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyTilingKeys(_ plan: TilingKeyDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -25140,6 +25208,11 @@ final class VoiceTurnController {
         }
         if CalendarJoinAsk.matches(transcript) {
             let result = answerCalendarJoin(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if TilingKeyAsk.matches(transcript) {
+            let result = answerTilingKeys(speak: speak)
             remember(transcript, result.spoken)
             return result
         }
