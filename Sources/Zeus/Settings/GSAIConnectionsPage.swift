@@ -153,6 +153,26 @@ enum GatewayVoice {
     static var speakGateway: () -> Void = {}
 }
 
+/// Save key and Remove on the Any LLM card. The key stays unspoken. Nothing is saved or removed.
+enum LlmButtonVoice {
+    static var speakLlm: () -> Void = {}
+    static var onPage = false
+    static var save = "Away"
+    static var drop = "Away"
+
+    static func sync(save: String, drop: String) {
+        onPage = true
+        self.save = save
+        self.drop = drop
+    }
+
+    static func close() {
+        onPage = false
+        save = "Away"
+        drop = "Away"
+    }
+}
+
 private struct AnyLLMCard: View {
     let services: OnboardingServices
     private var model: AIConnections { AIConnections.shared }
@@ -187,6 +207,7 @@ private struct AnyLLMCard: View {
             GSDivider()
             GSRow(title: "API key", text: model.anyLLMKeyNeedsReentry ? "The saved key belongs to another address and is not sent here. Paste it again for this address." : model.anyLLMKeySaved ? "Saved in your Keychain for this address. Zeus reads it once." : "Kept in your Keychain. Leave empty for a local server.") {
                 HStack(spacing: 10) {
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Any LLM button says") { LlmButtonVoice.speakLlm() }
                     SecureField(model.anyLLMKeyNeedsReentry ? "Paste again" : model.anyLLMKeySaved ? "Saved" : "Paste a key", text: Binding(get: { model.keyDraft }, set: { model.keyDraft = $0 }))
                         .textFieldStyle(.plain)
                         .snapshotSafeText(model.keyDraft, placeholder: model.anyLLMKeyNeedsReentry ? "Paste again" : model.anyLLMKeySaved ? "Saved" : "Paste a key", secure: true)
@@ -211,6 +232,18 @@ private struct AnyLLMCard: View {
             }
             if model.anyLLM.isInsecureRemote { GSInfo(text: "Plain http is only allowed for a server on this Mac. Use https.") }
         }
+        .onAppear { publishLlmButtons() }
+        .onDisappear { LlmButtonVoice.close() }
+        .onChange(of: llmToken) { publishLlmButtons() }
+    }
+
+    /// Save key follows an empty field. Remove follows a saved key. Reading them does not save or remove it.
+    private var llmToken: String { "\(model.keyDraft.isEmpty)|\(model.anyLLMKeySaved)" }
+
+    private func publishLlmButtons() {
+        let save = model.keyDraft.isEmpty ? "Dim" : "Ready"
+        let drop = model.anyLLMKeySaved ? "Shown" : "Hidden"
+        LlmButtonVoice.sync(save: save, drop: drop)
     }
 
     /// Return in an empty field must not remove the saved key (the Save button is disabled then too).

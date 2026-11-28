@@ -30444,6 +30444,68 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The Any LLM button, or a spoken "what does the any llm button say", says Save key or Remove.
+    func sayLlmButtons() {
+        presentLlmButtons(speak: true)
+    }
+
+    private func answerLlmButtons(speak: Bool) -> TurnResult {
+        presentLlmButtons(speak: speak)
+        return TurnResult(spoken: llmButtonLine())
+    }
+
+    private func presentLlmButtons(speak: Bool) {
+        let parts = llmButtonParts()
+        let line = LlmButtonAsk.line(save: parts.save, drop: parts.drop)
+        let plan = LlmButtonDraw.plan(save: parts.save, drop: parts.drop)
+        buddy.idle()
+        showLlmButtons(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same Save key and Remove buttons the Any LLM card draws. The key is not spoken.
+    private func llmButtonParts() -> (save: String, drop: String) {
+        guard LlmButtonVoice.onPage else { return ("Away", "Away") }
+        return (LlmButtonVoice.save, LlmButtonVoice.drop)
+    }
+
+    private func llmButtonLine() -> String {
+        let parts = llmButtonParts()
+        return LlmButtonAsk.line(save: parts.save, drop: parts.drop)
+    }
+
+    /// Draws LLM, then the two facts. The caller speaks the full line.
+    private func showLlmButtons(_ plan: LlmButtonDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyLlmButtons(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyLlmButtons(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyLlmButtons(_ plan: LlmButtonDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -32906,6 +32968,11 @@ final class VoiceTurnController {
         }
         if GraphButtonAsk.matches(transcript) {
             let result = answerGraphButtons(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if LlmButtonAsk.matches(transcript) {
+            let result = answerLlmButtons(speak: speak)
             remember(transcript, result.spoken)
             return result
         }
