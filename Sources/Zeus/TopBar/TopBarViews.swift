@@ -1430,6 +1430,11 @@ struct FocusPage: View {
     }
 }
 
+/// Saved dictations speak how many are kept and how many were saved today. The words stay unspoken.
+enum DictationListVoice {
+    static var speakList: () -> Void = {}
+}
+
 struct DictationPage: View {
     let topBar: TopBarModel
 
@@ -1467,6 +1472,7 @@ struct DictationPage: View {
                         Spacer()
                         Text("\(wordsToday) words today").font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudQuiet)
                         GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many words") { topBar.speakWords() }
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many dictations are saved") { DictationListVoice.speakList() }
                     }
                     if topBar.dictationHistory.isEmpty {
                         Text("Your dictations appear here, on this Mac only.").font(TopBarStyle.label(11)).foregroundStyle(Theme.cloudQuiet)
