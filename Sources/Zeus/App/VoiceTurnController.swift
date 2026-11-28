@@ -30307,6 +30307,81 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The awake run button, or a spoken "what does the awake run button say", says Start, Stop, or the hour buttons.
+    func sayPaceButtons() {
+        presentPaceButtons(speak: true)
+    }
+
+    private func answerPaceButtons(speak: Bool) -> TurnResult {
+        presentPaceButtons(speak: speak)
+        return TurnResult(spoken: paceButtonLine())
+    }
+
+    private func presentPaceButtons(speak: Bool) {
+        let parts = paceButtonParts()
+        let line = PaceButtonAsk.line(run: parts.run, lid: parts.lid)
+        let plan = PaceButtonDraw.plan(run: parts.run, lid: parts.lid)
+        buddy.idle()
+        showPaceButtons(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same Start, Stop, hour, and lid-setup buttons the Insomnia page draws. Nothing is started.
+    private func paceButtonParts() -> (run: String, lid: String) {
+        guard notch.model.presentation == .panel, notch.topBar?.selectedTab == .insomnia else { return ("Away", "Away") }
+        let insomnia = InsomniaController.shared
+        let run: String
+        if insomnia.session.isActive {
+            run = insomnia.session.isOpenEnded ? "Stop" : "Add"
+        } else {
+            run = "Start"
+        }
+        let lid: String
+        if insomnia.setup.isReady {
+            lid = "Hidden"
+        } else {
+            lid = insomnia.setupBusy ? "Wait" : "Set"
+        }
+        return (run, lid)
+    }
+
+    private func paceButtonLine() -> String {
+        let parts = paceButtonParts()
+        return PaceButtonAsk.line(run: parts.run, lid: parts.lid)
+    }
+
+    /// Draws Pace, then the two facts. The caller speaks the full line.
+    private func showPaceButtons(_ plan: PaceButtonDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyPaceButtons(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyPaceButtons(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyPaceButtons(_ plan: PaceButtonDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -32759,6 +32834,11 @@ final class VoiceTurnController {
         }
         if AgentRowAsk.matches(transcript) {
             let result = answerAgentRows(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if PaceButtonAsk.matches(transcript) {
+            let result = answerPaceButtons(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

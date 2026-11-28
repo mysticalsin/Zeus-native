@@ -24,6 +24,11 @@ enum AwakeSideVoice {
     static var speakSide: () -> Void = {}
 }
 
+/// Start, Stop, the hour buttons, and Set up lid-closed mode. Nothing is started or set up.
+enum PaceButtonVoice {
+    static var speakPace: () -> Void = {}
+}
+
 /// The Insomnia tab: type how long (or until when) the Mac stays awake, Start, and the lid-closed
 /// toggle right beside it, so "close the lid and keep coding" is one glance. Status on the right.
 struct InsomniaPage: View {
@@ -82,6 +87,7 @@ private struct InsomniaEntry: View {
             }
             Spacer(minLength: 0)
             HStack(spacing: 10) {
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the awake run button says") { PaceButtonVoice.speakPace() }
                 NotchActionButton(title: "Start", tint: TopBarStyle.violet) { insomnia.start() }
                     .accessibilityHint("Keeps the Mac awake for the time you entered.")
                 LidToggle(insomnia: insomnia)
@@ -115,6 +121,7 @@ private struct InsomniaRunning: View {
                 .font(TopBarStyle.label(11)).foregroundStyle(Theme.cloudSecondary)
             Spacer(minLength: 0)
             HStack(spacing: 8) {
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the awake run button says") { PaceButtonVoice.speakPace() }
                 if !session.isOpenEnded {
                     NotchActionButton(title: "+15 m", tint: Theme.cloudSecondary, filled: false) { insomnia.add(minutes: 15) }
                     NotchActionButton(title: "+1 h", tint: Theme.cloudSecondary, filled: false) { insomnia.add(minutes: 60) }
@@ -240,6 +247,7 @@ private struct InsomniaStatus: View {
             Spacer(minLength: 0)
             if !insomnia.setup.isReady {
                 HStack(spacing: 8) {
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the awake run button says") { PaceButtonVoice.speakPace() }
                     NotchActionButton(title: insomnia.setupBusy ? "Waiting…" : "Set up lid-closed mode", tint: Theme.bolt) {
                         insomnia.installRule()
                     }
