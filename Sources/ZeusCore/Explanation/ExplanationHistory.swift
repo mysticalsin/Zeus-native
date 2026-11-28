@@ -360,7 +360,7 @@ public struct ExplanationHistory: Codable, Equatable, Sendable {
         var previousDate = createdAt
         for message in messages {
             guard message.createdAt.timeIntervalSinceReferenceDate.isFinite, message.createdAt >= previousDate,
-                  message.createdAt <= updatedAt, !message.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  message.createdAt <= updatedAt, !ExplanationHistoryMessageBox.trimmedMessage(message.text).isEmpty,
                   message.text.utf8.count <= 16_384, !message.text.utf8.contains(0) else { throw HistoryError.invalidHistory }
             previousDate = message.createdAt
         }
@@ -850,6 +850,39 @@ public enum ExplanationHistoryTitleBox {
     /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
     public static func trimmedTitle(_ raw: String) -> String {
         let scalars = raw.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, blankScalars.contains(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if blankScalars.contains(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
+    }
+}
+
+/// The blank check for a stored message in `ExplanationHistory.validateStructure`.
+/// This type does not read a file, a network, or a clock.
+public enum ExplanationHistoryMessageBox {
+    /// Space, tab, newline, carriage return, and no-break space. U+200B is not a member.
+    /// Linux `CharacterSet.whitespacesAndNewlines` treats U+200B as blank, so a message is not asked of that set.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
+    public static func trimmedMessage(_ text: String) -> String {
+        let scalars = text.unicodeScalars
         var start = scalars.startIndex
         var end = scalars.endIndex
         while start < end, blankScalars.contains(scalars[start]) {
