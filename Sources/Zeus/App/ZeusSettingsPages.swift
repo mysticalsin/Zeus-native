@@ -240,6 +240,16 @@ enum StickyBoardVoice {
     static var speakBoard: () -> Void = {}
 }
 
+/// New sticky in Settings, and New sticky, Delete, and Save to brain on an open note.
+/// Nothing is created or deleted.
+enum NoteButtonVoice {
+    static var speakNote: () -> Void = {}
+    static var onPage = false
+
+    static func open() { onPage = true }
+    static func close() { onPage = false }
+}
+
 struct StickiesSettingsPage: View {
     var body: some View {
         VStack(spacing: Glass.gap) {
@@ -252,6 +262,9 @@ struct StickiesSettingsPage: View {
                         Button { StickyButtonVoice.speakButtons() } label: { Image(systemName: "speaker.wave.2.fill") }
                             .buttonStyle(GlassButtonStyle(kind: .secondary, compact: true))
                             .accessibilityLabel("Say what the sticky button says")
+                        Button { NoteButtonVoice.speakNote() } label: { Image(systemName: "speaker.wave.2.fill") }
+                            .buttonStyle(GlassButtonStyle(kind: .secondary, compact: true))
+                            .accessibilityLabel("Say what the new sticky button says")
                         Button("New sticky") { _ = StickiesController.shared.new() }
                             .buttonStyle(GlassButtonStyle(kind: .primary, compact: true))
                     }
@@ -263,6 +276,8 @@ struct StickiesSettingsPage: View {
                 }
             }
         }
+        .onAppear { NoteButtonVoice.open() }
+        .onDisappear { NoteButtonVoice.close() }
     }
 }
 

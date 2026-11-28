@@ -29105,6 +29105,69 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The new sticky button, or a spoken "what does the new sticky button say", says New sticky in Settings or on a note.
+    func sayNoteButtons() {
+        presentNoteButtons(speak: true)
+    }
+
+    private func answerNoteButtons(speak: Bool) -> TurnResult {
+        presentNoteButtons(speak: speak)
+        return TurnResult(spoken: noteButtonLine())
+    }
+
+    private func presentNoteButtons(speak: Bool) {
+        let parts = noteButtonParts()
+        let line = NoteButtonAsk.line(page: parts.page, note: parts.note)
+        let plan = NoteButtonDraw.plan(page: parts.page, note: parts.note)
+        buddy.idle()
+        showNoteButtons(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// Settings New sticky, and New sticky, Delete, and Save to brain on an open note. Nothing is created.
+    private func noteButtonParts() -> (page: String, note: String) {
+        let page = NoteButtonVoice.onPage ? "Shown" : "Hidden"
+        let note = StickiesController.shared.buttonFaces().look == "Away" ? "Hidden" : "Shown"
+        return (page, note)
+    }
+
+    private func noteButtonLine() -> String {
+        let parts = noteButtonParts()
+        return NoteButtonAsk.line(page: parts.page, note: parts.note)
+    }
+
+    /// Draws Note, then the two facts. The caller speaks the full line.
+    private func showNoteButtons(_ plan: NoteButtonDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyNoteButtons(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyNoteButtons(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyNoteButtons(_ plan: NoteButtonDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -31462,6 +31525,11 @@ final class VoiceTurnController {
         }
         if SizeButtonAsk.matches(transcript) {
             let result = answerSizeButtons(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if NoteButtonAsk.matches(transcript) {
+            let result = answerNoteButtons(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

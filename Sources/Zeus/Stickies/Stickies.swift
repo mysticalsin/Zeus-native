@@ -323,6 +323,7 @@ struct StickyView: View {
                         tint: Theme.cloudSecondary, label: state.note.isOnEdge ? "Float (⇧⌘E)" : "Tuck into screen edge (⇧⌘E)",
                         action: actions.toggleEdge)
                 .keyboardShortcut("e", modifiers: [.command, .shift])
+            GlyphButton(symbol: "speaker.wave.2.fill", size: 10, tint: Theme.bolt, label: "Say what the new sticky button says") { NoteButtonVoice.speakNote() }
             GlyphButton(symbol: "plus", size: 10, tint: Theme.cloudSecondary, label: "New sticky (⌘N)", action: actions.new)
                 .keyboardShortcut("n", modifiers: .command)
             GlyphButton(symbol: "trash", size: 10, tint: Theme.cloudQuiet, label: "Delete sticky", action: actions.delete)
