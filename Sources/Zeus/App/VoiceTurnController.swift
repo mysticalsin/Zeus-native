@@ -20742,6 +20742,87 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The saved clip, or a spoken "how many zoom regions are on the saved clip", says the clip.
+    func sayRecordlyClip() {
+        presentRecordlyClip(speak: true)
+    }
+
+    private func answerRecordlyClip(speak: Bool) -> TurnResult {
+        presentRecordlyClip(speak: speak)
+        return TurnResult(spoken: recordlyClipLine())
+    }
+
+    private func presentRecordlyClip(speak: Bool) {
+        let parts = recordlyClipParts()
+        let line = RecordlyClipAsk.line(see: parts.see, zoom: parts.zoom, note: parts.note)
+        let plan = RecordlyClipDraw.plan(see: parts.see, zoom: parts.zoom, note: parts.note)
+        buddy.idle()
+        showRecordlyClip(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same clip the editor draws. The warning words and the file name stay unspoken.
+    private func recordlyClipParts() -> (see: String, zoom: String, note: String) {
+        let recordly = RecordlyController.shared
+        guard case .editor = recordly.phase else { return ("Away", "Hidden", "Hidden") }
+        let zoom: String
+        if let project = recordly.project {
+            let count = project.zoomRegions.count
+            if count == 0 { zoom = "None" }
+            else if (1...99).contains(count) { zoom = String(count) }
+            else { zoom = "100" }
+        } else {
+            zoom = "Missing"
+        }
+        let save = recordly.checkpointWarning != nil
+        let recover = recordly.recoveryNotice != nil
+        let note: String
+        switch (save, recover) {
+        case (true, true): note = "Both"
+        case (true, false): note = "Save"
+        case (false, true): note = "Recover"
+        case (false, false): note = "None"
+        }
+        return ("Here", zoom, note)
+    }
+
+    private func recordlyClipLine() -> String {
+        let parts = recordlyClipParts()
+        return RecordlyClipAsk.line(see: parts.see, zoom: parts.zoom, note: parts.note)
+    }
+
+    /// Draws Clip, then the three facts. The caller speaks the full line.
+    private func showRecordlyClip(_ plan: RecordlyClipDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyRecordlyClip(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyRecordlyClip(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyRecordlyClip(_ plan: RecordlyClipDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -22474,6 +22555,11 @@ final class VoiceTurnController {
         }
         if ContinuityButtonAsk.matches(transcript) {
             let result = answerContinuityButtons(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if RecordlyClipAsk.matches(transcript) {
+            let result = answerRecordlyClip(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

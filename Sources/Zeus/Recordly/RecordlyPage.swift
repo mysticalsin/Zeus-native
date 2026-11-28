@@ -40,6 +40,12 @@ enum RecordlyChipVoice {
     static var speakChips: () -> Void = {}
 }
 
+/// The saved clip speaks how many zoom regions it has, and whether a save warning or a recovery note is up.
+/// The warning words and the file name stay unspoken. Nothing is exported or opened.
+enum RecordlyClipVoice {
+    static var speakClip: () -> Void = {}
+}
+
 struct RecordlyPage: View {
     let topBar: TopBarModel
     let recordly: RecordlyController
@@ -60,6 +66,7 @@ struct RecordlyPage: View {
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Recordly clock says") { RecordlyClockVoice.speakClock() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether Recordly has a notice") { RecordlyBannerVoice.speakBanner() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Recordly chips say") { RecordlyChipVoice.speakChips() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many zoom regions are on the saved clip") { RecordlyClipVoice.speakClip() }
             }
             HStack(spacing: 8) {
             Tile(padding: 0) {
@@ -343,6 +350,7 @@ private struct RecordlyGrid: View {
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Recordly clock says") { RecordlyClockVoice.speakClock() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether Recordly has a notice") { RecordlyBannerVoice.speakBanner() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Recordly chips say") { RecordlyChipVoice.speakChips() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many zoom regions are on the saved clip") { RecordlyClipVoice.speakClip() }
                 Spacer(minLength: 8)
                 if !recordly.screenRecordingGranted {
                     RecordlyPermissionPill(recordly: recordly, compact: false).transition(.opacity)
