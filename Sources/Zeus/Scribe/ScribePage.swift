@@ -91,6 +91,7 @@ struct ScribePage: View {
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the Scribe microphone line is clear") { ScribeLineVoice.speakLine() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether a speaker name is waiting") { ScribeSpeakerVoice.speakSpeakers() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the saved meeting delete button says") { ScribeDeleteVoice.speakDelete() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the meeting card button says") { CardButtonVoice.speakCard() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the Scribe microphone is being recorded") { ScribeInputVoice.speakInput() }
             }
             // Persistent until the person retries or dismisses it; the controller also announces it.

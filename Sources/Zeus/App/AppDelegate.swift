@@ -638,6 +638,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             PanelButtonVoice.speakPanel = { [weak self] in self?.voice.sayPanelButtons() }
             PanelButtonVoice.read = { [weak self] in self?.panelButtonWords() ?? ("Hidden", "Connect") }
             AddButtonVoice.speakAdd = { [weak self] in self?.voice.sayAddButtons() }
+            CardButtonVoice.speakCard = { [weak self] in self?.voice.sayCardButtons() }
             RetryButtonVoice.read = { [weak self] in self?.retryButtonWords() ?? ("Hidden", "Hidden") }
             ExtraPreferences.speakEvents = { [weak self] in self?.voice.saySoundEvents() }
             OtherAppsVoice.speakApps = { [weak self] in self?.voice.sayOtherApps() }

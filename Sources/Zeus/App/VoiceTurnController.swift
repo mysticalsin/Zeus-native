@@ -27213,6 +27213,83 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The meeting card button, or a spoken "what does the meeting card button say", says Join, Record, or Cancel.
+    func sayCardButtons() {
+        presentCardButtons(speak: true)
+    }
+
+    private func answerCardButtons(speak: Bool) -> TurnResult {
+        presentCardButtons(speak: speak)
+        return TurnResult(spoken: cardButtonLine())
+    }
+
+    private func presentCardButtons(speak: Bool) {
+        let parts = cardButtonParts()
+        let line = CardButtonAsk.line(face: parts.face, more: parts.more)
+        let plan = CardButtonDraw.plan(face: parts.face, more: parts.more)
+        buddy.idle()
+        showCardButtons(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same capsule the meeting card draws. Nothing is joined or recorded.
+    private func cardButtonParts() -> (face: String, more: String) {
+        let card = ScribeAutoStartController.shared.drawn
+        let apps = card.meeting.map { ScribeJoinAppResolver.shared.apps(for: $0) } ?? []
+        if ScribeMeetingCardText.canJoin(card, apps: apps) {
+            return ("Join", apps.count > 1 ? "Shown" : "Hidden")
+        }
+        if let title = ScribeMeetingCardText.primary(card) {
+            let face: String
+            switch title {
+            case "Allow": face = "Allow"
+            case "Try again": face = "Again"
+            case "Switch": face = "Switch"
+            default: face = "Record"
+            }
+            return (face, "Hidden")
+        }
+        if ScribeMeetingCardText.cancel(card) != nil { return ("Cancel", "Hidden") }
+        return ("Empty", "Hidden")
+    }
+
+    private func cardButtonLine() -> String {
+        let parts = cardButtonParts()
+        return CardButtonAsk.line(face: parts.face, more: parts.more)
+    }
+
+    /// Draws Card, then the two facts. The caller speaks the full line.
+    private func showCardButtons(_ plan: CardButtonDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyCardButtons(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyCardButtons(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyCardButtons(_ plan: CardButtonDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -29420,6 +29497,11 @@ final class VoiceTurnController {
         }
         if AddButtonAsk.matches(transcript) {
             let result = answerAddButtons(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if CardButtonAsk.matches(transcript) {
+            let result = answerCardButtons(speak: speak)
             remember(transcript, result.spoken)
             return result
         }
