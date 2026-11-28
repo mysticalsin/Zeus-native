@@ -46,6 +46,12 @@ enum RecordlyClipVoice {
     static var speakClip: () -> Void = {}
 }
 
+/// The Recordly New button speaks whether it is ready, dim during an export, or hidden while asking first.
+/// Nothing is exported or discarded.
+enum RecordlyNewVoice {
+    static var speakNew: () -> Void = {}
+}
+
 struct RecordlyPage: View {
     let topBar: TopBarModel
     let recordly: RecordlyController
@@ -67,6 +73,7 @@ struct RecordlyPage: View {
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether Recordly has a notice") { RecordlyBannerVoice.speakBanner() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Recordly chips say") { RecordlyChipVoice.speakChips() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many zoom regions are on the saved clip") { RecordlyClipVoice.speakClip() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Recordly New button says") { RecordlyNewVoice.speakNew() }
             }
             HStack(spacing: 8) {
             Tile(padding: 0) {
@@ -351,6 +358,7 @@ private struct RecordlyGrid: View {
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether Recordly has a notice") { RecordlyBannerVoice.speakBanner() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Recordly chips say") { RecordlyChipVoice.speakChips() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many zoom regions are on the saved clip") { RecordlyClipVoice.speakClip() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Recordly New button says") { RecordlyNewVoice.speakNew() }
                 Spacer(minLength: 8)
                 if !recordly.screenRecordingGranted {
                     RecordlyPermissionPill(recordly: recordly, compact: false).transition(.opacity)
@@ -1412,6 +1420,7 @@ private struct RecordlyEditor: View {
                             if recordly.checkpointWarning != nil {
                                 NotchActionButton(title: "Retry save", tint: TopBarStyle.rec) { recordly.retryCheckpoint() }
                             }
+                            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Recordly New button says") { RecordlyNewVoice.speakNew() }
                             NotchActionButton(title: "New", tint: Theme.cloudSecondary) { recordly.requestNew() }
                                 .disabled(recordly.isExporting)
                             Spacer()
