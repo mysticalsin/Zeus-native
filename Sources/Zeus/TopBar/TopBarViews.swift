@@ -1588,6 +1588,12 @@ enum DictationShownVoice {
     static var speakShown: () -> Void = {}
 }
 
+/// Transcribe a file and the history Copy button speak whether dictation is going and where Copy sits.
+/// The words stay unspoken. Nothing is transcribed or copied.
+enum DictationCopyVoice {
+    static var speakCopy: () -> Void = {}
+}
+
 /// The dictation chip speaks whether it is built in or custom, and whether it rewrites.
 /// The name and the instructions stay unspoken. Nothing is changed.
 enum DictationChipVoice {
@@ -1621,6 +1627,7 @@ struct DictationPage: View {
                     }
                     FlowChips(modes: topBar.dictationModes, selected: topBar.selectedModeKey) { topBar.selectedModeKey = $0 }
                     Spacer(minLength: 0)
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether Transcribe a file is on the page") { DictationCopyVoice.speakCopy() }
                     Button { topBar.chooseFileToTranscribe() } label: {
                         Label("Transcribe a file…", systemImage: "doc.text.magnifyingglass").font(TopBarStyle.label(11, .semibold))
                     }
@@ -1637,6 +1644,7 @@ struct DictationPage: View {
                         GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many words") { topBar.speakWords() }
                         GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many dictations are saved") { DictationListVoice.speakList() }
                         GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the dictation history shows every one") { DictationShownVoice.speakShown() }
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether Transcribe a file is on the page") { DictationCopyVoice.speakCopy() }
                     }
                     if topBar.dictationHistory.isEmpty {
                         Text("Your dictations appear here, on this Mac only.").font(TopBarStyle.label(11)).foregroundStyle(Theme.cloudQuiet)

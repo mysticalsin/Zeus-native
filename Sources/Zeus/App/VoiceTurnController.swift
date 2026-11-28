@@ -21932,6 +21932,78 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// Transcribe a file, or a spoken "is transcribe a file on the dictation page", says that button and Copy.
+    func sayDictationCopy() {
+        presentDictationCopy(speak: true)
+    }
+
+    private func answerDictationCopy(speak: Bool) -> TurnResult {
+        presentDictationCopy(speak: speak)
+        return TurnResult(spoken: dictationCopyLine())
+    }
+
+    private func presentDictationCopy(speak: Bool) {
+        let parts = dictationCopyParts()
+        let line = DictationCopyAsk.line(hear: parts.hear, copy: parts.copy)
+        let plan = DictationCopyDraw.plan(hear: parts.hear, copy: parts.copy)
+        buddy.idle()
+        showDictationCopy(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same file button and history Copy the dictation page draws. The words stay unspoken.
+    private func dictationCopyParts() -> (hear: String, copy: String) {
+        guard let bar = notch.topBar else { return ("Missing", "Hidden") }
+        let hear: String
+        switch bar.dictationPhase {
+        case .idle, .done: hear = "Idle"
+        case .listening, .transcribing, .rewriting: hear = "Live"
+        case .failed: hear = "Fail"
+        }
+        let copy: String
+        if bar.dictationHistory.isEmpty { copy = "Hidden" }
+        else if bar.dictationHistory.count <= DictationShownAsk.shown { copy = "All" }
+        else { copy = "Cut" }
+        return (hear, copy)
+    }
+
+    private func dictationCopyLine() -> String {
+        let parts = dictationCopyParts()
+        return DictationCopyAsk.line(hear: parts.hear, copy: parts.copy)
+    }
+
+    /// Draws File, then the two facts. The caller speaks the full line.
+    private func showDictationCopy(_ plan: DictationCopyDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyDictationCopy(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyDictationCopy(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyDictationCopy(_ plan: DictationCopyDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -23749,6 +23821,11 @@ final class VoiceTurnController {
         }
         if ScribeButtonAsk.matches(transcript) {
             let result = answerScribeButtons(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if DictationCopyAsk.matches(transcript) {
+            let result = answerDictationCopy(speak: speak)
             remember(transcript, result.spoken)
             return result
         }
