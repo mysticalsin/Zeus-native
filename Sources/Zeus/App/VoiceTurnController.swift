@@ -28102,6 +28102,71 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The keep saved button, or a spoken "what does the keep saved button say", says Keep saved or Retry save.
+    func sayKeepButtons() {
+        presentKeepButtons(speak: true)
+    }
+
+    private func answerKeepButtons(speak: Bool) -> TurnResult {
+        presentKeepButtons(speak: speak)
+        return TurnResult(spoken: keepButtonLine())
+    }
+
+    private func presentKeepButtons(speak: Bool) {
+        let parts = keepButtonParts()
+        let line = KeepButtonAsk.line(keep: parts.keep, retry: parts.retry)
+        let plan = KeepButtonDraw.plan(keep: parts.keep, retry: parts.retry)
+        buddy.idle()
+        showKeepButtons(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same Keep saved and Retry save buttons the editor draws. Nothing is discarded.
+    private func keepButtonParts() -> (keep: String, retry: String) {
+        let recordly = RecordlyController.shared
+        guard case .editor = recordly.phase else { return ("Away", "Away") }
+        if recordly.isConfirmingNew { return ("Shown", "Hidden") }
+        let retry = recordly.checkpointWarning == nil ? "Hidden" : "Shown"
+        return ("Hidden", retry)
+    }
+
+    private func keepButtonLine() -> String {
+        let parts = keepButtonParts()
+        return KeepButtonAsk.line(keep: parts.keep, retry: parts.retry)
+    }
+
+    /// Draws Keep, then the two facts. The caller speaks the full line.
+    private func showKeepButtons(_ plan: KeepButtonDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyKeepButtons(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyKeepButtons(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyKeepButtons(_ plan: KeepButtonDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -30379,6 +30444,11 @@ final class VoiceTurnController {
         }
         if TeachButtonAsk.matches(transcript) {
             let result = answerTeachButtons(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if KeepButtonAsk.matches(transcript) {
+            let result = answerKeepButtons(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

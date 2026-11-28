@@ -652,6 +652,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             TabButtonVoice.speakMove = { [weak self] in self?.voice.sayTabButtons() }
             LoopButtonVoice.speakLoop = { [weak self] in self?.voice.sayLoopButtons() }
             TeachButtonVoice.speakTeach = { [weak self] in self?.voice.sayTeachButtons() }
+            KeepButtonVoice.speakKeep = { [weak self] in self?.voice.sayKeepButtons() }
             TeachButtonVoice.read = { DictationHistoryWindow.shared.teachFaces() }
             CamButtonVoice.read = { [weak self] in
                 guard let model = self?.permissions else { return ("Hidden", "Hidden") }

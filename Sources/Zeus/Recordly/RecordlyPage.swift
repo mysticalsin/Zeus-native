@@ -106,6 +106,7 @@ struct RecordlyPage: View {
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the recordly page button says") { PageButtonVoice.speakPage() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say if recording") { topBar.speakRecording() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how Recordly export is set") { RecordlyExportVoice.speakExport() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the keep saved button says") { KeepButtonVoice.speakKeep() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what Recordly captures") { RecordlyCaptureVoice.speakCapture() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which Recordly screen is open") { RecordlyScreenVoice.speakScreen() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Recordly button says") { RecordlyButtonVoice.speakButton() }
@@ -1450,6 +1451,7 @@ private struct RecordlyEditor: View {
                             .font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudSecondary)
                             .fixedSize(horizontal: false, vertical: true)
                         HStack(spacing: 8) {
+                            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the keep saved button says") { KeepButtonVoice.speakKeep() }
                             NotchActionButton(title: "Keep saved", tint: Theme.cloudSecondary) { recordly.reset() }
                                 .accessibilityLabel("Start a new recording and keep this one saved")
                             NotchActionButton(title: "Cancel", tint: Theme.cloudSecondary) { recordly.cancelNew() }
@@ -1467,6 +1469,7 @@ private struct RecordlyEditor: View {
                     } else {
                         HStack {
                             if recordly.checkpointWarning != nil {
+                                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the keep saved button says") { KeepButtonVoice.speakKeep() }
                                 NotchActionButton(title: "Retry save", tint: TopBarStyle.rec) { recordly.retryCheckpoint() }
                             }
                             GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Recordly New button says") { RecordlyNewVoice.speakNew() }
@@ -1483,6 +1486,11 @@ private struct RecordlyEditor: View {
         .onDisappear { ClipButtonVoice.editing = false }
         .onChange(of: showsEditing) { ClipButtonVoice.editing = showsEditing }
     }
+}
+
+/// Keep saved and Retry save speak which editor buttons are up. Nothing is kept or saved again.
+enum KeepButtonVoice {
+    static var speakKeep: () -> Void = {}
 }
 
 /// The export button speaks Export, Cancel, or that Export is dim, and whether Show in Finder is up.
