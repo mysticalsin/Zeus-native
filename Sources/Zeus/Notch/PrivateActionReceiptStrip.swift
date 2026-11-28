@@ -1,6 +1,12 @@
 import SwiftUI
 import ZeusCore
 
+/// The action receipt speaks Undo and whether it is on the page or the closed wing.
+/// The note, the path, and the words stay unspoken. Nothing is undone.
+enum ReceiptButtonVoice {
+    static var speakReceipt: () -> Void = {}
+}
+
 /// The private receipt after a Zeus action. It uses the existing notch glass: a white hairline
 /// capsule, the cloud title, and one Undo control. It does not restyle the tab row or the closed bar.
 struct PrivateActionReceiptStrip: View {
@@ -22,6 +28,7 @@ struct PrivateActionReceiptStrip: View {
                 .foregroundStyle(Theme.cloudPrimary)
                 .lineLimit(1)
             if !compact { Spacer(minLength: 4) }
+            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the action receipt button says") { ReceiptButtonVoice.speakReceipt() }
             Button(receipt.undoLabel, action: undo)
                 .buttonStyle(.plain)
                 .font(TopBarStyle.label(10.5, .bold))
