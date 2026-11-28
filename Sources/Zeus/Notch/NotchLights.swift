@@ -245,6 +245,12 @@ struct HaloArmsCanvas: View {
 }
 
 /// Gold mark along the bottom of the black bar. It stays at the last volume; it does not fade with the HUD.
+/// The volume mark speaks whether it is on the bar, and whether it is muted or at a percent.
+/// It does not change the volume.
+enum VolumeMarkVoice {
+    static var speakMark: () -> Void = {}
+}
+
 struct VolumeSteadyLightMark: View {
     let light: VolumeSteadyLight
 

@@ -20889,6 +20889,72 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The volume mark, or a spoken "is the volume mark on the bar", says the mark.
+    func sayVolumeMark() {
+        presentVolumeMark(speak: true)
+    }
+
+    private func answerVolumeMark(speak: Bool) -> TurnResult {
+        presentVolumeMark(speak: speak)
+        return TurnResult(spoken: volumeMarkLine())
+    }
+
+    private func presentVolumeMark(speak: Bool) {
+        let parts = volumeMarkParts()
+        let line = VolumeMarkAsk.line(see: parts.see, level: parts.level, mute: parts.mute)
+        let plan = VolumeMarkDraw.plan(see: parts.see, level: parts.level, mute: parts.mute)
+        buddy.idle()
+        showVolumeMark(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The mark left on the bar. Reading it does not change the volume.
+    private func volumeMarkParts() -> (see: String, level: String, mute: String) {
+        guard let light = notch.topBar?.volumeSteady else { return ("Off", "Hidden", "Hidden") }
+        let finite = light.level.isFinite ? min(1, max(0, light.level)) : 0
+        let percent = Int((finite * 100).rounded())
+        guard (0...100).contains(percent) else { return ("Bad", "Hidden", "Hidden") }
+        let mute = (light.muted || percent == 0) ? "Quiet" : "Loud"
+        return ("On", String(percent), mute)
+    }
+
+    private func volumeMarkLine() -> String {
+        let parts = volumeMarkParts()
+        return VolumeMarkAsk.line(see: parts.see, level: parts.level, mute: parts.mute)
+    }
+
+    /// Draws Mark, then the three facts. The caller speaks the full line.
+    private func showVolumeMark(_ plan: VolumeMarkDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyVolumeMark(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyVolumeMark(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyVolumeMark(_ plan: VolumeMarkDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -22631,6 +22697,11 @@ final class VoiceTurnController {
         }
         if ClipboardPageAsk.matches(transcript) {
             let result = answerClipboardPage(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if VolumeMarkAsk.matches(transcript) {
+            let result = answerVolumeMark(speak: speak)
             remember(transcript, result.spoken)
             return result
         }
