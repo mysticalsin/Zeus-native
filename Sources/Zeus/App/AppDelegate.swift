@@ -507,6 +507,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             ShelfDropVoice.speakDrop = { [weak self] in self?.voice.sayShelfDrop() }
             ChatLineVoice.speakLine = { [weak self] in self?.voice.sayChatLine() }
             TabRowVoice.speakRow = { [weak self] in self?.voice.sayTabRow() }
+            DictationChipVoice.speakChip = { [weak self] in self?.voice.sayDictationChip() }
             ExtraPreferences.speakEvents = { [weak self] in self?.voice.saySoundEvents() }
             OtherAppsVoice.speakApps = { [weak self] in self?.voice.sayOtherApps() }
             HomeSlots.speakStyles = { [weak self] in self?.voice.sayHomeStyles() }

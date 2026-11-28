@@ -19767,6 +19767,72 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The dictation chip, or a spoken "is the dictation chip a rewrite", says built-in or custom.
+    func sayDictationChip() {
+        presentDictationChip(speak: true)
+    }
+
+    private func answerDictationChip(speak: Bool) -> TurnResult {
+        presentDictationChip(speak: speak)
+        return TurnResult(spoken: dictationChipLine())
+    }
+
+    private func presentDictationChip(speak: Bool) {
+        let parts = dictationChipParts()
+        let line = DictationChipAsk.line(kind: parts.kind, work: parts.work)
+        let plan = DictationChipDraw.plan(kind: parts.kind, work: parts.work)
+        buddy.idle()
+        showDictationChip(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same chip the dictation page draws. The name and the instructions stay unspoken.
+    private func dictationChipParts() -> (kind: String, work: String) {
+        guard let bar = notch.topBar,
+              let mode = bar.dictationModes.first(where: { $0.key == bar.selectedModeKey }) else {
+            return ("Missing", "Plain")
+        }
+        let built = DictationMode.builtIns.contains { $0.key == mode.key }
+        return (built ? "Built" : "Custom", mode.usesAI ? "Rewrite" : "Plain")
+    }
+
+    private func dictationChipLine() -> String {
+        let parts = dictationChipParts()
+        return DictationChipAsk.line(kind: parts.kind, work: parts.work)
+    }
+
+    /// Draws Chip, then the two facts. The caller speaks the full line.
+    private func showDictationChip(_ plan: DictationChipDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyDictationChip(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyDictationChip(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyDictationChip(_ plan: DictationChipDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -21434,6 +21500,11 @@ final class VoiceTurnController {
         }
         if TabRowAsk.matches(transcript) {
             let result = answerTabRow(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if DictationChipAsk.matches(transcript) {
+            let result = answerDictationChip(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

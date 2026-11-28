@@ -1551,6 +1551,12 @@ enum DictationShownVoice {
     static var speakShown: () -> Void = {}
 }
 
+/// The dictation chip speaks whether it is built in or custom, and whether it rewrites.
+/// The name and the instructions stay unspoken. Nothing is changed.
+enum DictationChipVoice {
+    static var speakChip: () -> Void = {}
+}
+
 struct DictationPage: View {
     let topBar: TopBarModel
 
@@ -1571,7 +1577,11 @@ struct DictationPage: View {
                         Spacer(minLength: 4)
                         GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say if dictation is on") { topBar.speakDictation() }
                     }
-                    Text("MODE").font(TopBarStyle.label(9.5, .bold)).foregroundStyle(Theme.cloudQuiet)
+                    HStack(spacing: 6) {
+                        Text("MODE").font(TopBarStyle.label(9.5, .bold)).foregroundStyle(Theme.cloudQuiet)
+                        Spacer(minLength: 0)
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the dictation chip rewrites") { DictationChipVoice.speakChip() }
+                    }
                     FlowChips(modes: topBar.dictationModes, selected: topBar.selectedModeKey) { topBar.selectedModeKey = $0 }
                     Spacer(minLength: 0)
                     Button { topBar.chooseFileToTranscribe() } label: {
