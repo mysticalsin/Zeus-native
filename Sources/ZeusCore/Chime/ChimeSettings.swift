@@ -111,7 +111,7 @@ public enum ChimeSettingsPersistence {
 
     private static func file(_ event: ChimeEvent, _ defaults: UserDefaults) -> ChimeFileReference? {
         let stored = defaults.string(forKey: ChimeSettingsKey.defaultsKey(ChimeSettingsKey.pathID(event))) ?? ""
-        let path = stored.trimmingCharacters(in: .whitespacesAndNewlines)
+        let path = ChimeFilePathBox.trimmedPath(stored)
         guard !path.isEmpty else { return nil }
         return ChimeFileReference(path: path, bookmark: defaults.data(forKey: ChimeSettingsKey.bookmarkDefaultsKey(event)))
     }
