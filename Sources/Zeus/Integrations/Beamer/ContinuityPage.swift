@@ -1,6 +1,11 @@
 import SwiftUI
 import ZeusCore
 
+/// Paired machines speak how many there are and whether the list shows every name. Nothing is paired.
+enum PairListVoice {
+    static var speakList: () -> Void = {}
+}
+
 /// The Continuity tab: where your keyboard and mouse are, with Pause, Open Beamer and a button per
 /// machine. Off by default; switch it on in Settings › Top bar (the tab list).
 struct ContinuityPage: View {
@@ -15,6 +20,7 @@ struct ContinuityPage: View {
                         Image(systemName: "rectangle.connected.to.line.below").font(.system(size: 12, weight: .bold)).foregroundStyle(TopBarStyle.violet)
                         Text("Continuity").font(TopBarStyle.label(12, .semibold)).foregroundStyle(Theme.cloudPrimary)
                         GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say where the keyboard is") { beamer.speakPlace() }
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many machines are paired") { PairListVoice.speakList() }
                         Spacer()
                         Text(status.version.map { "Beamer \($0)" } ?? "Beamer").font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudSecondary)
                     }
