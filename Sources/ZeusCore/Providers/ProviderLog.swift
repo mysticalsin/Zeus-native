@@ -15,7 +15,7 @@ public struct ProviderLog: Sendable {
     public func record(_ line: String, secrets: [String] = []) {
         var safe = line.replacingOccurrences(of: "\n", with: " ")
         for secret in secrets {
-            let trimmed = secret.trimmingCharacters(in: .whitespacesAndNewlines)
+            let trimmed = ProviderLogSecretBox.trimmedSecret(secret)
             guard trimmed.count >= 4 else { continue }
             safe = safe.replacingOccurrences(of: trimmed, with: "••••")
             if let encoded = trimmed.addingPercentEncoding(withAllowedCharacters: .alphanumerics), encoded != trimmed {
