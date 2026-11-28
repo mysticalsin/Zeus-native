@@ -19035,6 +19035,78 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// A waiting approval, or a spoken "is an approval waiting", says the danger mark and the extra controls.
+    func sayApprovalCard() {
+        presentApprovalCard(speak: true)
+    }
+
+    private func answerApprovalCard(speak: Bool) -> TurnResult {
+        presentApprovalCard(speak: speak)
+        return TurnResult(spoken: approvalCardLine())
+    }
+
+    private func presentApprovalCard(speak: Bool) {
+        let parts = approvalCardParts()
+        let line = ApprovalCardAsk.line(wait: parts.wait, risk: parts.risk, extra: parts.extra)
+        let plan = ApprovalCardDraw.plan(wait: parts.wait, risk: parts.risk, extra: parts.extra)
+        buddy.idle()
+        showApprovalCard(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same marks the approval card draws. The command stays unspoken, and nothing is approved.
+    private func approvalCardParts() -> (wait: String, risk: String, extra: String) {
+        guard let approval = notch.model.approval else { return ("None", "Hidden", "Hidden") }
+        let risk = approval.risk == .high ? "Danger" : "Plain"
+        let clock = approval.deadline != nil
+        let chat = approval.trustChat != nil && approval.detail?.hasOwnActions != true
+        let extra: String
+        switch (clock, chat) {
+        case (false, false): extra = "Buttons"
+        case (true, false): extra = "Clock"
+        case (false, true): extra = "Chat"
+        case (true, true): extra = "Both"
+        }
+        return ("Waiting", risk, extra)
+    }
+
+    private func approvalCardLine() -> String {
+        let parts = approvalCardParts()
+        return ApprovalCardAsk.line(wait: parts.wait, risk: parts.risk, extra: parts.extra)
+    }
+
+    /// Draws Ask, then the three facts. The caller speaks the full line.
+    private func showApprovalCard(_ plan: ApprovalCardDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyApprovalCard(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyApprovalCard(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyApprovalCard(_ plan: ApprovalCardDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -20652,6 +20724,11 @@ final class VoiceTurnController {
         }
         if AgentCardAsk.matches(transcript) {
             let result = answerAgentCard(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if ApprovalCardAsk.matches(transcript) {
+            let result = answerApprovalCard(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

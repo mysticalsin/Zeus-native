@@ -652,6 +652,12 @@ private struct ElapsedText: View {
     }
 }
 
+/// A waiting approval speaks whether it is marked danger, counting down, or able to allow the whole chat.
+/// It does not approve or deny.
+enum ApprovalCardVoice {
+    static var speakCard: () -> Void = {}
+}
+
 private struct ApprovalBody: View {
     let approval: NotchModel.Approval
     let compact: Bool
@@ -681,6 +687,7 @@ private struct ApprovalBody: View {
                 .font(.system(size: 9.5, weight: .bold, design: .rounded))
                 .foregroundStyle(Theme.cloudSecondary)
                 .lineLimit(1)
+            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether an approval is waiting") { ApprovalCardVoice.speakCard() }
             Spacer(minLength: 4)
             if approval.risk == .high {
                 Label("DANGER", systemImage: "exclamationmark.triangle.fill")
