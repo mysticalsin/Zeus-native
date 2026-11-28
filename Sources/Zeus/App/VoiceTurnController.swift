@@ -14462,6 +14462,69 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The notch alerts, or a spoken "are notch alerts on", says the mirror and whether older alerts were cleared.
+    func sayAlertMirror() {
+        presentAlertMirror(speak: true)
+    }
+
+    private func answerAlertMirror(speak: Bool) -> TurnResult {
+        presentAlertMirror(speak: speak)
+        return TurnResult(spoken: alertMirrorLine())
+    }
+
+    private func presentAlertMirror(speak: Bool) {
+        let parts = alertMirrorParts()
+        let line = AlertMirrorAsk.line(show: parts.show, cleared: parts.cleared)
+        let plan = AlertMirrorDraw.plan(show: parts.show, cleared: parts.cleared)
+        buddy.idle()
+        showAlertMirror(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The mirror switch and the clear-all mark. Reading them does not open Notification Center or clear an alert.
+    private func alertMirrorParts() -> (show: String, cleared: String) {
+        let show = UserDefaults.standard.bool(forKey: "notifications.mirror")
+        let cleared = UserDefaults.standard.integer(forKey: "notifications.clearedThrough")
+        return (show ? "On" : "Off", cleared > 0 ? "Marked" : "None")
+    }
+
+    private func alertMirrorLine() -> String {
+        let parts = alertMirrorParts()
+        return AlertMirrorAsk.line(show: parts.show, cleared: parts.cleared)
+    }
+
+    /// Draws Mirror, then the switch and the clear mark. The caller speaks the full line.
+    private func showAlertMirror(_ plan: AlertMirrorDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyAlertMirror(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyAlertMirror(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyAlertMirror(_ plan: AlertMirrorDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -15749,6 +15812,11 @@ final class VoiceTurnController {
         }
         if MusicHoldAsk.matches(transcript) {
             let result = answerMusicHold(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if AlertMirrorAsk.matches(transcript) {
+            let result = answerAlertMirror(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

@@ -290,6 +290,11 @@ struct RemindersPage: View {
 
 // MARK: Notifications
 
+/// Notch alerts speak whether they are shown and whether older ones were cleared. Nothing is read from Notification Center.
+enum AlertMirrorVoice {
+    static var speakMirror: () -> Void = {}
+}
+
 struct NotificationsPage: View {
     let topBar: TopBarModel
     @Bindable var notifications: NotificationsController
@@ -299,6 +304,7 @@ struct NotificationsPage: View {
             HStack {
                 Spacer(minLength: 0)
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many notifications") { topBar.speakAlerts() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether notch alerts are on") { AlertMirrorVoice.speakMirror() }
             }
         Group {
             if !notifications.enabled {
