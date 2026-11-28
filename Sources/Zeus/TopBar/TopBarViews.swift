@@ -1457,6 +1457,12 @@ enum FocusRingVoice {
     static var speakRing: () -> Void = {}
 }
 
+/// The focus buttons speak Start, Pause, or Resume, and whether Stop is on the page.
+/// They do not start, pause, or stop a round.
+enum FocusButtonVoice {
+    static var speakButtons: () -> Void = {}
+}
+
 /// The music buttons speak Play or Pause, and which skip buttons are drawn. They do not play or skip.
 enum MusicButtonsVoice {
     static var speakButtons: () -> Void = {}
@@ -1505,6 +1511,7 @@ struct FocusPage: View {
                         GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the focus and break lengths") { FocusLengthVoice.speakLength() }
                         GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether focus is running") { FocusClockVoice.speakClock() }
                         GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the focus ring says") { FocusRingVoice.speakRing() }
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the focus button says") { FocusButtonVoice.speakButtons() }
                     }
                     Text("Drag the ring to set the time").font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudQuiet)
                     HStack(spacing: 6) {
