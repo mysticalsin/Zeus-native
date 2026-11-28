@@ -6,6 +6,11 @@ enum UsageMeterVoice {
     static var speakMeter: () -> Void = {}
 }
 
+/// Usage cards speak how many are showing and how many have sessions this week. Tokens stay unspoken.
+enum UsageCardsVoice {
+    static var speakCards: () -> Void = {}
+}
+
 /// Usage tab: one card per coding agent with its limit rings, reset countdowns and a
 /// seven-day strip, read from the agents' own logs on this Mac.
 struct UsagePage: View {
@@ -24,6 +29,7 @@ struct UsagePage: View {
                             Spacer(minLength: 0)
                             GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say today's usage") { usage.speakToday() }
                             GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how the usage meter is set") { UsageMeterVoice.speakMeter() }
+                            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many usage cards are showing") { UsageCardsVoice.speakCards() }
                         }
                     }
                 }
@@ -54,6 +60,7 @@ private struct UsageCard: View {
                     Text(usage.provider.title.uppercased()).font(TopBarStyle.label(9.5, .bold)).foregroundStyle(Theme.cloudSecondary)
                     GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say today's usage") { UsageModel.shared.speakToday() }
                     GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how the usage meter is set") { UsageMeterVoice.speakMeter() }
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many usage cards are showing") { UsageCardsVoice.speakCards() }
                     if let plan = usage.plan {
                         Text(plan.capitalized).font(TopBarStyle.label(9, .semibold)).foregroundStyle(Theme.storm)
                             .padding(.horizontal, 5).padding(.vertical, 1)

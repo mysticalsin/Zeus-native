@@ -16211,6 +16211,70 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The usage page, or a spoken "how many usage cards are showing", says the card count and how many have sessions.
+    func sayUsageCards() {
+        presentUsageCards(speak: true)
+    }
+
+    private func answerUsageCards(speak: Bool) -> TurnResult {
+        presentUsageCards(speak: speak)
+        return TurnResult(spoken: usageCardsLine())
+    }
+
+    private func presentUsageCards(speak: Bool) {
+        let parts = usageCardsParts()
+        let line = UsageCardsAsk.line(shown: parts.shown, week: parts.week)
+        let plan = UsageCardsDraw.plan(shown: parts.shown, week: parts.week)
+        buddy.idle()
+        showUsageCards(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The cards already loaded. Reading them does not scan logs or speak token counts.
+    private func usageCardsParts() -> (shown: String, week: String) {
+        let providers = UsageModel.shared.providers
+        guard providers.count <= 99 else { return ("100", "0") }
+        let week = providers.filter(\.hasData).count
+        return (String(providers.count), String(week))
+    }
+
+    private func usageCardsLine() -> String {
+        let parts = usageCardsParts()
+        return UsageCardsAsk.line(shown: parts.shown, week: parts.week)
+    }
+
+    /// Draws Cards, then the two counts. The caller speaks the full line.
+    private func showUsageCards(_ plan: UsageCardsDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyUsageCards(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyUsageCards(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyUsageCards(_ plan: UsageCardsDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -17628,6 +17692,11 @@ final class VoiceTurnController {
         }
         if NewChatFormAsk.matches(transcript) {
             let result = answerNewChatForm(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if UsageCardsAsk.matches(transcript) {
+            let result = answerUsageCards(speak: speak)
             remember(transcript, result.spoken)
             return result
         }
