@@ -1064,6 +1064,11 @@ enum ClipboardFilterVoice {
     static var speakFilter: () -> Void = {}
 }
 
+/// The clipboard search speaks whether a search is typed and whether it narrows the list. The words stay unspoken.
+enum ClipSearchVoice {
+    static var speakSearch: () -> Void = {}
+}
+
 struct ClipboardPage: View {
     let topBar: TopBarModel
 
@@ -1077,6 +1082,7 @@ struct ClipboardPage: View {
             VStack(spacing: 8) {
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many clips") { topBar.speakClipboard() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which clips are showing") { ClipboardFilterVoice.speakFilter() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how the clipboard search is set") { ClipSearchVoice.speakSearch() }
                 AccessPrompt(symbol: "doc.on.clipboard", title: "Clipboard empty",
                              detail: "Copy anything. Click an item to copy it again. Passwords that password managers mark as concealed are never kept.",
                              button: nil) {}
@@ -1108,6 +1114,7 @@ struct ClipboardPage: View {
                     }
                     GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many clips") { topBar.speakClipboard() }
                     GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which clips are showing") { ClipboardFilterVoice.speakFilter() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how the clipboard search is set") { ClipSearchVoice.speakSearch() }
                     GlyphButton(symbol: "trash", size: 10, tint: Theme.cloudSecondary, label: "Clear clipboard") {
                         topBar.clipboard.clear()
                     }

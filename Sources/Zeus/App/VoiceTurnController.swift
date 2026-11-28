@@ -14589,6 +14589,74 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The clipboard search, or a spoken "is the clipboard search empty", says the field and whether it narrows the list.
+    func sayClipSearch() {
+        presentClipSearch(speak: true)
+    }
+
+    private func answerClipSearch(speak: Bool) -> TurnResult {
+        presentClipSearch(speak: speak)
+        return TurnResult(spoken: clipSearchLine())
+    }
+
+    private func presentClipSearch(speak: Bool) {
+        let parts = clipSearchParts()
+        let line = ClipSearchAsk.line(field: parts.field, reach: parts.reach)
+        let plan = ClipSearchDraw.plan(field: parts.field, reach: parts.reach)
+        buddy.idle()
+        showClipSearch(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The search field, and whether it keeps every clip, some, or none. The words stay unread. Nothing is copied or cleared.
+    private func clipSearchParts() -> (field: String, reach: String) {
+        guard let bar = notch.topBar else { return ("Missing", "All") }
+        let query = ClipboardSearchState.shared.query.trimmingCharacters(in: .whitespacesAndNewlines)
+        if query.isEmpty { return ("Empty", "All") }
+        let total = bar.clipboard.entries.count
+        let found = bar.clipboard.search(query).count
+        if total == 0 || found == 0 { return ("Typed", "None") }
+        if found >= total { return ("Typed", "All") }
+        return ("Typed", "Some")
+    }
+
+    private func clipSearchLine() -> String {
+        let parts = clipSearchParts()
+        return ClipSearchAsk.line(field: parts.field, reach: parts.reach)
+    }
+
+    /// Draws Search, then the field and the reach. The caller speaks the full line.
+    private func showClipSearch(_ plan: ClipSearchDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyClipSearch(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyClipSearch(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyClipSearch(_ plan: ClipSearchDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -15886,6 +15954,11 @@ final class VoiceTurnController {
         }
         if ChimeLoudAsk.matches(transcript) {
             let result = answerChimeLoud(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if ClipSearchAsk.matches(transcript) {
+            let result = answerClipSearch(speak: speak)
             remember(transcript, result.spoken)
             return result
         }
