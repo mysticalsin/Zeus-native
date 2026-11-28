@@ -18328,6 +18328,74 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The Recordly clock, or a spoken "what does the recordly clock say", says the printed time.
+    func sayRecordlyClock() {
+        presentRecordlyClock(speak: true)
+    }
+
+    private func answerRecordlyClock(speak: Bool) -> TurnResult {
+        presentRecordlyClock(speak: speak)
+        return TurnResult(spoken: recordlyClockLine())
+    }
+
+    private func presentRecordlyClock(speak: Bool) {
+        let parts = recordlyClockParts()
+        let line = RecordlyClockAsk.line(word: parts.word, minutes: parts.minutes, seconds: parts.seconds)
+        let plan = RecordlyClockDraw.plan(word: parts.word, minutes: parts.minutes, seconds: parts.seconds)
+        buddy.idle()
+        showRecordlyClock(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same word and time the live capsule prints. The source stays unspoken, and nothing is started.
+    private func recordlyClockParts() -> (word: String, minutes: String, seconds: String) {
+        let recordly = RecordlyController.shared
+        guard recordly.showsRunning else { return ("Hidden", "Hidden", "Hidden") }
+        let word = recordly.isStopping ? "Saving" : "Recording"
+        let raw = recordly.startedAt.map { max(0, Date().timeIntervalSince($0)) } ?? recordly.elapsed
+        guard raw.isFinite, let total = Int(exactly: raw.rounded()), total >= 0 else { return ("Bad", "0", "0") }
+        let minutes = total / 60
+        let seconds = total % 60
+        return (word, String(minutes), String(seconds))
+    }
+
+    private func recordlyClockLine() -> String {
+        let parts = recordlyClockParts()
+        return RecordlyClockAsk.line(word: parts.word, minutes: parts.minutes, seconds: parts.seconds)
+    }
+
+    /// Draws Clock, then the three facts. The caller speaks the full line.
+    private func showRecordlyClock(_ plan: RecordlyClockDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyRecordlyClock(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyRecordlyClock(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyRecordlyClock(_ plan: RecordlyClockDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -19895,6 +19963,11 @@ final class VoiceTurnController {
         }
         if NextCardAsk.matches(transcript) {
             let result = answerNextCard(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if RecordlyClockAsk.matches(transcript) {
+            let result = answerRecordlyClock(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

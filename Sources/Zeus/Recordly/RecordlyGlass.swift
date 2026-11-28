@@ -218,6 +218,7 @@ struct RecordlyLiveCapsule: View {
                     .font(TopBarStyle.label(12, .semibold)).foregroundStyle(Theme.cloudPrimary)
                 if recordly.isStopping { ProgressView().controlSize(.small) }
                 Spacer(minLength: 6)
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Recordly clock says") { RecordlyClockVoice.speakClock() }
                 timer
             }
             if let name = recordly.selectedSourceName {
