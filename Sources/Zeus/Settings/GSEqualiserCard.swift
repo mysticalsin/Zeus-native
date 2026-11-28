@@ -41,6 +41,14 @@ enum BandRowVoice {
     static var snapshot: () -> (book: String, play: String, skip: String) = { ("Away", "Hidden", "Hidden") }
 }
 
+/// The equaliser stop buttons speak Try again, and whether Open System Settings is beside it.
+/// Names stay unspoken. Nothing is tapped.
+enum BandStopVoice {
+    static var speakStop: () -> Void = {}
+    /// Not checked until the equaliser exists. Reading this does not start a tap.
+    static var snapshot: () -> (see: String, word: String) = { ("Away", "Hidden") }
+}
+
 // Settings > Sounds > "Per-app sound": the owner's switch, one line that says what the equaliser is doing, and a row
 // per app with its own shape switch, volume and ten bands. The card only asks the controller; it never starts one.
 
@@ -161,6 +169,7 @@ struct GSEqualiserCard: View {
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the equaliser is doing") { BandLiveVoice.speakLive() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which equaliser preset is saved") { BandShapeVoice.speakShape() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether an equaliser app is playing") { BandRowVoice.speakRows() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the equaliser stop button says") { BandStopVoice.speakStop() }
             }
             GSToggleRow(
                 symbol: "slider.vertical.3", title: EqualiserCardActions.switchTitle,
@@ -178,6 +187,7 @@ struct GSEqualiserCard: View {
             let buttons = EqualiserCardActions.stopButtons(for: status.stop)
             if !buttons.isEmpty {
                 HStack(spacing: 10) {
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the equaliser stop button says") { BandStopVoice.speakStop() }
                     if buttons.contains(EqualiserCardActions.systemSettingsTitle) {
                         // The same link the spectrum's "Allow" uses for a refusal.
                         Button(EqualiserCardActions.systemSettingsTitle) { AudioSpectrumService.shared.openSystemSettings() }

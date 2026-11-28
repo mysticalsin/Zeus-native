@@ -24224,6 +24224,67 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The equaliser stop buttons, or a spoken "what does the equaliser stop button say", say Try again.
+    func sayBandStop() {
+        presentBandStop(speak: true)
+    }
+
+    private func answerBandStop(speak: Bool) -> TurnResult {
+        presentBandStop(speak: speak)
+        return TurnResult(spoken: bandStopLine())
+    }
+
+    private func presentBandStop(speak: Bool) {
+        let parts = bandStopParts()
+        let line = BandStopAsk.line(see: parts.see, word: parts.word)
+        let plan = BandStopDraw.plan(see: parts.see, word: parts.word)
+        buddy.idle()
+        showBandStop(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same stop buttons the equaliser card draws. Nothing is tapped.
+    private func bandStopParts() -> (see: String, word: String) {
+        BandStopVoice.snapshot()
+    }
+
+    private func bandStopLine() -> String {
+        let parts = bandStopParts()
+        return BandStopAsk.line(see: parts.see, word: parts.word)
+    }
+
+    /// Draws Stop, then the two facts. The caller speaks the full line.
+    private func showBandStop(_ plan: BandStopDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyBandStop(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyBandStop(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyBandStop(_ plan: BandStopDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -26206,6 +26267,11 @@ final class VoiceTurnController {
         }
         if LicenseButtonAsk.matches(transcript) {
             let result = answerLicenseButtons(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if BandStopAsk.matches(transcript) {
+            let result = answerBandStop(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

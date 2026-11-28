@@ -438,6 +438,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 let skip = left == 0 ? "None" : (left == rows.count ? "All" : "Some")
                 return ("Ready", play, skip)
             }
+            BandStopVoice.snapshot = { [weak self] in
+                guard let stop = self?.equaliser?.status.stop else {
+                    return self?.equaliser == nil ? ("Away", "Hidden") : ("Here", "Hidden")
+                }
+                switch stop {
+                case .silentWhilePlaying: return ("Here", "Both")
+                case .repeatedFailures, .startFailed: return ("Here", "Again")
+                }
+            }
             BandLiveVoice.speakLive = { [weak self] in self?.voice.sayBandLive() }
             MusicHoldVoice.speakHold = { [weak self] in self?.voice.sayMusicHold() }
             AlertMirrorVoice.speakMirror = { [weak self] in self?.voice.sayAlertMirror() }
@@ -579,6 +588,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             PrompterNoteVoice.speakNotes = { [weak self] in self?.voice.sayPrompterNotes() }
             RuleButtonVoice.speakRule = { [weak self] in self?.voice.sayRuleButtons() }
             LicenseButtonVoice.speakButtons = { [weak self] in self?.voice.sayLicenseButtons() }
+            BandStopVoice.speakStop = { [weak self] in self?.voice.sayBandStop() }
             ExtraPreferences.speakEvents = { [weak self] in self?.voice.saySoundEvents() }
             OtherAppsVoice.speakApps = { [weak self] in self?.voice.sayOtherApps() }
             HomeSlots.speakStyles = { [weak self] in self?.voice.sayHomeStyles() }
