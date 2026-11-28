@@ -23944,6 +23944,85 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The language-pack buttons, or a spoken "what does the language pack button say", say the group button.
+    func sayPackButtons() {
+        presentPackButtons(speak: true)
+    }
+
+    private func answerPackButtons(speak: Bool) -> TurnResult {
+        presentPackButtons(speak: speak)
+        return TurnResult(spoken: packButtonLine())
+    }
+
+    private func presentPackButtons(speak: Bool) {
+        let parts = packButtonParts()
+        let line = PackButtonAsk.line(foot: parts.foot, row: parts.row)
+        let plan = PackButtonDraw.plan(foot: parts.foot, row: parts.row)
+        buddy.idle()
+        showPackButtons(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same group button and pack buttons the card draws. Nothing is installed or removed.
+    private func packButtonParts() -> (foot: String, row: String) {
+        let state = LanguagePackController.shared.state
+        let foot: String
+        if state.blockedByLowPower && state.isBusy { foot = "Now" }
+        else if state.isBusy { foot = "Stop" }
+        else if state.analyzerSupported { foot = "All" }
+        else { foot = "Dim" }
+        let words = LanguagePackID.allCases.compactMap { pack -> String? in
+            switch state.status(of: pack) {
+            case .installed: "Remove"
+            case .failed: "Again"
+            case .notInstalled: "Install"
+            default: nil
+            }
+        }
+        let row: String
+        if words.isEmpty { row = "Quiet" }
+        else if Set(words).count > 1 { row = "Mixed" }
+        else { row = words[0] }
+        return (foot, row)
+    }
+
+    private func packButtonLine() -> String {
+        let parts = packButtonParts()
+        return PackButtonAsk.line(foot: parts.foot, row: parts.row)
+    }
+
+    /// Draws Buttons, then the two facts. The caller speaks the full line.
+    private func showPackButtons(_ plan: PackButtonDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyPackButtons(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyPackButtons(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyPackButtons(_ plan: PackButtonDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -25906,6 +25985,11 @@ final class VoiceTurnController {
         }
         if HomeEditAsk.matches(transcript) {
             let result = answerHomeEdit(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if PackButtonAsk.matches(transcript) {
+            let result = answerPackButtons(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

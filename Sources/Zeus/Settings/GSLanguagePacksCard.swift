@@ -6,6 +6,12 @@ enum LanguagePackVoice {
     static var speakPacks: () -> Void = {}
 }
 
+/// The language-pack buttons speak the group button and whether a pack has its own button.
+/// Nothing is installed or removed.
+enum PackButtonVoice {
+    static var speakButtons: () -> Void = {}
+}
+
 /// Settings > Dictation: Language packs. English, French, Spanish and Portuguese install after the app, in the
 /// background, from a tap here or the ticks in onboarding. Nothing is bundled and nothing downloads unasked.
 @MainActor
@@ -28,6 +34,7 @@ struct LanguagePacksCard: View {
             GSDivider()
             GSRow(symbol: "arrow.down.circle", title: "All four languages", text: "English, French, Spanish and Portuguese. macOS shows the size.") {
                 HStack(spacing: 10) {
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the language pack button says") { PackButtonVoice.speakButtons() }
                     if state.blockedByLowPower && state.isBusy {
                         Button("Install now") { packs.installNow() }
                             .buttonStyle(GSButtonStyle(prominent: true))

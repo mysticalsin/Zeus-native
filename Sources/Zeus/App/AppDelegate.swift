@@ -575,6 +575,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             SessionSendVoice.speakSend = { [weak self] in self?.voice.saySessionSend() }
             PolyglotButtonVoice.speakButtons = { [weak self] in self?.voice.sayPolyglotButtons() }
             HomeEditVoice.speakEdit = { [weak self] in self?.voice.sayHomeEdit() }
+            PackButtonVoice.speakButtons = { [weak self] in self?.voice.sayPackButtons() }
             ExtraPreferences.speakEvents = { [weak self] in self?.voice.saySoundEvents() }
             OtherAppsVoice.speakApps = { [weak self] in self?.voice.sayOtherApps() }
             HomeSlots.speakStyles = { [weak self] in self?.voice.sayHomeStyles() }
