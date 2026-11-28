@@ -1205,6 +1205,13 @@ private final class LearnedShortcutList: ObservableObject {
 
 // MARK: Integrations
 
+/// The connection buttons speak Connect or Repair, and Check again sits beside each one.
+/// Nothing is connected.
+enum JoinButtonVoice {
+    static var speakJoin: () -> Void = {}
+    static var read: () -> (claude: String, codex: String) = { ("Connect", "Connect") }
+}
+
 private struct IntegrationsPage: View {
     let context: GSContext
     var body: some View {
@@ -1234,6 +1241,7 @@ private struct IntegrationsPage: View {
         return GSRow(symbol: symbol, title: name, text: connected ? "Activity and approvals reach the notch." : "Connection to finish") {
             HStack(spacing: 10) {
                 if connected { GSStatus(ok: true, text: "Connected") }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the connection button says") { JoinButtonVoice.speakJoin() }
                 Button(connected ? "Repair" : "Connect") { context.services.connect(agent) }.buttonStyle(GSButtonStyle(prominent: !connected))
                 Button("Check again") { context.refresh() }.buttonStyle(GSButtonStyle())
             }

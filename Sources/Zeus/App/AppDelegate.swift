@@ -632,6 +632,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             SceneButtonVoice.speakScene = { [weak self] in self?.voice.saySceneButtons() }
             NameButtonVoice.speakName = { [weak self] in self?.voice.sayNameButtons() }
             ExtButtonVoice.speakExt = { [weak self] in self?.voice.sayExtButtons() }
+            JoinButtonVoice.speakJoin = { [weak self] in self?.voice.sayJoinButtons() }
+            JoinButtonVoice.read = { [weak self] in self?.joinButtonWords() ?? ("Connect", "Connect") }
             RetryButtonVoice.read = { [weak self] in self?.retryButtonWords() ?? ("Hidden", "Hidden") }
             ExtraPreferences.speakEvents = { [weak self] in self?.voice.saySoundEvents() }
             OtherAppsVoice.speakApps = { [weak self] in self?.voice.sayOtherApps() }
@@ -1460,6 +1462,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// The same Allow all and automation buttons the Permissions page draws. Nothing is requested.
     /// The Notifications Allow button and the banner row's Open System Settings button. Nothing is requested.
+    /// The same Connect and Repair buttons the connections card draws. Nothing is connected.
+    private func joinButtonWords() -> (claude: String, codex: String) {
+        let claude = guideServices.isConnected(.claude) ? "Repair" : "Connect"
+        let codex = guideServices.isConnected(.codex) ? "Repair" : "Connect"
+        return (claude, codex)
+    }
+
     private func bellButtonWords() -> (note: String, pane: String) {
         let note = guideServices.notificationsAllowed ? "Hidden" : "Allow"
         let pane = SystemNotificationService.shared.authorization == .denied ? "Settings" : "Hidden"
