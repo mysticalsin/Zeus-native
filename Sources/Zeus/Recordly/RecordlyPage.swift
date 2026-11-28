@@ -1529,6 +1529,32 @@ enum RecordlyGoVoice {
     static var speakGo: () -> Void = {}
 }
 
+/// The export chips speak whether they can be pressed, and whether Follow while zoomed is on.
+/// Nothing is exported.
+enum ExportChipVoice {
+    static var speakChips: () -> Void = {}
+    static var onEditor = false
+    static var press = "Away"
+    static var follow = "Away"
+
+    static func sync(options: Bool, exporting: Bool, followOn: Bool) {
+        onEditor = true
+        if !options {
+            press = "Hidden"
+            follow = "Hidden"
+            return
+        }
+        press = exporting ? "Dim" : "Ready"
+        follow = followOn ? "On" : "Off"
+    }
+
+    static func close() {
+        onEditor = false
+        press = "Away"
+        follow = "Away"
+    }
+}
+
 private struct RecordlyExportPanel: View {
     let recordly: RecordlyController
     let showsOptions: Bool
@@ -1538,10 +1564,21 @@ private struct RecordlyExportPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             if showsOptions { options }
+            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the export chip says") { ExportChipVoice.speakChips() }
             GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Recordly export button says") { RecordlyGoVoice.speakGo() }
             controls
             result
         }
+        .onAppear { publishExportChips() }
+        .onDisappear { ExportChipVoice.close() }
+        .onChange(of: exportChipToken) { publishExportChips() }
+    }
+
+    /// The chips follow an open options row, a running export, and Follow while zoomed. Reading this does not export.
+    private var exportChipToken: String { "\(showsOptions)|\(recordly.isExporting)|\(recordly.exportSettings.followCursor)" }
+
+    private func publishExportChips() {
+        ExportChipVoice.sync(options: showsOptions, exporting: recordly.isExporting, followOn: recordly.exportSettings.followCursor)
     }
 
     @ViewBuilder
