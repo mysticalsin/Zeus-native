@@ -26148,6 +26148,81 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The Recordly source buttons, or a spoken "what does the recordly source button say", say Display, Window, or Load windows.
+    func sayWindowButtons() {
+        presentWindowButtons(speak: true)
+    }
+
+    private func answerWindowButtons(speak: Bool) -> TurnResult {
+        presentWindowButtons(speak: speak)
+        return TurnResult(spoken: windowButtonLine())
+    }
+
+    private func presentWindowButtons(speak: Bool) {
+        let parts = windowButtonParts()
+        let line = WindowButtonAsk.line(pick: parts.pick, list: parts.list)
+        let plan = WindowButtonDraw.plan(pick: parts.pick, list: parts.list)
+        buddy.idle()
+        showWindowButtons(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same source and window-list buttons the capture screen draws. Nothing is listed.
+    private func windowButtonParts() -> (pick: String, list: String) {
+        let recordly = RecordlyController.shared
+        let editor: Bool
+        if case .editor = recordly.phase { editor = true } else { editor = false }
+        if editor || WindowButtonVoice.detailOpen { return ("Away", "Hidden") }
+        let pick = recordly.canChooseSource ? "Ready" : "Dim"
+        guard recordly.sourceKind == .window else { return (pick, "Hidden") }
+        let list: String
+        switch recordly.pickerState {
+        case .notLoaded: list = "Load"
+        case .loading: list = "Cancel"
+        case .denied: list = recordly.screenRecordingGranted ? "Check" : "Hidden"
+        case .failed: list = "Refresh"
+        case .loaded, .stale: list = recordly.canChooseSource ? "Refresh" : "Dim"
+        }
+        return (pick, list)
+    }
+
+    private func windowButtonLine() -> String {
+        let parts = windowButtonParts()
+        return WindowButtonAsk.line(pick: parts.pick, list: parts.list)
+    }
+
+    /// Draws Window, then the two facts. The caller speaks the full line.
+    private func showWindowButtons(_ plan: WindowButtonDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyWindowButtons(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyWindowButtons(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyWindowButtons(_ plan: WindowButtonDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -28275,6 +28350,11 @@ final class VoiceTurnController {
         }
         if HistButtonAsk.matches(transcript) {
             let result = answerHistButtons(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if WindowButtonAsk.matches(transcript) {
+            let result = answerWindowButtons(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

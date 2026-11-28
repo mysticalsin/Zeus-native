@@ -52,6 +52,14 @@ enum RecordlyNewVoice {
     static var speakNew: () -> Void = {}
 }
 
+/// The Recordly source buttons speak Display and Window, and Load windows, Cancel, Check again, or Refresh.
+/// Nothing is listed or started.
+enum WindowButtonVoice {
+    static var speakWindow: () -> Void = {}
+    /// True while a source detail covers the grid. The capture view keeps this current.
+    static var detailOpen = false
+}
+
 struct RecordlyPage: View {
     let topBar: TopBarModel
     let recordly: RecordlyController
@@ -64,6 +72,7 @@ struct RecordlyPage: View {
             HStack {
                 Spacer(minLength: 0)
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many screens") { topBar.speakScreens() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Recordly source button says") { WindowButtonVoice.speakWindow() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say if recording") { topBar.speakRecording() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how Recordly export is set") { RecordlyExportVoice.speakExport() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what Recordly captures") { RecordlyCaptureVoice.speakCapture() }
@@ -201,6 +210,9 @@ private struct RecordlyCapture: View {
         .animation(RecordlyPush.motion(reduceMotion: reduceMotion), value: navigation)
         .onChange(of: detailSourceAvailable) { reconcile() }
         .onChange(of: recordly.canChooseSource) { reconcile() }
+        .onAppear { WindowButtonVoice.detailOpen = navigation.detailSource != nil }
+        .onDisappear { WindowButtonVoice.detailOpen = false }
+        .onChange(of: navigation.detailSource != nil) { WindowButtonVoice.detailOpen = navigation.detailSource != nil }
     }
 
     private var detailSourceAvailable: Bool {
@@ -351,6 +363,7 @@ private struct RecordlyGrid: View {
         VStack(alignment: .leading, spacing: RecordlyRecordLayout.sectionGap) {
             HStack(spacing: 10) {
                 RecordlySourceSwitcher(recordly: recordly)
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Recordly source button says") { WindowButtonVoice.speakWindow() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what Recordly captures") { RecordlyCaptureVoice.speakCapture() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which Recordly screen is open") { RecordlyScreenVoice.speakScreen() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Recordly button says") { RecordlyButtonVoice.speakButton() }
