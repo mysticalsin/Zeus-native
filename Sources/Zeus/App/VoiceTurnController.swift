@@ -18744,6 +18744,92 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The weather summary, or a spoken "what does the weather card say", says the sky and the degrees.
+    func saySummaryCard() {
+        presentSummaryCard(speak: true)
+    }
+
+    private func answerSummaryCard(speak: Bool) -> TurnResult {
+        presentSummaryCard(speak: speak)
+        return TurnResult(spoken: summaryCardLine())
+    }
+
+    private func presentSummaryCard(speak: Bool) {
+        let parts = summaryCardParts()
+        let line = SummaryCardAsk.line(see: parts.see, sky: parts.sky, degrees: parts.degrees)
+        let plan = SummaryCardDraw.plan(see: parts.see, sky: parts.sky, degrees: parts.degrees)
+        buddy.idle()
+        showSummaryCard(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same sky and degrees the summary card prints. The city stays unspoken, and nothing is fetched.
+    private func summaryCardParts() -> (see: String, sky: String, degrees: String) {
+        let stored = HomeSlots.settingIDs.map { SettingsStore.shared.string($0) }
+        let onHome = HomeSlots(stored).kinds.contains(.weather)
+        let style = HomeWidgetKind.weather.resolveVariant(SettingsStore.shared.string(HomeWidgetKind.weather.variantSettingID))
+        guard onHome, style == "summary" else { return ("Off", "Hidden", "Hidden") }
+        guard let weather = notch.topBar?.weather else { return ("Missing", "Hidden", "Hidden") }
+        let celsius = notch.topBar?.useCelsius ?? true
+        let value = celsius ? weather.temperature : weather.temperature * 9 / 5 + 32
+        guard value.isFinite, let printed = Int(exactly: value.rounded()),
+              (SummaryCardAsk.cold...SummaryCardAsk.hot).contains(printed) else {
+            return ("Ready", "Bad", "0")
+        }
+        return ("Ready", Self.summarySky(weather), String(printed))
+    }
+
+    /// The sky the summary symbol stands for. A clear night is its own word.
+    private static func summarySky(_ weather: WeatherSnapshot) -> String {
+        switch weather.sky {
+        case .clear: return weather.isDay ? "Clear" : "Night"
+        case .partlyCloudy: return "Partly"
+        case .cloudy: return "Cloudy"
+        case .fog: return "Fog"
+        case .drizzle: return "Drizzle"
+        case .rain: return "Rain"
+        case .snow: return "Snow"
+        case .storm: return "Storm"
+        }
+    }
+
+    private func summaryCardLine() -> String {
+        let parts = summaryCardParts()
+        return SummaryCardAsk.line(see: parts.see, sky: parts.sky, degrees: parts.degrees)
+    }
+
+    /// Draws Summary, then the three facts. The caller speaks the full line.
+    private func showSummaryCard(_ plan: SummaryCardDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flySummaryCard(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flySummaryCard(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flySummaryCard(_ plan: SummaryCardDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -20341,6 +20427,11 @@ final class VoiceTurnController {
         }
         if FocusCardAsk.matches(transcript) {
             let result = answerFocusCard(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if SummaryCardAsk.matches(transcript) {
+            let result = answerSummaryCard(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

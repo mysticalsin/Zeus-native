@@ -252,7 +252,11 @@ struct HomeWidgetCard: View {
 
     private func weatherSummary(_ weather: WeatherSnapshot) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            caption("Weather", place.isEmpty ? weather.phrase : "\(place) · \(weather.phrase)")
+            HStack(spacing: 6) {
+                caption("Weather", place.isEmpty ? weather.phrase : "\(place) · \(weather.phrase)")
+                Spacer(minLength: 0)
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the weather card says") { SummaryCardVoice.speakCard() }
+            }
             Spacer(minLength: 0)
             HStack(alignment: .lastTextBaseline) {
                 Text(topBar.temperature(weather.temperature)).font(GlanceType.numeral).foregroundStyle(.white)
@@ -1039,6 +1043,11 @@ enum MusicCardVoice {
 /// The focus card speaks Ready, Focusing, or Break, and whether the button says Start or Stop.
 /// It does not start or stop a round.
 enum FocusCardVoice {
+    static var speakCard: () -> Void = {}
+}
+
+/// The weather summary speaks the sky and the degrees it prints. It does not fetch the forecast or speak the city.
+enum SummaryCardVoice {
     static var speakCard: () -> Void = {}
 }
 
