@@ -635,6 +635,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             JoinButtonVoice.speakJoin = { [weak self] in self?.voice.sayJoinButtons() }
             JoinButtonVoice.read = { [weak self] in self?.joinButtonWords() ?? ("Connect", "Connect") }
             HearButtonVoice.speakHear = { [weak self] in self?.voice.sayHearButtons() }
+            PanelButtonVoice.speakPanel = { [weak self] in self?.voice.sayPanelButtons() }
+            PanelButtonVoice.read = { [weak self] in self?.panelButtonWords() ?? ("Hidden", "Connect") }
             RetryButtonVoice.read = { [weak self] in self?.retryButtonWords() ?? ("Hidden", "Hidden") }
             ExtraPreferences.speakEvents = { [weak self] in self?.voice.saySoundEvents() }
             OtherAppsVoice.speakApps = { [weak self] in self?.voice.sayOtherApps() }
@@ -1463,6 +1465,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// The same Allow all and automation buttons the Permissions page draws. Nothing is requested.
     /// The Notifications Allow button and the banner row's Open System Settings button. Nothing is requested.
+    /// The same Finish Setup and Chrome buttons the menu panel draws. Nothing is connected.
+    private func panelButtonWords() -> (setup: String, chrome: String) {
+        let setup = permissions.voiceReady ? "Hidden" : "Shown"
+        let chrome: String
+        if !permissions.chromeHostInstalled {
+            chrome = "Connect"
+        } else if permissions.chromeConnected {
+            chrome = "Disconnect"
+        } else {
+            chrome = "Both"
+        }
+        return (setup, chrome)
+    }
+
     /// The same Connect and Repair buttons the connections card draws. Nothing is connected.
     private func joinButtonWords() -> (claude: String, codex: String) {
         let claude = guideServices.isConnected(.claude) ? "Repair" : "Connect"

@@ -1,6 +1,13 @@
 import SwiftUI
 import ZeusCore
 
+/// Finish Setup and the Chrome buttons speak Connect Chrome, Disconnect, or Show Extension.
+/// Nothing is connected or opened.
+enum PanelButtonVoice {
+    static var speakPanel: () -> Void = {}
+    static var read: () -> (setup: String, chrome: String) = { ("Hidden", "Connect") }
+}
+
 /// The Chrome card speaks whether the bridge is registered and whether the extension is loaded.
 /// It does not connect Chrome or ping the extension.
 enum ChromeLinkVoice {
@@ -27,6 +34,9 @@ struct PanelView: View {
                     .foregroundStyle(Theme.cloudPrimary)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
+                Button { PanelButtonVoice.speakPanel() } label: { Image(systemName: "speaker.wave.2.fill") }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Say what the panel chrome button says")
                 Text("v\(ZeusCoreVersion.string)")
                     .font(Glass.caption)
                     .foregroundStyle(Theme.cloudQuiet)
@@ -86,6 +96,9 @@ struct PanelView: View {
                     .accessibilityElement(children: .combine)
                 Note(permissions.chromeMessage)
                 HStack {
+                    Button { PanelButtonVoice.speakPanel() } label: { Image(systemName: "speaker.wave.2.fill") }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Say what the panel chrome button says")
                     Button(permissions.chromeHostInstalled ? "Disconnect" : "Connect Chrome") {
                         if permissions.chromeHostInstalled {
                             permissions.disconnectChrome()
