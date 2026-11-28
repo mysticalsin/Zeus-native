@@ -1,6 +1,26 @@
 import SwiftUI
 import ZeusCore
 
+/// Reset filters and Dismiss on the connections sheet. Nothing is reset or dismissed.
+enum ConnButtonVoice {
+    static var speakConn: () -> Void = {}
+    static var onSheet = false
+    static var reset = "Away"
+    static var drop = "Away"
+
+    static func sync(reset: Bool, notice: Bool) {
+        onSheet = true
+        self.reset = reset ? "Ready" : "Dim"
+        drop = notice ? "Shown" : "Hidden"
+    }
+
+    static func close() {
+        onSheet = false
+        reset = "Away"
+        drop = "Away"
+    }
+}
+
 /// A focus graph and an equivalent list, both projected from the existing evidenced relationships.
 /// The graph draws at most eight neighbors; the list keeps every matching result reachable.
 struct WikiGraphView: View {
@@ -45,6 +65,7 @@ struct WikiGraphView: View {
                         .accessibilityIdentifier("memory.graph.scope")
                 }
                 Spacer()
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the connection button says") { ConnButtonVoice.speakConn() }
                 Button("Reset filters") { controller.resetGraphFilters(); searchFocused = true }
                     .disabled(!controller.hasGraphFilters)
                     .accessibilityHint("Shows all connections for the current page and returns to the search field.")
@@ -114,7 +135,16 @@ struct WikiGraphView: View {
         }
         .padding(20).frame(width: 660, height: 620)
         .background(Theme.storm).preferredColorScheme(.dark)
-        .onAppear { searchFocused = true }
+        .onAppear { searchFocused = true; publishConnButtons() }
+        .onDisappear { ConnButtonVoice.close() }
+        .onChange(of: connToken) { publishConnButtons() }
+    }
+
+    /// Reset filters and Dismiss as the sheet draws them. Reading this does not reset or dismiss.
+    private var connToken: String { "\(controller.hasGraphFilters)|\(controller.notice != nil)" }
+
+    private func publishConnButtons() {
+        ConnButtonVoice.sync(reset: controller.hasGraphFilters, notice: controller.notice != nil)
     }
 
     private func connectionList(_ snapshot: WikiGraphSnapshot) -> some View {

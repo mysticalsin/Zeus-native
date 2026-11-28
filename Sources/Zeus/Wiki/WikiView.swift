@@ -103,18 +103,20 @@ struct WikiView: View {
             WikiGraphView(controller: controller)
         }
         .onAppear { publishWikiButtons(); publishMemoryBar() }
-        .onDisappear { WikiButtonVoice.close(); MemoryBarVoice.close() }
+        .onDisappear { WikiButtonVoice.close(); MemoryBarVoice.close(); ConnButtonVoice.close() }
         .onChange(of: wikiToken) { publishWikiButtons() }
         .onChange(of: barToken) { publishMemoryBar() }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { note in
             guard (note.object as? NSWindow)?.title == "Memory" else { return }
             WikiButtonVoice.close()
             MemoryBarVoice.close()
+            ConnButtonVoice.close()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didMiniaturizeNotification)) { note in
             guard (note.object as? NSWindow)?.title == "Memory" else { return }
             WikiButtonVoice.close()
             MemoryBarVoice.close()
+            ConnButtonVoice.close()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didDeminiaturizeNotification)) { note in
             guard (note.object as? NSWindow)?.title == "Memory" else { return }

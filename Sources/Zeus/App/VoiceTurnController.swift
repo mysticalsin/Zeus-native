@@ -29602,6 +29602,68 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The connection button, or a spoken "what does the connection button say", says Reset filters or Dismiss.
+    func sayConnButtons() {
+        presentConnButtons(speak: true)
+    }
+
+    private func answerConnButtons(speak: Bool) -> TurnResult {
+        presentConnButtons(speak: speak)
+        return TurnResult(spoken: connButtonLine())
+    }
+
+    private func presentConnButtons(speak: Bool) {
+        let parts = connButtonParts()
+        let line = ConnButtonAsk.line(reset: parts.reset, drop: parts.drop)
+        let plan = ConnButtonDraw.plan(reset: parts.reset, drop: parts.drop)
+        buddy.idle()
+        showConnButtons(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same Reset filters and Dismiss buttons the connections sheet draws. Nothing is reset.
+    private func connButtonParts() -> (reset: String, drop: String) {
+        guard ConnButtonVoice.onSheet else { return ("Away", "Away") }
+        return (ConnButtonVoice.reset, ConnButtonVoice.drop)
+    }
+
+    private func connButtonLine() -> String {
+        let parts = connButtonParts()
+        return ConnButtonAsk.line(reset: parts.reset, drop: parts.drop)
+    }
+
+    /// Draws Link, then the two facts. The caller speaks the full line.
+    private func showConnButtons(_ plan: ConnButtonDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyConnButtons(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyConnButtons(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyConnButtons(_ plan: ConnButtonDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -31999,6 +32061,11 @@ final class VoiceTurnController {
         }
         if TalkButtonAsk.matches(transcript) {
             let result = answerTalkButtons(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if ConnButtonAsk.matches(transcript) {
+            let result = answerConnButtons(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

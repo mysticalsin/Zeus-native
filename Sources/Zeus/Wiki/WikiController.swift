@@ -691,6 +691,7 @@ final class WikiController {
                 self?.flushEdit()
                 WikiButtonVoice.close()
                 MemoryBarVoice.close()
+                ConnButtonVoice.close()
             },
             onBecomeKey: { [weak self] in self?.refreshFromMeetings() }
         )
