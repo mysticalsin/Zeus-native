@@ -634,6 +634,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             ExtButtonVoice.speakExt = { [weak self] in self?.voice.sayExtButtons() }
             JoinButtonVoice.speakJoin = { [weak self] in self?.voice.sayJoinButtons() }
             JoinButtonVoice.read = { [weak self] in self?.joinButtonWords() ?? ("Connect", "Connect") }
+            HearButtonVoice.speakHear = { [weak self] in self?.voice.sayHearButtons() }
             RetryButtonVoice.read = { [weak self] in self?.retryButtonWords() ?? ("Hidden", "Hidden") }
             ExtraPreferences.speakEvents = { [weak self] in self?.voice.saySoundEvents() }
             OtherAppsVoice.speakApps = { [weak self] in self?.voice.sayOtherApps() }

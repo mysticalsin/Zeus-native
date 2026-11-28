@@ -72,6 +72,12 @@ enum RunningCardVoice {
     static var speakCard: () -> Void = {}
 }
 
+/// The microphone and speech buttons speak Allow, Open System Settings, or that the button is hidden.
+/// Nothing is requested.
+enum HearButtonVoice {
+    static var speakHear: () -> Void = {}
+}
+
 /// The permission buttons speak Allow all, and whether the automation button says Allow or Allow more.
 /// Nothing is requested.
 enum PermButtonVoice {
@@ -1644,9 +1650,9 @@ private struct PermissionsPage: View {
             GSDivider()
             perm("internaldrive", "Full Disk Access", "Lets Zeus read banners from other apps for the notification mirror. Optional.", context.services.fullDiskAccess) { context.services.allowFullDiskAccess() }
             GSDivider()
-            voicePerm("mic", "Microphone", "Hey Zeus, the talk key and dictation", VoicePermissions.mic, .microphone)
+            voicePerm("mic", "Microphone", "Hey Zeus, the talk key and dictation", VoicePermissions.mic, .microphone, speak: { HearButtonVoice.speakHear() })
             GSDivider()
-            voicePerm("waveform", "Speech recognition", "Turns what you say into words on this Mac", VoicePermissions.speech, .speech)
+            voicePerm("waveform", "Speech recognition", "Turns what you say into words on this Mac", VoicePermissions.speech, .speech, speak: { HearButtonVoice.speakHear() })
             GSDivider()
             capturePerm("camera", "Camera", "Records you while you read in the teleprompter", context.permissions.cameraPermissionState, .camera) {
                 context.permissions.request(.camera)
@@ -1737,8 +1743,12 @@ private struct PermissionsPage: View {
     }
 
     /// Allowed / Not asked yet (Allow raises macOS's one prompt) / Refused (Allow opens the pane).
-    private func voicePerm(_ symbol: String, _ title: String, _ text: String, _ state: PermissionState, _ kind: PermissionsModel.Kind) -> some View {
+    private func voicePerm(_ symbol: String, _ title: String, _ text: String, _ state: PermissionState, _ kind: PermissionsModel.Kind, speak: (() -> Void)? = nil) -> some View {
         GSRow(symbol: symbol, title: title, text: state == .denied ? "Turn \(title) on under Privacy in System Settings." : text) {
+            HStack(spacing: 8) {
+            if let speak {
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the microphone allow button says") { speak() }
+            }
             switch state {
             case .authorized: GSStatus(ok: true, text: "Allowed")
             case .notDetermined:
@@ -1749,6 +1759,7 @@ private struct PermissionsPage: View {
                     GSStatus(ok: false, text: "Denied")
                     Button("Open System Settings") { context.permissions.open(kind) }.buttonStyle(GSButtonStyle()).accessibilityLabel("Open \(title) settings")
                 }
+            }
             }
         }
     }

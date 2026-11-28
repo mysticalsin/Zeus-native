@@ -27019,6 +27019,74 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The microphone allow button, or a spoken "what does the microphone allow button say", says Allow or Open System Settings.
+    func sayHearButtons() {
+        presentHearButtons(speak: true)
+    }
+
+    private func answerHearButtons(speak: Bool) -> TurnResult {
+        presentHearButtons(speak: speak)
+        return TurnResult(spoken: hearButtonLine())
+    }
+
+    private func presentHearButtons(speak: Bool) {
+        let parts = hearButtonParts()
+        let line = HearButtonAsk.line(mic: parts.mic, speech: parts.speech)
+        let plan = HearButtonDraw.plan(mic: parts.mic, speech: parts.speech)
+        buddy.idle()
+        showHearButtons(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same microphone and speech buttons the permissions card draws. Nothing is requested.
+    private func hearButtonParts() -> (mic: String, speech: String) {
+        func face(_ state: PermissionState) -> String {
+            switch state {
+            case .authorized: "Hidden"
+            case .notDetermined: "Allow"
+            case .denied: "Settings"
+            }
+        }
+        return (face(VoicePermissions.mic), face(VoicePermissions.speech))
+    }
+
+    private func hearButtonLine() -> String {
+        let parts = hearButtonParts()
+        return HearButtonAsk.line(mic: parts.mic, speech: parts.speech)
+    }
+
+    /// Draws Hear, then the two facts. The caller speaks the full line.
+    private func showHearButtons(_ plan: HearButtonDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyHearButtons(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyHearButtons(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyHearButtons(_ plan: HearButtonDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -29211,6 +29279,11 @@ final class VoiceTurnController {
         }
         if JoinButtonAsk.matches(transcript) {
             let result = answerJoinButtons(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if HearButtonAsk.matches(transcript) {
+            let result = answerHearButtons(speak: speak)
             remember(transcript, result.spoken)
             return result
         }
