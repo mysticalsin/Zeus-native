@@ -682,6 +682,7 @@ final class WikiController {
         window?.makeKeyAndOrderFront(nil)
         NSApp.activate()
         WikiButtonVoice.sync(page: selectedPage, promotionOpen: promotionOpen, acknowledged: allFindingsAcknowledged)
+        MemoryBarVoice.sync(find: query.isEmpty ? "Dim" : "Ready", fresh: learningPaused ? "Dim" : "Ready")
     }
 
     private func makeWindow() -> NSWindow {
@@ -689,6 +690,7 @@ final class WikiController {
             onClose: { [weak self] in
                 self?.flushEdit()
                 WikiButtonVoice.close()
+                MemoryBarVoice.close()
             },
             onBecomeKey: { [weak self] in self?.refreshFromMeetings() }
         )

@@ -58,6 +58,26 @@ enum WikiButtonVoice {
     }
 }
 
+/// Send to vault, Clear search, and Update from meetings. Nothing is exported or refreshed.
+enum MemoryBarVoice {
+    static var speakBar: () -> Void = {}
+    static var onPage = false
+    static var find = "Away"
+    static var fresh = "Away"
+
+    static func sync(find: String, fresh: String) {
+        onPage = true
+        self.find = find
+        self.fresh = fresh
+    }
+
+    static func close() {
+        onPage = false
+        find = "Away"
+        fresh = "Away"
+    }
+}
+
 /// The Memory window: pages on the left, one page on the right. Content state belongs to the
 /// controller; keyboard focus stays with the native view.
 struct WikiView: View {
@@ -82,20 +102,24 @@ struct WikiView: View {
         .sheet(isPresented: Binding(get: { controller.graphOpen }, set: { controller.graphOpen = $0 })) {
             WikiGraphView(controller: controller)
         }
-        .onAppear { publishWikiButtons() }
-        .onDisappear { WikiButtonVoice.close() }
+        .onAppear { publishWikiButtons(); publishMemoryBar() }
+        .onDisappear { WikiButtonVoice.close(); MemoryBarVoice.close() }
         .onChange(of: wikiToken) { publishWikiButtons() }
+        .onChange(of: barToken) { publishMemoryBar() }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { note in
             guard (note.object as? NSWindow)?.title == "Memory" else { return }
             WikiButtonVoice.close()
+            MemoryBarVoice.close()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didMiniaturizeNotification)) { note in
             guard (note.object as? NSWindow)?.title == "Memory" else { return }
             WikiButtonVoice.close()
+            MemoryBarVoice.close()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didDeminiaturizeNotification)) { note in
             guard (note.object as? NSWindow)?.title == "Memory" else { return }
             publishWikiButtons()
+            publishMemoryBar()
         }
     }
 
@@ -110,6 +134,16 @@ struct WikiView: View {
             page: controller.selectedPage,
             promotionOpen: controller.promotionOpen,
             acknowledged: controller.allFindingsAcknowledged
+        )
+    }
+
+    /// Clear search and Update from meetings as the bar draws them. Reading this does not refresh meetings.
+    private var barToken: String { "\(controller.query.isEmpty)|\(controller.learningPaused)" }
+
+    private func publishMemoryBar() {
+        MemoryBarVoice.sync(
+            find: controller.query.isEmpty ? "Dim" : "Ready",
+            fresh: controller.learningPaused ? "Dim" : "Ready"
         )
     }
 }
@@ -131,6 +165,9 @@ private struct WikiTopBar: View {
             Button { WikiButtonVoice.speakPage() } label: { Image(systemName: "speaker.wave.2.fill") }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Say what the memory page button says")
+            Button { MemoryBarVoice.speakBar() } label: { Image(systemName: "speaker.wave.2.fill") }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Say what the memory bar button says")
             Button("Send to vault…") { controller.beginVaultExport() }
                 .accessibilityHint("Choose Memory pages and review a new note before exporting to your configured vault.")
             Button("Update from meetings") { controller.refreshFromMeetings(force: true) }
@@ -260,6 +297,9 @@ private struct WikiSidebar: View {
                 Button { MemoryPagesVoice.speakPages() } label: { Image(systemName: "speaker.wave.2.fill") }
                     .buttonStyle(.borderless)
                     .accessibilityLabel("Say how many memory pages")
+                Button { MemoryBarVoice.speakBar() } label: { Image(systemName: "speaker.wave.2.fill") }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Say what the memory bar button says")
                 Spacer(minLength: 0)
                 Button("Clear search") { controller.query = ""; searchFocused = true }
                     .font(.caption)
