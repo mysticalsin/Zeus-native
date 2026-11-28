@@ -2,14 +2,36 @@ import AppKit
 import SwiftUI
 import ZeusCore
 
+/// The history buttons speak Save Correction, and Reprocess or Working.
+/// The text stays unspoken. Nothing is saved or run again.
+enum HistButtonVoice {
+    static var speakHist: () -> Void = {}
+}
+
 /// Dictation history in its own window: read, correct, teach the vocabulary from a fix, and
 /// run a past dictation again with another mode or engine.
 @MainActor
 final class DictationHistoryWindow {
     static let shared = DictationHistoryWindow()
     private var window: NSWindow?
+    /// One editor for the life of the window, so a redraw does not drop the correction.
+    let state = DictationHistoryState()
+    private var shownBar: TopBarModel?
+
+    /// Save Correction and Reprocess as the window draws them. Does not open the window.
+    func buttonFaces() -> (save: String, work: String) {
+        guard let window, window.isVisible, let bar = shownBar, let id = state.selection,
+              let record = bar.dictationHistory.first(where: { $0.id == id }) else { return ("Hidden", "Hidden") }
+        let save = state.draft == record.result ? "Dim" : "Ready"
+        let work: String
+        if state.working { work = "Busy" }
+        else if DictationHub.shared.controller == nil { work = "Dim" }
+        else { work = "Ready" }
+        return (save, work)
+    }
 
     func show(topBar: TopBarModel) {
+        shownBar = topBar
         if let window {
             window.makeKeyAndOrderFront(nil)
             NSApp.activate()
@@ -20,7 +42,7 @@ final class DictationHistoryWindow {
         window.title = "Dictation History"
         window.isReleasedWhenClosed = false
         window.minSize = CGSize(width: 600, height: 380)
-        window.contentView = NSHostingView(rootView: DictationHistoryView(topBar: topBar))
+        window.contentView = NSHostingView(rootView: DictationHistoryView(topBar: topBar, state: state))
         if !window.setFrameUsingName("ZeusDictationHistory") { window.center() }
         window.setFrameAutosaveName("ZeusDictationHistory")
         window.makeKeyAndOrderFront(nil)
@@ -70,7 +92,7 @@ final class DictationHistoryState {
 
 struct DictationHistoryView: View {
     let topBar: TopBarModel
-    let state = DictationHistoryState()
+    let state: DictationHistoryState
 
     private var selectionBinding: Binding<String?> { Binding(get: { state.selection }, set: { state.selection = $0 }) }
 
@@ -124,6 +146,9 @@ private struct DictationRecordDetail: View {
                     .frame(minHeight: 110)
                     .accessibilityLabel("Dictated text")
                 HStack {
+                    Button { HistButtonVoice.speakHist() } label: { Image(systemName: "speaker.wave.2.fill") }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("Say what the dictation history button says")
                     Button("Save Correction") { saveCorrection() }
                         .disabled(state.draft == record.result)
                         .keyboardShortcut("s", modifiers: .command)
