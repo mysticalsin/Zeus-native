@@ -28229,6 +28229,77 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The today button, or a spoken "what does the today button say", says Mark done or Open Permissions.
+    func sayDayButtons() {
+        presentDayButtons(speak: true)
+    }
+
+    private func answerDayButtons(speak: Bool) -> TurnResult {
+        presentDayButtons(speak: speak)
+        return TurnResult(spoken: dayButtonLine())
+    }
+
+    private func presentDayButtons(speak: Bool) {
+        let parts = dayButtonParts()
+        let line = DayButtonAsk.line(mark: parts.mark, gate: parts.gate)
+        let plan = DayButtonDraw.plan(mark: parts.mark, gate: parts.gate)
+        buddy.idle()
+        showDayButtons(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same Mark done and Open Permissions buttons Today draws. Nothing is checked.
+    private func dayButtonParts() -> (mark: String, gate: String) {
+        guard notch.model.presentation == .panel, let bar = notch.topBar, bar.selectedTab == .today else { return ("Away", "Away") }
+        let events = bar.events.filter { Calendar.current.isDateInToday($0.start) }
+        let day = TodoQuickAdd.dayString(Date())
+        let todos = TodoController.shared.open.filter { ($0.due ?? "9999") <= day }
+        let today = TodayController.shared
+        let summaryEmpty = today.summary?.isEmpty ?? true
+        let loading = today.scanning || (today.vault != nil && today.summary == nil)
+        let empty = events.isEmpty && todos.isEmpty && summaryEmpty
+        let mark = todos.isEmpty ? "Hidden" : "Shown"
+        let gate = empty && !loading && bar.calendarAccess == .denied ? "Shown" : "Hidden"
+        return (mark, gate)
+    }
+
+    private func dayButtonLine() -> String {
+        let parts = dayButtonParts()
+        return DayButtonAsk.line(mark: parts.mark, gate: parts.gate)
+    }
+
+    /// Draws Today, then the two facts. The caller speaks the full line.
+    private func showDayButtons(_ plan: DayButtonDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyDayButtons(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyDayButtons(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyDayButtons(_ plan: DayButtonDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -30516,6 +30587,11 @@ final class VoiceTurnController {
         }
         if LogButtonAsk.matches(transcript) {
             let result = answerLogButtons(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if DayButtonAsk.matches(transcript) {
+            let result = answerDayButtons(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

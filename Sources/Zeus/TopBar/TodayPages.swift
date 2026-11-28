@@ -88,6 +88,11 @@ enum TodayListVoice {
     static var speakList: () -> Void = {}
 }
 
+/// Mark done and Open Permissions speak which Today button is up. Nothing is checked or opened.
+enum DayButtonVoice {
+    static var speakDay: () -> Void = {}
+}
+
 /// What you have today: events, due to-dos and tasks from your second brain, today's note.
 struct TodayPage: View {
     let topBar: TopBarModel
@@ -122,14 +127,18 @@ struct TodayPage: View {
                 }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Read my day aloud") { speakBrief() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what is on today") { TodayListVoice.speakList() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the today button says") { DayButtonVoice.speakDay() }
             }
             if events.isEmpty && todos.isEmpty && (today.summary?.isEmpty ?? true) {
                 if loading {
                     GlanceEmpty(symbol: "hourglass", text: "Reading your day…")
                 } else if topBar.calendarAccess == .denied {
-                    GlanceEmpty(symbol: "calendar.badge.exclamationmark", tint: Theme.ember,
-                                text: "Calendar is off, so events can't show here. Turn it on in Settings, Permissions.",
-                                button: "Open Permissions") { topBar.openPermissions() }
+                    VStack(spacing: 8) {
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the today button says") { DayButtonVoice.speakDay() }
+                        GlanceEmpty(symbol: "calendar.badge.exclamationmark", tint: Theme.ember,
+                                    text: "Calendar is off, so events can't show here. Turn it on in Settings, Permissions.",
+                                    button: "Open Permissions") { topBar.openPermissions() }
+                    }
                 } else {
                     GlanceEmpty(symbol: "sun.max.fill", tint: Theme.bolt,
                                 text: today.vault == nil ? "A clear day. Connect your notes in Settings to see their tasks here." : "A clear day. Nothing due, no events.")
@@ -153,9 +162,12 @@ struct TodayPage: View {
                             SectionLabel(text: "To do")
                             ForEach(todos) { item in
                                 GlanceRow(key: "tt\(item.id)", topBar: topBar, title: item.title) {
-                                    Button { TodoController.shared.toggle(item.id) } label: {
-                                        Image(systemName: "circle").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.cloudSecondary)
-                                    }.buttonStyle(PressableStyle()).accessibilityLabel("Mark done")
+                                    HStack(spacing: 4) {
+                                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the today button says") { DayButtonVoice.speakDay() }
+                                        Button { TodoController.shared.toggle(item.id) } label: {
+                                            Image(systemName: "circle").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.cloudSecondary)
+                                        }.buttonStyle(PressableStyle()).accessibilityLabel("Mark done")
+                                    }
                                 } trailing: { if let due = item.due { DueChip(due: due, done: false) } }
                             }
                             ForEach(tasks) { task in
