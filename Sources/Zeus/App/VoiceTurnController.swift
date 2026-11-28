@@ -15329,6 +15329,86 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// Saved meetings, or a spoken "how many meetings are saved", says the count and how many were saved today.
+    func sayMeetingList() {
+        presentMeetingList(speak: true)
+    }
+
+    private func answerMeetingList(speak: Bool) -> TurnResult {
+        presentMeetingList(speak: speak)
+        return TurnResult(spoken: meetingListLine())
+    }
+
+    private func presentMeetingList(speak: Bool) {
+        let parts = meetingListParts()
+        let line = MeetingListAsk.line(saved: parts.saved, today: parts.today)
+        let plan = MeetingListDraw.plan(saved: parts.saved, today: parts.today)
+        buddy.idle()
+        showMeetingList(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// Meeting files on this Mac. Dates come from the file, not the notes inside. Nothing is started or opened.
+    private func meetingListParts() -> (saved: String, today: String) {
+        let folder = ScribeMeetingStore.standard.directory
+        var directory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: folder.path, isDirectory: &directory) else { return ("0", "0") }
+        guard directory.boolValue else { return ("Bad", "0") }
+        let urls: [URL]
+        do {
+            urls = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey, .isRegularFileKey], options: [.skipsHiddenFiles])
+        } catch {
+            return ("Bad", "0")
+        }
+        let files = urls.filter { url in
+            url.pathExtension == "json" && (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) != false
+        }
+        guard files.count <= 999 else { return ("1000", "0") }
+        let calendar = ZeusDates.calendar()
+        let today = files.filter { url in
+            guard let date = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate else { return false }
+            return calendar.isDateInToday(date)
+        }.count
+        return (String(files.count), String(today))
+    }
+
+    private func meetingListLine() -> String {
+        let parts = meetingListParts()
+        return MeetingListAsk.line(saved: parts.saved, today: parts.today)
+    }
+
+    /// Draws Meetings, then the two counts. The caller speaks the full line.
+    private func showMeetingList(_ plan: MeetingListDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyMeetingList(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyMeetingList(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyMeetingList(_ plan: MeetingListDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -16681,6 +16761,11 @@ final class VoiceTurnController {
         }
         if TodoLineAsk.matches(transcript) {
             let result = answerTodoLine(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if MeetingListAsk.matches(transcript) {
+            let result = answerMeetingList(speak: speak)
             remember(transcript, result.spoken)
             return result
         }
