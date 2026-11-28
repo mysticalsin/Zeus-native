@@ -19411,6 +19411,89 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The closed wings, or a spoken "what are the closed wings showing", say the live kind.
+    func sayClosedWings() {
+        presentClosedWings(speak: true)
+    }
+
+    private func answerClosedWings(speak: Bool) -> TurnResult {
+        presentClosedWings(speak: speak)
+        return TurnResult(spoken: closedWingLine())
+    }
+
+    private func presentClosedWings(speak: Bool) {
+        let parts = closedWingParts()
+        let line = ClosedWingAsk.line(see: parts.see, kind: parts.kind, mate: parts.mate)
+        let plan = ClosedWingDraw.plan(see: parts.see, kind: parts.kind, mate: parts.mate)
+        buddy.idle()
+        showClosedWings(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same kind the closed wings draw. Titles stay unspoken, and nothing is stopped.
+    private func closedWingParts() -> (see: String, kind: String, mate: String) {
+        guard let bar = notch.topBar else { return ("Off", "Hidden", "Hidden") }
+        switch ClosedWings.kind(of: bar) {
+        case .none:
+            return ("Off", "Hidden", "Hidden")
+        case .recordly:
+            return ("On", "Recordly", ScribeController.shared.isRecording ? "Both" : "Solo")
+        case .scribe:
+            return ("On", "Scribe", "Solo")
+        case .recordingFeedback:
+            return ("On", "Feedback", "Solo")
+        case .actionReceipt:
+            return ("On", "Receipt", "Solo")
+        case .cue:
+            return ("On", "Cue", "Solo")
+        case .dictation:
+            return ("On", "Dictation", "Solo")
+        case .avatar:
+            return ("On", "Avatar", "Solo")
+        case .focus:
+            return ("On", "Focus", "Solo")
+        case .music:
+            return ("On", "Music", "Solo")
+        }
+    }
+
+    private func closedWingLine() -> String {
+        let parts = closedWingParts()
+        return ClosedWingAsk.line(see: parts.see, kind: parts.kind, mate: parts.mate)
+    }
+
+    /// Draws Wings, then the three facts. The caller speaks the full line.
+    private func showClosedWings(_ plan: ClosedWingDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyClosedWings(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyClosedWings(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyClosedWings(_ plan: ClosedWingDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -21053,6 +21136,11 @@ final class VoiceTurnController {
         }
         if ScribeStageAsk.matches(transcript) {
             let result = answerScribeStage(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if ClosedWingAsk.matches(transcript) {
+            let result = answerClosedWings(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

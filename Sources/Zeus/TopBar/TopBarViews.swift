@@ -292,6 +292,7 @@ struct TopBarHeader: View {
             Spacer(minLength: 0)
             GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the notch is open") { NotchShapeVoice.speakShape() }
             GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which tab is open") { OpenPageVoice.speakPage() }
+            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the closed wings are showing") { ClosedWingVoice.speakWings() }
             Button { MoreMenu.show(topBar: topBar) } label: {
                 Image(systemName: "ellipsis")
                     .font(.system(size: 12, weight: .bold))
@@ -1697,6 +1698,12 @@ struct NotchActionButton: View {
 }
 
 // MARK: Closed-notch wings
+
+/// The closed wings speak which live thing they are showing, and whether Scribe rides with Recordly.
+/// Titles and cue text stay unspoken. Nothing is stopped.
+enum ClosedWingVoice {
+    static var speakWings: () -> Void = {}
+}
 
 /// What sits either side of the camera housing while the notch is closed: a cue, a live
 /// dictation, a focus countdown or the track that's playing (in that order of importance).
