@@ -307,6 +307,11 @@ enum AlertMirrorVoice {
     static var speakMirror: () -> Void = {}
 }
 
+/// Alert groups speak how many are waiting and from how many apps. Names stay unspoken, and nothing is cleared.
+enum AlertGroupsVoice {
+    static var speakGroups: () -> Void = {}
+}
+
 struct NotificationsPage: View {
     let topBar: TopBarModel
     @Bindable var notifications: NotificationsController
@@ -317,6 +322,7 @@ struct NotificationsPage: View {
                 Spacer(minLength: 0)
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many notifications") { topBar.speakAlerts() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether notch alerts are on") { AlertMirrorVoice.speakMirror() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many apps have alerts") { AlertGroupsVoice.speakGroups() }
             }
         Group {
             if !notifications.enabled {
