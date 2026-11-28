@@ -743,6 +743,27 @@ private struct HomeAppearanceCard: View {
     }
 }
 
+/// The tab row speaks Move earlier, Move later, and whether a switch for a tab that is off is dim.
+/// Nothing is moved or switched.
+enum TabButtonVoice {
+    static var speakMove: () -> Void = {}
+    static var onPage = false
+    static var move = "Hidden"
+    static var wait = "Ready"
+
+    static func sync(_ layout: TopBarLayout) {
+        onPage = true
+        move = layout.tabs.contains { $0 != .home } ? "Shown" : "Hidden"
+        wait = layout.isFull() ? "Dim" : "Ready"
+    }
+
+    static func close() {
+        onPage = false
+        move = "Hidden"
+        wait = "Ready"
+    }
+}
+
 /// Which tabs the open notch shows and in what order, then the weather place and units. The same row the notch's
 /// customise mode edits (TopBarModel.layout); a full row cannot take another tab, so those switches wait.
 private struct TopBarTabsCard: View {
@@ -756,6 +777,7 @@ private struct TopBarTabsCard: View {
                     Text("Choose which pages the open notch shows and in what order. Home always comes first.")
                         .font(GS.rowText).foregroundStyle(GS.secondary)
                     GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which tabs are on") { TopBarLayout.speakTabs() }
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the tab move button says") { TabButtonVoice.speakMove() }
                 }
                 .padding(.bottom, 4)
                 ForEach(Array(TopBarTab.allCases.enumerated()), id: \.element.id) { index, tab in
@@ -765,6 +787,7 @@ private struct TopBarTabsCard: View {
                     GSRow(symbol: tab.symbol, title: tab.title, text: tab.help == tab.title ? nil : tab.help) {
                         HStack(spacing: 8) {
                             if shown, tab != .home {
+                                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the tab move button says") { TabButtonVoice.speakMove() }
                                 arrow("chevron.up", "Move \(tab.title) earlier") { topBar.layout.move(tab, by: -1) }
                                 arrow("chevron.down", "Move \(tab.title) later") { topBar.layout.move(tab, by: 1) }
                             }
@@ -776,6 +799,9 @@ private struct TopBarTabsCard: View {
                 }
                 if full { GSInfo(text: "The row holds \(GlanceTopBar.maxTabs) tabs.") }
             }
+            .onAppear { TabButtonVoice.sync(topBar.layout) }
+            .onDisappear { TabButtonVoice.close() }
+            .onChange(of: topBar.layout.tabs) { _, _ in TabButtonVoice.sync(topBar.layout) }
             GSCard("Weather") {
                 HStack {
                     Spacer(minLength: 0)

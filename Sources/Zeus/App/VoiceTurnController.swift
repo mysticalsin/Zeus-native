@@ -27917,6 +27917,68 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The tab move button, or a spoken "what does the tab move button say", says Move earlier or Move later.
+    func sayTabButtons() {
+        presentTabButtons(speak: true)
+    }
+
+    private func answerTabButtons(speak: Bool) -> TurnResult {
+        presentTabButtons(speak: speak)
+        return TurnResult(spoken: tabButtonLine())
+    }
+
+    private func presentTabButtons(speak: Bool) {
+        let parts = tabButtonParts()
+        let line = TabButtonAsk.line(move: parts.move, wait: parts.wait)
+        let plan = TabButtonDraw.plan(move: parts.move, wait: parts.wait)
+        buddy.idle()
+        showTabButtons(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same Move earlier, Move later, and waiting switches the tab card draws. Nothing is moved.
+    private func tabButtonParts() -> (move: String, wait: String) {
+        guard TabButtonVoice.onPage else { return ("Away", "Away") }
+        return (TabButtonVoice.move, TabButtonVoice.wait)
+    }
+
+    private func tabButtonLine() -> String {
+        let parts = tabButtonParts()
+        return TabButtonAsk.line(move: parts.move, wait: parts.wait)
+    }
+
+    /// Draws Move, then the two facts. The caller speaks the full line.
+    private func showTabButtons(_ plan: TabButtonDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyTabButtons(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyTabButtons(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyTabButtons(_ plan: TabButtonDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -30179,6 +30241,11 @@ final class VoiceTurnController {
         }
         if AssignButtonAsk.matches(transcript) {
             let result = answerAssignButtons(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if TabButtonAsk.matches(transcript) {
+            let result = answerTabButtons(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

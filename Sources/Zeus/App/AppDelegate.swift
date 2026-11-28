@@ -649,6 +649,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             CamButtonVoice.speakCam = { [weak self] in self?.voice.sayCamButtons() }
             EventButtonVoice.speakEvent = { [weak self] in self?.voice.sayEventButtons() }
             AssignButtonVoice.speakAssign = { [weak self] in self?.voice.sayAssignButtons() }
+            TabButtonVoice.speakMove = { [weak self] in self?.voice.sayTabButtons() }
             CamButtonVoice.read = { [weak self] in
                 guard let model = self?.permissions else { return ("Hidden", "Hidden") }
                 func face(_ state: PermissionState) -> String {
