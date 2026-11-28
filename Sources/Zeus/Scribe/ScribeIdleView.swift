@@ -4,6 +4,11 @@ import AVFoundation
 import SwiftUI
 import ZeusCore
 
+/// The source chips speak the microphone, call audio, and names. They do not ask for permission or start Scribe.
+enum SourceChipVoice {
+    static var speakChips: () -> Void = {}
+}
+
 /// The up next card speaks whether a meeting is waiting and whether the people row fits.
 /// It does not start Scribe or speak a name.
 enum UpNextVoice {
@@ -341,6 +346,7 @@ private struct ScribeSourceChipRow: View {
         let chips = ScribeSourceChips.chips(
             microphone: access.microphone, captureAvailable: captureAvailable, namesTrusted: access.namesTrusted)
         HStack(spacing: 6) {
+            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how the Scribe source chips are set") { SourceChipVoice.speakChips() }
             ForEach(chips, id: \.kind) { chip in
                 ScribeSourceChipView(chip: chip)
             }

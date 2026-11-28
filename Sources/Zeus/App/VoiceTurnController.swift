@@ -18040,6 +18040,80 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The Scribe source chips, or a spoken "is the microphone chip on", say the three chips.
+    func saySourceChips() {
+        presentSourceChips(speak: true)
+    }
+
+    private func answerSourceChips(speak: Bool) -> TurnResult {
+        presentSourceChips(speak: speak)
+        return TurnResult(spoken: sourceChipLine())
+    }
+
+    private func presentSourceChips(speak: Bool) {
+        let parts = sourceChipParts()
+        let line = SourceChipAsk.line(mic: parts.mic, call: parts.call, names: parts.names)
+        let plan = SourceChipDraw.plan(mic: parts.mic, call: parts.call, names: parts.names)
+        buddy.idle()
+        showSourceChips(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same chips the idle page draws. Nothing is started, and permission is not requested.
+    private func sourceChipParts() -> (mic: String, call: String, names: String) {
+        let scribe = ScribeController.shared
+        let state = scribe.presentation(at: Date(), reduceMotion: true)
+        guard case .idle = state, scribe.openedRecap == nil else { return ("Hidden", "Hidden", "Hidden") }
+        let access = ScribeAccess.read()
+        let chips = ScribeSourceChips.chips(
+            microphone: access.microphone, captureAvailable: scribe.captureAvailable, namesTrusted: access.namesTrusted)
+        func word(_ status: ScribeSourceStatus) -> String {
+            switch status {
+            case .on: "On"
+            case .off: "Off"
+            case .needsPermission: "Needs"
+            }
+        }
+        return (word(chips[0].status), word(chips[1].status), word(chips[2].status))
+    }
+
+    private func sourceChipLine() -> String {
+        let parts = sourceChipParts()
+        return SourceChipAsk.line(mic: parts.mic, call: parts.call, names: parts.names)
+    }
+
+    /// Draws Chips, then the three facts. The caller speaks the full line.
+    private func showSourceChips(_ plan: SourceChipDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flySourceChips(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flySourceChips(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flySourceChips(_ plan: SourceChipDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -19587,6 +19661,11 @@ final class VoiceTurnController {
         }
         if TodoMicAsk.matches(transcript) {
             let result = answerTodoMic(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if SourceChipAsk.matches(transcript) {
+            let result = answerSourceChips(speak: speak)
             remember(transcript, result.spoken)
             return result
         }
