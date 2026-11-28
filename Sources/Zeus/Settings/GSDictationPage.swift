@@ -44,6 +44,12 @@ enum ModeWriteVoice {
     static var speakWrite: () -> Void = {}
 }
 
+/// The vocabulary buttons speak Save vocabulary, and whether Copy is on a recent dictation.
+/// Nothing is saved, opened, or copied.
+enum VocabButtonVoice {
+    static var speakButtons: () -> Void = {}
+}
+
 /// Draft text for the Dictation page (this toolchain has no SwiftUI `@State` macro).
 @MainActor
 @Observable
@@ -366,6 +372,7 @@ struct DictationSettingsPage: View {
             editorBox("Words", Binding(get: { page.wordsText }, set: { page.wordsText = $0 }), height: 64)
             editorBox("Replacements", Binding(get: { page.replacementsText }, set: { page.replacementsText = $0 }), height: 80)
             HStack(spacing: 10) {
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the vocabulary button says") { VocabButtonVoice.speakButtons() }
                 Button("Save vocabulary") {
                     guard let controller else { return }
                     let current = controller.vocabulary
@@ -403,8 +410,11 @@ struct DictationSettingsPage: View {
             }
             GSDivider()
             GSRow(symbol: "list.bullet.rectangle", title: "History") {
-                Button("Open history") { if let topBar { DictationHistoryWindow.shared.show(topBar: topBar) } }.buttonStyle(GSButtonStyle())
-                    .disabled(topBar == nil)
+                HStack(spacing: 8) {
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the vocabulary button says") { VocabButtonVoice.speakButtons() }
+                    Button("Open history") { if let topBar { DictationHistoryWindow.shared.show(topBar: topBar) } }.buttonStyle(GSButtonStyle())
+                        .disabled(topBar == nil)
+                }
             }
             if let recent = topBar?.dictationHistory.prefix(3), !recent.isEmpty {
                 ForEach(Array(recent), id: \.id) { record in

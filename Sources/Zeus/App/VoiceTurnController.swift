@@ -25104,6 +25104,69 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The vocabulary buttons, or a spoken "what does the vocabulary button say", say Save vocabulary.
+    func sayVocabButtons() {
+        presentVocabButtons(speak: true)
+    }
+
+    private func answerVocabButtons(speak: Bool) -> TurnResult {
+        presentVocabButtons(speak: speak)
+        return TurnResult(spoken: vocabButtonLine())
+    }
+
+    private func presentVocabButtons(speak: Bool) {
+        let parts = vocabButtonParts()
+        let line = VocabButtonAsk.line(save: parts.save, copy: parts.copy)
+        let plan = VocabButtonDraw.plan(save: parts.save, copy: parts.copy)
+        buddy.idle()
+        showVocabButtons(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same Save vocabulary and Copy buttons the dictation page draws. The words are not spoken.
+    private func vocabButtonParts() -> (save: String, copy: String) {
+        guard let controller = DictationHub.shared.controller else { return ("Dim", "Hidden") }
+        let copy = controller.topBarModel.dictationHistory.isEmpty ? "Hidden" : "Shown"
+        return ("Ready", copy)
+    }
+
+    private func vocabButtonLine() -> String {
+        let parts = vocabButtonParts()
+        return VocabButtonAsk.line(save: parts.save, copy: parts.copy)
+    }
+
+    /// Draws Book, then the two facts. The caller speaks the full line.
+    private func showVocabButtons(_ plan: VocabButtonDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyVocabButtons(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyVocabButtons(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyVocabButtons(_ plan: VocabButtonDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -27151,6 +27214,11 @@ final class VoiceTurnController {
         }
         if LabsButtonAsk.matches(transcript) {
             let result = answerLabsButtons(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if VocabButtonAsk.matches(transcript) {
+            let result = answerVocabButtons(speak: speak)
             remember(transcript, result.spoken)
             return result
         }
