@@ -26494,6 +26494,71 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The freeze app button, or a spoken "what does the freeze app button say", says Remove or that Add is on the picker.
+    func sayAppsButtons() {
+        presentAppsButtons(speak: true)
+    }
+
+    private func answerAppsButtons(speak: Bool) -> TurnResult {
+        presentAppsButtons(speak: speak)
+        return TurnResult(spoken: appsButtonLine())
+    }
+
+    private func presentAppsButtons(speak: Bool) {
+        let parts = appsButtonParts()
+        let line = AppsButtonAsk.line(drop: parts.drop, add: parts.add)
+        let plan = AppsButtonDraw.plan(drop: parts.drop, add: parts.add)
+        buddy.idle()
+        showAppsButtons(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same Remove and Add buttons the freeze list draws. Nothing is added or removed.
+    private func appsButtonParts() -> (drop: String, add: String) {
+        let insomnia = InsomniaController.shared
+        let page = InsomniaPageState.shared
+        let drop = insomnia.freezeBundleIDs.isEmpty ? "Hidden" : "Remove"
+        let listed = page.pickerOpen && page.running.contains { !insomnia.freezeBundleIDs.contains($0.bundleID) }
+        return (drop, listed ? "Add" : "Hidden")
+    }
+
+    private func appsButtonLine() -> String {
+        let parts = appsButtonParts()
+        return AppsButtonAsk.line(drop: parts.drop, add: parts.add)
+    }
+
+    /// Draws Apps, then the two facts. The caller speaks the full line.
+    private func showAppsButtons(_ plan: AppsButtonDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyAppsButtons(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyAppsButtons(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyAppsButtons(_ plan: AppsButtonDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -28646,6 +28711,11 @@ final class VoiceTurnController {
         }
         if BellButtonAsk.matches(transcript) {
             let result = answerBellButtons(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if AppsButtonAsk.matches(transcript) {
+            let result = answerAppsButtons(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

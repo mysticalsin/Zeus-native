@@ -23,6 +23,12 @@ enum RuleButtonVoice {
     static var speakRule: () -> Void = {}
 }
 
+/// The freeze-list app buttons speak Remove, and whether Add is on the picker.
+/// Nothing is added or removed.
+enum AppsButtonVoice {
+    static var speakApps: () -> Void = {}
+}
+
 /// The Insomnia cards speak lid-closed mode, mute, and Low Power Mode. They do not install the rule.
 enum InsomniaSetupVoice {
     static var speakSetup: () -> Void = {}
@@ -94,6 +100,7 @@ struct InsomniaSettingsPage: View {
             GSRow(symbol: "snowflake", title: "Freeze these apps", text: "Paused while the lid is closed, resumed when it opens. Zeus, terminals, editors and agents are never frozen.") {
                 HStack(spacing: 8) {
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the admin rule button says") { RuleButtonVoice.speakRule() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the freeze app button says") { AppsButtonVoice.speakApps() }
                 Button(page.pickerOpen ? "Done" : "Add from running apps") {
                     page.running = insomnia.freezableRunningApps()
                     page.pickerOpen.toggle()
