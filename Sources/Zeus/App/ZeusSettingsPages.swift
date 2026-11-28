@@ -239,6 +239,26 @@ enum AwakeHoldVoice {
     static var speakHold: () -> Void = {}
 }
 
+/// +15 min and End now speak which keep-awake buttons are up. Nothing is started or ended.
+enum WakeButtonVoice {
+    static var speakWake: () -> Void = {}
+    static var onPage = false
+    static var plus = "Hidden"
+    static var end = "Hidden"
+
+    static func sync(plus: Bool, end: Bool) {
+        onPage = true
+        self.plus = plus ? "Shown" : "Hidden"
+        self.end = end ? "Shown" : "Hidden"
+    }
+
+    static func close() {
+        onPage = false
+        plus = "Hidden"
+        end = "Hidden"
+    }
+}
+
 struct KeepAwakeSettingsPage: View {
     private var session: KeepAwakeSession { .shared }
 
@@ -246,7 +266,12 @@ struct KeepAwakeSettingsPage: View {
         VStack(spacing: Glass.gap) {
             GlassCard(title: "Timed session") {
                 GlassRow(title: "Status", note: statusNote) {
-                    GlassStatus(ok: session.isActive, text: session.isActive ? session.label : "Off")
+                    HStack(spacing: 8) {
+                        Button { WakeButtonVoice.speakWake() } label: { Image(systemName: "speaker.wave.2.fill") }
+                            .buttonStyle(GlassButtonStyle(kind: .secondary, compact: true))
+                            .accessibilityLabel("Say what the keep awake button says")
+                        GlassStatus(ok: session.isActive, text: session.isActive ? session.label : "Off")
+                    }
                 }
                 GlassDivider()
                 GlassRow(title: "Start", note: "Blocks idle sleep. The screen can still lock unless display keep-awake is on.") {
@@ -272,6 +297,9 @@ struct KeepAwakeSettingsPage: View {
                     GlassDivider()
                     GlassRow(title: "While running") {
                         HStack(spacing: 8) {
+                            Button { WakeButtonVoice.speakWake() } label: { Image(systemName: "speaker.wave.2.fill") }
+                                .buttonStyle(GlassButtonStyle(kind: .secondary, compact: true))
+                                .accessibilityLabel("Say what the keep awake button says")
                             if !session.isOpenEnded {
                                 Button("+15 min") { session.add(minutes: 15) }
                                     .buttonStyle(GlassButtonStyle(kind: .primary, compact: true))
@@ -326,6 +354,25 @@ struct KeepAwakeSettingsPage: View {
                 }
             }
         }
+        .onAppear { publishWakeButtons() }
+        .onDisappear { WakeButtonVoice.close() }
+        .onChange(of: wakeToken) { publishWakeButtons() }
+    }
+
+    /// +15 min only during a timed session. End now is on whenever a session is running. Reading them does not start one.
+    private var wakeToken: String {
+        let parts = wakeParts()
+        return "\(parts.plus)|\(parts.end)"
+    }
+
+    private func wakeParts() -> (plus: Bool, end: Bool) {
+        guard session.isActive else { return (false, false) }
+        return (!session.isOpenEnded, true)
+    }
+
+    private func publishWakeButtons() {
+        let parts = wakeParts()
+        WakeButtonVoice.sync(plus: parts.plus, end: parts.end)
     }
 
     private var statusNote: String {
