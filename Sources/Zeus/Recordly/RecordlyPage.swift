@@ -1433,6 +1433,12 @@ private struct RecordlyEditor: View {
     }
 }
 
+/// The export button speaks Export, Cancel, or that Export is dim, and whether Show in Finder is up.
+/// File names stay unspoken. Nothing is exported or revealed.
+enum RecordlyGoVoice {
+    static var speakGo: () -> Void = {}
+}
+
 private struct RecordlyExportPanel: View {
     let recordly: RecordlyController
     let showsOptions: Bool
@@ -1442,6 +1448,7 @@ private struct RecordlyExportPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             if showsOptions { options }
+            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Recordly export button says") { RecordlyGoVoice.speakGo() }
             controls
             result
         }

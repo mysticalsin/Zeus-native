@@ -23296,6 +23296,78 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The Recordly export button, or a spoken "what does the recordly export button say", says that button.
+    func sayRecordlyGo() {
+        presentRecordlyGo(speak: true)
+    }
+
+    private func answerRecordlyGo(speak: Bool) -> TurnResult {
+        presentRecordlyGo(speak: speak)
+        return TurnResult(spoken: recordlyGoLine())
+    }
+
+    private func presentRecordlyGo(speak: Bool) {
+        let parts = recordlyGoParts()
+        let line = RecordlyGoAsk.line(work: parts.work, file: parts.file)
+        let plan = RecordlyGoDraw.plan(work: parts.work, file: parts.file)
+        buddy.idle()
+        showRecordlyGo(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same Export button the editor draws. File names stay unspoken. Nothing is exported.
+    private func recordlyGoParts() -> (work: String, file: String) {
+        let recordly = RecordlyController.shared
+        guard case .editor = recordly.phase else { return ("Away", "Hidden") }
+        switch recordly.exportState {
+        case .exporting:
+            return ("Cancel", "Hidden")
+        case .exported(let urls):
+            let work = recordly.exportSettings.formats.isEmpty ? "Dim" : "Ready"
+            return (work, urls.isEmpty ? "Hidden" : "Finder")
+        case .idle, .failed:
+            let work = recordly.exportSettings.formats.isEmpty ? "Dim" : "Ready"
+            return (work, "Hidden")
+        }
+    }
+
+    private func recordlyGoLine() -> String {
+        let parts = recordlyGoParts()
+        return RecordlyGoAsk.line(work: parts.work, file: parts.file)
+    }
+
+    /// Draws Go, then the two facts. The caller speaks the full line.
+    private func showRecordlyGo(_ plan: RecordlyGoDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyRecordlyGo(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyRecordlyGo(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyRecordlyGo(_ plan: RecordlyGoDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -25213,6 +25285,11 @@ final class VoiceTurnController {
         }
         if TilingKeyAsk.matches(transcript) {
             let result = answerTilingKeys(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if RecordlyGoAsk.matches(transcript) {
+            let result = answerRecordlyGo(speak: speak)
             remember(transcript, result.spoken)
             return result
         }
