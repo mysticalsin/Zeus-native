@@ -509,6 +509,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             TabRowVoice.speakRow = { [weak self] in self?.voice.sayTabRow() }
             DictationChipVoice.speakChip = { [weak self] in self?.voice.sayDictationChip() }
             WavesHintVoice.speakHint = { [weak self] in self?.voice.sayWavesHint() }
+            RecordlyChipVoice.speakChips = { [weak self] in self?.voice.sayRecordlyChips() }
             ExtraPreferences.speakEvents = { [weak self] in self?.voice.saySoundEvents() }
             OtherAppsVoice.speakApps = { [weak self] in self?.voice.sayOtherApps() }
             HomeSlots.speakStyles = { [weak self] in self?.voice.sayHomeStyles() }
