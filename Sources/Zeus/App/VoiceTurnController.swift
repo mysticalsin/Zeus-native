@@ -24150,6 +24150,80 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The license buttons, or a spoken "what does the license button say", say Activate or Checking.
+    func sayLicenseButtons() {
+        presentLicenseButtons(speak: true)
+    }
+
+    private func answerLicenseButtons(speak: Bool) -> TurnResult {
+        presentLicenseButtons(speak: speak)
+        return TurnResult(spoken: licenseButtonLine())
+    }
+
+    private func presentLicenseButtons(speak: Bool) {
+        let parts = licenseButtonParts()
+        let line = LicenseButtonAsk.line(key: parts.key, seat: parts.seat)
+        let plan = LicenseButtonDraw.plan(key: parts.key, seat: parts.seat)
+        buddy.idle()
+        showLicenseButtons(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same Activate and Deactivate buttons the license page draws. The key is not spoken.
+    private func licenseButtonParts() -> (key: String, seat: String) {
+        let license = LicenseManager.shared
+        let drafts = SecretDrafts.shared
+        let key = license.busy ? "Check" : (drafts.licenseKey.isEmpty ? "Dim" : "Ready")
+        let seat: String
+        if license.status.payload == nil && license.deactivationError == nil {
+            seat = "Hidden"
+        } else if drafts.confirmDeactivate {
+            seat = "Press"
+        } else if license.deactivationError == nil {
+            seat = "Off"
+        } else {
+            seat = "Again"
+        }
+        return (key, seat)
+    }
+
+    private func licenseButtonLine() -> String {
+        let parts = licenseButtonParts()
+        return LicenseButtonAsk.line(key: parts.key, seat: parts.seat)
+    }
+
+    /// Draws Activate, then the two facts. The caller speaks the full line.
+    private func showLicenseButtons(_ plan: LicenseButtonDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyLicenseButtons(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyLicenseButtons(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyLicenseButtons(_ plan: LicenseButtonDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -26127,6 +26201,11 @@ final class VoiceTurnController {
         }
         if RuleButtonAsk.matches(transcript) {
             let result = answerRuleButtons(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if LicenseButtonAsk.matches(transcript) {
+            let result = answerLicenseButtons(speak: speak)
             remember(transcript, result.spoken)
             return result
         }
