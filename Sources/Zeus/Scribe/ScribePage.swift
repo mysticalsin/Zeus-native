@@ -22,6 +22,12 @@ enum ScribeEndVoice {
     static var speakEnd: () -> Void = {}
 }
 
+/// The Scribe stage speaks ready, connecting, recording, ending, writing, notes, or needs attention,
+/// and whether the clock is running. It does not start, end, or discard a meeting.
+enum ScribeStageVoice {
+    static var speakStage: () -> Void = {}
+}
+
 /// Scribe's tab. The stage (idle, recording, writing, notes ...) changes only on session-machine events;
 /// The view clock only draws the beam, transcript reveal and wash; it never advances a recording.
 struct ScribePage: View {
@@ -43,6 +49,7 @@ struct ScribePage: View {
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many meeting decisions") { MeetingNotesVoice.speakNotes() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether Scribe has a storage notice") { ScribeNoticeVoice.speakNotices() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether Scribe is asking to end the meeting") { ScribeEndVoice.speakEnd() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what stage Scribe is on") { ScribeStageVoice.speakStage() }
             }
             // Persistent until the person retries or dismisses it; the controller also announces it.
             // At most one storage banner is shown, the most urgent first; the rest are counted, and each
