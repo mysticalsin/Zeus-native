@@ -927,6 +927,12 @@ private struct CalendarMonthGrid: View {
     }
 }
 
+/// Join on the day's events speaks whether a row says Join, and whether the selected row is one of them.
+/// Titles and links stay unspoken. Nothing is joined or opened.
+enum CalendarJoinVoice {
+    static var speakJoin: () -> Void = {}
+}
+
 /// The picked day's events; a click opens one in the panel on the right.
 private struct CalendarDayList: View {
     let topBar: TopBarModel
@@ -934,8 +940,12 @@ private struct CalendarDayList: View {
     var body: some View {
         let events = topBar.events(on: topBar.calendarDay)
         VStack(alignment: .leading, spacing: 6) {
-            Text(topBar.calendarDay.formatted(ZeusDates.style.weekday(.wide).day().month(.wide)).uppercased())
-                .font(TopBarStyle.label(9.5, .bold)).foregroundStyle(Theme.ember)
+            HStack(spacing: 6) {
+                Text(topBar.calendarDay.formatted(ZeusDates.style.weekday(.wide).day().month(.wide)).uppercased())
+                    .font(TopBarStyle.label(9.5, .bold)).foregroundStyle(Theme.ember)
+                Spacer(minLength: 0)
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether an event this day says Join") { CalendarJoinVoice.speakJoin() }
+            }
             if events.isEmpty {
                 Text(topBar.calendarAccess == .granted ? "Nothing on this day" : "Add your first event above. Zeus asks for Calendar access then.")
                     .font(TopBarStyle.label(11)).foregroundStyle(Theme.cloudQuiet)

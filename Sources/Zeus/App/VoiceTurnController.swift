@@ -23156,6 +23156,78 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// Join on this day, or a spoken "does an event this day say join", says those buttons.
+    func sayCalendarJoin() {
+        presentCalendarJoin(speak: true)
+    }
+
+    private func answerCalendarJoin(speak: Bool) -> TurnResult {
+        presentCalendarJoin(speak: speak)
+        return TurnResult(spoken: calendarJoinLine())
+    }
+
+    private func presentCalendarJoin(speak: Bool) {
+        let parts = calendarJoinParts()
+        let line = CalendarJoinAsk.line(row: parts.row, mark: parts.mark)
+        let plan = CalendarJoinDraw.plan(row: parts.row, mark: parts.mark)
+        buddy.idle()
+        showCalendarJoin(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same Join buttons the day list draws. Titles and links stay unspoken. Nothing is joined.
+    private func calendarJoinParts() -> (row: String, mark: String) {
+        guard let bar = notch.topBar else { return ("Empty", "Hidden") }
+        let events = bar.events(on: bar.calendarDay)
+        guard !events.isEmpty else { return ("Empty", "Hidden") }
+        let joins = events.filter { $0.meetingURL != nil }.count
+        let row = joins == 0 ? "None" : (joins == events.count ? "All" : "Some")
+        let mark: String
+        if let id = bar.calendarDetailID, let event = events.first(where: { $0.id == id }) {
+            mark = event.meetingURL == nil ? "Plain" : "Join"
+        } else {
+            mark = "Hidden"
+        }
+        return (row, mark)
+    }
+
+    private func calendarJoinLine() -> String {
+        let parts = calendarJoinParts()
+        return CalendarJoinAsk.line(row: parts.row, mark: parts.mark)
+    }
+
+    /// Draws Join, then the two facts. The caller speaks the full line.
+    private func showCalendarJoin(_ plan: CalendarJoinDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyCalendarJoin(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyCalendarJoin(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyCalendarJoin(_ plan: CalendarJoinDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -25063,6 +25135,11 @@ final class VoiceTurnController {
         }
         if TodoRowAsk.matches(transcript) {
             let result = answerTodoRow(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if CalendarJoinAsk.matches(transcript) {
+            let result = answerCalendarJoin(speak: speak)
             remember(transcript, result.spoken)
             return result
         }
