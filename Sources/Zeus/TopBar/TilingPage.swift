@@ -1,6 +1,11 @@
 import SwiftUI
 import ZeusCore
 
+/// The tiling picture speaks how many windows are tiled and on how many screens. Nothing is moved.
+enum TileLayoutVoice {
+    static var speakLayout: () -> Void = {}
+}
+
 /// The Tiling tab: the switch and the state beside it, the gaps and the key pair, a picture of the layout as it
 /// is now, and the keys. The design note is `docs/TILING-DESIGN.md`.
 ///
@@ -173,7 +178,11 @@ private struct TilingLayoutPicture: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("LAYOUT").font(TopBarStyle.label(9, .bold)).foregroundStyle(Theme.cloudQuiet)
+            HStack(spacing: 6) {
+                Text("LAYOUT").font(TopBarStyle.label(9, .bold)).foregroundStyle(Theme.cloudQuiet)
+                Spacer(minLength: 0)
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many windows are tiled") { TileLayoutVoice.speakLayout() }
+            }
             if tiling.picture.isEmpty || windowCount == 0 {
                 VStack(spacing: 6) {
                     Image(systemName: "rectangle.split.2x2").font(.system(size: 22, weight: .semibold)).foregroundStyle(Theme.cloudSecondary)
