@@ -30382,6 +30382,68 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The graph view button, or a spoken "what does the graph view button say", says Graph, List, or more in List.
+    func sayGraphButtons() {
+        presentGraphButtons(speak: true)
+    }
+
+    private func answerGraphButtons(speak: Bool) -> TurnResult {
+        presentGraphButtons(speak: speak)
+        return TurnResult(spoken: graphButtonLine())
+    }
+
+    private func presentGraphButtons(speak: Bool) {
+        let parts = graphButtonParts()
+        let line = GraphButtonAsk.line(view: parts.view, more: parts.more)
+        let plan = GraphButtonDraw.plan(view: parts.view, more: parts.more)
+        buddy.idle()
+        showGraphButtons(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same Graph, List, and more in List controls the connections sheet draws. Nothing is switched.
+    private func graphButtonParts() -> (view: String, more: String) {
+        guard GraphButtonVoice.onSheet else { return ("Away", "Away") }
+        return (GraphButtonVoice.view, GraphButtonVoice.more)
+    }
+
+    private func graphButtonLine() -> String {
+        let parts = graphButtonParts()
+        return GraphButtonAsk.line(view: parts.view, more: parts.more)
+    }
+
+    /// Draws Map, then the two facts. The caller speaks the full line.
+    private func showGraphButtons(_ plan: GraphButtonDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyGraphButtons(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyGraphButtons(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyGraphButtons(_ plan: GraphButtonDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -32839,6 +32901,11 @@ final class VoiceTurnController {
         }
         if PaceButtonAsk.matches(transcript) {
             let result = answerPaceButtons(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if GraphButtonAsk.matches(transcript) {
+            let result = answerGraphButtons(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

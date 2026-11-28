@@ -21,6 +21,26 @@ enum ConnButtonVoice {
     }
 }
 
+/// Graph or List, and more in List. Nothing is switched.
+enum GraphButtonVoice {
+    static var speakGraph: () -> Void = {}
+    static var onSheet = false
+    static var view = "Away"
+    static var more = "Away"
+
+    static func sync(list: Bool, more: Bool) {
+        onSheet = true
+        view = list ? "List" : "Graph"
+        self.more = more ? "Shown" : "Hidden"
+    }
+
+    static func close() {
+        onSheet = false
+        view = "Away"
+        more = "Away"
+    }
+}
+
 /// A focus graph and an equivalent list, both projected from the existing evidenced relationships.
 /// The graph draws at most eight neighbors; the list keeps every matching result reachable.
 struct WikiGraphView: View {
@@ -43,6 +63,7 @@ struct WikiGraphView: View {
                     Text("List").tag(true)
                 }.pickerStyle(.segmented).frame(width: 150)
                     .accessibilityIdentifier("memory.graph.mode")
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the graph view button says") { GraphButtonVoice.speakGraph() }
             }
             HStack {
                 TextField("Filter connected pages", text: Binding(get: { controller.graphQuery }, set: { controller.graphQuery = $0 }))
@@ -111,6 +132,7 @@ struct WikiGraphView: View {
                                 Text("Solid: authored link · Dashed: shared source").font(.caption).foregroundStyle(.secondary)
                                 Spacer()
                                 if !controller.graphShowsList && snapshot.hiddenCount > 0 {
+                                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the graph view button says") { GraphButtonVoice.speakGraph() }
                                     Button("\(snapshot.hiddenCount) more in List") { controller.graphShowsList = true }.font(.caption)
                                         .accessibilityIdentifier("memory.graph.more")
                                 }
@@ -135,9 +157,10 @@ struct WikiGraphView: View {
         }
         .padding(20).frame(width: 660, height: 620)
         .background(Theme.storm).preferredColorScheme(.dark)
-        .onAppear { searchFocused = true; publishConnButtons() }
-        .onDisappear { ConnButtonVoice.close() }
+        .onAppear { searchFocused = true; publishConnButtons(); publishGraphButtons() }
+        .onDisappear { ConnButtonVoice.close(); GraphButtonVoice.close() }
         .onChange(of: connToken) { publishConnButtons() }
+        .onChange(of: graphToken) { publishGraphButtons() }
     }
 
     /// Reset filters and Dismiss as the sheet draws them. Reading this does not reset or dismiss.
@@ -145,6 +168,19 @@ struct WikiGraphView: View {
 
     private func publishConnButtons() {
         ConnButtonVoice.sync(reset: controller.hasGraphFilters, notice: controller.notice != nil)
+    }
+
+    /// Graph or List, and more in List, as the sheet draws them. Reading this does not switch the view.
+    private var graphToken: String {
+        let snap = controller.graphSnapshot
+        let more = !controller.graphShowsList && !snap.relationships.isEmpty && snap.hiddenCount > 0
+        return "\(controller.graphShowsList)|\(more)"
+    }
+
+    private func publishGraphButtons() {
+        let snap = controller.graphSnapshot
+        let more = !controller.graphShowsList && !snap.relationships.isEmpty && snap.hiddenCount > 0
+        GraphButtonVoice.sync(list: controller.graphShowsList, more: more)
     }
 
     private func connectionList(_ snapshot: WikiGraphSnapshot) -> some View {

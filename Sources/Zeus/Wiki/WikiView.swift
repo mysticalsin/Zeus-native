@@ -103,7 +103,7 @@ struct WikiView: View {
             WikiGraphView(controller: controller)
         }
         .onAppear { publishWikiButtons(); publishMemoryBar() }
-        .onDisappear { WikiButtonVoice.close(); MemoryBarVoice.close(); ConnButtonVoice.close(); VaultSendVoice.close() }
+        .onDisappear { WikiButtonVoice.close(); MemoryBarVoice.close(); ConnButtonVoice.close(); GraphButtonVoice.close(); VaultSendVoice.close() }
         .onChange(of: wikiToken) { publishWikiButtons() }
         .onChange(of: barToken) { publishMemoryBar() }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { note in
@@ -111,6 +111,7 @@ struct WikiView: View {
             WikiButtonVoice.close()
             MemoryBarVoice.close()
             ConnButtonVoice.close()
+            GraphButtonVoice.close()
             VaultSendVoice.close()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didMiniaturizeNotification)) { note in
@@ -118,12 +119,14 @@ struct WikiView: View {
             WikiButtonVoice.close()
             MemoryBarVoice.close()
             ConnButtonVoice.close()
+            GraphButtonVoice.close()
             VaultSendVoice.close()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didDeminiaturizeNotification)) { note in
             guard (note.object as? NSWindow)?.title == "Memory" else { return }
             publishWikiButtons()
             publishMemoryBar()
+            controller.republishGraphButtons()
         }
     }
 

@@ -683,6 +683,18 @@ final class WikiController {
         NSApp.activate()
         WikiButtonVoice.sync(page: selectedPage, promotionOpen: promotionOpen, acknowledged: allFindingsAcknowledged)
         MemoryBarVoice.sync(find: query.isEmpty ? "Dim" : "Ready", fresh: learningPaused ? "Dim" : "Ready")
+        republishGraphButtons()
+    }
+
+    /// Graph or List, and more in List, after the Memory window is showing again. Nothing is switched.
+    func republishGraphButtons() {
+        guard graphOpen, window?.isVisible == true else {
+            GraphButtonVoice.close()
+            return
+        }
+        let snap = graphSnapshot
+        let more = !graphShowsList && !snap.relationships.isEmpty && snap.hiddenCount > 0
+        GraphButtonVoice.sync(list: graphShowsList, more: more)
     }
 
     private func makeWindow() -> NSWindow {
@@ -692,6 +704,7 @@ final class WikiController {
                 WikiButtonVoice.close()
                 MemoryBarVoice.close()
                 ConnButtonVoice.close()
+                GraphButtonVoice.close()
                 VaultSendVoice.close()
             },
             onBecomeKey: { [weak self] in self?.refreshFromMeetings() }
