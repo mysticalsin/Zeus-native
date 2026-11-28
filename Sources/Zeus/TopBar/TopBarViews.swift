@@ -739,6 +739,11 @@ enum CalendarGridVoice {
     static var speakGrid: () -> Void = {}
 }
 
+/// The picked day speaks how many events are showing and how many are all day. Nothing is added.
+enum DayEventsVoice {
+    static var speakDay: () -> Void = {}
+}
+
 struct CalendarPage: View {
     let topBar: TopBarModel
 
@@ -748,6 +753,7 @@ struct CalendarPage: View {
                 Spacer(minLength: 0)
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which day the calendar is showing") { CalendarPageVoice.speakPage() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which month the calendar grid is showing") { CalendarGridVoice.speakGrid() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many events are on this day") { DayEventsVoice.speakDay() }
             }
             QuickAddEventBar(topBar: topBar)
             if topBar.calendarAccess == .denied {

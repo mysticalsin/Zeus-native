@@ -15547,6 +15547,75 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The picked day, or a spoken "how many events are on this day", says the count and how many are all day.
+    func sayDayEvents() {
+        presentDayEvents(speak: true)
+    }
+
+    private func answerDayEvents(speak: Bool) -> TurnResult {
+        presentDayEvents(speak: speak)
+        return TurnResult(spoken: dayEventsLine())
+    }
+
+    private func presentDayEvents(speak: Bool) {
+        let parts = dayEventsParts()
+        let line = DayEventsAsk.line(see: parts.see, count: parts.count, all: parts.all)
+        let plan = DayEventsDraw.plan(see: parts.see, count: parts.count, all: parts.all)
+        buddy.idle()
+        showDayEvents(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The list already on the calendar page. Reading it does not fetch events or add one.
+    private func dayEventsParts() -> (see: String, count: String, all: String) {
+        guard let bar = notch.topBar else { return ("Missing", "0", "None") }
+        if bar.calendarAccess == .denied { return ("Off", "Hidden", "Hidden") }
+        let events = bar.events(on: bar.calendarDay)
+        guard events.count <= 99 else { return (bar.calendarAccess == .granted ? "Ready" : "Waiting", "100", "0") }
+        if events.isEmpty {
+            return (bar.calendarAccess == .granted ? "Ready" : "Waiting", "0", "None")
+        }
+        let all = events.filter(\.isAllDay).count
+        return (bar.calendarAccess == .granted ? "Ready" : "Waiting", String(events.count), String(all))
+    }
+
+    private func dayEventsLine() -> String {
+        let parts = dayEventsParts()
+        return DayEventsAsk.line(see: parts.see, count: parts.count, all: parts.all)
+    }
+
+    /// Draws Events, then the three facts. The caller speaks the full line.
+    private func showDayEvents(_ plan: DayEventsDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyDayEvents(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyDayEvents(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyDayEvents(_ plan: DayEventsDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -16914,6 +16983,11 @@ final class VoiceTurnController {
         }
         if AwakeRunAsk.matches(transcript) {
             let result = answerAwakeRun(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if DayEventsAsk.matches(transcript) {
+            let result = answerDayEvents(speak: speak)
             remember(transcript, result.spoken)
             return result
         }
