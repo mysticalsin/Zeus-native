@@ -12,6 +12,26 @@ enum SpeechKeyVoice {
     static var speakKey: () -> Void = {}
 }
 
+/// On this Mac and Cloud speak Use, Download, Set up, Cancel, or Add key. Nothing is downloaded.
+enum EngineButtonVoice {
+    static var speakEngine: () -> Void = {}
+    static var onPage = false
+    static var mac = "Quiet"
+    static var cloud = "Quiet"
+
+    static func sync(mac: String, cloud: String) {
+        onPage = true
+        self.mac = mac
+        self.cloud = cloud
+    }
+
+    static func close() {
+        onPage = false
+        mac = "Quiet"
+        cloud = "Quiet"
+    }
+}
+
 /// The Engine picker: every speech-to-text engine, grouped "On this Mac" and "Cloud", each with
 /// its status and one click to Download, Add key or Use. Shown on the Murmure and Dictation pages.
 struct SpeechEngineCard: View {
@@ -36,6 +56,9 @@ struct SpeechEngineCard: View {
                 Spacer(minLength: 0)
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether dictation is enabled") { DictateSwitchVoice.speakSwitch() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the speech key button says") { SpeechKeyVoice.speakKey() }
+                if !compact {
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the engine button says") { EngineButtonVoice.speakEngine() }
+                }
             }
             GSDivider()
             if compact, let navigation {
@@ -48,6 +71,42 @@ struct SpeechEngineCard: View {
             if let message = board.message { GSInfo(text: message) }
         }
         .task { await board.refresh() }
+        .onAppear { if !compact { publishEngineButtons() } }
+        .onDisappear { if !compact { EngineButtonVoice.close() } }
+        .onChange(of: engineToken) { if !compact { publishEngineButtons() } }
+    }
+
+    /// The same button titles the engine rows draw. Reading them does not download or select an engine.
+    private var engineToken: String { "\(groupFace(.onThisMac))|\(groupFace(.cloud))" }
+
+    private func groupFace(_ group: TranscriptionEngineKind.Group) -> String {
+        var titles: [String] = []
+        for kind in TranscriptionEngineKind.engines(in: group) {
+            let megabytes = kind == .whisper ? WhisperCppEngine.selectedModel.megabytes : nil
+            let line = EngineStatusMapping.line(
+                for: kind,
+                availability: board.availability(kind),
+                selected: settings.engine == kind,
+                megabytes: megabytes,
+                cancellable: kind == .whisperKit
+            )
+            if let title = line.actionTitle { titles.append(title) }
+        }
+        let unique = Set(titles)
+        if unique.isEmpty { return "Quiet" }
+        if unique.count > 1 { return "Mixed" }
+        switch unique.first {
+        case "Use": return "Use"
+        case "Download": return "Down"
+        case "Set up": return "Setup"
+        case "Cancel": return "Stop"
+        case "Add key": return "Key"
+        default: return "Mixed"
+        }
+    }
+
+    private func publishEngineButtons() {
+        EngineButtonVoice.sync(mac: groupFace(.onThisMac), cloud: groupFace(.cloud))
     }
 
     @ViewBuilder private var compactBody: some View {
