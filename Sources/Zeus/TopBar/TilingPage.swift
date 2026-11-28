@@ -12,6 +12,12 @@ enum TilingAccessVoice {
     static var speakAccess: () -> Void = {}
 }
 
+/// The tiling pause button speaks Pause, Resume, or that it is hidden, and whether the switch is on.
+/// Nothing is paused or turned on.
+enum TilingPauseVoice {
+    static var speakPause: () -> Void = {}
+}
+
 /// The Tiling tab: the switch and the state beside it, the gaps and the key pair, a picture of the layout as it
 /// is now, and the keys. The design note is `docs/TILING-DESIGN.md`.
 ///
@@ -65,6 +71,7 @@ private struct TilingControls: View {
             Spacer(minLength: 0)
             GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say tiling") { topBar.speakTiling() }
             GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether Accessibility is on for tiling") { TilingAccessVoice.speakAccess() }
+            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the tiling pause button says") { TilingPauseVoice.speakPause() }
             if phase == .running || phase == .paused {
                 GlyphButton(symbol: phase == .paused ? "play.fill" : "pause.fill", size: 10,
                             label: phase == .paused ? "Resume tiling" : "Pause tiling") { tiling.togglePause() }
