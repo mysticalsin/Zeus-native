@@ -657,6 +657,7 @@ struct MusicPage: View {
                         GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how far through the track") { TrackPlaceVoice.speakPlace() }
                         GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say shuffle and repeat") { PlaybackModeVoice.speakModes() }
                         GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether lyrics are showing") { LyricShowVoice.speakLyrics() }
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the play button says") { MusicButtonsVoice.speakButtons() }
                     }
                     VStack(alignment: .leading, spacing: 8) {
                         if showLyrics {
@@ -1419,6 +1420,11 @@ enum FocusClockVoice {
 /// The focus ring speaks the word in the middle and how far around it has gone. It does not start a round.
 enum FocusRingVoice {
     static var speakRing: () -> Void = {}
+}
+
+/// The music buttons speak Play or Pause, and which skip buttons are drawn. They do not play or skip.
+enum MusicButtonsVoice {
+    static var speakButtons: () -> Void = {}
 }
 
 struct FocusPage: View {
