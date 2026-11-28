@@ -27856,6 +27856,67 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The assign button, or a spoken "what does the assign button say", says Assign.
+    func sayAssignButtons() {
+        presentAssignButtons(speak: true)
+    }
+
+    private func answerAssignButtons(speak: Bool) -> TurnResult {
+        presentAssignButtons(speak: speak)
+        return TurnResult(spoken: assignButtonLine())
+    }
+
+    private func presentAssignButtons(speak: Bool) {
+        let parts = assignButtonParts()
+        let line = AssignButtonAsk.line(tap: parts.tap, list: parts.list)
+        let plan = AssignButtonDraw.plan(tap: parts.tap, list: parts.list)
+        buddy.idle()
+        showAssignButtons(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same Assign button the name picker draws. Nothing is assigned.
+    private func assignButtonParts() -> (tap: String, list: String) {
+        AssignButtonVoice.parts
+    }
+
+    private func assignButtonLine() -> String {
+        let parts = assignButtonParts()
+        return AssignButtonAsk.line(tap: parts.tap, list: parts.list)
+    }
+
+    /// Draws Assign, then the two facts. The caller speaks the full line.
+    private func showAssignButtons(_ plan: AssignButtonDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyAssignButtons(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyAssignButtons(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyAssignButtons(_ plan: AssignButtonDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -30113,6 +30174,11 @@ final class VoiceTurnController {
         }
         if EventButtonAsk.matches(transcript) {
             let result = answerEventButtons(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if AssignButtonAsk.matches(transcript) {
+            let result = answerAssignButtons(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

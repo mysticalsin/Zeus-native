@@ -82,6 +82,22 @@ struct ScribeTranscriptBlock: View {
     }
 }
 
+/// The assign picker speaks Assign, and whether a name is listed. It does not assign.
+enum AssignButtonVoice {
+    static var speakAssign: () -> Void = {}
+    static var rows: [String: (ready: Bool, names: Bool)] = [:]
+
+    static func sync(id: String, ready: Bool, names: Bool) { rows[id] = (ready, names) }
+    static func release(_ id: String) { rows[id] = nil }
+
+    static var parts: (tap: String, list: String) {
+        guard !rows.isEmpty else { return ("Away", "Away") }
+        let ready = rows.values.contains { $0.ready }
+        let names = rows.values.contains { $0.names }
+        return (ready ? "Ready" : "Dim", names ? "Shown" : "Hidden")
+    }
+}
+
 /// A short list of names plus a field for a new one.
 struct ScribeNamePicker: View {
     let title: String
@@ -89,6 +105,7 @@ struct ScribeNamePicker: View {
     let choose: (String) -> Void
 
     @State private var draft = ""
+    @State private var voiceID = UUID().uuidString
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -103,11 +120,22 @@ struct ScribeNamePicker: View {
                 .textFieldStyle(.roundedBorder)
                 .onSubmit { submit() }
                 .accessibilityLabel("A name that is not listed")
-            NotchActionButton(title: "Assign", tint: TopBarStyle.rec) { submit() }
-                .disabled(trimmed.isEmpty)
+            HStack(spacing: 6) {
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the assign button says") { AssignButtonVoice.speakAssign() }
+                NotchActionButton(title: "Assign", tint: TopBarStyle.rec) { submit() }
+                    .disabled(trimmed.isEmpty)
+            }
         }
         .padding(10)
         .frame(width: 230)
+        .onAppear { syncAssign() }
+        .onDisappear { AssignButtonVoice.release(voiceID) }
+        .onChange(of: draft) { _, _ in syncAssign() }
+        .onChange(of: names) { _, _ in syncAssign() }
+    }
+
+    private func syncAssign() {
+        AssignButtonVoice.sync(id: voiceID, ready: !trimmed.isEmpty, names: !names.isEmpty)
     }
 
     private var trimmed: String { draft.trimmingCharacters(in: .whitespacesAndNewlines) }
