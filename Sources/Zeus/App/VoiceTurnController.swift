@@ -24435,6 +24435,72 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The separate-browser button, or a spoken "what does the separate browser button say", says Set up or Check again.
+    func sayBrowserButton() {
+        presentBrowserButton(speak: true)
+    }
+
+    private func answerBrowserButton(speak: Bool) -> TurnResult {
+        presentBrowserButton(speak: speak)
+        return TurnResult(spoken: browserButtonLine())
+    }
+
+    private func presentBrowserButton(speak: Bool) {
+        let parts = browserButtonParts()
+        let line = BrowserButtonAsk.line(see: parts.see, face: parts.face)
+        let plan = BrowserButtonDraw.plan(see: parts.see, face: parts.face)
+        buddy.idle()
+        showBrowserButton(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same button the features page draws. Nothing is downloaded.
+    private func browserButtonParts() -> (see: String, face: String) {
+        let kind = BrowserAgentBackendKind.resolve(setting: SettingsStore.shared.string("browserAgent.backend"))
+        guard kind == .separate else { return ("Away", "Hidden") }
+        let model = BrowserUseSetupModel.shared
+        if model.working { return ("Here", "Dim") }
+        if model.status?.ready == true { return ("Here", "Again") }
+        return ("Here", "Setup")
+    }
+
+    private func browserButtonLine() -> String {
+        let parts = browserButtonParts()
+        return BrowserButtonAsk.line(see: parts.see, face: parts.face)
+    }
+
+    /// Draws Browser, then the two facts. The caller speaks the full line.
+    private func showBrowserButton(_ plan: BrowserButtonDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyBrowserButton(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyBrowserButton(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyBrowserButton(_ plan: BrowserButtonDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -26432,6 +26498,11 @@ final class VoiceTurnController {
         }
         if VoiceDesignAsk.matches(transcript) {
             let result = answerVoiceDesign(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if BrowserButtonAsk.matches(transcript) {
+            let result = answerBrowserButton(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

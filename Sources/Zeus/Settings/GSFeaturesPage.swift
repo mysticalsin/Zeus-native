@@ -104,7 +104,10 @@ struct FeaturesSettingsPage: View {
             }
             GSDivider()
             GSRow(symbol: "macwindow", title: "Browser for the agent", text: "Your Chrome uses the Zeus extension and your own logins. A separate browser has its own profile and never touches your Chrome.") {
-                GSPopup(selection: store.stringBinding("browserAgent.backend"), options: FeatureSettings.browserBackendChoices)
+                HStack(spacing: 8) {
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the separate browser button says") { BrowserButtonVoice.speakButton() }
+                    GSPopup(selection: store.stringBinding("browserAgent.backend"), options: FeatureSettings.browserBackendChoices)
+                }
             }
             GSDivider()
             if BrowserAgentBackendKind.resolve(setting: store.string("browserAgent.backend")) == .separate {
