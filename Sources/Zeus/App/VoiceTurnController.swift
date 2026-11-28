@@ -14657,6 +14657,74 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The Recordly screen, or a spoken "which recordly screen is open", says capture or editor and whether a recording is open.
+    func sayRecordlyScreen() {
+        presentRecordlyScreen(speak: true)
+    }
+
+    private func answerRecordlyScreen(speak: Bool) -> TurnResult {
+        presentRecordlyScreen(speak: speak)
+        return TurnResult(spoken: recordlyScreenLine())
+    }
+
+    private func presentRecordlyScreen(speak: Bool) {
+        let parts = recordlyScreenParts()
+        let line = RecordlyScreenAsk.line(screen: parts.screen, reel: parts.reel)
+        let plan = RecordlyScreenDraw.plan(screen: parts.screen, reel: parts.reel)
+        buddy.idle()
+        showRecordlyScreen(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The screen the Recordly page is showing, and whether a project is open. A failure reason and a file stay unread.
+    /// Reading them does not start a recording or list windows.
+    private func recordlyScreenParts() -> (screen: String, reel: String) {
+        let recordly = RecordlyController.shared
+        let reel = recordly.project == nil ? "None" : "Saved"
+        switch recordly.phase {
+        case .editor: return ("Editor", reel)
+        case .failed: return ("Failed", reel)
+        default: return ("Capture", reel)
+        }
+    }
+
+    private func recordlyScreenLine() -> String {
+        let parts = recordlyScreenParts()
+        return RecordlyScreenAsk.line(screen: parts.screen, reel: parts.reel)
+    }
+
+    /// Draws Stage, then the screen and the recording. The caller speaks the full line.
+    private func showRecordlyScreen(_ plan: RecordlyScreenDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyRecordlyScreen(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyRecordlyScreen(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyRecordlyScreen(_ plan: RecordlyScreenDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -15959,6 +16027,11 @@ final class VoiceTurnController {
         }
         if ClipSearchAsk.matches(transcript) {
             let result = answerClipSearch(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if RecordlyScreenAsk.matches(transcript) {
+            let result = answerRecordlyScreen(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

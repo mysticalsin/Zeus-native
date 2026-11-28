@@ -12,6 +12,11 @@ enum RecordlyCaptureVoice {
     static var speakCapture: () -> Void = {}
 }
 
+/// The Recordly screen speaks capture or editor, and whether a recording is open. It does not start one.
+enum RecordlyScreenVoice {
+    static var speakScreen: () -> Void = {}
+}
+
 struct RecordlyPage: View {
     let topBar: TopBarModel
     let recordly: RecordlyController
@@ -27,6 +32,7 @@ struct RecordlyPage: View {
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say if recording") { topBar.speakRecording() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how Recordly export is set") { RecordlyExportVoice.speakExport() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what Recordly captures") { RecordlyCaptureVoice.speakCapture() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which Recordly screen is open") { RecordlyScreenVoice.speakScreen() }
             }
             HStack(spacing: 8) {
             Tile(padding: 0) {
@@ -305,6 +311,7 @@ private struct RecordlyGrid: View {
             HStack(spacing: 10) {
                 RecordlySourceSwitcher(recordly: recordly)
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what Recordly captures") { RecordlyCaptureVoice.speakCapture() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which Recordly screen is open") { RecordlyScreenVoice.speakScreen() }
                 Spacer(minLength: 8)
                 if !recordly.screenRecordingGranted {
                     RecordlyPermissionPill(recordly: recordly, compact: false).transition(.opacity)

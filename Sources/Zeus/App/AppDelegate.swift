@@ -434,6 +434,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             AlertMirrorVoice.speakMirror = { [weak self] in self?.voice.sayAlertMirror() }
             ChimeLoudVoice.speakLoud = { [weak self] in self?.voice.sayChimeLoud() }
             ClipSearchVoice.speakSearch = { [weak self] in self?.voice.sayClipSearch() }
+            RecordlyScreenVoice.speakScreen = { [weak self] in self?.voice.sayRecordlyScreen() }
             ExtraPreferences.speakEvents = { [weak self] in self?.voice.saySoundEvents() }
             OtherAppsVoice.speakApps = { [weak self] in self?.voice.sayOtherApps() }
             HomeSlots.speakStyles = { [weak self] in self?.voice.sayHomeStyles() }
