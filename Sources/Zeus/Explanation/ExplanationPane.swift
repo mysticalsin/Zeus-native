@@ -45,6 +45,27 @@ enum UndoButtonVoice {
     }
 }
 
+/// The empty-scene prompts and Cancel speak whether each is on the pane. Nothing is typed or stopped.
+enum LoopButtonVoice {
+    static var speakLoop: () -> Void = {}
+    static var prompts = false
+    static var cancel = false
+
+    static func sync(_ controller: ExplanationController) {
+        if let scene = controller.scene {
+            prompts = scene.objects.isEmpty && !scene.hasModel3D
+        } else {
+            prompts = false
+        }
+        cancel = controller.microphone.state != .idle
+    }
+
+    static func close() {
+        prompts = false
+        cancel = false
+    }
+}
+
 /// Capture selected display and Copy measurements speak ready or dim. Nothing is captured or copied.
 enum ShotButtonVoice {
     static var speakShot: () -> Void = {}
@@ -210,8 +231,11 @@ struct ExplanationPane: View {
         }
         .task(id: conversationID) { await controller.open(conversationID: conversationID) }
         .disabled(controller.isClosing)
-        .onAppear { visible = true; controller.reduceMotion = reduceMotion; updateClock(); cacheSnapshot(); UndoButtonVoice.sync(controller); SceneButtonVoice.sync(controller); syncShot() }
-        .onDisappear { visible = false; controller.displayClockActive(false); controller.stop(); UndoButtonVoice.closePane(); SceneButtonVoice.close(); ShotButtonVoice.close() }
+        .onAppear { visible = true; controller.reduceMotion = reduceMotion; updateClock(); cacheSnapshot(); UndoButtonVoice.sync(controller); SceneButtonVoice.sync(controller); syncShot(); LoopButtonVoice.sync(controller) }
+        .onDisappear { visible = false; controller.displayClockActive(false); controller.stop(); UndoButtonVoice.closePane(); SceneButtonVoice.close(); ShotButtonVoice.close(); LoopButtonVoice.close() }
+        .onChange(of: controller.microphone.state) { LoopButtonVoice.sync(controller) }
+        .onChange(of: controller.scene?.objects.isEmpty) { LoopButtonVoice.sync(controller) }
+        .onChange(of: controller.scene?.hasModel3D) { LoopButtonVoice.sync(controller) }
         .onChange(of: settingsOpen) { syncShot() }
         .onChange(of: measuresOpen) { syncShot() }
         .onChange(of: selectedDisplay) { syncShot() }
@@ -243,6 +267,7 @@ struct ExplanationPane: View {
             GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the explanation retry button says") { RetryButtonVoice.speakRetry() }
             GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the undo button says") { UndoButtonVoice.speakUndo() }
             GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the capture display button says") { ShotButtonVoice.speakShot() }
+            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the explanation prompt button says") { LoopButtonVoice.speakLoop() }
             Button {
                 if !settingsOpen { installedVoices = ExplanationSystemVoices.installed() }
                 settingsOpen.toggle()
@@ -256,6 +281,7 @@ struct ExplanationPane: View {
             Text("Ask Zeus to explain a process, compare two ideas, or build a simple 3D illustration. Then refine it by speaking or typing.")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             HStack {
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the explanation prompt button says") { LoopButtonVoice.speakLoop() }
                 Button("Explain a feedback loop") { controller.draft = "Explain a feedback loop with a simple diagram." }
                 Button("Show an orbit in 3D") { controller.draft = "Explain an orbit using a simple illustrative 3D scene." }
             }.buttonStyle(.borderless).font(.caption)
@@ -294,6 +320,7 @@ struct ExplanationPane: View {
         VStack(spacing: 8) {
             if controller.microphone.state != .idle {
                 HStack {
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the explanation prompt button says") { LoopButtonVoice.speakLoop() }
                     Image(systemName: "mic.fill").foregroundStyle(Theme.bolt)
                     Text(controller.microphone.partial.isEmpty ? status : controller.microphone.partial).font(.caption).lineLimit(3)
                     Spacer()

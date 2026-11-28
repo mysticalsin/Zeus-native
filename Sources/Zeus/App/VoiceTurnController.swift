@@ -27979,6 +27979,68 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The explanation prompt button, or a spoken "what does the explanation prompt button say", says Explain a feedback loop or Cancel.
+    func sayLoopButtons() {
+        presentLoopButtons(speak: true)
+    }
+
+    private func answerLoopButtons(speak: Bool) -> TurnResult {
+        presentLoopButtons(speak: speak)
+        return TurnResult(spoken: loopButtonLine())
+    }
+
+    private func presentLoopButtons(speak: Bool) {
+        let parts = loopButtonParts()
+        let line = LoopButtonAsk.line(loop: parts.loop, cancel: parts.cancel)
+        let plan = LoopButtonDraw.plan(loop: parts.loop, cancel: parts.cancel)
+        buddy.idle()
+        showLoopButtons(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same empty-scene prompts and Cancel the explanation pane draws. Nothing is typed.
+    private func loopButtonParts() -> (loop: String, cancel: String) {
+        guard UndoButtonVoice.windowUp, UndoButtonVoice.pane else { return ("Away", "Away") }
+        return (LoopButtonVoice.prompts ? "Shown" : "Hidden", LoopButtonVoice.cancel ? "Shown" : "Hidden")
+    }
+
+    private func loopButtonLine() -> String {
+        let parts = loopButtonParts()
+        return LoopButtonAsk.line(loop: parts.loop, cancel: parts.cancel)
+    }
+
+    /// Draws Loop, then the two facts. The caller speaks the full line.
+    private func showLoopButtons(_ plan: LoopButtonDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyLoopButtons(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyLoopButtons(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyLoopButtons(_ plan: LoopButtonDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -30246,6 +30308,11 @@ final class VoiceTurnController {
         }
         if TabButtonAsk.matches(transcript) {
             let result = answerTabButtons(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if LoopButtonAsk.matches(transcript) {
+            let result = answerLoopButtons(speak: speak)
             remember(transcript, result.spoken)
             return result
         }
