@@ -28919,6 +28919,68 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The add routine button, or a spoken "what does the add routine button say", says Add Routine or Delete.
+    func sayAddRoutineButtons() {
+        presentAddRoutineButtons(speak: true)
+    }
+
+    private func answerAddRoutineButtons(speak: Bool) -> TurnResult {
+        presentAddRoutineButtons(speak: speak)
+        return TurnResult(spoken: addRoutineLine())
+    }
+
+    private func presentAddRoutineButtons(speak: Bool) {
+        let parts = addRoutineParts()
+        let line = AddRoutineAsk.line(add: parts.add, drop: parts.drop)
+        let plan = AddRoutineDraw.plan(add: parts.add, drop: parts.drop)
+        buddy.idle()
+        showAddRoutineButtons(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same Add Routine and Delete buttons the routines page draws. Nothing is added.
+    private func addRoutineParts() -> (add: String, drop: String) {
+        guard AddRoutineVoice.onPage else { return ("Away", "Away") }
+        return (AddRoutineVoice.add, AddRoutineVoice.drop)
+    }
+
+    private func addRoutineLine() -> String {
+        let parts = addRoutineParts()
+        return AddRoutineAsk.line(add: parts.add, drop: parts.drop)
+    }
+
+    /// Draws Add, then the two facts. The caller speaks the full line.
+    private func showAddRoutineButtons(_ plan: AddRoutineDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyAddRoutineButtons(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyAddRoutineButtons(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyAddRoutineButtons(_ plan: AddRoutineDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -31261,6 +31323,11 @@ final class VoiceTurnController {
         }
         if ChimeButtonAsk.matches(transcript) {
             let result = answerChimeButtons(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if AddRoutineAsk.matches(transcript) {
+            let result = answerAddRoutineButtons(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

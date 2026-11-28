@@ -29,6 +29,26 @@ enum RoutineEngineVoice {
     static var speakEngine: () -> Void = {}
 }
 
+/// Add Routine and Delete speak which list buttons are up. Nothing is added or deleted.
+enum AddRoutineVoice {
+    static var speakAdd: () -> Void = {}
+    static var onPage = false
+    static var add = "Ready"
+    static var drop = "Hidden"
+
+    static func sync(saved: Bool) {
+        onPage = true
+        add = "Ready"
+        drop = saved ? "Shown" : "Hidden"
+    }
+
+    static func close() {
+        onPage = false
+        add = "Ready"
+        drop = "Hidden"
+    }
+}
+
 /// Settings › Routines: saved prompts that run on a schedule through the model router.
 struct RoutinesSettingsView: View {
     let runner = RoutineRunner.shared
@@ -65,7 +85,12 @@ struct RoutinesSettingsView: View {
                 ForEach(runner.routines) { routine in
                     RoutineEditor(routine: routine, runner: runner)
                 }
-                Button("Add Routine") { _ = runner.add() }
+                HStack(spacing: 8) {
+                    Button { AddRoutineVoice.speakAdd() } label: { Image(systemName: "speaker.wave.2.fill") }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("Say what the add routine button says")
+                    Button("Add Routine") { _ = runner.add() }
+                }
             } header: {
                 Text("Routines")
             } footer: {
@@ -98,6 +123,9 @@ struct RoutinesSettingsView: View {
             }
         }
         .formStyle(.grouped)
+        .onAppear { AddRoutineVoice.sync(saved: !runner.routines.isEmpty) }
+        .onDisappear { AddRoutineVoice.close() }
+        .onChange(of: runner.routines.count) { AddRoutineVoice.sync(saved: !runner.routines.isEmpty) }
     }
 }
 
@@ -140,6 +168,9 @@ private struct RoutineEditor: View {
                 Button(runner.running.contains(routine.id) ? "Running…" : "Run Now") { runner.run(routine, manual: true) }
                     .disabled(runner.running.contains(routine.id) || routine.prompt.trimmingCharacters(in: .whitespaces).isEmpty)
                 Spacer()
+                Button { AddRoutineVoice.speakAdd() } label: { Image(systemName: "speaker.wave.2.fill") }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Say what the add routine button says")
                 Button("Delete", role: .destructive) { runner.delete(routine.id) }
             }
         } label: {
