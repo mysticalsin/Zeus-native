@@ -82,6 +82,12 @@ private struct GlanceEmpty: View {
 
 // MARK: Today
 
+/// The Today list speaks how many events, due items, and notes are showing.
+/// It does not scan a folder, open a note, or speak a title.
+enum TodayListVoice {
+    static var speakList: () -> Void = {}
+}
+
 /// What you have today: events, due to-dos and tasks from your second brain, today's note.
 struct TodayPage: View {
     let topBar: TopBarModel
@@ -115,6 +121,7 @@ struct TodayPage: View {
                         .font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudQuiet)
                 }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Read my day aloud") { speakBrief() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what is on today") { TodayListVoice.speakList() }
             }
             if events.isEmpty && todos.isEmpty && (today.summary?.isEmpty ?? true) {
                 if loading {

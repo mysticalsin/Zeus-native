@@ -16993,6 +16993,85 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The Today list, or a spoken "what is on today", says the events, the due items, and the notes.
+    func sayTodayList() {
+        presentTodayList(speak: true)
+    }
+
+    private func answerTodayList(speak: Bool) -> TurnResult {
+        presentTodayList(speak: speak)
+        return TurnResult(spoken: todayListLine())
+    }
+
+    private func presentTodayList(speak: Bool) {
+        let parts = todayListParts()
+        let line = TodayListAsk.line(see: parts.see, events: parts.events, due: parts.due, notes: parts.notes)
+        let plan = TodayListDraw.plan(see: parts.see, events: parts.events, due: parts.due, notes: parts.notes)
+        buddy.idle()
+        showTodayList(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same events, due rows, and notes the Today page draws. Titles stay unspoken.
+    /// Nothing is scanned, opened, or marked done.
+    private func todayListParts() -> (see: String, events: String, due: String, notes: String) {
+        guard let bar = notch.topBar else { return ("Missing", "0", "0", "0") }
+        let events = bar.events.filter { Calendar.current.isDateInToday($0.start) }
+        let day = TodoQuickAdd.dayString(Date())
+        let dueTodos = TodoController.shared.open.filter { ($0.due ?? "9999") <= day }
+        let summary = TodayController.shared.summary
+        let due = dueTodos.count + (summary?.tasks.count ?? 0)
+        let notes = (summary?.dailyNote == nil ? 0 : 1) + (summary?.meetings.count ?? 0)
+        let summaryEmpty = summary?.isEmpty ?? true
+        if !events.isEmpty || !dueTodos.isEmpty || !summaryEmpty {
+            guard events.count <= 99, due <= 99, notes <= 99 else { return ("100", "100", "100", "100") }
+            return ("Ready", String(events.count), String(due), String(notes))
+        }
+        let today = TodayController.shared
+        if today.scanning || (today.vault != nil && today.summary == nil) {
+            return ("Reading", "Hidden", "Hidden", "Hidden")
+        }
+        if bar.calendarAccess == .denied { return ("Off", "Hidden", "Hidden", "Hidden") }
+        return ("Clear", "Hidden", "Hidden", "Hidden")
+    }
+
+    private func todayListLine() -> String {
+        let parts = todayListParts()
+        return TodayListAsk.line(see: parts.see, events: parts.events, due: parts.due, notes: parts.notes)
+    }
+
+    /// Draws Today, then the four facts. The caller speaks the full line.
+    private func showTodayList(_ plan: TodayListDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyTodayList(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyTodayList(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyTodayList(_ plan: TodayListDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -18465,6 +18544,11 @@ final class VoiceTurnController {
         }
         if ScribeNoticeAsk.matches(transcript) {
             let result = answerScribeNotice(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if TodayListAsk.matches(transcript) {
+            let result = answerTodayList(speak: speak)
             remember(transcript, result.spoken)
             return result
         }
