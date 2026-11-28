@@ -20669,6 +20669,79 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The Continuity buttons, or a spoken "what does the continuity button say", say the button row.
+    func sayContinuityButtons() {
+        presentContinuityButtons(speak: true)
+    }
+
+    private func answerContinuityButtons(speak: Bool) -> TurnResult {
+        presentContinuityButtons(speak: speak)
+        return TurnResult(spoken: continuityButtonLine())
+    }
+
+    private func presentContinuityButtons(speak: Bool) {
+        let parts = continuityButtonParts()
+        let line = ContinuityButtonAsk.line(app: parts.app, hold: parts.hold, home: parts.home)
+        let plan = ContinuityButtonDraw.plan(app: parts.app, hold: parts.hold, home: parts.home)
+        buddy.idle()
+        showContinuityButtons(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same buttons the Continuity page draws. Nothing is started, and machine names stay unspoken.
+    private func continuityButtonParts() -> (app: String, hold: String, home: String) {
+        let status = BeamerModel.shared.status
+        switch status.availability {
+        case .notInstalled:
+            return ("Missing", "Hidden", "Hidden")
+        case .notRunning:
+            return ("Stopped", "Hidden", "Hidden")
+        case .needsPermission:
+            return ("Access", "Hidden", "Hidden")
+        case .ready:
+            let hold = status.paused == true ? "Resume" : "Pause"
+            let home = status.isCrossed ? "Shown" : "Hidden"
+            return ("Ready", hold, home)
+        }
+    }
+
+    private func continuityButtonLine() -> String {
+        let parts = continuityButtonParts()
+        return ContinuityButtonAsk.line(app: parts.app, hold: parts.hold, home: parts.home)
+    }
+
+    /// Draws Buttons, then the three facts. The caller speaks the full line.
+    private func showContinuityButtons(_ plan: ContinuityButtonDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyContinuityButtons(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyContinuityButtons(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyContinuityButtons(_ plan: ContinuityButtonDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -22396,6 +22469,11 @@ final class VoiceTurnController {
         }
         if BandShapeAsk.matches(transcript) {
             let result = answerBandShape(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if ContinuityButtonAsk.matches(transcript) {
+            let result = answerContinuityButtons(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

@@ -519,6 +519,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             RoutineWhenVoice.speakWhen = { [weak self] in self?.voice.sayRoutineWhen() }
             MemoryBannerVoice.speakBanner = { [weak self] in self?.voice.sayMemoryBanner() }
             BandShapeVoice.speakShape = { [weak self] in self?.voice.sayBandShape() }
+            ContinuityButtonVoice.speakButtons = { [weak self] in self?.voice.sayContinuityButtons() }
             ExtraPreferences.speakEvents = { [weak self] in self?.voice.saySoundEvents() }
             OtherAppsVoice.speakApps = { [weak self] in self?.voice.sayOtherApps() }
             HomeSlots.speakStyles = { [weak self] in self?.voice.sayHomeStyles() }

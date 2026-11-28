@@ -6,6 +6,12 @@ enum PairListVoice {
     static var speakList: () -> Void = {}
 }
 
+/// The Continuity buttons speak Install, Start, or Open, and whether Pause, Resume, or Bring input home is on the page.
+/// Machine names stay unspoken. Nothing is started, paused, or sent home.
+enum ContinuityButtonVoice {
+    static var speakButtons: () -> Void = {}
+}
+
 /// The Continuity tab: where your keyboard and mouse are, with Pause, Open Beamer and a button per
 /// machine. Off by default; switch it on in Settings › Top bar (the tab list).
 struct ContinuityPage: View {
@@ -21,6 +27,7 @@ struct ContinuityPage: View {
                         Text("Continuity").font(TopBarStyle.label(12, .semibold)).foregroundStyle(Theme.cloudPrimary)
                         GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say where the keyboard is") { beamer.speakPlace() }
                         GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many machines are paired") { PairListVoice.speakList() }
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Continuity button says") { ContinuityButtonVoice.speakButtons() }
                         Spacer()
                         Text(status.version.map { "Beamer \($0)" } ?? "Beamer").font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudSecondary)
                     }
