@@ -20435,6 +20435,88 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The routine schedule, or a spoken "when do routines run", says the days and the time of day.
+    func sayRoutineWhen() {
+        presentRoutineWhen(speak: true)
+    }
+
+    private func answerRoutineWhen(speak: Bool) -> TurnResult {
+        presentRoutineWhen(speak: speak)
+        return TurnResult(spoken: routineWhenLine())
+    }
+
+    private func presentRoutineWhen(speak: Bool) {
+        let parts = routineWhenParts()
+        let line = RoutineWhenAsk.line(days: parts.days, when: parts.when)
+        let plan = RoutineWhenDraw.plan(days: parts.days, when: parts.when)
+        buddy.idle()
+        showRoutineWhen(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The schedules already saved. An unreadable file stays unread. Names and clock times stay unspoken.
+    private func routineWhenParts() -> (days: String, when: String) {
+        let checked = RoutineStore.standard.loadChecked()
+        guard !checked.unreadable else { return ("Unread", "Hidden") }
+        let routines = checked.contents.routines
+        guard !routines.isEmpty else { return ("Empty", "Hidden") }
+        guard routines.allSatisfy({ (0...23).contains($0.schedule.hour) }) else { return ("Bad", "Hidden") }
+        let days: String
+        if routines.allSatisfy({ $0.schedule.days == .daily }) {
+            days = "Daily"
+        } else if routines.allSatisfy({ $0.schedule.days == .weekdays }) {
+            days = "Week"
+        } else {
+            days = "Mixed"
+        }
+        let bands = Set(routines.map { Self.routineWhenBand($0.schedule.hour) })
+        let when = bands.count == 1 ? (bands.first ?? "Split") : "Split"
+        return (days, when)
+    }
+
+    private static func routineWhenBand(_ hour: Int) -> String {
+        if hour < 12 { return "Morning" }
+        if hour < 17 { return "Afternoon" }
+        return "Evening"
+    }
+
+    private func routineWhenLine() -> String {
+        let parts = routineWhenParts()
+        return RoutineWhenAsk.line(days: parts.days, when: parts.when)
+    }
+
+    /// Draws When, then the two facts. The caller speaks the full line.
+    private func showRoutineWhen(_ plan: RoutineWhenDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyRoutineWhen(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyRoutineWhen(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyRoutineWhen(_ plan: RoutineWhenDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -22147,6 +22229,11 @@ final class VoiceTurnController {
         }
         if AwakeStatusAsk.matches(transcript) {
             let result = answerAwakeStatus(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if RoutineWhenAsk.matches(transcript) {
+            let result = answerRoutineWhen(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

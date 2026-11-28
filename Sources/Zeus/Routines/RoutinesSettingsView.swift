@@ -11,6 +11,12 @@ enum RoutineHistoryVoice {
     static var speakHistory: () -> Void = {}
 }
 
+/// The routine schedule speaks whether days are every day, weekdays, or mixed, and whether the times share a part of the day.
+/// Names, prompts, and clock times stay unspoken. Nothing is added or run.
+enum RoutineWhenVoice {
+    static var speakWhen: () -> Void = {}
+}
+
 /// Settings › Routines: saved prompts that run on a schedule through the model router.
 struct RoutinesSettingsView: View {
     let runner = RoutineRunner.shared
@@ -30,6 +36,9 @@ struct RoutinesSettingsView: View {
                     Button { RoutineListVoice.speakList() } label: { Image(systemName: "speaker.wave.2.fill") }
                         .buttonStyle(.borderless)
                         .accessibilityLabel("Say how routines are set")
+                    Button { RoutineWhenVoice.speakWhen() } label: { Image(systemName: "speaker.wave.2.fill") }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("Say when routines run")
                 }
                 if runner.routines.isEmpty {
                     Text("No routines yet. A routine is a prompt Zeus runs for you, for example a weekday morning summary.")

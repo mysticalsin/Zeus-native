@@ -516,6 +516,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             TilingAccessVoice.speakAccess = { [weak self] in self?.voice.sayTilingAccess() }
             ScribeLineVoice.speakLine = { [weak self] in self?.voice.sayScribeLine() }
             AwakeStatusVoice.speakStatus = { [weak self] in self?.voice.sayAwakeStatus() }
+            RoutineWhenVoice.speakWhen = { [weak self] in self?.voice.sayRoutineWhen() }
             ExtraPreferences.speakEvents = { [weak self] in self?.voice.saySoundEvents() }
             OtherAppsVoice.speakApps = { [weak self] in self?.voice.sayOtherApps() }
             HomeSlots.speakStyles = { [weak self] in self?.voice.sayHomeStyles() }
