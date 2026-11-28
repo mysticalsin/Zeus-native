@@ -2,6 +2,12 @@ import AppKit
 import SwiftUI
 import ZeusCore
 
+/// The Beamer pause and bring-back buttons speak Pause or Resume, and whether Bring back is dim.
+/// Nothing is paused or sent home.
+enum BeamerPauseVoice {
+    static var speakPause: () -> Void = {}
+}
+
 /// The Zeus and Beamer card speaks start, the crossing light, and the Continuity tab. It does not start Beamer.
 enum BeamerSetupVoice {
     static var speakSetup: () -> Void = {}
@@ -45,13 +51,19 @@ struct BeamerSettingsPage: View {
         GSCard("Sharing") {
             GSRow(symbol: status.paused == true ? "play.circle" : "pause.circle", title: status.paused == true ? "Crossing is paused" : "Pause crossing",
                   text: status.availability == .ready ? status.link.summary : "Needs Beamer running and Accessibility for Zeus.") {
-                Button(status.paused == true ? "Resume" : "Pause") { Task { await beamer.perform(status.paused == true ? .resume : .pause) } }
-                    .buttonStyle(GSButtonStyle()).disabled(status.availability != .ready || beamer.busy)
+                HStack(spacing: 8) {
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Beamer pause button says") { BeamerPauseVoice.speakPause() }
+                    Button(status.paused == true ? "Resume" : "Pause") { Task { await beamer.perform(status.paused == true ? .resume : .pause) } }
+                        .buttonStyle(GSButtonStyle()).disabled(status.availability != .ready || beamer.busy)
+                }
             }
             GSDivider()
             GSRow(symbol: "house", title: "Bring input back to this Mac", text: "When your keyboard and mouse are on another machine.") {
-                Button("Bring back") { Task { await beamer.perform(.returnHome) } }
-                    .buttonStyle(GSButtonStyle()).disabled(status.availability != .ready || !status.isCrossed || beamer.busy)
+                HStack(spacing: 8) {
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Beamer pause button says") { BeamerPauseVoice.speakPause() }
+                    Button("Bring back") { Task { await beamer.perform(.returnHome) } }
+                        .buttonStyle(GSButtonStyle()).disabled(status.availability != .ready || !status.isCrossed || beamer.busy)
+                }
             }
             if status.availability == .needsPermission {
                 GSDivider()
