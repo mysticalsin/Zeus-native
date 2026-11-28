@@ -22,6 +22,12 @@ enum SessionSendVoice {
     static var speakSend: () -> Void = {}
 }
 
+/// The new chat Start button speaks Start or Starting, and whether Allow once is on the page.
+/// Nothing is started or allowed.
+enum LaunchButtonVoice {
+    static var speakLaunch: () -> Void = {}
+}
+
 /// Chat tab as the agent hub. Running Claude Code, Codex, Gemini and Cursor sessions on the left,
 /// the selected one on the right with a reply field that types into its terminal (after an approval
 /// card); "New chat" picks an agent, a project folder and an instruction and starts it in a terminal.
@@ -53,6 +59,7 @@ struct ChatPage: View {
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the chat window is open") { ChatPaneVoice.speakPane() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what a chat message menu says") { ChatBubbleVoice.speakBubble() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how the new chat form is set") { NewChatFormVoice.speakForm() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the new chat start button says") { LaunchButtonVoice.speakLaunch() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether a session reply is open") { SessionReplyVoice.speakReply() }
                 if chat.isSending {
                     Text("Writing…").font(TopBarStyle.label(11, .medium)).foregroundStyle(Theme.cloudQuiet).transition(.opacity)
@@ -241,6 +248,7 @@ private struct AgentReplyPane: View {
                     .disabled(!canType)
                     .opacity(canType ? 1 : 0.5)
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the session send button says") { SessionSendVoice.speakSend() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the new chat start button says") { LaunchButtonVoice.speakLaunch() }
                 if AgentTerminals.shared.canJump(to: session.id) {
                     CardButton(title: "Open", tint: Theme.cloudSecondary, filled: false) { hub.openTerminal(session.id) }
                 }
@@ -332,6 +340,7 @@ private struct NewChatForm: View {
                     NotchTextField(text: $hub.newInstruction, placeholder: hub.offeredTools.isEmpty ? "Choose an agent in Settings first" : "What should \(hub.newTool.title) do?", onSubmit: start)
                         .padding(.horizontal, 10).frame(height: 32)
                         .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the new chat start button says") { LaunchButtonVoice.speakLaunch() }
                     CardButton(title: hub.launching ? "Starting…" : "Start", tint: Theme.accent, filled: true, action: start)
                         .opacity(hub.canLaunch ? 1 : 0.4)
                         .disabled(!hub.canLaunch)

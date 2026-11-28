@@ -25480,6 +25480,87 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The new chat Start button, or a spoken "what does the new chat start button say", says Start or Starting.
+    func sayLaunchButtons() {
+        presentLaunchButtons(speak: true)
+    }
+
+    private func answerLaunchButtons(speak: Bool) -> TurnResult {
+        presentLaunchButtons(speak: speak)
+        return TurnResult(spoken: launchButtonLine())
+    }
+
+    private func presentLaunchButtons(speak: Bool) {
+        let parts = launchButtonParts()
+        let line = LaunchButtonAsk.line(start: parts.start, gate: parts.gate)
+        let plan = LaunchButtonDraw.plan(start: parts.start, gate: parts.gate)
+        buddy.idle()
+        showLaunchButtons(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same Start and Allow once buttons the chat page draws. Nothing is started.
+    private func launchButtonParts() -> (start: String, gate: String) {
+        let hub = AgentHub.shared
+        let chat = ChatModel.shared
+        let start: String
+        if !hub.creating { start = "Hidden" }
+        else if hub.launching { start = "Busy" }
+        else if hub.canLaunch { start = "Ready" }
+        else { start = "Dim" }
+        let showHistory = UserDefaults.standard.bool(forKey: "chat.page.showHistory")
+        let zeusChatHasContent = !chat.current.messages.isEmpty || chat.isSendingHere
+        let isEmpty = !showHistory && !hub.creating && hub.sessions.isEmpty && !zeusChatHasContent
+        let onDetail = !hub.creating && !showHistory && !isEmpty
+        var gate = "Hidden"
+        if onDetail, let session = hub.sessions.first(where: { $0.id == hub.selectedSession }),
+           let approval = hub.notch?.model.approval,
+           HubApprovalImpact.matchesSession(
+               approvalSession: approval.sessionID, approvalAgent: approval.agent, approvalProject: approval.project,
+               sessionID: session.id, sessionAgent: session.agent, sessionProject: session.project) {
+            let impact = HubApprovalImpact.preview(tool: approval.tool, command: approval.command, input: approval.detail?.input)
+            if !impact.isEmpty { gate = "Shown" }
+        }
+        return (start, gate)
+    }
+
+    private func launchButtonLine() -> String {
+        let parts = launchButtonParts()
+        return LaunchButtonAsk.line(start: parts.start, gate: parts.gate)
+    }
+
+    /// Draws Launch, then the two facts. The caller speaks the full line.
+    private func showLaunchButtons(_ plan: LaunchButtonDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyLaunchButtons(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyLaunchButtons(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyLaunchButtons(_ plan: LaunchButtonDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -27557,6 +27638,11 @@ final class VoiceTurnController {
         }
         if EnrollButtonAsk.matches(transcript) {
             let result = answerEnrollButtons(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if LaunchButtonAsk.matches(transcript) {
+            let result = answerLaunchButtons(speak: speak)
             remember(transcript, result.spoken)
             return result
         }
