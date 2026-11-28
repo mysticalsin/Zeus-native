@@ -19700,6 +19700,73 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The tab row, or a spoken "does the tab row fit", says how many tabs are switched on.
+    func sayTabRow() {
+        presentTabRow(speak: true)
+    }
+
+    private func answerTabRow(speak: Bool) -> TurnResult {
+        presentTabRow(speak: speak)
+        return TurnResult(spoken: tabRowLine())
+    }
+
+    private func presentTabRow(speak: Bool) {
+        let parts = tabRowParts()
+        let line = TabRowAsk.line(count: parts.count, fit: parts.fit)
+        let plan = TabRowDraw.plan(count: parts.count, fit: parts.fit)
+        buddy.idle()
+        showTabRow(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same tabs the notch row draws. Names stay unspoken, and nothing is switched.
+    private func tabRowParts() -> (count: String, fit: String) {
+        let count = notch.topBar?.layout.tabs.count ?? TopBarLayout.decode(
+            UserDefaults.standard.string(forKey: "topBar.tabs"),
+            known: UserDefaults.standard.string(forKey: "topBar.tabs.known")
+        ).tabs.count
+        guard count <= 99 else { return ("100", "Some") }
+        if count == 0 { return ("0", "None") }
+        return (String(count), count <= TabRowAsk.shown ? "All" : "Some")
+    }
+
+    private func tabRowLine() -> String {
+        let parts = tabRowParts()
+        return TabRowAsk.line(count: parts.count, fit: parts.fit)
+    }
+
+    /// Draws Tabs, then the two facts. The caller speaks the full line.
+    private func showTabRow(_ plan: TabRowDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyTabRow(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyTabRow(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyTabRow(_ plan: TabRowDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -21362,6 +21429,11 @@ final class VoiceTurnController {
         }
         if ChatLineAsk.matches(transcript) {
             let result = answerChatLine(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if TabRowAsk.matches(transcript) {
+            let result = answerTabRow(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

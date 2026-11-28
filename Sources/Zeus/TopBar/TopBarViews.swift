@@ -254,6 +254,11 @@ enum OpenPageVoice {
     static var speakPage: () -> Void = {}
 }
 
+/// The tab row speaks how many tabs are switched on and whether fourteen fit. It does not switch a tab.
+enum TabRowVoice {
+    static var speakRow: () -> Void = {}
+}
+
 /// The notch header speaks whether the island is closed, peeked, or open, and which card is showing.
 /// It does not open or close the notch.
 enum NotchShapeVoice {
@@ -293,6 +298,7 @@ struct TopBarHeader: View {
             GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the notch is open") { NotchShapeVoice.speakShape() }
             GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which tab is open") { OpenPageVoice.speakPage() }
             GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the closed wings are showing") { ClosedWingVoice.speakWings() }
+            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the tab row fits") { TabRowVoice.speakRow() }
             Button { MoreMenu.show(topBar: topBar) } label: {
                 Image(systemName: "ellipsis")
                     .font(.system(size: 12, weight: .bold))
