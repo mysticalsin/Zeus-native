@@ -20057,6 +20057,87 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The keep-awake menu, or a spoken "which keep awake chip is on", says the menu.
+    func sayAwakeMenu() {
+        presentAwakeMenu(speak: true)
+    }
+
+    private func answerAwakeMenu(speak: Bool) -> TurnResult {
+        presentAwakeMenu(speak: speak)
+        return TurnResult(spoken: awakeMenuLine())
+    }
+
+    private func presentAwakeMenu(speak: Bool) {
+        let parts = awakeMenuParts()
+        let line = AwakeMenuAsk.line(see: parts.see, form: parts.form, pick: parts.pick)
+        let plan = AwakeMenuDraw.plan(see: parts.see, form: parts.form, pick: parts.pick)
+        buddy.idle()
+        showAwakeMenu(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same menu the Insomnia page draws. Nothing is started, and the clock digits stay unspoken.
+    private func awakeMenuParts() -> (see: String, form: String, pick: String) {
+        let insomnia = InsomniaController.shared
+        if insomnia.session.isActive { return ("Live", "Hidden", "Hidden") }
+        switch insomnia.entryMode {
+        case .until:
+            let pick = InsomniaDuration.parseClock(insomnia.untilText) == nil ? "Blank" : "Clock"
+            return ("Menu", "Until", pick)
+        case .length:
+            return ("Menu", "For", Self.awakeMenuPick(insomnia.duration))
+        }
+    }
+
+    private static func awakeMenuPick(_ duration: InsomniaDuration) -> String {
+        if duration.indefinite { return "Open" }
+        switch duration.totalMinutes {
+        case 30: return "Half"
+        case 60: return "Hour"
+        case 120: return "Two"
+        case 240: return "Four"
+        case 480: return "Eight"
+        default: return "Custom"
+        }
+    }
+
+    private func awakeMenuLine() -> String {
+        let parts = awakeMenuParts()
+        return AwakeMenuAsk.line(see: parts.see, form: parts.form, pick: parts.pick)
+    }
+
+    /// Draws Menu, then the three facts. The caller speaks the full line.
+    private func showAwakeMenu(_ plan: AwakeMenuDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyAwakeMenu(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyAwakeMenu(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyAwakeMenu(_ plan: AwakeMenuDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -21744,6 +21825,11 @@ final class VoiceTurnController {
         }
         if PolyglotBannerAsk.matches(transcript) {
             let result = answerPolyglotBanner(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if AwakeMenuAsk.matches(transcript) {
+            let result = answerAwakeMenu(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

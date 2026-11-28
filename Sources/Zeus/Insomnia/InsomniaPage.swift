@@ -6,6 +6,12 @@ enum AwakeRunVoice {
     static var speakRun: () -> Void = {}
 }
 
+/// The keep-awake menu speaks which length chip is on, or that it is hidden while a session runs.
+/// Nothing is started or stopped.
+enum AwakeMenuVoice {
+    static var speakMenu: () -> Void = {}
+}
+
 /// The Insomnia tab: type how long (or until when) the Mac stays awake, Start, and the lid-closed
 /// toggle right beside it, so "close the lid and keep coding" is one glance. Status on the right.
 struct InsomniaPage: View {
@@ -32,6 +38,7 @@ private struct InsomniaEntry: View {
                 Image(systemName: "moon.zzz.fill").font(.system(size: 12, weight: .bold)).foregroundStyle(TopBarStyle.violet)
                 Text("Keep the Mac awake").font(TopBarStyle.label(12, .semibold)).foregroundStyle(Theme.cloudPrimary)
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether keep awake is running") { AwakeRunVoice.speakRun() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which keep awake chip is on") { AwakeMenuVoice.speakMenu() }
                 Spacer()
                 ForEach(InsomniaController.EntryMode.allCases) { mode in
                     InsomniaChip(title: mode.rawValue, selected: insomnia.entryMode == mode) { insomnia.entryMode = mode }
@@ -85,6 +92,7 @@ private struct InsomniaRunning: View {
                 Text(insomnia.lidArmed ? "Awake, lid-closed mode on" : "Awake")
                     .font(TopBarStyle.label(12, .semibold)).foregroundStyle(Theme.cloudPrimary)
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether keep awake is running") { AwakeRunVoice.speakRun() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which keep awake chip is on") { AwakeMenuVoice.speakMenu() }
             }
             Text(session.isOpenEnded ? "∞" : KeepAwakeLength.countdown(session.remaining))
                 .font(.system(size: 54, weight: .bold, design: .rounded).monospacedDigit())
