@@ -24772,6 +24772,73 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The cloud key buttons, or a spoken "what does the openai key button say", say Save key or Clear.
+    func sayCloudKeys() {
+        presentCloudKeys(speak: true)
+    }
+
+    private func answerCloudKeys(speak: Bool) -> TurnResult {
+        presentCloudKeys(speak: speak)
+        return TurnResult(spoken: cloudKeyLine())
+    }
+
+    private func presentCloudKeys(speak: Bool) {
+        let parts = cloudKeyParts()
+        let line = CloudKeyAsk.line(open: parts.open, gemini: parts.gemini)
+        let plan = CloudKeyDraw.plan(open: parts.open, gemini: parts.gemini)
+        buddy.idle()
+        showCloudKeys(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same Save key and Clear buttons the voice page draws. The keys are not spoken.
+    private func cloudKeyParts() -> (open: String, gemini: String) {
+        let voice = VoiceSettings.shared
+        func face(saved: Bool, draft: String) -> String {
+            if saved { return draft.isEmpty ? "Kept" : "Fresh" }
+            return draft.isEmpty ? "Dim" : "Ready"
+        }
+        return (face(saved: voice.openAIKeySaved, draft: voice.openAIKeyDraft),
+                face(saved: voice.geminiKeySaved, draft: voice.geminiKeyDraft))
+    }
+
+    private func cloudKeyLine() -> String {
+        let parts = cloudKeyParts()
+        return CloudKeyAsk.line(open: parts.open, gemini: parts.gemini)
+    }
+
+    /// Draws Cloud, then the two facts. The caller speaks the full line.
+    private func showCloudKeys(_ plan: CloudKeyDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyCloudKeys(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyCloudKeys(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyCloudKeys(_ plan: CloudKeyDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -26794,6 +26861,11 @@ final class VoiceTurnController {
         }
         if BeamerPauseAsk.matches(transcript) {
             let result = answerBeamerPause(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if CloudKeyAsk.matches(transcript) {
+            let result = answerCloudKeys(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

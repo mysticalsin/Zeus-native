@@ -596,6 +596,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             HotspotButtonVoice.speakButtons = { [weak self] in self?.voice.sayHotspotButtons() }
             VoiceTryVoice.speakTry = { [weak self] in self?.voice.sayVoiceTry() }
             BeamerPauseVoice.speakPause = { [weak self] in self?.voice.sayBeamerPause() }
+            CloudKeyVoice.speakKeys = { [weak self] in self?.voice.sayCloudKeys() }
             ExtraPreferences.speakEvents = { [weak self] in self?.voice.saySoundEvents() }
             OtherAppsVoice.speakApps = { [weak self] in self?.voice.sayOtherApps() }
             HomeSlots.speakStyles = { [weak self] in self?.voice.sayHomeStyles() }

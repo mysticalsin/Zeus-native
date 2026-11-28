@@ -38,6 +38,11 @@ enum VoiceTryVoice {
     static var speakTry: () -> Void = {}
 }
 
+/// The OpenAI and Gemini key buttons speak Save key or Clear. Nothing is saved or cleared.
+enum CloudKeyVoice {
+    static var speakKeys: () -> Void = {}
+}
+
 /// Settings > Voice: one voice section (QA19 simplicity), with takeover TTS provider chain inline.
 struct ZeusVoiceCards: View {
     let navigation: GSNavigation
@@ -187,6 +192,7 @@ struct ZeusVoiceCards: View {
             }
             GSRow(symbol: "key", title: "OpenAI TTS key", text: openAINote ?? (voice.openAIKeySaved ? "Saved in Keychain." : "Backup voice. Create a key at platform.openai.com, then paste it here. Stored only in your Keychain.")) {
                 HStack(spacing: 10) {
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the OpenAI key button says") { CloudKeyVoice.speakKeys() }
                     SecureField(voice.openAIKeySaved ? "Saved" : "Paste a key", text: Binding(get: { voice.openAIKeyDraft }, set: { voice.openAIKeyDraft = $0 }))
                         .textFieldStyle(.plain)
                         .snapshotSafeText(voice.openAIKeyDraft, placeholder: voice.openAIKeySaved ? "Saved" : "Paste a key", secure: true)
@@ -217,6 +223,7 @@ struct ZeusVoiceCards: View {
             GSDivider()
             GSRow(symbol: "key", title: "Gemini TTS key", text: voice.geminiKeySaved ? "Saved in Keychain." : "Optional Google voice. Create a key in Google AI Studio, then paste it here. Stored only in your Keychain.") {
                 HStack(spacing: 10) {
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the OpenAI key button says") { CloudKeyVoice.speakKeys() }
                     SecureField(voice.geminiKeySaved ? "Saved" : "Paste a key", text: Binding(get: { voice.geminiKeyDraft }, set: { voice.geminiKeyDraft = $0 }))
                         .textFieldStyle(.plain)
                         .snapshotSafeText(voice.geminiKeyDraft, placeholder: voice.geminiKeySaved ? "Saved" : "Paste a key", secure: true)
