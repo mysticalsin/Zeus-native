@@ -1,6 +1,12 @@
 import SwiftUI
 import ZeusCore
 
+/// The routine buttons speak Run Now or Running, and whether the result card says Copy.
+/// Names and prompts stay unspoken. Nothing is run.
+enum RunButtonVoice {
+    static var speakRun: () -> Void = {}
+}
+
 /// Saved routines speak how many are saved and how many are on. Names and prompts stay unspoken, and nothing is run.
 enum RoutineListVoice {
     static var speakList: () -> Void = {}
@@ -48,6 +54,9 @@ struct RoutinesSettingsView: View {
                     Button { RoutineEngineVoice.speakEngine() } label: { Image(systemName: "speaker.wave.2.fill") }
                         .buttonStyle(.borderless)
                         .accessibilityLabel("Say which routine engine is saved")
+                    Button { RunButtonVoice.speakRun() } label: { Image(systemName: "speaker.wave.2.fill") }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("Say what the routine button says")
                 }
                 if runner.routines.isEmpty {
                     Text("No routines yet. A routine is a prompt Zeus runs for you, for example a weekday morning summary.")
@@ -125,6 +134,9 @@ private struct RoutineEditor: View {
                 ForEach(RouterEngine.allCases) { engine in Text(engine.title).tag(RouterChoice.engine(engine)) }
             }
             HStack {
+                Button { RunButtonVoice.speakRun() } label: { Image(systemName: "speaker.wave.2.fill") }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Say what the routine button says")
                 Button(runner.running.contains(routine.id) ? "Running…" : "Run Now") { runner.run(routine, manual: true) }
                     .disabled(runner.running.contains(routine.id) || routine.prompt.trimmingCharacters(in: .whitespaces).isEmpty)
                 Spacer()
