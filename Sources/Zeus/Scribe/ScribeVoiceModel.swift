@@ -129,7 +129,7 @@ enum SpeakerModelSpokenState {
     static func word() -> String {
         let model = SpeakerModelController.shared
         model.refresh()
-        switch model.state {
+        return switch model.state {
         case .ready: "Ready"
         case .preparing: "Downloading"
         case .failed: "Failed"
