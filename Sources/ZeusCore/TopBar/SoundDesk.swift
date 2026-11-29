@@ -542,3 +542,75 @@ public struct SoundDeskReadout: Equatable, Sendable {
                    accessibilityLabel: "\(lane.name), \(playing), \(level), output \(output)")
     }
 }
+
+/// The system level to write when headphones leave, so the speakers that remain
+/// do not stay at the headphone level.
+///
+/// The caller supplies the route symbol the Music list already chose, the route
+/// name, and the current level as text. This type does not open a device.
+public enum HeadphoneQuiet {
+    /// Loudest level written after a headphone route leaves.
+    public static let ceiling: Double = 0.4
+
+    public struct Drop: Equatable, Sendable {
+        public var unit: Double
+        public var name: String
+
+        public init(unit: Double, name: String) {
+            self.unit = unit
+            self.name = name
+        }
+    }
+
+    /// Space, tab, newline, carriage return, and no-break space.
+    /// A zero-width space, a vertical tab, and an ideographic space stay.
+    /// Linux `CharacterSet.whitespacesAndNewlines` treats U+200B as blank, so a level is not asked of that set.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// Nil when the route that left is not a headphone symbol, or the level is
+    /// not a finite number from 0 through 1 and strictly above `ceiling`.
+    /// The symbol and the level are trimmed with `blankScalars` only, then the
+    /// level is read as a number. A zero-width space stays, so it is not a number
+    /// and it does not make a symbol match. The name is trimmed the same way and
+    /// does not choose the symbol.
+    public static func drop(symbol: String, name: String, current raw: String) -> Drop? {
+        guard headphoneSymbols.contains(trimmedText(symbol)) else { return nil }
+        guard let current = Double(trimmedText(raw)), current.isFinite, current >= 0, current <= 1,
+              current > ceiling else { return nil }
+        return Drop(unit: ceiling, name: trimmedText(name))
+    }
+
+    /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
+    public static func trimmedText(_ text: String) -> String {
+        let scalars = text.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, blankScalars.contains(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if blankScalars.contains(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
+    }
+
+    /// Headphone symbols the Music list already draws. A speaker, a cable, and a display are not these.
+    private static let headphoneSymbols: Set<String> = [
+        "headphones",
+        "airpods",
+        "airpodspro",
+        "airpodsmax",
+        "beats.headphones",
+    ]
+}
