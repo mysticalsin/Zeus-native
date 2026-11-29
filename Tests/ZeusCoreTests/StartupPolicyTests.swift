@@ -159,6 +159,7 @@ struct StartupPolicyTests {
             .menuBarNightShift,
             .menuBarFocus,
             .menuBarBrightness,
+            .menuBarTrueTone,
             .agentServer, .updates, .connectionsRefresh, .settingsWindow, .chatBrain, .chatWindow, .deepLinks,
             .onboardingWindow, .demoPlayback, .voiceTurn, .talkHotkey, .pointingHotkey, .dictation, .teleprompter,
             .menuBarAppSwitcher,
