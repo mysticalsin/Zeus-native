@@ -282,6 +282,17 @@ public enum ListeningModeMachine {
         }
     }
 
+    /// The mode that was read. A hidden panel stays quiet. A pending ask is not spoken.
+    /// The device name stays on the status and is not an argument of these words.
+    public static func listeningModeReadout(_ status: ListeningModeStatus, note: String = "") -> String {
+        switch status {
+        case .hidden:
+            return ListeningModeReadout.title(shown: false, current: .off, note: note)
+        case .shown(_, _, let current, _, _):
+            return ListeningModeReadout.title(shown: true, current: current, note: note)
+        }
+    }
+
     private static func switched(_ state: State, on: Bool) -> (State, [Effect]) {
         if !on {
             return (parked(state, .off), [.stopListening, .unwatchOutput])
@@ -454,5 +465,58 @@ enum ListeningModeLink {
         let bytes = Array(text.utf8)
         guard bytes.count == 4 else { return 0 }
         return bytes.reduce(UInt32(0)) { ($0 << 8) | UInt32($1) }
+    }
+}
+
+/// Words for the listening-mode panel.
+///
+/// The panel shows what was read, never what was asked. A hidden panel stays quiet.
+/// Adaptive is spoken when it was read, and it is still never a choice. A note is
+/// trimmed to space, tab, newline, carriage return, and U+00A0. U+200B, U+000B, and
+/// U+3000 stay. The device name is not an argument.
+public enum ListeningModeReadout {
+    /// Space, tab, newline, carriage return, and no-break space.
+    /// A zero-width space, a vertical tab, and an ideographic space stay.
+    /// Linux `CharacterSet.whitespacesAndNewlines` treats U+200B as blank, so a note is not asked of that set.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
+    public static func trimmedNote(_ raw: String) -> String {
+        let scalars = raw.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, blankScalars.contains(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if blankScalars.contains(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
+    }
+
+    /// Empty when the panel is hidden. Otherwise the mode that was read, then the trimmed note.
+    public static func title(shown: Bool, current: ListeningMode, note: String = "") -> String {
+        guard shown else { return "" }
+        let head: String
+        switch current {
+        case .off: head = "Off"
+        case .noiseCancelling: head = "Noise cancelling"
+        case .transparency: head = "Transparency"
+        case .adaptive: head = "Adaptive"
+        }
+        let extra = trimmedNote(note)
+        if extra.isEmpty { return head }
+        return "\(head) \(extra)"
     }
 }
