@@ -8,6 +8,13 @@ enum PanelButtonVoice {
     static var read: () -> (setup: String, chrome: String) = { ("Hidden", "Connect") }
 }
 
+/// Turn On and the Claude button speak only while the menu panel is up.
+/// Nothing is opened or connected.
+enum PopButtonVoice {
+    static var speakPop: () -> Void = {}
+    static var read: () -> (gate: String, code: String) = { ("Away", "Away") }
+}
+
 /// The Chrome card speaks whether the bridge is registered and whether the extension is loaded.
 /// It does not connect Chrome or ping the extension.
 enum ChromeLinkVoice {
@@ -49,6 +56,12 @@ struct PanelView: View {
             }
 
             Card(title: "Permissions") {
+                HStack {
+                    Spacer()
+                    Button { PopButtonVoice.speakPop() } label: { Image(systemName: "speaker.wave.2.fill") }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Say what the claude panel button says")
+                }
                 if permissions.allGranted {
                     StatusRow(name: "All permissions are on", ok: true, detail: "")
                         .accessibilityElement(children: .combine)
@@ -71,6 +84,9 @@ struct PanelView: View {
                     .accessibilityElement(children: .combine)
                 Note(permissions.hookMessage
                      ?? (permissions.claudeHooksInstalled ? nil : "Adds Zeus's hooks to ~/.claude/settings.json, with a backup. Your other hooks stay."))
+                Button { PopButtonVoice.speakPop() } label: { Image(systemName: "speaker.wave.2.fill") }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Say what the claude panel button says")
                 Button(permissions.claudeHooksInstalled ? "Disconnect" : "Connect Claude Code") {
                     if permissions.claudeHooksInstalled {
                         permissions.disconnectClaudeCode()

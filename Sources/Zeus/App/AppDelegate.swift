@@ -637,6 +637,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             HearButtonVoice.speakHear = { [weak self] in self?.voice.sayHearButtons() }
             PanelButtonVoice.speakPanel = { [weak self] in self?.voice.sayPanelButtons() }
             PanelButtonVoice.read = { [weak self] in self?.panelButtonWords() ?? ("Hidden", "Connect") }
+            PopButtonVoice.speakPop = { [weak self] in self?.voice.sayPopButtons() }
+            PopButtonVoice.read = { [weak self] in self?.popButtonWords() ?? ("Away", "Away") }
             AddButtonVoice.speakAdd = { [weak self] in self?.voice.sayAddButtons() }
             CardButtonVoice.speakCard = { [weak self] in self?.voice.sayCardButtons() }
             SideButtonVoice.speakSide = { [weak self] in self?.voice.saySideButtons() }
@@ -1554,8 +1556,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// "Allow all" (Settings > Permissions). One per app so a sweep macOS interrupts can resume at launch.
     private lazy var permissionSweep = PermissionSweepRunner(services: guideServices)
 
-    /// The same Allow all and automation buttons the Permissions page draws. Nothing is requested.
-    /// The Notifications Allow button and the banner row's Open System Settings button. Nothing is requested.
+    /// The same Turn On rows and Claude button the menu panel draws. Nothing is opened or connected.
+    private func popButtonWords() -> (gate: String, code: String) {
+        guard panel.isVisible else { return ("Away", "Away") }
+        let gate = permissions.allGranted ? "Clear" : "Ask"
+        let code = permissions.claudeHooksInstalled ? "Disconnect" : "Connect"
+        return (gate, code)
+    }
+
     /// The same Finish Setup and Chrome buttons the menu panel draws. Nothing is connected.
     private func panelButtonWords() -> (setup: String, chrome: String) {
         let setup = permissions.voiceReady ? "Hidden" : "Shown"
