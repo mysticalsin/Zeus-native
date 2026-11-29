@@ -320,7 +320,11 @@ final class ExplanationController {
     /// marks. The returned event is protocol v1, so every downstream stage is unchanged.
     private func resolvedForRender(_ event: ExplanationEvent) -> ExplanationEvent {
         guard let context = activePointing?.context else { return event }
-        let resolution = PointingSceneResolver.resolve(event, context: context)
+        let imageWidth = context.imageSize?.width ?? 0
+        let frameWidth = screenContext.annotationContext?.currentDisplay.frame.width
+            ?? screenContext.snapshot?.geometry.display.frame.width ?? 0
+        let pointsPerPixel = imageWidth > 0 && frameWidth > 0 ? frameWidth / imageWidth : 1
+        let resolution = PointingSceneResolver.resolve(event, context: context, pointsPerPixel: pointsPerPixel)
         droppedUngroundedMarks += resolution.droppedObjects
         return resolution.event
     }

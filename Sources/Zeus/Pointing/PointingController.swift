@@ -182,12 +182,20 @@ final class PointingController {
         var systemObservers: [NSObjectProtocol] = []
         /// A stroke publish can spin the run loop back into `sample` while this call still holds the ink.
         var insideSample = false
+        /// Every state the session has entered, including ones that last only for the admitting call.
+        var states: [PointingSession.State] = [.idle]
     }
 
     private(set) var session: PointingSession {
         get { turnMemory.pointer.pointee.session }
-        set { turnMemory.pointer.pointee.session = newValue }
+        set {
+            let before = turnMemory.pointer.pointee.session.state
+            turnMemory.pointer.pointee.session = newValue
+            if newValue.state != before { turnMemory.pointer.pointee.states.append(newValue.state) }
+        }
     }
+    /// States visited this process, including a speaking step that guiding replaces in the same call.
+    var states: [PointingSession.State] { turnMemory.pointer.pointee.states }
     private var actionTools: PointingActionTools {
         get { turnMemory.pointer.pointee.actionTools }
         set { turnMemory.pointer.pointee.actionTools = newValue }

@@ -105,8 +105,8 @@ struct ExplanationProtocolV2Tests {
         guard case .create(let ring) = resolution.event.cues[0].operations[0],
               case .create(let label) = resolution.event.cues[0].operations[1] else { Issue.record("shape"); return }
         #expect(ring.transform.position == .init(x: 200, y: 70))
-        #expect(ring.geometry.radius == 106) // max(200, 40) / 2 + 6
-        #expect(label.transform.position == .init(x: 306, y: 70)) // ring's outer edge
+        #expect(ring.geometry.radius == 107) // max(200, 40) / 2 + 6 pixels + 1 point
+        #expect(label.transform.position == .init(x: 307, y: 70)) // ring's outer edge
         #expect(ring.targetID == nil && label.targetID == nil)
     }
 

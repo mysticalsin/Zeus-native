@@ -91,8 +91,9 @@ final class PointingSelfTestRunner {
                     "bundle": Bundle.main.bundleIdentifier ?? "unknown"],
             "macos": ProcessInfo.processInfo.operatingSystemVersionString,
             "mode": live ? "live" : "deterministic",
-            "inputs": ["keys": "injected", "pointer": "injected", "transcript": "injected (fixed fixture text)",
+            "inputs": ["keys": "injected", "pointer": "injected", "speech": "injected",
                        "provider": live ? "live" : "scripted"],
+            "provider_path": live ? "pending" : "scripted",
             "permissions": ["screen_recording": screenGranted, "accessibility": accessibilityGranted],
             "displays": displays.map { ["id": Int($0.id), "scale": $0.scale,
                                         "origin": [$0.frame.minX, $0.frame.minY], "size": [$0.frame.width, $0.frame.height]] },
@@ -235,15 +236,21 @@ final class PointingSelfTestRunner {
 
     /// Holds, rests on the native fixture button (a dwell), draws a short stroke, releases, and
     /// follows the state machine until it is idle again.
+    /// One click on the admitted ring finishes a one-step guide. Leaving it up waits out the
+    /// self-test: guiding does not return to idle until that click, and each 25 s wait stacks
+    /// past the 120 s watchdog.
+    private func finishGuideStepIfShowing() {
+        guard controller.state == .guiding, let center = controller.session.guide?.current?.ring.center else { return }
+        _ = controller.guideClick(at: CGPoint(x: center.x, y: center.y))
+    }
+
     private func normalTurn(label: String, keepOverlay: Bool = false) async -> TurnOutcome {
         var outcome = TurnOutcome()
         let attemptsBefore = captureCount()
         let flightsBefore = flights.count
-        var last = name(controller.state)
-        outcome.states = [last]
-        func note() { let now = name(controller.state); if now != last { outcome.states.append(now); last = now } }
+        let origin = max(0, controller.states.count - 1)
 
-        controller.handle(.began); note()
+        controller.handle(.began)
         await flushMain()
         let center = fixture.targets.first?.center ?? .zero
         pointer.point = center
@@ -251,11 +258,14 @@ final class PointingSelfTestRunner {
         controller.ink(.leftMouseDown, center)
         for step in 1...3 { controller.ink(.leftMouseDragged, CGPoint(x: center.x + Double(step) * 6, y: center.y + Double(step) * 3)) }
         controller.ink(.leftMouseUp, CGPoint(x: center.x + 18, y: center.y + 9))
-        controller.handle(.ended); note()
+        controller.handle(.ended)
         await flushMain()
-        let finished = await waitUntil(25) { note(); return controller.state == .idle && explanation.phase != .thinking
-            && explanation.phase != .preparingSpeech && explanation.phase != .speaking }
-        note()
+        let finished = await waitUntil(25) {
+            finishGuideStepIfShowing()
+            return controller.state == .idle && explanation.phase != .thinking
+                && explanation.phase != .preparingSpeech && explanation.phase != .speaking
+        }
+        outcome.states = controller.states.dropFirst(origin).map(name)
         outcome.completed = finished && explanation.phase == .completed
         let metricsNow = metricsSnapshot()
         outcome.captureAttempts = metricsNow.captureAttempts - attemptsBefore
@@ -564,7 +574,8 @@ final class PointingSelfTestRunner {
         for _ in 0..<4 { controller.sample(at: center); await PointingTimers.wait(0.05) }
         controller.handle(.ended)
         await flushMain()
-        return await waitUntil(25) { controller.state == .speaking }
+        // Guiding can replace speaking inside the same admitting call, before the next poll.
+        return await waitUntil(25) { controller.state == .speaking || controller.state == .guiding }
     }
 
     private func checkInterruption() async {

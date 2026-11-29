@@ -33,6 +33,11 @@ struct PointingOverlayGeometryTests {
                 "ring centre \(global) expected \(expectedCenter)", sourceLocation: sourceLocation)
         #expect(PointingSceneResolver.ringRadius(for: rect) >= max(rect.width, rect.height) / 2,
                 sourceLocation: sourceLocation)
+        let scale = map.frame.width / delivered.width
+        let padded = PointingSceneResolver.ringRadius(for: rect, pointsPerPixel: scale)
+        let padPoints = (padded - max(rect.width, rect.height) / 2) * scale
+        #expect(abs(padPoints - min(6 * scale + 1, 12)) < 1e-6,
+                "ring pad \(padPoints) pt", sourceLocation: sourceLocation)
     }
 
     @Test func twoXDisplayDeliveredAtHalfTheBackingPixels() throws {
