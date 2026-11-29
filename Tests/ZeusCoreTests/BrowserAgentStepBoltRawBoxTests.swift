@@ -1,0 +1,116 @@
+import Foundation
+import Testing
+@testable import ZeusCore
+
+/// A zero-width space stays on the fallback trim of `raw` inside `BrowserAgentStepBeat.boltLine`.
+/// These tests name the blanks. Linux `CharacterSet.whitespacesAndNewlines` treats U+200B as blank.
+/// The assembled spark line in `boltLine` still uses `CharacterSet.whitespacesAndNewlines`.
+/// `split(whereSeparator: \.isWhitespace)` removes U+000B and U+3000 before a token that fits in 40 characters.
+/// A single token longer than 40 characters reaches this trim.
+/// `kind`, the look trim, and `sentence` still use `CharacterSet.whitespacesAndNewlines`.
+@Suite("Browser agent step bolt raw box")
+struct BrowserAgentStepBoltRawBoxTests {
+    @Test func blankScalarsAreSpaceTabNewlineCarriageReturnAndNoBreakSpace() {
+        #expect(BrowserAgentStepBoltRawBox.blankScalars == Set<Unicode.Scalar>([
+            " ", "\t", "\n", "\r", "\u{00A0}",
+        ]))
+        #expect(BrowserAgentStepBoltRawBox.blankScalars.count == 5)
+        #expect(BrowserAgentStepBoltRawBox.blankScalars.contains(" "))
+        #expect(BrowserAgentStepBoltRawBox.blankScalars.contains("\t"))
+        #expect(BrowserAgentStepBoltRawBox.blankScalars.contains("\n"))
+        #expect(BrowserAgentStepBoltRawBox.blankScalars.contains("\r"))
+        #expect(BrowserAgentStepBoltRawBox.blankScalars.contains("\u{00A0}"))
+        #expect(!BrowserAgentStepBoltRawBox.blankScalars.contains("\u{200B}"))
+        #expect(!BrowserAgentStepBoltRawBox.blankScalars.contains("\u{000B}"))
+        #expect(!BrowserAgentStepBoltRawBox.blankScalars.contains("\u{3000}"))
+    }
+
+    @Test func aZeroWidthSpaceStaysOnTheTrimmedRaw() {
+        #expect(BrowserAgentStepBoltRawBox.trimmedRaw("\u{200B}") == "\u{200B}")
+        #expect(BrowserAgentStepBoltRawBox.trimmedRaw(" \u{200B} ") == "\u{200B}")
+        #expect(BrowserAgentStepBoltRawBox.trimmedRaw("\t\u{200B}\n") == "\u{200B}")
+        #expect(BrowserAgentStepBoltRawBox.trimmedRaw("\u{200B}Click") == "\u{200B}Click")
+        #expect(BrowserAgentStepBoltRawBox.trimmedRaw("Click\u{200B}") == "Click\u{200B}")
+        #expect(BrowserAgentStepBoltRawBox.trimmedRaw("Cli\u{200B}ck") == "Cli\u{200B}ck")
+        #expect(BrowserAgentStepBoltRawBox.trimmedRaw(" \t\n\r\u{00A0}") == "")
+        #expect(BrowserAgentStepBoltRawBox.trimmedRaw("") == "")
+        #expect(BrowserAgentStepBoltRawBox.trimmedRaw("\u{000B}Click") == "\u{000B}Click")
+        #expect(BrowserAgentStepBoltRawBox.trimmedRaw("\u{3000}Click") == "\u{3000}Click")
+        #expect(BrowserAgentStepBoltRawBox.trimmedRaw(" \tClick\r\n") == "Click")
+        #expect(BrowserAgentStepBoltRawBox.trimmedRaw("\u{00A0}Click\u{00A0}") == "Click")
+        #expect(BrowserAgentStepBoltRawBox.trimmedRaw("Click") == "Click")
+        #expect(BrowserAgentStepBoltRawBox.trimmedRaw("\n") == "")
+        #expect(BrowserAgentStepBoltRawBox.trimmedRaw("\r") == "")
+        #expect(BrowserAgentStepBoltRawBox.trimmedRaw("\n\u{200B}\r") == "\u{200B}")
+        #expect(BrowserAgentStepBoltRawBox.trimmedRaw("\n\u{200B}\n") == "\u{200B}")
+        #expect(BrowserAgentStepBoltRawBox.trimmedRaw("\u{00A0}\u{200B}\u{00A0}") == "\u{200B}")
+    }
+
+    @Test func aZeroWidthSpaceStaysOnTheFallbackSparkLine() {
+        let leading = BrowserAgentStepBeat.make(step: 2, maxSteps: 8, action: "\u{200B}Click")
+        #expect(leading.spoken == "Step 2 of 8. Click.")
+        #expect(leading.bolt == "Click")
+        #expect(!leading.bolt.contains("\u{200B}"))
+        let trailing = BrowserAgentStepBeat.make(step: 1, maxSteps: 4, action: "Click\u{200B}")
+        #expect(trailing.spoken == "Step 1 of 4. Click.")
+        #expect(trailing.bolt == "Click")
+        let wrapped = BrowserAgentStepBeat.make(step: 1, maxSteps: 1, action: " \u{200B}Click ")
+        #expect(wrapped.spoken == "Step 1 of 1. Click.")
+        #expect(wrapped.bolt == "Click")
+        let verticalShort = BrowserAgentStepBeat.make(step: 1, maxSteps: 4, action: "\u{000B}Click")
+        #expect(verticalShort.spoken == "Step 1 of 4. Click.")
+        #expect(verticalShort.bolt == "Click")
+        let ideographicShort = BrowserAgentStepBeat.make(step: 1, maxSteps: 4, action: "\u{3000}Click")
+        #expect(ideographicShort.spoken == "Step 1 of 4. Click.")
+        #expect(ideographicShort.bolt == "Click")
+        let between = BrowserAgentStepBeat.make(step: 3, maxSteps: 8, action: "Click\u{200B}.")
+        #expect(between.spoken == "Step 3 of 8. Click\u{200B}.")
+        #expect(between.bolt == "Click\u{200B}.")
+        let afterPeriod = BrowserAgentStepBeat.make(step: 1, maxSteps: 4, action: "Click.\u{200B}")
+        #expect(afterPeriod.spoken == "Step 1 of 4. Click.")
+        #expect(afterPeriod.bolt == "Click.")
+        let asked = BrowserAgentStepBeat.make(step: 1, maxSteps: 4, action: " \tClick?\r\n")
+        #expect(asked.spoken == "Step 1 of 4. Click?")
+        #expect(asked.bolt == "Click?")
+        let shouted = BrowserAgentStepBeat.make(step: 1, maxSteps: 4, action: "\u{00A0}Click!\u{00A0}")
+        #expect(shouted.spoken == "Step 1 of 4. Click!")
+        #expect(shouted.bolt == "Click!")
+        let plain = BrowserAgentStepBeat.make(step: 2, maxSteps: 8, action: "Clicking “Search”")
+        #expect(plain.spoken == "Step 2 of 8. Clicking “Search”.")
+        #expect(plain.bolt == "Clicking “Search”")
+        let only = BrowserAgentStepBeat.make(step: 1, maxSteps: 4, action: "\u{200B}")
+        #expect(only.spoken == nil)
+        #expect(only.bolt == "Here")
+        let blanks = BrowserAgentStepBeat.make(step: 1, maxSteps: 8, action: " \t\n\r\u{00A0}")
+        #expect(blanks.spoken == nil)
+        #expect(blanks.bolt == "Here")
+        let look = BrowserAgentStepBeat.make(step: 3, maxSteps: 8, action: "\u{200B}Looking at the page")
+        #expect(look.spoken == nil)
+        #expect(look.bolt == "Looking")
+        let fitting = "\u{200B}" + String(repeating: "C", count: 39)
+        let fitted = BrowserAgentStepBeat.make(step: 1, maxSteps: 4, action: fitting)
+        #expect(fitted.spoken == "Step 1 of 4. \(String(repeating: "C", count: 39)).")
+        #expect(fitted.bolt == String(repeating: "C", count: 39))
+        #expect(!fitted.bolt.contains("\u{200B}"))
+        let over = "\u{200B}" + String(repeating: "A", count: 41)
+        let overflow = BrowserAgentStepBeat.make(step: 1, maxSteps: 4, action: over)
+        #expect(overflow.spoken == "Step 1 of 4. \(String(repeating: "A", count: 41)).")
+        #expect(overflow.bolt == "\u{200B}" + String(repeating: "A", count: 39))
+        #expect(overflow.bolt.count == BrowserAgentStepBeat.boltLimit)
+        let spaced = " \t\n\r\u{00A0}\u{200B}" + String(repeating: "E", count: 41)
+        let spacedOverflow = BrowserAgentStepBeat.make(step: 1, maxSteps: 4, action: spaced)
+        #expect(spacedOverflow.bolt == "\u{200B}" + String(repeating: "E", count: 39))
+        let vertical = "\u{000B}" + String(repeating: "B", count: 41)
+        let verticalOverflow = BrowserAgentStepBeat.make(step: 1, maxSteps: 4, action: vertical)
+        #expect(verticalOverflow.spoken == "Step 1 of 4. \(String(repeating: "B", count: 41)).")
+        #expect(verticalOverflow.bolt == "\u{000B}" + String(repeating: "B", count: 39))
+        let ideographic = "\u{3000}" + String(repeating: "D", count: 41)
+        let ideographicOverflow = BrowserAgentStepBeat.make(step: 1, maxSteps: 4, action: ideographic)
+        #expect(ideographicOverflow.spoken == "Step 1 of 4. \(String(repeating: "D", count: 41)).")
+        #expect(ideographicOverflow.bolt == "\u{3000}" + String(repeating: "D", count: 39))
+        let letters = String(repeating: "F", count: 41)
+        let letterOverflow = BrowserAgentStepBeat.make(step: 1, maxSteps: 4, action: letters)
+        #expect(letterOverflow.bolt == String(repeating: "F", count: 40))
+        #expect(BrowserAgentStepBoltRawBox.blankScalars.isEmpty == false)
+    }
+}
