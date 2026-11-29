@@ -90,9 +90,13 @@ beside it. Do not run `brew install llvm` again for that scan.
 The rename runs on each object in the archive, then rebuilds
 `libzeus_visual.a`. `llvm-objcopy --redefine-sym` on the archive file can
 exit 0 while `llvm-nm` still shows `T _rust_eh_personality` and no
-`_zeus_visual_eh_personality`. A thin archive is rewritten as a normal
-archive. A universal archive is split with `llvm-lipo` beside `llvm-objcopy`.
-The bundle still stops when the public personality symbol remains.
+`_zeus_visual_eh_personality`. A dashed address
+(`---------------- T _rust_eh_personality`) is the embedded
+`__LLVM,__bitcode` copy. The script removes that section and rewrites the
+native symbol when `--redefine-sym` does not change it. Undefined refs move
+with the definition. A thin archive is rewritten as a normal archive. A
+universal archive is split with `llvm-lipo` beside `llvm-objcopy`. The
+bundle still stops when the public personality symbol remains.
 
 If the bundle step cannot sign, stop and record
 the script's stderr. Do not point the self-test at a different app than this tip.
