@@ -33,7 +33,7 @@ public enum MeetingCopilotEngine {
     /// Reads a fixture file (JSON lines or SRT-like text). No microphone and no saved audio.
     public static func transcribeFixture(at url: URL) throws -> MeetingTranscript {
         let raw = try String(contentsOf: url, encoding: .utf8)
-        if raw.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("[") || raw.contains("\"speaker\"") {
+        if MeetingFixtureBox.trimmedFixture(raw).hasPrefix("[") || raw.contains("\"speaker\"") {
             let data = Data(raw.utf8)
             if let lines = try? JSONDecoder().decode([MeetingTranscriptLine].self, from: data) {
                 return MeetingTranscript(lines: lines)
@@ -88,5 +88,38 @@ public enum MeetingPanelVisibility {
     /// Hidden from screen share unless the person turned on "Show in screen sharing" (lane N).
     public static func isHiddenFromCapture(meetingActive: Bool, showInScreenShare: Bool) -> Bool {
         meetingActive && !showInScreenShare
+    }
+}
+
+/// The fixture trim in `MeetingCopilotEngine.transcribeFixture`.
+/// This type does not read a vault, a file, or a clock.
+public enum MeetingFixtureBox {
+    /// Space, tab, newline, carriage return, and no-break space. U+200B is not a member.
+    /// Linux `CharacterSet.whitespacesAndNewlines` treats U+200B as blank, so the JSON gate is not asked of that set.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
+    public static func trimmedFixture(_ raw: String) -> String {
+        let scalars = raw.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, blankScalars.contains(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if blankScalars.contains(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
     }
 }
