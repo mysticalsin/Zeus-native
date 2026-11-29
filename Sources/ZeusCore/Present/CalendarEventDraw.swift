@@ -57,7 +57,7 @@ public struct CalendarEventDraw: Equatable, Sendable {
 
     private static func clean(_ raw: String) -> String? {
         let flat = raw.replacingOccurrences(of: "\n", with: " ")
-        let trimmed = flat.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = CalendarEventDrawLineBox.trimmedLine(flat)
         guard !trimmed.isEmpty else { return nil }
         return String(trimmed.prefix(TalkDraw.maxTextCharacters))
     }
@@ -70,9 +70,9 @@ public struct CalendarEventDraw: Equatable, Sendable {
             if next.count > 40 { break }
             current = next
         }
-        let line = current.trimmingCharacters(in: .whitespacesAndNewlines)
+        let line = CalendarEventDrawLineBox.trimmedLine(current)
         if !line.isEmpty { return line }
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = CalendarEventDrawLineBox.trimmedLine(raw)
         return trimmed.isEmpty ? "Calendar" : String(trimmed.prefix(40))
     }
 
@@ -100,5 +100,38 @@ public struct CalendarEventDraw: Equatable, Sendable {
             guard origin.x.isFinite, origin.y.isFinite else { return nil }
             return origin
         }
+    }
+}
+
+/// The blank check for the title and time trim in `CalendarEventDraw`.
+/// This type does not read a calendar, a clock, or a screen.
+public enum CalendarEventDrawLineBox {
+    /// Space, tab, newline, carriage return, and no-break space. U+200B is not a member.
+    /// Linux `CharacterSet.whitespacesAndNewlines` treats U+200B as blank, so a title is not drawn from that set.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
+    public static func trimmedLine(_ raw: String) -> String {
+        let scalars = raw.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, blankScalars.contains(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if blankScalars.contains(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
     }
 }
