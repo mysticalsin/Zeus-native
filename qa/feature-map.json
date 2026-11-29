@@ -1236,7 +1236,7 @@
         },
         {
           "check": "portable-regressions",
-          "acceptance": "On an injected clock, both the talk hold and the Murmur tap endpoint after silence, reuse one on-device model, and deliver the final within budget of the endpoint. No transcript text is recorded.",
+          "acceptance": "On an injected clock, both the talk hold and the Murmur tap endpoint after silence, reuse one on-device model, and deliver the final within budget of the endpoint. No transcript text is recorded. The partial-action key matches the previous whitespace collapse and is at least twice as fast. A repeated phrase does not buy another 700 ms pause. An unchanged caption does not publish, and stale mic levels collapse to the latest sample.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/STTLatencyTests.swift",
@@ -1297,6 +1297,22 @@
             {
               "file": "Tests/ZeusCoreTests/STTLatencyTests.swift",
               "function": "aLongSilenceEndpointsAtTheBudgetNotAtTheLateSample"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/LatencyLeanTests.swift",
+              "function": "partialKeyMatchesTheRegexTwinAndBeatsIt"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/LatencyLeanTests.swift",
+              "function": "aRepeatedPhraseDoesNotBuyAnotherPause"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/LatencyLeanTests.swift",
+              "function": "anUnchangedCaptionDoesNotPublish"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/LatencyLeanTests.swift",
+              "function": "staleLevelsCollapseToTheLatest"
             }
           ],
           "id": "F01.stt-latency"
@@ -2914,7 +2930,7 @@
         {
           "id": "F09.explanation-contracts",
           "check": "portable-explanation",
-          "acceptance": "Versioned typed events reject untrusted operations, incorrect identities, revision conflicts and resource exhaustion. Only real playback observations or explicit caption advance admit cues; interruption/replay, history/undo and coordinate transforms retain their stated boundaries. Bounded numeric diagnostics reject stale/invalid samples, exclude content and identity, and do not infer physical sound, photons or process metrics.",
+          "acceptance": "Versioned typed events reject untrusted operations, incorrect identities, revision conflicts and resource exhaustion. A plain JSON string matches a decoder, and an escape or a raw control byte stays on the decoder. Escaped speech still round-trips. Only real playback observations or explicit caption advance admit cues; interruption/replay, history/undo and coordinate transforms retain their stated boundaries. Bounded numeric diagnostics reject stale/invalid samples, exclude content and identity, and do not infer physical sound, photons or process metrics.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/ExplanationCompletionStreamTests.swift",
@@ -3231,6 +3247,14 @@
             {
               "file": "Tests/ZeusCoreTests/ExplanationStreamTests.swift",
               "function": "frameTurnAndIdentityBudgetsBoundRetryAndMemory"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplanationStreamTests.swift",
+              "function": "plainStringsMatchTheDecoderAndEscapesStayOnTheDecoder"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplanationStreamTests.swift",
+              "function": "escapedSpeechRoundTripsThroughTheLeanScanner"
             },
             {
               "file": "Tests/ZeusCoreTests/ExplanationDiagnosticsTests.swift",
@@ -5836,7 +5860,7 @@
         {
           "id": "F11.explain-showcase",
           "check": "portable-explain-showcase",
-          "acceptance": "The sentence explain how the Tesla car can fly keeps sentence index 1 and rejects a JSON boolean. A motion ask grows an open pen one point at a time. With no audio the next point waits 0.7 seconds. With sentence start times the pen stays on the sentence that is playing. The words state the upward-force mechanism, say no source is on file, and say the drawing does not prove the end happens. No model call, no screenshot, and no AppKit drawing in this contract.",
+          "acceptance": "The sentence explain how the Tesla car can fly keeps sentence index 1 and rejects a JSON boolean. A motion ask grows an open pen one point at a time. With no audio the next point waits 0.7 seconds. With sentence start times the pen stays on the sentence that is playing. The words state the upward-force mechanism, say no source is on file, and say the drawing does not prove the end happens. Keeping the model race quiet does not build that drawing. Each pen frame still parses back to the same marks. No model call, no screenshot, and no AppKit drawing in this contract.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/ExplainShowcaseTests.swift",
@@ -5865,6 +5889,14 @@
             {
               "file": "Tests/ZeusCoreTests/ExplainShowcaseTests.swift",
               "function": "thePlanScalesOntoTheDisplayThePresenterUses"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplainShowcaseTests.swift",
+              "function": "theModelRaceGateDoesNotBuildTheDrawing"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplainShowcaseTests.swift",
+              "function": "thePenFrameStillParsesWithoutASecondBuild"
             }
           ]
         },

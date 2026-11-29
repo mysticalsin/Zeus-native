@@ -56,6 +56,7 @@ final class EventBridge: @unchecked Sendable {
 @MainActor
 final class AheadRunner {
     private var state = AheadBrain()
+    private var pauseClock = PartialPause.Clock()
     private var pause: Task<Void, Never>?
     private var job: Task<Void, Never>?
     private var bridge: EventBridge?
@@ -64,9 +65,19 @@ final class AheadRunner {
     private(set) var engineID: String?
 
     func partial(_ text: String, start: @escaping @MainActor (String, Int) -> Void) {
+        switch pauseClock.note(PartialActionGate.key(text)) {
+        case .idle, .keep:
+            return
+        case .cancel:
+            pause?.cancel()
+            pause = nil
+            return
+        case .restart:
+            break
+        }
         pause?.cancel()
         pause = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .milliseconds(Int(AheadBrain.pauseMs)))
+            try? await Task.sleep(for: .milliseconds(PartialPause.pauseMs))
             guard let self, !Task.isCancelled else { return }
             switch self.state.consider(text) {
             case .ignore:
@@ -105,6 +116,7 @@ final class AheadRunner {
 
     /// The buffered run when the final words are the ones that were started. Otherwise the run is dropped.
     func take(matching text: String) -> (id: String, events: AsyncThrowingStream<BrainEvent, Error>)? {
+        pauseClock.stop()
         pause?.cancel()
         pause = nil
         guard state.matches(text), let bridge, let engineID else {
@@ -116,6 +128,7 @@ final class AheadRunner {
     }
 
     func cancel() {
+        pauseClock.stop()
         pause?.cancel()
         pause = nil
         state.discard()

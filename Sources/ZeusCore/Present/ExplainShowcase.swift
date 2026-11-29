@@ -161,7 +161,9 @@ public struct ExplainShowcase: Equatable, Sendable {
         if beat >= 2 {
             marks.append(.init(shape: .card(origin: .init(x: 200, y: 80), text: "fly?"), at: 2))
         }
-        guard let draw = TalkDrawParser.parse(TalkDraw(screen: 1, marks: marks).json) else { return nil }
+        // These marks are already inside TalkDraw's limits, so the frame does not encode and
+        // parse JSON on every pen step. `plan` still parses the showcase once.
+        let draw = TalkDraw(screen: 1, marks: marks)
         return ExplainPenFrame(draw: draw, bolt: shown[shown.count - 1], pointCount: count, beat: beat,
                                finished: count == stroke.count)
     }
@@ -181,7 +183,9 @@ public struct ExplainShowcase: Equatable, Sendable {
     /// True while the words are an explain request, including before the subject is long enough
     /// to draw. The speculative model race stays quiet for these, so the local plan is the answer.
     public static func blocksModelRace(_ request: String) -> Bool {
-        if plan(for: request) != nil { return true }
+        // The prefix check covers every request `plan` would draw, including one whose subject
+        // is not long enough yet. Building the drawing here only to throw it away stalled the
+        // speculative gate on every partial.
         let key = normalized(request)
         return key == "explain" || key.hasPrefix("explain ") || key.contains(" explain ")
             || key.hasPrefix("show me how") || key.hasPrefix("walk me through")

@@ -2,6 +2,13 @@ import Foundation
 import Testing
 @testable import ZeusCore
 
+private func elapsedShowcaseNanos(_ work: () -> Void) -> Double {
+    let start = ContinuousClock.now
+    work()
+    let duration = ContinuousClock.now - start
+    return Double(duration.components.seconds) * 1e9 + Double(duration.components.attoseconds) / 1e9
+}
+
 @Suite struct ExplainShowcaseTests {
     private static let tesla = "explain how the Tesla car can fly"
 
@@ -257,6 +264,38 @@ import Testing
         #expect(ExplainShowcase.blocksModelRace("what time is it") == false)
         #expect(ExplainShowcase.blocksModelRace("explain") == true)
         #expect(ExplainShowcase.blocksModelRace(Self.tesla) == true)
+    }
+
+    @Test func theModelRaceGateDoesNotBuildTheDrawing() {
+        let requests = [
+            "what time is it", "open Safari", "explain", "explain how",
+            Self.tesla, "please explain how birds fly", "can you explain how the car can fly",
+            "show me how gears turn", "walk me through the setup", "Could you explain how lifts rise",
+        ]
+        for request in requests {
+            if ExplainShowcase.plan(for: request) != nil {
+                #expect(ExplainShowcase.blocksModelRace(request))
+            }
+        }
+        #expect(!ExplainShowcase.blocksModelRace("what time is it"))
+        #expect(!ExplainShowcase.blocksModelRace("open Safari"))
+        #expect(ExplainShowcase.blocksModelRace("explain"))
+        #expect(ExplainShowcase.blocksModelRace(Self.tesla))
+        _ = ExplainShowcase.blocksModelRace(Self.tesla)
+        _ = ExplainShowcase.plan(for: Self.tesla)
+        let gate = elapsedShowcaseNanos { for _ in 0..<200 { _ = ExplainShowcase.blocksModelRace(Self.tesla) } }
+        let drawing = elapsedShowcaseNanos { for _ in 0..<200 { _ = ExplainShowcase.plan(for: Self.tesla) } }
+        #expect(gate * 3 < drawing, "race gate \(gate) ns was not three times faster than building the drawing \(drawing) ns")
+    }
+
+    @Test func thePenFrameStillParsesWithoutASecondBuild() throws {
+        let showcase = try #require(ExplainShowcase.plan(for: Self.tesla))
+        for elapsed in [0.0, ExplainBeatSchedule.gap, ExplainBeatSchedule.gap * 4] {
+            let frame = try #require(showcase.penFrame(at: elapsed))
+            #expect(TalkDrawParser.parse(frame.draw.json) == frame.draw)
+            #expect(frame.pointCount >= 2)
+            #expect(frame.pointCount <= showcase.stroke.count)
+        }
     }
 
     @Test func thePlanScalesOntoTheDisplayThePresenterUses() throws {

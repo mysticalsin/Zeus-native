@@ -14,11 +14,15 @@ public struct LiveWordsHUD: Equatable, Sendable {
 
     public init() {}
 
-    public mutating func applyPartial(_ text: String) {
+    /// True when the visible words changed. A repeated or whitespace-only revision of the same
+    /// line returns false so the caption is not published again.
+    @discardableResult
+    public mutating func applyPartial(_ text: String) -> Bool {
         let trimmed = LiveWordsPartialBox.trimmedPartial(text)
-        guard trimmed != visible else { return }
+        guard trimmed != visible else { return false }
         visible = trimmed
         updates += 1
+        return true
     }
 
     public mutating func clear() {

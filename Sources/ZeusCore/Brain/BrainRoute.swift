@@ -93,7 +93,7 @@ public enum ModelBudget {
 /// A brain that has already been started while the person is still talking.
 /// A revision throws the previous run away. Nothing here opens an app, speaks, or writes.
 public struct AheadBrain: Equatable, Sendable {
-    public static let pauseMs: Double = 700
+    public static let pauseMs: Double = Double(PartialPause.pauseMs)
 
     public private(set) var generation = 0
     public private(set) var armed = ""

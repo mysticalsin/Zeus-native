@@ -8916,6 +8916,66 @@
         "file": "qa/closed-loop/tests/test_feature_proof.py",
         "function": "test_a_pass_without_evidence_is_rejected"
       }
+    },
+    {
+      "id": "REG-1011",
+      "failure": "Every live partial compiled a whitespace regular expression to build the partial-action key, including the partial that had just been armed.",
+      "features": [
+        "F01"
+      ],
+      "check": "portable-regressions",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/LatencyLeanTests.swift",
+        "function": "partialKeyMatchesTheRegexTwinAndBeatsIt"
+      }
+    },
+    {
+      "id": "REG-1012",
+      "failure": "A repeated phrase restarted the 700 ms speculative pause, so the same words bought another wait.",
+      "features": [
+        "F01"
+      ],
+      "check": "portable-regressions",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/LatencyLeanTests.swift",
+        "function": "aRepeatedPhraseDoesNotBuyAnotherPause"
+      }
+    },
+    {
+      "id": "REG-1013",
+      "failure": "Each mic level and each unchanged caption scheduled its own UI publish.",
+      "features": [
+        "F01"
+      ],
+      "check": "portable-regressions",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/LatencyLeanTests.swift",
+        "function": "staleLevelsCollapseToTheLatest"
+      }
+    },
+    {
+      "id": "REG-1014",
+      "failure": "Deciding whether an explain request blocks the model race built the whole drawing first.",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-explain-showcase",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ExplainShowcaseTests.swift",
+        "function": "theModelRaceGateDoesNotBuildTheDrawing"
+      }
+    },
+    {
+      "id": "REG-1010",
+      "failure": "Every plain JSON string in an explain event paid for its own decoder. The plain reader must match that decoder, and an escape must not take the plain reader.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-explanation",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ExplanationStreamTests.swift",
+        "function": "plainStringsMatchTheDecoderAndEscapesStayOnTheDecoder"
+      }
     }
   ]
 }
