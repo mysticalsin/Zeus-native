@@ -3,6 +3,11 @@ import Observation
 import SwiftUI
 import ZeusCore
 
+/// Cancel and Finish speak only while the dictation pill is listening. Nothing is cancelled or finished.
+enum DoseButtonVoice {
+    static var speakDose: () -> Void = {}
+}
+
 /// Floating recorder: a small floating pill at the bottom of the screen with a live
 /// waveform, the mode and a timer while you speak, then a short "Transcribing" and a result mark.
 /// It shows only while a dictation runs, takes no focus, and does no work while hidden.
@@ -33,6 +38,8 @@ final class RecorderPill {
     }
 
     private var panel: NSPanel?
+    /// True while the pill window is on screen. Reading this does not show or hide it.
+    var isUp: Bool { panel?.isVisible == true }
     private weak var topBar: TopBarModel?
     private var hideTask: Task<Void, Never>?
     private var tracking = false
@@ -143,6 +150,7 @@ struct RecorderPillView: View {
             leading
             content
             Spacer(minLength: 0)
+            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the dictation pill button says") { DoseButtonVoice.speakDose() }
             trailing
         }
         .padding(.horizontal, 14)

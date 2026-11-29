@@ -6,12 +6,28 @@ import ZeusCore
 /// Zeus-only Settings pages: To-do, Memory (second brain), Prompter, Agents, Stickies, Routines.
 /// Each one persists real values — no stubs. No @State (toolchain).
 
+/// To-do settings speak the notch tab, the Reminders mirror, and learning. Nothing is added or cleared.
+enum TodoSetupVoice {
+    static var speakTodos: () -> Void = {}
+}
+
+/// The second brain speaks whether a vault is connected and how it may be used. The path stays unspoken.
+enum BrainSetupVoice {
+    static var speakBrain: () -> Void = {}
+}
+
 struct TodoSettingsPage: View {
     var topBar: TopBarModel?
 
     var body: some View {
         VStack(spacing: Glass.gap) {
             GlassCard(title: "To-do tab") {
+                HStack {
+                    Spacer(minLength: 0)
+                    Button { TodoSetupVoice.speakTodos() } label: { Image(systemName: "speaker.wave.2.fill") }
+                        .buttonStyle(GlassButtonStyle(kind: .secondary, compact: true))
+                        .accessibilityLabel("Say how to-dos are set")
+                }
                 GlassRow(title: "Show in the notch", note: "Adds the To-do tab beside Home.") {
                     GlassToggle(isOn: Binding(
                         get: { topBar?.layout.contains(.todo) ?? true },
@@ -99,16 +115,48 @@ final class MemorySettingsModel: ObservableObject {
     }
 }
 
+/// Choose and Disconnect speak which vault buttons are up. Nothing is connected or disconnected.
+enum VaultButtonVoice {
+    static var speakVault: () -> Void = {}
+    static var onPage = false
+    static var pick = "Ready"
+    static var drop = "Hidden"
+
+    static func sync(linked: Bool) {
+        onPage = true
+        pick = "Ready"
+        drop = linked ? "Shown" : "Hidden"
+    }
+
+    static func close() {
+        onPage = false
+        pick = "Ready"
+        drop = "Hidden"
+    }
+}
+
 struct MemorySettingsPage: View {
     @StateObject private var model = MemorySettingsModel()
 
     var body: some View {
         VStack(spacing: Glass.gap) {
             GlassCard(title: "Second brain") {
+                HStack {
+                    Spacer(minLength: 0)
+                    Button { BrainSetupVoice.speakBrain() } label: { Image(systemName: "speaker.wave.2.fill") }
+                        .buttonStyle(GlassButtonStyle(kind: .secondary, compact: true))
+                        .accessibilityLabel("Say how the second brain is set")
+                    Button { VaultButtonVoice.speakVault() } label: { Image(systemName: "speaker.wave.2.fill") }
+                        .buttonStyle(GlassButtonStyle(kind: .secondary, compact: true))
+                        .accessibilityLabel("Say what the vault button says")
+                }
                 GlassRow(title: "Vault folder",
                          note: model.connection.map { "\($0.source.name) · \($0.source.path)" }
                             ?? "Choose an Obsidian vault or Markdown folder to connect.") {
                     HStack(spacing: 8) {
+                        Button { VaultButtonVoice.speakVault() } label: { Image(systemName: "speaker.wave.2.fill") }
+                            .buttonStyle(GlassButtonStyle(kind: .secondary, compact: true))
+                            .accessibilityLabel("Say what the vault button says")
                         Button("Choose…") { model.pickVault() }
                             .buttonStyle(GlassButtonStyle(kind: .primary, compact: true))
                         if model.connection != nil {
@@ -140,7 +188,13 @@ struct MemorySettingsPage: View {
             }
             AboutYouSettingsRow()
         }
+        .onAppear { VaultButtonVoice.sync(linked: model.connection != nil) }
+        .onDisappear { VaultButtonVoice.close() }
+        .onChange(of: vaultToken) { VaultButtonVoice.sync(linked: model.connection != nil) }
     }
+
+    /// Choose is on the page. Disconnect is on only while a vault is connected. Reading that does not open a folder.
+    private var vaultToken: String { model.connection == nil ? "Hidden" : "Shown" }
 }
 
 struct TeleprompterSettingsPage: View {
@@ -181,13 +235,39 @@ struct AgentsSettingsPage: View {
     }
 }
 
+/// The stickies speak how many are saved and how many sit on a screen edge. A note's words stay unspoken.
+enum StickyBoardVoice {
+    static var speakBoard: () -> Void = {}
+}
+
+/// New sticky in Settings, and New sticky, Delete, and Save to brain on an open note.
+/// Nothing is created or deleted.
+enum NoteButtonVoice {
+    static var speakNote: () -> Void = {}
+    static var onPage = false
+
+    static func open() { onPage = true }
+    static func close() { onPage = false }
+}
+
 struct StickiesSettingsPage: View {
     var body: some View {
         VStack(spacing: Glass.gap) {
             GlassCard(title: "Stickies") {
                 GlassRow(title: "New sticky", note: "A little note that stays on your screen.") {
-                    Button("New sticky") { _ = StickiesController.shared.new() }
-                        .buttonStyle(GlassButtonStyle(kind: .primary, compact: true))
+                    HStack(spacing: 8) {
+                        Button { StickyBoardVoice.speakBoard() } label: { Image(systemName: "speaker.wave.2.fill") }
+                            .buttonStyle(GlassButtonStyle(kind: .secondary, compact: true))
+                            .accessibilityLabel("Say how the stickies are set")
+                        Button { StickyButtonVoice.speakButtons() } label: { Image(systemName: "speaker.wave.2.fill") }
+                            .buttonStyle(GlassButtonStyle(kind: .secondary, compact: true))
+                            .accessibilityLabel("Say what the sticky button says")
+                        Button { NoteButtonVoice.speakNote() } label: { Image(systemName: "speaker.wave.2.fill") }
+                            .buttonStyle(GlassButtonStyle(kind: .secondary, compact: true))
+                            .accessibilityLabel("Say what the new sticky button says")
+                        Button("New sticky") { _ = StickiesController.shared.new() }
+                            .buttonStyle(GlassButtonStyle(kind: .primary, compact: true))
+                    }
                 }
                 GlassDivider()
                 GlassRow(title: "Save to second brain", note: "Uses your Memory vault inbox when connected.") {
@@ -196,6 +276,33 @@ struct StickiesSettingsPage: View {
                 }
             }
         }
+        .onAppear { NoteButtonVoice.open() }
+        .onDisappear { NoteButtonVoice.close() }
+    }
+}
+
+/// The keep-awake options speak the display hold and whether agents keep the Mac awake. They do not start a session.
+enum AwakeHoldVoice {
+    static var speakHold: () -> Void = {}
+}
+
+/// +15 min and End now speak which keep-awake buttons are up. Nothing is started or ended.
+enum WakeButtonVoice {
+    static var speakWake: () -> Void = {}
+    static var onPage = false
+    static var plus = "Hidden"
+    static var end = "Hidden"
+
+    static func sync(plus: Bool, end: Bool) {
+        onPage = true
+        self.plus = plus ? "Shown" : "Hidden"
+        self.end = end ? "Shown" : "Hidden"
+    }
+
+    static func close() {
+        onPage = false
+        plus = "Hidden"
+        end = "Hidden"
     }
 }
 
@@ -206,13 +313,18 @@ struct KeepAwakeSettingsPage: View {
         VStack(spacing: Glass.gap) {
             GlassCard(title: "Timed session") {
                 GlassRow(title: "Status", note: statusNote) {
-                    GlassStatus(ok: session.isActive, text: session.isActive ? session.label : "Off")
+                    HStack(spacing: 8) {
+                        Button { WakeButtonVoice.speakWake() } label: { Image(systemName: "speaker.wave.2.fill") }
+                            .buttonStyle(GlassButtonStyle(kind: .secondary, compact: true))
+                            .accessibilityLabel("Say what the keep awake button says")
+                        GlassStatus(ok: session.isActive, text: session.isActive ? session.label : "Off")
+                    }
                 }
                 GlassDivider()
                 GlassRow(title: "Start", note: "Blocks idle sleep. The screen can still lock unless display keep-awake is on.") {
                     HStack(spacing: 6) {
                         ForEach(KeepAwakeSession.presets, id: \.self) { minutes in
-                            Button(KeepAwakeLength.label(minutes)) { session.start(minutes: minutes) }
+                            Button(KeepAwakeLength.label(minutes)) { session.beginSpoken(minutes: minutes) }
                                 .buttonStyle(GlassButtonStyle(kind: .quiet, compact: true))
                         }
                     }
@@ -221,10 +333,10 @@ struct KeepAwakeSettingsPage: View {
                 GlassRow(title: "Longer", note: "Indefinitely runs until you end it or a battery or heat rule does.") {
                     HStack(spacing: 6) {
                         ForEach(KeepAwakeSession.longPresets, id: \.self) { minutes in
-                            Button(KeepAwakeLength.label(minutes)) { session.start(minutes: minutes) }
+                            Button(KeepAwakeLength.label(minutes)) { session.beginSpoken(minutes: minutes) }
                                 .buttonStyle(GlassButtonStyle(kind: .quiet, compact: true))
                         }
-                        Button(KeepAwakeLength.label(nil)) { session.start(minutes: nil) }
+                        Button(KeepAwakeLength.label(nil)) { session.beginSpoken(minutes: nil) }
                             .buttonStyle(GlassButtonStyle(kind: .quiet, compact: true))
                     }
                 }
@@ -232,11 +344,14 @@ struct KeepAwakeSettingsPage: View {
                     GlassDivider()
                     GlassRow(title: "While running") {
                         HStack(spacing: 8) {
+                            Button { WakeButtonVoice.speakWake() } label: { Image(systemName: "speaker.wave.2.fill") }
+                                .buttonStyle(GlassButtonStyle(kind: .secondary, compact: true))
+                                .accessibilityLabel("Say what the keep awake button says")
                             if !session.isOpenEnded {
                                 Button("+15 min") { session.add(minutes: 15) }
                                     .buttonStyle(GlassButtonStyle(kind: .primary, compact: true))
                             }
-                            Button("End now") { session.end() }
+                            Button("End now") { session.endSpoken() }
                                 .buttonStyle(GlassButtonStyle(kind: .quiet, compact: true))
                         }
                     }
@@ -265,6 +380,12 @@ struct KeepAwakeSettingsPage: View {
                 }
             }
             GlassCard(title: "Options") {
+                HStack {
+                    Spacer(minLength: 0)
+                    Button { AwakeHoldVoice.speakHold() } label: { Image(systemName: "speaker.wave.2.fill") }
+                        .buttonStyle(GlassButtonStyle(kind: .secondary, compact: true))
+                        .accessibilityLabel("Say the keep awake options")
+                }
                 GlassRow(title: "Also keep the display awake", note: "Uses a separate display assertion. Releases when the session ends.") {
                     GlassToggle(isOn: Binding(
                         get: { session.keepDisplay },
@@ -280,6 +401,25 @@ struct KeepAwakeSettingsPage: View {
                 }
             }
         }
+        .onAppear { publishWakeButtons() }
+        .onDisappear { WakeButtonVoice.close() }
+        .onChange(of: wakeToken) { publishWakeButtons() }
+    }
+
+    /// +15 min only during a timed session. End now is on whenever a session is running. Reading them does not start one.
+    private var wakeToken: String {
+        let parts = wakeParts()
+        return "\(parts.plus)|\(parts.end)"
+    }
+
+    private func wakeParts() -> (plus: Bool, end: Bool) {
+        guard session.isActive else { return (false, false) }
+        return (!session.isOpenEnded, true)
+    }
+
+    private func publishWakeButtons() {
+        let parts = wakeParts()
+        WakeButtonVoice.sync(plus: parts.plus, end: parts.end)
     }
 
     private var statusNote: String {

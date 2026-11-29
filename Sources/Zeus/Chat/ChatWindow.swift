@@ -2,6 +2,17 @@ import AppKit
 import SwiftUI
 import ZeusCore
 
+/// The chat search speaks whether a search is typed and whether it narrows the list. Titles stay unspoken.
+enum ChatSearchVoice {
+    static var speakSearch: () -> Void = {}
+}
+
+/// The chat line speaks whether it is empty, whether another chat is answering, and whether Send or Stop is on.
+/// The words stay unspoken. Nothing is sent or stopped.
+enum ChatLineVoice {
+    static var speakLine: () -> Void = {}
+}
+
 /// The floating chat window: history on the left, the conversation on the right, in the
 /// notch's own dark glass. It floats over other apps and remembers where it was.
 @MainActor
@@ -19,6 +30,7 @@ final class ChatWindowController {
         if let window {
             window.makeKeyAndOrderFront(nil)
             NSApp.activate()
+            UndoButtonVoice.windowUp = true
             return
         }
         let panel = ChatPanel(contentRect: CGRect(x: 0, y: 0, width: 680, height: 520),
@@ -31,7 +43,10 @@ final class ChatWindowController {
         panel.level = .floating
         panel.collectionBehavior = [.fullScreenAuxiliary, .moveToActiveSpace]
         panel.isReleasedWhenClosed = false
-        panel.onHide = { [weak self] in self?.stopExplanation() }
+        panel.onHide = { [weak self] in
+            UndoButtonVoice.windowUp = false
+            self?.stopExplanation()
+        }
         panel.hidesOnDeactivate = false
         panel.backgroundColor = NSColor(Theme.storm)
         panel.minSize = CGSize(width: 480, height: 360)
@@ -40,12 +55,16 @@ final class ChatWindowController {
         panel.setFrameAutosaveName("ZeusChat")
         panel.makeKeyAndOrderFront(nil)
         NSApp.activate()
+        UndoButtonVoice.windowUp = true
         window = panel
     }
 
     func toggle() {
         if let window, window.isVisible, window.isKeyWindow { window.orderOut(nil) } else { show() }
     }
+
+    /// Whether the floating window is already on screen. Reading this does not open it.
+    var isShowing: Bool { window?.isVisible == true }
 }
 
 final class ChatPanel: NSPanel {
@@ -59,6 +78,37 @@ final class ChatPanel: NSPanel {
     override func orderOut(_ sender: Any?) { onHide(); super.orderOut(sender) }
     override func close() { onHide(); super.close() }
     override func miniaturize(_ sender: Any?) { onHide(); super.miniaturize(sender) }
+}
+
+/// The floating chat window speaks whether it is open and how many chats are pinned. It does not open the window.
+enum ChatPaneVoice {
+    static var speakPane: () -> Void = {}
+    static var windowOpen: () -> Bool = { false }
+    static var pinnedCount: () -> Int = { 0 }
+}
+
+/// The chat list menu speaks Pin or Unpin, and whether Copy and Delete are on each chat.
+/// Titles stay unspoken. Nothing is pinned, copied, or deleted.
+enum ChatMenuVoice {
+    static var speakMenu: () -> Void = {}
+}
+
+/// The chat bar speaks whether Conversation and Visual explanation are on the window.
+/// It does not open the window or start an explanation.
+enum ChatBarVoice {
+    static var speakBar: () -> Void = {}
+}
+
+/// A chat message menu speaks Make Sticky and Save to Brain, or that a failed reply has neither.
+/// The words stay unspoken. Nothing is saved or stuck.
+enum ChatBubbleVoice {
+    static var speakBubble: () -> Void = {}
+}
+
+/// The chat link speaks whether this chat has a visual explanation, and whether a sidebar link is unsaved or gone.
+/// The warning words stay unspoken. Nothing is saved or opened.
+enum ChatLinkVoice {
+    static var speakLink: () -> Void = {}
 }
 
 struct ChatWindowView: View {
@@ -76,6 +126,7 @@ struct ChatWindowView: View {
             VStack(spacing: 0) {
                 if visualEnabled == "true" {
                     HStack {
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the conversation buttons are on the chat") { ChatBarVoice.speakBar() }
                         Button("Conversation") { showingVisual = false; explanation?.stop() }
                             .buttonStyle(.borderless)
                         Button { if explanation == nil { explanation = makeExplanation() }; showingVisual = true } label: {
@@ -86,9 +137,14 @@ struct ChatWindowView: View {
                     Divider()
                 }
                 if let error = chat.visualStoreError {
-                    Text(error).font(.caption).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 14).padding(.vertical, 8)
-                        .accessibilityIdentifier("explanation.sidebar-save-error")
+                    HStack(alignment: .top, spacing: 8) {
+                        Text(error).font(.caption).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("explanation.sidebar-save-error")
+                        Spacer(minLength: 0)
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether this chat has a visual explanation") { ChatLinkVoice.speakLink() }
+                    }
+                    .padding(.horizontal, 14).padding(.vertical, 8)
                 }
                 if showingVisual, visualEnabled == "true", let explanation {
                     ExplanationPane(controller: explanation, conversationID: chat.current.id) {
@@ -117,6 +173,12 @@ private struct ChatSidebar: View {
                 TextField("Search", text: Binding(get: { chat.search }, set: { chat.search = $0 }))
                     .textFieldStyle(.plain).font(TopBarStyle.label(12)).foregroundStyle(Theme.cloudPrimary)
                 GlyphButton(symbol: "square.and.pencil", size: 11, tint: Theme.bolt, label: "New chat") { chat.newChat() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the chat window is open") { ChatPaneVoice.speakPane() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether this chat has a visual explanation") { ChatLinkVoice.speakLink() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how the chat search is set") { ChatSearchVoice.speakSearch() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the chat pin says") { ChatMenuVoice.speakMenu() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the conversation buttons are on the chat") { ChatBarVoice.speakBar() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what a chat message menu says") { ChatBubbleVoice.speakBubble() }
             }
             .padding(.horizontal, 8)
             .frame(height: 30)
@@ -307,6 +369,7 @@ struct ChatComposer: View {
                 .focused($focused)
                 .accessibilityIdentifier("chat.message")
                 .onSubmit { chat.send() }
+            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether Send is ready") { ChatLineVoice.speakLine() }
             if chat.isSendingHere {
                 GlyphButton(symbol: "stop.fill", size: 11, tint: Theme.cloudPrimary, label: "Stop") { chat.stop() }
             } else {

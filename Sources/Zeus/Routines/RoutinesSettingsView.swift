@@ -1,6 +1,54 @@
 import SwiftUI
 import ZeusCore
 
+/// The routine buttons speak Run Now or Running, and whether the result card says Copy.
+/// Names and prompts stay unspoken. Nothing is run.
+enum RunButtonVoice {
+    static var speakRun: () -> Void = {}
+}
+
+/// Saved routines speak how many are saved and how many are on. Names and prompts stay unspoken, and nothing is run.
+enum RoutineListVoice {
+    static var speakList: () -> Void = {}
+}
+
+/// Routine history speaks how many runs are kept and how many of the visible ones failed. Nothing is run.
+enum RoutineHistoryVoice {
+    static var speakHistory: () -> Void = {}
+}
+
+/// The routine schedule speaks whether days are every day, weekdays, or mixed, and whether the times share a part of the day.
+/// Names, prompts, and clock times stay unspoken. Nothing is added or run.
+enum RoutineWhenVoice {
+    static var speakWhen: () -> Void = {}
+}
+
+/// The routine engines speak whether Zeus chooses, the work stays on this Mac, or the choices are mixed.
+/// Names and prompts stay unspoken. Nothing is run.
+enum RoutineEngineVoice {
+    static var speakEngine: () -> Void = {}
+}
+
+/// Add Routine and Delete speak which list buttons are up. Nothing is added or deleted.
+enum AddRoutineVoice {
+    static var speakAdd: () -> Void = {}
+    static var onPage = false
+    static var add = "Ready"
+    static var drop = "Hidden"
+
+    static func sync(saved: Bool) {
+        onPage = true
+        add = "Ready"
+        drop = saved ? "Shown" : "Hidden"
+    }
+
+    static func close() {
+        onPage = false
+        add = "Ready"
+        drop = "Hidden"
+    }
+}
+
 /// Settings › Routines: saved prompts that run on a schedule through the model router.
 struct RoutinesSettingsView: View {
     let runner = RoutineRunner.shared
@@ -15,6 +63,21 @@ struct RoutinesSettingsView: View {
                 }
             }
             Section {
+                HStack {
+                    Spacer()
+                    Button { RoutineListVoice.speakList() } label: { Image(systemName: "speaker.wave.2.fill") }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("Say how routines are set")
+                    Button { RoutineWhenVoice.speakWhen() } label: { Image(systemName: "speaker.wave.2.fill") }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("Say when routines run")
+                    Button { RoutineEngineVoice.speakEngine() } label: { Image(systemName: "speaker.wave.2.fill") }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("Say which routine engine is saved")
+                    Button { RunButtonVoice.speakRun() } label: { Image(systemName: "speaker.wave.2.fill") }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("Say what the routine button says")
+                }
                 if runner.routines.isEmpty {
                     Text("No routines yet. A routine is a prompt Zeus runs for you, for example a weekday morning summary.")
                         .foregroundStyle(.secondary)
@@ -22,13 +85,24 @@ struct RoutinesSettingsView: View {
                 ForEach(runner.routines) { routine in
                     RoutineEditor(routine: routine, runner: runner)
                 }
-                Button("Add Routine") { _ = runner.add() }
+                HStack(spacing: 8) {
+                    Button { AddRoutineVoice.speakAdd() } label: { Image(systemName: "speaker.wave.2.fill") }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("Say what the add routine button says")
+                    Button("Add Routine") { _ = runner.add() }
+                }
             } header: {
                 Text("Routines")
             } footer: {
                 Text("Runs at the set time while the Mac is awake; if it was asleep, a missed routine runs once when it wakes. Results appear as a quiet card and stay in History.")
             }
             Section("History") {
+                HStack {
+                    Spacer()
+                    Button { RoutineHistoryVoice.speakHistory() } label: { Image(systemName: "speaker.wave.2.fill") }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("Say how many routines have run")
+                }
                 if runner.runs.isEmpty {
                     Text("Nothing has run yet.").foregroundStyle(.secondary)
                 }
@@ -49,6 +123,9 @@ struct RoutinesSettingsView: View {
             }
         }
         .formStyle(.grouped)
+        .onAppear { AddRoutineVoice.sync(saved: !runner.routines.isEmpty) }
+        .onDisappear { AddRoutineVoice.close() }
+        .onChange(of: runner.routines.count) { AddRoutineVoice.sync(saved: !runner.routines.isEmpty) }
     }
 }
 
@@ -85,9 +162,15 @@ private struct RoutineEditor: View {
                 ForEach(RouterEngine.allCases) { engine in Text(engine.title).tag(RouterChoice.engine(engine)) }
             }
             HStack {
+                Button { RunButtonVoice.speakRun() } label: { Image(systemName: "speaker.wave.2.fill") }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Say what the routine button says")
                 Button(runner.running.contains(routine.id) ? "Running…" : "Run Now") { runner.run(routine, manual: true) }
                     .disabled(runner.running.contains(routine.id) || routine.prompt.trimmingCharacters(in: .whitespaces).isEmpty)
                 Spacer()
+                Button { AddRoutineVoice.speakAdd() } label: { Image(systemName: "speaker.wave.2.fill") }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Say what the add routine button says")
                 Button("Delete", role: .destructive) { runner.delete(routine.id) }
             }
         } label: {

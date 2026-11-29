@@ -42,6 +42,22 @@ final class RoutineRunner {
         }
     }
 
+    /// Run Now or Running, and whether the result card is up. Names and prompts stay unspoken.
+    func buttonFaces() -> (run: String, card: String) {
+        let card = card.isShowing ? "Shown" : "Hidden"
+        guard !routines.isEmpty else { return ("Away", card) }
+        let busy = routines.contains { running.contains($0.id) }
+        let ready = routines.contains {
+            !running.contains($0.id) && !$0.prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+        let run: String
+        if busy && ready { run = "Mix" }
+        else if busy { run = "Busy" }
+        else if ready { run = "Ready" }
+        else { run = "Dim" }
+        return (run, card)
+    }
+
     func start() {
         wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { RoutineRunner.shared.runDue() }
@@ -185,6 +201,7 @@ final class RoutineRunner {
 final class RoutineCardWindow {
     private var panel: BriefPanel?
     private var dismissal: DispatchWorkItem?
+    private var visible = false
 
     func show(_ run: RoutineRun) {
         let panel = self.panel ?? {
@@ -214,12 +231,16 @@ final class RoutineCardWindow {
         dismissal = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 45, execute: work)
         self.panel = panel
+        visible = true
     }
+
+    var isShowing: Bool { visible }
 
     func hide() {
         dismissal?.cancel()
         dismissal = nil
         panel?.orderOut(nil)
+        visible = false
     }
 }
 
@@ -247,6 +268,9 @@ struct RoutineCardView: View {
             MarkdownBlocksView(text: String(run.output.prefix(600)), size: 12, color: run.failed ? Theme.danger : Theme.cloudPrimary)
                 .lineLimit(8)
             HStack {
+                Button { RunButtonVoice.speakRun() } label: { Image(systemName: "speaker.wave.2.fill") }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Say what the routine button says")
                 Button("Copy") {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(run.output, forType: .string)

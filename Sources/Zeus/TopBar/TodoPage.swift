@@ -2,6 +2,39 @@ import AppKit
 import SwiftUI
 import ZeusCore
 
+/// The to-do list speaks whether done items are shown and whether voice add is on. It does not add or clear one.
+enum TodoShownVoice {
+    static var speakList: () -> Void = {}
+}
+
+/// The to-do line speaks whether a to-do is typed and how many suggestions are showing. The words stay unspoken.
+enum TodoLineVoice {
+    static var speakLine: () -> Void = {}
+}
+
+/// The to-do mic speaks whether it is listening and whether the line is empty. It does not start listening.
+enum TodoMicVoice {
+    static var speakMic: () -> Void = {}
+}
+
+/// The to-do notices speak a microphone problem, a warning, and whether the list is on this Mac, a note, or read only.
+/// The words stay unspoken. Nothing is added.
+enum TodoNoticeVoice {
+    static var speakNotice: () -> Void = {}
+}
+
+/// The done to-do footer speaks Show done or Hide done, and whether Clear done is on the page.
+/// Titles stay unspoken. Nothing is shown, hidden, or cleared.
+enum TodoClearVoice {
+    static var speakClear: () -> Void = {}
+}
+
+/// The to-do row speaks Move up, Move down, Change due date, and Delete, and whether a due chip is up.
+/// Titles stay unspoken. Nothing is moved or deleted.
+enum TodoRowVoice {
+    static var speakRow: () -> Void = {}
+}
+
 /// The To-do tab: one input line on top, the list underneath, Glance's compact row style.
 struct TodoPage: View {
     let topBar: TopBarModel
@@ -23,7 +56,13 @@ struct TodoPage: View {
                     if !todo.listening { todo.voicePartial = "" }
                     todo.toggleVoice()
                 }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the to-do mic is on") { TodoMicVoice.speakMic() }
                 GlyphButton(symbol: "plus", size: 12, tint: Theme.accent, label: "Add") { todo.submitDraft() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many to-dos") { topBar.speakTodoCount() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether done to-dos are shown") { TodoShownVoice.speakList() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how the to-do line is set") { TodoLineVoice.speakLine() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether there is a to-do warning") { TodoNoticeVoice.speakNotice() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the to-do row button says") { TodoRowVoice.speakRow() }
             }
             let suggestions = Array(todo.suggestions.prefix(3))
             let headerHeight = Self.headerHeight(voiceError: todo.voiceError != nil, warning: todo.warning != nil, suggestions: suggestions.count)
@@ -56,6 +95,7 @@ struct TodoPage: View {
                     .font(.system(size: 9, weight: .semibold)).foregroundStyle(Theme.cloudQuiet)
                 Text(footer).font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudQuiet).lineLimit(1)
                 Spacer()
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the done to-do button says") { TodoClearVoice.speakClear() }
                 if todo.items.contains(where: \.done) {
                     Button(todo.showDone ? "Hide done" : "Show done") { todo.showDone.toggle() }
                         .buttonStyle(PressableStyle()).font(TopBarStyle.label(10, .semibold)).foregroundStyle(Theme.cloudSecondary)
@@ -303,6 +343,12 @@ private struct TodoField: NSViewRepresentable {
 }
 
 
+/// Today's brain list speaks how many tasks are showing and how many are for today.
+/// It does not scan a folder or speak a task name.
+enum BrainTodayVoice {
+    static var speakToday: () -> Void = {}
+}
+
 /// "What do I have today?" from the second brain, shown beside the Today tab.
 @MainActor
 @Observable
@@ -342,6 +388,7 @@ struct BrainTodayCard: View {
                 Image(systemName: "brain.head.profile").font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.bolt)
                 Text("TODAY · FROM YOUR BRAIN").font(TopBarStyle.label(9.5, .bold)).foregroundStyle(Theme.cloudSecondary)
                 Spacer(minLength: 0)
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many brain tasks are showing") { BrainTodayVoice.speakToday() }
             }
             if model.root == nil, model.loadedAt != nil {
                 Text("Connect your second brain in Settings > Memory and Zeus lists what's on today.")

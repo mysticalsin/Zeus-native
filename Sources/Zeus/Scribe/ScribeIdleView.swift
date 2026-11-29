@@ -4,6 +4,22 @@ import AVFoundation
 import SwiftUI
 import ZeusCore
 
+/// The source chips speak the microphone, call audio, and names. They do not ask for permission or start Scribe.
+enum SourceChipVoice {
+    static var speakChips: () -> Void = {}
+}
+
+/// The up next card speaks whether a meeting is waiting and whether the people row fits.
+/// It does not start Scribe or speak a name.
+enum UpNextVoice {
+    static var speakCard: () -> Void = {}
+}
+
+/// The idle page speaks Take notes and Open Microphone settings. It does not start Scribe or open settings.
+enum NotesButtonVoice {
+    static var speakNotes: () -> Void = {}
+}
+
 // The idle Scribe page (docs/SCRIBE-RECORDLY-REDESIGN.md). Red never appears here: the capture control is a
 // glass ring, permission problems are banners with a button, and the one moving thing is a slow decorative wave
 // that is drawn by the app (the microphone stays off until the person presses the control).
@@ -96,6 +112,7 @@ struct ScribePermissionBanner: View {
                 .font(TopBarStyle.label(10, .semibold)).foregroundStyle(Theme.cloudPrimary)
                 .lineLimit(2).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
+            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the take notes button says") { NotesButtonVoice.speakNotes() }
             NotchActionButton(title: actionTitle, tint: Theme.cloudPrimary, filled: false, action: action)
                 .accessibilityHint(hint)
         }
@@ -122,6 +139,13 @@ private struct ScribeUpNextCard: View {
         .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.white.opacity(0.07)))
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.white.opacity(0.10), lineWidth: 1))
+        .overlay(alignment: .topTrailing) {
+            HStack(spacing: 4) {
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether a meeting is waiting") { UpNextVoice.speakCard() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the take notes button says") { NotesButtonVoice.speakNotes() }
+            }
+            .padding(8)
+        }
     }
 }
 
@@ -183,7 +207,7 @@ private struct ScribeUpNextDetail: View {
                     .font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudSecondary).lineLimit(1)
             }
             .fixedSize()
-            ScribeInitialStack(names: meeting.slot.attendeeNames)
+            ScribeInitialStack(names: meeting.slot.attendeeNames, limit: UpNextAsk.shown)
         }
     }
 
@@ -331,6 +355,7 @@ private struct ScribeSourceChipRow: View {
         let chips = ScribeSourceChips.chips(
             microphone: access.microphone, captureAvailable: captureAvailable, namesTrusted: access.namesTrusted)
         HStack(spacing: 6) {
+            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how the Scribe source chips are set") { SourceChipVoice.speakChips() }
             ForEach(chips, id: \.kind) { chip in
                 ScribeSourceChipView(chip: chip)
             }
@@ -404,6 +429,8 @@ private struct ScribeRecentMeetings: View {
                 Text("Recent meetings").font(TopBarStyle.label(11, .semibold)).foregroundStyle(Theme.cloudPrimary)
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the meeting end button says") { MeetButtonVoice.speakMeet() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the memory window button says") { MemoryButtonVoice.speakMemory() }
                 NotchActionButton(title: "Memory", tint: Theme.cloudSecondary, filled: false) {
                     ScribeMemoryWindowController.shared.show()
                 }

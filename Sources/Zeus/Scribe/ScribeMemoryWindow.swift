@@ -15,6 +15,7 @@ final class ScribeMemoryWindowController {
         if window == nil { window = makeWindow() }
         window?.makeKeyAndOrderFront(nil)
         NSApp.activate()
+        MemoryButtonVoice.windowUp = true
     }
 
     private func makeWindow() -> NSWindow {
@@ -57,6 +58,19 @@ struct ScribeMemoryRow: Identifiable {
     }
 }
 
+/// The memory window speaks Clear search and With. It does not open a page, clear a search, or filter.
+enum MemoryButtonVoice {
+    static var speakMemory: () -> Void = {}
+    static var windowUp = false
+    static var clear = false
+    static var withMenu = false
+
+    static func sync(clear: Bool, withMenu: Bool) {
+        self.clear = clear
+        self.withMenu = withMenu
+    }
+}
+
 struct ScribeMemoryView: View {
     let scribe: ScribeController
     let openLearned: () -> Void
@@ -79,10 +93,12 @@ struct ScribeMemoryView: View {
         let search = ScribeMemoryQuery(text: query, people: filterPeople)
         let shown = rows.filter { search.isEmpty || search.matches($0.fields) }
         let selection = shown.first { $0.id == selectedID } ?? shown.first
+        let choices = ScribeMemoryQuery.filterChoices(rows.map { $0.people.map(\.name) })
+        let withMenu = choices.contains { name in !filterPeople.contains(name) }
         return VStack(spacing: 0) {
             ScribeMemoryHeader(
                 query: $query, filterPeople: $filterPeople,
-                choices: ScribeMemoryQuery.filterChoices(rows.map { $0.people.map(\.name) }),
+                choices: choices,
                 openLearned: openLearned
             )
             HStack(spacing: 0) {
@@ -103,7 +119,26 @@ struct ScribeMemoryView: View {
         }
         .background(Theme.storm)
         .preferredColorScheme(.dark)
-        .onChange(of: query) { _, _ in side = .list }
+        .onAppear { MemoryButtonVoice.windowUp = true; MemoryButtonVoice.sync(clear: !query.isEmpty, withMenu: withMenu) }
+        .onDisappear { MemoryButtonVoice.windowUp = false }
+        .onChange(of: query) { _, _ in
+            side = .list
+            MemoryButtonVoice.sync(clear: !query.isEmpty, withMenu: withMenu)
+        }
+        .onChange(of: filterPeople) { _, _ in MemoryButtonVoice.sync(clear: !query.isEmpty, withMenu: withMenu) }
+        .onChange(of: choices) { _, _ in MemoryButtonVoice.sync(clear: !query.isEmpty, withMenu: withMenu) }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { note in
+            guard (note.object as? NSWindow)?.title == "Scribe Memory" else { return }
+            MemoryButtonVoice.windowUp = false
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didMiniaturizeNotification)) { note in
+            guard (note.object as? NSWindow)?.title == "Scribe Memory" else { return }
+            MemoryButtonVoice.windowUp = false
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didDeminiaturizeNotification)) { note in
+            guard (note.object as? NSWindow)?.title == "Scribe Memory" else { return }
+            MemoryButtonVoice.windowUp = true
+        }
     }
 
     private func select(_ id: ScribeSessionID) {
@@ -126,6 +161,7 @@ private struct ScribeMemoryHeader: View {
             HStack(spacing: 10) {
                 searchField
                 personMenu
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the memory window button says") { MemoryButtonVoice.speakMemory() }
                 Button("What Zeus learned", action: openLearned)
                     .buttonStyle(.plain)
                     .font(TopBarStyle.label(11, .semibold)).foregroundStyle(Theme.cloudSecondary)

@@ -2,6 +2,111 @@ import AppKit
 import SwiftUI
 import ZeusCore
 
+/// Cursor and Gemini new-chat offers. Claude Code and Codex stay on their own ask. Nothing is connected.
+enum ExtraOfferVoice {
+    static var speakOffers: () -> Void = {}
+}
+
+/// Copy and Docs on an open install row. Nothing is copied or opened.
+enum InstallButtonVoice {
+    static var speakInstall: () -> Void = {}
+    static var onPage = false
+    static var copy = "Away"
+    static var docs = "Away"
+
+    static func sync(copy: String, docs: String) {
+        onPage = true
+        self.copy = copy
+        self.docs = docs
+    }
+
+    static func close() {
+        onPage = false
+        copy = "Away"
+        docs = "Away"
+    }
+}
+
+/// Claude and Codex connect buttons. Nothing is installed or connected.
+enum HookButtonVoice {
+    static var speakHook: () -> Void = {}
+    static var onPage = false
+    static var claude = "Away"
+    static var codex = "Away"
+
+    static func sync(claude: String, codex: String) {
+        onPage = true
+        self.claude = claude
+        self.codex = codex
+    }
+
+    static func close() {
+        onPage = false
+        claude = "Away"
+        codex = "Away"
+    }
+}
+
+/// Cursor and Gemini connect buttons. Nothing is installed or connected.
+enum TwinButtonVoice {
+    static var speakTwin: () -> Void = {}
+    static var onPage = false
+    static var cursor = "Away"
+    static var gemini = "Away"
+
+    static func sync(cursor: String, gemini: String) {
+        onPage = true
+        self.cursor = cursor
+        self.gemini = gemini
+    }
+
+    static func close() {
+        onPage = false
+        cursor = "Away"
+        gemini = "Away"
+    }
+}
+
+/// ChatGPT and Grok row buttons. Nothing is installed or opened.
+enum DeskButtonVoice {
+    static var speakDesk: () -> Void = {}
+    static var onPage = false
+    static var chat = "Away"
+    static var grok = "Away"
+
+    static func sync(chat: String, grok: String) {
+        onPage = true
+        self.chat = chat
+        self.grok = grok
+    }
+
+    static func close() {
+        onPage = false
+        chat = "Away"
+        grok = "Away"
+    }
+}
+
+/// Ollama and LM Studio row buttons. Nothing is installed or started.
+enum MacButtonVoice {
+    static var speakMac: () -> Void = {}
+    static var onPage = false
+    static var ollama = "Away"
+    static var studio = "Away"
+
+    static func sync(ollama: String, studio: String) {
+        onPage = true
+        self.ollama = ollama
+        self.studio = studio
+    }
+
+    static func close() {
+        onPage = false
+        ollama = "Away"
+        studio = "Away"
+    }
+}
+
 /// Settings > Integrations: every AI Zeus can follow or hand work to, each with its own mark,
 /// Connect, Check again, a status and "Offer for new chats". Installed tools are found by looking
 /// for files and local ports only.
@@ -14,26 +119,55 @@ struct AIConnectionsPage: View {
         GSPageHeading(section: .integrations, subtitle: "Your agents, followed from the notch.")
             .padding(.bottom, -GS.cardGap)
         GSCard("Agents") {
+            HStack {
+                Spacer(minLength: 0)
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the extra agent button says") { TwinButtonVoice.speakTwin() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the agent connect button says") { HookButtonVoice.speakHook() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the install row button says") { InstallButtonVoice.speakInstall() }
+            }
             ForEach(Array([AIProvider.claudeCode, .codex, .cursor, .gemini].enumerated()), id: \.element) { index, provider in
                 if index > 0 { GSDivider() }
                 connection(provider)
             }
             if let message = services.connectMessage { GSInfo(text: message) }
         }
+        .onAppear { publishInstallButtons(); publishHookButtons(); publishTwinButtons() }
+        .onDisappear { InstallButtonVoice.close(); HookButtonVoice.close(); TwinButtonVoice.close() }
+        .onChange(of: installToken) { publishInstallButtons() }
+        .onChange(of: hookToken) { publishHookButtons() }
+        .onChange(of: twinToken) { publishTwinButtons() }
         GSCard("Apps") {
+            HStack {
+                Spacer(minLength: 0)
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the app row button says") { DeskButtonVoice.speakDesk() }
+            }
             connection(.chatgpt)
             GSDivider()
             connection(.grok)
         }
+        .onAppear { publishDeskButtons() }
+        .onDisappear { DeskButtonVoice.close() }
+        .onChange(of: deskToken) { publishDeskButtons() }
         GSCard("On this Mac") {
+            HStack {
+                Spacer(minLength: 0)
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the local model button says") { MacButtonVoice.speakMac() }
+            }
             connection(.ollama)
             GSDivider()
             connection(.lmStudio)
             GSInfo(text: "Local models never send a word off this Mac.")
         }
+        .onAppear { publishMacButtons() }
+        .onDisappear { MacButtonVoice.close() }
+        .onChange(of: macToken) { publishMacButtons() }
         AnyLLMCard(services: services)
         DirectConnectionsCard()
         GSCard("Available apps") {
+            HStack {
+                Spacer(minLength: 0)
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether Cursor and Gemini are offered") { ExtraOfferVoice.speakOffers() }
+            }
             let shown = AIProvider.allCases.filter { provider in
                 guard provider.supportsNewChats else { return false }
                 return model.installed(provider) || model.status(provider, services: services) != .notInstalled
@@ -64,6 +198,73 @@ struct AIConnectionsPage: View {
             return "Not found on this Mac. Install shows the official command."
         }
         return base
+    }
+
+    /// Copy follows a command Zeus can show. Docs follows an open install row. Reading this does not copy or open it.
+    private var installToken: String {
+        guard let provider = model.installShown, model.step(provider, services: services) == .install else { return "closed" }
+        return AIConnectFlow.installCommand(provider) == nil ? "docs" : "both"
+    }
+
+    private func publishInstallButtons() {
+        guard let provider = model.installShown, model.step(provider, services: services) == .install else {
+            InstallButtonVoice.sync(copy: "Hidden", docs: "Hidden")
+            return
+        }
+        let copy = AIConnectFlow.installCommand(provider) == nil ? "Hidden" : "Shown"
+        InstallButtonVoice.sync(copy: copy, docs: "Shown")
+    }
+
+    /// Claude and Codex as those rows draw them. Reading this does not connect either one.
+    private var hookToken: String { "\(hookFace(.claudeCode))|\(hookFace(.codex))" }
+
+    private func hookFace(_ provider: AIProvider) -> String {
+        if model.busy.contains(provider) { return "Busy" }
+        switch model.step(provider, services: services) {
+        case .install: return "Install"
+        case .signIn: return "Sign"
+        case .connected: return "Repair"
+        default: return "Connect"
+        }
+    }
+
+    private func publishHookButtons() {
+        HookButtonVoice.sync(claude: hookFace(.claudeCode), codex: hookFace(.codex))
+    }
+
+    /// Cursor and Gemini as those rows draw them. Reading this does not connect either one.
+    private var twinToken: String { "\(hookFace(.cursor))|\(hookFace(.gemini))" }
+
+    private func publishTwinButtons() {
+        TwinButtonVoice.sync(cursor: hookFace(.cursor), gemini: hookFace(.gemini))
+    }
+
+    /// ChatGPT and Grok as those rows draw them. Reading this does not open either app.
+    private var deskToken: String { "\(deskFace(.chatgpt))|\(deskFace(.grok))" }
+
+    private func deskFace(_ provider: AIProvider) -> String {
+        if model.busy.contains(provider) { return "Busy" }
+        return model.step(provider, services: services) == .install ? "Install" : "Open"
+    }
+
+    private func publishDeskButtons() {
+        DeskButtonVoice.sync(chat: deskFace(.chatgpt), grok: deskFace(.grok))
+    }
+
+    /// Ollama and LM Studio as those rows draw them. Reading this does not start either server.
+    private var macToken: String { "\(macFace(.ollama))|\(macFace(.lmStudio))" }
+
+    private func macFace(_ provider: AIProvider) -> String {
+        if model.busy.contains(provider) { return "Busy" }
+        switch model.step(provider, services: services) {
+        case .install: return "Install"
+        case .connected: return "Live"
+        default: return "Start"
+        }
+    }
+
+    private func publishMacButtons() {
+        MacButtonVoice.sync(ollama: macFace(.ollama), studio: macFace(.lmStudio))
     }
 
     private func connection(_ provider: AIProvider) -> some View {
@@ -117,6 +318,7 @@ private struct InstallRow: View {
     var body: some View {
         GSRow(title: "Install", text: AIConnectFlow.installCommand(provider) ?? "Get it from the official download page.") {
             HStack(spacing: 10) {
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the install row button says") { InstallButtonVoice.speakInstall() }
                 if let command = AIConnectFlow.installCommand(provider) {
                     Button("Copy") {
                         NSPasteboard.general.clearContents()
@@ -139,7 +341,51 @@ private struct InstallRow: View {
 }
 
 /// The "Any LLM" card: an OpenAI compatible endpoint. The key goes to the Keychain once and is
-/// never shown again.
+/// never shown again. The speaker says whether an address, a model, and a key are set. It does not test or save.
+enum GatewayVoice {
+    static var speakGateway: () -> Void = {}
+}
+
+/// Save key and Remove on the Any LLM card. The key stays unspoken. Nothing is saved or removed.
+enum LlmButtonVoice {
+    static var speakLlm: () -> Void = {}
+    static var onPage = false
+    static var save = "Away"
+    static var drop = "Away"
+
+    static func sync(save: String, drop: String) {
+        onPage = true
+        self.save = save
+        self.drop = drop
+    }
+
+    static func close() {
+        onPage = false
+        save = "Away"
+        drop = "Away"
+    }
+}
+
+/// The endpoint Test button. Nothing is tested.
+enum ProbeButtonVoice {
+    static var speakProbe: () -> Void = {}
+    static var onPage = false
+    static var press = "Away"
+    static var mark = "Away"
+
+    static func sync(press: String, mark: String) {
+        onPage = true
+        self.press = press
+        self.mark = mark
+    }
+
+    static func close() {
+        onPage = false
+        press = "Away"
+        mark = "Away"
+    }
+}
+
 private struct AnyLLMCard: View {
     let services: OnboardingServices
     private var model: AIConnections { AIConnections.shared }
@@ -147,6 +393,10 @@ private struct AnyLLMCard: View {
 
     var body: some View {
         GSCard("Any LLM") {
+            HStack {
+                Spacer(minLength: 0)
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how Any LLM is set") { GatewayVoice.speakGateway() }
+            }
             HStack(spacing: 0) {
                 BrandMark(provider: .anyLLM, side: 26).frame(width: 42, alignment: .leading).accessibilityHidden(true)
                 GSRow(title: "OpenAI compatible endpoint", text: "OpenRouter, vLLM, a company gateway or any server that speaks the same API.") {
@@ -170,6 +420,7 @@ private struct AnyLLMCard: View {
             GSDivider()
             GSRow(title: "API key", text: model.anyLLMKeyNeedsReentry ? "The saved key belongs to another address and is not sent here. Paste it again for this address." : model.anyLLMKeySaved ? "Saved in your Keychain for this address. Zeus reads it once." : "Kept in your Keychain. Leave empty for a local server.") {
                 HStack(spacing: 10) {
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Any LLM button says") { LlmButtonVoice.speakLlm() }
                     SecureField(model.anyLLMKeyNeedsReentry ? "Paste again" : model.anyLLMKeySaved ? "Saved" : "Paste a key", text: Binding(get: { model.keyDraft }, set: { model.keyDraft = $0 }))
                         .textFieldStyle(.plain)
                         .snapshotSafeText(model.keyDraft, placeholder: model.anyLLMKeyNeedsReentry ? "Paste again" : model.anyLLMKeySaved ? "Saved" : "Paste a key", secure: true)
@@ -188,12 +439,43 @@ private struct AnyLLMCard: View {
             GSDivider()
             GSRow(title: "Test", text: testText) {
                 HStack(spacing: 10) {
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the endpoint test button says") { ProbeButtonVoice.speakProbe() }
                     Button("Test") { Task { await model.testEndpoint() } }
                         .buttonStyle(GSButtonStyle(prominent: true)).disabled(!model.anyLLM.isComplete)
                 }
             }
             if model.anyLLM.isInsecureRemote { GSInfo(text: "Plain http is only allowed for a server on this Mac. Use https.") }
         }
+        .onAppear { publishLlmButtons(); publishProbeButtons() }
+        .onDisappear { LlmButtonVoice.close(); ProbeButtonVoice.close() }
+        .onChange(of: llmToken) { publishLlmButtons() }
+        .onChange(of: probeToken) { publishProbeButtons() }
+    }
+
+    /// Save key follows an empty field. Remove follows a saved key. Reading them does not save or remove it.
+    private var llmToken: String { "\(model.keyDraft.isEmpty)|\(model.anyLLMKeySaved)" }
+
+    private func publishLlmButtons() {
+        let save = model.keyDraft.isEmpty ? "Dim" : "Ready"
+        let drop = model.anyLLMKeySaved ? "Shown" : "Hidden"
+        LlmButtonVoice.sync(save: save, drop: drop)
+    }
+
+    /// Test follows a complete address and model. The mark follows the last check. Reading this does not test it.
+    private var probeToken: String { "\(model.anyLLM.isComplete)|\(probeMark)" }
+
+    private var probeMark: String {
+        switch model.anyLLMTest {
+        case .idle: "Idle"
+        case .testing: "Run"
+        case .passed: "Passed"
+        case .failed: "Failed"
+        }
+    }
+
+    private func publishProbeButtons() {
+        let press = model.anyLLM.isComplete ? "Ready" : "Dim"
+        ProbeButtonVoice.sync(press: press, mark: probeMark)
     }
 
     /// Return in an empty field must not remove the saved key (the Save button is disabled then too).

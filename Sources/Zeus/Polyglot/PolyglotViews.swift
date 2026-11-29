@@ -128,6 +128,22 @@ struct PolyglotBanner: View {
                 banner("info.circle", notice, button: polyglot.permissionPane == nil ? nil : "Open Settings", action: polyglot.openPermissionPane)
             }
         }
+        .onAppear { publishLangButtons() }
+        .onDisappear { LangButtonVoice.close() }
+        .onChange(of: langToken) { publishLangButtons() }
+    }
+
+    /// Download follows a needed pack that is not already downloading. Open Settings follows a permission notice.
+    private var langToken: String {
+        let download = polyglot.packNeeded != nil && !polyglot.isDownloadingPack
+        let pane = polyglot.notice != nil && polyglot.permissionPane != nil
+        return "\(download)|\(pane)"
+    }
+
+    private func publishLangButtons() {
+        let download = polyglot.packNeeded != nil && !polyglot.isDownloadingPack
+        let pane = polyglot.notice != nil && polyglot.permissionPane != nil
+        LangButtonVoice.sync(pack: download ? "Download" : "Hidden", pane: pane ? "Shown" : "Hidden")
     }
 
     private func banner(_ symbol: String, _ text: String, button: String?, action: @escaping () -> Void) -> some View {
@@ -137,6 +153,7 @@ struct PolyglotBanner: View {
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 4)
             if let button {
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Polyglot banner button says") { LangButtonVoice.speakLang() }
                 Button(button, action: action)
                     .buttonStyle(.plain)
                     .font(TopBarStyle.label(11, .semibold)).foregroundStyle(Color.black)
@@ -150,6 +167,53 @@ struct PolyglotBanner: View {
 }
 
 // MARK: The notch page
+
+/// The Polyglot bar speaks whether it is pinned and whether the floating captions are open. It does not start or copy.
+enum PolyglotBarVoice {
+    static var speakBar: () -> Void = {}
+}
+
+/// The Polyglot page speaks Start or Stop, and Pop out or Close the floating captions.
+/// Nothing is started or popped out.
+enum PolyglotButtonVoice {
+    static var speakButtons: () -> Void = {}
+}
+
+/// The Polyglot banners speak whether a language pack is needed or downloading, and whether a notice can open Settings.
+/// The words stay unspoken. Nothing is downloaded or started.
+enum PolyglotBannerVoice {
+    static var speakBanner: () -> Void = {}
+}
+
+/// Download and Open Settings on the Polyglot banners. Nothing is downloaded or opened.
+enum LangButtonVoice {
+    static var speakLang: () -> Void = {}
+    static var onPage = false
+    static var pack = "Away"
+    static var pane = "Away"
+
+    static func sync(pack: String, pane: String) {
+        onPage = true
+        self.pack = pack
+        self.pane = pane
+    }
+
+    static func close() {
+        onPage = false
+        pack = "Away"
+        pane = "Away"
+    }
+}
+
+/// Pin Polyglot bar or Unpin Polyglot bar, and Translate to. Nothing is pinned.
+enum HoldButtonVoice {
+    static var speakHold: () -> Void = {}
+}
+
+/// Microphone, Mac audio, and Both. Nothing is started.
+enum SourceButtonVoice {
+    static var speakSource: () -> Void = {}
+}
 
 /// The Polyglot tab: start and stop, the source and target, and the live captions.
 struct PolyglotPage: View {
@@ -168,8 +232,12 @@ struct PolyglotPage: View {
                             Text(status).font(TopBarStyle.label(12.5, .semibold)).foregroundStyle(Theme.cloudPrimary).lineLimit(1)
                             Text(detail).font(TopBarStyle.label(10.5)).foregroundStyle(Theme.cloudQuiet).lineLimit(1)
                         }
+                        Spacer(minLength: 4)
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say if Polyglot is on") { topBar.speakPolyglot() }
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Polyglot start button says") { PolyglotButtonVoice.speakButtons() }
                     }
                     HStack(spacing: 6) {
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the polyglot source button says") { SourceButtonVoice.speakSource() }
                         ForEach(PolyglotSource.allCases) { source in sourceButton(source, settings: settings) }
                     }
                     Button {
@@ -190,6 +258,8 @@ struct PolyglotPage: View {
                     .buttonStyle(PressableStyle())
                     .accessibilityLabel("Translate to \(PolyglotLanguage.name(for: settings.target))")
                     HStack(spacing: 4) {
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the Polyglot bar is pinned") { PolyglotBarVoice.speakBar() }
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the polyglot pin button says") { HoldButtonVoice.speakHold() }
                         GlyphButton(symbol: polyglot.isPinned ? "pin.fill" : "pin", size: 12,
                                     tint: polyglot.isPinned ? Theme.bolt : Theme.cloudSecondary,
                                     label: polyglot.isPinned ? "Unpin Polyglot bar" : "Pin Polyglot bar") { polyglot.togglePin() }
@@ -210,6 +280,8 @@ struct PolyglotPage: View {
                     HStack(spacing: 8) {
                         Circle().fill(polyglot.isListening ? TopBarStyle.rec : Color.white.opacity(0.25)).frame(width: 7, height: 7)
                         Text(languagePair).font(TopBarStyle.label(11, .semibold)).foregroundStyle(Theme.cloudSecondary)
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether Polyglot needs a language pack") { PolyglotBannerVoice.speakBanner() }
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Polyglot banner button says") { LangButtonVoice.speakLang() }
                         Spacer()
                         if polyglot.isListening { LevelBars(color: Theme.cloudSecondary, active: true, level: polyglot.level, height: 12) }
                     }

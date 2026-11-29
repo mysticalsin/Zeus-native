@@ -2,6 +2,114 @@ import AppKit
 import SwiftUI
 import ZeusCore
 
+/// Recordly export speaks the format, size, quality, and cursor follow. It does not export or start a recording.
+enum RecordlyExportVoice {
+    static var speakExport: () -> Void = {}
+}
+
+/// Recordly capture speaks the source and system audio. It does not start a recording or list windows.
+enum RecordlyCaptureVoice {
+    static var speakCapture: () -> Void = {}
+}
+
+/// The Recordly screen speaks capture or editor, and whether a recording is open. It does not start one.
+enum RecordlyScreenVoice {
+    static var speakScreen: () -> Void = {}
+}
+
+/// The Recordly button speaks the word on it, and the countdown digit. It does not start or stop a recording.
+enum RecordlyButtonVoice {
+    static var speakButton: () -> Void = {}
+}
+
+/// The Recordly clock speaks whether it is hidden, recording, or saving, and the time it prints.
+/// It does not start or stop a recording.
+enum RecordlyClockVoice {
+    static var speakClock: () -> Void = {}
+}
+
+/// Recordly's notices speak whether Screen Recording is on, and whether a notice or another try is waiting.
+/// The notice words stay unspoken. Nothing is opened or retried.
+enum RecordlyBannerVoice {
+    static var speakBanner: () -> Void = {}
+}
+
+/// Try again and Open Screen Recording settings. Nothing is retried or opened.
+enum NoticeButtonVoice {
+    static var speakNotice: () -> Void = {}
+    static var onCapture = false
+    static var retry = "Hidden"
+    static var open = "Hidden"
+
+    static func sync(capture: Bool, retry: Bool, open: Bool) {
+        onCapture = capture
+        self.retry = capture && retry ? "Shown" : "Hidden"
+        self.open = capture && open ? "Shown" : "Hidden"
+    }
+
+    static func close() {
+        onCapture = false
+        retry = "Hidden"
+        open = "Hidden"
+    }
+}
+
+/// The Recordly chips speak whether system audio is off, on, or locked, and whether cursor zoom is on.
+/// Nothing is toggled or started.
+enum RecordlyChipVoice {
+    static var speakChips: () -> Void = {}
+}
+
+/// The saved clip speaks how many zoom regions it has, and whether a save warning or a recovery note is up.
+/// The warning words and the file name stay unspoken. Nothing is exported or opened.
+enum RecordlyClipVoice {
+    static var speakClip: () -> Void = {}
+}
+
+/// The Recordly New button speaks whether it is ready, dim during an export, or hidden while asking first.
+/// Nothing is exported or discarded.
+enum RecordlyNewVoice {
+    static var speakNew: () -> Void = {}
+}
+
+/// The saved clip buttons speak Open, Show in Finder, and Copy, and Edit or Done.
+/// Nothing is opened or copied.
+enum ClipButtonVoice {
+    static var speakClip: () -> Void = {}
+    /// True while the saved clip's edit controls are open. The editor keeps this current.
+    static var editing = false
+}
+
+/// The Recordly source buttons speak Display and Window, and Load windows, Cancel, Check again, or Refresh.
+/// Nothing is listed or started.
+enum WindowButtonVoice {
+    static var speakWindow: () -> Void = {}
+    /// True while a source detail covers the grid. The capture view keeps this current.
+    static var detailOpen = false
+}
+
+/// The window-list pager speaks Previous page and Next page. It does not turn the page or reload windows.
+enum PageButtonVoice {
+    static var speakPage: () -> Void = {}
+    static var back = "Hidden"
+    static var next = "Hidden"
+
+    static func sync(pages: Int, current: Int) {
+        guard pages > 1 else {
+            back = "Hidden"
+            next = "Hidden"
+            return
+        }
+        back = current > 0 ? "Ready" : "Dim"
+        next = current < pages - 1 ? "Ready" : "Dim"
+    }
+
+    static func close() {
+        back = "Hidden"
+        next = "Hidden"
+    }
+}
+
 struct RecordlyPage: View {
     let topBar: TopBarModel
     let recordly: RecordlyController
@@ -10,7 +118,26 @@ struct RecordlyPage: View {
     private var isEditor: Bool { if case .editor = recordly.phase { true } else { false } }
 
     var body: some View {
-        HStack(spacing: 8) {
+        VStack(spacing: 6) {
+            HStack {
+                Spacer(minLength: 0)
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many screens") { topBar.speakScreens() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Recordly source button says") { WindowButtonVoice.speakWindow() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the recordly page button says") { PageButtonVoice.speakPage() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say if recording") { topBar.speakRecording() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how Recordly export is set") { RecordlyExportVoice.speakExport() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the keep saved button says") { KeepButtonVoice.speakKeep() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what Recordly captures") { RecordlyCaptureVoice.speakCapture() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which Recordly screen is open") { RecordlyScreenVoice.speakScreen() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Recordly button says") { RecordlyButtonVoice.speakButton() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Recordly clock says") { RecordlyClockVoice.speakClock() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether Recordly has a notice") { RecordlyBannerVoice.speakBanner() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the recordly notice button says") { NoticeButtonVoice.speakNotice() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Recordly chips say") { RecordlyChipVoice.speakChips() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many zoom regions are on the saved clip") { RecordlyClipVoice.speakClip() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Recordly New button says") { RecordlyNewVoice.speakNew() }
+            }
+            HStack(spacing: 8) {
             Tile(padding: 0) {
                 ZStack(alignment: .topLeading) {
                     RecordlyCardBeam(recordly: recordly)
@@ -25,11 +152,20 @@ struct RecordlyPage: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 }
             }
+            }
         }
         .animation(reduceMotion ? .easeInOut(duration: Motion.crossfadeDuration) : TopBarStyle.pageSpring, value: isEditor)
         // Lists the displays and selects the main one with no click and no Screen Recording permission.
-        .onAppear { recordly.pageAppeared() }
-        .onDisappear { recordly.pageDisappeared() }
+        .onAppear { recordly.pageAppeared(); publishNoticeButtons() }
+        .onDisappear { recordly.pageDisappeared(); NoticeButtonVoice.close() }
+        .onChange(of: noticeToken) { publishNoticeButtons() }
+    }
+
+    /// Try again and Open Screen Recording settings as the capture screen draws them. Reading this does not retry.
+    private var noticeToken: String { "\(isEditor)|\(recordly.failureReason != nil)|\(recordly.screenRecordingGranted)" }
+
+    private func publishNoticeButtons() {
+        NoticeButtonVoice.sync(capture: !isEditor, retry: recordly.failureReason != nil, open: !recordly.screenRecordingGranted)
     }
 }
 
@@ -135,6 +271,9 @@ private struct RecordlyCapture: View {
         .animation(RecordlyPush.motion(reduceMotion: reduceMotion), value: navigation)
         .onChange(of: detailSourceAvailable) { reconcile() }
         .onChange(of: recordly.canChooseSource) { reconcile() }
+        .onAppear { WindowButtonVoice.detailOpen = navigation.detailSource != nil }
+        .onDisappear { WindowButtonVoice.detailOpen = false }
+        .onChange(of: navigation.detailSource != nil) { WindowButtonVoice.detailOpen = navigation.detailSource != nil }
     }
 
     private var detailSourceAvailable: Bool {
@@ -285,6 +424,15 @@ private struct RecordlyGrid: View {
         VStack(alignment: .leading, spacing: RecordlyRecordLayout.sectionGap) {
             HStack(spacing: 10) {
                 RecordlySourceSwitcher(recordly: recordly)
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Recordly source button says") { WindowButtonVoice.speakWindow() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what Recordly captures") { RecordlyCaptureVoice.speakCapture() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which Recordly screen is open") { RecordlyScreenVoice.speakScreen() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Recordly button says") { RecordlyButtonVoice.speakButton() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Recordly clock says") { RecordlyClockVoice.speakClock() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether Recordly has a notice") { RecordlyBannerVoice.speakBanner() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Recordly chips say") { RecordlyChipVoice.speakChips() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many zoom regions are on the saved clip") { RecordlyClipVoice.speakClip() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Recordly New button says") { RecordlyNewVoice.speakNew() }
                 Spacer(minLength: 8)
                 if !recordly.screenRecordingGranted {
                     RecordlyPermissionPill(recordly: recordly, compact: false).transition(.opacity)
@@ -539,6 +687,7 @@ private struct RecordlyWindowGrid: View {
                 Text(text).font(TopBarStyle.label(9)).foregroundStyle(Theme.cloudSecondary).lineLimit(1).help(text)
             }
             Spacer(minLength: 4)
+            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the recordly page button says") { PageButtonVoice.speakPage() }
             if pages > 1 {
                 pagerButton("chevron.left", label: "Previous page", enabled: current > 0) { turn(to: current - 1) }
                 Text("\(current + 1) / \(pages)")
@@ -550,6 +699,10 @@ private struct RecordlyWindowGrid: View {
                 .disabled(!recordly.canChooseSource)
                 .accessibilityLabel("Refresh windows")
         }
+        .onAppear { PageButtonVoice.sync(pages: pages, current: current) }
+        .onDisappear { PageButtonVoice.close() }
+        .onChange(of: pages) { PageButtonVoice.sync(pages: pages, current: current) }
+        .onChange(of: current) { PageButtonVoice.sync(pages: pages, current: current) }
     }
 
     private func turn(to target: Int) {
@@ -780,6 +933,7 @@ private struct RecordlyNotices: View {
                         .lineLimit(needsPermission ? 1 : 2)
                         .help(summary)
                     if recordly.failureReason != nil {
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the recordly notice button says") { NoticeButtonVoice.speakNotice() }
                         Button("Try again") { recordly.retry() }.buttonStyle(.plain)
                             .font(TopBarStyle.label(10, .semibold)).foregroundStyle(Theme.cloudPrimary)
                             .fixedSize()
@@ -1327,6 +1481,7 @@ private struct RecordlyEditor: View {
                             .font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudSecondary)
                             .fixedSize(horizontal: false, vertical: true)
                         HStack(spacing: 8) {
+                            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the keep saved button says") { KeepButtonVoice.speakKeep() }
                             NotchActionButton(title: "Keep saved", tint: Theme.cloudSecondary) { recordly.reset() }
                                 .accessibilityLabel("Start a new recording and keep this one saved")
                             NotchActionButton(title: "Cancel", tint: Theme.cloudSecondary) { recordly.cancelNew() }
@@ -1344,8 +1499,10 @@ private struct RecordlyEditor: View {
                     } else {
                         HStack {
                             if recordly.checkpointWarning != nil {
+                                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the keep saved button says") { KeepButtonVoice.speakKeep() }
                                 NotchActionButton(title: "Retry save", tint: TopBarStyle.rec) { recordly.retryCheckpoint() }
                             }
+                            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Recordly New button says") { RecordlyNewVoice.speakNew() }
                             NotchActionButton(title: "New", tint: Theme.cloudSecondary) { recordly.requestNew() }
                                 .disabled(recordly.isExporting)
                             Spacer()
@@ -1355,6 +1512,46 @@ private struct RecordlyEditor: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
+        .onAppear { ClipButtonVoice.editing = showsEditing }
+        .onDisappear { ClipButtonVoice.editing = false }
+        .onChange(of: showsEditing) { ClipButtonVoice.editing = showsEditing }
+    }
+}
+
+/// Keep saved and Retry save speak which editor buttons are up. Nothing is kept or saved again.
+enum KeepButtonVoice {
+    static var speakKeep: () -> Void = {}
+}
+
+/// The export button speaks Export, Cancel, or that Export is dim, and whether Show in Finder is up.
+/// File names stay unspoken. Nothing is exported or revealed.
+enum RecordlyGoVoice {
+    static var speakGo: () -> Void = {}
+}
+
+/// The export chips speak whether they can be pressed, and whether Follow while zoomed is on.
+/// Nothing is exported.
+enum ExportChipVoice {
+    static var speakChips: () -> Void = {}
+    static var onEditor = false
+    static var press = "Away"
+    static var follow = "Away"
+
+    static func sync(options: Bool, exporting: Bool, followOn: Bool) {
+        onEditor = true
+        if !options {
+            press = "Hidden"
+            follow = "Hidden"
+            return
+        }
+        press = exporting ? "Dim" : "Ready"
+        follow = followOn ? "On" : "Off"
+    }
+
+    static func close() {
+        onEditor = false
+        press = "Away"
+        follow = "Away"
     }
 }
 
@@ -1367,9 +1564,21 @@ private struct RecordlyExportPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             if showsOptions { options }
+            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the export chip says") { ExportChipVoice.speakChips() }
+            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Recordly export button says") { RecordlyGoVoice.speakGo() }
             controls
             result
         }
+        .onAppear { publishExportChips() }
+        .onDisappear { ExportChipVoice.close() }
+        .onChange(of: exportChipToken) { publishExportChips() }
+    }
+
+    /// The chips follow an open options row, a running export, and Follow while zoomed. Reading this does not export.
+    private var exportChipToken: String { "\(showsOptions)|\(recordly.isExporting)|\(recordly.exportSettings.followCursor)" }
+
+    private func publishExportChips() {
+        ExportChipVoice.sync(options: showsOptions, exporting: recordly.isExporting, followOn: recordly.exportSettings.followCursor)
     }
 
     @ViewBuilder

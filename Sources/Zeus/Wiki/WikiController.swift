@@ -681,11 +681,83 @@ final class WikiController {
         refreshFromMeetings()
         window?.makeKeyAndOrderFront(nil)
         NSApp.activate()
+        WikiButtonVoice.sync(page: selectedPage, promotionOpen: promotionOpen, acknowledged: allFindingsAcknowledged)
+        MemoryBarVoice.sync(find: query.isEmpty ? "Dim" : "Ready", fresh: learningPaused ? "Dim" : "Ready")
+        republishGraphButtons()
+        republishForgetButtons()
+        republishRelateButtons()
+        republishResetButtons()
+        republishWarnButtons()
+    }
+
+    /// Forget this meeting, and Forget with Cancel, after the Memory window is showing again. Nothing is forgotten.
+    func republishForgetButtons() {
+        guard window?.isVisible == true, let page = selectedPage else {
+            ForgetButtonVoice.close()
+            return
+        }
+        let meet = page.sources.contains { if case .meeting = $0 { return true }; return false }
+        ForgetButtonVoice.sync(meet: meet ? "Shown" : "Hidden", ask: pendingForget == nil ? "Hidden" : "Shown")
+    }
+
+    /// Explore connections, and the related page buttons, after the Memory window is showing again. Nothing is opened.
+    func republishRelateButtons() {
+        guard window?.isVisible == true, selectedPage != nil else {
+            RelateButtonVoice.close()
+            return
+        }
+        let link = settingsUnreadable ? "Dim" : "Ready"
+        let rows = relatedPages.isEmpty ? "Hidden" : "Shown"
+        RelateButtonVoice.sync(link: link, rows: rows)
+    }
+
+    /// Reset settings, and the confirm ask, after the Memory window is showing again. Nothing is reset.
+    func republishResetButtons() {
+        guard window?.isVisible == true else {
+            ResetButtonVoice.close()
+            return
+        }
+        let reset = settingsUnreadable ? "Shown" : "Hidden"
+        let ask = confirmingResetSettings ? "Shown" : "Hidden"
+        ResetButtonVoice.sync(reset: reset, ask: ask)
+    }
+
+    /// Page-warning Dismiss and notice Dismiss, after the Memory window is showing again. Nothing is dismissed.
+    func republishWarnButtons() {
+        guard window?.isVisible == true else {
+            WarnButtonVoice.close()
+            return
+        }
+        let issue = loadIssues.isEmpty ? "Hidden" : "Shown"
+        let note = notice == nil ? "Hidden" : "Shown"
+        WarnButtonVoice.sync(issue: issue, note: note)
+    }
+
+    /// Graph or List, and more in List, after the Memory window is showing again. Nothing is switched.
+    func republishGraphButtons() {
+        guard graphOpen, window?.isVisible == true else {
+            GraphButtonVoice.close()
+            return
+        }
+        let snap = graphSnapshot
+        let more = !graphShowsList && !snap.relationships.isEmpty && snap.hiddenCount > 0
+        GraphButtonVoice.sync(list: graphShowsList, more: more)
     }
 
     private func makeWindow() -> NSWindow {
         let delegate = WikiWindowDelegate(
-            onClose: { [weak self] in self?.flushEdit() },
+            onClose: { [weak self] in
+                self?.flushEdit()
+                WikiButtonVoice.close()
+                MemoryBarVoice.close()
+                ConnButtonVoice.close()
+                GraphButtonVoice.close()
+                VaultSendVoice.close()
+                ForgetButtonVoice.close()
+                RelateButtonVoice.close()
+                ResetButtonVoice.close()
+                WarnButtonVoice.close()
+            },
             onBecomeKey: { [weak self] in self?.refreshFromMeetings() }
         )
         windowDelegate = delegate

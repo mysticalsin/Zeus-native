@@ -136,6 +136,10 @@ struct GlanceHomeCards: View {
                 .padding(.horizontal, -4)
         }
         .overlay(alignment: .topTrailing) { if !editing { BeamerHomeChip().padding(6) } }
+        .overlay(alignment: .topLeading) {
+            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Home strip button says") { HomeStripVoice.speakStrip() }
+                .padding(6)
+        }
         // The 0.7 s press is pointer-only: a right-click menu and a VoiceOver action reach customise mode too.
         .contextMenu {
             if !editing { Button("Customize Home") { topBar.beginHomeCustomize() } }
@@ -148,6 +152,29 @@ struct GlanceHomeCards: View {
                 if !topBar.homeCustomizing { topBar.beginHomeCustomize() }
             })
         }
+        .onAppear { publishHomeCards() }
+        .onDisappear { HomeCardVoice.close() }
+        .onChange(of: homeCardToken) { publishHomeCards() }
+    }
+
+    /// Start focus and Open Agents as the Home cards draw them. Reading this does not start a round.
+    private var homeCardToken: String {
+        let slots = HomeSlots((1...HomeSlots.count).map { store.string(HomeSlots.settingID(slot: $0)) })
+        let focus = (1...HomeSlots.count).contains { slots[$0] == .focus }
+        let agents = (1...HomeSlots.count).contains { slots[$0] == .agents }
+        return "\(topBar.selectedTab)|\(topBar.menuOpen)|\(topBar.homeCustomizing)|\(focus)|\(agents)|\(topBar.focus.phase)"
+    }
+
+    private func publishHomeCards() {
+        guard topBar.selectedTab == .home, !topBar.menuOpen, !topBar.homeCustomizing else {
+            HomeCardVoice.close()
+            return
+        }
+        let slots = HomeSlots((1...HomeSlots.count).map { store.string(HomeSlots.settingID(slot: $0)) })
+        let hasFocus = (1...HomeSlots.count).contains { slots[$0] == .focus }
+        let hasAgents = (1...HomeSlots.count).contains { slots[$0] == .agents }
+        let focus = hasFocus ? (topBar.focus.phase == .idle ? "Start" : "Stop") : "Hidden"
+        HomeCardVoice.sync(focus: focus, agents: hasAgents ? "Shown" : "Hidden")
     }
 }
 
@@ -216,6 +243,12 @@ private struct Wiggle: ViewModifier {
     }
 }
 
+/// The Home customize bar speaks the checked slot button, and whether a style row is on it.
+/// Nothing is changed.
+enum HomeEditVoice {
+    static var speakEdit: () -> Void = {}
+}
+
 /// Under the cards in customise mode: the widget and style for the selected slot, then the backdrop and Done.
 struct HomeCustomizeBar: View {
     let topBar: TopBarModel
@@ -229,6 +262,7 @@ struct HomeCustomizeBar: View {
         let backdrop = HomeBackdrop.resolve(store.string(HomeBackdrop.settingID))
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Home customize bar says") { HomeEditVoice.speakEdit() }
                 Text("Slot \(slot)").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.white.opacity(0.7)).frame(width: 44, alignment: .leading)
                 ForEach(HomeWidgetKind.allCases) { option in
                     Button { topBar.setHomeWidget(slot: slot, to: option) } label: {

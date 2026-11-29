@@ -3,6 +3,105 @@ import Observation
 import SwiftUI
 import ZeusCore
 
+/// The Modes card speaks the built-in mode in use and switch by app. It does not start dictation.
+enum DictationModeVoice {
+    static var speakMode: () -> Void = {}
+}
+
+/// Extra modes speak how many you added and whether one of those is in use. A mode's words stay unspoken.
+enum ExtraModeVoice {
+    static var speakExtra: () -> Void = {}
+}
+
+/// The Recording card speaks the pill, the check, pause music, and typing. It does not start dictation.
+enum DictationRecordVoice {
+    static var speakRecord: () -> Void = {}
+}
+
+/// The start and stop sound speaks the chosen cue. It does not play it or change it.
+enum DictationSoundVoice {
+    static var speakSound: () -> Void = {}
+}
+
+/// Dictation's microphone and cue volume. A device name stays unspoken, and the cue is not played.
+enum DictateHearVoice {
+    static var speakHear: () -> Void = {}
+}
+
+/// The vocabulary speaks how many words and replacements are saved. The words stay unspoken.
+enum VocabSetupVoice {
+    static var speakVocab: () -> Void = {}
+}
+
+/// History speaks how long a dictation is kept. It does not open history or delete anything.
+enum DictationKeepVoice {
+    static var speakKeep: () -> Void = {}
+}
+
+/// Open history, and Copy on a recent dictation. Nothing is opened or copied.
+enum PastButtonVoice {
+    static var speakPast: () -> Void = {}
+    static var onPage = false
+    static var open = "Away"
+    static var copy = "Away"
+
+    static func sync(open: String, copy: String) {
+        onPage = true
+        self.open = open
+        self.copy = copy
+    }
+
+    static func close() {
+        onPage = false
+        open = "Away"
+        copy = "Away"
+    }
+}
+
+/// The dictation mode editor speaks Save mode, and whether a new mode or a saved mode is open.
+/// Nothing is saved.
+enum ModeWriteVoice {
+    static var speakWrite: () -> Void = {}
+}
+
+/// Add a mode and Remove speak whether Add a mode is dim, and whether a custom mode says Remove.
+/// Nothing is added or removed.
+enum AddButtonVoice {
+    static var speakAdd: () -> Void = {}
+}
+
+/// Each mode says Use or Edit. Nothing is selected or opened.
+enum ModeRowVoice {
+    static var speakRows: () -> Void = {}
+    static var onPage = false
+    static var use = "Away"
+    static var edit = "Away"
+
+    static func sync(use: String, edit: String) {
+        onPage = true
+        self.use = use
+        self.edit = edit
+    }
+
+    static func close() {
+        onPage = false
+        use = "Away"
+        edit = "Away"
+    }
+}
+
+/// The vocabulary buttons speak Save vocabulary, and whether Copy is on a recent dictation.
+/// Nothing is saved, opened, or copied.
+enum VocabButtonVoice {
+    static var speakButtons: () -> Void = {}
+}
+
+/// The dictation test and preview buttons speak Test microphone or Stop, and whether Play is dim.
+/// Nothing is tested and the sound is not played.
+enum MicTestVoice {
+    static var speakTest: () -> Void = {}
+}
+
 /// Draft text for the Dictation page (this toolchain has no SwiftUI `@State` macro).
 @MainActor
 @Observable
@@ -54,7 +153,14 @@ struct DictationSettingsPage: View {
     var body: some View {
         GSPageHeading(section: .dictation, subtitle: "Speak anywhere. Choose how it is written.")
             .padding(.bottom, -GS.cardGap)
+            .onAppear { publishPastButtons() }
+            .onDisappear { PastButtonVoice.close() }
+            .onChange(of: pastToken) { publishPastButtons() }
         GSCard("Recording") {
+            HStack {
+                Spacer(minLength: 0)
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how recording is set") { DictationRecordVoice.speakRecord() }
+            }
             GSToggleRow(symbol: "mic", title: "Dictation", text: "Hold the key to speak. Release to write it where your cursor is.",
                         isOn: Binding(get: { settings.enabled }, set: { settings.enabled = $0 }))
             GSDivider()
@@ -92,6 +198,10 @@ struct DictationSettingsPage: View {
         }
         soundCard
         GSCard("Voice glow") {
+            HStack {
+                Spacer(minLength: 0)
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how the voice glow is set") { VoiceGlowSettings.speakGlow() }
+            }
             GSToggleRow(symbol: "sparkles", title: "Voice glow", text: "A soft glow on the recorder that rises with your voice and sweeps while it writes.",
                         isOn: Binding(get: { VoiceGlowSettings.shared.enabled }, set: { VoiceGlowSettings.shared.enabled = $0 }))
             GSDivider()
@@ -110,6 +220,10 @@ struct DictationSettingsPage: View {
             }
         }
         GSCard("Microphone") {
+            HStack {
+                Spacer(minLength: 0)
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the dictation microphone") { DictateHearVoice.speakHear() }
+            }
             GSRow(symbol: "mic.circle", title: "Input") {
                 GSPopup(selection: Binding(get: { micName(settings.microphoneUID) },
                                            set: { name in
@@ -122,6 +236,7 @@ struct DictationSettingsPage: View {
             GSDivider()
             GSRow(symbol: "waveform.badge.mic", title: "Test", text: tester.problem ?? tester.verdict ?? (tester.running ? "Say a few words." : "Speak and watch the level move.")) {
                 HStack(spacing: 12) {
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the dictation test button says") { MicTestVoice.speakTest() }
                     LevelMeter(level: tester.level).frame(width: 110, height: 8)
                         .accessibilityLabel("Microphone level").accessibilityValue("\(Int(tester.level * 100)) percent")
                     Button(tester.running ? "Stop" : "Test microphone") {
@@ -144,14 +259,20 @@ struct DictationSettingsPage: View {
     @ViewBuilder private var soundCard: some View {
         GSCard("Sounds") {
             GSRow(symbol: "speaker.wave.2", title: "Start and stop sound", text: Self.cueDetail(settings.cueStyle)) {
-                GSPopup(selection: Binding(get: { settings.cueStyle.title },
-                                           set: { title in settings.cueStyle = DictationCueStyle(saved: title) }),
-                        options: DictationCueStyle.allCases.map(\.title), label: "Dictation start and stop sound")
+                HStack(spacing: 8) {
+                    GSPopup(selection: Binding(get: { settings.cueStyle.title },
+                                               set: { title in settings.cueStyle = DictationCueStyle(saved: title) }),
+                            options: DictationCueStyle.allCases.map(\.title), label: "Dictation start and stop sound")
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the dictation sound") { DictationSoundVoice.speakSound() }
+                }
             }
             GSDivider()
             GSRow(symbol: "play.circle", title: "Preview", text: "Plays the start sound, then the stop sound.") {
-                Button("Play") { DictationCuePlayer.preview() }
-                    .buttonStyle(GSButtonStyle()).disabled(settings.cueStyle == .none)
+                HStack(spacing: 8) {
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the dictation test button says") { MicTestVoice.speakTest() }
+                    Button("Play") { DictationCuePlayer.preview() }
+                        .buttonStyle(GSButtonStyle()).disabled(settings.cueStyle == .none)
+                }
             }
             GSDivider()
             GSRow(symbol: "speaker.wave.1", title: "Volume", text: "\(settings.cueVolume)%") {
@@ -203,6 +324,14 @@ struct DictationSettingsPage: View {
     @ViewBuilder private var modesCard: some View {
         let modes = topBar?.dictationModes ?? DictationMode.builtIns
         GSCard("Modes") {
+            HStack {
+                Spacer(minLength: 0)
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the dictation mode") { DictationModeVoice.speakMode() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many extra dictation modes") { ExtraModeVoice.speakExtra() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the dictation mode button says") { ModeWriteVoice.speakWrite() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the add mode button says") { AddButtonVoice.speakAdd() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the mode list button says") { ModeRowVoice.speakRows() }
+            }
             Text("A mode decides how your words are written. Voice writes exactly what you said. The others tidy it with your own AI first.")
                 .font(GS.rowText).foregroundStyle(GS.secondary).padding(.bottom, 4)
             ForEach(Array(modes.enumerated()), id: \.element.key) { index, mode in
@@ -219,10 +348,38 @@ struct DictationSettingsPage: View {
                         isOn: Binding(get: { settings.autoSwitch }, set: { settings.autoSwitch = $0 }))
             GSDivider()
             GSRow(symbol: "plus.circle", title: "New mode") {
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the add mode button says") { AddButtonVoice.speakAdd() }
                 Button("Add a mode") { startEditing(DictationMode(key: "mode-\(Int(Date().timeIntervalSince1970))", name: "New mode", symbol: "sparkles", prompt: "Rewrite this dictation clearly. Keep every fact. Return only the result."), isNew: true) }
                     .buttonStyle(GSButtonStyle()).disabled(controller == nil)
             }
         }
+        .onAppear { publishModeRows() }
+        .onDisappear { ModeRowVoice.close() }
+        .onChange(of: modeRowToken) { publishModeRows() }
+    }
+
+    /// Use and Edit as the mode rows draw them. Reading this does not select or open a mode.
+    private var modeRowToken: String {
+        let modes = topBar?.dictationModes ?? DictationMode.builtIns
+        return "\(controller == nil)|\(topBar == nil)|\(topBar?.selectedModeKey ?? "")|\(modes.map(\.key).joined(separator: ","))"
+    }
+
+    private func publishModeRows() {
+        let modes = topBar?.dictationModes ?? DictationMode.builtIns
+        let edit = modes.isEmpty ? "Hidden" : (controller == nil ? "Dim" : "Ready")
+        let use: String
+        if modes.isEmpty {
+            use = "Quiet"
+        } else if let topBar {
+            let selected = modes.contains { $0.key == topBar.selectedModeKey }
+            let others = modes.contains { $0.key != topBar.selectedModeKey }
+            if selected, !others { use = "Quiet" }
+            else if selected { use = "Some" }
+            else { use = "All" }
+        } else {
+            use = "Dim"
+        }
+        ModeRowVoice.sync(use: use, edit: edit)
     }
 
     private func modeRow(_ mode: DictationMode) -> some View {
@@ -230,6 +387,7 @@ struct DictationSettingsPage: View {
         let custom = !DictationMode.builtIns.contains { $0.key == mode.key }
         return GSRow(symbol: mode.symbol, title: mode.name, text: mode.usesAI ? "Tidied by your AI before it is written." : "Exactly what you said, with no AI rewrite. The speech engine below does the listening.") {
             HStack(spacing: 10) {
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the mode list button says") { ModeRowVoice.speakRows() }
                 if selected { GSStatus(ok: true, text: "In use") }
                 else { Button("Use") { topBar?.selectedModeKey = mode.key }.buttonStyle(GSButtonStyle()).disabled(topBar == nil).accessibilityLabel("Use \(mode.name)") }
                 Button("Edit") { page.editingKey == mode.key ? (page.editingKey = nil) : startEditing(mode, isNew: false) }
@@ -259,6 +417,7 @@ struct DictationSettingsPage: View {
                 .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(GS.buttonStroke, lineWidth: 1))
                 .accessibilityLabel("Mode instructions")
             HStack(spacing: 10) {
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the dictation mode button says") { ModeWriteVoice.speakWrite() }
                 Button("Save mode") {
                     var edited = mode
                     edited.name = page.name.trimmingCharacters(in: .whitespaces).isEmpty ? mode.name : page.name
@@ -294,11 +453,16 @@ struct DictationSettingsPage: View {
 
     @ViewBuilder private var vocabularyCard: some View {
         GSCard("Vocabulary") {
+            HStack {
+                Spacer(minLength: 0)
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how the vocabulary is set") { VocabSetupVoice.speakVocab() }
+            }
             Text("Names and words to listen for, separated by commas. Replacements fix what is heard: write one per line as heard -> written.")
                 .font(GS.rowText).foregroundStyle(GS.secondary).padding(.bottom, 4)
             editorBox("Words", Binding(get: { page.wordsText }, set: { page.wordsText = $0 }), height: 64)
             editorBox("Replacements", Binding(get: { page.replacementsText }, set: { page.replacementsText = $0 }), height: 80)
             HStack(spacing: 10) {
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the vocabulary button says") { VocabButtonVoice.speakButtons() }
                 Button("Save vocabulary") {
                     guard let controller else { return }
                     let current = controller.vocabulary
@@ -325,16 +489,38 @@ struct DictationSettingsPage: View {
         .padding(.bottom, 10)
     }
 
+    /// Open history follows the notch. Copy follows a kept dictation. Reading this does not open history or copy it.
+    private var pastToken: String {
+        let open = topBar == nil ? "Dim" : "Ready"
+        let copy = topBar?.dictationHistory.isEmpty == false ? "Shown" : "Hidden"
+        return "\(open)|\(copy)"
+    }
+
+    private func publishPastButtons() {
+        let open = topBar == nil ? "Dim" : "Ready"
+        let copy = topBar?.dictationHistory.isEmpty == false ? "Shown" : "Hidden"
+        PastButtonVoice.sync(open: open, copy: copy)
+    }
+
     @ViewBuilder private var historyCard: some View {
         GSCard("History") {
             GSRow(symbol: "clock.arrow.circlepath", title: "Keep for", text: "Each dictation is saved on this Mac with its audio so you can write it again with another mode or engine.") {
-                GSPopup(selection: Binding(get: { Self.keepTitle(settings.keepDays) }, set: { settings.keepDays = Self.keepDays(for: $0) }),
-                        options: Self.keepChoices(including: settings.keepDays), label: "Keep history for")
+                HStack(spacing: 8) {
+                    GSPopup(selection: Binding(get: { Self.keepTitle(settings.keepDays) }, set: { settings.keepDays = Self.keepDays(for: $0) }),
+                            options: Self.keepChoices(including: settings.keepDays), label: "Keep history for")
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how long dictation is kept") { DictationKeepVoice.speakKeep() }
+                }
             }
             GSDivider()
             GSRow(symbol: "list.bullet.rectangle", title: "History") {
-                Button("Open history") { if let topBar { DictationHistoryWindow.shared.show(topBar: topBar) } }.buttonStyle(GSButtonStyle())
-                    .disabled(topBar == nil)
+                HStack(spacing: 8) {
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the vocabulary button says") { VocabButtonVoice.speakButtons() }
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the dictation history button says") { HistButtonVoice.speakHist() }
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the teach button says") { TeachButtonVoice.speakTeach() }
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the open history button says") { PastButtonVoice.speakPast() }
+                    Button("Open history") { if let topBar { DictationHistoryWindow.shared.show(topBar: topBar) } }.buttonStyle(GSButtonStyle())
+                        .disabled(topBar == nil)
+                }
             }
             if let recent = topBar?.dictationHistory.prefix(3), !recent.isEmpty {
                 ForEach(Array(recent), id: \.id) { record in

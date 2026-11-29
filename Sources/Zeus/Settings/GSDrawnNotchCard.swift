@@ -1,6 +1,37 @@
 import SwiftUI
 import ZeusCore
 
+/// The notchless shape speaks Pill or Notch and whether it is shown. It does not change the shape or calibrate.
+enum NotchlessVoice {
+    static var speakShape: () -> Void = {}
+}
+
+/// The drawn notch size speaks width, height, and place. It does not start calibration.
+enum DrawnSizeVoice {
+    static var speakSize: () -> Void = {}
+}
+
+/// Calibrate, Choose displays, and Reset, Cancel, and Done speak which drawn-notch buttons are up.
+/// Nothing is calibrated, reset, or saved.
+enum DrawButtonVoice {
+    static var speakDraw: () -> Void = {}
+    static var onPage = false
+    static var face = "Hidden"
+    static var adjust = "Hidden"
+
+    static func sync(face: String, adjust: Bool) {
+        onPage = true
+        self.face = face
+        self.adjust = adjust ? "Shown" : "Hidden"
+    }
+
+    static func close() {
+        onPage = false
+        face = "Hidden"
+        adjust = "Hidden"
+    }
+}
+
 /// What the "Displays without a notch" card shows and sends, apart from drawing it. The pure rules and the
 /// calibration state live in ZeusCore and `DrawnNotchModel`; this reads them, picks the rows and forwards the
 /// owner's actions as events. It is the only sender of calibration controls.
@@ -95,6 +126,11 @@ struct DrawnNotchCard: View {
 
     var body: some View {
         GSCard("Displays without a notch") {
+            HStack {
+                Spacer(minLength: 0)
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how big the drawn notch is") { DrawnSizeVoice.speakSize() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the drawn notch button says") { DrawButtonVoice.speakDraw() }
+            }
             let rows = model.rows
             ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
                 if index > 0 { GSDivider() }
@@ -103,20 +139,48 @@ struct DrawnNotchCard: View {
         }
         // The rows swap with no animation, so Reduce Motion needs no second path.
         .transaction { $0.animation = nil }
-        .onDisappear { model.pageLeft() }
+        .onAppear { publishButtons() }
+        .onDisappear {
+            model.pageLeft()
+            DrawButtonVoice.close()
+        }
+        .onChange(of: buttonToken) { publishButtons() }
+    }
+
+    /// Calibrate, Choose displays, or the calibration row. Reading the rows does not start calibration.
+    private var buttonToken: String {
+        let parts = buttonParts()
+        return "\(parts.face)|\(parts.adjust)"
+    }
+
+    private func buttonParts() -> (face: String, adjust: Bool) {
+        let rows = model.rows
+        let adjust = rows.contains { if case .actions = $0 { return true }; return false }
+        if rows.contains(where: { if case .size = $0 { return true }; return false }) { return ("Calibrate", adjust) }
+        if rows.contains(where: { if case .notShown = $0 { return true }; return false }) { return ("Choose", adjust) }
+        return ("Hidden", adjust)
+    }
+
+    private func publishButtons() {
+        let parts = buttonParts()
+        DrawButtonVoice.sync(face: parts.face, adjust: parts.adjust)
     }
 
     @ViewBuilder private func view(for row: DrawnNotchCardModel.Row) -> some View {
         switch row {
         case .shape(let style):
             GSRow(symbol: "rectangle.topthird.inset.filled", title: "Shape") {
-                GSSegmentedChoice(label: "Shape", options: [("Pill", NotchlessStyle.pill), ("Notch", .drawn)],
-                                  selection: style, onSelect: model.choose)
+                HStack(spacing: 8) {
+                    GSSegmentedChoice(label: "Shape", options: [("Pill", NotchlessStyle.pill), ("Notch", .drawn)],
+                                      selection: style, onSelect: model.choose)
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the notchless shape") { NotchlessVoice.speakShape() }
+                }
             }
         case .size(let text):
             GSRow(symbol: "arrow.up.left.and.arrow.down.right", title: "Size") {
                 HStack(spacing: 12) {
                     Text(text).font(GS.rowText).foregroundStyle(GS.secondary).monospacedDigit()
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the drawn notch button says") { DrawButtonVoice.speakDraw() }
                     Button("Calibrate", action: model.calibrate)
                         .buttonStyle(GSButtonStyle())
                         .accessibilityIdentifier("settings.appearance.drawnNotchCalibrate")
@@ -138,6 +202,7 @@ struct DrawnNotchCard: View {
         case .actions:
             HStack(spacing: 10) {
                 Spacer(minLength: 0)
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the drawn notch button says") { DrawButtonVoice.speakDraw() }
                 Button("Reset", action: model.reset).buttonStyle(GSButtonStyle())
                 Button("Cancel", action: model.cancel).buttonStyle(GSButtonStyle())
                 Button("Done", action: model.done).buttonStyle(GSButtonStyle(prominent: true))
@@ -146,8 +211,11 @@ struct DrawnNotchCard: View {
             .padding(.vertical, 14)
         case .notShown:
             GSRow(symbol: DrawnNotchCardModel.statusSymbol, title: DrawnNotchCardModel.statusText(.notShown)) {
-                Button(DrawnNotchCardModel.statusButtonTitle, action: model.showTheNotchOnGeneral)
-                    .buttonStyle(GSButtonStyle())
+                HStack(spacing: 8) {
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the drawn notch button says") { DrawButtonVoice.speakDraw() }
+                    Button(DrawnNotchCardModel.statusButtonTitle, action: model.showTheNotchOnGeneral)
+                        .buttonStyle(GSButtonStyle())
+                }
             }
         case .noDisplay:
             GSRow(symbol: DrawnNotchCardModel.statusSymbol, title: DrawnNotchCardModel.statusText(.noDisplay))

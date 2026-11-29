@@ -188,6 +188,22 @@ final class PrompterWindowController {
     }
 
     var isVisible: Bool { window?.isVisible == true }
+
+    /// The play button and countdown the window is showing. Does not start or pause.
+    func playButton() -> (running: Bool, countdown: Int?) {
+        (model.isRunning, model.roll.countdownRemaining(at: Date()))
+    }
+    /// The slides menu word and whether Rec is already recording. Does not follow slides or start a recording.
+    func slideMenu() -> (following: Bool, recording: Bool) {
+        (model.isFollowingSlides, model.recordingSince != nil)
+    }
+
+    /// The empty-notes buttons. Hidden unless a blocking empty state fills the window.
+    /// Does not reload notes or open Settings.
+    func noteButtons() -> String {
+        guard let state = model.emptyState, state.isBlocking else { return "Hidden" }
+        return state.opensPermissions ? "Both" : "Again"
+    }
     var isFollowingSlides: Bool { model.isFollowingSlides }
 
     func toggle() { isVisible ? close() : show() }
@@ -787,6 +803,24 @@ final class PrompterHub {
     func settingsChanged() {
         controller?.reloadPreferences()
         updateWatcher()
+    }
+
+    /// The open window's play button, or nil when that window is not up. Does not open it.
+    func playButton() -> (running: Bool, countdown: Int?)? {
+        guard let controller, controller.isVisible else { return nil }
+        return controller.playButton()
+    }
+
+    /// The open window's slides menu and Rec button, or nil when that window is not up. Does not open it.
+    func slideMenu() -> (following: Bool, recording: Bool)? {
+        guard let controller, controller.isVisible else { return nil }
+        return controller.slideMenu()
+    }
+
+    /// The empty-notes buttons, or Away when that window is not up. Does not open it.
+    func noteButtons() -> (see: String, word: String) {
+        guard let controller, controller.isVisible else { return ("Away", "Hidden") }
+        return ("Open", controller.noteButtons())
     }
 
     /// The prompter on the open slideshow's notes (the notch's Slides button).

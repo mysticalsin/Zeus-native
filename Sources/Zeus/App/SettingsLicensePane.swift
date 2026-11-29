@@ -3,6 +3,12 @@ import Observation
 import SwiftUI
 import ZeusCore
 
+/// The license buttons speak Activate or Checking, and whether Deactivate, Try again, or Press again is on the page.
+/// The key stays unspoken. Nothing is activated or deactivated.
+enum LicenseButtonVoice {
+    static var speakButtons: () -> Void = {}
+}
+
 /// License: trial or licensed status, activate a key, seats on this Mac, deactivate to move.
 struct LicenseSettings: View {
     let license: LicenseManager
@@ -15,6 +21,7 @@ struct LicenseSettings: View {
             GlassCard(title: license.isLicensed ? "Change key" : "Activate") {
                 GlassRow(title: "License key", note: license.deactivationError == nil ? (license.lastError ?? keyNote) : keyNote) {
                     HStack(spacing: 6) {
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the license button says") { LicenseButtonVoice.speakButtons() }
                         GlassSecureField(placeholder: "ZEUS1.…", text: Binding(get: { drafts.licenseKey }, set: { drafts.licenseKey = $0 }), width: 210)
                         Button(license.busy ? "Checking" : "Activate") {
                             let key = drafts.licenseKey
@@ -40,6 +47,8 @@ struct LicenseSettings: View {
                     GlassDivider()
                     // A partial cleanup still exposes its reason and retry after the key is gone.
                     GlassRow(title: "Deactivate or move to another Mac", note: license.deactivationError ?? (license.serverNeedsReentry ? LicenseManager.reentryMessage : "Frees this Mac's seat and removes the key from its Keychain. Activate the same key on the new Mac.")) {
+                        HStack(spacing: 6) {
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the license button says") { LicenseButtonVoice.speakButtons() }
                         Button(drafts.confirmDeactivate ? "Press again" : license.deactivationError == nil ? "Deactivate" : "Try again") {
                             if drafts.confirmDeactivate {
                                 drafts.confirmDeactivate = false
@@ -50,6 +59,7 @@ struct LicenseSettings: View {
                         }
                         .buttonStyle(GlassButtonStyle(kind: .danger, compact: true))
                         .disabled(license.busy)
+                        }
                     }
                 }
             }

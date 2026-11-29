@@ -2,6 +2,61 @@ import AppKit
 import SwiftUI
 import ZeusCore
 
+/// Per-app sound speaks the switch, whether any apps are saved, and whether any are shaped. Names stay unspoken.
+enum BandSetupVoice {
+    static var speakBands: () -> Void = {}
+}
+
+/// The live equaliser speaks what it is doing and how many apps it is shaping. Names stay unspoken, and nothing is tapped.
+enum BandLiveVoice {
+    static var speakLive: () -> Void = {}
+    /// Not checked until the equaliser exists. Reading this does not start a tap.
+    static var snapshot: () -> (live: String, apps: String) = { ("Not checked", "0") }
+
+    static func parts(of state: EqualiserLifecycle.State) -> (live: String, apps: String) {
+        switch state {
+        case .off: return ("Off", "0")
+        case .waitingForSound: return ("Waiting", "0")
+        case .probing: return ("Checking", "0")
+        case .running(let apps):
+            if apps.isEmpty { return ("Idle", "0") }
+            return ("Shaping", String(apps.count))
+        case .paused: return ("Paused", "0")
+        case .stopped: return ("Stopped", "0")
+        }
+    }
+}
+
+/// The saved equaliser shapes speak the shared preset and whether the volumes are full.
+/// App names stay unspoken. Nothing is tapped or changed.
+enum BandShapeVoice {
+    static var speakShape: () -> Void = {}
+}
+
+/// The equaliser rows speak whether apps are playing and whether any are left out.
+/// Names and the reason stay unspoken. Nothing is tapped or changed.
+enum BandRowVoice {
+    static var speakRows: () -> Void = {}
+    /// Not checked until the equaliser exists. Reading this does not start a tap.
+    static var snapshot: () -> (book: String, play: String, skip: String) = { ("Away", "Hidden", "Hidden") }
+}
+
+/// The equaliser row buttons speak Reset to flat and Forget this app, and whether Try again is up.
+/// App names stay unspoken. Nothing is reset or forgotten.
+enum FlatButtonVoice {
+    static var speakFlat: () -> Void = {}
+    /// The app row that is open on the card. Nil when the card is off screen or every row is closed.
+    static var openID: String?
+}
+
+/// The equaliser stop buttons speak Try again, and whether Open System Settings is beside it.
+/// Names stay unspoken. Nothing is tapped.
+enum BandStopVoice {
+    static var speakStop: () -> Void = {}
+    /// Not checked until the equaliser exists. Reading this does not start a tap.
+    static var snapshot: () -> (see: String, word: String) = { ("Away", "Hidden") }
+}
+
 // Settings > Sounds > "Per-app sound": the owner's switch, one line that says what the equaliser is doing, and a row
 // per app with its own shape switch, volume and ten bands. The card only asks the controller; it never starts one.
 
@@ -116,6 +171,15 @@ struct GSEqualiserCard: View {
     var body: some View {
         let status = status
         GSCard(EqualiserCardActions.cardTitle) {
+            HStack {
+                Spacer(minLength: 0)
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how per-app sound is set") { BandSetupVoice.speakBands() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the equaliser is doing") { BandLiveVoice.speakLive() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which equaliser preset is saved") { BandShapeVoice.speakShape() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether an equaliser app is playing") { BandRowVoice.speakRows() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the equaliser stop button says") { BandStopVoice.speakStop() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the equaliser row button says") { FlatButtonVoice.speakFlat() }
+            }
             GSToggleRow(
                 symbol: "slider.vertical.3", title: EqualiserCardActions.switchTitle,
                 text: EqualiserCardActions.switchText, isOn: $isOn)
@@ -132,6 +196,7 @@ struct GSEqualiserCard: View {
             let buttons = EqualiserCardActions.stopButtons(for: status.stop)
             if !buttons.isEmpty {
                 HStack(spacing: 10) {
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the equaliser stop button says") { BandStopVoice.speakStop() }
                     if buttons.contains(EqualiserCardActions.systemSettingsTitle) {
                         // The same link the spectrum's "Allow" uses for a refusal.
                         Button(EqualiserCardActions.systemSettingsTitle) { AudioSpectrumService.shared.openSystemSettings() }
@@ -150,10 +215,13 @@ struct GSEqualiserCard: View {
                     toggleOpen: { toggleOpen(row.bundleID) })
             }
         }
+        .onAppear { FlatButtonVoice.openID = openID }
+        .onDisappear { FlatButtonVoice.openID = nil }
     }
 
     private func toggleOpen(_ id: String) {
         openID = openID == id ? nil : id
+        FlatButtonVoice.openID = openID
     }
 }
 
@@ -292,6 +360,7 @@ private struct EqualiserBandPanel: View {
                         }),
                     options: presetOptions, label: "Preset for \(row.displayName)")
                 Spacer(minLength: 0)
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the equaliser row button says") { FlatButtonVoice.speakFlat() }
                 Button(EqualiserCardActions.resetTitle) { actions?.resetToFlat(row) }
                     .buttonStyle(GSButtonStyle())
                     .accessibilityLabel("Reset \(row.displayName) to flat")

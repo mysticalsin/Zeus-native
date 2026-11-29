@@ -1,6 +1,12 @@
 import SwiftUI
 import ZeusCore
 
+/// The Home strip speaks Add 15 minutes, End keep-awake, and whether a battery chip is beside them.
+/// It does not add time or end the session.
+enum HomeStripVoice {
+    static var speakStrip: () -> Void = {}
+}
+
 extension TopBarModel {
     /// The slim strip under Home's cards: battery and keep-awake, only when they matter.
     var homeStrip: HomeStrip {
@@ -19,6 +25,7 @@ struct HomeStripView: View {
 
     var body: some View {
         HStack(spacing: 8) {
+            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Home strip button says") { HomeStripVoice.speakStrip() }
             ForEach(Array(topBar.homeStrip.chips.enumerated()), id: \.offset) { _, chip in
                 view(for: chip)
             }
@@ -50,7 +57,7 @@ struct HomeStripView: View {
                     chipButton("plus", "Add 15 minutes") { session.add(minutes: 15) }
                 }
                 chipButton("xmark", "End keep-awake") {
-                    session.end()
+                    session.endSpoken()
                     topBar.keepAwake = false
                 }
             }

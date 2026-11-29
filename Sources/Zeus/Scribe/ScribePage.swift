@@ -1,6 +1,70 @@
 import SwiftUI
 import ZeusCore
 
+/// Saved meetings speak how many are kept and how many were saved today. Titles stay unspoken.
+enum MeetingListVoice {
+    static var speakList: () -> Void = {}
+}
+
+/// Open meeting notes speak how many decisions and action items are showing. The words stay unspoken.
+enum MeetingNotesVoice {
+    static var speakNotes: () -> Void = {}
+}
+
+/// Scribe notices speak the first storage warning and how many are waiting behind it.
+/// The warning words stay unspoken. Nothing is dismissed or deleted.
+enum ScribeNoticeVoice {
+    static var speakNotices: () -> Void = {}
+}
+
+/// The storage notice speaks its buttons, and whether another notice is waiting.
+/// The warning words stay unspoken. Nothing is dismissed, retried, or discarded.
+enum ScribeButtonVoice {
+    static var speakButtons: () -> Void = {}
+}
+
+/// The open meeting speaks Delete permanently, and whether Keep is on the page.
+/// The note and the title stay unspoken. Nothing is deleted.
+enum ScribeDeleteVoice {
+    static var speakDelete: () -> Void = {}
+}
+
+/// The meeting transcript speaks Copy, and whether the action boxes are open or done.
+/// The words stay unspoken. Nothing is copied or checked.
+enum MeetingCopyVoice {
+    static var speakCopy: () -> Void = {}
+}
+
+/// The recording input speaks whether the microphone is recorded and whether meeting audio is arriving.
+/// The warning words stay unspoken. Nothing is started or stopped.
+enum ScribeInputVoice {
+    static var speakInput: () -> Void = {}
+}
+
+/// The end screen speaks whether Scribe is counting down or finishing, and why. It does not end the meeting.
+enum ScribeEndVoice {
+    static var speakEnd: () -> Void = {}
+}
+
+/// The Scribe stage speaks ready, connecting, recording, ending, writing, notes, or needs attention,
+/// and whether the clock is running. It does not start, end, or discard a meeting.
+enum ScribeStageVoice {
+    static var speakStage: () -> Void = {}
+}
+
+/// The live Scribe lines speak the microphone, a stalled system sound, and a transcript problem.
+/// Off the recording page they are hidden. The warning words stay unspoken.
+/// Nothing is started, ended, or discarded.
+enum ScribeLineVoice {
+    static var speakLine: () -> Void = {}
+}
+
+/// The saved-meeting speaker list speaks a name waiting to be confirmed, an undo, and folded voices.
+/// Names and the undo words stay unspoken. Nothing is confirmed, undone, or restored.
+enum ScribeSpeakerVoice {
+    static var speakSpeakers: () -> Void = {}
+}
+
 /// Scribe's tab. The stage (idle, recording, writing, notes ...) changes only on session-machine events;
 /// The view clock only draws the beam, transcript reveal and wash; it never advances a recording.
 struct ScribePage: View {
@@ -15,6 +79,21 @@ struct ScribePage: View {
 
     private var pageBody: some View {
         VStack(spacing: 6) {
+            HStack {
+                Spacer(minLength: 0)
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say if recording") { topBar.speakRecording() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many meetings are saved") { MeetingListVoice.speakList() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many meeting decisions") { MeetingNotesVoice.speakNotes() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether Scribe has a storage notice") { ScribeNoticeVoice.speakNotices() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Scribe notice button says") { ScribeButtonVoice.speakButtons() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether Scribe is asking to end the meeting") { ScribeEndVoice.speakEnd() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what stage Scribe is on") { ScribeStageVoice.speakStage() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the Scribe microphone line is clear") { ScribeLineVoice.speakLine() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether a speaker name is waiting") { ScribeSpeakerVoice.speakSpeakers() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the saved meeting delete button says") { ScribeDeleteVoice.speakDelete() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the meeting card button says") { CardButtonVoice.speakCard() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the Scribe microphone is being recorded") { ScribeInputVoice.speakInput() }
+            }
             // Persistent until the person retries or dismisses it; the controller also announces it.
             // At most one storage banner is shown, the most urgent first; the rest are counted, and each
             // appears as the one above it is dismissed or resolved, so the fixed page never overflows.
@@ -88,6 +167,7 @@ private struct ScribeIssueBanner: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityLabel("Warning: \(text)")
             Spacer(minLength: 0)
+            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Scribe notice button says") { ScribeButtonVoice.speakButtons() }
             if let actionTitle {
                 NotchActionButton(title: actionTitle, tint: TopBarStyle.rec) { action() }
             }
@@ -119,6 +199,7 @@ private struct ScribeUnsavedBanner: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityLabel("Warning: \(text)")
             Spacer(minLength: 0)
+            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Scribe notice button says") { ScribeButtonVoice.speakButtons() }
             if confirming {
                 NotchActionButton(title: "Keep meeting", tint: TopBarStyle.rec) { scribe.keepUnsaved() }
                 NotchActionButton(title: "Discard meeting", tint: Theme.cloudSecondary, filled: false) {
@@ -452,6 +533,7 @@ private struct ScribeRecapDetail: View {
                 setActionItem: { scribe.setActionItem($0, done: $1, for: recap.id) },
                 close: { scribe.closeRecap() },
                 actions: {
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the saved meeting delete button says") { ScribeDeleteVoice.speakDelete() }
                     if scribe.pendingDeleteID == recap.id {
                         ScribeDeleteConfirm(scribe: scribe, id: recap.id)
                     } else {
@@ -605,6 +687,7 @@ private struct ScribeRecording: View {
                 stopControl
                 ScribeLiveClock(state: state, elapsed: scribe.elapsed)
                 Spacer(minLength: 0)
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the Scribe microphone line is clear") { ScribeLineVoice.speakLine() }
                 ScribeCircleButton(symbol: "trash", label: "Discard recording", hint: "Asks before throwing this meeting away.") {
                     scribe.requestDiscard()
                 }
@@ -655,6 +738,7 @@ struct ScribeInputStatus: View {
         let mic = scribe.micIndicator
         let system = scribe.systemIndicator
         HStack(spacing: 14) {
+            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the Scribe microphone is being recorded") { ScribeInputVoice.speakInput() }
             HStack(spacing: 5) {
                 Image(systemName: mic.isRecorded ? "mic.fill" : "mic.slash.fill")
                     .font(.system(size: 10, weight: .bold))
@@ -826,9 +910,12 @@ private struct ScribeConfirmEnd: View {
             VStack(spacing: 8) {
                 let heading = scribe.endStopRequested ? "Finishing recording…"
                     : "Meeting ending in \(scribe.endingRemaining ?? 9)s"
-                Text(heading).font(TopBarStyle.label(14, .semibold)).foregroundStyle(Theme.cloudPrimary)
-                    .accessibilityHidden(true)
-                    .background { ScribeAccessibilityFocusAnchor(label: heading, focusToken: scribe.focusToken) }
+                HStack(spacing: 8) {
+                    Text(heading).font(TopBarStyle.label(14, .semibold)).foregroundStyle(Theme.cloudPrimary)
+                        .accessibilityHidden(true)
+                        .background { ScribeAccessibilityFocusAnchor(label: heading, focusToken: scribe.focusToken) }
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether Scribe is asking to end the meeting") { ScribeEndVoice.speakEnd() }
+                }
                 Text(scribe.endingReason == .boundCallAppClosed
                      ? "The call app closed. Keep recording to continue this meeting."
                      : "You asked to stop. Keep recording to cancel the countdown.")
@@ -970,6 +1057,56 @@ struct ScribeSpeakerTools {
     }
 }
 
+/// The name editor speaks Save name or that it is dim, and whether Play 3 seconds is on the editor.
+/// Names stay unspoken. Nothing is saved or played.
+enum NameButtonVoice {
+    static var speakName: () -> Void = {}
+    static var ownerID: String?
+    static var editing = false
+    static var play = false
+    static var saveReady = false
+
+    static func sync(id: String, editing: Bool, play: Bool, saveReady: Bool) {
+        if editing {
+            ownerID = id
+            self.editing = true
+            self.play = play
+            self.saveReady = saveReady
+        } else if ownerID == id {
+            release(id)
+        }
+    }
+
+    static func release(_ id: String) {
+        guard ownerID == id else { return }
+        ownerID = nil
+        editing = false
+        play = false
+        saveReady = false
+    }
+}
+
+/// Confirm, Not them, and Accept speak whether each is on a speaker row.
+/// Names stay unspoken. Nothing is confirmed or accepted.
+enum ConfirmButtonVoice {
+    static var speakConfirm: () -> Void = {}
+    static var rows: [String: (confirm: Bool, accept: Bool)] = [:]
+
+    static func sync(id: String, confirm: Bool, accept: Bool) {
+        rows[id] = (confirm, accept)
+    }
+
+    static func release(_ id: String) {
+        rows[id] = nil
+    }
+
+    static var parts: (confirm: String, accept: String) {
+        let confirm = rows.values.contains { $0.confirm }
+        let accept = rows.values.contains { $0.accept }
+        return (confirm ? "Shown" : "Hidden", accept ? "Shown" : "Hidden")
+    }
+}
+
 /// One speaker of the meeting: colour dot, name, talk time and a thin bar for their share of the talking.
 /// With tools, the name is a button: tap it, type a name, press Return. A suggestion shows as "Name?" with Accept.
 private struct ScribeSpeakerRow: View {
@@ -994,6 +1131,8 @@ private struct ScribeSpeakerRow: View {
             HStack(spacing: 6) {
                 Circle().fill(tint).frame(width: 7, height: 7)
                 if canRename {
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the name button says") { NameButtonVoice.speakName() }
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the confirm button says") { ConfirmButtonVoice.speakConfirm() }
                     Button { startEditing() } label: {
                         Text(shownName)
                             .font(TopBarStyle.label(11, .semibold)).foregroundStyle(Theme.cloudPrimary).lineLimit(1)
@@ -1036,6 +1175,11 @@ private struct ScribeSpeakerRow: View {
         .accessibilityElement(children: editing ? .contain : .ignore)
         .accessibilityLabel(entry.speaker.displayName)
         .accessibilityValue("\(time), \(percent) percent of the talking")
+        .onAppear { syncName(); syncConfirm() }
+        .onDisappear { NameButtonVoice.release(entry.speaker.id); ConfirmButtonVoice.release(entry.speaker.id) }
+        .onChange(of: editing) { syncName(); syncConfirm() }
+        .onChange(of: draft) { syncName() }
+        .onChange(of: confirmFlags) { syncConfirm() }
     }
 
     private var suggestion: ScribeNameSuggestion? {
@@ -1117,12 +1261,34 @@ private struct ScribeSpeakerRow: View {
                     .font(TopBarStyle.label(9)).foregroundStyle(Theme.cloudSecondary)
             }
             HStack(spacing: 6) {
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the name button says") { NameButtonVoice.speakName() }
                 NotchActionButton(title: "Save name", tint: TopBarStyle.rec) { commit() }
                     .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 NotchActionButton(title: "Cancel", tint: Theme.cloudSecondary, filled: false) { editing = false }
             }
         }
         .padding(.top, 3)
+    }
+
+    private var confirmFlags: String {
+        let waiting = !editing && identity != nil && identity?.confirmed == false
+        let offered = !editing && suggestion != nil
+        return "\(waiting)-\(offered)"
+    }
+
+    private func syncConfirm() {
+        let waiting = !editing && identity != nil && identity?.confirmed == false
+        let offered = !editing && suggestion != nil
+        ConfirmButtonVoice.sync(id: entry.speaker.id, confirm: waiting, accept: offered)
+    }
+
+    private func syncName() {
+        NameButtonVoice.sync(
+            id: entry.speaker.id,
+            editing: editing,
+            play: editing && tools?.playSample != nil,
+            saveReady: !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        )
     }
 
     private func startEditing() {
@@ -1219,6 +1385,10 @@ private struct ScribeMeetingBody<Actions: View>: View {
                         card("Decisions") { bullets(notes.decisions, empty: "None found.") }
                         if stats.isWorthShowing {
                             card("Speakers") {
+                                HStack {
+                                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether a speaker name is waiting") { ScribeSpeakerVoice.speakSpeakers() }
+                                    Spacer()
+                                }
                                 speakerHistoryControls
                                 ForEach(Array(stats.speakers.enumerated()), id: \.offset) { _, entry in
                                     ScribeSpeakerRow(
@@ -1380,6 +1550,9 @@ private struct ScribeMeetingBody<Actions: View>: View {
                 Text("Transcript").font(TopBarStyle.label(10, .semibold)).foregroundStyle(ScribeNotesStyle.accent)
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the meeting copy button says") { MeetingCopyVoice.speakCopy() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the transcript block button says") { BlockButtonVoice.speakBlock() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the assign button says") { AssignButtonVoice.speakAssign() }
                 if let speakerTools, !segments.isEmpty {
                     Button("Copy") { speakerTools.copyTranscript() }
                         .buttonStyle(.plain)

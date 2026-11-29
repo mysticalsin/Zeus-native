@@ -1,6 +1,29 @@
 import SwiftUI
 import ZeusCore
 
+/// The tiling picture speaks how many windows are tiled and on how many screens. Nothing is moved.
+enum TileLayoutVoice {
+    static var speakLayout: () -> Void = {}
+}
+
+/// The tiling access row speaks whether Accessibility is on, whether a key note is waiting,
+/// and whether Open Permissions is on the page. Nothing is opened, and tiling is not paused.
+enum TilingAccessVoice {
+    static var speakAccess: () -> Void = {}
+}
+
+/// The tiling pause button speaks Pause, Resume, or that it is hidden, and whether the switch is on.
+/// Nothing is paused or turned on.
+enum TilingPauseVoice {
+    static var speakPause: () -> Void = {}
+}
+
+/// The tiling key buttons speak which pair is checked, and whether the key card is up.
+/// The chords stay unspoken. Nothing is changed.
+enum TilingKeyVoice {
+    static var speakKeys: () -> Void = {}
+}
+
 /// The Tiling tab: the switch and the state beside it, the gaps and the key pair, a picture of the layout as it
 /// is now, and the keys. The design note is `docs/TILING-DESIGN.md`.
 ///
@@ -52,6 +75,9 @@ private struct TilingControls: View {
             Image(systemName: "rectangle.split.2x2.fill").font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.accent)
             Text("Tiling").font(TopBarStyle.label(12, .semibold)).foregroundStyle(Theme.cloudPrimary)
             Spacer(minLength: 0)
+            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say tiling") { topBar.speakTiling() }
+            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether Accessibility is on for tiling") { TilingAccessVoice.speakAccess() }
+            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the tiling pause button says") { TilingPauseVoice.speakPause() }
             if phase == .running || phase == .paused {
                 GlyphButton(symbol: phase == .paused ? "play.fill" : "pause.fill", size: 10,
                             label: phase == .paused ? "Resume tiling" : "Pause tiling") { tiling.togglePause() }
@@ -122,6 +148,7 @@ private struct TilingControls: View {
         HStack(spacing: 6) {
             Text("Keys").font(TopBarStyle.label(10.5)).foregroundStyle(Theme.cloudSecondary)
             Spacer(minLength: 4)
+            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which tiling key button is checked") { TilingKeyVoice.speakKeys() }
             ForEach(TileModifierBase.allCases, id: \.self) { base in
                 let selected = tiling.config.base == base
                 Button { tiling.chooseBase(base) } label: {
@@ -172,7 +199,11 @@ private struct TilingLayoutPicture: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("LAYOUT").font(TopBarStyle.label(9, .bold)).foregroundStyle(Theme.cloudQuiet)
+            HStack(spacing: 6) {
+                Text("LAYOUT").font(TopBarStyle.label(9, .bold)).foregroundStyle(Theme.cloudQuiet)
+                Spacer(minLength: 0)
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many windows are tiled") { TileLayoutVoice.speakLayout() }
+            }
             if tiling.picture.isEmpty || windowCount == 0 {
                 VStack(spacing: 6) {
                     Image(systemName: "rectangle.split.2x2").font(.system(size: 22, weight: .semibold)).foregroundStyle(Theme.cloudSecondary)

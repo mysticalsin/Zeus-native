@@ -2,6 +2,17 @@ import Observation
 import SwiftUI
 import ZeusCore
 
+/// The separate browser speaks uv, browser-use, Chromium, and whether sites are limited. Nothing is downloaded.
+enum SeparateBrowserVoice {
+    static var speakBrowser: () -> Void = {}
+}
+
+/// The separate-browser button speaks Set up or Check again, and whether Set up is dim.
+/// Nothing is downloaded.
+enum BrowserButtonVoice {
+    static var speakButton: () -> Void = {}
+}
+
 /// What the "Separate browser (browser-use)" option needs, and the button that fetches it.
 @MainActor
 @Observable
@@ -44,9 +55,14 @@ struct GSBrowserUseRows: View {
 
     var body: some View {
         let status = model.status
+        HStack {
+            Spacer(minLength: 0)
+            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how the separate browser is set") { SeparateBrowserVoice.speakBrowser() }
+        }
         GSRow(symbol: "checklist", title: "Separate browser setup",
               text: "Zeus runs a separate browser in its own profile. Nothing is downloaded until you press Set up.") {
             HStack(spacing: 8) {
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the separate browser button says") { BrowserButtonVoice.speakButton() }
                 if model.working { ProgressView().controlSize(.small) }
                 Button(status?.ready == true ? "Check again" : "Set up") {
                     if status?.ready == true { Task { await model.refresh() } } else { model.setUp() }

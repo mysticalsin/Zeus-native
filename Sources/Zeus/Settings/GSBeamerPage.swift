@@ -2,6 +2,25 @@ import AppKit
 import SwiftUI
 import ZeusCore
 
+/// The Beamer pause and bring-back buttons speak Pause or Resume, and whether Bring back is dim.
+/// Nothing is paused or sent home.
+enum BeamerPauseVoice {
+    static var speakPause: () -> Void = {}
+}
+
+/// The Beamer card speaks Install, Start, Machines panel, Allow, and Switch to.
+/// Nothing is installed or started.
+enum BeamButtonVoice {
+    static var speakBeam: () -> Void = {}
+}
+
+/// The Zeus and Beamer card speaks start, the crossing light, and the Continuity tab. It does not start Beamer.
+enum BeamerSetupVoice {
+    static var speakSetup: () -> Void = {}
+    /// Whether the open notch already shows the Continuity tab. Reading it does not move the keyboard.
+    static var continuityOn: () -> Bool = { false }
+}
+
 /// Settings › Beamer: install and open Beamer, see its machines, pause crossing, and decide how
 /// Zeus shows it. Beamer (uk.co.kalkman.beamer) shares one keyboard and mouse across Macs and PCs;
 /// docs/BEAMER.md says what Zeus can and cannot steer.
@@ -19,6 +38,7 @@ struct BeamerSettingsPage: View {
             GSRow(symbol: "rectangle.connected.to.line.below", title: status.headline,
                   text: status.version.map { "Beamer \($0)" } ?? (status.availability == .notInstalled ? installNote : "Pair machines inside Beamer, once.")) {
                 HStack(spacing: 10) {
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Beamer card button says") { BeamButtonVoice.speakBeam() }
                     switch status.availability {
                     case .notInstalled:
                         // QA7 round 11 (report-11.md hang): no `beamer.downloadedImage` read
@@ -38,13 +58,19 @@ struct BeamerSettingsPage: View {
         GSCard("Sharing") {
             GSRow(symbol: status.paused == true ? "play.circle" : "pause.circle", title: status.paused == true ? "Crossing is paused" : "Pause crossing",
                   text: status.availability == .ready ? status.link.summary : "Needs Beamer running and Accessibility for Zeus.") {
-                Button(status.paused == true ? "Resume" : "Pause") { Task { await beamer.perform(status.paused == true ? .resume : .pause) } }
-                    .buttonStyle(GSButtonStyle()).disabled(status.availability != .ready || beamer.busy)
+                HStack(spacing: 8) {
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Beamer pause button says") { BeamerPauseVoice.speakPause() }
+                    Button(status.paused == true ? "Resume" : "Pause") { Task { await beamer.perform(status.paused == true ? .resume : .pause) } }
+                        .buttonStyle(GSButtonStyle()).disabled(status.availability != .ready || beamer.busy)
+                }
             }
             GSDivider()
             GSRow(symbol: "house", title: "Bring input back to this Mac", text: "When your keyboard and mouse are on another machine.") {
-                Button("Bring back") { Task { await beamer.perform(.returnHome) } }
-                    .buttonStyle(GSButtonStyle()).disabled(status.availability != .ready || !status.isCrossed || beamer.busy)
+                HStack(spacing: 8) {
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Beamer pause button says") { BeamerPauseVoice.speakPause() }
+                    Button("Bring back") { Task { await beamer.perform(.returnHome) } }
+                        .buttonStyle(GSButtonStyle()).disabled(status.availability != .ready || !status.isCrossed || beamer.busy)
+                }
             }
             if status.availability == .needsPermission {
                 GSDivider()
@@ -72,6 +98,10 @@ struct BeamerSettingsPage: View {
             GSInfo(text: "Beamer pairs Macs, Windows, Linux, iPhone and Android machines. An iPad uses Apple\u{2019}s Universal Control (System Settings \u{203A} Displays), which no app can steer. Zeus shows Continuity for the machines Beamer has.")
         }
         GSCard("Zeus and Beamer") {
+            HStack {
+                Spacer(minLength: 0)
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how Beamer is set") { BeamerSetupVoice.speakSetup() }
+            }
             GSToggleRow(symbol: "power", title: "Start Beamer when Zeus starts", text: "Opens it hidden in the menu bar. Beamer\u{2019}s own \u{201C}Start at login\u{201D} switch is in Beamer\u{2019}s settings.", isOn: store.boolBinding("beamer.autoStart"))
             GSDivider()
             GSToggleRow(symbol: "light.max", title: "Light the notch when control crosses", text: "A cue from Zeus when your keyboard and mouse move to another machine, and when they come back. Needs Accessibility to read Beamer.", isOn: store.boolBinding("beamer.cue"))

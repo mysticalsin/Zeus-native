@@ -2,6 +2,12 @@ import AppKit
 import SwiftUI
 import ZeusCore
 
+/// The meeting end buttons speak End meeting now, Keep recording, Retry save, or Open notes.
+/// Nothing is ended or saved.
+enum MeetButtonVoice {
+    static var speakMeet: () -> Void = {}
+}
+
 /// One native card follows the real end workflow. It never advances a session or simulates completion.
 /// Production controllers present it; inert automated controllers never construct an NSPanel.
 @MainActor
@@ -64,6 +70,9 @@ private struct ScribeEndWindowView: View {
                 Label("Meetings", systemImage: "waveform.and.mic")
                     .font(.system(size: 12, weight: .semibold))
                 Spacer()
+                Button { MeetButtonVoice.speakMeet() } label: { Image(systemName: "speaker.wave.2.fill") }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Say what the meeting end button says")
                 Button(action: dismiss) { Image(systemName: "xmark") }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Hide meeting window")

@@ -1,6 +1,52 @@
 import SwiftUI
 import ZeusCore
 
+/// The Home note speaks whether one is saved and whether its card is on Home. The words stay unspoken.
+enum HomeNoteVoice {
+    static var speakNote: () -> Void = {}
+}
+
+/// The agent queue speaks how many are working and how many need you. Names stay unspoken.
+enum AgentWorkVoice {
+    static var speakWork: () -> Void = {}
+}
+
+/// The agent list speaks how many are listed, whether Stop all is showing, and whether the picker is open.
+/// It does not stop a run or speak a name.
+enum AgentListVoice {
+    static var speakList: () -> Void = {}
+}
+
+/// Start focus and Open Agents on the Home cards. Nothing is started or opened.
+enum HomeCardVoice {
+    static var speakCards: () -> Void = {}
+    static var onHome = false
+    static var focus = "Away"
+    static var agents = "Away"
+
+    static func sync(focus: String, agents: String) {
+        onHome = true
+        self.focus = focus
+        self.agents = agents
+    }
+
+    static func close() {
+        onHome = false
+        focus = "Away"
+        agents = "Away"
+    }
+}
+
+/// Stop and Open terminal on an agent row. Nothing is stopped or opened.
+enum AgentRowVoice {
+    static var speakRow: () -> Void = {}
+}
+
+/// The world clock card speaks how many cities are saved and whether every one is showing. Names stay unspoken.
+enum WorldClockCardVoice {
+    static var speakCities: () -> Void = {}
+}
+
 /// Sizes of the customise bar under Home's cards.
 enum HomeCustomize {
     static let rowHeight: CGFloat = 28
@@ -72,6 +118,9 @@ struct HomeWidgetCard: View {
             case "lyrics": musicLyrics(playing)
             default: musicArt(playing)
             }
+        }
+        .overlay(alignment: .topLeading) {
+            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which music face is on home") { MusicCardVoice.speakCard() }
         }
     }
 
@@ -182,9 +231,17 @@ struct HomeWidgetCard: View {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(alignment: .top) {
                         caption("Focus", running ? (timer.phase == .rest ? "Break" : "Focusing") : "Ready")
-                        Spacer()
+                        Spacer(minLength: 4)
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the time left") { topBar.speakTimeLeft() }
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the focus card says") { FocusCardVoice.speakCard() }
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the home card button says") { HomeCardVoice.speakCards() }
                         GlanceRoundButton(symbol: running ? "stop.fill" : "play.fill", filled: true, label: running ? "Stop focus" : "Start focus") {
-                            if running { topBar.focus.stop() } else { topBar.focus.start() }
+                            if running {
+                                if topBar.focus.isPlainTimer { topBar.focus.stop() }
+                                else { topBar.speakFocus(topBar.endFocusSession()) }
+                            } else {
+                                topBar.speakFocus(topBar.beginFocus())
+                            }
                         }
                     }
                     Spacer(minLength: 0)
@@ -221,7 +278,11 @@ struct HomeWidgetCard: View {
 
     private func weatherSummary(_ weather: WeatherSnapshot) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            caption("Weather", place.isEmpty ? weather.phrase : "\(place) · \(weather.phrase)")
+            HStack(spacing: 6) {
+                caption("Weather", place.isEmpty ? weather.phrase : "\(place) · \(weather.phrase)")
+                Spacer(minLength: 0)
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the weather card says") { SummaryCardVoice.speakCard() }
+            }
             Spacer(minLength: 0)
             HStack(alignment: .lastTextBaseline) {
                 Text(topBar.temperature(weather.temperature)).font(GlanceType.numeral).foregroundStyle(.white)
@@ -232,7 +293,7 @@ struct HomeWidgetCard: View {
     }
 
     private func weatherHourly(_ weather: WeatherSnapshot) -> some View {
-        let hours = Array(weather.hours.prefix(8))
+        let hours = Array(weather.hours.prefix(HourStripAsk.shown))
         return VStack(alignment: .leading, spacing: 2) {
             caption("Next hours", place.isEmpty ? weather.phrase : "\(place) · \(topBar.temperature(weather.temperature))")
             Spacer(minLength: 0)
@@ -249,9 +310,13 @@ struct HomeWidgetCard: View {
     }
 
     private func weatherDays(_ weather: WeatherSnapshot) -> some View {
-        let days = Array(weather.days.prefix(4))
+        let days = Array(weather.days.prefix(DayRowAsk.shown))
         return VStack(alignment: .leading, spacing: 0) {
-            Text(place.isEmpty ? "Days" : "Days · \(place)").font(GlanceType.title).foregroundStyle(Color.white.opacity(0.70)).lineLimit(1)
+            HStack(spacing: 6) {
+                Text(place.isEmpty ? "Days" : "Days · \(place)").font(GlanceType.title).foregroundStyle(Color.white.opacity(0.70)).lineLimit(1)
+                Spacer(minLength: 0)
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the day row fits") { DayRowVoice.speakRow() }
+            }
             Spacer(minLength: 0)
             if days.isEmpty {
                 Text("Forecast updating").font(GlanceType.title).foregroundStyle(Color.white.opacity(0.5))
@@ -273,7 +338,11 @@ struct HomeWidgetCard: View {
 
     private func weatherFeels(_ weather: WeatherSnapshot) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            caption("Feels like", place.isEmpty ? weather.phrase : "\(place) · \(weather.phrase)")
+            HStack(spacing: 6) {
+                caption("Feels like", place.isEmpty ? weather.phrase : "\(place) · \(weather.phrase)")
+                Spacer(minLength: 0)
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether it feels warmer than the air") { FeelsCardVoice.speakCard() }
+            }
             Spacer(minLength: 0)
             Text(topBar.temperature(weather.apparent)).font(GlanceType.numeral).foregroundStyle(.white)
             Text("Actual \(topBar.temperature(weather.temperature)) · Humidity \(weather.humidity)%")
@@ -284,7 +353,11 @@ struct HomeWidgetCard: View {
     private func weatherWind(_ weather: WeatherSnapshot) -> some View {
         let speed = topBar.useCelsius ? weather.wind : weather.wind * 0.621371
         return VStack(alignment: .leading, spacing: 0) {
-            caption("Wind", place.isEmpty ? weather.phrase : place)
+            HStack(spacing: 6) {
+                caption("Wind", place.isEmpty ? weather.phrase : place)
+                Spacer(minLength: 0)
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how fast the wind card is") { WindCardVoice.speakCard() }
+            }
             Spacer(minLength: 0)
             HStack(alignment: .lastTextBaseline, spacing: 6) {
                 WindGauge(fraction: min(1, weather.wind / 60), tint: Color(red: 0.55, green: 0.85, blue: 0.95))
@@ -322,7 +395,9 @@ struct HomeWidgetCard: View {
         return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top) {
                 caption("Calendar", subtitle)
-                Spacer()
+                Spacer(minLength: 4)
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what's next") { sayNext() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether anything is waiting on the next card") { NextCardVoice.speakCard() }
                 openCalendar()
             }
             Spacer(minLength: 0)
@@ -332,7 +407,7 @@ struct HomeWidgetCard: View {
     }
 
     private func calendarMonth(compact: Bool) -> some View {
-        MiniMonth(events: topBar.events + topBar.calendarEvents, open: { topBar.selectedTab = .calendar })
+        MiniMonth(events: topBar.events + topBar.calendarEvents, open: { topBar.selectedTab = .calendar }, sayDate: { sayTheDate() })
     }
 
     private var calendarWeek: some View {
@@ -345,6 +420,8 @@ struct HomeWidgetCard: View {
             HStack(alignment: .top) {
                 caption("This week", "\(calendar.component(.weekOfYear, from: today)) · \(ZeusDates.string(today, template: "MMMM"))")
                 Spacer()
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say this week") { topBar.speakWeek() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether today is a busy day") { WeekStripVoice.speakStrip() }
                 openCalendar()
             }
             Spacer(minLength: 0)
@@ -368,7 +445,7 @@ struct HomeWidgetCard: View {
     }
 
     private var calendarAgenda: some View {
-        AgendaList(events: upcoming, open: { topBar.selectedTab = .calendar })
+        AgendaList(events: upcoming, open: { topBar.selectedTab = .calendar }, say: { topBar.speakAgenda() })
     }
 
     // MARK: Clock (analog, digital, elastic, blue halo)
@@ -392,17 +469,24 @@ struct HomeWidgetCard: View {
                     Text(context.date.formatted(ZeusDates.style.hour().minute())).font(.system(size: 22, weight: .light).monospacedDigit()).foregroundStyle(.white)
                     Text(ZeusDates.string(context.date, template: "EEEMMMd")).font(GlanceType.title).foregroundStyle(Color.white.opacity(0.55))
                 }
+                .accessibilityElement(children: .combine)
                 Spacer(minLength: 0)
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the time") { sayClock() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which clock face is on home") { ClockCardVoice.speakCard() }
             }
-            .frame(maxHeight: .infinity)
-            .accessibilityElement(children: .combine)
+            .frame(maxHeight: .infinity, alignment: .top)
         }
     }
 
     private var clockDigital: some View {
         TickingView(interval: 1) { context in
             VStack(alignment: .leading, spacing: 0) {
-                caption("Clock", ZeusDates.string(context.date, template: "EEEEMMMd"))
+                HStack(alignment: .top) {
+                    caption("Clock", ZeusDates.string(context.date, template: "EEEEMMMd"))
+                    Spacer(minLength: 4)
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the time") { sayClock() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which clock face is on home") { ClockCardVoice.speakCard() }
+                }
                 Spacer(minLength: 0)
                 Text(context.date.formatted(ZeusDates.style.hour().minute())).font(GlanceType.numeral).monospacedDigit().foregroundStyle(.white)
             }
@@ -415,7 +499,12 @@ struct HomeWidgetCard: View {
             // A spring on every second: the digits squash, stretch and settle.
             let kick = animatesFreely ? exp(-5 * fraction) * cos(20 * fraction) : 0
             VStack(alignment: .leading, spacing: 0) {
-                caption("Clock", ZeusDates.string(context.date, template: "EEEEMMMd"))
+                HStack(alignment: .top) {
+                    caption("Clock", ZeusDates.string(context.date, template: "EEEEMMMd"))
+                    Spacer(minLength: 4)
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the time") { sayClock() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which clock face is on home") { ClockCardVoice.speakCard() }
+                }
                 Spacer(minLength: 0)
                 HStack(alignment: .lastTextBaseline, spacing: 2) {
                     Text(context.date.formatted(ZeusDates.style.hour().minute())).font(.system(size: 44, weight: .semibold, design: .rounded).monospacedDigit())
@@ -438,7 +527,12 @@ struct HomeWidgetCard: View {
                 .frame(width: 84, height: 84)
                 .accessibilityElement(children: .combine)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(ZeusDates.string(context.date, template: "EEEE")).font(GlanceType.media).foregroundStyle(.white)
+                    HStack(alignment: .top, spacing: 4) {
+                        Text(ZeusDates.string(context.date, template: "EEEE")).font(GlanceType.media).foregroundStyle(.white)
+                        Spacer(minLength: 0)
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the time") { sayClock() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which clock face is on home") { ClockCardVoice.speakCard() }
+                    }
                     Text(ZeusDates.string(context.date, template: "MMMd")).font(GlanceType.title).foregroundStyle(Color.white.opacity(0.55))
                 }
                 Spacer(minLength: 0)
@@ -454,7 +548,13 @@ struct HomeWidgetCard: View {
         return GlanceCard(tint: kind.tint) {
             TickingView(interval: 1) { context in
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("World clock").font(GlanceType.title).foregroundStyle(Color.white.opacity(0.70))
+                    HStack(alignment: .top) {
+                        Text("World clock").font(GlanceType.title).foregroundStyle(Color.white.opacity(0.70))
+                        Spacer(minLength: 4)
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the world clock") { sayWorld(at: context.date) }
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many world clock cities") { WorldClockCardVoice.speakCities() }
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether a world clock city is a day ahead") { ZoneDayVoice.speakDays() }
+                    }
                     Spacer(minLength: 0)
                     ForEach(zones.prefix(3), id: \.identifier) { zone in
                         HStack {
@@ -488,8 +588,15 @@ struct HomeWidgetCard: View {
         return GlanceCard(tint: kind.tint) {
             VStack(alignment: .leading, spacing: 0) {
                 if let target {
-                    let days = CountdownMath.days(to: target, now: Date(), calendar: ZeusDates.calendar())
-                    caption(title.isEmpty ? "Countdown" : title, target.formatted(ZeusDates.style.weekday(.abbreviated).day().month(.abbreviated)))
+                    let days = CountdownAsk.days(to: target, now: Date(), calendar: ZeusDates.calendar())
+                    HStack(alignment: .top) {
+                        caption(title.isEmpty ? "Countdown" : title, target.formatted(ZeusDates.style.weekday(.abbreviated).day().month(.abbreviated)))
+                        Spacer(minLength: 4)
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the countdown") {
+                            topBar.speakCountdown(title, days)
+                        }
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the countdown card says") { CountCardVoice.speakCard() }
+                    }
                     Spacer(minLength: 0)
                     HStack(alignment: .lastTextBaseline, spacing: 6) {
                         Text("\(abs(days))").font(GlanceType.numeral).monospacedDigit().foregroundStyle(.white)
@@ -497,7 +604,14 @@ struct HomeWidgetCard: View {
                     }
                     .accessibilityElement(children: .combine)
                 } else {
-                    caption("Countdown", "Pick a date in Settings")
+                    HStack(alignment: .top) {
+                        caption("Countdown", "Pick a date in Settings")
+                        Spacer(minLength: 4)
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the countdown") {
+                            topBar.speakNoCountdown()
+                        }
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the countdown card says") { CountCardVoice.speakCard() }
+                    }
                     Spacer(minLength: 0)
                     Text("Appearance › Home").font(GlanceType.title).foregroundStyle(Color.white.opacity(0.4))
                 }
@@ -511,7 +625,12 @@ struct HomeWidgetCard: View {
         let text = topBar.note.trimmingCharacters(in: .whitespacesAndNewlines)
         return GlanceCard(tint: kind.tint) {
             VStack(alignment: .leading, spacing: 4) {
-                caption("Note", text.isEmpty ? "Pinned to Home" : "Pinned")
+                HStack(alignment: .top) {
+                    caption("Note", text.isEmpty ? "Pinned to Home" : "Pinned")
+                    Spacer(minLength: 4)
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Read my note") { sayNote() }
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether a home note is saved") { HomeNoteVoice.speakNote() }
+                }
                 if text.isEmpty {
                     Spacer(minLength: 0)
                     Text("Write one in the field below").font(GlanceType.title).foregroundStyle(Color.white.opacity(0.4))
@@ -538,7 +657,12 @@ struct HomeWidgetCard: View {
             VStack(alignment: .leading, spacing: 0) {
                 if let level = topBar.battery?.level {
                     let charging = topBar.battery?.charging == true
-                    caption("Battery", charging ? "Charging" : (topBar.battery?.pluggedIn == true ? "Plugged in" : "On battery"))
+                    HStack(alignment: .top) {
+                        caption("Battery", charging ? "Charging" : (topBar.battery?.pluggedIn == true ? "Plugged in" : "On battery"))
+                        Spacer(minLength: 4)
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the battery") { sayBattery() }
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the battery card says") { BatteryCardVoice.speakCard() }
+                    }
                     Spacer(minLength: 0)
                     HStack(alignment: .lastTextBaseline) {
                         Text("\(level)%").font(GlanceType.numeral).monospacedDigit().foregroundStyle(level <= 20 && !charging ? Theme.danger : .white)
@@ -548,7 +672,12 @@ struct HomeWidgetCard: View {
                     }
                     ProgressBarLine(fraction: Double(level) / 100, tint: level <= 20 && !charging ? Theme.danger : Theme.leaf).padding(.top, 6)
                 } else {
-                    caption("Battery", "No battery on this Mac")
+                    HStack(alignment: .top) {
+                        caption("Battery", "No battery on this Mac")
+                        Spacer(minLength: 4)
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the battery") { sayBattery() }
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the battery card says") { BatteryCardVoice.speakCard() }
+                    }
                     Spacer(minLength: 0)
                 }
             }
@@ -562,12 +691,63 @@ struct HomeWidgetCard: View {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .top) {
                     caption("Agents", agentSummary)
-                    Spacer()
+                    Spacer(minLength: 4)
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say who's working") { topBar.speakAgents() }
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many agents are working") { AgentWorkVoice.speakWork() }
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the agents card says") { AgentCardVoice.speakCard() }
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether Stop all is showing") { AgentListVoice.speakList() }
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the home card button says") { HomeCardVoice.speakCards() }
                     GlanceRoundButton(symbol: "arrow.up.right", filled: true, label: "Open Agents") { topBar.selectedTab = .agents }
                 }
                 Spacer(minLength: 0)
                 Image(systemName: "bolt.fill").font(.system(size: 26)).foregroundStyle(Theme.glow).accessibilityHidden(true)
             }
+        }
+    }
+
+    private func sayNote() {
+        let text = topBar.note
+        if NoteAsk.refuses(text) {
+            topBar.speakSecretNote()
+        } else if NoteAsk.line(text) == nil {
+            topBar.speakNoNote()
+        } else {
+            topBar.speakNote(text)
+        }
+    }
+
+    private func sayTheDate() {
+        let parts = DateAsk.parts(now: Date(), timeZone: .current)
+        topBar.speakDate(parts.weekday, parts.date)
+    }
+
+    private func sayWorld(at now: Date) {
+        let readings = WorldClockZones.parse(SettingsStore.shared.string("home.worldClock.zones")).prefix(3).map { zone in
+            let parts = CityTimeAsk.parts(now: now, timeZone: zone)
+            return CityTimeReading(city: CityTimeAsk.placeName(for: zone), time: parts.time, period: parts.period)
+        }
+        topBar.speakWorldClock(Array(readings))
+    }
+
+    private func sayClock() {
+        let parts = ClockAsk.parts(now: Date(), timeZone: .current)
+        topBar.speakClock(parts.time, parts.period)
+    }
+
+    private func sayNext() {
+        guard let event = topBar.nextEvent() else {
+            topBar.speakNoNextEvent()
+            return
+        }
+        let when = NextEventAsk.whenLine(event.start, allDay: event.isAllDay)
+        topBar.speakNextEvent(event.title, when, event.isAllDay)
+    }
+
+    private func sayBattery() {
+        if let battery = topBar.battery {
+            topBar.speakBattery(battery.level, battery.charging, battery.pluggedIn)
+        } else {
+            topBar.speakNoBattery()
         }
     }
 }
@@ -589,6 +769,12 @@ enum CountdownMath {
         default: "days to go"
         }
     }
+}
+
+/// The world clock day marks speak whether a shown city is a day ahead, behind, or on today.
+/// City names and clock times stay unspoken.
+enum ZoneDayVoice {
+    static var speakDays: () -> Void = {}
 }
 
 /// "Europe/London, America/New_York": the zones the world clock shows.
@@ -810,10 +996,23 @@ struct AnalogClock: View {
     }
 }
 
+/// The next-event card speaks whether it is on Home and whether the timed event has started.
+/// It does not open the calendar or speak the title.
+enum NextCardVoice {
+    static var speakCard: () -> Void = {}
+}
+
+/// The month card speaks how many days have an event and whether today is one of them.
+/// It does not open the calendar or speak an event name.
+enum MonthCardVoice {
+    static var speakCard: () -> Void = {}
+}
+
 /// A month in a card: weekday initials, the days, today filled, a dot under days with events.
 struct MiniMonth: View {
     let events: [TopBarModel.CalendarItem]
     let open: () -> Void
+    var sayDate: () -> Void = {}
 
     var body: some View {
         let calendar = ZeusDates.calendar()
@@ -824,7 +1023,9 @@ struct MiniMonth: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text(ZeusDates.string(now, template: "MMMM")).font(.system(size: 10.5, weight: .semibold)).foregroundStyle(Color.white.opacity(0.78))
-                Spacer()
+                Spacer(minLength: 4)
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the date") { sayDate() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether today is busy on the month card") { MonthCardVoice.speakCard() }
                 Button(action: open) {
                     Image(systemName: "arrow.up.right").font(.system(size: 9, weight: .bold)).foregroundStyle(Color.white.opacity(0.6))
                 }
@@ -857,10 +1058,77 @@ struct MiniMonth: View {
     }
 }
 
+/// The feels-like card speaks whether it matches the air, or how many degrees warmer or cooler it is.
+/// It does not fetch the forecast or speak the city.
+enum FeelsCardVoice {
+    static var speakCard: () -> Void = {}
+}
+
+/// The wind card speaks the speed it prints, in kilometers or miles. It does not fetch the forecast or speak the city.
+enum WindCardVoice {
+    static var speakCard: () -> Void = {}
+}
+
+/// The clock card speaks which face is on Home, and whether that face prints the seconds. It does not say the time.
+enum ClockCardVoice {
+    static var speakCard: () -> Void = {}
+}
+
+/// The music card speaks which face is on Home, and whether a track is playing. It does not play or speak a title.
+enum MusicCardVoice {
+    static var speakCard: () -> Void = {}
+}
+
+/// The focus card speaks Ready, Focusing, or Break, and whether the button says Start or Stop.
+/// It does not start or stop a round.
+enum FocusCardVoice {
+    static var speakCard: () -> Void = {}
+}
+
+/// The weather summary speaks the sky and the degrees it prints. It does not fetch the forecast or speak the city.
+enum SummaryCardVoice {
+    static var speakCard: () -> Void = {}
+}
+
+/// The battery card speaks its caption and percent, and whether the number is marked low.
+/// It does not change the power settings.
+enum BatteryCardVoice {
+    static var speakCard: () -> Void = {}
+}
+
+/// The countdown card speaks whether it is on Home and the day word it prints. It does not say the title.
+enum CountCardVoice {
+    static var speakCard: () -> Void = {}
+}
+
+/// The agents card speaks the caption it prints: nobody running, or how many are listed and working.
+/// Names stay unspoken. Nothing is stopped.
+enum AgentCardVoice {
+    static var speakCard: () -> Void = {}
+}
+
+/// The day row speaks how many forecast days there are and whether four fit. It does not fetch the forecast.
+enum DayRowVoice {
+    static var speakRow: () -> Void = {}
+}
+
+/// The week strip speaks how many of the seven days are busy and whether today is one of them.
+/// It does not fetch the calendar or speak an event name.
+enum WeekStripVoice {
+    static var speakStrip: () -> Void = {}
+}
+
+/// The agenda card speaks how many events are coming up and whether both rows fit.
+/// It does not open the calendar or speak a title.
+enum AgendaCardVoice {
+    static var speakCard: () -> Void = {}
+}
+
 /// The next events as a list: colour bar, title, time.
 struct AgendaList: View {
     let events: [TopBarModel.CalendarItem]
     let open: () -> Void
+    var say: () -> Void = {}
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
@@ -870,9 +1138,11 @@ struct AgendaList: View {
                     Text(events.isEmpty ? "Nothing coming up" : "\(events.count) coming up").font(GlanceType.title).foregroundStyle(Color.white.opacity(0.55))
                 }
                 Spacer()
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the agenda") { say() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the agenda card fits") { AgendaCardVoice.speakCard() }
                 GlanceRoundButton(symbol: "arrow.up.right", size: 24, filled: true, label: "Open Calendar", action: open)
             }
-            ForEach(events.prefix(2)) { event in
+            ForEach(events.prefix(AgendaCardAsk.shown)) { event in }
                 HStack(spacing: 6) {
                     Capsule().fill(Color(hex: event.colorHex)).frame(width: 3, height: 16)
                     Text(event.title).font(.system(size: 12, weight: .medium)).foregroundStyle(.white).lineLimit(1)

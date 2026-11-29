@@ -249,6 +249,22 @@ struct ProgressLine: View {
 
 // MARK: Header
 
+/// The open notch speaks the page, the more menu, and tab editing. It does not switch a tab.
+enum OpenPageVoice {
+    static var speakPage: () -> Void = {}
+}
+
+/// The tab row speaks how many tabs are switched on and whether fourteen fit. It does not switch a tab.
+enum TabRowVoice {
+    static var speakRow: () -> Void = {}
+}
+
+/// The notch header speaks whether the island is closed, peeked, or open, and which card is showing.
+/// It does not open or close the notch.
+enum NotchShapeVoice {
+    static var speakShape: () -> Void = {}
+}
+
 /// Tab icons along the top of the open notch, split around the camera housing like the
 /// menu bar itself. The selected tab sits on a sliding pill.
 struct TopBarHeader: View {
@@ -279,6 +295,10 @@ struct TopBarHeader: View {
             .background(Capsule().fill(GlanceTint.capsule))
             .overlay(Capsule().strokeBorder(GlanceTint.capsuleRim, lineWidth: 1))
             Spacer(minLength: 0)
+            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the notch is open") { NotchShapeVoice.speakShape() }
+            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which tab is open") { OpenPageVoice.speakPage() }
+            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the closed wings are showing") { ClosedWingVoice.speakWings() }
+            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the tab row fits") { TabRowVoice.speakRow() }
             Button { MoreMenu.show(topBar: topBar) } label: {
                 Image(systemName: "ellipsis")
                     .font(.system(size: 12, weight: .bold))
@@ -550,6 +570,27 @@ struct PageSwitcher<Key: Hashable, Page: View>: View {
     }
 }
 
+/// Shuffle and repeat speak the modes the player has reported. They do not change playback.
+enum PlaybackModeVoice {
+    static var speakModes: () -> Void = {}
+}
+
+/// Lyrics speak whether they are on screen and whether the playhead is being dragged. They do not seek.
+enum LyricShowVoice {
+    static var speakLyrics: () -> Void = {}
+}
+
+/// Track progress speaks whether it is playing and how far through. The title stays unspoken.
+enum TrackPlaceVoice {
+    static var speakPlace: () -> Void = {}
+}
+
+/// The shuffle and repeat buttons speak whether each is missing, ready, or waiting to be read.
+/// They do not shuffle or repeat.
+enum ModeButtonVoice {
+    static var speakModes: () -> Void = {}
+}
+
 struct MusicControls: View {
     let topBar: TopBarModel
     var size: CGFloat = 13
@@ -563,6 +604,7 @@ struct MusicControls: View {
         let unknown = Theme.cloudSecondary.opacity(0.5)
         HStack(spacing: 4) {
             Spacer(minLength: 0)
+            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the shuffle button is on the music page") { ModeButtonVoice.speakModes() }
             if shown.contains(.shuffle) {
                 GlyphButton(symbol: "shuffle", size: size, tint: modes.shuffle == nil ? unknown : known, label: "Shuffle",
                             active: modes.shuffle == true, value: MusicModeRules.spokenShuffle(modes.shuffle)) { topBar.musicCommand(.toggleShuffle) }
@@ -592,7 +634,16 @@ struct MusicControls: View {
 final class LyricsToggle: ObservableObject {
     /// Snapshots draw the page with the lyrics already showing.
     static var snapshotShow = false
+    /// Whether the Music page is showing lyrics right now. The page writes this; voice only reads it.
+    static var liveShow = false
+    static func remember(_ showing: Bool) { liveShow = showing }
     @Published var show = TopBarStyle.isSnapshot && LyricsToggle.snapshotShow
+}
+
+/// The music progress line speaks whether it is up and whether you can drag it.
+/// It does not seek or skip.
+enum MusicScrubVoice {
+    static var speakScrub: () -> Void = {}
 }
 
 struct MusicPage: View {
@@ -608,14 +659,27 @@ struct MusicPage: View {
         let shown = NowPlayingDisplay.visibleControls(for: topBar.nowPlaying)
         // Lyrics a source cannot give are not shown, even if the toggle was on for the last one.
         let showLyrics = lyricsToggle.show && shown.contains(.lyrics)
+        let _ = LyricsToggle.remember(showLyrics)
         HStack(spacing: 14) {
             AlbumTile(playing: topBar.nowPlaying, size: 132)
             VStack(alignment: .leading, spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
-                    if let playing = topBar.nowPlaying {
-                        Text(NowPlayingDisplay.sourceLine(playing.source))
-                            .font(TopBarStyle.label(10, .semibold)).foregroundStyle(Theme.cloudQuiet)
-                            .lineLimit(1).truncationMode(.middle)
+                    HStack(spacing: 8) {
+                        if let playing = topBar.nowPlaying {
+                            Text(NowPlayingDisplay.sourceLine(playing.source))
+                                .font(TopBarStyle.label(10, .semibold)).foregroundStyle(Theme.cloudQuiet)
+                                .lineLimit(1).truncationMode(.middle)
+                        }
+                        Spacer(minLength: 4)
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say if earbuds are connected") { topBar.speakEarbuds() }
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say where the sound is going") { topBar.speakOutput() }
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what's playing") { sayTrack() }
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how far through the track") { TrackPlaceVoice.speakPlace() }
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say shuffle and repeat") { PlaybackModeVoice.speakModes() }
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether lyrics are showing") { LyricShowVoice.speakLyrics() }
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the play button says") { MusicButtonsVoice.speakButtons() }
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the open music button says") { MusicOpenVoice.speakOpen() }
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether you can drag the music progress") { MusicScrubVoice.speakScrub() }
                     }
                     VStack(alignment: .leading, spacing: 8) {
                         if showLyrics {
@@ -668,8 +732,16 @@ struct MusicPage: View {
             }
         }
         .padding(.vertical, 6)
-        .onAppear { topBar.musicPageVisible = true }
-        .onDisappear { topBar.musicPageVisible = false }
+        .onAppear { topBar.musicPageVisible = true; LyricsToggle.liveShow = lyricsToggle.show && NowPlayingDisplay.visibleControls(for: topBar.nowPlaying).contains(.lyrics) }
+        .onDisappear { topBar.musicPageVisible = false; LyricsToggle.liveShow = false }
+    }
+
+    private func sayTrack() {
+        if let playing = topBar.nowPlaying {
+            topBar.speakNowPlaying(playing.title, playing.artist, playing.isPlaying)
+        } else {
+            topBar.speakNothingPlaying()
+        }
     }
 }
 
@@ -693,16 +765,53 @@ struct OutputDeviceMenu: View {
     }
 }
 
+/// The calendar page speaks whether the picked day is today and whether an event is open. It does not add an event.
+enum CalendarPageVoice {
+    static var speakPage: () -> Void = {}
+}
+
+/// The calendar grid speaks the month on screen and whether a quick add is typed. The words stay unspoken.
+enum CalendarGridVoice {
+    static var speakGrid: () -> Void = {}
+}
+
+/// The calendar add line speaks whether it is typed and what kind of note is beside it.
+/// The words stay unspoken. Nothing is added.
+enum CalendarAddVoice {
+    static var speakNote: () -> Void = {}
+}
+
+/// The add event button speaks Add, and Open Settings or the month arrows. Nothing is added.
+enum EventButtonVoice {
+    static var speakEvent: () -> Void = {}
+}
+
+/// The picked day speaks how many events are showing and how many are all day. Nothing is added.
+enum DayEventsVoice {
+    static var speakDay: () -> Void = {}
+}
+
 struct CalendarPage: View {
     let topBar: TopBarModel
 
     var body: some View {
         VStack(spacing: 8) {
+            HStack {
+                Spacer(minLength: 0)
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which day the calendar is showing") { CalendarPageVoice.speakPage() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which month the calendar grid is showing") { CalendarGridVoice.speakGrid() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many events are on this day") { DayEventsVoice.speakDay() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the add event button says") { EventButtonVoice.speakEvent() }
+            }
             QuickAddEventBar(topBar: topBar)
             if topBar.calendarAccess == .denied {
-                AccessPrompt(symbol: "calendar", title: "See and add events",
-                             detail: "Calendar access is off. Turn it on in System Settings, Privacy & Security, Calendars.",
-                             button: "Open Settings") { topBar.openPermissions() }
+                ZStack(alignment: .topTrailing) {
+                    AccessPrompt(symbol: "calendar", title: "See and add events",
+                                 detail: "Calendar access is off. Turn it on in System Settings, Privacy & Security, Calendars.",
+                                 button: "Open Settings") { topBar.openPermissions() }
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the add event button says") { EventButtonVoice.speakEvent() }
+                        .padding(8)
+                }
             } else {
                 HStack(spacing: 8) {
                     Tile(padding: 8) { CalendarMonthGrid(topBar: topBar) }
@@ -736,6 +845,8 @@ private struct QuickAddEventBar: View {
             if let note = topBar.quickAddNote {
                 Text(note).font(.system(size: 10.5)).foregroundStyle(Theme.cloudSecondary).lineLimit(1).truncationMode(.tail).frame(maxWidth: 300, alignment: .trailing)
             }
+            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the calendar add note says") { CalendarAddVoice.speakNote() }
+            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the add event button says") { EventButtonVoice.speakEvent() }
             Button(action: submit) {
                 Text("Add").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.black)
                     .padding(.horizontal, 12).frame(height: 22).background(Capsule().fill(Color.white))
@@ -753,7 +864,14 @@ private struct QuickAddEventBar: View {
     private func submit() {
         let text = topBar.quickAddText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
-        Task { @MainActor in _ = await topBar.addEvent(from: text) }
+        Task { @MainActor in
+            let problem = await topBar.addEvent(from: text)
+            if let problem {
+                topBar.speakQuickAdd(.problem(problem))
+            } else if let parsed = CalendarQuickAdd.parse(text) {
+                topBar.speakQuickAdd(.added(parsed))
+            }
+        }
     }
 }
 
@@ -770,6 +888,7 @@ private struct CalendarMonthGrid: View {
             HStack(spacing: 4) {
                 Text(ZeusDates.string(topBar.calendarMonth, template: "MMMMy")).font(TopBarStyle.label(12, .bold)).foregroundStyle(Theme.cloudPrimary)
                 Spacer()
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the add event button says") { EventButtonVoice.speakEvent() }
                 navButton("chevron.left", "Previous month") { topBar.showMonth(offset: -1) }
                 Button { topBar.goToToday() } label: {
                     Text("Today").font(TopBarStyle.label(10, .semibold)).foregroundStyle(Theme.cloudSecondary)
@@ -827,6 +946,12 @@ private struct CalendarMonthGrid: View {
     }
 }
 
+/// Join on the day's events speaks whether a row says Join, and whether the selected row is one of them.
+/// Titles and links stay unspoken. Nothing is joined or opened.
+enum CalendarJoinVoice {
+    static var speakJoin: () -> Void = {}
+}
+
 /// The picked day's events; a click opens one in the panel on the right.
 private struct CalendarDayList: View {
     let topBar: TopBarModel
@@ -834,8 +959,12 @@ private struct CalendarDayList: View {
     var body: some View {
         let events = topBar.events(on: topBar.calendarDay)
         VStack(alignment: .leading, spacing: 6) {
-            Text(topBar.calendarDay.formatted(ZeusDates.style.weekday(.wide).day().month(.wide)).uppercased())
-                .font(TopBarStyle.label(9.5, .bold)).foregroundStyle(Theme.ember)
+            HStack(spacing: 6) {
+                Text(topBar.calendarDay.formatted(ZeusDates.style.weekday(.wide).day().month(.wide)).uppercased())
+                    .font(TopBarStyle.label(9.5, .bold)).foregroundStyle(Theme.ember)
+                Spacer(minLength: 0)
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether an event this day says Join") { CalendarJoinVoice.speakJoin() }
+            }
             if events.isEmpty {
                 Text(topBar.calendarAccess == .granted ? "Nothing on this day" : "Add your first event above. Zeus asks for Calendar access then.")
                     .font(TopBarStyle.label(11)).foregroundStyle(Theme.cloudQuiet)
@@ -844,7 +973,7 @@ private struct CalendarDayList: View {
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(events) { event in
                         Button { topBar.calendarDetailID = event.id } label: {
-                            EventRow(event: event, openURL: topBar.openURL, selected: topBar.calendarDetailID == event.id)
+                            EventRow(event: event, openURL: { _ in topBar.join(event) }, selected: topBar.calendarDetailID == event.id)
                         }
                         .buttonStyle(.plain)
                         .accessibilityHint("Shows the details.")
@@ -852,6 +981,25 @@ private struct CalendarDayList: View {
                 }
             }
         }
+    }
+}
+
+/// The calendar side speaks the open event's span and join, or the reminder list beside the day.
+/// It does not open an event, join it, or speak a title.
+enum CalendarSideVoice {
+    static var speakSide: () -> Void = {}
+}
+
+/// Close and Join, or Allow Reminders, speak what the calendar side buttons say.
+/// Nothing is closed, joined, or requested.
+enum SideButtonVoice {
+    static var speakSide: () -> Void = {}
+}
+
+/// The same access check the side list uses. Reading it does not ask for Reminders.
+enum CalendarSideRead {
+    static func allowed() -> Bool {
+        TopBarStyle.isSnapshot || EKEventStore.authorizationStatus(for: .reminder) == .fullAccess
     }
 }
 
@@ -865,6 +1013,9 @@ private struct CalendarSidePanel: View {
                 HStack(spacing: 6) {
                     Capsule().fill(Color(hex: event.colorHex)).frame(width: 3, height: 16)
                     Text(event.title).font(TopBarStyle.label(13, .bold)).foregroundStyle(Theme.cloudPrimary).lineLimit(2)
+                    Spacer(minLength: 0)
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the calendar side is showing") { CalendarSideVoice.speakSide() }
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the calendar close button says") { SideButtonVoice.speakSide() }
                 }
                 Text(event.isAllDay ? "All day, \(event.start.formatted(ZeusDates.style.weekday(.abbreviated).day().month(.abbreviated)))"
                      : "\(event.start.formatted(ZeusDates.style.weekday(.abbreviated).day().month(.abbreviated).hour().minute())) – \(event.end.formatted(ZeusDates.style.hour().minute()))")
@@ -874,23 +1025,28 @@ private struct CalendarSidePanel: View {
                 if let notes = event.notes, !notes.isEmpty { detail("note.text", notes) }
                 Spacer(minLength: 0)
                 HStack(spacing: 6) {
-                    if let url = event.meetingURL {
-                        NotchActionButton(title: "Join", tint: Theme.leaf) { topBar.openURL(url) }
+                    if event.meetingURL != nil {
+                        NotchActionButton(title: "Join", tint: Theme.leaf) { topBar.join(event) }
                     }
                     NotchActionButton(title: "Close", tint: Theme.cloudSecondary, filled: false) { topBar.calendarDetailID = nil }
                 }
             }
         } else {
             VStack(alignment: .leading, spacing: 6) {
-                Text("REMINDERS").font(TopBarStyle.label(9.5, .bold)).foregroundStyle(Theme.ember)
-                let remindersAllowed = TopBarStyle.isSnapshot || EKEventStore.authorizationStatus(for: .reminder) == .fullAccess
+                HStack(spacing: 6) {
+                    Text("REMINDERS").font(TopBarStyle.label(9.5, .bold)).foregroundStyle(Theme.ember)
+                    Spacer(minLength: 0)
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the calendar side is showing") { CalendarSideVoice.speakSide() }
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the calendar close button says") { SideButtonVoice.speakSide() }
+                }
+                let remindersAllowed = CalendarSideRead.allowed()
                 if !remindersAllowed {
                     Text("Allow Reminders to see them here.").font(TopBarStyle.label(11)).foregroundStyle(Theme.cloudQuiet)
                     NotchActionButton(title: "Allow Reminders", tint: Theme.bolt) { topBar.openPermissions() }
                 } else if topBar.openReminders.isEmpty {
                     Text("All done").font(TopBarStyle.label(11)).foregroundStyle(Theme.cloudQuiet)
                 }
-                ForEach(remindersAllowed ? Array(topBar.openReminders.prefix(6)) : []) { reminder in
+                ForEach(remindersAllowed ? Array(topBar.openReminders.prefix(CalendarSideAsk.shown)) : []) { reminder in }
                     HStack(spacing: 6) {
                         Circle().strokeBorder(Theme.cloudSecondary, lineWidth: 1.2).frame(width: 11, height: 11)
                         Text(reminder.title).font(TopBarStyle.label(11)).foregroundStyle(Theme.cloudPrimary).lineLimit(1)
@@ -939,6 +1095,21 @@ private struct EventRow: View {
     }
 }
 
+/// The weather page speaks whether the forecast is ready and whether the rain banner is showing. It does not fetch.
+enum WeatherPageVoice {
+    static var speakPage: () -> Void = {}
+}
+
+/// The humidity and wind speak the numbers on the forecast. They do not fetch the weather.
+enum WeatherAirVoice {
+    static var speakAir: () -> Void = {}
+}
+
+/// The hour strip speaks how many forecast hours there are and whether eight fit. It does not fetch.
+enum HourStripVoice {
+    static var speakStrip: () -> Void = {}
+}
+
 struct WeatherPage: View {
     let topBar: TopBarModel
 
@@ -954,6 +1125,11 @@ struct WeatherPage: View {
                             .font(TopBarStyle.label(11)).foregroundStyle(Theme.cloudSecondary).lineLimit(1)
                     }
                     Spacer()
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the weather") { sayForecast() }
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say if rain is coming") { topBar.speakRain() }
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the forecast is ready") { WeatherPageVoice.speakPage() }
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the humidity and wind") { WeatherAirVoice.speakAir() }
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the hour strip fits") { HourStripVoice.speakStrip() }
                     GlyphButton(symbol: "arrow.clockwise", size: 11, tint: Theme.cloudSecondary, label: "Refresh weather") { topBar.refreshWeather() }
                 }
                 if let rain = weather.rainSoon() {
@@ -961,7 +1137,7 @@ struct WeatherPage: View {
                         .font(TopBarStyle.label(11, .semibold)).foregroundStyle(Theme.sky)
                 }
                 HStack(spacing: 6) {
-                    ForEach(Array(weather.hours.prefix(8).enumerated()), id: \.offset) { _, hour in
+                    ForEach(Array(weather.hours.prefix(HourStripAsk.shown).enumerated()), id: \.offset) { _, hour in
                         VStack(spacing: 4) {
                             Text(hour.time.formatted(ZeusDates.style.hour())).font(TopBarStyle.label(9.5)).foregroundStyle(Theme.cloudQuiet)
                             Image(systemName: WeatherSnapshot.symbol(for: hour.sky, isDay: true))
@@ -975,15 +1151,32 @@ struct WeatherPage: View {
                 }
             }
         } else {
-            // With no city typed and a time zone that names none (UTC, GMT) no fetch ever starts.
-            if topBar.weatherCity.trimmingCharacters(in: .whitespaces).isEmpty, !TimeZone.current.identifier.contains("/") {
-                AccessPrompt(symbol: "cloud.sun.fill", title: "Weather", detail: "Type your city in Settings to see the weather.",
-                             button: "Open Settings") { topBar.openSettings() }
-            } else {
-                AccessPrompt(symbol: "cloud.sun.fill", title: "Weather", detail: topBar.weatherError ?? "Loading the forecast for your city…",
-                             button: "Try again") { topBar.refreshWeather() }
+            VStack(spacing: 8) {
+                HStack {
+                    Spacer(minLength: 0)
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the forecast is ready") { WeatherPageVoice.speakPage() }
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the humidity and wind") { WeatherAirVoice.speakAir() }
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the hour strip fits") { HourStripVoice.speakStrip() }
+                }
+                if topBar.weatherCity.trimmingCharacters(in: .whitespaces).isEmpty, !TimeZone.current.identifier.contains("/") {
+                    AccessPrompt(symbol: "cloud.sun.fill", title: "Weather", detail: "Type your city in Settings to see the weather.",
+                                 button: "Open Settings") { topBar.openSettings() }
+                } else {
+                    AccessPrompt(symbol: "cloud.sun.fill", title: "Weather", detail: topBar.weatherError ?? "Loading the forecast for your city…",
+                                 button: "Try again") { topBar.refreshWeather() }
+                }
             }
         }
+    }
+
+    private func sayForecast() {
+        guard let weather = topBar.weather else {
+            topBar.speakWeatherNotReady()
+            return
+        }
+        let celsius = weather.temperature
+        let value = topBar.useCelsius ? celsius : celsius * 9 / 5 + 32
+        topBar.speakWeather(Int(value.rounded()), weather.phrase, topBar.weatherPlace)
     }
 }
 
@@ -993,6 +1186,38 @@ struct WeatherPage: View {
 final class ClipboardSearchState {
     static let shared = ClipboardSearchState()
     var query = ""
+}
+
+/// The clipboard chips speak which kind is showing and how many clips are pinned. They do not copy or clear.
+enum ClipboardFilterVoice {
+    static var speakFilter: () -> Void = {}
+}
+
+/// The clipboard search speaks whether a search is typed and whether it narrows the list. The words stay unspoken.
+enum ClipSearchVoice {
+    static var speakSearch: () -> Void = {}
+}
+
+/// Clipboard kinds speak how many images and how many links are kept. The words stay unspoken.
+enum ClipKindsVoice {
+    static var speakKinds: () -> Void = {}
+}
+
+/// Clipboard text and files speak how many text items and how many files are kept. The words stay unspoken.
+enum ClipTextVoice {
+    static var speakText: () -> Void = {}
+}
+
+/// The clipboard page speaks whether it says empty, whether the visible list is narrowed, and whether Clear is on the page.
+/// The words on a clip stay unspoken. Nothing is copied or cleared.
+enum ClipboardPageVoice {
+    static var speakPage: () -> Void = {}
+}
+
+/// The clipboard pin speaks Pin, Unpin, or both, and whether that button is on the row or in the menu.
+/// The words on a clip stay unspoken. Nothing is pinned or removed.
+enum ClipboardPinVoice {
+    static var speakPin: () -> Void = {}
 }
 
 struct ClipboardPage: View {
@@ -1005,9 +1230,18 @@ struct ClipboardPage: View {
 
     var body: some View {
         if topBar.clipboard.entries.isEmpty {
-            AccessPrompt(symbol: "doc.on.clipboard", title: "Clipboard empty",
-                         detail: "Copy anything. Click an item to copy it again. Passwords that password managers mark as concealed are never kept.",
-                         button: nil) {}
+            VStack(spacing: 8) {
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many clips") { topBar.speakClipboard() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which clips are showing") { ClipboardFilterVoice.speakFilter() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how the clipboard search is set") { ClipSearchVoice.speakSearch() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many clipboard images") { ClipKindsVoice.speakKinds() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many clipboard text items") { ClipTextVoice.speakText() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the clipboard page is empty") { ClipboardPageVoice.speakPage() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the clipboard pin says") { ClipboardPinVoice.speakPin() }
+                AccessPrompt(symbol: "doc.on.clipboard", title: "Clipboard empty",
+                             detail: "Copy anything. Click an item to copy it again. Passwords that password managers mark as concealed are never kept.",
+                             button: nil) {}
+            }
         } else {
             VStack(spacing: 6) {
                 HStack(spacing: 6) {
@@ -1033,6 +1267,13 @@ struct ClipboardPage: View {
                             .frame(width: 130, height: 22)
                             .accessibilityLabel("Search the clipboard")
                     }
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many clips") { topBar.speakClipboard() }
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which clips are showing") { ClipboardFilterVoice.speakFilter() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how the clipboard search is set") { ClipSearchVoice.speakSearch() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many clipboard images") { ClipKindsVoice.speakKinds() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many clipboard text items") { ClipTextVoice.speakText() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the clipboard page is empty") { ClipboardPageVoice.speakPage() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the clipboard pin says") { ClipboardPinVoice.speakPin() }
                     GlyphButton(symbol: "trash", size: 10, tint: Theme.cloudSecondary, label: "Clear clipboard") {
                         topBar.clipboard.clear()
                     }
@@ -1133,6 +1374,53 @@ private struct ClipboardRow: View {
     }
 }
 
+/// Shelf stacks speak how many files are verified and how many groups there are. Names stay unspoken.
+enum ShelfStackVoice {
+    static var speakStacks: () -> Void = {}
+}
+
+/// Shelf media speaks how many files can be transcribed and how many are other files. Names stay unspoken.
+enum ShelfMediaVoice {
+    static var speakMedia: () -> Void = {}
+}
+
+/// The shelf grid speaks how many loose files and how many stacks it draws. Names stay unspoken.
+enum ShelfGridVoice {
+    static var speakGrid: () -> Void = {}
+}
+
+/// The shelf drop well speaks whether a file is over it, and whether the shelf is already holding files.
+/// Names stay unspoken. Nothing is added.
+enum ShelfDropVoice {
+    static var speakDrop: () -> Void = {}
+}
+
+/// The shelf file row speaks AirDrop or Fling to, and whether Transcribe is on a media file.
+/// Names stay unspoken. Nothing is sent or transcribed.
+enum ShelfSendVoice {
+    static var speakSend: () -> Void = {}
+}
+
+/// A shelf stack speaks Open stack, Save, and Ungroup, and whether Fling to is on that menu.
+/// Names stay unspoken. Nothing is opened or sent.
+enum ShelfGroupVoice {
+    static var speakGroup: () -> Void = {}
+}
+
+/// The shelf file menu speaks Save to Brain, and whether Make Sticky is on a text file.
+/// Names stay unspoken. Nothing is saved or stuck.
+enum ShelfBrainVoice {
+    static var speakBrain: () -> Void = {}
+}
+
+/// Remove is on each loose file, faded until the pointer is over it. An open stack hides it. Nothing is removed.
+enum BinButtonVoice {
+    static var speakBin: () -> Void = {}
+    static var ribbon = false
+
+    static func closeRibbon() { ribbon = false }
+}
+
 struct ShelfPage: View {
     let topBar: TopBarModel
     /// The stack whose files are laid out in a ribbon, if one is open.
@@ -1145,6 +1433,15 @@ struct ShelfPage: View {
                     .font(.system(size: 26, weight: .semibold)).foregroundStyle(topBar.shelfTargeted ? Theme.bolt : Theme.cloudSecondary)
                     .scaleEffect(topBar.shelfTargeted && !Motion.reduced ? 1.12 : 1)
                 Text("Drop files here").font(TopBarStyle.label(11.5, .semibold)).foregroundStyle(Theme.cloudPrimary)
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what's on the shelf") { topBar.speakShelf() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say shelf verification and stacks") { ShelfStackVoice.speakStacks() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many shelf files are media") { ShelfMediaVoice.speakMedia() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how the shelf grid is set") { ShelfGridVoice.speakGrid() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether a file is over the shelf") { ShelfDropVoice.speakDrop() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether AirDrop is on the shelf") { ShelfSendVoice.speakSend() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what a shelf stack says") { ShelfGroupVoice.speakGroup() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the shelf file menu says") { ShelfBrainVoice.speakBrain() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the shelf remove button says") { BinButtonVoice.speakBin() }
                 Text("Drag them out again, AirDrop, or transcribe audio")
                     .font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudQuiet).multilineTextAlignment(.center)
             }
@@ -1184,6 +1481,21 @@ struct ShelfPage: View {
             }
             return true
         } }
+        .onAppear { publishBinButtons() }
+        .onDisappear { BinButtonVoice.closeRibbon() }
+        .onChange(of: binToken) { publishBinButtons() }
+    }
+
+    /// An open stack replaces the file row. Reading this does not open or remove one.
+    private var ribbonOpen: Bool {
+        guard let openStack else { return false }
+        return topBar.shelf.filter { $0.stackID == openStack }.count > 1
+    }
+
+    private var binToken: String { "\(openStack?.uuidString ?? "")|\(topBar.shelf.count)" }
+
+    private func publishBinButtons() {
+        BinButtonVoice.ribbon = ribbonOpen
     }
 }
 
@@ -1228,6 +1540,44 @@ struct ShelfCell: View {
     }
 }
 
+/// The focus page speaks the round length and the break. It does not start a round.
+enum FocusLengthVoice {
+    static var speakLength: () -> Void = {}
+}
+
+/// The focus clock speaks whether it is running and what kind of round is on. It does not start a round.
+enum FocusClockVoice {
+    static var speakClock: () -> Void = {}
+}
+
+/// The focus ring speaks the word in the middle and how far around it has gone. It does not start a round.
+enum FocusRingVoice {
+    static var speakRing: () -> Void = {}
+}
+
+/// The focus buttons speak Start, Pause, or Resume, and whether Stop is on the page.
+/// They do not start, pause, or stop a round.
+enum FocusButtonVoice {
+    static var speakButtons: () -> Void = {}
+}
+
+/// The focus chips speak which of 15, 25, or 50 is lit, and whether a round is going.
+/// Nothing is started or extended.
+enum FocusChipVoice {
+    static var speakChips: () -> Void = {}
+}
+
+/// The music buttons speak Play or Pause, and which skip buttons are drawn. They do not play or skip.
+enum MusicButtonsVoice {
+    static var speakButtons: () -> Void = {}
+}
+
+/// The Open button speaks Music, Spotify, or Chrome, and whether the lyrics button is drawn.
+/// The track and the site stay unspoken. Nothing is opened or played.
+enum MusicOpenVoice {
+    static var speakOpen: () -> Void = {}
+}
+
 struct FocusPage: View {
     let topBar: TopBarModel
 
@@ -1264,9 +1614,19 @@ struct FocusPage: View {
                     topBar.focus.setTime(minutes: max(5, minutes + (direction == .increment ? 5 : -5)))
                 }
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Rounds today: \(timer.roundsToday(at: context.date))").font(TopBarStyle.label(12, .semibold)).foregroundStyle(Theme.cloudPrimary)
+                    HStack(spacing: 6) {
+                        Text("Rounds today: \(timer.roundsToday(at: context.date))").font(TopBarStyle.label(12, .semibold)).foregroundStyle(Theme.cloudPrimary)
+                        Spacer(minLength: 0)
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many rounds") { topBar.speakRounds() }
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the focus and break lengths") { FocusLengthVoice.speakLength() }
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether focus is running") { FocusClockVoice.speakClock() }
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the focus ring says") { FocusRingVoice.speakRing() }
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the focus button says") { FocusButtonVoice.speakButtons() }
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which focus chip is lit") { FocusChipVoice.speakChips() }
+                    }
                     Text("Drag the ring to set the time").font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudQuiet)
                     HStack(spacing: 6) {
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which focus chip is lit") { FocusChipVoice.speakChips() }
                         ForEach([15, 25, 50], id: \.self) { minutes in
                             chip("\(minutes) min", selected: Int(timer.focusLength / 60) == minutes) {
                                 topBar.focus.focusLength = Double(minutes * 60)
@@ -1276,12 +1636,19 @@ struct FocusPage: View {
                     }
                     HStack(spacing: 8) {
                         if timer.phase == .idle {
-                            NotchActionButton(title: "Start focus", tint: TopBarStyle.violet) { topBar.focus.start() }
+                            NotchActionButton(title: "Start focus", tint: TopBarStyle.violet) { topBar.speakFocus(topBar.beginFocus()) }
                         } else {
                             NotchActionButton(title: timer.isPaused ? "Resume" : "Pause", tint: TopBarStyle.violet) {
-                                timer.isPaused ? topBar.focus.resume() : topBar.focus.pause()
+                                if topBar.focus.isPlainTimer {
+                                    timer.isPaused ? topBar.focus.resume() : topBar.focus.pause()
+                                } else {
+                                    topBar.speakFocus(timer.isPaused ? topBar.resumeFocusSession() : topBar.pauseFocusSession())
+                                }
                             }
-                            NotchActionButton(title: "Stop", tint: Theme.cloudSecondary, filled: false) { topBar.focus.stop() }
+                            NotchActionButton(title: "Stop", tint: Theme.cloudSecondary, filled: false) {
+                                if topBar.focus.isPlainTimer { topBar.focus.stop() }
+                                else { topBar.speakFocus(topBar.endFocusSession()) }
+                            }
                         }
                     }
                 }
@@ -1301,6 +1668,28 @@ struct FocusPage: View {
     }
 }
 
+/// Saved dictations speak how many are kept and how many were saved today. The words stay unspoken.
+enum DictationListVoice {
+    static var speakList: () -> Void = {}
+}
+
+/// The history list speaks whether every saved dictation is showing. The words stay unspoken.
+enum DictationShownVoice {
+    static var speakShown: () -> Void = {}
+}
+
+/// Transcribe a file and the history Copy button speak whether dictation is going and where Copy sits.
+/// The words stay unspoken. Nothing is transcribed or copied.
+enum DictationCopyVoice {
+    static var speakCopy: () -> Void = {}
+}
+
+/// The dictation chip speaks whether it is built in or custom, and whether it rewrites.
+/// The name and the instructions stay unspoken. Nothing is changed.
+enum DictationChipVoice {
+    static var speakChip: () -> Void = {}
+}
+
 struct DictationPage: View {
     let topBar: TopBarModel
 
@@ -1318,10 +1707,17 @@ struct DictationPage: View {
                             Text(status).font(TopBarStyle.label(12, .semibold)).foregroundStyle(Theme.cloudPrimary).lineLimit(1)
                             Text(hint).font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudQuiet).lineLimit(2)
                         }
+                        Spacer(minLength: 4)
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say if dictation is on") { topBar.speakDictation() }
                     }
-                    Text("MODE").font(TopBarStyle.label(9.5, .bold)).foregroundStyle(Theme.cloudQuiet)
+                    HStack(spacing: 6) {
+                        Text("MODE").font(TopBarStyle.label(9.5, .bold)).foregroundStyle(Theme.cloudQuiet)
+                        Spacer(minLength: 0)
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the dictation chip rewrites") { DictationChipVoice.speakChip() }
+                    }
                     FlowChips(modes: topBar.dictationModes, selected: topBar.selectedModeKey) { topBar.selectedModeKey = $0 }
                     Spacer(minLength: 0)
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether Transcribe a file is on the page") { DictationCopyVoice.speakCopy() }
                     Button { topBar.chooseFileToTranscribe() } label: {
                         Label("Transcribe a file…", systemImage: "doc.text.magnifyingglass").font(TopBarStyle.label(11, .semibold))
                     }
@@ -1335,13 +1731,17 @@ struct DictationPage: View {
                         Text("HISTORY").font(TopBarStyle.label(9.5, .bold)).foregroundStyle(Theme.cloudQuiet)
                         Spacer()
                         Text("\(wordsToday) words today").font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudQuiet)
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many words") { topBar.speakWords() }
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many dictations are saved") { DictationListVoice.speakList() }
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the dictation history shows every one") { DictationShownVoice.speakShown() }
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether Transcribe a file is on the page") { DictationCopyVoice.speakCopy() }
                     }
                     if topBar.dictationHistory.isEmpty {
                         Text("Your dictations appear here, on this Mac only.").font(TopBarStyle.label(11)).foregroundStyle(Theme.cloudQuiet)
                     }
                     PageScroll(.vertical) {
                         VStack(spacing: 4) {
-                            ForEach(topBar.dictationHistory.prefix(20)) { record in
+                            ForEach(topBar.dictationHistory.prefix(DictationShownAsk.shown)) { record in }
                                 HStack(spacing: 6) {
                                     Text(record.result).font(TopBarStyle.label(11)).foregroundStyle(Theme.cloudPrimary).lineLimit(1)
                                     Spacer(minLength: 4)
@@ -1457,6 +1857,12 @@ struct NotchActionButton: View {
 
 // MARK: Closed-notch wings
 
+/// The closed wings speak which live thing they are showing, and whether Scribe rides with Recordly.
+/// Titles and cue text stay unspoken. Nothing is stopped.
+enum ClosedWingVoice {
+    static var speakWings: () -> Void = {}
+}
+
 /// What sits either side of the camera housing while the notch is closed: a cue, a live
 /// dictation, a focus countdown or the track that's playing (in that order of importance).
 struct ClosedWings: View {
@@ -1538,7 +1944,13 @@ struct ClosedWings: View {
                     Image(systemName: topBar.dictationModeSymbol).font(.system(size: 10, weight: .bold)).foregroundStyle(Theme.cloudPrimary)
                 }
             } right: {
-                if topBar.dictationPhase == .listening {
+                if let words = DictationWingText.line(listening: topBar.dictationPhase == .listening, partial: topBar.dictationPartial) {
+                    Text(words)
+                        .font(TopBarStyle.label(11, .medium))
+                        .foregroundStyle(Theme.cloudPrimary)
+                        .lineLimit(1)
+                        .frame(width: 180, alignment: .trailing)
+                } else if topBar.dictationPhase == .listening {
                     DictationWave(levels: topBar.dictationLevels, color: TopBarStyle.rec)
                 } else {
                     ProgressView().controlSize(.mini).tint(Theme.cloudPrimary)
@@ -1599,7 +2011,7 @@ struct ClosedWings: View {
         case .actionReceipt: return 150
         case .cue(let cue):
             switch cue {
-            case .copied, .trackChanged, .focusFinished, .dictation, .usageAlert, .decided, .hint, .keepAwake: return 150
+            case .copied, .trackChanged, .focusFinished, .dictation, .usageAlert, .decided, .hint, .keepAwake, .earbuds: return 150
             case .permission: return 230
             case .shortcut, .rain: return 70
             case .volume, .brightness, .keyboardBacklight: return 58
@@ -1607,7 +2019,8 @@ struct ClosedWings: View {
             }
         // An idle mascot has no word beside it, so the closed bar hugs the notch and the mascot (finding 24).
         case .avatar(let state): return state == .idle ? NotchClosedBodyLayout.idleMascotExtra : 14
-        case .dictation: return 60
+        case .dictation:
+            return DictationWingText.line(listening: topBar.dictationPhase == .listening, partial: topBar.dictationPartial) == nil ? 60 : 190
         case .recordly:
             if ScribeController.shared.isRecording { return 230 }
             return ScribeController.shared.topBarFeedback() != nil ? 300 : 110
@@ -1642,6 +2055,7 @@ struct ClosedWings: View {
         case .screenshot: ("camera.fill", Theme.bolt)
         case .flingArrived, .flingSent: ("paperplane.fill", Theme.leaf)
         case .flingProblem: ("exclamationmark.triangle.fill", Theme.ember)
+        case .earbuds(_, let connected): (connected ? "headphones" : "speaker.slash", connected ? Theme.leaf : Theme.cloudSecondary)
         }
         Image(systemName: symbol).font(.system(size: 12, weight: .bold)).foregroundStyle(color)
             .shadow(color: color.opacity(0.7), radius: 4)
@@ -1681,6 +2095,8 @@ struct ClosedWings: View {
         case .flingSent(let count, let to):
             Text("Sent \(count) to \(to)").font(TopBarStyle.label(11, .medium)).foregroundStyle(Theme.cloudPrimary).lineLimit(1).frame(width: 190, alignment: .trailing)
         case .flingProblem(let text):
+            Text(text).font(TopBarStyle.label(11, .medium)).foregroundStyle(Theme.cloudPrimary).lineLimit(1).frame(width: 190, alignment: .trailing)
+        case .earbuds(let text, _):
             Text(text).font(TopBarStyle.label(11, .medium)).foregroundStyle(Theme.cloudPrimary).lineLimit(1).frame(width: 190, alignment: .trailing)
         case .copied(let text), .dictation(let text), .focusFinished(let text), .usageAlert(let text), .hint(let text), .keepAwake(let text):
             Text(text).font(TopBarStyle.label(11, .medium)).foregroundStyle(Theme.cloudPrimary).lineLimit(1).frame(width: 190, alignment: .trailing)

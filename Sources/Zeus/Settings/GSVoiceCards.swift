@@ -1,6 +1,107 @@
 import SwiftUI
 import ZeusCore
 
+/// The voice style rows speak replies, personality, the orb, and the effect. They do not change the voice.
+enum VoiceStyleVoice {
+    static var speakStyle: () -> Void = {}
+}
+
+/// The cloud voice keys speak whether ElevenLabs, OpenAI, and Gemini are saved. The keys stay unspoken.
+enum VoiceKeyVoice {
+    static var speakKeys: () -> Void = {}
+}
+
+/// Voice tuning speaks quality, effect strength, and Kokoro pace. It does not play a voice.
+enum VoiceTuneVoice {
+    static var speakTune: () -> Void = {}
+}
+
+/// Kokoro speaks whether the model is on this Mac and which of the nine voices is chosen. It does not download or play.
+enum KokoroSetupVoice {
+    static var speakKokoro: () -> Void = {}
+}
+
+/// Set up Kokoro, and the voice menu that replaces it. Nothing is downloaded.
+enum KokoroButtonVoice {
+    static var speakButton: () -> Void = {}
+    static var onPage = false
+    static var row = "Away"
+    static var menu = "Away"
+
+    static func sync(row: String, menu: String) {
+        onPage = true
+        self.row = row
+        self.menu = menu
+    }
+
+    static func close() {
+        onPage = false
+        row = "Away"
+        menu = "Away"
+    }
+}
+
+/// The named OpenAI and Gemini voices. A missing key stays none. Nothing is played or saved.
+enum CloudVoiceVoice {
+    static var speakCloud: () -> Void = {}
+}
+
+/// The voice design buttons speak Create, Design, or Again, and whether Play or Stop is on a preview.
+/// Nothing is designed or played.
+enum VoiceDesignVoice {
+    static var speakDesign: () -> Void = {}
+}
+
+/// The test voice and answer voice buttons speak Test voice or Speaking, and Preview or Playing.
+/// Nothing is played.
+enum VoiceTryVoice {
+    static var speakTry: () -> Void = {}
+}
+
+/// The OpenAI and Gemini key buttons speak Save key or Clear. Nothing is saved or cleared.
+enum CloudKeyVoice {
+    static var speakKeys: () -> Void = {}
+}
+
+/// The ElevenLabs key buttons speak Save key, and Get a key or Remove.
+/// Nothing is saved, removed, or opened.
+enum LabsButtonVoice {
+    static var speakLabs: () -> Void = {}
+}
+
+/// The Mac voice buttons speak Open Spoken Content and Dismiss, or that the note is hidden.
+/// Nothing is opened or dismissed.
+enum HintButtonVoice {
+    static var speakHint: () -> Void = {}
+}
+
+/// The voice catalog buttons speak Load voices, and Preview, Loading, or Stop.
+/// Nothing is loaded or played.
+enum CatalogButtonVoice {
+    static var speakCatalog: () -> Void = {}
+}
+
+/// Use speaks whether a designed preview can be kept, and whether Play or Stop is beside it.
+/// Nothing is used or played.
+enum UseButtonVoice {
+    static var speakUse: () -> Void = {}
+    static var onPage = false
+    static var use = "Hidden"
+    static var hear = "Hidden"
+
+    static func sync(use: String, hear: String) {
+        onPage = true
+        self.use = use
+        self.hear = hear
+    }
+
+    static func close() {
+        onPage = false
+        use = "Hidden"
+        hear = "Hidden"
+    }
+}
+
 /// Settings > Voice: one voice section (QA19 simplicity), with takeover TTS provider chain inline.
 struct ZeusVoiceCards: View {
     let navigation: GSNavigation
@@ -9,15 +110,23 @@ struct ZeusVoiceCards: View {
     private var designer: VoiceDesignModel { VoiceDesignModel.shared }
     private var testModel: VoiceTestModel { VoiceTestModel.shared }
     private var preview: VoicePreviewModel { VoicePreviewModel.shared }
-    static let automaticTitle = "Automatic (best working voice)"
+    static let automaticTitle = VoiceChoiceAsk.automatic
     /// Re-read every 30 seconds and on appear, so the OpenAI note and picker flip at the shutdown instant with the window open.
     @State private var now = Date()
     private var openAINote: String? { OpenAISpeechRetirement.settingsNote(model: voice.openAIModel, baseURL: voice.openAIBaseURL, at: now) }
 
     var body: some View {
         GSCard {
+            HStack {
+                Spacer(minLength: 0)
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which voice keys are saved") { VoiceKeyVoice.speakKeys() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Mac voice button says") { HintButtonVoice.speakHint() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the voice design button says") { VoiceDesignVoice.speakDesign() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the use voice button says") { UseButtonVoice.speakUse() }
+            }
             GSRow(symbol: "key", title: "ElevenLabs key", text: voice.elevenKeySaved ? "Saved in Keychain. Zeus uses ElevenLabs only when you pick it below." : "Optional cloud voice. Create a key at elevenlabs.io, then paste it here. Stored only in your Keychain. A saved key does not select this voice.") {
                 HStack(spacing: 10) {
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the ElevenLabs key button says") { LabsButtonVoice.speakLabs() }
                     SecureField(voice.elevenKeySaved ? "Saved" : "Paste a key", text: Binding(get: { voice.elevenKeyDraft }, set: { voice.elevenKeyDraft = $0 }))
                         .textFieldStyle(.plain)
                         .snapshotSafeText(voice.elevenKeyDraft, placeholder: voice.elevenKeySaved ? "Saved" : "Paste a key", secure: true)
@@ -43,9 +152,12 @@ struct ZeusVoiceCards: View {
             GSToggleRow(symbol: "speaker.wave.2.fill", title: "Speak replies", text: "Zeus reads its answers aloud instead of only showing them.", isOn: SettingsStore.shared.boolBinding("voice.speakReplies"))
             GSDivider()
             GSRow(symbol: "theatermasks", title: "Personality") {
-                GSPopup(selection: Binding(get: { voice.personality.title }, set: { title in
-                    if let choice = ZeusPersonality.allCases.first(where: { $0.title == title }) { voice.personality = choice }
-                }), options: ZeusPersonality.allCases.map(\.title), label: "Personality")
+                HStack(spacing: 8) {
+                    GSPopup(selection: Binding(get: { voice.personality.title }, set: { title in
+                        if let choice = ZeusPersonality.allCases.first(where: { $0.title == title }) { voice.personality = choice }
+                    }), options: ZeusPersonality.allCases.map(\.title), label: "Personality")
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how the voice is styled") { VoiceStyleVoice.speakStyle() }
+                }
             }
             GSDivider()
             GSRow(symbol: "circle.dashed", title: "Voice orb style") {
@@ -68,16 +180,23 @@ struct ZeusVoiceCards: View {
             VoiceProvidersCard(embedded: true)
             GSDivider()
             GSRow(symbol: "waveform.path", title: "Speaks with") {
-                GSPopup(selection: Binding(get: { voice.engineAuto ? Self.automaticTitle : voice.ttsProvider.title }, set: { title in
-                    if title == Self.automaticTitle { voice.engineAuto = true }
-                    else if let p = VoiceTTSProvider.allCases.first(where: { $0.title == title }) { voice.ttsProvider = p }
-                }), options: [Self.automaticTitle] + VoiceTTSProvider.allCases.map(\.title), label: "Speaks with")
+                HStack(spacing: 8) {
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which voice") { voice.speakVoice() }
+                    GSPopup(selection: Binding(get: { voice.engineAuto ? Self.automaticTitle : voice.ttsProvider.title }, set: { title in
+                        if title == Self.automaticTitle { voice.engineAuto = true }
+                        else if let p = VoiceTTSProvider.allCases.first(where: { $0.title == title }) { voice.ttsProvider = p }
+                    }), options: [Self.automaticTitle] + VoiceTTSProvider.allCases.map(\.title), label: "Speaks with")
+                }
             }
             if let line = OpenAISpeechRetirement.endedChoiceLine(choice: voice.engineChoice, retired: voice.openAIRetired(now: now),
                                                                  effective: voice.routeDecisions().first?.engine.label ?? UltronEngine.system.label) {
                 GSInfo(text: line)
             }
             GSDivider()
+            HStack {
+                Spacer(minLength: 0)
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how the voice is tuned") { VoiceTuneVoice.speakTune() }
+            }
             GSRow(symbol: "sparkles", title: "Voice quality", text: voice.elevenQuality.detail) {
                 GSPopup(selection: Binding(get: { voice.elevenQuality.title }, set: { title in
                     if let choice = ElevenLabsQuality.allCases.first(where: { $0.title == title }) { voice.elevenQuality = choice }
@@ -88,6 +207,7 @@ struct ZeusVoiceCards: View {
                 GSRow(symbol: "person.badge.plus", title: "A better Mac voice",
                       text: "Only the basic Mac voices are installed. Without a cloud key Zeus sounds best with an Enhanced or Premium voice. Nothing is downloaded until you choose one.") {
                     HStack(spacing: 10) {
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Mac voice button says") { HintButtonVoice.speakHint() }
                         Button("Open Spoken Content") { Self.openSpokenContent(); voice.macVoiceHintDismissed = true }
                             .buttonStyle(GSButtonStyle(prominent: true))
                         Button("Dismiss") { voice.macVoiceHintDismissed = true }.buttonStyle(GSButtonStyle())
@@ -96,16 +216,22 @@ struct ZeusVoiceCards: View {
             }
             GSDivider()
             GSRow(symbol: "waveform.badge.mic", title: "Test voice", text: "Speaks a short line in English and in French and times the first sound.") {
-                Button(testModel.running ? "Speaking" : "Test voice") { testModel.run(speaker: Self.previewSpeaker) }
-                    .buttonStyle(GSButtonStyle(prominent: true)).disabled(testModel.running)
+                HStack(spacing: 8) {
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the test voice button says") { VoiceTryVoice.speakTry() }
+                    Button(testModel.running ? "Speaking" : "Test voice") { testModel.run(speaker: Self.previewSpeaker) }
+                        .buttonStyle(GSButtonStyle(prominent: true)).disabled(testModel.running)
+                }
             }
             ForEach(testModel.rows) { row in
                 GSInfo(text: row.summary)
             }
             GSDivider()
             GSRow(symbol: "waveform.badge.mic", title: "Answer voice") {
-                Button(voice.testing ? "Playing" : "Preview") { voice.test(with: Self.previewSpeaker) }
-                    .buttonStyle(GSButtonStyle(prominent: true)).disabled(voice.testing)
+                HStack(spacing: 8) {
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the test voice button says") { VoiceTryVoice.speakTry() }
+                    Button(voice.testing ? "Playing" : "Preview") { voice.test(with: Self.previewSpeaker) }
+                        .buttonStyle(GSButtonStyle(prominent: true)).disabled(voice.testing)
+                }
             }
             if let line = voice.previewMessage {
                 GSDivider()
@@ -123,8 +249,14 @@ struct ZeusVoiceCards: View {
                 GSInfo(text: line)
             }
             GSDivider()
+            HStack {
+                Spacer(minLength: 0)
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the cloud voices") { CloudVoiceVoice.speakCloud() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the voice preview button says") { CatalogButtonVoice.speakCatalog() }
+            }
             GSRow(symbol: "key", title: "OpenAI TTS key", text: openAINote ?? (voice.openAIKeySaved ? "Saved in Keychain." : "Backup voice. Create a key at platform.openai.com, then paste it here. Stored only in your Keychain.")) {
                 HStack(spacing: 10) {
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the OpenAI key button says") { CloudKeyVoice.speakKeys() }
                     SecureField(voice.openAIKeySaved ? "Saved" : "Paste a key", text: Binding(get: { voice.openAIKeyDraft }, set: { voice.openAIKeyDraft = $0 }))
                         .textFieldStyle(.plain)
                         .snapshotSafeText(voice.openAIKeyDraft, placeholder: voice.openAIKeySaved ? "Saved" : "Paste a key", secure: true)
@@ -155,6 +287,7 @@ struct ZeusVoiceCards: View {
             GSDivider()
             GSRow(symbol: "key", title: "Gemini TTS key", text: voice.geminiKeySaved ? "Saved in Keychain." : "Optional Google voice. Create a key in Google AI Studio, then paste it here. Stored only in your Keychain.") {
                 HStack(spacing: 10) {
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the OpenAI key button says") { CloudKeyVoice.speakKeys() }
                     SecureField(voice.geminiKeySaved ? "Saved" : "Paste a key", text: Binding(get: { voice.geminiKeyDraft }, set: { voice.geminiKeyDraft = $0 }))
                         .textFieldStyle(.plain)
                         .snapshotSafeText(voice.geminiKeyDraft, placeholder: voice.geminiKeySaved ? "Saved" : "Paste a key", secure: true)
@@ -184,7 +317,10 @@ struct ZeusVoiceCards: View {
                     if voice.loadingLibrary {
                         ProgressView().controlSize(.small)
                     } else if voice.library.isEmpty {
-                        Button("Load voices") { Task { await voice.loadLibrary() } }.buttonStyle(GSButtonStyle())
+                        HStack(spacing: 8) {
+                            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the voice preview button says") { CatalogButtonVoice.speakCatalog() }
+                            Button("Load voices") { Task { await voice.loadLibrary() } }.buttonStyle(GSButtonStyle())
+                        }
                     } else {
                         GSPopup(selection: Binding(get: { voice.library.first { $0.id == voice.elevenVoiceID }?.name ?? voice.elevenVoiceID },
                                                    set: { name in if let item = voice.library.first(where: { $0.name == name }) { voice.setElevenVoice(item.id) } }),
@@ -200,6 +336,11 @@ struct ZeusVoiceCards: View {
             }
             if voice.ttsProvider == .kokoro || voice.kokoroReady || voice.settingUpKokoro {
                 GSDivider()
+                HStack {
+                    Spacer(minLength: 0)
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how Kokoro is set") { KokoroSetupVoice.speakKokoro() }
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Kokoro button says") { KokoroButtonVoice.speakButton() }
+                }
                 GSRow(symbol: "waveform.circle", title: "Kokoro on this Mac", text: kokoroText) {
                     if voice.settingUpKokoro { ProgressView().controlSize(.small) }
                     else if voice.kokoroReady { GSStatus(ok: true, text: "Ready") }
@@ -231,7 +372,14 @@ struct ZeusVoiceCards: View {
             }
             designRows
         }
-        .onAppear { now = Date() }
+        .onAppear {
+            now = Date()
+            publishUseButtons()
+            publishKokoroButtons()
+        }
+        .onDisappear { UseButtonVoice.close(); KokoroButtonVoice.close() }
+        .onChange(of: useToken) { publishUseButtons() }
+        .onChange(of: kokoroToken) { publishKokoroButtons() }
         .onReceive(Timer.publish(every: 30, on: .main, in: .common).autoconnect()) { now = $0 }
         GSCard("Speech to text") {
             GSRow(symbol: "waveform.and.mic", title: "Hears you with", text: settings.engine.detail) {
@@ -246,14 +394,55 @@ struct ZeusVoiceCards: View {
         .task { await SpeechEngineBoard.shared.refresh() }
     }
 
+    /// Use is dim while a design is working. Play or Stop needs a preview. Reading them does not use or play one.
+    private var useToken: String {
+        let parts = useParts()
+        return "\(parts.use)|\(parts.hear)"
+    }
+
+    /// Set up Kokoro follows a chosen Kokoro that is not ready. The voice menu follows a finished setup. Reading this does not download it.
+    private var kokoroToken: String {
+        "\(voice.ttsProvider == .kokoro)|\(voice.kokoroReady)|\(voice.settingUpKokoro)"
+    }
+
+    private func publishKokoroButtons() {
+        let shown = voice.ttsProvider == .kokoro || voice.kokoroReady || voice.settingUpKokoro
+        guard shown else {
+            KokoroButtonVoice.close()
+            return
+        }
+        if voice.settingUpKokoro {
+            KokoroButtonVoice.sync(row: "Wait", menu: "Hidden")
+        } else if voice.kokoroReady {
+            KokoroButtonVoice.sync(row: "Ready", menu: "Shown")
+        } else {
+            KokoroButtonVoice.sync(row: "Set", menu: "Hidden")
+        }
+    }
+
+    private func useParts() -> (use: String, hear: String) {
+        guard voice.elevenKeySaved, !designer.previews.isEmpty else { return ("Hidden", "Hidden") }
+        let hear = designer.previews.contains { designer.playingID == $0.id } ? "Stop" : "Play"
+        return (designer.busy ? "Dim" : "Ready", hear)
+    }
+
+    private func publishUseButtons() {
+        let parts = useParts()
+        UseButtonVoice.sync(use: parts.use, hear: parts.hear)
+    }
+
     @ViewBuilder private var designRows: some View {
         if voice.elevenKeySaved {
             GSDivider()
             GSRow(symbol: "wand.and.stars", title: voice.hasDesignedVoice ? "Design a new Zeus voice" : "Create Zeus voice", text: designer.status) {
-                if designer.busy { ProgressView().controlSize(.small) }
-                else {
-                    Button(designer.previews.isEmpty ? (voice.hasDesignedVoice ? "Design" : "Create Zeus voice") : "Again") { designer.design() }
-                        .buttonStyle(GSButtonStyle(prominent: designer.previews.isEmpty))
+                HStack(spacing: 8) {
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the voice design button says") { VoiceDesignVoice.speakDesign() }
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the use voice button says") { UseButtonVoice.speakUse() }
+                    if designer.busy { ProgressView().controlSize(.small) }
+                    else {
+                        Button(designer.previews.isEmpty ? (voice.hasDesignedVoice ? "Design" : "Create Zeus voice") : "Again") { designer.design() }
+                            .buttonStyle(GSButtonStyle(prominent: designer.previews.isEmpty))
+                    }
                 }
             }
             ForEach(Array(designer.previews.enumerated()), id: \.element.id) { index, preview in
@@ -262,6 +451,7 @@ struct ZeusVoiceCards: View {
                     HStack(spacing: 10) {
                         Button(designer.playingID == preview.id ? "Stop" : "Play") { designer.togglePlay(preview) }
                             .buttonStyle(GSButtonStyle())
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the use voice button says") { UseButtonVoice.speakUse() }
                         Button("Use") { designer.use(preview) }
                             .buttonStyle(GSButtonStyle(prominent: true)).disabled(designer.busy)
                     }
@@ -320,6 +510,7 @@ struct ZeusVoiceCards: View {
             GSPopup(selection: Binding(get: { voices.first { $0.id == selected }.map(rowTitle) ?? selected },
                                        set: { title in if let item = voices.first(where: { rowTitle($0) == title }) { choose(item.id) } }),
                     options: voices.map(rowTitle), label: label)
+            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the voice preview button says") { CatalogButtonVoice.speakCatalog() }
             Button(preview.isActive(provider, selected) ? (preview.loading ? "Loading" : "Stop") : "Preview") {
                 preview.toggle(provider, voice: selected)
             }

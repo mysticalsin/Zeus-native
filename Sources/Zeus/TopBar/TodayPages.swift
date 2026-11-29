@@ -82,6 +82,17 @@ private struct GlanceEmpty: View {
 
 // MARK: Today
 
+/// The Today list speaks how many events, due items, and notes are showing.
+/// It does not scan a folder, open a note, or speak a title.
+enum TodayListVoice {
+    static var speakList: () -> Void = {}
+}
+
+/// Mark done and Open Permissions speak which Today button is up. Nothing is checked or opened.
+enum DayButtonVoice {
+    static var speakDay: () -> Void = {}
+}
+
 /// What you have today: events, due to-dos and tasks from your second brain, today's note.
 struct TodayPage: View {
     let topBar: TopBarModel
@@ -115,14 +126,19 @@ struct TodayPage: View {
                         .font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudQuiet)
                 }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Read my day aloud") { speakBrief() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what is on today") { TodayListVoice.speakList() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the today button says") { DayButtonVoice.speakDay() }
             }
             if events.isEmpty && todos.isEmpty && (today.summary?.isEmpty ?? true) {
                 if loading {
                     GlanceEmpty(symbol: "hourglass", text: "Reading your day…")
                 } else if topBar.calendarAccess == .denied {
-                    GlanceEmpty(symbol: "calendar.badge.exclamationmark", tint: Theme.ember,
-                                text: "Calendar is off, so events can't show here. Turn it on in Settings, Permissions.",
-                                button: "Open Permissions") { topBar.openPermissions() }
+                    VStack(spacing: 8) {
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the today button says") { DayButtonVoice.speakDay() }
+                        GlanceEmpty(symbol: "calendar.badge.exclamationmark", tint: Theme.ember,
+                                    text: "Calendar is off, so events can't show here. Turn it on in Settings, Permissions.",
+                                    button: "Open Permissions") { topBar.openPermissions() }
+                    }
                 } else {
                     GlanceEmpty(symbol: "sun.max.fill", tint: Theme.bolt,
                                 text: today.vault == nil ? "A clear day. Connect your notes in Settings to see their tasks here." : "A clear day. Nothing due, no events.")
@@ -146,9 +162,12 @@ struct TodayPage: View {
                             SectionLabel(text: "To do")
                             ForEach(todos) { item in
                                 GlanceRow(key: "tt\(item.id)", topBar: topBar, title: item.title) {
-                                    Button { TodoController.shared.toggle(item.id) } label: {
-                                        Image(systemName: "circle").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.cloudSecondary)
-                                    }.buttonStyle(PressableStyle()).accessibilityLabel("Mark done")
+                                    HStack(spacing: 4) {
+                                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the today button says") { DayButtonVoice.speakDay() }
+                                        Button { TodoController.shared.toggle(item.id) } label: {
+                                            Image(systemName: "circle").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.cloudSecondary)
+                                        }.buttonStyle(PressableStyle()).accessibilityLabel("Mark done")
+                                    }
                                 } trailing: { if let due = item.due { DueChip(due: due, done: false) } }
                             }
                             ForEach(tasks) { task in
@@ -189,6 +208,38 @@ struct TodayPage: View {
 
 // MARK: Reminders
 
+/// The reminder chips speak the open list and a waiting due time. They do not read or add a reminder.
+enum ReminderListVoice {
+    static var speakList: () -> Void = {}
+}
+
+/// The open list speaks how many reminders are showing and how many are flagged. Nothing is fetched or ticked.
+enum ReminderCountVoice {
+    static var speakCount: () -> Void = {}
+}
+
+/// The new reminder line speaks whether it is hidden, empty, or typed. It does not add a reminder.
+enum ReminderLineVoice {
+    static var speakLine: () -> Void = {}
+}
+
+/// The reminders page speaks Allow Reminders or Open Settings, and whether Flag and Complete are on each reminder.
+/// Titles stay unspoken. Nothing is allowed, flagged, or completed.
+enum ReminderButtonVoice {
+    static var speakButtons: () -> Void = {}
+
+    static func parts(of reminders: RemindersController) -> (gate: String, flag: String) {
+        if !reminders.allowed {
+            return (reminders.access == .notDetermined ? "Ask" : "Settings", "Hidden")
+        }
+        let shown = reminders.visibleItems
+        guard !shown.isEmpty else { return ("Open", "Hidden") }
+        let flagged = shown.filter(\.flagged).count
+        let flag = flagged == 0 ? "Flag" : (flagged == shown.count ? "Unflag" : "Mixed")
+        return ("Open", flag)
+    }
+}
+
 struct RemindersPage: View {
     let topBar: TopBarModel
     @Bindable var reminders: RemindersController
@@ -196,14 +247,27 @@ struct RemindersPage: View {
     var body: some View {
         Group {
             if !reminders.allowed {
-                GlanceEmpty(symbol: "list.bullet.circle.fill", tint: Theme.ember,
-                            text: reminders.access == .notDetermined ? "See and tick off your Apple Reminders here." : "Zeus can't see Reminders. Turn it on in System Settings, Privacy, Reminders.",
-                            button: reminders.access == .notDetermined ? "Allow Reminders" : "Open Settings") {
-                    topBar.openPermissions()
+                VStack(spacing: 8) {
+                    HStack {
+                        Spacer(minLength: 0)
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many reminders are showing") { ReminderCountVoice.speakCount() }
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether a new reminder is typed") { ReminderLineVoice.speakLine() }
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the reminders button says") { ReminderButtonVoice.speakButtons() }
+                    }
+                    GlanceEmpty(symbol: "list.bullet.circle.fill", tint: Theme.ember,
+                                text: reminders.access == .notDetermined ? "See and tick off your Apple Reminders here." : "Zeus can't see Reminders. Turn it on in System Settings, Privacy, Reminders.",
+                                button: reminders.access == .notDetermined ? "Allow Reminders" : "Open Settings") {
+                        topBar.openPermissions()
+                    }
                 }
             } else {
                 VStack(spacing: 6) {
                     HStack(spacing: 6) {
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the next reminder") { sayNextReminder() }
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which reminders are showing") { ReminderListVoice.speakList() }
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many reminders are showing") { ReminderCountVoice.speakCount() }
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether a new reminder is typed") { ReminderLineVoice.speakLine() }
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the reminders button says") { ReminderButtonVoice.speakButtons() }
                         ForEach(ReminderFilter.allCases) { filter in
                             ReminderChip(title: filter.rawValue, count: reminders.count(for: filter), selected: reminders.filter == filter) { reminders.filter = filter }
                         }
@@ -266,15 +330,52 @@ struct RemindersPage: View {
         }
         .onAppear { reminders.refresh() }
     }
+
+    private func sayNextReminder() {
+        if !reminders.allowed && reminders.items.isEmpty {
+            topBar.speakNextReminderAccess()
+            return
+        }
+        guard let item = reminders.items.first(where: { !$0.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) else {
+            topBar.speakNoNextReminder()
+            return
+        }
+        let when = item.due.map { ReminderAsk.whenLine($0, hasTime: item.hasTime) } ?? ""
+        topBar.speakNextReminder(item.title, when)
+    }
 }
 
 // MARK: Notifications
+
+/// Notch alerts speak whether they are shown and whether older ones were cleared. Nothing is read from Notification Center.
+enum AlertMirrorVoice {
+    static var speakMirror: () -> Void = {}
+}
+
+/// Alert groups speak how many are waiting and from how many apps. Names stay unspoken, and nothing is cleared.
+enum AlertGroupsVoice {
+    static var speakGroups: () -> Void = {}
+}
+
+/// The notifications buttons speak Show, open Full Disk Access, try again, all clear, or Clear all.
+/// Nothing is turned on, opened, or cleared.
+enum AlertButtonVoice {
+    static var speakButtons: () -> Void = {}
+}
 
 struct NotificationsPage: View {
     let topBar: TopBarModel
     @Bindable var notifications: NotificationsController
 
     var body: some View {
+        VStack(spacing: 6) {
+            HStack {
+                Spacer(minLength: 0)
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many notifications") { topBar.speakAlerts() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether notch alerts are on") { AlertMirrorVoice.speakMirror() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many apps have alerts") { AlertGroupsVoice.speakGroups() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the notifications button says") { AlertButtonVoice.speakButtons() }
+            }
         Group {
             if !notifications.enabled {
                 GlanceEmpty(symbol: "bell.badge.fill", tint: Theme.bolt,
@@ -307,6 +408,7 @@ struct NotificationsPage: View {
             }
         }
         .onAppear { notifications.refresh() }
+        }
         .task(id: notifications.enabled) {
             // Fresh while the tab is open; stops when it closes.
             while notifications.enabled, !Task.isCancelled {

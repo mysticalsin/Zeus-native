@@ -32,6 +32,12 @@ final class StickyState {
     }
 }
 
+/// The sticky buttons speak Edit or Preview, and Tuck or Float. A note's words stay unspoken.
+/// Nothing is edited, tucked, or floated.
+enum StickyButtonVoice {
+    static var speakButtons: () -> Void = {}
+}
+
 /// Owns every sticky: restores them at launch, saves on change, one panel per note.
 @MainActor
 final class StickiesController {
@@ -68,6 +74,17 @@ final class StickiesController {
         alert.addButton(withTitle: "Cancel")
         alert.alertStyle = .warning
         if alert.runModal() == .alertFirstButtonReturn { delete(id) }
+    }
+
+    /// Edit or Preview, and Tuck or Float, on the stickies that are open. A note's words stay here.
+    func buttonFaces() -> (look: String, place: String) {
+        let open = Array(states.values)
+        guard !open.isEmpty else { return ("Away", "Away") }
+        let editing = open.filter(\.editing).count
+        let edged = open.filter(\.note.isOnEdge).count
+        let look = editing == 0 ? "Edit" : (editing == open.count ? "Preview" : "Mixed")
+        let place = edged == 0 ? "Tuck" : (edged == open.count ? "Float" : "Mixed")
+        return (look, place)
     }
 
     func restore() {
@@ -297,6 +314,7 @@ struct StickyView: View {
                     .help("This note couldn't be saved. Check that the disk has room.")
                     .accessibilityLabel("Not saved. Check that the disk has room.")
             }
+            GlyphButton(symbol: "speaker.wave.2.fill", size: 10, tint: Theme.bolt, label: "Say what the sticky button says") { StickyButtonVoice.speakButtons() }
             GlyphButton(symbol: state.editing ? "eye" : "pencil", size: 10, tint: Theme.cloudSecondary,
                         label: state.editing ? "Preview (⌘E)" : "Edit (⌘E)") { state.editing.toggle() }
                 .keyboardShortcut("e", modifiers: .command)
@@ -305,6 +323,7 @@ struct StickyView: View {
                         tint: Theme.cloudSecondary, label: state.note.isOnEdge ? "Float (⇧⌘E)" : "Tuck into screen edge (⇧⌘E)",
                         action: actions.toggleEdge)
                 .keyboardShortcut("e", modifiers: [.command, .shift])
+            GlyphButton(symbol: "speaker.wave.2.fill", size: 10, tint: Theme.bolt, label: "Say what the new sticky button says") { NoteButtonVoice.speakNote() }
             GlyphButton(symbol: "plus", size: 10, tint: Theme.cloudSecondary, label: "New sticky (⌘N)", action: actions.new)
                 .keyboardShortcut("n", modifiers: .command)
             GlyphButton(symbol: "trash", size: 10, tint: Theme.cloudQuiet, label: "Delete sticky", action: actions.delete)

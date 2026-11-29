@@ -1,5 +1,162 @@
+import AppKit
 import SwiftUI
 import ZeusCore
+
+/// Memory learning speaks whether it is on and how many meetings are forgotten. It does not learn, reset, or name a page.
+enum MemoryLearnVoice {
+    static var speakLearn: () -> Void = {}
+}
+
+/// Memory pages speak how many are saved and how many are pinned. Titles stay unspoken.
+enum MemoryPagesVoice {
+    static var speakPages: () -> Void = {}
+}
+
+/// The Memory banners speak whether settings could be read, whether learning is paused, and whether a page warning is waiting.
+/// The warning words stay unspoken. Nothing is reset or learned.
+enum MemoryBannerVoice {
+    static var speakBanner: () -> Void = {}
+}
+
+/// Memory review speaks how many pages need review and how many are shared.
+/// Titles and reasons stay unspoken. Nothing is reviewed, exported, or promoted.
+enum MemoryReviewVoice {
+    static var speakReview: () -> Void = {}
+}
+
+/// The Memory page speaks Pin or Unpin, and whether Export and Promote can be pressed.
+/// Nothing is pinned, exported, or deleted.
+enum WikiButtonVoice {
+    static var speakPage: () -> Void = {}
+    static var onPage = false
+    static var pin = "Away"
+    static var hand = "Away"
+
+    static func sync(page: WikiPage?, promotionOpen: Bool, acknowledged: Bool) {
+        onPage = true
+        guard let page else {
+            pin = "Away"
+            hand = "Away"
+            return
+        }
+        pin = page.pinned ? "Unpin" : "Pin"
+        if page.scope == .global {
+            hand = page.needsReview ? "Soft" : "Own"
+        } else if page.needsReview {
+            hand = "Hold"
+        } else if promotionOpen {
+            hand = acknowledged ? "Send" : "Wait"
+        } else {
+            hand = "Lift"
+        }
+    }
+
+    static func close() {
+        onPage = false
+        pin = "Away"
+        hand = "Away"
+    }
+}
+
+/// Explore connections, and the related page buttons. Nothing is opened.
+enum RelateButtonVoice {
+    static var speakRelate: () -> Void = {}
+    static var onPage = false
+    static var link = "Away"
+    static var rows = "Away"
+
+    static func sync(link: String, rows: String) {
+        onPage = true
+        self.link = link
+        self.rows = rows
+    }
+
+    static func close() {
+        onPage = false
+        link = "Away"
+        rows = "Away"
+    }
+}
+
+/// Reset settings, and Reset and resume learning with Cancel. Nothing is reset.
+enum ResetButtonVoice {
+    static var speakReset: () -> Void = {}
+    static var onPage = false
+    static var reset = "Away"
+    static var ask = "Away"
+
+    static func sync(reset: String, ask: String) {
+        onPage = true
+        self.reset = reset
+        self.ask = ask
+    }
+
+    static func close() {
+        onPage = false
+        reset = "Away"
+        ask = "Away"
+    }
+}
+
+/// A page warning and a notice each say Dismiss. Nothing is dismissed.
+enum WarnButtonVoice {
+    static var speakWarn: () -> Void = {}
+    static var onPage = false
+    static var issue = "Away"
+    static var note = "Away"
+
+    static func sync(issue: String, note: String) {
+        onPage = true
+        self.issue = issue
+        self.note = note
+    }
+
+    static func close() {
+        onPage = false
+        issue = "Away"
+        note = "Away"
+    }
+}
+
+/// Forget this meeting, and Forget with Cancel. Nothing is forgotten.
+enum ForgetButtonVoice {
+    static var speakForget: () -> Void = {}
+    static var onPage = false
+    static var meet = "Away"
+    static var ask = "Away"
+
+    static func sync(meet: String, ask: String) {
+        onPage = true
+        self.meet = meet
+        self.ask = ask
+    }
+
+    static func close() {
+        onPage = false
+        meet = "Away"
+        ask = "Away"
+    }
+}
+
+/// Send to vault, Clear search, and Update from meetings. Nothing is exported or refreshed.
+enum MemoryBarVoice {
+    static var speakBar: () -> Void = {}
+    static var onPage = false
+    static var find = "Away"
+    static var fresh = "Away"
+
+    static func sync(find: String, fresh: String) {
+        onPage = true
+        self.find = find
+        self.fresh = fresh
+    }
+
+    static func close() {
+        onPage = false
+        find = "Away"
+        fresh = "Away"
+    }
+}
 
 /// The Memory window: pages on the left, one page on the right. Content state belongs to the
 /// controller; keyboard focus stays with the native view.
@@ -25,6 +182,66 @@ struct WikiView: View {
         .sheet(isPresented: Binding(get: { controller.graphOpen }, set: { controller.graphOpen = $0 })) {
             WikiGraphView(controller: controller)
         }
+        .onAppear { publishWikiButtons(); publishMemoryBar() }
+        .onDisappear { WikiButtonVoice.close(); MemoryBarVoice.close(); ConnButtonVoice.close(); GraphButtonVoice.close(); VaultSendVoice.close(); ForgetButtonVoice.close(); RelateButtonVoice.close(); ResetButtonVoice.close(); WarnButtonVoice.close() }
+        .onChange(of: wikiToken) { publishWikiButtons() }
+        .onChange(of: barToken) { publishMemoryBar() }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { note in
+            guard (note.object as? NSWindow)?.title == "Memory" else { return }
+            WikiButtonVoice.close()
+            MemoryBarVoice.close()
+            ConnButtonVoice.close()
+            GraphButtonVoice.close()
+            VaultSendVoice.close()
+            ForgetButtonVoice.close()
+            RelateButtonVoice.close()
+            ResetButtonVoice.close(); WarnButtonVoice.close()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didMiniaturizeNotification)) { note in
+            guard (note.object as? NSWindow)?.title == "Memory" else { return }
+            WikiButtonVoice.close()
+            MemoryBarVoice.close()
+            ConnButtonVoice.close()
+            GraphButtonVoice.close()
+            VaultSendVoice.close()
+            ForgetButtonVoice.close()
+            RelateButtonVoice.close()
+            ResetButtonVoice.close(); WarnButtonVoice.close()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didDeminiaturizeNotification)) { note in
+            guard (note.object as? NSWindow)?.title == "Memory" else { return }
+            publishWikiButtons()
+            publishMemoryBar()
+            controller.republishGraphButtons()
+            controller.republishForgetButtons()
+            controller.republishRelateButtons()
+            controller.republishResetButtons()
+            controller.republishWarnButtons()
+        }
+    }
+
+    /// Pin, Export, and Promote as the page draws them. Reading this does not export or delete.
+    private var wikiToken: String {
+        let page = controller.selectedPage
+        return "\(page?.id ?? "")|\(page?.pinned == true)|\(page?.scope == .global)|\(page?.needsReview == true)|\(controller.promotionOpen)|\(controller.allFindingsAcknowledged)"
+    }
+
+    private func publishWikiButtons() {
+        WikiButtonVoice.sync(
+            page: controller.selectedPage,
+            promotionOpen: controller.promotionOpen,
+            acknowledged: controller.allFindingsAcknowledged
+        )
+    }
+
+    /// Clear search and Update from meetings as the bar draws them. Reading this does not refresh meetings.
+    private var barToken: String { "\(controller.query.isEmpty)|\(controller.learningPaused)" }
+
+    private func publishMemoryBar() {
+        MemoryBarVoice.sync(
+            find: controller.query.isEmpty ? "Dim" : "Ready",
+            fresh: controller.learningPaused ? "Dim" : "Ready"
+        )
     }
 }
 
@@ -42,6 +259,12 @@ private struct WikiTopBar: View {
                 .font(.system(size: 11)).foregroundStyle(Theme.cloudSecondary)
                 .lineLimit(1)
             Spacer(minLength: 0)
+            Button { WikiButtonVoice.speakPage() } label: { Image(systemName: "speaker.wave.2.fill") }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Say what the memory page button says")
+            Button { MemoryBarVoice.speakBar() } label: { Image(systemName: "speaker.wave.2.fill") }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Say what the memory bar button says")
             Button("Send to vault…") { controller.beginVaultExport() }
                 .accessibilityHint("Choose Memory pages and review a new note before exporting to your configured vault.")
             Button("Update from meetings") { controller.refreshFromMeetings(force: true) }
@@ -57,6 +280,15 @@ private struct WikiTopBar: View {
             .accessibilityHint(controller.settingsUnreadable
                 ? "Unavailable until you reset Memory's settings."
                 : "While on, Zeus adds nothing new to Memory.")
+            Button { MemoryLearnVoice.speakLearn() } label: { Image(systemName: "speaker.wave.2.fill") }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Say whether memory learning is on")
+            Button { MemoryBannerVoice.speakBanner() } label: { Image(systemName: "speaker.wave.2.fill") }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Say whether Memory settings could be read")
+            Button { MemoryReviewVoice.speakReview() } label: { Image(systemName: "speaker.wave.2.fill") }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Say how many memory pages need review")
         }
         .padding(.horizontal, 14).padding(.vertical, 10)
     }
@@ -67,6 +299,14 @@ private struct WikiBanners: View {
 
     var body: some View {
         VStack(spacing: 6) {
+            HStack {
+                Spacer(minLength: 0)
+                Button { MemoryBannerVoice.speakBanner() } label: { Image(systemName: "speaker.wave.2.fill") }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Say whether Memory settings could be read")
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the memory reset button says") { ResetButtonVoice.speakReset() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the memory dismiss button says") { WarnButtonVoice.speakWarn() }
+            }
             if controller.settingsUnreadable {
                 WikiBanner(
                     text: "Memory's settings couldn't be read, so learning stays paused. Deleting and forgetting meetings still work. Resetting keeps a copy of the unreadable file and turns learning on again.",
@@ -102,7 +342,17 @@ private struct WikiBanners: View {
         } message: {
             Text("The unreadable settings file is kept beside the new one. Meetings you forgot are still never learned from. Learning turns on again.")
         }
+        .onAppear { controller.republishResetButtons(); controller.republishWarnButtons() }
+        .onDisappear { ResetButtonVoice.close(); WarnButtonVoice.close() }
+        .onChange(of: resetToken) { controller.republishResetButtons() }
+        .onChange(of: warnToken) { controller.republishWarnButtons() }
     }
+
+    /// Reset settings follows unreadable settings. The ask follows the open confirm. Reading this does not reset them.
+    private var resetToken: String { "\(controller.settingsUnreadable)|\(controller.confirmingResetSettings)" }
+
+    /// Page-warning Dismiss follows a load issue. Notice Dismiss follows a notice. Reading this does not dismiss them.
+    private var warnToken: String { "\(controller.loadIssues.isEmpty)|\(controller.notice == nil)" }
 }
 
 private struct WikiBanner: View {
@@ -153,6 +403,12 @@ private struct WikiSidebar: View {
                 Text("\(pages.count) of \(controller.pages.count) pages")
                     .font(.caption).foregroundStyle(Theme.cloudSecondary)
                     .accessibilityIdentifier("memory.results")
+                Button { MemoryPagesVoice.speakPages() } label: { Image(systemName: "speaker.wave.2.fill") }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Say how many memory pages")
+                Button { MemoryBarVoice.speakBar() } label: { Image(systemName: "speaker.wave.2.fill") }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Say what the memory bar button says")
                 Spacer(minLength: 0)
                 Button("Clear search") { controller.query = ""; searchFocused = true }
                     .font(.caption)
@@ -307,6 +563,9 @@ private struct WikiReviewBanner: View {
                 .font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.cloudPrimary)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
+            Button { MemoryReviewVoice.speakReview() } label: { Image(systemName: "speaker.wave.2.fill") }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Say how many memory pages need review")
             Button("I've reviewed this") { controller.markReviewed() }
                 .accessibilityHint("Confirms you checked this page. Export and promotion become available again.")
         }
@@ -322,9 +581,12 @@ private struct WikiSources: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("Learned from")
-                .font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.cloudPrimary)
-                .accessibilityAddTraits(.isHeader)
+            HStack(spacing: 6) {
+                Text("Learned from")
+                    .font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.cloudPrimary)
+                    .accessibilityAddTraits(.isHeader)
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the forget meeting button says") { ForgetButtonVoice.speakForget() }
+            }
             if page.sources.isEmpty {
                 Text("No sources.").font(.system(size: 11)).foregroundStyle(Theme.cloudSecondary)
             } else {
@@ -352,6 +614,20 @@ private struct WikiSources: View {
         } message: {
             Text("Its decisions and action items are removed from every page, and Zeus won't learn from it again.")
         }
+        .onAppear { publishForgetButtons() }
+        .onDisappear { ForgetButtonVoice.close() }
+        .onChange(of: forgetToken) { publishForgetButtons() }
+    }
+
+    /// Forget this meeting follows a meeting source. Forget and Cancel follow the open ask. Reading this does not forget it.
+    private var forgetToken: String {
+        let meet = page.sources.contains { if case .meeting = $0 { return true }; return false }
+        return "\(meet)|\(controller.pendingForget != nil)"
+    }
+
+    private func publishForgetButtons() {
+        let meet = page.sources.contains { if case .meeting = $0 { return true }; return false }
+        ForgetButtonVoice.sync(meet: meet ? "Shown" : "Hidden", ask: controller.pendingForget == nil ? "Hidden" : "Shown")
     }
 
     @ViewBuilder
@@ -377,6 +653,7 @@ private struct WikiSources: View {
                 Spacer(minLength: 0)
                 Button("Forget this meeting") { controller.requestForget(id) }
                     .accessibilityLabel("Forget everything from \(controller.title(forMeeting: id))")
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the forget meeting button says") { ForgetButtonVoice.speakForget() }
             }
         case .preference(let key):
             Text("Preference: \(key)").font(.system(size: 11)).foregroundStyle(Theme.cloudSecondary)
@@ -397,6 +674,7 @@ private struct WikiRelatedPages: View {
                     .font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.cloudPrimary)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the related pages button says") { RelateButtonVoice.speakRelate() }
                 Button("Explore connections…") { controller.openGraph() }
                     .font(.system(size: 11))
                     .disabled(controller.settingsUnreadable)
@@ -432,6 +710,18 @@ private struct WikiRelatedPages: View {
             Text("Link a page with [[Page title]].")
                 .font(.system(size: 10)).foregroundStyle(Theme.cloudSecondary)
         }
+        .onAppear { publishRelateButtons() }
+        .onDisappear { RelateButtonVoice.close() }
+        .onChange(of: relateToken) { publishRelateButtons() }
+    }
+
+    /// Explore follows unreadable settings. The page buttons follow a listed link. Reading this does not open the graph.
+    private var relateToken: String { "\(controller.settingsUnreadable)|\(controller.relatedPages.isEmpty)" }
+
+    private func publishRelateButtons() {
+        let link = controller.settingsUnreadable ? "Dim" : "Ready"
+        let rows = controller.relatedPages.isEmpty ? "Hidden" : "Shown"
+        RelateButtonVoice.sync(link: link, rows: rows)
     }
 
     private func connectionLabel(for relation: WikiRelatedPage) -> String {
@@ -463,6 +753,9 @@ private struct WikiActions: View {
 
     var body: some View {
         HStack(spacing: 8) {
+            Button { WikiButtonVoice.speakPage() } label: { Image(systemName: "speaker.wave.2.fill") }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Say what the memory page button says")
             Button(page.pinned ? "Unpin" : "Pin") { controller.togglePin(page.id) }
                 .accessibilityHint("Keeps this page at the top of the list.")
             if page.scope == .global {

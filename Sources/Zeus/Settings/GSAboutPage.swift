@@ -2,6 +2,43 @@ import AppKit
 import SwiftUI
 import ZeusCore
 
+/// Updates speak whether automatic checks are on and whether a feed is set. The address stays unspoken, and nothing is fetched.
+enum UpdateSetupVoice {
+    static var speakUpdates: () -> Void = {}
+}
+
+/// Check now and the update button speak whether Check now is on the About card,
+/// and whether Dismiss is beside the update button. Nothing is fetched or dismissed.
+enum MarkButtonVoice {
+    static var speakMark: () -> Void = {}
+    /// Settings is on screen, so the page badge can show Dismiss.
+    static var settingsUp = false
+    /// The About card is the page on screen.
+    static var about = false
+    /// The Settings page is drawing the update badge.
+    static var settingsBadge = false
+    /// The menu bar is drawing the update button.
+    static var menuShown = false
+}
+
+/// Show, Privacy settings, GitHub, and Done speak which About buttons are up.
+/// Nothing is opened or dismissed.
+enum AboutButtonVoice {
+    static var speakAbout: () -> Void = {}
+    static var onPage = false
+    static var done = false
+
+    static func sync(sheet: Bool) {
+        onPage = true
+        done = sheet
+    }
+
+    static func close() {
+        onPage = false
+        done = false
+    }
+}
+
 /// The links the About page offers. A link that is nil is not drawn.
 enum AboutLinks {
     /// Set this to the owner's LinkedIn profile URL; the button stays hidden while it is nil.
@@ -60,16 +97,26 @@ struct AboutPage: View {
         .frame(maxWidth: .infinity)
         .padding(.vertical, 14)
         GSCard {
+            HStack {
+                Spacer(minLength: 0)
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how updates are set") { UpdateSetupVoice.speakUpdates() }
+            }
             GSRow(symbol: "arrow.triangle.2.circlepath", title: "Check for Updates",
                   text: checked ? "Checked. An available update appears at the top of this page." : nil) {
-                Button("Check now") {
-                    UpdateCoordinator.shared.refreshBadge()
-                    checked = true
-                }.buttonStyle(GSButtonStyle())
+                HStack(spacing: 8) {
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the update button says") { MarkButtonVoice.speakMark() }
+                    Button("Check now") {
+                        UpdateCoordinator.shared.refreshBadge()
+                        checked = true
+                    }.buttonStyle(GSButtonStyle())
+                }
             }
             GSDivider()
             GSRow(symbol: "doc.text", title: "Acknowledgements", text: "Open-source projects and fonts that ship with Zeus.") {
-                Button("Show") { showNotices = true }.buttonStyle(GSButtonStyle())
+                HStack(spacing: 8) {
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the about page button says") { AboutButtonVoice.speakAbout() }
+                    Button("Show") { showNotices = true }.buttonStyle(GSButtonStyle())
+                }
             }
             GSDivider()
             GSRow(symbol: "lock.shield", title: "Privacy", text: AboutInfo.privacySummary) {
@@ -80,6 +127,15 @@ struct AboutPage: View {
             .frame(maxWidth: .infinity)
             .padding(.top, 2)
         .sheet(isPresented: $showNotices) { AboutNoticesSheet() }
+        .onAppear {
+            MarkButtonVoice.about = true
+            AboutButtonVoice.sync(sheet: showNotices)
+        }
+        .onDisappear {
+            MarkButtonVoice.about = false
+            AboutButtonVoice.close()
+        }
+        .onChange(of: showNotices) { AboutButtonVoice.sync(sheet: showNotices) }
     }
 
     private func linkButton(_ title: String, symbol: String, url: URL) -> some View {
@@ -128,6 +184,7 @@ private struct AboutNoticesSheet: View {
                 Text("Acknowledgements").font(GS.cardTitle).foregroundStyle(GS.text)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the about page button says") { AboutButtonVoice.speakAbout() }
                 Button("Done") { dismiss() }.buttonStyle(GSButtonStyle(prominent: true))
                     .keyboardShortcut(.defaultAction)
             }

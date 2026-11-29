@@ -2,6 +2,24 @@ import AppKit
 import SwiftUI
 import ZeusCore
 
+/// The logs card speaks Copy log, Choose folder, Export, and whether Show in Finder is up.
+/// Nothing is copied or exported.
+enum LogButtonVoice {
+    static var speakLog: () -> Void = {}
+    static var onPage = false
+    static var finder = false
+
+    static func sync(finder: Bool) {
+        onPage = true
+        self.finder = finder
+    }
+
+    static func close() {
+        onPage = false
+        finder = false
+    }
+}
+
 /// Settings > Diagnostics > Logs: the flight recorder (the last ~2,000 app events) and "Export diagnostics".
 @MainActor
 final class DiagnosticsLogModel: ObservableObject {
@@ -78,6 +96,10 @@ struct DiagnosticsLogsCard: View {
 
     var body: some View {
         GSCard("Logs") {
+            HStack {
+                Spacer(minLength: 0)
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the diagnostics log button says") { LogButtonVoice.speakLog() }
+            }
             GSRow(symbol: "line.3.horizontal.decrease", title: "Show") {
                 GSPopup(selection: Binding(get: { model.filter }, set: { model.filter = $0 }), options: DiagnosticsLogModel.filters)
             }
@@ -92,6 +114,7 @@ struct DiagnosticsLogsCard: View {
             GSDivider()
             GSRow(symbol: "square.and.arrow.up", title: "Export diagnostics", text: "") {
                 HStack(spacing: 8) {
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the diagnostics log button says") { LogButtonVoice.speakLog() }
                     Button("Copy log") { model.copyVisible() }.buttonStyle(GSButtonStyle())
                     Button("Choose folder") { model.chooseFolder() }.buttonStyle(GSButtonStyle())
                     Button("Export") { model.exportToDesktop() }.buttonStyle(GSButtonStyle(prominent: true))
@@ -101,12 +124,21 @@ struct DiagnosticsLogsCard: View {
                 HStack(spacing: 10) {
                     Text(message).font(GS.rowText).foregroundStyle(GS.secondary)
                     if let zip = model.exported {
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the diagnostics log button says") { LogButtonVoice.speakLog() }
                         Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([zip]) }.buttonStyle(GSButtonStyle())
                     }
                 }
                 .padding(.top, 6)
             }
         }
+        .onAppear { syncLog() }
+        .onDisappear { LogButtonVoice.close() }
+        .onChange(of: model.message) { _, _ in syncLog() }
+        .onChange(of: model.exported) { _, _ in syncLog() }
+    }
+
+    private func syncLog() {
+        LogButtonVoice.sync(finder: model.message != nil && model.exported != nil)
     }
 
     private func logList(_ rows: [RecordedEvent]) -> some View {

@@ -15,11 +15,21 @@ final class SecretDrafts {
     var note = ""
 }
 
+/// The account buttons speak Sign out and whether the key buttons say Save or Remove.
+/// Nothing is saved or removed.
+enum AccountButtonVoice {
+    static var speakAccount: () -> Void = {}
+}
+
 /// Assistant: account (your own keys, or ChatGPT sign-in later), model and behaviour.
 struct AssistantSettings: View {
     let account: AssistantAccount
     let drafts: SecretDrafts
     private var store: SettingsStore { .shared }
+    /// The Provider menu speaks who answers. It does not read a key.
+    static var speakProvider: () -> Void = {}
+    /// The Model menu speaks the selected model and whether that provider has a key. It does not save one.
+    static var speakModel: () -> Void = {}
 
     var body: some View {
         VStack(alignment: .leading, spacing: Glass.gap) {
@@ -28,11 +38,16 @@ struct AssistantSettings: View {
                          note: account.isSignedIn ? account.saved.map(\.title).sorted().joined(separator: ", ") + " saved in the Keychain."
                                                   : "Add a key below, or sign in with ChatGPT when it arrives.",
                          icon: ("person.crop.circle.fill", Color(hex: 0x10A37F))) {
+                    HStack(spacing: 6) {
+                    Button { AccountButtonVoice.speakAccount() } label: { Image(systemName: "speaker.wave.2.fill") }
+                        .buttonStyle(GlassButtonStyle(kind: .secondary, compact: true))
+                        .accessibilityLabel("Say what the account button says")
                     if account.isSignedIn {
                         Button(drafts.confirmSignOut ? "Press again" : "Sign out") {
                             if drafts.confirmSignOut { account.signOut(); drafts.confirmSignOut = false } else { drafts.confirmSignOut = true }
                         }
                         .buttonStyle(GlassButtonStyle(kind: .danger, compact: true))
+                    }
                     }
                 }
                 GlassDivider()
@@ -55,13 +70,23 @@ struct AssistantSettings: View {
             }
             GlassCard(title: "Model") {
                 GlassRow(title: "Provider", note: "Who answers in chat and drafts replies.") {
-                    GlassSegmented(options: [("Claude CLI", "Claude CLI"), ("OpenAI", "OpenAI"), ("Anthropic", "Anthropic")],
-                                   selection: store.stringBinding("assistant.provider"))
+                    HStack(spacing: 6) {
+                        Button { AssistantSettings.speakProvider() } label: { Image(systemName: "speaker.wave.2.fill") }
+                            .buttonStyle(GlassButtonStyle(kind: .secondary, compact: true))
+                            .accessibilityLabel("Say who answers")
+                        GlassSegmented(options: [("Claude CLI", "Claude CLI"), ("OpenAI", "OpenAI"), ("Anthropic", "Anthropic")],
+                                       selection: store.stringBinding("assistant.provider"))
+                    }
                 }
                 GlassDivider()
                 GlassRow(title: "Model", note: modelNote) {
-                    GlassMenu(options: models.map { ($0, $0) }, selection: Binding(get: { models.contains(store.string("assistant.model")) ? store.string("assistant.model") : models[0] },
-                                                                              set: { store.set("assistant.model", $0) }))
+                    HStack(spacing: 6) {
+                        Button { AssistantSettings.speakModel() } label: { Image(systemName: "speaker.wave.2.fill") }
+                            .buttonStyle(GlassButtonStyle(kind: .secondary, compact: true))
+                            .accessibilityLabel("Say the chat model")
+                        GlassMenu(options: models.map { ($0, $0) }, selection: Binding(get: { models.contains(store.string("assistant.model")) ? store.string("assistant.model") : models[0] },
+                                                                                  set: { store.set("assistant.model", $0) }))
+                    }
                 }
             }
         }

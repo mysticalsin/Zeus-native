@@ -1,6 +1,28 @@
 import SwiftUI
 import ZeusCore
 
+/// Finish Setup and the Chrome buttons speak Connect Chrome, Disconnect, or Show Extension.
+/// Nothing is connected or opened.
+enum PanelButtonVoice {
+    static var speakPanel: () -> Void = {}
+    static var read: () -> (setup: String, chrome: String) = { ("Hidden", "Connect") }
+}
+
+/// Turn On and the Claude button speak only while the menu panel is up.
+/// Nothing is opened or connected.
+enum PopButtonVoice {
+    static var speakPop: () -> Void = {}
+    static var read: () -> (gate: String, code: String) = { ("Away", "Away") }
+}
+
+/// The Chrome card speaks whether the bridge is registered and whether the extension is loaded.
+/// It does not connect Chrome or ping the extension.
+enum ChromeLinkVoice {
+    static var speakLink: () -> Void = {}
+    static var bridgeOn: () -> Bool = { false }
+    static var extensionOn: () -> Bool = { false }
+}
+
 struct PanelView: View {
     let connections: ConnectionsModel
     let permissions: PermissionsModel
@@ -19,6 +41,9 @@ struct PanelView: View {
                     .foregroundStyle(Theme.cloudPrimary)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
+                Button { PanelButtonVoice.speakPanel() } label: { Image(systemName: "speaker.wave.2.fill") }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Say what the panel chrome button says")
                 Text("v\(ZeusCoreVersion.string)")
                     .font(Glass.caption)
                     .foregroundStyle(Theme.cloudQuiet)
@@ -31,6 +56,12 @@ struct PanelView: View {
             }
 
             Card(title: "Permissions") {
+                HStack {
+                    Spacer()
+                    Button { PopButtonVoice.speakPop() } label: { Image(systemName: "speaker.wave.2.fill") }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Say what the claude panel button says")
+                }
                 if permissions.allGranted {
                     StatusRow(name: "All permissions are on", ok: true, detail: "")
                         .accessibilityElement(children: .combine)
@@ -53,6 +84,9 @@ struct PanelView: View {
                     .accessibilityElement(children: .combine)
                 Note(permissions.hookMessage
                      ?? (permissions.claudeHooksInstalled ? nil : "Adds Zeus's hooks to ~/.claude/settings.json, with a backup. Your other hooks stay."))
+                Button { PopButtonVoice.speakPop() } label: { Image(systemName: "speaker.wave.2.fill") }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Say what the claude panel button says")
                 Button(permissions.claudeHooksInstalled ? "Disconnect" : "Connect Claude Code") {
                     if permissions.claudeHooksInstalled {
                         permissions.disconnectClaudeCode()
@@ -64,6 +98,12 @@ struct PanelView: View {
             }
 
             Card(title: "Chrome") {
+                HStack {
+                    Spacer()
+                    Button { ChromeLinkVoice.speakLink() } label: { Image(systemName: "speaker.wave.2.fill") }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Say how Chrome is connected")
+                }
                 StatusRow(name: "Bridge", ok: permissions.chromeHostInstalled,
                           detail: permissions.chromeHostInstalled ? "Registered" : "Off")
                     .accessibilityElement(children: .combine)
@@ -72,6 +112,9 @@ struct PanelView: View {
                     .accessibilityElement(children: .combine)
                 Note(permissions.chromeMessage)
                 HStack {
+                    Button { PanelButtonVoice.speakPanel() } label: { Image(systemName: "speaker.wave.2.fill") }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Say what the panel chrome button says")
                     Button(permissions.chromeHostInstalled ? "Disconnect" : "Connect Chrome") {
                         if permissions.chromeHostInstalled {
                             permissions.disconnectChrome()
@@ -97,11 +140,16 @@ struct PanelView: View {
 
             // P0 item I ("Zeus next to the cursor"): a quick toggle here, in Settings and
             // `zeus debug presence on|off`, since all three write the same `presence.nearCursor`.
-            Toggle("Show Zeus next to cursor", isOn: SettingsStore.shared.boolBinding(CursorPresenceController.settingID))
-                .toggleStyle(.switch)
-                .font(Glass.body)
-                .foregroundStyle(Theme.cloudPrimary)
-                .tint(OB.controlAccent)
+            HStack(spacing: 8) {
+                Toggle("Show Zeus next to cursor", isOn: SettingsStore.shared.boolBinding(CursorPresenceController.settingID))
+                    .toggleStyle(.switch)
+                    .font(Glass.body)
+                    .foregroundStyle(Theme.cloudPrimary)
+                    .tint(OB.controlAccent)
+                Button { LiveTouchVoice.speakTouch() } label: { Image(systemName: "speaker.wave.2.fill") }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Say the quick cues and whether Zeus sits next to the cursor")
+            }
 
             // The same switch as "Show Zeus in screen shares" in the "..." menu and Settings.
             Toggle(isOn: SettingsStore.shared.boolBinding(ZeusScreenSharePolicy.showInSharingKey)) {

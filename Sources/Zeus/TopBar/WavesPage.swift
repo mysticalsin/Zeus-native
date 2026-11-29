@@ -1,6 +1,17 @@
 import SwiftUI
 import ZeusCore
 
+/// The live spectrum speaks whether it is running and whether a track is playing. It does not start the spectrum or say the song.
+enum WavesLiveVoice {
+    static var speakLive: () -> Void = {}
+}
+
+/// The waves hint speaks whether recording is off, waiting, quiet, or moving, and whether Allow is on the page.
+/// It does not ask for permission or start the spectrum.
+enum WavesHintVoice {
+    static var speakHint: () -> Void = {}
+}
+
 /// Waves tab: a big live spectrum of whatever the Mac is playing, with the current track beside it.
 /// The capture runs only while this page is on screen (and asks for System Audio Recording once, here).
 struct WavesPage: View {
@@ -41,6 +52,8 @@ struct WavesPage: View {
                                 .font(TopBarStyle.label(11)).foregroundStyle(Theme.cloudSecondary).lineLimit(1)
                         }
                         Spacer(minLength: 0)
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the spectrum is running") { WavesLiveVoice.speakLive() }
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the waves page hint says") { WavesHintVoice.speakHint() }
                     }
                     Spacer(minLength: 0)
                     HStack(spacing: 4) {

@@ -1,6 +1,71 @@
 import SwiftUI
 import ZeusCore
 
+/// Jev speaks whether it is on, whether a key is saved, and whether a limit is set. It does not read the key or the amount.
+enum JevSetupVoice {
+    static var speakJev: () -> Void = {}
+}
+
+/// Confirm no charge and Try with Jev speak which Jev buttons are up. Nothing is billed or retried.
+enum JevButtonVoice {
+    static var speakButtons: () -> Void = {}
+    static var onPage = false
+    static var pause = "Hidden"
+    static var trial = "Hidden"
+
+    static func sync(pause: String, trial: Bool) {
+        onPage = true
+        self.pause = pause
+        self.trial = trial ? "Shown" : "Hidden"
+    }
+
+    static func close() {
+        onPage = false
+        pause = "Hidden"
+        trial = "Hidden"
+    }
+}
+
+/// Save key and Remove speak which Jev key buttons are up. The key stays unspoken. Nothing is saved.
+enum JevKeyVoice {
+    static var speakKey: () -> Void = {}
+    static var onPage = false
+    static var save = "Hidden"
+    static var drop = "Hidden"
+
+    static func sync(save: String, drop: String) {
+        onPage = true
+        self.save = save
+        self.drop = drop
+    }
+
+    static func close() {
+        onPage = false
+        save = "Hidden"
+        drop = "Hidden"
+    }
+}
+
+/// Set limit and Remove speak which monthly-limit buttons are up. The amount stays unspoken.
+enum LimitButtonVoice {
+    static var speakLimit: () -> Void = {}
+    static var onPage = false
+    static var set = "Dim"
+    static var drop = "Hidden"
+
+    static func sync(set: String, drop: String) {
+        onPage = true
+        self.set = set
+        self.drop = drop
+    }
+
+    static func close() {
+        onPage = false
+        set = "Dim"
+        drop = "Hidden"
+    }
+}
+
 /// Draft for the Jev key field (this toolchain has no SwiftUI `@State` macro).
 @MainActor
 @Observable
@@ -35,12 +100,19 @@ struct EnginePage: View {
             .padding(.bottom, -GS.cardGap)
         GSCard("Instant commands") {
             GSRow(symbol: "bolt", title: "Jev", text: center.jevReadiness.statusText) {
-                GSStatus(ok: center.jevReadiness == .ready, text: center.jevReadiness == .ready ? "On" : "Off")
+                HStack(spacing: 8) {
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how Jev is set") { JevSetupVoice.speakJev() }
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Jev button says") { JevButtonVoice.speakButtons() }
+                    GSStatus(ok: center.jevReadiness == .ready, text: center.jevReadiness == .ready ? "On" : "Off")
+                }
             }
             GSDivider()
             if testMode {
                 GSRow(symbol: "key", title: "API key", text: "Disabled in Test Mode. No Keychain item is read or written.") {
-                    Text("Unavailable").font(OB.font(13.5, .semibold)).foregroundStyle(GS.secondary)
+                    HStack(spacing: 8) {
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Jev key button says") { JevKeyVoice.speakKey() }
+                        Text("Unavailable").font(OB.font(13.5, .semibold)).foregroundStyle(GS.secondary)
+                    }
                 }
             } else {
                 GSRow(symbol: "key", title: "API key", text: center.hasJevKey ? "Saved in your Keychain. Zeus reads it once." : "Kept in your Keychain. Without a key Jev never runs.") {
@@ -54,6 +126,7 @@ struct EnginePage: View {
                             .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(GS.buttonStroke, lineWidth: 1))
                             .accessibilityLabel("Jev API key")
                             .onSubmit(saveKey)
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Jev key button says") { JevKeyVoice.speakKey() }
                         Button("Save key", action: saveKey).buttonStyle(GSButtonStyle()).disabled(page.jevKeyDraft.isEmpty)
                         if center.hasJevKey {
                             Button("Remove") { center.saveJevKey("") }.buttonStyle(GSButtonStyle())
@@ -74,6 +147,7 @@ struct EnginePage: View {
                         .accessibilityLabel("Jev monthly limit in US dollars")
                         .accessibilityIdentifier("settings.engine.jevLimit")
                         .onSubmit(saveCap)
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the limit button says") { LimitButtonVoice.speakLimit() }
                     Button("Set limit", action: saveCap).buttonStyle(GSButtonStyle()).disabled(parsedCapDraft == nil)
                     if (center.jevBudget.monthlyCap ?? 0) > 0 {
                         Button("Remove") { page.capDraft = ""; center.setJevCap(nil) }.buttonStyle(GSButtonStyle())
@@ -99,6 +173,7 @@ struct EnginePage: View {
                             .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(GS.window))
                             .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(GS.buttonStroke, lineWidth: 1))
                             .accessibilityLabel("Billed cloud model input tokens")
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Jev button says") { JevButtonVoice.speakButtons() }
                         Button("Record usage", action: reconcileBilledUsage)
                             .buttonStyle(GSButtonStyle()).disabled(parsedBilledInputTokens == nil)
                     }
@@ -106,18 +181,35 @@ struct EnginePage: View {
                 GSRow(title: "No charge", text: "Choose only after provider usage confirms this request was not billed.") {
                     if page.confirmingNoCharge {
                         HStack(spacing: 8) {
+                            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Jev button says") { JevButtonVoice.speakButtons() }
                             Button("Yes, not billed") { confirmNoCharge() }
                                 .buttonStyle(GSButtonStyle(prominent: true))
                                 .accessibilityLabel("Yes, provider usage shows this request was not billed")
                             Button("Cancel") { page.confirmingNoCharge = false }.buttonStyle(GSButtonStyle())
                         }
                     } else {
-                        Button("Confirm no charge") { page.confirmingNoCharge = true }.buttonStyle(GSButtonStyle())
+                        HStack(spacing: 8) {
+                            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Jev button says") { JevButtonVoice.speakButtons() }
+                            Button("Confirm no charge") { page.confirmingNoCharge = true }.buttonStyle(GSButtonStyle())
+                        }
                     }
                 }
             }
             if let message = center.jevMessage { GSInfo(text: message) }
         }
+        .onAppear {
+            publishJevButtons()
+            publishJevKeyButtons()
+            publishLimitButtons()
+        }
+        .onDisappear {
+            JevButtonVoice.close()
+            JevKeyVoice.close()
+            LimitButtonVoice.close()
+        }
+        .onChange(of: jevButtonToken) { publishJevButtons() }
+        .onChange(of: jevKeyToken) { publishJevKeyButtons() }
+        .onChange(of: limitToken) { publishLimitButtons() }
         GSCard("Recent answers") {
             if center.history.isEmpty {
                 GSRow(title: "Nothing yet", text: "Commands you give appear here with the engine that understood them.")
@@ -128,6 +220,7 @@ struct EnginePage: View {
                     HStack(spacing: 8) {
                         EngineBadge(engine: record.engineName)
                         if !testMode, record.decision?.source != .jev, center.jevAvailable {
+                            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Jev button says") { JevButtonVoice.speakButtons() }
                             Button("Try with Jev") { Task { await center.tryWithJev(record) } }
                                 .buttonStyle(GSButtonStyle()).accessibilityLabel("Run \(record.utterance) again with Jev")
                         }
@@ -153,6 +246,60 @@ struct EnginePage: View {
         .background(Color.orange.opacity(0.09), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.orange.opacity(0.5)))
         .accessibilityElement(children: .combine)
+    }
+
+    /// Confirm no charge, or Try with Jev. Reading them does not bill a request or retry one.
+    private var jevButtonToken: String {
+        let parts = jevButtonParts()
+        return "\(parts.pause)|\(parts.trial)"
+    }
+
+    private func jevButtonParts() -> (pause: String, trial: Bool) {
+        let pause = center.jevReservationStatus == .reconciliationRequired
+            ? (page.confirmingNoCharge ? "Yes" : "Ask")
+            : "Hidden"
+        let trial = !testMode && center.jevAvailable && center.history.prefix(6).contains { $0.decision?.source != .jev }
+        return (pause, trial)
+    }
+
+    private func publishJevButtons() {
+        let parts = jevButtonParts()
+        JevButtonVoice.sync(pause: parts.pause, trial: parts.trial)
+    }
+
+    /// Save key follows an empty field. Remove follows a saved key. Reading them does not save or remove it.
+    private var jevKeyToken: String {
+        let parts = jevKeyParts()
+        return "\(parts.save)|\(parts.drop)"
+    }
+
+    private func jevKeyParts() -> (save: String, drop: String) {
+        if testMode { return ("Hidden", "Hidden") }
+        let save = page.jevKeyDraft.isEmpty ? "Dim" : "Ready"
+        let drop = center.hasJevKey ? "Shown" : "Hidden"
+        return (save, drop)
+    }
+
+    private func publishJevKeyButtons() {
+        let parts = jevKeyParts()
+        JevKeyVoice.sync(save: parts.save, drop: parts.drop)
+    }
+
+    /// Set limit follows a real amount. Remove follows a saved limit. Reading them does not save or clear it.
+    private var limitToken: String {
+        let parts = limitParts()
+        return "\(parts.set)|\(parts.drop)"
+    }
+
+    private func limitParts() -> (set: String, drop: String) {
+        let set = parsedCapDraft == nil ? "Dim" : "Ready"
+        let drop = (center.jevBudget.monthlyCap ?? 0) > 0 ? "Shown" : "Hidden"
+        return (set, drop)
+    }
+
+    private func publishLimitButtons() {
+        let parts = limitParts()
+        LimitButtonVoice.sync(set: parts.set, drop: parts.drop)
     }
 
     /// Return in an empty field must not remove the saved key; Remove is the only way to delete it.
