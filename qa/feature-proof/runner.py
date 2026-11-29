@@ -67,9 +67,19 @@ TWINS = {
         "Sources/ZeusCore/Earbuds/CanopySlot.swift",
         "qa/feature-proof/twins/CanopyTwin.swift",
     ],
+    # PointingSession admits a PointerGuidePlan. That file names CompanionFlight,
+    # CompanionPointingLabel, and HitRect, so the twin compiles those production
+    # sources too. Linux has no CoreGraphics module; compile_and_run supplies the
+    # same Foundation reexport the portable harness uses, and does not vendor one.
     "heyclicky": [
         "Sources/ZeusCore/Shortcut.swift",
         "Sources/ZeusCore/KeyFacts.swift",
+        "Sources/ZeusCore/BuddyVisibility.swift",
+        "Sources/ZeusCore/Present/CompanionMotionBox.swift",
+        "Sources/ZeusCore/Present/CoordinateMapper.swift",
+        "Sources/ZeusCore/Present/CompanionMotion.swift",
+        "Sources/ZeusCore/Present/CompanionPointing.swift",
+        "Sources/ZeusCore/Pointing/PointerGuidePlan.swift",
         "Sources/ZeusCore/Pointing/PointingKeyGesture.swift",
         "Sources/ZeusCore/Pointing/PointingSession.swift",
         "qa/feature-proof/twins/HeyClickyTwin.swift",
@@ -233,10 +243,35 @@ def git_text(root, *args):
         raise ProofError(2, f"git {' '.join(args)} failed: {error}") from error
 
 
-def compile_and_run(surface, sources, destination, root=ROOT):
+# Linux Foundation already provides CGPoint, CGSize, and CGRect. This text only
+# supplies the CoreGraphics import name. It is not Apple's CoreGraphics.
+LINUX_COREGRAPHICS_SOURCE = "@_exported import Foundation\n"
+
+
+def linux_coregraphics_flags(destination):
+    """Compile a Linux-only CoreGraphics import shim. Darwin uses the system module."""
+    if not sys.platform.startswith("linux"):
+        return []
+    module_dir = destination / "linux-coregraphics"
+    module_dir.mkdir()
+    source = module_dir / "FoundationGeometry.swift"
+    source.write_text(LINUX_COREGRAPHICS_SOURCE, encoding="utf-8")
+    log_path = destination / "linux-coregraphics-swiftc.log"
+    command = [
+        "swiftc", "-parse-as-library", "-emit-module", "-module-name", "CoreGraphics",
+        "-emit-module-path", str(module_dir / "CoreGraphics.swiftmodule"), str(source),
+    ]
+    with log_path.open("w", encoding="utf-8") as handle:
+        completed = subprocess.run(command, cwd=destination, stdout=handle, stderr=subprocess.STDOUT, text=True)
+    if completed.returncode != 0:
+        raise ProofError(1, "linux CoreGraphics import shim failed to compile")
+    return ["-I", str(module_dir)]
+
+
+def compile_and_run(surface, sources, destination, root=ROOT, extra_flags=()):
     binary = destination / surface
     log_path = destination / f"{surface}-swiftc.log"
-    command = ["swiftc", "-o", str(binary), *[str(root / path) for path in sources]]
+    command = ["swiftc", *extra_flags, "-o", str(binary), *[str(root / path) for path in sources]]
     with log_path.open("w", encoding="utf-8") as handle:
         completed = subprocess.run(command, cwd=root, stdout=handle, stderr=subprocess.STDOUT, text=True)
     if completed.returncode != 0:
@@ -287,8 +322,9 @@ def run(output, root=ROOT):
     output.mkdir(parents=True)
     payloads = {}
     exits = {}
+    extra_flags = linux_coregraphics_flags(output)
     for surface, sources in TWINS.items():
-        payload, code = compile_and_run(surface, sources, output, root)
+        payload, code = compile_and_run(surface, sources, output, root, extra_flags)
         payloads[surface] = payload
         exits[surface] = code
     rows, problems = judge(payloads, exits, notch_wired_now=notch_wired(root))

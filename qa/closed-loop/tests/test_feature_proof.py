@@ -89,6 +89,37 @@ class FeatureProofTests(unittest.TestCase):
         for case_id, _surface, _evidence in runner.PENDING_MAC:
             self.assertIn(case_id, text)
 
+    def test_heyclicky_twin_compiles_pointer_guide_plan(self):
+        sources = runner.TWINS["heyclicky"]
+        required = [
+            "Sources/ZeusCore/Pointing/PointingSession.swift",
+            "Sources/ZeusCore/Pointing/PointerGuidePlan.swift",
+            "Sources/ZeusCore/Present/CompanionMotion.swift",
+            "Sources/ZeusCore/Present/CompanionMotionBox.swift",
+            "Sources/ZeusCore/Present/CompanionPointing.swift",
+            "Sources/ZeusCore/Present/CoordinateMapper.swift",
+            "Sources/ZeusCore/BuddyVisibility.swift",
+        ]
+        for path in required:
+            self.assertIn(path, sources)
+            self.assertTrue((ROOT / path).is_file(), path)
+        self.assertEqual(runner.LINUX_COREGRAPHICS_SOURCE, "@_exported import Foundation\n")
+        self.assertNotIn("CGContext", runner.LINUX_COREGRAPHICS_SOURCE)
+
+    def test_speak_hooks_are_main_actor_isolated(self):
+        hooks = {
+            "Sources/ZeusCore/Home/HomeWidgets.swift": ("speakHome", "speakStyles"),
+            "Sources/ZeusCore/Sound/SoundCatalog.swift": ("speakCues",),
+            "Sources/ZeusCore/TopBar/HaloKit.swift": ("speakLight",),
+            "Sources/ZeusCore/TopBar/SystemHUD.swift": ("speakLights",),
+            "Sources/ZeusCore/TopBar/TopBarLayout.swift": ("liveTitles", "speakTabs"),
+        }
+        for path, names in hooks.items():
+            text = (ROOT / path).read_text(encoding="utf-8")
+            for name in names:
+                self.assertIn(f"@MainActor public static var {name}:", text)
+                self.assertNotIn(f"nonisolated(unsafe) public static var {name}:", text)
+
 
 if __name__ == "__main__":
     unittest.main()
