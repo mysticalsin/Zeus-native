@@ -158,6 +158,7 @@ struct StartupPolicyTests {
             .menuBarClipboard,
             .agentServer, .updates, .connectionsRefresh, .settingsWindow, .chatBrain, .chatWindow, .deepLinks,
             .onboardingWindow, .demoPlayback, .voiceTurn, .talkHotkey, .pointingHotkey, .dictation, .teleprompter,
+            .menuBarAppSwitcher,
             .notchUI, .panelUI, .intelligence, .windowSharing, .systemNotifications, .facePresence,
             .menuBarSound,
         ]

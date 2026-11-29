@@ -31,6 +31,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let notch = NotchController()
     private let permissions = PermissionsModel()
     private let hotkey = HotkeyMonitor()
+    /// menuBarAppSwitcher: front app on the existing Zeus icon. Nil when a QA startup denies it.
+    private var menuBarAppSwitcher: MenuBarAppSwitcherController?
     private var talkChordDefaultsObserver: NSObjectProtocol?
     /// The talk chord and the second talk key as the last sync point worked them out. The talk monitor reads them on every key
     /// event and hold tick, so they are stored here and never worked out in the key path (no access check, no Carbon call).
@@ -120,6 +122,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menuBarMeters?.stop()
         // A Memory edit typed inside its 600 ms pause is written before Zeus goes.
         if on(.panelUI) { WikiController.shared.flushEdit() }
+        // menuBarAppSwitcher: the front-app watch ends with the process. The icon stays the status item.
+        menuBarAppSwitcher?.stop()
     }
 
     /// A voice saved outside the app (a script, another ZEUS) is picked up when the app comes forward.
@@ -171,6 +175,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         notch.topBar = topBar
         notch.onPresentationChange = { [weak self] presentation in self?.buddy.setHiddenForPanel(presentation == .panel) }
         if on(.notchUI) { notch.start(); DrawnNotchModel.shared.start() }
+        // menuBarAppSwitcher: a short front-app readout on this same icon. A QA startup keeps the icon alone.
+        if on(.menuBarAppSwitcher), let button = statusItem.button {
+            let switcher = MenuBarAppSwitcherController(item: statusItem, button: button)
+            switcher.start()
+            menuBarAppSwitcher = switcher
+        }
         if on(.notchUI) { ScreenCornerOverlay.shared.start() }
         // A permission cue is eligible for a system notification, which reads SettingsStore.shared (migration
         // writes), so a QA startup never wires it.
@@ -1532,6 +1542,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(withTitle: "Play Demo", action: #selector(playDemoFromMenu), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Chat with ZEUS…", action: #selector(openChatFromMenu), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Teleprompter Window", action: #selector(openPrompterFromMenu), keyEquivalent: "").target = self
+        // menuBarAppSwitcher: visible apps the user can bring forward. Left click stays the Zeus panel.
+        if let menuBarAppSwitcher {
+            menu.addItem(.separator())
+            for item in menuBarAppSwitcher.menuItems() { menu.addItem(item) }
+            menu.addItem(.separator())
+        }
         let stop = menu.addItem(withTitle: "Stop Speaking", action: #selector(stopSpeakingFromMenu), keyEquivalent: "")
         stop.target = self
         stop.isEnabled = voice?.isSpeaking == true || explanation?.isBusy == true
