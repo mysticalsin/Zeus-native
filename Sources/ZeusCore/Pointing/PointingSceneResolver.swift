@@ -14,7 +14,7 @@ public enum PointingSceneResolver {
     public static let groundingMargin = 8.0
     public static let dwellDistance = 48.0
 
-    public static func resolve(_ event: ExplanationEvent, context: PointingContext) -> PointingResolution {
+    public static func resolve(_ event: ExplanationEvent, context: PointingContext, pointsPerPixel: Double = 1) -> PointingResolution {
         var result = event
         result.version = 1
         var dropped = 0
@@ -30,7 +30,7 @@ public enum PointingSceneResolver {
                     if case .connect = operation { isConnect = true } else { isConnect = false }
                     if object.space == .capture {
                         if let target = object.targetID {
-                            guard let resolved = place(object, targetID: target, context: context) else {
+                            guard let resolved = place(object, targetID: target, context: context, pointsPerPixel: pointsPerPixel) else {
                                 dropped += 1; droppedIDs.insert(object.id); continue
                             }
                             object = resolved; targeted.insert(object.id)
@@ -68,11 +68,17 @@ public enum PointingSceneResolver {
         return PointingResolution(event: result, droppedObjects: dropped)
     }
 
-    static func ringRadius(for rect: ExplanationRect) -> Double {
-        min(400, max(14, max(rect.width, rect.height) / 2 + 6))
+    /// `pointsPerPixel` is AppKit points per delivered image pixel (display width / image width).
+    /// The pad is 6 image pixels plus 1 point, and never more than 12 points, so the ring clears
+    /// a control whose Accessibility frame is a fraction smaller than its AppKit frame without
+    /// becoming a large circle.
+    static func ringRadius(for rect: ExplanationRect, pointsPerPixel: Double = 1) -> Double {
+        let scale = (pointsPerPixel.isFinite && pointsPerPixel > 0) ? pointsPerPixel : 1
+        let pad = min(6 + 1 / scale, 12 / scale)
+        return min(400, max(14, max(rect.width, rect.height) / 2 + pad))
     }
 
-    private static func place(_ object: ExplanationObject, targetID: String, context: PointingContext) -> ExplanationObject? {
+    private static func place(_ object: ExplanationObject, targetID: String, context: PointingContext, pointsPerPixel: Double) -> ExplanationObject? {
         guard let candidate = context.candidates.first(where: { $0.id == targetID }),
               let rect = candidate.imageRect, context.captureID == object.captureID else { return nil }
         var placed = object
@@ -81,13 +87,13 @@ public enum PointingSceneResolver {
         placed.transform.scale = .one
         switch object.geometry.kind {
         case .ring:
-            let radius = ringRadius(for: rect)
+            let radius = ringRadius(for: rect, pointsPerPixel: pointsPerPixel)
             placed.geometry = ExplanationGeometry(kind: .ring, radius: radius)
             placed.transform.position = .init(x: centerX, y: centerY)
         case .label:
             // Anchored at the ring's outer edge, so the renderer's label placement clears the ring.
             placed.geometry = ExplanationGeometry(kind: .label)
-            placed.transform.position = .init(x: centerX + ringRadius(for: rect), y: centerY)
+            placed.transform.position = .init(x: centerX + ringRadius(for: rect, pointsPerPixel: pointsPerPixel), y: centerY)
         case .badge:
             placed.geometry = ExplanationGeometry(kind: .badge, radius: object.geometry.radius ?? 10)
             placed.transform.position = .init(x: rect.x, y: rect.y)

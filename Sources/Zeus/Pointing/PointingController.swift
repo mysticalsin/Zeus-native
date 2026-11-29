@@ -21,6 +21,42 @@ enum PointingNotice: Equatable {
     case permission(String, pane: String)
 }
 
+/// How many controller turns are on the stack. An `UnsafeMutablePointer` so the main-queue job
+/// that drains during `NSLog` can see it without a Swift exclusivity check. `nonisolated(unsafe)`
+/// is the same opt-out the rest of the app uses for intentional shared mutable state: the pointer
+/// is not `Sendable`, and Swift 6 otherwise rejects the static.
+private enum ControllerTurn {
+    nonisolated(unsafe) static let depth: UnsafeMutablePointer<Int> = {
+        let pointer = UnsafeMutablePointer<Int>.allocate(capacity: 1)
+        pointer.initialize(to: 0)
+        return pointer
+    }()
+    static var busy: Bool { depth.pointee > 0 }
+    static func enter() { depth.pointee += 1 }
+    static func leave() { depth.pointee -= 1 }
+    /// Waits out the turn that is still on the stack. `Task.sleep` suspends instead of draining
+    /// the main queue again, so this does not re-enter the borrow it is waiting on.
+    static func waitUntilIdle() async -> Bool {
+        var spins = 0
+        while busy {
+            if Task.isCancelled || spins == 40 { return !busy && !Task.isCancelled }
+            spins += 1
+            try? await Task.sleep(nanoseconds: 5_000_000)
+        }
+        return !Task.isCancelled
+    }
+}
+
+/// Runs after the turn function has returned, so AppKit can service the main queue without
+/// overlapping an exclusive borrow that function still holds. `async` on the main queue does not
+/// run the block before the caller returns.
+@MainActor
+private func afterTurn(_ work: @escaping @MainActor () -> Void) {
+    DispatchQueue.main.async {
+        MainActor.assumeIsolated(work)
+    }
+}
+
 /// Timers are system callbacks too: this one is created in nonisolated code and only hops to the
 /// main actor, so no closure written inside a `@MainActor` type is ever called by the system.
 enum PointingTimers {
@@ -70,7 +106,12 @@ final class PointingController {
             return NSWorkspace.shared.open(url)
         }
         /// One `[ZEUS] pointing-trace` line per turn. Offsets only; never text or image data.
-        var log: (String) -> Void = { line in NSLog("%@", line) }
+        /// `fputs` does not drain the main queue. `NSLog` does, and that drain ran a Swift job
+        /// while this turn still held an exclusive borrow.
+        var log: (String) -> Void = { line in
+            fputs(line + "\n", stderr)
+            fflush(stderr)
+        }
     }
 
     /// Speech input. Live: the explanation microphone. The self-test injects a fixed transcript.
@@ -111,34 +152,141 @@ final class PointingController {
     let hotkey = PointingHotkeyMonitor()
     let textEntry = PointingTextEntry()
     let watcher = PointingTargetWatcher()
-    private(set) var session = PointingSession()
-    private var actionTools = PointingActionTools()
-    private(set) var metrics = Metrics()
-    private(set) var trace = PointingTrace()
-    private(set) var candidatesForTest: [PointingTargetCandidate] = []
-    var onNotice: ((PointingNotice) -> Void)?
+
+    /// Mutable turn state lives here, not in stored properties. The capture task suspends at
+    /// `await` and the self-test resumes on the main queue; a stored `metrics` or `session`
+    /// still under `swift_beginAccess` traps that resume. `pointee` is not an exclusive borrow.
+    private let turnMemory = UnprotectedMemory(TurnStorage())
+    private struct TurnStorage {
+        var session = PointingSession()
+        var actionTools = PointingActionTools()
+        var metrics = Metrics()
+        var trace = PointingTrace()
+        var candidatesForTest: [PointingTargetCandidate] = []
+        var onNotice: ((PointingNotice) -> Void)?
+        var attempt: UUID?
+        var prepareTask: Task<[PointingProviderPath], Never>?
+        var captureTask: Task<Void, Never>?
+        var work: Task<Void, Never>?
+        var sampler: Timer?
+        var dwellProbes: [Task<(CGPoint, PointingRawTarget?), Never>] = []
+        var inkOwner = false
+        var strokeCount = 0
+        var flightLaunched = false
+        var screenNoticeShown = false
+        var stale: PointingStaleTarget?
+        var watchedQuartzPoint: CGPoint?
+        var staleWork: Task<Void, Never>?
+        var inkTrail = VisualInk()
+        var traceEmitted = true
+        var systemObservers: [NSObjectProtocol] = []
+        /// A stroke publish can spin the run loop back into `sample` while this call still holds the ink.
+        var insideSample = false
+        /// Every state the session has entered, including ones that last only for the admitting call.
+        var states: [PointingSession.State] = [.idle]
+    }
+
+    private(set) var session: PointingSession {
+        get { turnMemory.pointer.pointee.session }
+        set {
+            let before = turnMemory.pointer.pointee.session.state
+            turnMemory.pointer.pointee.session = newValue
+            if newValue.state != before { turnMemory.pointer.pointee.states.append(newValue.state) }
+        }
+    }
+    /// States visited this process, including a speaking step that guiding replaces in the same call.
+    var states: [PointingSession.State] { turnMemory.pointer.pointee.states }
+    private var actionTools: PointingActionTools {
+        get { turnMemory.pointer.pointee.actionTools }
+        set { turnMemory.pointer.pointee.actionTools = newValue }
+    }
+    private(set) var metrics: Metrics {
+        get { turnMemory.pointer.pointee.metrics }
+        set { turnMemory.pointer.pointee.metrics = newValue }
+    }
+    private(set) var trace: PointingTrace {
+        get { turnMemory.pointer.pointee.trace }
+        set { turnMemory.pointer.pointee.trace = newValue }
+    }
+    private(set) var candidatesForTest: [PointingTargetCandidate] {
+        get { turnMemory.pointer.pointee.candidatesForTest }
+        set { turnMemory.pointer.pointee.candidatesForTest = newValue }
+    }
+    var onNotice: ((PointingNotice) -> Void)? {
+        get { turnMemory.pointer.pointee.onNotice }
+        set { turnMemory.pointer.pointee.onNotice = newValue }
+    }
+    private var attempt: UUID? {
+        get { turnMemory.pointer.pointee.attempt }
+        set { turnMemory.pointer.pointee.attempt = newValue }
+    }
+    private var prepareTask: Task<[PointingProviderPath], Never>? {
+        get { turnMemory.pointer.pointee.prepareTask }
+        set { turnMemory.pointer.pointee.prepareTask = newValue }
+    }
+    private var captureTask: Task<Void, Never>? {
+        get { turnMemory.pointer.pointee.captureTask }
+        set { turnMemory.pointer.pointee.captureTask = newValue }
+    }
+    private var work: Task<Void, Never>? {
+        get { turnMemory.pointer.pointee.work }
+        set { turnMemory.pointer.pointee.work = newValue }
+    }
+    private var sampler: Timer? {
+        get { turnMemory.pointer.pointee.sampler }
+        set { turnMemory.pointer.pointee.sampler = newValue }
+    }
+    private var dwellProbes: [Task<(CGPoint, PointingRawTarget?), Never>] {
+        get { turnMemory.pointer.pointee.dwellProbes }
+        set { turnMemory.pointer.pointee.dwellProbes = newValue }
+    }
+    private var inkOwner: Bool {
+        get { turnMemory.pointer.pointee.inkOwner }
+        set { turnMemory.pointer.pointee.inkOwner = newValue }
+    }
+    private var strokeCount: Int {
+        get { turnMemory.pointer.pointee.strokeCount }
+        set { turnMemory.pointer.pointee.strokeCount = newValue }
+    }
+    private var flightLaunched: Bool {
+        get { turnMemory.pointer.pointee.flightLaunched }
+        set { turnMemory.pointer.pointee.flightLaunched = newValue }
+    }
+    private var screenNoticeShown: Bool {
+        get { turnMemory.pointer.pointee.screenNoticeShown }
+        set { turnMemory.pointer.pointee.screenNoticeShown = newValue }
+    }
+    private var stale: PointingStaleTarget? {
+        get { turnMemory.pointer.pointee.stale }
+        set { turnMemory.pointer.pointee.stale = newValue }
+    }
+    private var watchedQuartzPoint: CGPoint? {
+        get { turnMemory.pointer.pointee.watchedQuartzPoint }
+        set { turnMemory.pointer.pointee.watchedQuartzPoint = newValue }
+    }
+    private var staleWork: Task<Void, Never>? {
+        get { turnMemory.pointer.pointee.staleWork }
+        set { turnMemory.pointer.pointee.staleWork = newValue }
+    }
+    private var inkTrail: VisualInk { turnMemory.pointer.pointee.inkTrail }
+    private var traceEmitted: Bool {
+        get { turnMemory.pointer.pointee.traceEmitted }
+        set { turnMemory.pointer.pointee.traceEmitted = newValue }
+    }
+    private var systemObservers: [NSObjectProtocol] {
+        get { turnMemory.pointer.pointee.systemObservers }
+        set { turnMemory.pointer.pointee.systemObservers = newValue }
+    }
+    private var insideSample: Bool {
+        get { turnMemory.pointer.pointee.insideSample }
+        set { turnMemory.pointer.pointee.insideSample = newValue }
+    }
 
     private let services: Services
     private let inputs: Inputs
     private let marker: Marker
     private let prepare: () async -> [PointingProviderPath]
     private let recordAudio: (Double) -> Void
-    private var attempt: UUID?
-    private var prepareTask: Task<[PointingProviderPath], Never>?
-    private var captureTask: Task<Void, Never>?
-    private var work: Task<Void, Never>?
-    private var sampler: Timer?
-    private var dwellProbes: [Task<(CGPoint, PointingRawTarget?), Never>] = []
-    private var inkOwner = false
-    private var strokeCount = 0
-    private var flightLaunched = false
-    private var screenNoticeShown = false
-    private var stale: PointingStaleTarget?
-    private var watchedQuartzPoint: CGPoint?
-    private var staleWork: Task<Void, Never>?
-    private var inkTrail = VisualInk()
-    private var traceEmitted = true
-    private var systemObservers: [NSObjectProtocol] = []
 
     init(explanation: ExplanationController, services: Services = Services(), inputs: Inputs? = nil, marker: Marker,
          prepare: @escaping () async -> [PointingProviderPath], recordAudio: @escaping (Double) -> Void = { _ in }) {
@@ -158,6 +306,15 @@ final class PointingController {
         explanation.onTranscriptFinal = { [weak self] in self?.mark(.transcriptFinal) }
         explanation.onRequestSent = { [weak self] in self?.mark(.requestSent) }
         explanation.onFirstValidBeat = { [weak self] in self?.mark(.firstValidBeat) }
+        // A full-screen drawing panel is an AXGroup. Hide it for the hit test itself, or the
+        // probe lands on the panel instead of the control underneath.
+        PointingTargetProbe.prepareHitTest = { [weak explanation] in
+            explanation?.beginHitTestPassThrough()
+            MarkOverlay.shared.hide()
+        }
+        PointingTargetProbe.finishHitTest = { [weak explanation] in
+            explanation?.endHitTestPassThrough()
+        }
     }
 
     var state: PointingSession.State { session.state }
@@ -187,6 +344,8 @@ final class PointingController {
     // MARK: Signals (the real monitor and the self-test both call this)
 
     func handle(_ signal: PointingHotkeyMonitor.Signal) {
+        ControllerTurn.enter()
+        defer { ControllerTurn.leave() }
         switch signal {
         case .began: begin()
         case .ended: end()
@@ -209,23 +368,14 @@ final class PointingController {
         let transition = session.send(.keyDown)
         guard transition.changed else { return } // A second hold while holding is a no-op.
         let generation = session.generation
-        ExplanationAudioArbitration.yieldToNewCapture()
-        // Barge-in: a new hold during processing or speech stops speech and pending animation first.
-        if transition.effects.contains(.stopOutput) {
-            let began = services.now()
-            halt(clearScreen: true)
-            explanation.stop()
-            metrics.stopLatency = services.now() - began
-            marker.idle()
+        let barge = transition.effects.contains(.stopOutput)
+        if barge {
+            metrics.stopLatency = 0
         }
-        explanation.prepareDesktopSession()
-        explanation.desktopTurn = nil
-        explanation.screenContext.clear()
         cancelTasks()
-        textEntry.hide(); stopWatching()
         trace = PointingTrace(); candidatesForTest = []; strokeCount = 0
         metrics.releaseAt = nil; metrics.firstAudioAt = nil; metrics.flightStartAt = nil
-        metrics.flightUsedFallback = false; metrics.stopLatency = nil; metrics.lastFailure = nil
+        metrics.flightUsedFallback = false; metrics.lastFailure = nil
         flightLaunched = false
         beginSpans()
         guard let id = inputs.begin() else {
@@ -233,11 +383,36 @@ final class PointingController {
             return
         }
         attempt = id
-        marker.listen()
-        if services.drawWhileHeld() { startInk() }
-        startSampling()
-        prepareTask = Task { [prepare] in await prepare() }
-        captureTask = Task { [weak self] in await self?.captureAtPointer(generation: generation) }
+        let draw = services.drawWhileHeld()
+        afterTurn { [weak self] in
+            guard let self else { return }
+            ExplanationAudioArbitration.yieldToNewCapture()
+            if barge {
+                self.halt(clearScreen: true)
+                self.explanation.stop()
+                self.marker.idle()
+            }
+            self.explanation.prepareDesktopSession()
+            self.explanation.desktopTurn = nil
+            self.explanation.screenContext.clear()
+            self.textEntry.hide()
+            self.stopWatching()
+            self.marker.listen()
+            if draw { self.startInk() }
+            self.startSampling()
+            self.armCapture(generation: generation)
+        }
+    }
+
+    private func armCapture(generation: Int) {
+        prepareTask = Task { @MainActor in
+            guard await ControllerTurn.waitUntilIdle() else { return [] }
+            return await prepare()
+        }
+        captureTask = Task { @MainActor [weak self] in
+            guard await ControllerTurn.waitUntilIdle(), let self else { return }
+            await self.captureAtPointer(generation: generation)
+        }
     }
 
     private func end(event: PointingSession.Event = .keyUp) {
@@ -246,54 +421,67 @@ final class PointingController {
         guard transition.to == .processing, transition.from != .processing else { return }
         let generation = session.generation
         metrics.releaseAt = services.now()
-        stopSampling(); stopInk()
-        marker.think()
         let id = attempt
-        work = Task { [weak self] in await self?.finishTurn(generation: generation, attempt: id) }
+        afterTurn { [weak self] in
+            guard let self else { return }
+            self.stopSampling()
+            self.stopInk()
+            self.marker.think()
+            self.work = Task { @MainActor [weak self] in
+                guard await ControllerTurn.waitUntilIdle(), let self else { return }
+                await self.finishTurn(generation: generation, attempt: id)
+            }
+        }
     }
 
+    /// Not inlined, so a caller's read of `metrics` or `session` ends before this body runs,
+    /// and this body's writes end before `releaseHold` calls out to AppKit or NSLog.
+    @inline(never)
     private func cancelHold() {
         let transition = session.send(.spoiled)
         guard transition.changed else { return }
-        halt(clearScreen: true)
-        if let id = attempt { inputs.cancel(id) }
+        let cancelID = attempt
         attempt = nil
-        marker.idle()
-        finishCancel(.cancelled)
+        let line = sealedCancelLine(.cancelled)
         _ = session.send(.cleanedUp)
+        afterTurn { [weak self] in
+            self?.releaseHold(line: line, cancelID: cancelID, clearScreen: true, stopExplanation: false, cancelScreen: false)
+        }
     }
 
     /// Esc, or a stop request, while a turn is processing or speaking.
+    @inline(never)
     func interrupt() {
         let transition = session.send(.escape)
         guard transition.changed else { return }
         let began = services.now()
-        halt(clearScreen: false)
-        explanation.stop()
         metrics.stopLatency = services.now() - began
-        explanation.screenContext.cancel()
-        marker.idle()
-        finishCancel(.interrupted)
+        let line = sealedCancelLine(.interrupted)
         _ = session.send(.cleanedUp)
+        afterTurn { [weak self] in
+            self?.releaseHold(line: line, cancelID: nil, clearScreen: false, stopExplanation: true, cancelScreen: true)
+        }
     }
 
     /// Sleep, wake or a display change. A hold in progress is dropped without a request; a turn in
     /// flight is stopped; marks are hidden because the capture geometry is no longer valid.
+    @inline(never)
     func systemInterrupt(_ event: PointingSession.Event) {
         let transition = session.send(event)
-        hotkey.interruptGesture()
-        textEntry.hide()
-        guard transition.changed else {
-            if event == .displaysChanged { stopWatching(); hideMarks() }
-            return
+        let stopExplanation = transition.effects.contains(.stopOutput)
+        let outcome: PointingTraceSpans.Outcome = transition.to == .interrupted ? .interrupted : .cancelled
+        let cancelID = transition.changed ? attempt : nil
+        let line = transition.changed ? sealedCancelLine(outcome) : nil
+        if transition.changed {
+            attempt = nil
+            _ = session.send(.cleanedUp)
         }
-        halt(clearScreen: true)
-        if transition.effects.contains(.stopOutput) { explanation.stop() }
-        if let id = attempt { inputs.cancel(id) }
-        attempt = nil
-        marker.idle()
-        finishCancel(transition.to == .interrupted ? .interrupted : .cancelled)
-        _ = session.send(.cleanedUp)
+        let changed = transition.changed
+        let unchangedDisplay = !changed && event == .displaysChanged
+        afterTurn { [weak self] in
+            self?.releaseSystem(line: line, cancelID: cancelID, stopExplanation: stopExplanation,
+                                changed: changed, unchangedDisplay: unchangedDisplay)
+        }
     }
 
     private func installSystemObservers() {
@@ -324,7 +512,10 @@ final class PointingController {
 
     // MARK: Trace spans
 
-    private func mark(_ mark: PointingTraceSpans.Mark) { metrics.spans.mark(mark, at: services.now()) }
+    private func mark(_ mark: PointingTraceSpans.Mark) {
+        let now = services.now()
+        metrics.spans.mark(mark, at: now)
+    }
 
     private func beginSpans() {
         metrics.spans = PointingTraceSpans(); traceEmitted = false
@@ -334,7 +525,9 @@ final class PointingController {
     private func emitTrace(_ outcome: PointingTraceSpans.Outcome) {
         guard !traceEmitted, !metrics.spans.isEmpty else { return }
         traceEmitted = true
-        services.log(metrics.spans.line(outcome: outcome))
+        let line = metrics.spans.line(outcome: outcome)
+        let log = services.log
+        log(line)
     }
 
     /// A cancelled or interrupted turn is finished once its work is stopped.
@@ -343,22 +536,86 @@ final class PointingController {
         emitTrace(outcome)
     }
 
+    /// Writes the cancel mark and returns the trace line. No AppKit and no log, so the
+    /// exclusive borrow of `metrics` ends before the caller reaches `releaseHold`.
+    @inline(never)
+    private func sealedCancelLine(_ outcome: PointingTraceSpans.Outcome) -> String? {
+        let now = services.now()
+        metrics.spans.mark(.cancelComplete, at: now)
+        guard !traceEmitted, !metrics.spans.isEmpty else { return nil }
+        traceEmitted = true
+        return metrics.spans.line(outcome: outcome)
+    }
+
+    /// Call-outs for a cancel. Cleanup returns before the log, so a main-queue drain inside
+    /// `NSLog` cannot observe a borrow that `halt` or `explanation.stop` still holds.
+    @inline(never)
+    private func releaseHold(line: String?, cancelID: UUID?, clearScreen: Bool, stopExplanation: Bool, cancelScreen: Bool) {
+        performHoldCleanup(clearScreen: clearScreen, stopExplanation: stopExplanation, cancelScreen: cancelScreen)
+        deliverCancel(line: line, cancelID: cancelID)
+    }
+
+    @inline(never)
+    private func performHoldCleanup(clearScreen: Bool, stopExplanation: Bool, cancelScreen: Bool) {
+        halt(clearScreen: clearScreen)
+        if stopExplanation { explanation.stop() }
+        if cancelScreen { explanation.screenContext.cancel() }
+    }
+
+    @inline(never)
+    private func deliverCancel(line: String?, cancelID: UUID?) {
+        if let cancelID { inputs.cancel(cancelID) }
+        marker.idle()
+        guard let line else { return }
+        let log = services.log
+        log(line)
+    }
+
+    @inline(never)
+    private func releaseSystem(line: String?, cancelID: UUID?, stopExplanation: Bool, changed: Bool, unchangedDisplay: Bool) {
+        hotkey.interruptGesture()
+        textEntry.hide()
+        guard changed else {
+            if unchangedDisplay { stopWatching(); hideMarks() }
+            return
+        }
+        performHoldCleanup(clearScreen: true, stopExplanation: stopExplanation, cancelScreen: false)
+        deliverCancel(line: line, cancelID: cancelID)
+    }
+
     private func fail(_ message: String) {
         let transition = session.send(.failure(message))
         guard transition.changed else { return }
         metrics.lastFailure = message
-        halt(clearScreen: true)
-        if let id = attempt { inputs.cancel(id) }
+        let cancelID = attempt
         attempt = nil
+        guard !traceEmitted, !metrics.spans.isEmpty else {
+            _ = session.send(.cleanedUp)
+            afterTurn { [weak self] in self?.finishFailure(message: message, line: nil, cancelID: cancelID) }
+            return
+        }
+        traceEmitted = true
+        let line = metrics.spans.line(outcome: .failed)
+        _ = session.send(.cleanedUp)
+        afterTurn { [weak self] in self?.finishFailure(message: message, line: line, cancelID: cancelID) }
+    }
+
+    private func finishFailure(message: String, line: String?, cancelID: UUID?) {
+        halt(clearScreen: true)
         explanation.stop()
+        if let cancelID { inputs.cancel(cancelID) }
         marker.idle()
         onNotice?(.hint(message))
-        emitTrace(.failed)
-        _ = session.send(.cleanedUp)
+        if let line { services.log(line) }
     }
 
     private func halt(clearScreen: Bool) {
-        stopSampling(); stopInk(); cancelTasks(); stopWatching()
+        // Drop the sampler and the capture task before any window call. Ordering a panel can
+        // spin the run loop, and that must not start a capture while this turn is still tearing down.
+        stopSampling()
+        cancelTasks()
+        stopInk()
+        stopWatching()
         explanation.desktopTurn = nil
         if clearScreen { explanation.screenContext.cancel(); explanation.screenContext.clear() }
     }
@@ -378,8 +635,17 @@ final class PointingController {
         return services.displays().first { $0.frame.contains(point) }
     }
 
+    /// One store of the capture count, then return, so the following `await` cannot keep the borrow.
+    @inline(never)
+    private func noteCaptureAttempt() {
+        var copy = metrics
+        copy.captureAttempts += 1
+        metrics = copy
+    }
+
     /// One event-driven capture, only when the owner already granted Screen Recording.
     private func captureAtPointer(generation: Int) async {
+        if Task.isCancelled { return }
         guard services.hasScreenPermission() else {
             if !screenNoticeShown {
                 screenNoticeShown = true
@@ -390,7 +656,7 @@ final class PointingController {
         }
         screenNoticeShown = false
         guard session.isCurrent(generation) || session.state == .processing, let display = displayUnderPointer() else { return }
-        metrics.captureAttempts += 1
+        noteCaptureAttempt()
         do {
             _ = try await explanation.screenContext.captureSelectedDisplay(display.id, lease: .renewing(max: 120))
             mark(.screenshotReady)
@@ -422,6 +688,10 @@ final class PointingController {
         metrics.turns += 1; metrics.requestsSent += 1
         metrics.droppedSamples = trace.droppedSamples
         inputs.finish(id)
+        // The tasks have finished. Leaving the handles set reports a pending task after the turn.
+        prepareTask = nil
+        captureTask = nil
+        work = nil
     }
 
     func buildTurn() async -> ExplanationController.PointingTurn {
@@ -523,6 +793,9 @@ final class PointingController {
     /// The pointer path itself is the ink: hovering draws, a pause starts a new shape, and nothing
     /// here takes the mouse, so clicks and focus stay with the app underneath.
     func sample(at point: CGPoint? = nil) {
+        guard !insideSample else { return }
+        insideSample = true
+        defer { insideSample = false }
         guard session.state == .listening || session.state == .drawing else { return }
         if metrics.spans.times[.firstMic] == nil, explanation.microphone.state == .listening { mark(.firstMic) }
         let location = point ?? services.mouseLocation()
@@ -535,7 +808,10 @@ final class PointingController {
             _ = session.send(.strokeBegan)
         }
         trace.add(PointerSample(time: now, x: location.x, y: location.y, displayID: display))
-        if step != .dropped, inkOwner { MarkModel.shared.strokes = inkTrail.smoothed }
+        if step != .dropped, inkOwner {
+            let painted = inkTrail.smoothed
+            afterTurn { MarkModel.shared.strokes = painted }
+        }
     }
 
     private func endTraceStroke() {
@@ -617,9 +893,18 @@ final class PointingController {
         let generation = session.generation
         metrics.releaseAt = services.now()
         marker.think()
-        prepareTask = Task { [prepare] in await prepare() }
-        captureTask = Task { [weak self] in await self?.captureAtPointer(generation: generation) }
-        work = Task { [weak self] in await self?.finishTextTurn(generation: generation, text: text) }
+        prepareTask = Task { @MainActor in
+            guard await ControllerTurn.waitUntilIdle() else { return [] }
+            return await prepare()
+        }
+        captureTask = Task { @MainActor [weak self] in
+            guard await ControllerTurn.waitUntilIdle(), let self else { return }
+            await self.captureAtPointer(generation: generation)
+        }
+        work = Task { @MainActor [weak self] in
+            guard await ControllerTurn.waitUntilIdle(), let self else { return }
+            await self.finishTextTurn(generation: generation, text: text)
+        }
     }
 
     private func finishTextTurn(generation: Int, text: String) async {

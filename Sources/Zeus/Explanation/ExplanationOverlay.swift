@@ -10,6 +10,9 @@ final class ExplanationOverlay {
     private var invalidationObservation: ExplanationScreenObservation?
     private var captureID: UUID?
     private var visibleInShare = false
+    /// While an accessibility probe is in progress, a full-screen panel must not be the element
+    /// under the pointer, and a present queued by the run loop inside `orderOut` is dropped.
+    private var hitTesting = false
     /// Chat annotations sit at `.floating`. The pointing overlay must stay above open menus.
     var windowLevel: NSWindow.Level = .floating
 
@@ -40,8 +43,20 @@ final class ExplanationOverlay {
         show(scene: scene, capture: capture, registry: .empty, reduceMotion: reduceMotion) { nil }
     }
 
+    /// Hides the drawing and ignores a present until `endHitTestPassThrough`. Call this immediately
+    /// before an accessibility hit test, with no await in between.
+    func beginHitTestPassThrough() {
+        hitTesting = true
+        hide()
+    }
+
+    func endHitTestPassThrough() {
+        hitTesting = false
+    }
+
     private func show(scene: ExplanationScene, capture: ExplanationCaptureContext, registry: ExplanationRegistry,
                       reduceMotion: Bool, observe: () -> ExplanationScreenObservation?) -> Bool {
+        guard !hitTesting else { return false }
         guard capture.isCurrent(captureID: scene.captureID),
               let mapping = Self.panelTransform(capture) else { hide(); return false }
         let display = capture.currentDisplay
@@ -74,6 +89,8 @@ final class ExplanationOverlay {
         panel.hidesOnDeactivate = false
         panel.level = windowLevel
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+        panel.setAccessibilityElement(false)
+        panel.setAccessibilityHidden(true)
         ZeusWindowSharing.apply(to: panel, visibleInShare: visibleInShare, surface: .zeusStandard)
         let host = NSHostingView(rootView: surface)
         host.sizingOptions = []
@@ -88,9 +105,12 @@ final class ExplanationOverlay {
 
     func hide() {
         invalidationObservation?.cancel(); invalidationObservation = nil
-        for panel in panels.values { panel.orderOut(nil); panel.contentView = nil; panel.close() }
+        // Drop the dictionary before AppKit can spin the run loop. A present during `orderOut`
+        // then owns the new panel; clearing afterwards used to forget that panel on screen.
+        let retiring = Array(panels.values)
         panels.removeAll()
         captureID = nil
+        for panel in retiring { panel.orderOut(nil); panel.contentView = nil; panel.close() }
     }
 
     func applyScreenSharePolicy(visibleInShare: Bool) {
@@ -119,4 +139,6 @@ final class ExplanationOverlay {
 private final class ExplanationDrawingPanel: NSPanel {
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
+    /// A full-screen drawing panel is not the control under the pointer.
+    override func accessibilityHitTest(_ point: NSPoint) -> Any? { nil }
 }

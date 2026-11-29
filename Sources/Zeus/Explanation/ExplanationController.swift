@@ -49,6 +49,11 @@ final class ExplanationController {
         get { overlay.windowLevel }
         set { overlay.windowLevel = newValue; desktopCard.windowLevel = newValue }
     }
+    /// Hides the full-screen drawing. The overlay stays private to this type.
+    func hideOverlay() { overlay.hide() }
+    /// Hides the drawing and ignores a present until `endHitTestPassThrough`.
+    func beginHitTestPassThrough() { overlay.beginHitTestPassThrough() }
+    func endHitTestPassThrough() { overlay.endHitTestPassThrough() }
     /// The desktop card's windows, for own-process window-policy checks.
     var cardWindows: [NSWindow] { desktopCard.ownedWindows }
     var cardVisible: Bool { desktopCard.isVisible }
@@ -205,6 +210,9 @@ final class ExplanationController {
     func prepareDesktopSession(maxAge: TimeInterval = 600) {
         guard !isClosing else { return }
         desktopCard.end() // A new hold starts a new turn: the last card goes.
+        // A reused session used to return here and leave the previous turn's full-screen
+        // drawing up. Accessibility then hit that panel (an AXGroup) instead of the control.
+        overlay.hide()
         if let history, let started = desktopSessionStart, Date().timeIntervalSince(started) < maxAge,
            history.canonicalScene.sessionID == requestedConversationID { return }
         stop(); screenContext.clear(); overlay.hide()
@@ -320,7 +328,11 @@ final class ExplanationController {
     /// marks. The returned event is protocol v1, so every downstream stage is unchanged.
     private func resolvedForRender(_ event: ExplanationEvent) -> ExplanationEvent {
         guard let context = activePointing?.context else { return event }
-        let resolution = PointingSceneResolver.resolve(event, context: context)
+        let imageWidth = context.imageSize?.width ?? 0
+        let frameWidth = screenContext.annotationContext?.currentDisplay.frame.width
+            ?? screenContext.snapshot?.geometry.display.frame.width ?? 0
+        let pointsPerPixel = imageWidth > 0 && frameWidth > 0 ? frameWidth / imageWidth : 1
+        let resolution = PointingSceneResolver.resolve(event, context: context, pointsPerPixel: pointsPerPixel)
         droppedUngroundedMarks += resolution.droppedObjects
         return resolution.event
     }

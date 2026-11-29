@@ -9096,6 +9096,18 @@
         "file": "qa/release-scripts/test_release_scripts.py",
         "function": "test_shared_personality_stays_one_routine"
       }
+    },
+    {
+      "id": "REG-1025",
+      "failure": "On tip 2941460d, Zeus --pointing-selftest still aborted with exit 134 after outcome=cancelled cancel_complete=14. The stripped binary reported the exclusivity trap at LiveLockSpace's type metadata accessor. The read ran from a main-queue Swift job after the trace was logged, while a modification borrow was still open across NSLog's drain of the main queue.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-PointingControllerTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/PointingControllerTests.swift",
+        "function": "aSpoilCancelReleasesTheTurnBeforeCaptureRuns"
+      }
     }
   ]
 }

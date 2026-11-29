@@ -30,7 +30,8 @@ struct PointingControllerTests {
         }
     }
 
-    private func make(permission: Bool = false, enabled: Bool = true, draw: Bool = true) -> (PointingController, Calls) {
+    private func make(permission: Bool = false, enabled: Bool = true, draw: Bool = true,
+                      onPermission: (() -> Bool)? = nil, onLog: ((String) -> Void)? = nil) -> (PointingController, Calls) {
         let calls = Calls()
         let context = ExplanationScreenContext(services: ExplanationScreenServices(
             hasPermission: { permission },
@@ -46,14 +47,14 @@ struct PointingControllerTests {
         services.now = { 10 }
         services.mouseLocation = { CGPoint(x: 100, y: 100) }
         services.displays = { [PointingDisplay(id: 1, frame: CGRect(x: 0, y: 0, width: 1440, height: 900), scale: 2)] }
-        services.hasScreenPermission = { permission }
+        services.hasScreenPermission = onPermission ?? { permission }
         services.frontmostBundleID = { nil }
         services.probe = { _ in nil }
         services.focusedInput = { nil }
         services.enabled = { enabled }
         services.sendScreenshot = { false }
         services.drawWhileHeld = { draw }
-        services.log = { calls.traces.append($0) }
+        services.log = onLog ?? { calls.traces.append($0) }
         let inputs = PointingController.Inputs(begin: { calls.begins += 1; return UUID() },
                                                finish: { _ in calls.finishes += 1 }, cancel: { _ in calls.cancels += 1 })
         let marker = PointingController.Marker(listen: {}, think: {}, idle: { calls.idles += 1 }, flight: { _, _ in true })
@@ -63,7 +64,13 @@ struct PointingControllerTests {
         return (controller, calls)
     }
 
+    /// Runs the AppKit and trace work that `handle` queues for after it returns.
+    private func drain() {
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
+    }
+
     private func settle(_ condition: () -> Bool) async {
+        drain()
         for _ in 0..<200 where !condition() { try? await Task.sleep(for: .milliseconds(5)) }
     }
 
@@ -72,6 +79,7 @@ struct PointingControllerTests {
         controller.handle(.began)
         #expect(controller.state == .listening)
         controller.handle(.cancelled)
+        drain()
         #expect(controller.state == .idle)
         #expect(calls.finishes == 0 && calls.providerRequests == 0 && calls.cancels == 1)
         await settle { controller.leaks.isEmpty }
@@ -103,6 +111,7 @@ struct PointingControllerTests {
     @Test func drawWhileHeldShowsTheTrailButNeverTakesTheMouse() async {
         let (controller, _) = make(draw: true)
         controller.handle(.began)
+        drain()
         let shown = !MarkOverlay.shared.ownedWindows.isEmpty
         #expect(shown, "the trail overlay is up while the keys are held")
         #expect(!MarkOverlay.shared.capturesMouse, "the trail is click-through: clicks and focus stay with the app")
@@ -149,6 +158,7 @@ struct PointingControllerTests {
     @Test func holdingTheKeysNeverTakesTheMouseAndHoveringDrawsAStroke() {
         let (controller, _) = make()
         controller.handle(.began)
+        drain()
         #expect(!MarkOverlay.shared.capturesMouse)
         let windows = MarkOverlay.shared.ownedWindows
         #expect(windows.allSatisfy { $0.ignoresMouseEvents })
@@ -157,6 +167,7 @@ struct PointingControllerTests {
         #expect(controller.trace.strokes.count == 1)
         #expect(controller.state == .drawing)
         controller.handle(.cancelled)
+        drain()
         #expect(MarkOverlay.shared.ownedWindows.isEmpty)
     }
 
@@ -164,6 +175,7 @@ struct PointingControllerTests {
         let (controller, calls) = make()
         controller.handle(.began)
         controller.systemInterrupt(.systemSleep)
+        drain()
         #expect(controller.state == .idle)
         #expect(calls.finishes == 0 && calls.cancels == 1)
         #expect(calls.traces.count == 1)
@@ -199,6 +211,7 @@ struct PointingControllerTests {
         controller.handle(.began)
         controller.handle(.cancelled)
         controller.handle(.cancelled)
+        drain()
         #expect(calls.traces.count == 1)
     }
 
@@ -206,5 +219,46 @@ struct PointingControllerTests {
         let (controller, calls) = make()
         controller.systemInterrupt(.systemWake)
         #expect(controller.state == .idle && calls.cancels == 0 && calls.traces.isEmpty)
+    }
+
+    /// The Mac self-test logs the cancel, then NSLog drains the main queue. The capture job must
+    /// not read the turn until that cancel has stored idle. A read during the exclusive borrow aborts.
+    @Test func aSpoilCancelReleasesTheTurnBeforeCaptureRuns() async {
+        final class Sink {
+            var lines: [String] = []
+            var states: [PointingSession.State] = []
+            weak var controller: PointingController?
+        }
+        let sink = Sink()
+        let (controller, _) = make(onPermission: {
+            if let state = sink.controller?.state { sink.states.append(state) }
+            return false
+        }, onLog: { sink.lines.append($0) })
+        sink.controller = controller
+        controller.handle(.began)
+        controller.handle(.cancelled)
+        drain()
+        #expect(sink.lines.count == 1)
+        #expect(sink.states.isEmpty)
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.3))
+        #expect(sink.states.allSatisfy { $0 == .idle })
+        #expect(controller.state == .idle)
+    }
+
+    /// The release self-test publishes a stroke while the ink buffers are still exclusively borrowed,
+    /// then a nested sample exports again. That aborts. A nested export must leave the buffers alone.
+    @Test func nestedStrokeExportDoesNotTrap() {
+        let ink = VisualInk()
+        _ = ink.add(CGPoint(x: 0, y: 0), at: 0)
+        _ = ink.add(CGPoint(x: 20, y: 4), at: 0.2)
+        let nested = Calls()
+        ink.duringExport = {
+            nested.begins += 1
+            #expect(ink.smoothed.isEmpty)
+        }
+        let strokes = ink.smoothed
+        ink.duringExport = nil
+        #expect(nested.begins == 1)
+        #expect(strokes.count == 1 && strokes[0].count >= 2)
     }
 }

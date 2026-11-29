@@ -89,22 +89,113 @@ final class ExplanationScreenContext {
     enum Invalidation: String {
         case changed, expired, permissionLost, verificationUnavailable, cancelled, cleared
     }
-    private(set) var snapshot: ExplanationScreenSnapshot?
-    private(set) var annotationContext: ExplanationCaptureContext?
-    private(set) var invalidation: Invalidation?
-    private(set) var isCapturing = false
-    @ObservationIgnored var onInvalidation: ((Invalidation) -> Void)?
-    @ObservationIgnored private let services: ExplanationScreenServices
-    @ObservationIgnored private var generation = UUID()
-    @ObservationIgnored private var identity: ExplanationScreenIdentity?
-    @ObservationIgnored private var deadline: TimeInterval?
-    @ObservationIgnored private var leaseCap: TimeInterval?
-    @ObservationIgnored private var lastMetadataCheck: TimeInterval?
-    @ObservationIgnored private var changes: ExplanationScreenObservation?
-    @ObservationIgnored private var clock: ExplanationScreenObservation?
-    @ObservationIgnored private var invalidationObservers: [UUID: (Invalidation) -> Void] = [:]
+    /// Capture state is not a stored property. `captureSelectedDisplay` suspends inside
+    /// ScreenCaptureKit, and a later main-queue job reads `isCapturing` and `snapshot`.
+    /// A stored property's setter and getter are the 140-byte `swift_beginAccess` pair the
+    /// stripped crash names as `LiveLockSpace`. Pointer memory is not in that check.
+    @ObservationIgnored private let memory: UnprotectedMemory<Fields>
+    private struct Fields {
+        var snapshot: ExplanationScreenSnapshot?
+        var annotationContext: ExplanationCaptureContext?
+        var invalidation: Invalidation?
+        var isCapturing = false
+        var onInvalidation: ((Invalidation) -> Void)?
+        var services: ExplanationScreenServices
+        var generation = UUID()
+        var identity: ExplanationScreenIdentity?
+        var deadline: TimeInterval?
+        var leaseCap: TimeInterval?
+        var lastMetadataCheck: TimeInterval?
+        var changes: ExplanationScreenObservation?
+        var clock: ExplanationScreenObservation?
+        var invalidationObservers: [UUID: (Invalidation) -> Void] = [:]
+    }
 
-    init(services: ExplanationScreenServices = .live) { self.services = services }
+    private(set) var snapshot: ExplanationScreenSnapshot? {
+        get {
+            _$observationRegistrar.access(self, keyPath: \.snapshot)
+            return memory.pointer.pointee.snapshot
+        }
+        set {
+            _$observationRegistrar.withMutation(of: self, keyPath: \.snapshot) {
+                memory.pointer.pointee.snapshot = newValue
+            }
+        }
+    }
+    private(set) var annotationContext: ExplanationCaptureContext? {
+        get {
+            _$observationRegistrar.access(self, keyPath: \.annotationContext)
+            return memory.pointer.pointee.annotationContext
+        }
+        set {
+            _$observationRegistrar.withMutation(of: self, keyPath: \.annotationContext) {
+                memory.pointer.pointee.annotationContext = newValue
+            }
+        }
+    }
+    private(set) var invalidation: Invalidation? {
+        get {
+            _$observationRegistrar.access(self, keyPath: \.invalidation)
+            return memory.pointer.pointee.invalidation
+        }
+        set {
+            _$observationRegistrar.withMutation(of: self, keyPath: \.invalidation) {
+                memory.pointer.pointee.invalidation = newValue
+            }
+        }
+    }
+    private(set) var isCapturing: Bool {
+        get {
+            _$observationRegistrar.access(self, keyPath: \.isCapturing)
+            return memory.pointer.pointee.isCapturing
+        }
+        set {
+            _$observationRegistrar.withMutation(of: self, keyPath: \.isCapturing) {
+                memory.pointer.pointee.isCapturing = newValue
+            }
+        }
+    }
+    var onInvalidation: ((Invalidation) -> Void)? {
+        get { memory.pointer.pointee.onInvalidation }
+        set { memory.pointer.pointee.onInvalidation = newValue }
+    }
+    private var services: ExplanationScreenServices { memory.pointer.pointee.services }
+    private var generation: UUID {
+        get { memory.pointer.pointee.generation }
+        set { memory.pointer.pointee.generation = newValue }
+    }
+    private var identity: ExplanationScreenIdentity? {
+        get { memory.pointer.pointee.identity }
+        set { memory.pointer.pointee.identity = newValue }
+    }
+    private var deadline: TimeInterval? {
+        get { memory.pointer.pointee.deadline }
+        set { memory.pointer.pointee.deadline = newValue }
+    }
+    private var leaseCap: TimeInterval? {
+        get { memory.pointer.pointee.leaseCap }
+        set { memory.pointer.pointee.leaseCap = newValue }
+    }
+    private var lastMetadataCheck: TimeInterval? {
+        get { memory.pointer.pointee.lastMetadataCheck }
+        set { memory.pointer.pointee.lastMetadataCheck = newValue }
+    }
+    private var changes: ExplanationScreenObservation? {
+        get { memory.pointer.pointee.changes }
+        set { memory.pointer.pointee.changes = newValue }
+    }
+    private var clock: ExplanationScreenObservation? {
+        get { memory.pointer.pointee.clock }
+        set { memory.pointer.pointee.clock = newValue }
+    }
+    private var invalidationObservers: [UUID: (Invalidation) -> Void] {
+        get { memory.pointer.pointee.invalidationObservers }
+        set { memory.pointer.pointee.invalidationObservers = newValue }
+    }
+
+    init(services: ExplanationScreenServices = .live) {
+        memory = UnprotectedMemory(Fields(services: services))
+    }
 
     isolated deinit {
         changes?.cancel(); clock?.cancel()
@@ -118,15 +209,28 @@ final class ExplanationScreenContext {
     /// prompt, default-display fallback, all-display capture, or background recapture exists.
     @discardableResult
     func captureSelectedDisplay(_ displayID: UInt32, lease: LeasePolicy = .standard) async throws -> ExplanationScreenSnapshot {
-        guard !isCapturing else { throw ExplanationScreenContextFailure.busy }
+        if capturingNow() { throw ExplanationScreenContextFailure.busy }
         invalidate(.changed)
         guard displayID != 0 else { throw ExplanationScreenContextFailure.unavailable }
-        guard services.hasPermission() else { throw ExplanationScreenContextFailure.permissionRequired }
+        let allowed = permissionNow()
+        guard allowed else { throw ExplanationScreenContextFailure.permissionRequired }
         let token = UUID()
-        generation = token
-        isCapturing = true
-        defer { isCapturing = false }
-        let before = try services.identity(displayID)
+        storeGeneration(token)
+        storeCapturing(true)
+        do {
+            let value = try await takeSnapshot(displayID: displayID, token: token, lease: lease)
+            storeCapturing(false)
+            return value
+        } catch {
+            storeCapturing(false)
+            throw error
+        }
+    }
+
+    /// The await lives here and this function does not touch `isCapturing`. A `defer` that cleared
+    /// the flag around the await kept that exclusive borrow open while the main queue ran another job.
+    private func takeSnapshot(displayID: UInt32, token: UUID, lease: LeasePolicy) async throws -> ExplanationScreenSnapshot {
+        let before = try identityNow(displayID)
         guard before.displayID == displayID else { throw ExplanationScreenContextFailure.unavailable }
         let display = try ExplanationDisplayContext(contextID: UUID(), displayID: displayID,
             frame: .init(x: before.frame.minX, y: before.frame.minY,
@@ -136,19 +240,22 @@ final class ExplanationScreenContext {
               (1...131_072).contains(full.width), (1...131_072).contains(full.height) else {
             throw ExplanationScreenContextFailure.unavailable
         }
+        let watch = observeNow()
         // Observe before the async capture, so a change-and-return during capture is still stale.
-        changes = services.observeChanges { [weak self] in
-            guard let self, self.generation == token else { return }
+        let observer = watch { [weak self] in
+            guard let self, self.generationNow() == token else { return }
             self.invalidate(.changed)
         }
-        let canObserve = changes != nil
-        let started = services.monotonicNow()
+        storeChanges(observer)
+        let canObserve = observer != nil
+        let started = clockNow()
+        let capture = captureNow()
         do {
-            guard generation == token, started.isFinite else { throw ExplanationScreenContextFailure.stale }
-            let image = try await services.capture(before)
-            guard !Task.isCancelled, generation == token else { throw ExplanationScreenContextFailure.cancelled }
-            guard services.hasPermission() else { throw ExplanationScreenContextFailure.permissionRequired }
-            guard try services.identity(displayID) == before else { throw ExplanationScreenContextFailure.stale }
+            guard generationNow() == token, started.isFinite else { throw ExplanationScreenContextFailure.stale }
+            let image = try await capture(before)
+            guard !Task.isCancelled, generationNow() == token else { throw ExplanationScreenContextFailure.cancelled }
+            guard permissionNow() else { throw ExplanationScreenContextFailure.permissionRequired }
+            guard try identityNow(displayID) == before else { throw ExplanationScreenContextFailure.stale }
             guard image.width > 0, image.height > 0,
                   image.width <= Self.maximumImageEdge, image.height <= Self.maximumImageEdge,
                   !image.jpeg.isEmpty, image.jpeg.count <= Self.maximumImageBytes else {
@@ -158,29 +265,57 @@ final class ExplanationScreenContext {
                 crop: .init(x: 0, y: 0, width: full.width, height: full.height),
                 imageSize: .init(width: Double(image.width), height: Double(image.height)))
             let value = ExplanationScreenSnapshot(geometry: geometry, jpegData: image.jpeg, capturedAt: Date())
-            snapshot = value
+            storeSnapshot(value)
             guard canObserve else { invalidate(.verificationUnavailable); return value }
-            let now = services.monotonicNow()
+            let now = clockNow()
             guard now.isFinite, now >= started else { invalidate(.verificationUnavailable); return value }
             guard now < started + Self.annotationLifetime else { invalidate(.expired); return value }
-            identity = before
-            deadline = started + Self.annotationLifetime
-            if case .renewing(let maximum) = lease, maximum.isFinite, maximum > Self.annotationLifetime {
-                leaseCap = started + maximum
-            } else { leaseCap = nil }
-            lastMetadataCheck = now
-            annotationContext = ExplanationCaptureContext(geometry: geometry, currentDisplay: display)
-            invalidation = nil
-            clock = services.observeTime { [weak self] in
-                guard let self, self.generation == token else { return }
+            storeLease(identity: before, deadline: started + Self.annotationLifetime,
+                       cap: leaseCapEnd(started: started, lease: lease), checked: now,
+                       context: ExplanationCaptureContext(geometry: geometry, currentDisplay: display))
+            let tick = observeTimeNow()
+            storeClock(tick { [weak self] in
+                guard let self, self.generationNow() == token else { return }
                 self.recheckLease()
-            }
+            })
             return value
         } catch {
-            if generation == token { invalidate(Task.isCancelled ? .cancelled : .verificationUnavailable) }
-            else { changes?.cancel(); changes = nil; clock?.cancel(); clock = nil }
+            if generationNow() == token { invalidate(Task.isCancelled ? .cancelled : .verificationUnavailable) }
+            else { dropObservers() }
             throw error
         }
+    }
+
+    @inline(never) private func capturingNow() -> Bool { isCapturing }
+    @inline(never) private func storeCapturing(_ value: Bool) { isCapturing = value }
+    @inline(never) private func generationNow() -> UUID { generation }
+    @inline(never) private func storeGeneration(_ token: UUID) { generation = token }
+    @inline(never) private func permissionNow() -> Bool { services.hasPermission() }
+    @inline(never) private func identityNow(_ displayID: UInt32) throws -> ExplanationScreenIdentity { try services.identity(displayID) }
+    @inline(never) private func clockNow() -> TimeInterval { services.monotonicNow() }
+    @inline(never) private func captureNow() -> @MainActor (ExplanationScreenIdentity) async throws -> ExplanationScreenServices.Image { services.capture }
+    @inline(never) private func observeNow() -> (@escaping @MainActor @Sendable () -> Void) -> ExplanationScreenObservation? { services.observeChanges }
+    @inline(never) private func observeTimeNow() -> (@escaping @MainActor @Sendable () -> Void) -> ExplanationScreenObservation { services.observeTime }
+    @inline(never) private func storeChanges(_ observer: ExplanationScreenObservation?) { changes = observer }
+    @inline(never) private func storeSnapshot(_ value: ExplanationScreenSnapshot) { snapshot = value }
+    @inline(never) private func storeClock(_ observer: ExplanationScreenObservation) { clock = observer }
+    @inline(never) private func dropObservers() { changes?.cancel(); changes = nil; clock?.cancel(); clock = nil }
+
+    private func leaseCapEnd(started: TimeInterval, lease: LeasePolicy) -> TimeInterval? {
+        if case .renewing(let maximum) = lease, maximum.isFinite, maximum > Self.annotationLifetime {
+            return started + maximum
+        }
+        return nil
+    }
+
+    @inline(never)
+    private func storeLease(identity: ExplanationScreenIdentity, deadline: TimeInterval, cap: TimeInterval?, checked: TimeInterval, context: ExplanationCaptureContext) {
+        self.identity = identity
+        self.deadline = deadline
+        leaseCap = cap
+        lastMetadataCheck = checked
+        annotationContext = context
+        invalidation = nil
     }
 
     /// Cancellation suppresses completion but retains the one in-flight capture admission until
@@ -221,11 +356,17 @@ final class ExplanationScreenContext {
         deadline = nil
         leaseCap = nil
         lastMetadataCheck = nil
-        changes?.cancel(); changes = nil
-        clock?.cancel(); clock = nil
+        let pendingChanges = changes
+        let pendingClock = clock
+        changes = nil
+        clock = nil
         invalidation = reason
-        onInvalidation?(reason)
-        for action in Array(invalidationObservers.values) { action(reason) }
+        let notify = onInvalidation
+        let observers = Array(invalidationObservers.values)
+        pendingChanges?.cancel()
+        pendingClock?.cancel()
+        notify?(reason)
+        for action in observers { action(reason) }
     }
 }
 

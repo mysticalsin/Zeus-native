@@ -7,13 +7,74 @@ import ZeusCore
 @MainActor @Observable
 final class MarkModel {
     static let shared = MarkModel()
-    var strokes: [[CGPoint]] = []
-    var trail: [CGPoint] = []
-    var caption = ""
+    /// Ink the overlay draws. Stored properties trap when a SwiftUI update reads them while a
+    /// setter's exclusive access is still open. The view still observes these computed properties.
+    @ObservationIgnored private let memory = UnprotectedMemory(Storage())
+    private struct Storage {
+        var strokes: [[CGPoint]] = []
+        var trail: [CGPoint] = []
+        var caption = ""
+        var inkColor: Color?
+        var pins: [MarkPin] = []
+    }
+
+    var strokes: [[CGPoint]] {
+        get {
+            _$observationRegistrar.access(self, keyPath: \.strokes)
+            return memory.pointer.pointee.strokes
+        }
+        set {
+            _$observationRegistrar.withMutation(of: self, keyPath: \.strokes) {
+                memory.pointer.pointee.strokes = newValue
+            }
+        }
+    }
+    var trail: [CGPoint] {
+        get {
+            _$observationRegistrar.access(self, keyPath: \.trail)
+            return memory.pointer.pointee.trail
+        }
+        set {
+            _$observationRegistrar.withMutation(of: self, keyPath: \.trail) {
+                memory.pointer.pointee.trail = newValue
+            }
+        }
+    }
+    var caption: String {
+        get {
+            _$observationRegistrar.access(self, keyPath: \.caption)
+            return memory.pointer.pointee.caption
+        }
+        set {
+            _$observationRegistrar.withMutation(of: self, keyPath: \.caption) {
+                memory.pointer.pointee.caption = newValue
+            }
+        }
+    }
     /// Ink colour for the pointing trail. nil uses the Zeus accent.
-    var inkColor: Color?
+    var inkColor: Color? {
+        get {
+            _$observationRegistrar.access(self, keyPath: \.inkColor)
+            return memory.pointer.pointee.inkColor
+        }
+        set {
+            _$observationRegistrar.withMutation(of: self, keyPath: \.inkColor) {
+                memory.pointer.pointee.inkColor = newValue
+            }
+        }
+    }
     /// Numbered marks in global points. A mark whose display is gone is removed on the next rebuild.
-    var pins: [MarkPin] = []
+    var pins: [MarkPin] {
+        get {
+            _$observationRegistrar.access(self, keyPath: \.pins)
+            return memory.pointer.pointee.pins
+        }
+        set {
+            _$observationRegistrar.withMutation(of: self, keyPath: \.pins) {
+                memory.pointer.pointee.pins = newValue
+            }
+        }
+    }
 }
 
 /// One transparent, click-through panel per screen, above everything, excluded from capture.
@@ -28,6 +89,14 @@ final class MarkOverlay {
     /// The panels, for own-process window-policy checks.
     var ownedWindows: [NSWindow] { panels }
     private var lastVisibleInShare = false
+    /// AppKit can spin the run loop inside orderFront/orderOut. A nested show, hide, or screen
+    /// change is remembered and applied after the current update returns, so it cannot pop the
+    /// cursor early or put a window back after hide cleared it.
+    private var applyingPanels = false
+    private var queuedVisible: Bool?
+    private var queuedCapturing = false
+    private var queuedScreens = false
+    private var cursorDepth = 0
 
     func applyScreenSharePolicy(visibleInShare: Bool) {
         lastVisibleInShare = visibleInShare
@@ -47,31 +116,83 @@ final class MarkOverlay {
     }
 
     func show(capturingMouse: Bool) {
-        if panels.isEmpty { rebuild() }
-        capturesMouse = capturingMouse
-        for panel in panels {
-            panel.ignoresMouseEvents = !capturingMouse
-            panel.orderFrontRegardless()
-        }
-        if capturingMouse { NSCursor.crosshair.push() }
+        queuedVisible = true
+        queuedCapturing = capturingMouse
+        applyQueued()
     }
 
     func hide() {
-        if capturesMouse { NSCursor.pop() }
-        capturesMouse = false
-        panels.forEach { $0.orderOut(nil) }
-        panels = []
-        panelsByID = [:]
-        announcedLabels = []
+        queuedVisible = false
+        queuedCapturing = false
+        queuedScreens = false
+        applyQueued()
     }
 
     private func screensChanged() {
-        guard !panels.isEmpty else { return }
-        rebuild()
-        for panel in panels {
+        guard queuedVisible == true || !panels.isEmpty else { return }
+        queuedScreens = true
+        if queuedVisible == nil { queuedVisible = true; queuedCapturing = capturesMouse }
+        applyQueued()
+    }
+
+    private func applyQueued() {
+        guard !applyingPanels else { return }
+        applyingPanels = true
+        defer { applyingPanels = false }
+        // A nested show, hide, or screen change only sets the queue. A handful of passes applies
+        // it after the AppKit call returns. The cap stops a screen notification that our own
+        // ordering posted from running forever.
+        var passes = 0
+        while (queuedVisible != nil || queuedScreens) && passes < 4 {
+            passes += 1
+            let visible = queuedVisible
+            let capturing = queuedCapturing
+            let screens = queuedScreens
+            queuedVisible = nil
+            queuedScreens = false
+            if screens, visible != false { rebuild() }
+            if visible == true { applyShow(capturingMouse: capturing) }
+            else if visible == false { applyHide() }
+        }
+    }
+
+    private func applyShow(capturingMouse: Bool) {
+        if panels.isEmpty { rebuild() }
+        let wasCapturing = capturesMouse
+        capturesMouse = capturingMouse
+        bringFront()
+        if capturingMouse, !wasCapturing { pushCursor() }
+        else if !capturingMouse, wasCapturing { popCursor() }
+    }
+
+    private func applyHide() {
+        popCursor()
+        capturesMouse = false
+        let retiring = Array(panels)
+        panels = []
+        panelsByID = [:]
+        announcedLabels = []
+        for panel in retiring { panel.orderOut(nil) }
+    }
+
+    /// The stored array is copied first, so it is not borrowed across `orderFront`.
+    private func bringFront() {
+        let shown = Array(panels)
+        for panel in shown {
             panel.ignoresMouseEvents = !capturesMouse
             panel.orderFrontRegardless()
         }
+    }
+
+    private func pushCursor() {
+        NSCursor.crosshair.push()
+        cursorDepth += 1
+    }
+
+    private func popCursor() {
+        guard cursorDepth > 0 else { return }
+        NSCursor.pop()
+        cursorDepth -= 1
     }
 
     /// One panel per display. An existing panel for a display that is still attached is moved, not replaced.
@@ -90,7 +211,8 @@ final class MarkOverlay {
             installCanvas(on: panel, screen: MarkScreen(id: id, frame: screen.frame))
             next[id] = panel
         }
-        for (id, panel) in panelsByID where next[id] == nil { panel.orderOut(nil) }
+        let removed = panelsByID.filter { next[$0.key] == nil }
+        for panel in removed.values { panel.orderOut(nil) }
         panelsByID = next
         panels = attached.compactMap { next[Self.screenID($0)] }
         announce(placed)
@@ -112,6 +234,8 @@ final class MarkOverlay {
         panel.hasShadow = false
         panel.level = .screenSaver
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+        panel.setAccessibilityElement(false)
+        panel.setAccessibilityHidden(true)
         ZeusWindowSharing.apply(to: panel, visibleInShare: lastVisibleInShare, surface: .zeusStandard)
         let view = MarkCaptureView(frame: CGRect(origin: .zero, size: frame.size))
         view.owner = self
@@ -162,6 +286,7 @@ final class MarkOverlay {
 private final class MarkPanel: NSPanel {
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
+    override func accessibilityHitTest(_ point: NSPoint) -> Any? { nil }
 }
 
 private final class MarkCaptureView: NSView {

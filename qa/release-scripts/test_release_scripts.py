@@ -177,6 +177,22 @@ class ReleaseScripts(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual([c for c in self.commands() if c[:2] == ["xcrun", "strip"]], [])
 
+    def test_pointing_symbol_build_keeps_locals_and_writes_a_dsym(self):
+        # Release optimization stays. -g and dsymutil name an exclusivity trap; strip -x would hide it again.
+        self.bundle_fixture()
+        result = self.run_script("bundle.sh", SIGN_IDENTITY="-", ZEUS_POINTING_SYMBOLS="1")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        commands = self.commands()
+        swift = next(c for c in commands if c[0] == "swift" and "build" in c)
+        self.assertIn("-Xswiftc", swift)
+        self.assertIn("-g", swift)
+        self.assertIn("-c", swift)
+        self.assertIn("release", swift)
+        self.assertEqual([c for c in commands if c[:2] == ["xcrun", "strip"]], [])
+        dsym = next(c for c in commands if c[:2] == ["xcrun", "dsymutil"])
+        self.assertEqual(dsym[-1], "build/Zeus.app.dSYM")
+        self.assertNotIn("Contents", dsym[-1])
+
     def test_bundle_ships_product_resources_but_never_test_resource_bundles(self):
         # A local QA launch of the CI preview found Zeus_ZeusCoreTests.bundle (test fixtures) inside the app.
         self.bundle_fixture()

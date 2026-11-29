@@ -46,6 +46,10 @@ SHA="$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo unknown)"
 echo "app:     $APP"
 echo "receipt: $RECEIPT"
 echo "mode:    ${LIVE:-deterministic}   (git $SHA)"
+if [ ! -d "${APP}.dSYM" ]; then
+  echo "pointing-selftest: no ${APP}.dSYM. A stripped exclusivity trap names the nearest export (LiveLockSpace), not the function." >&2
+  echo "pointing-selftest: rebuild with ZEUS_POINTING_SYMBOLS=1 bash scripts/bundle.sh and run atos on the dSYM if it still aborts." >&2
+fi
 
 rm -f "$RECEIPT"
 set +e
