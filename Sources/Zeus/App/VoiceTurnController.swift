@@ -31813,6 +31813,68 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The open history button, or a spoken "what does the open history button say", says Open history.
+    func sayPastButtons() {
+        presentPastButtons(speak: true)
+    }
+
+    private func answerPastButtons(speak: Bool) -> TurnResult {
+        presentPastButtons(speak: speak)
+        return TurnResult(spoken: pastButtonLine())
+    }
+
+    private func presentPastButtons(speak: Bool) {
+        let parts = pastButtonParts()
+        let line = PastButtonAsk.line(open: parts.open, copy: parts.copy)
+        let plan = PastButtonDraw.plan(open: parts.open, copy: parts.copy)
+        buddy.idle()
+        showPastButtons(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same Open history and Copy buttons the dictation page draws. Nothing is opened or copied.
+    private func pastButtonParts() -> (open: String, copy: String) {
+        guard PastButtonVoice.onPage else { return ("Away", "Away") }
+        return (PastButtonVoice.open, PastButtonVoice.copy)
+    }
+
+    private func pastButtonLine() -> String {
+        let parts = pastButtonParts()
+        return PastButtonAsk.line(open: parts.open, copy: parts.copy)
+    }
+
+    /// Draws Past, then the two facts. The caller speaks the full line.
+    private func showPastButtons(_ plan: PastButtonDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyPastButtons(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyPastButtons(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyPastButtons(_ plan: PastButtonDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -34385,6 +34447,11 @@ final class VoiceTurnController {
         }
         if HoldButtonAsk.matches(transcript) {
             let result = answerHoldButtons(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if PastButtonAsk.matches(transcript) {
+            let result = answerPastButtons(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

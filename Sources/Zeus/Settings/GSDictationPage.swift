@@ -38,6 +38,26 @@ enum DictationKeepVoice {
     static var speakKeep: () -> Void = {}
 }
 
+/// Open history, and Copy on a recent dictation. Nothing is opened or copied.
+enum PastButtonVoice {
+    static var speakPast: () -> Void = {}
+    static var onPage = false
+    static var open = "Away"
+    static var copy = "Away"
+
+    static func sync(open: String, copy: String) {
+        onPage = true
+        self.open = open
+        self.copy = copy
+    }
+
+    static func close() {
+        onPage = false
+        open = "Away"
+        copy = "Away"
+    }
+}
+
 /// The dictation mode editor speaks Save mode, and whether a new mode or a saved mode is open.
 /// Nothing is saved.
 enum ModeWriteVoice {
@@ -133,6 +153,9 @@ struct DictationSettingsPage: View {
     var body: some View {
         GSPageHeading(section: .dictation, subtitle: "Speak anywhere. Choose how it is written.")
             .padding(.bottom, -GS.cardGap)
+            .onAppear { publishPastButtons() }
+            .onDisappear { PastButtonVoice.close() }
+            .onChange(of: pastToken) { publishPastButtons() }
         GSCard("Recording") {
             HStack {
                 Spacer(minLength: 0)
@@ -466,6 +489,19 @@ struct DictationSettingsPage: View {
         .padding(.bottom, 10)
     }
 
+    /// Open history follows the notch. Copy follows a kept dictation. Reading this does not open history or copy it.
+    private var pastToken: String {
+        let open = topBar == nil ? "Dim" : "Ready"
+        let copy = topBar?.dictationHistory.isEmpty == false ? "Shown" : "Hidden"
+        return "\(open)|\(copy)"
+    }
+
+    private func publishPastButtons() {
+        let open = topBar == nil ? "Dim" : "Ready"
+        let copy = topBar?.dictationHistory.isEmpty == false ? "Shown" : "Hidden"
+        PastButtonVoice.sync(open: open, copy: copy)
+    }
+
     @ViewBuilder private var historyCard: some View {
         GSCard("History") {
             GSRow(symbol: "clock.arrow.circlepath", title: "Keep for", text: "Each dictation is saved on this Mac with its audio so you can write it again with another mode or engine.") {
@@ -481,6 +517,7 @@ struct DictationSettingsPage: View {
                     GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the vocabulary button says") { VocabButtonVoice.speakButtons() }
                     GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the dictation history button says") { HistButtonVoice.speakHist() }
                     GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the teach button says") { TeachButtonVoice.speakTeach() }
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the open history button says") { PastButtonVoice.speakPast() }
                     Button("Open history") { if let topBar { DictationHistoryWindow.shared.show(topBar: topBar) } }.buttonStyle(GSButtonStyle())
                         .disabled(topBar == nil)
                 }
