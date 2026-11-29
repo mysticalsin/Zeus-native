@@ -105,7 +105,7 @@ public struct ChatConversation: Codable, Equatable, Identifiable, Sendable {
     }
 
     static func shorten(_ text: String, to limit: Int) -> String {
-        let flat = text.split(whereSeparator: \.isNewline).joined(separator: " ").trimmingCharacters(in: .whitespaces)
+        let flat = ChatShortenFlatBox.trimmedFlat(text.split(whereSeparator: \.isNewline).joined(separator: " "))
         guard flat.count > limit else { return flat }
         let cut = flat.prefix(limit)
         let base = cut.lastIndex(of: " ").map { cut[..<$0] } ?? cut
