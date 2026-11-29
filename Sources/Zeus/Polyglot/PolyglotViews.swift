@@ -205,6 +205,11 @@ enum LangButtonVoice {
     }
 }
 
+/// Microphone, Mac audio, and Both. Nothing is started.
+enum SourceButtonVoice {
+    static var speakSource: () -> Void = {}
+}
+
 /// The Polyglot tab: start and stop, the source and target, and the live captions.
 struct PolyglotPage: View {
     let polyglot: PolyglotController
@@ -227,6 +232,7 @@ struct PolyglotPage: View {
                         GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Polyglot start button says") { PolyglotButtonVoice.speakButtons() }
                     }
                     HStack(spacing: 6) {
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the polyglot source button says") { SourceButtonVoice.speakSource() }
                         ForEach(PolyglotSource.allCases) { source in sourceButton(source, settings: settings) }
                     }
                     Button {
