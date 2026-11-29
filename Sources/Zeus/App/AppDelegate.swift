@@ -640,6 +640,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             PopButtonVoice.speakPop = { [weak self] in self?.voice.sayPopButtons() }
             DoseButtonVoice.speakDose = { [weak self] in self?.voice.sayDoseButtons() }
             BinButtonVoice.speakBin = { [weak self] in self?.voice.sayBinButtons() }
+            SweepButtonVoice.speakSweep = { [weak self] in self?.voice.saySweepButtons() }
             PopButtonVoice.read = { [weak self] in self?.popButtonWords() ?? ("Away", "Away") }
             AddButtonVoice.speakAdd = { [weak self] in self?.voice.sayAddButtons() }
             CardButtonVoice.speakCard = { [weak self] in self?.voice.sayCardButtons() }

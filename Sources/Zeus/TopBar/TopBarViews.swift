@@ -1189,6 +1189,11 @@ final class ClipboardSearchState {
 }
 
 /// The clipboard chips speak which kind is showing and how many clips are pinned. They do not copy or clear.
+/// Clear is on the clipboard page only while a clip is saved. The selected chip stays beside it. Nothing is cleared.
+enum SweepButtonVoice {
+    static var speakSweep: () -> Void = {}
+}
+
 enum ClipboardFilterVoice {
     static var speakFilter: () -> Void = {}
 }
@@ -1238,6 +1243,7 @@ struct ClipboardPage: View {
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many clipboard text items") { ClipTextVoice.speakText() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the clipboard page is empty") { ClipboardPageVoice.speakPage() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the clipboard pin says") { ClipboardPinVoice.speakPin() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the clear clipboard button says") { SweepButtonVoice.speakSweep() }
                 AccessPrompt(symbol: "doc.on.clipboard", title: "Clipboard empty",
                              detail: "Copy anything. Click an item to copy it again. Passwords that password managers mark as concealed are never kept.",
                              button: nil) {}
@@ -1274,6 +1280,7 @@ struct ClipboardPage: View {
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many clipboard text items") { ClipTextVoice.speakText() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the clipboard page is empty") { ClipboardPageVoice.speakPage() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the clipboard pin says") { ClipboardPinVoice.speakPin() }
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the clear clipboard button says") { SweepButtonVoice.speakSweep() }
                     GlyphButton(symbol: "trash", size: 10, tint: Theme.cloudSecondary, label: "Clear clipboard") {
                         topBar.clipboard.clear()
                     }
