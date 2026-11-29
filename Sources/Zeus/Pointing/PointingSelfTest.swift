@@ -192,6 +192,13 @@ final class PointingSelfTestRunner {
 
     // MARK: Helpers
 
+    /// Lets the deferred panel and trace work run after `handle` has returned.
+    private func flushMain() async {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async { continuation.resume() }
+        }
+    }
+
     /// Opaque reads. A borrow of `controller.metrics` must not stay open across `handle` or an await.
     @inline(never) private func requestCount() -> Int { controller.metrics.requestsSent }
     @inline(never) private func captureCount() -> Int { controller.metrics.captureAttempts }
@@ -237,6 +244,7 @@ final class PointingSelfTestRunner {
         func note() { let now = name(controller.state); if now != last { outcome.states.append(now); last = now } }
 
         controller.handle(.began); note()
+        await flushMain()
         let center = fixture.targets.first?.center ?? .zero
         pointer.point = center
         for _ in 0..<9 { controller.sample(at: center); await PointingTimers.wait(0.05) }
@@ -244,6 +252,7 @@ final class PointingSelfTestRunner {
         for step in 1...3 { controller.ink(.leftMouseDragged, CGPoint(x: center.x + Double(step) * 6, y: center.y + Double(step) * 3)) }
         controller.ink(.leftMouseUp, CGPoint(x: center.x + 18, y: center.y + 9))
         controller.handle(.ended); note()
+        await flushMain()
         let finished = await waitUntil(25) { note(); return controller.state == .idle && explanation.phase != .thinking
             && explanation.phase != .preparingSpeech && explanation.phase != .speaking }
         note()
@@ -273,11 +282,13 @@ final class PointingSelfTestRunner {
         if controller.state != .idle { problems.append("not idle at start") }
         // Double hold is idempotent.
         controller.handle(.began); controller.handle(.began)
+        await flushMain()
         metrics["input_begins_after_double_hold"] = counts.begins
         if counts.begins != 1 { problems.append("a second hold started a second session") }
         // Spoil cancels with no request. Each read is its own call so it cannot stay open across handle.
         let requestsBefore = requestCount()
         controller.handle(.cancelled)
+        await flushMain()
         let sent = requestCount() - requestsBefore
         metrics["requests_after_spoil"] = sent
         metrics["finishes_after_spoil"] = counts.finishes
@@ -465,6 +476,7 @@ final class PointingSelfTestRunner {
 
         // While held the overlay stays click-through (the pointer path is the ink); strokes come from motion.
         controller.handle(.began)
+        await flushMain()
         let holdTop = topmostAccepting(at: target.center)
         let heldCaptures = holdTop.map { !fixtureWindows.contains(ObjectIdentifier($0)) } ?? false
         controller.ink(.leftMouseDown, target.center)
@@ -478,6 +490,7 @@ final class PointingSelfTestRunner {
         if strokes != 1 { problems.append("expected 1 stroke while held, got \(strokes)") }
         if fixture.counter.native + fixture.counter.swiftUI != 0 { problems.append("a click reached the fixture") }
         controller.handle(.cancelled)
+        await flushMain()
         if MarkOverlay.shared.capturesMouse { problems.append("ink overlay stayed after release") }
         let afterRelease = topmostAccepting(at: target.center)
         if afterRelease.map({ fixtureWindows.contains(ObjectIdentifier($0)) }) != true { problems.append("clicks did not return to normal after release") }
@@ -546,9 +559,11 @@ final class PointingSelfTestRunner {
 
     private func startSpeaking() async -> Bool {
         controller.handle(.began)
+        await flushMain()
         let center = fixture.targets.first?.center ?? .zero
         for _ in 0..<4 { controller.sample(at: center); await PointingTimers.wait(0.05) }
         controller.handle(.ended)
+        await flushMain()
         return await waitUntil(25) { controller.state == .speaking }
     }
 
@@ -560,6 +575,7 @@ final class PointingSelfTestRunner {
         if await startSpeaking() {
             let began = ProcessInfo.processInfo.systemUptime
             controller.handle(.escape)
+            await flushMain()
             let elapsed = (ProcessInfo.processInfo.systemUptime - began) * 1000
             metrics["esc_to_stopped_ms"] = elapsed
             metrics["esc_stop_call_ms"] = (controller.metrics.stopLatency ?? 0) * 1000
@@ -576,12 +592,14 @@ final class PointingSelfTestRunner {
         if await startSpeaking() {
             let began = ProcessInfo.processInfo.systemUptime
             controller.handle(.began)
+            await flushMain()
             let elapsed = (ProcessInfo.processInfo.systemUptime - began) * 1000
             metrics["second_hold_to_stopped_ms"] = elapsed
             if elapsed > 150 { problems.append("second hold took \(Int(elapsed)) ms") }
             if explanation.phase != .idle || explanation.overlayVisible { problems.append("speech or animation survived the second hold") }
             if controller.state != .listening { problems.append("second hold did not start listening") }
             controller.handle(.cancelled)
+            await flushMain()
             let leaks = await settledLeaks()
             metrics["leaks_after_second_hold"] = leaks
             if !leaks.isEmpty { problems.append("after second hold: \(leaks.joined(separator: ", "))") }

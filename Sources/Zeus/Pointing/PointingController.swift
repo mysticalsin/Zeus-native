@@ -47,6 +47,16 @@ private enum ControllerTurn {
     }
 }
 
+/// Runs after the turn function has returned, so AppKit can service the main queue without
+/// overlapping an exclusive borrow that function still holds. `async` on the main queue does not
+/// run the block before the caller returns.
+@MainActor
+private func afterTurn(_ work: @escaping @MainActor () -> Void) {
+    DispatchQueue.main.async {
+        MainActor.assumeIsolated(work)
+    }
+}
+
 /// Timers are system callbacks too: this one is created in nonisolated code and only hops to the
 /// main actor, so no closure written inside a `@MainActor` type is ever called by the system.
 enum PointingTimers {
@@ -244,23 +254,14 @@ final class PointingController {
         let transition = session.send(.keyDown)
         guard transition.changed else { return } // A second hold while holding is a no-op.
         let generation = session.generation
-        ExplanationAudioArbitration.yieldToNewCapture()
-        // Barge-in: a new hold during processing or speech stops speech and pending animation first.
-        if transition.effects.contains(.stopOutput) {
-            let began = services.now()
-            halt(clearScreen: true)
-            explanation.stop()
-            metrics.stopLatency = services.now() - began
-            marker.idle()
+        let barge = transition.effects.contains(.stopOutput)
+        if barge {
+            metrics.stopLatency = 0
         }
-        explanation.prepareDesktopSession()
-        explanation.desktopTurn = nil
-        explanation.screenContext.clear()
         cancelTasks()
-        textEntry.hide(); stopWatching()
         trace = PointingTrace(); candidatesForTest = []; strokeCount = 0
         metrics.releaseAt = nil; metrics.firstAudioAt = nil; metrics.flightStartAt = nil
-        metrics.flightUsedFallback = false; metrics.stopLatency = nil; metrics.lastFailure = nil
+        metrics.flightUsedFallback = false; metrics.lastFailure = nil
         flightLaunched = false
         beginSpans()
         guard let id = inputs.begin() else {
@@ -268,9 +269,28 @@ final class PointingController {
             return
         }
         attempt = id
-        marker.listen()
-        if services.drawWhileHeld() { startInk() }
-        startSampling()
+        let draw = services.drawWhileHeld()
+        afterTurn { [weak self] in
+            guard let self else { return }
+            ExplanationAudioArbitration.yieldToNewCapture()
+            if barge {
+                self.halt(clearScreen: true)
+                self.explanation.stop()
+                self.marker.idle()
+            }
+            self.explanation.prepareDesktopSession()
+            self.explanation.desktopTurn = nil
+            self.explanation.screenContext.clear()
+            self.textEntry.hide()
+            self.stopWatching()
+            self.marker.listen()
+            if draw { self.startInk() }
+            self.startSampling()
+            self.armCapture(generation: generation)
+        }
+    }
+
+    private func armCapture(generation: Int) {
         prepareTask = Task { @MainActor in
             guard await ControllerTurn.waitUntilIdle() else { return [] }
             return await prepare()
@@ -287,12 +307,16 @@ final class PointingController {
         guard transition.to == .processing, transition.from != .processing else { return }
         let generation = session.generation
         metrics.releaseAt = services.now()
-        stopSampling(); stopInk()
-        marker.think()
         let id = attempt
-        work = Task { @MainActor [weak self] in
-            guard await ControllerTurn.waitUntilIdle(), let self else { return }
-            await self.finishTurn(generation: generation, attempt: id)
+        afterTurn { [weak self] in
+            guard let self else { return }
+            self.stopSampling()
+            self.stopInk()
+            self.marker.think()
+            self.work = Task { @MainActor [weak self] in
+                guard await ControllerTurn.waitUntilIdle(), let self else { return }
+                await self.finishTurn(generation: generation, attempt: id)
+            }
         }
     }
 
@@ -306,7 +330,9 @@ final class PointingController {
         attempt = nil
         let line = sealedCancelLine(.cancelled)
         _ = session.send(.cleanedUp)
-        releaseHold(line: line, cancelID: cancelID, clearScreen: true, stopExplanation: false, cancelScreen: false)
+        afterTurn { [weak self] in
+            self?.releaseHold(line: line, cancelID: cancelID, clearScreen: true, stopExplanation: false, cancelScreen: false)
+        }
     }
 
     /// Esc, or a stop request, while a turn is processing or speaking.
@@ -318,7 +344,9 @@ final class PointingController {
         metrics.stopLatency = services.now() - began
         let line = sealedCancelLine(.interrupted)
         _ = session.send(.cleanedUp)
-        releaseHold(line: line, cancelID: nil, clearScreen: false, stopExplanation: true, cancelScreen: true)
+        afterTurn { [weak self] in
+            self?.releaseHold(line: line, cancelID: nil, clearScreen: false, stopExplanation: true, cancelScreen: true)
+        }
     }
 
     /// Sleep, wake or a display change. A hold in progress is dropped without a request; a turn in
@@ -334,8 +362,12 @@ final class PointingController {
             attempt = nil
             _ = session.send(.cleanedUp)
         }
-        releaseSystem(line: line, cancelID: cancelID, stopExplanation: stopExplanation,
-                      changed: transition.changed, unchangedDisplay: !transition.changed && event == .displaysChanged)
+        let changed = transition.changed
+        let unchangedDisplay = !changed && event == .displaysChanged
+        afterTurn { [weak self] in
+            self?.releaseSystem(line: line, cancelID: cancelID, stopExplanation: stopExplanation,
+                                changed: changed, unchangedDisplay: unchangedDisplay)
+        }
     }
 
     private func installSystemObservers() {
@@ -441,14 +473,26 @@ final class PointingController {
         let transition = session.send(.failure(message))
         guard transition.changed else { return }
         metrics.lastFailure = message
-        halt(clearScreen: true)
-        if let id = attempt { inputs.cancel(id) }
+        let cancelID = attempt
         attempt = nil
+        guard !traceEmitted, !metrics.spans.isEmpty else {
+            _ = session.send(.cleanedUp)
+            afterTurn { [weak self] in self?.finishFailure(message: message, line: nil, cancelID: cancelID) }
+            return
+        }
+        traceEmitted = true
+        let line = metrics.spans.line(outcome: .failed)
+        _ = session.send(.cleanedUp)
+        afterTurn { [weak self] in self?.finishFailure(message: message, line: line, cancelID: cancelID) }
+    }
+
+    private func finishFailure(message: String, line: String?, cancelID: UUID?) {
+        halt(clearScreen: true)
         explanation.stop()
+        if let cancelID { inputs.cancel(cancelID) }
         marker.idle()
         onNotice?(.hint(message))
-        emitTrace(.failed)
-        _ = session.send(.cleanedUp)
+        if let line { services.log(line) }
     }
 
     private func halt(clearScreen: Bool) {
@@ -646,7 +690,10 @@ final class PointingController {
             _ = session.send(.strokeBegan)
         }
         trace.add(PointerSample(time: now, x: location.x, y: location.y, displayID: display))
-        if step != .dropped, inkOwner { MarkModel.shared.strokes = inkTrail.smoothed }
+        if step != .dropped, inkOwner {
+            let painted = inkTrail.smoothed
+            afterTurn { MarkModel.shared.strokes = painted }
+        }
     }
 
     private func endTraceStroke() {
