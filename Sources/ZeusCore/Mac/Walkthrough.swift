@@ -125,10 +125,48 @@ public struct WalkthroughSession: Equatable, Sendable {
 
     /// Spoken words that move the tour along.
     public static func command(for transcript: String) -> String? {
-        let t = transcript.lowercased().trimmingCharacters(in: .punctuationCharacters.union(.whitespaces))
+        let t = WalkthroughCommandBox.trimmedCommand(transcript)
         if ["next", "done", "ok next", "got it", "okay", "ok"].contains(t) { return "next" }
         if ["back", "go back", "previous"].contains(t) { return "back" }
         if ["stop", "cancel", "stop the tour", "end tour"].contains(t) { return "cancel" }
         return nil
+    }
+}
+
+/// The spoken-command trim in `WalkthroughSession.command`.
+/// This type does not read a vault, a file, or a clock.
+public enum WalkthroughCommandBox {
+    /// Space, tab, newline, carriage return, and no-break space. U+200B is not a member.
+    /// Linux `CharacterSet.whitespaces` treats U+200B as blank, so a command is not asked of that set.
+    /// A punctuation mark is still dropped. U+200B is not punctuation.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// Lowercased, then leading and trailing blanks and punctuation. A zero-width space stays.
+    public static func trimmedCommand(_ transcript: String) -> String {
+        let scalars = transcript.lowercased().unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, drops(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if drops(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
+    }
+
+    private static func drops(_ scalar: Unicode.Scalar) -> Bool {
+        blankScalars.contains(scalar) || CharacterSet.punctuationCharacters.contains(scalar)
     }
 }
