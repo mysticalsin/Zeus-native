@@ -78,6 +78,26 @@ enum RelateButtonVoice {
     }
 }
 
+/// Reset settings, and Reset and resume learning with Cancel. Nothing is reset.
+enum ResetButtonVoice {
+    static var speakReset: () -> Void = {}
+    static var onPage = false
+    static var reset = "Away"
+    static var ask = "Away"
+
+    static func sync(reset: String, ask: String) {
+        onPage = true
+        self.reset = reset
+        self.ask = ask
+    }
+
+    static func close() {
+        onPage = false
+        reset = "Away"
+        ask = "Away"
+    }
+}
+
 /// Forget this meeting, and Forget with Cancel. Nothing is forgotten.
 enum ForgetButtonVoice {
     static var speakForget: () -> Void = {}
@@ -143,7 +163,7 @@ struct WikiView: View {
             WikiGraphView(controller: controller)
         }
         .onAppear { publishWikiButtons(); publishMemoryBar() }
-        .onDisappear { WikiButtonVoice.close(); MemoryBarVoice.close(); ConnButtonVoice.close(); GraphButtonVoice.close(); VaultSendVoice.close(); ForgetButtonVoice.close(); RelateButtonVoice.close() }
+        .onDisappear { WikiButtonVoice.close(); MemoryBarVoice.close(); ConnButtonVoice.close(); GraphButtonVoice.close(); VaultSendVoice.close(); ForgetButtonVoice.close(); RelateButtonVoice.close(); ResetButtonVoice.close() }
         .onChange(of: wikiToken) { publishWikiButtons() }
         .onChange(of: barToken) { publishMemoryBar() }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { note in
@@ -155,6 +175,7 @@ struct WikiView: View {
             VaultSendVoice.close()
             ForgetButtonVoice.close()
             RelateButtonVoice.close()
+            ResetButtonVoice.close()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didMiniaturizeNotification)) { note in
             guard (note.object as? NSWindow)?.title == "Memory" else { return }
@@ -165,6 +186,7 @@ struct WikiView: View {
             VaultSendVoice.close()
             ForgetButtonVoice.close()
             RelateButtonVoice.close()
+            ResetButtonVoice.close()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didDeminiaturizeNotification)) { note in
             guard (note.object as? NSWindow)?.title == "Memory" else { return }
@@ -173,6 +195,7 @@ struct WikiView: View {
             controller.republishGraphButtons()
             controller.republishForgetButtons()
             controller.republishRelateButtons()
+            controller.republishResetButtons()
         }
     }
 
@@ -260,6 +283,7 @@ private struct WikiBanners: View {
                 Button { MemoryBannerVoice.speakBanner() } label: { Image(systemName: "speaker.wave.2.fill") }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Say whether Memory settings could be read")
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the memory reset button says") { ResetButtonVoice.speakReset() }
             }
             if controller.settingsUnreadable {
                 WikiBanner(
@@ -296,7 +320,13 @@ private struct WikiBanners: View {
         } message: {
             Text("The unreadable settings file is kept beside the new one. Meetings you forgot are still never learned from. Learning turns on again.")
         }
+        .onAppear { controller.republishResetButtons() }
+        .onDisappear { ResetButtonVoice.close() }
+        .onChange(of: resetToken) { controller.republishResetButtons() }
     }
+
+    /// Reset settings follows unreadable settings. The ask follows the open confirm. Reading this does not reset them.
+    private var resetToken: String { "\(controller.settingsUnreadable)|\(controller.confirmingResetSettings)" }
 }
 
 private struct WikiBanner: View {
