@@ -70,7 +70,7 @@ public struct ProviderCredential: Equatable, Sendable {
     public var fields: [String: String]
     public init(fields: [String: String]) { self.fields = fields }
     public func value(_ id: String) -> String? {
-        let trimmed = fields[id]?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = fields[id].map(ProviderCredentialFieldBox.trimmedField)
         guard let trimmed, !trimmed.isEmpty else { return nil }
         return trimmed
     }
