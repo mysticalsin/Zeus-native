@@ -422,7 +422,14 @@
       "kind": "portable",
       "tier": "contract",
       "group": "sound-desk",
-      "scope": "Sound desk volume, per-app route intent and microphone confirmation. No device write, sample or menu bar."
+      "scope": "Sound desk volume, route intent, microphone confirmation, the writer port and the notch rows bound to the readout. No device write, sample or menu bar."
+    },
+    {
+      "id": "portable-machine-glance",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "machine-glance",
+      "scope": "CPU, memory and battery rows taken from a meter reading. No live sample, graph, GPU, fan or network."
     },
     {
       "id": "portable-dictation-insertion",
@@ -1878,6 +1885,56 @@
             {
               "file": "Tests/ZeusCoreTests/SoundDeskTests.swift",
               "function": "aMutedSwitchConfirmsOnlyWhenTheReadSaysMuted"
+            }
+          ]
+        },
+        {
+          "id": "F03.sound-desk-writer",
+          "check": "portable-sound-desk",
+          "acceptance": "The writer reports a refused per-app level without dropping the request, reads the microphone after an input write, and confirms a mute only when that read says the switch is muted. A gain of zero is not confirmation. Notch rows use the readout's words.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/SoundDeskWriterTests.swift",
+              "function": "aSuccessfulMuteWriteStillWaitsUntilTheSwitchReadsMuted"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SoundDeskWriterTests.swift",
+              "function": "zeroGainDoesNotConfirmAMute"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SoundDeskWriterTests.swift",
+              "function": "aQuietGainWithNoSwitchStaysUnconfirmed"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SoundDeskWriterTests.swift",
+              "function": "aRefusedLevelStaysARequest"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SoundDeskWriterTests.swift",
+              "function": "notchRowsUseTheReadoutWords"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SoundDeskWriterTests.swift",
+              "function": "aClosedSectionDrawsNoRows"
+            }
+          ]
+        },
+        {
+          "id": "F03.machine-glance",
+          "check": "portable-machine-glance",
+          "acceptance": "The machine glance is CPU, memory and battery, in the menu-bar meter's words. A missing sample stays unavailable. There is no graph, GPU, fan or network row.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/MachineGlanceTests.swift",
+              "function": "theGlanceIsCpuMemoryAndBatteryOnly"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MachineGlanceTests.swift",
+              "function": "theWordsMatchTheMeterReadout"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MachineGlanceTests.swift",
+              "function": "aMissingSampleStaysUnavailable"
             }
           ]
         },

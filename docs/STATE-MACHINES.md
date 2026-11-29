@@ -18,6 +18,8 @@ reviewed and left, Pointing is explicit (22). Nothing could be compiled in the a
 
 `TopBar/SoundDesk.swift`: one value holds the lanes, the routes and the microphone word. Volume, pin, route and mute requests are events. Device writes are effects, and only while the Music section is open, except the microphone shortcut, which may ask while the section is closed. A mute is confirmed only by a later switch reading. A missing route clears that lane's choice and, while open, asks for the system default.
 
+`TopBar/SoundDeskWriter.swift` carries the effects to a port. An input effect is followed by one microphone read, and that read is the next event. A refused effect stays a refusal. The Music rows in `SoundDeskNotch` copy the readout's words. `TopBar/MachineGlance.swift` is not part of this machine: it is three meter rows from a `MenuBarReading`.
+
 
 
 ### 23. Scribe meeting start and call end. EXPLICIT from the start (2026-11-11), one machine from sighting to result (2026-11-14)

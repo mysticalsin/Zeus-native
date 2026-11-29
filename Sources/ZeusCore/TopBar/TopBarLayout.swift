@@ -3,6 +3,8 @@ import Foundation
 /// The pages of the expanded notch. People choose which ones show and in what order.
 public enum TopBarTab: String, Codable, CaseIterable, Identifiable, Sendable {
     case home, today, agents, chat, notifications, music, calendar, todo, reminders, weather, clipboard, shelf, focus, dictation, teleprompter, insomnia, polyglot, recordly, scribe, usage
+    /// Off by default, listed beside Usage. CPU, memory and battery. No graph.
+    case machine
     /// Appended last on purpose: not in `standard` or the default row. Switch it on in Settings › Beamer.
     case continuity
     /// Appended last, off by default: the live audio spectrum. Switch it on in Settings › Top Bar.
@@ -30,6 +32,7 @@ public enum TopBarTab: String, Codable, CaseIterable, Identifiable, Sendable {
         case .notifications: "Alerts"
         case .reminders: "Reminders"
         case .usage: "Usage"
+        case .machine: "Machine"
         case .insomnia: "Insomnia"
         case .continuity: "Continuity"
         case .waves: "Waves"
@@ -48,6 +51,7 @@ public enum TopBarTab: String, Codable, CaseIterable, Identifiable, Sendable {
         case .polyglot: "Polyglot: live translated captions"
         case .scribe: "Scribe: listens to a meeting and writes your notes"
         case .tiling: "Tiling: arrange your windows from the keyboard"
+        case .machine: "Machine: CPU, memory and battery"
         default: title
         }
     }
@@ -71,6 +75,7 @@ public enum TopBarTab: String, Codable, CaseIterable, Identifiable, Sendable {
         case .notifications: "bell.fill"
         case .reminders: "checklist"
         case .usage: "gauge.with.dots.needle.67percent"
+        case .machine: "memorychip"
         case .insomnia: "moon.zzz.fill"
         case .continuity: "rectangle.connected.to.line.below"
         case .waves: "waveform"

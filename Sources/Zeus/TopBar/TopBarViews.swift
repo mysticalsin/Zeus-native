@@ -523,6 +523,7 @@ struct TopBarPage: View {
             case .tiling: TilingPage(topBar: topBar, tiling: topBar.tilingForSnapshot ?? .shared)
             case .chat: ChatPage(chat: .shared)
             case .usage: UsagePage(usage: .shared)
+            case .machine: MachinePage()
             case .today: TodayPage(topBar: topBar, today: .shared)
             case .reminders: RemindersPage(topBar: topBar, reminders: .shared)
             case .notifications: NotificationsPage(topBar: topBar, notifications: .shared)
@@ -650,9 +651,10 @@ struct MusicPage: View {
     let topBar: TopBarModel
     /// The SwiftUI @State macro is unavailable to this toolchain, so the toggle lives in an ObservableObject.
     @StateObject private var lyricsToggle = LyricsToggle()
+    @ObservedObject private var soundDesk = SoundDeskModel.shared
     private static let buttonGap: CGFloat = 8
-    /// Output, Lyrics and Open: three 27 pt buttons (a 12 pt glyph and 15 pt of frame) and the gaps between them.
-    private static let trailingWidth: CGFloat = 3 * 27 + 2 * buttonGap
+    /// Output, Sound, Lyrics and Open: four 27 pt buttons and the gaps between them.
+    private static let trailingWidth: CGFloat = 4 * 27 + 3 * buttonGap
 
     var body: some View {
         let scrub = ScrubState.shared
@@ -718,6 +720,7 @@ struct MusicPage: View {
                     MusicControls(topBar: topBar, size: 16)
                     HStack(spacing: Self.buttonGap) {
                         OutputDeviceMenu(topBar: topBar)
+                        SoundDeskToggle(model: soundDesk)
                         if shown.contains(.lyrics) {
                             GlyphButton(symbol: "quote.bubble", size: 12, tint: Theme.cloudSecondary, label: "Lyrics",
                                         active: showLyrics, value: ToggleOnLook.spoken(showLyrics)) { withAnimation(TopBarStyle.pageSpring) { lyricsToggle.show.toggle() } }
@@ -729,11 +732,25 @@ struct MusicPage: View {
                     // the Lyrics button is not drawn.
                     .frame(minWidth: Self.trailingWidth, alignment: .trailing)
                 }
+                if soundDesk.notch.visible {
+                    ScrollView {
+                        SoundDeskRows(model: soundDesk)
+                    }
+                    .frame(maxHeight: 96)
+                }
             }
         }
         .padding(.vertical, 6)
-        .onAppear { topBar.musicPageVisible = true; LyricsToggle.liveShow = lyricsToggle.show && NowPlayingDisplay.visibleControls(for: topBar.nowPlaying).contains(.lyrics) }
-        .onDisappear { topBar.musicPageVisible = false; LyricsToggle.liveShow = false }
+        .onAppear {
+            topBar.musicPageVisible = true
+            LyricsToggle.liveShow = lyricsToggle.show && NowPlayingDisplay.visibleControls(for: topBar.nowPlaying).contains(.lyrics)
+            soundDesk.resume()
+        }
+        .onDisappear {
+            topBar.musicPageVisible = false
+            LyricsToggle.liveShow = false
+            soundDesk.rest()
+        }
     }
 
     private func sayTrack() {
