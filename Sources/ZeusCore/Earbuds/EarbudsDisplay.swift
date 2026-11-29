@@ -269,6 +269,13 @@ public enum EarbudsWords {
         }
     }
 
+    /// Why a cue stayed quiet. The device name is not an argument.
+    public static func canopyQuietReadout(
+        asleep: Bool, locked: Bool, quietUntil: Double, now: Double, note: String
+    ) -> String {
+        CanopyQuietReadout.title(asleep: asleep, locked: locked, quietUntil: quietUntil, now: now, note: note)
+    }
+
     private static func cueLine(_ reading: EarbudsPartReading) -> EarbudsCueLine? {
         guard let number = EarbudsLevels.shown(reading.level) else { return nil }
         let text = cueLabel(reading.part).map { "\($0) \(number)%" } ?? "\(number)%"
@@ -508,5 +515,60 @@ enum EarbudsLevels {
     static func lastKnown(_ level: EarbudsLevel) -> Bool {
         if case .lastKnown(let number) = level, (1...100).contains(number) { return true }
         return false
+    }
+}
+
+/// Words for a cue the presence machine withheld.
+///
+/// Asleep wins, then locked, then a clock still before `quietUntil`.
+/// `now < quietUntil` is the same comparison the machine uses. A free moment
+/// says nothing, and the device name is not an argument. A note is trimmed to
+/// space, tab, newline, carriage return, and U+00A0. U+200B, U+000B, and U+3000 stay.
+public enum CanopyQuietReadout {
+    /// Space, tab, newline, carriage return, and no-break space.
+    /// A zero-width space, a vertical tab, and an ideographic space stay.
+    /// Linux `CharacterSet.whitespacesAndNewlines` treats U+200B as blank, so a note is not asked of that set.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
+    public static func trimmedNote(_ raw: String) -> String {
+        let scalars = raw.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, blankScalars.contains(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if blankScalars.contains(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
+    }
+
+    /// Empty when the cue may show. Otherwise the reason, then the trimmed note when it is not empty.
+    public static func title(asleep: Bool, locked: Bool, quietUntil: Double, now: Double, note: String) -> String {
+        let head: String
+        if asleep {
+            head = "Asleep"
+        } else if locked {
+            head = "Locked"
+        } else if now < quietUntil {
+            head = "Quiet"
+        } else {
+            return ""
+        }
+        let extra = trimmedNote(note)
+        if extra.isEmpty { return head }
+        return "\(head) \(extra)"
     }
 }
