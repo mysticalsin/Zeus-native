@@ -367,7 +367,7 @@ struct ExplanationPane: View {
                 Spacer(minLength: 0)
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the undo button says") { UndoButtonVoice.speakUndo() }
                 Button { controller.undo() } label: { Image(systemName: "arrow.uturn.backward") }
-                    .disabled(!controller.canUndo).accessibilityLabel("Undo scene change") }
+                    .disabled(!controller.canUndo).accessibilityLabel("Undo scene change")
                 Button { controller.redo() } label: { Image(systemName: "arrow.uturn.forward") }
                     .disabled(!controller.canRedo).accessibilityLabel("Redo scene change")
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the scene send button says") { SceneButtonVoice.speakScene() }
