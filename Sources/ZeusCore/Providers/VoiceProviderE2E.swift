@@ -13,7 +13,7 @@ public enum VoiceProviderE2E {
     public static let voiceName = "E2E Voice"
 
     public static func isEnabled(_ environment: [String: String] = ProcessInfo.processInfo.environment) -> Bool {
-        let value = environment[environmentName]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let value = environment[environmentName].map(VoiceProviderE2EFlagBox.trimmedFlag) ?? ""
         return value == "1" || value == "fail"
     }
 
