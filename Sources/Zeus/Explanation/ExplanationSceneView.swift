@@ -6,6 +6,26 @@ import SwiftUI
 import simd
 import ZeusCore
 
+/// Orbit left, Reset view, and Pause motion. Nothing is moved.
+enum OrbitButtonVoice {
+    static var speakOrbit: () -> Void = {}
+    static var onPage = false
+    static var row = "Away"
+    static var pause = "Away"
+
+    static func sync(row: String, pause: String) {
+        onPage = true
+        self.row = row
+        self.pause = pause
+    }
+
+    static func close() {
+        onPage = false
+        row = "Away"
+        pause = "Away"
+    }
+}
+
 @MainActor
 private enum ExplanationSceneCapability {
     static let hasMetalDevice = MTLCreateSystemDefaultDevice() != nil
@@ -45,9 +65,11 @@ struct ExplanationSceneView: View {
             }
             if !compact { details }
         }
-        .onAppear { resetCamera = scene.camera }
+        .onAppear { resetCamera = scene.camera; publishOrbitButtons() }
+        .onDisappear { if !compact { OrbitButtonVoice.close() } }
         .onChange(of: scene.sceneID) { _, _ in resetCamera = scene.camera; frozenScene = nil; pauseMotion = false }
         .onChange(of: pauseMotion) { _, paused in frozenScene = paused ? scene : nil }
+        .onChange(of: orbitToken) { _, _ in publishOrbitButtons() }
         .accessibilityElement(children: .contain)
     }
 
@@ -55,20 +77,24 @@ struct ExplanationSceneView: View {
     private var details: some View {
         VStack(spacing: 8) {
             HStack(spacing: 10) {
-                Button { orbit(-Double.pi / 12) } label: { Image(systemName: "rotate.left") }
-                    .help("Orbit left").accessibilityLabel("Orbit left")
-                Button { orbit(Double.pi / 12) } label: { Image(systemName: "rotate.right") }
-                    .help("Orbit right").accessibilityLabel("Orbit right")
-                Button { zoom(0.8) } label: { Image(systemName: "plus.magnifyingglass") }
-                    .help("Zoom in").accessibilityLabel("Zoom in")
-                Button { zoom(1.25) } label: { Image(systemName: "minus.magnifyingglass") }
-                    .help("Zoom out").accessibilityLabel("Zoom out")
-                Button("Reset view") { onEdit(.camera(resetCamera)) }
-                Spacer(minLength: 4)
-                Toggle("Pause motion", isOn: $pauseMotion).toggleStyle(.checkbox)
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the orbit button says") { OrbitButtonVoice.speakOrbit() }
+                HStack(spacing: 10) {
+                    Button { orbit(-Double.pi / 12) } label: { Image(systemName: "rotate.left") }
+                        .help("Orbit left").accessibilityLabel("Orbit left")
+                    Button { orbit(Double.pi / 12) } label: { Image(systemName: "rotate.right") }
+                        .help("Orbit right").accessibilityLabel("Orbit right")
+                    Button { zoom(0.8) } label: { Image(systemName: "plus.magnifyingglass") }
+                        .help("Zoom in").accessibilityLabel("Zoom in")
+                    Button { zoom(1.25) } label: { Image(systemName: "minus.magnifyingglass") }
+                        .help("Zoom out").accessibilityLabel("Zoom out")
+                    Button("Reset view") { onEdit(.camera(resetCamera)) }
+                    Spacer(minLength: 4)
+                    Toggle("Pause motion", isOn: $pauseMotion).toggleStyle(.checkbox)
+                }
+                .disabled(!isInteractive)
+                .buttonStyle(.borderless)
+                .font(.caption)
             }
-            .buttonStyle(.borderless).disabled(!isInteractive)
-            .font(.caption)
             Text(scene.model?.caption ?? "Procedural illustration · not a measured engineering model")
                 .font(.caption2).foregroundStyle(.secondary)
             if let model = scene.model, !model.parts.isEmpty { ExplanationModelPartList(model: model) }
@@ -76,6 +102,17 @@ struct ExplanationSceneView: View {
                 ExplanationObjectList(objects: worldObjects, selection: $selection, isInteractive: isInteractive, onEdit: onEdit)
             }
         }
+    }
+
+    /// The camera row follows a touchable 3D view. Pause motion follows its own switch. Reading this does not move the camera.
+    private var orbitToken: String {
+        guard !compact else { return "compact" }
+        return "\(isInteractive)|\(pauseMotion)"
+    }
+
+    private func publishOrbitButtons() {
+        guard !compact else { return }
+        OrbitButtonVoice.sync(row: isInteractive ? "Ready" : "Dim", pause: pauseMotion ? "On" : "Off")
     }
 
     private var worldObjects: [ExplanationObject] {

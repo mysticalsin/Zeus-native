@@ -252,7 +252,7 @@ struct ExplanationPane: View {
         .task(id: conversationID) { await controller.open(conversationID: conversationID) }
         .disabled(controller.isClosing)
         .onAppear { visible = true; controller.reduceMotion = reduceMotion; updateClock(); cacheSnapshot(); UndoButtonVoice.sync(controller); SceneButtonVoice.sync(controller); syncShot(); LoopButtonVoice.sync(controller); publishTalk() }
-        .onDisappear { visible = false; controller.displayClockActive(false); controller.stop(); UndoButtonVoice.closePane(); SceneButtonVoice.close(); ShotButtonVoice.close(); LoopButtonVoice.close(); TalkButtonVoice.close() }
+        .onDisappear { visible = false; controller.displayClockActive(false); controller.stop(); UndoButtonVoice.closePane(); SceneButtonVoice.close(); ShotButtonVoice.close(); LoopButtonVoice.close(); TalkButtonVoice.close(); OrbitButtonVoice.close() }
         .onChange(of: controller.microphone.state) { LoopButtonVoice.sync(controller); publishTalk() }
         .onChange(of: controller.scene?.objects.isEmpty) { LoopButtonVoice.sync(controller) }
         .onChange(of: controller.scene?.hasModel3D) { LoopButtonVoice.sync(controller) }

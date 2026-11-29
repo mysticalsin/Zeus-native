@@ -31188,6 +31188,68 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The orbit button, or a spoken "what does the orbit button say", says Reset view or Pause motion.
+    func sayOrbitButtons() {
+        presentOrbitButtons(speak: true)
+    }
+
+    private func answerOrbitButtons(speak: Bool) -> TurnResult {
+        presentOrbitButtons(speak: speak)
+        return TurnResult(spoken: orbitButtonLine())
+    }
+
+    private func presentOrbitButtons(speak: Bool) {
+        let parts = orbitButtonParts()
+        let line = OrbitButtonAsk.line(row: parts.row, pause: parts.pause)
+        let plan = OrbitButtonDraw.plan(row: parts.row, pause: parts.pause)
+        buddy.idle()
+        showOrbitButtons(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same Orbit and Pause motion controls the 3D view draws. Nothing is moved.
+    private func orbitButtonParts() -> (row: String, pause: String) {
+        guard UndoButtonVoice.windowUp, OrbitButtonVoice.onPage else { return ("Away", "Away") }
+        return (OrbitButtonVoice.row, OrbitButtonVoice.pause)
+    }
+
+    private func orbitButtonLine() -> String {
+        let parts = orbitButtonParts()
+        return OrbitButtonAsk.line(row: parts.row, pause: parts.pause)
+    }
+
+    /// Draws Orbit, then the two facts. The caller speaks the full line.
+    private func showOrbitButtons(_ plan: OrbitButtonDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyOrbitButtons(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyOrbitButtons(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyOrbitButtons(_ plan: OrbitButtonDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -33710,6 +33772,11 @@ final class VoiceTurnController {
         }
         if RelateButtonAsk.matches(transcript) {
             let result = answerRelateButtons(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if OrbitButtonAsk.matches(transcript) {
+            let result = answerOrbitButtons(speak: speak)
             remember(transcript, result.spoken)
             return result
         }
