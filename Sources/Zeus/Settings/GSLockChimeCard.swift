@@ -77,10 +77,10 @@ struct LockWakeChimesCard: View {
         let on = store.bool(ChimeSettingsKey.enabled)
         let empty = store.string(ChimeSettingsKey.pathID(event)).isEmpty
         switch (on, empty) {
-        case (false, true): "Off"
-        case (false, false): "Pick"
-        case (true, true): "Built"
-        case (true, false): "File"
+        case (false, true): return "Off"
+        case (false, false): return "Pick"
+        case (true, true): return "Built"
+        case (true, false): return "File"
         }
     }
 
