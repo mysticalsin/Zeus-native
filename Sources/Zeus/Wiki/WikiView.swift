@@ -58,6 +58,26 @@ enum WikiButtonVoice {
     }
 }
 
+/// Explore connections, and the related page buttons. Nothing is opened.
+enum RelateButtonVoice {
+    static var speakRelate: () -> Void = {}
+    static var onPage = false
+    static var link = "Away"
+    static var rows = "Away"
+
+    static func sync(link: String, rows: String) {
+        onPage = true
+        self.link = link
+        self.rows = rows
+    }
+
+    static func close() {
+        onPage = false
+        link = "Away"
+        rows = "Away"
+    }
+}
+
 /// Forget this meeting, and Forget with Cancel. Nothing is forgotten.
 enum ForgetButtonVoice {
     static var speakForget: () -> Void = {}
@@ -123,7 +143,7 @@ struct WikiView: View {
             WikiGraphView(controller: controller)
         }
         .onAppear { publishWikiButtons(); publishMemoryBar() }
-        .onDisappear { WikiButtonVoice.close(); MemoryBarVoice.close(); ConnButtonVoice.close(); GraphButtonVoice.close(); VaultSendVoice.close(); ForgetButtonVoice.close() }
+        .onDisappear { WikiButtonVoice.close(); MemoryBarVoice.close(); ConnButtonVoice.close(); GraphButtonVoice.close(); VaultSendVoice.close(); ForgetButtonVoice.close(); RelateButtonVoice.close() }
         .onChange(of: wikiToken) { publishWikiButtons() }
         .onChange(of: barToken) { publishMemoryBar() }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { note in
@@ -134,6 +154,7 @@ struct WikiView: View {
             GraphButtonVoice.close()
             VaultSendVoice.close()
             ForgetButtonVoice.close()
+            RelateButtonVoice.close()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didMiniaturizeNotification)) { note in
             guard (note.object as? NSWindow)?.title == "Memory" else { return }
@@ -143,6 +164,7 @@ struct WikiView: View {
             GraphButtonVoice.close()
             VaultSendVoice.close()
             ForgetButtonVoice.close()
+            RelateButtonVoice.close()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didDeminiaturizeNotification)) { note in
             guard (note.object as? NSWindow)?.title == "Memory" else { return }
@@ -150,6 +172,7 @@ struct WikiView: View {
             publishMemoryBar()
             controller.republishGraphButtons()
             controller.republishForgetButtons()
+            controller.republishRelateButtons()
         }
     }
 
@@ -595,6 +618,7 @@ private struct WikiRelatedPages: View {
                     .font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.cloudPrimary)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the related pages button says") { RelateButtonVoice.speakRelate() }
                 Button("Explore connections…") { controller.openGraph() }
                     .font(.system(size: 11))
                     .disabled(controller.settingsUnreadable)
@@ -630,6 +654,18 @@ private struct WikiRelatedPages: View {
             Text("Link a page with [[Page title]].")
                 .font(.system(size: 10)).foregroundStyle(Theme.cloudSecondary)
         }
+        .onAppear { publishRelateButtons() }
+        .onDisappear { RelateButtonVoice.close() }
+        .onChange(of: relateToken) { publishRelateButtons() }
+    }
+
+    /// Explore follows unreadable settings. The page buttons follow a listed link. Reading this does not open the graph.
+    private var relateToken: String { "\(controller.settingsUnreadable)|\(controller.relatedPages.isEmpty)" }
+
+    private func publishRelateButtons() {
+        let link = controller.settingsUnreadable ? "Dim" : "Ready"
+        let rows = controller.relatedPages.isEmpty ? "Hidden" : "Shown"
+        RelateButtonVoice.sync(link: link, rows: rows)
     }
 
     private func connectionLabel(for relation: WikiRelatedPage) -> String {

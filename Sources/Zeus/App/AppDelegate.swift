@@ -700,6 +700,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             TwinButtonVoice.speakTwin = { [weak self] in self?.voice.sayTwinButtons() }
             DirectButtonVoice.speakDirect = { [weak self] in self?.voice.sayDirectButtons() }
             ScriptButtonVoice.speakScript = { [weak self] in self?.voice.sayScriptButtons() }
+            RelateButtonVoice.speakRelate = { [weak self] in self?.voice.sayRelateButtons() }
             TeachButtonVoice.read = { DictationHistoryWindow.shared.teachFaces() }
             CamButtonVoice.read = { [weak self] in
                 guard let model = self?.permissions else { return ("Hidden", "Hidden") }

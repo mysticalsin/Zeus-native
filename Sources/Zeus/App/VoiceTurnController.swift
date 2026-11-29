@@ -31126,6 +31126,68 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The related pages button, or a spoken "what does the related pages button say", says Explore connections.
+    func sayRelateButtons() {
+        presentRelateButtons(speak: true)
+    }
+
+    private func answerRelateButtons(speak: Bool) -> TurnResult {
+        presentRelateButtons(speak: speak)
+        return TurnResult(spoken: relateButtonLine())
+    }
+
+    private func presentRelateButtons(speak: Bool) {
+        let parts = relateButtonParts()
+        let line = RelateButtonAsk.line(link: parts.link, rows: parts.rows)
+        let plan = RelateButtonDraw.plan(link: parts.link, rows: parts.rows)
+        buddy.idle()
+        showRelateButtons(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same Explore and related page buttons the Memory page draws. Nothing is opened.
+    private func relateButtonParts() -> (link: String, rows: String) {
+        guard RelateButtonVoice.onPage else { return ("Away", "Away") }
+        return (RelateButtonVoice.link, RelateButtonVoice.rows)
+    }
+
+    private func relateButtonLine() -> String {
+        let parts = relateButtonParts()
+        return RelateButtonAsk.line(link: parts.link, rows: parts.rows)
+    }
+
+    /// Draws Relate, then the two facts. The caller speaks the full line.
+    private func showRelateButtons(_ plan: RelateButtonDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyRelateButtons(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyRelateButtons(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyRelateButtons(_ plan: RelateButtonDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -33643,6 +33705,11 @@ final class VoiceTurnController {
         }
         if ScriptButtonAsk.matches(transcript) {
             let result = answerScriptButtons(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if RelateButtonAsk.matches(transcript) {
+            let result = answerRelateButtons(speak: speak)
             remember(transcript, result.spoken)
             return result
         }
