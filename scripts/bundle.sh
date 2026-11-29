@@ -9,7 +9,7 @@
 # Before the app is compiled, scripts/build-visual-lib.sh builds crates/zeus-visual
 # and writes libzeus_visual.a under Sources/CZeusVisual/lib. That directory is
 # gitignored, so a scratch worktree does not contain the archive until this runs.
-# The script then renames rust_eh_personality in the archive. See that script for
+# The script then shares rust_eh_personality in the archive. See that script for
 # the cargo invocation. The archive is not vendored into git.
 set -euo pipefail
 cd "$(dirname "$0")/.."

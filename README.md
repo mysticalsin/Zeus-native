@@ -263,17 +263,23 @@ and release app configs both link this release archive, matching the macOS app
 job. `swift build` links that archive, so run `scripts/build-visual-lib.sh` or
 `scripts/bundle.sh` first.
 
-`tools/hide-visual-personality.sh` renames `rust_eh_personality` by running
-`llvm-objcopy` on each archive member, then rebuilds the archive with
-`llvm-ar` from that same prefix (`ar` on `PATH` is the fallback). A
-`--redefine-sym` pass on the `.a` file alone can exit 0 while
-`T rust_eh_personality` is still public. Homebrew rustc also embeds the
-definition in `__LLVM,__bitcode`. `llvm-nm` prints that IR symbol with a
-dashed address (`---------------- T _rust_eh_personality`) and does not show
-the renamed native symbol. The script drops that section and rewrites a
-native symbol table that `--redefine-sym` left unchanged. The macOS symbol
-index (`__.SYMDEF` inside a BSD `#1/N` member) is not an object and is
-skipped; the archive tool rebuilds it. Thin archives are
+`tools/hide-visual-personality.sh` drops the visual definition of
+`rust_eh_personality` and leaves undefined references to that name, so
+FluidAudio's definition is the one compact-unwind personality. ld64 encodes
+at most three. A second global name is a fourth personality beside
+FluidAudio's `rust_eh_personality`, `___objc_personality_v0`, and
+`___gxx_personality_v0`, and the product link stops. The script runs
+`llvm-objcopy` on each archive member to drop embedded bitcode, then
+rebuilds the archive with `llvm-ar` from that same prefix (`ar` on `PATH`
+is the fallback). An `llvm-objcopy` pass on the `.a` file alone can exit 0
+while `T rust_eh_personality` is still defined. Homebrew rustc also embeds
+the definition in `__LLVM,__bitcode`. `llvm-nm` prints that IR symbol with a
+dashed address (`---------------- T _rust_eh_personality`). The script drops
+that section and clears a native definition it left behind. A green run
+prints `shared rust_eh_personality`. `llvm-nm -g` then shows
+`U _rust_eh_personality` and does not show `T _rust_eh_personality`. The
+macOS symbol index (`__.SYMDEF` inside a BSD `#1/N` member) is not an object
+and is skipped; the archive tool rebuilds it. Thin archives are
 packed back into a normal archive. Universal archives are split with
 `llvm-lipo` from the same prefix. `tools/find-llvm-objcopy.sh` looks up that binary in this order:
 the Homebrew `llvm` formula, the rustc sysroot, `PATH`, then `xcrun`. The

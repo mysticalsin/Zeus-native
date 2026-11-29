@@ -9084,6 +9084,18 @@
         "file": "qa/release-scripts/test_release_scripts.py",
         "function": "test_bsd_symbol_index_is_not_an_object"
       }
+    },
+    {
+      "id": "REG-1024",
+      "failure": "On tip cc3086d3, hide renamed rust_eh_personality to zeus_visual_eh_personality. The Zeus-product link then failed because ld64 compact unwind encodes only 3 personality routines, and the link had _zeus_visual_eh_personality, FluidAudio's _rust_eh_personality, ___objc_personality_v0, and ___gxx_personality_v0. No Zeus.app.",
+      "features": [
+        "S06"
+      ],
+      "check": "release-mocks",
+      "guard": {
+        "file": "qa/release-scripts/test_release_scripts.py",
+        "function": "test_shared_personality_stays_one_routine"
+      }
     }
   ]
 }
