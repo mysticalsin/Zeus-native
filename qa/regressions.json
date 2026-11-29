@@ -9048,6 +9048,18 @@
         "file": "qa/release-scripts/test_release_scripts.py",
         "function": "test_homebrew_llvm_prefix_supplies_nm_without_rustup"
       }
+    },
+    {
+      "id": "REG-1021",
+      "failure": "Homebrew llvm-objcopy --redefine-sym on libzeus_visual.a exited 0, but llvm-nm still showed T _rust_eh_personality and no _zeus_visual_eh_personality. The defined personality symbol stayed public, so the visual archive still collided with FluidAudio and the bundle stopped before Zeus.app.",
+      "features": [
+        "S06"
+      ],
+      "check": "release-mocks",
+      "guard": {
+        "file": "qa/release-scripts/test_release_scripts.py",
+        "function": "test_redefine_clears_public_personality_in_every_member"
+      }
     }
   ]
 }

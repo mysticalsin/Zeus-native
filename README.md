@@ -263,8 +263,13 @@ and release app configs both link this release archive, matching the macOS app
 job. `swift build` links that archive, so run `scripts/build-visual-lib.sh` or
 `scripts/bundle.sh` first.
 
-`tools/hide-visual-personality.sh` renames `rust_eh_personality` with
-`llvm-objcopy`. `tools/find-llvm-objcopy.sh` looks up that binary in this order:
+`tools/hide-visual-personality.sh` renames `rust_eh_personality` by running
+`llvm-objcopy` on each archive member, then rebuilds the archive with
+`llvm-ar` from that same prefix (`ar` on `PATH` is the fallback). A
+`--redefine-sym` pass on the `.a` file alone can exit 0 while
+`T rust_eh_personality` is still public. Thin archives are packed back into
+a normal archive. Universal archives are split with `llvm-lipo` from the
+same prefix. `tools/find-llvm-objcopy.sh` looks up that binary in this order:
 the Homebrew `llvm` formula, the rustc sysroot, `PATH`, then `xcrun`. The
 `llvm` formula is keg-only, so a normal shell does not see it. On a Mac whose
 `cargo` and `rustc` come from Homebrew (`brew install rust`, including rustc
