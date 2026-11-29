@@ -205,6 +205,11 @@ enum LangButtonVoice {
     }
 }
 
+/// Pin Polyglot bar or Unpin Polyglot bar, and Translate to. Nothing is pinned.
+enum HoldButtonVoice {
+    static var speakHold: () -> Void = {}
+}
+
 /// Microphone, Mac audio, and Both. Nothing is started.
 enum SourceButtonVoice {
     static var speakSource: () -> Void = {}
@@ -254,6 +259,7 @@ struct PolyglotPage: View {
                     .accessibilityLabel("Translate to \(PolyglotLanguage.name(for: settings.target))")
                     HStack(spacing: 4) {
                         GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the Polyglot bar is pinned") { PolyglotBarVoice.speakBar() }
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the polyglot pin button says") { HoldButtonVoice.speakHold() }
                         GlyphButton(symbol: polyglot.isPinned ? "pin.fill" : "pin", size: 12,
                                     tint: polyglot.isPinned ? Theme.bolt : Theme.cloudSecondary,
                                     label: polyglot.isPinned ? "Unpin Polyglot bar" : "Pin Polyglot bar") { polyglot.togglePin() }
