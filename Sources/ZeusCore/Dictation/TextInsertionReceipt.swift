@@ -98,7 +98,7 @@ public struct TextInsertionReceipt: Equatable, Sendable {
         guard let expression = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]),
               let match = expression.firstMatch(in: raw, range: NSRange(raw.startIndex..., in: raw)),
               let range = Range(match.range(at: 1), in: raw) else { return nil }
-        let payload = raw[range].trimmingCharacters(in: .whitespacesAndNewlines)
+        let payload = CorrectionPayloadBox.trimmedPayload(String(raw[range]))
         return payload.rangeOfCharacter(from: .alphanumerics) == nil ? nil : payload
     }
 
@@ -146,5 +146,38 @@ public struct TextInsertionReceipt: Equatable, Sendable {
             if attempt < 3 { await steps.waitForAcknowledgment() }
         }
         return .unconfirmed
+    }
+}
+
+/// The blank check for the payload trim in `TextInsertionReceipt.correctionPayload`.
+/// This type does not read a vault, a file, or a clock.
+public enum CorrectionPayloadBox {
+    /// Space, tab, newline, carriage return, and no-break space. U+200B is not a member.
+    /// Linux `CharacterSet.whitespacesAndNewlines` treats U+200B as blank, so a correction payload is not asked of that set.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
+    public static func trimmedPayload(_ raw: String) -> String {
+        let scalars = raw.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, blankScalars.contains(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if blankScalars.contains(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
     }
 }
