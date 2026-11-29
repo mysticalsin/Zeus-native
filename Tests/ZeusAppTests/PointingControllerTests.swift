@@ -221,14 +221,13 @@ struct PointingControllerTests {
         let (controller, _) = make(onPermission: {
             if let state = sink.controller?.state { sink.states.append(state) }
             return false
-        }, onLog: { line in
-            sink.lines.append(line)
-            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.2))
-        })
+        }, onLog: { sink.lines.append($0) })
         sink.controller = controller
         controller.handle(.began)
         controller.handle(.cancelled)
         #expect(sink.lines.count == 1)
+        #expect(sink.states.isEmpty)
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.3))
         #expect(sink.states.allSatisfy { $0 == .idle })
         #expect(controller.state == .idle)
     }

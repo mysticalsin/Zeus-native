@@ -9099,7 +9099,7 @@
     },
     {
       "id": "REG-1025",
-      "failure": "On tip 56911634, Zeus --pointing-selftest still aborted with exit 134 after outcome=cancelled cancel_complete=11. The stripped binary reported the exclusivity trap at LiveLockSpace's type metadata accessor. The current read ran from a main-queue Swift job (runJobInEstablishedExecutorContext, dispatch_main_queue_drain, CFRunLoop) while the cancel's modification of the turn was still borrowed. NSLog drains that queue before the cancel stores idle.",
+      "failure": "On tip 2941460d, Zeus --pointing-selftest still aborted with exit 134 after outcome=cancelled cancel_complete=14. The stripped binary reported the exclusivity trap at LiveLockSpace's type metadata accessor. The read ran from a main-queue Swift job after the trace was logged, while a modification borrow was still open across NSLog's drain of the main queue.",
       "features": [
         "F09"
       ],

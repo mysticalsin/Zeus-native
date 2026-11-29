@@ -221,11 +221,17 @@ final class ExplanationScreenContext {
         deadline = nil
         leaseCap = nil
         lastMetadataCheck = nil
-        changes?.cancel(); changes = nil
-        clock?.cancel(); clock = nil
+        let pendingChanges = changes
+        let pendingClock = clock
+        changes = nil
+        clock = nil
         invalidation = reason
-        onInvalidation?(reason)
-        for action in Array(invalidationObservers.values) { action(reason) }
+        let notify = onInvalidation
+        let observers = Array(invalidationObservers.values)
+        pendingChanges?.cancel()
+        pendingClock?.cancel()
+        notify?(reason)
+        for action in observers { action(reason) }
     }
 }
 

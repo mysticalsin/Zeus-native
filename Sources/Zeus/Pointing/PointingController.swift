@@ -21,6 +21,30 @@ enum PointingNotice: Equatable {
     case permission(String, pane: String)
 }
 
+/// How many controller turns are on the stack. An `UnsafeMutablePointer` so the main-queue job
+/// that drains during `NSLog` can see it without a Swift exclusivity check.
+private enum ControllerTurn {
+    static let depth: UnsafeMutablePointer<Int> = {
+        let pointer = UnsafeMutablePointer<Int>.allocate(capacity: 1)
+        pointer.initialize(to: 0)
+        return pointer
+    }()
+    static var busy: Bool { depth.pointee > 0 }
+    static func enter() { depth.pointee += 1 }
+    static func leave() { depth.pointee -= 1 }
+    /// Waits out the turn that is still on the stack. `Task.sleep` suspends instead of draining
+    /// the main queue again, so this does not re-enter the borrow it is waiting on.
+    static func waitUntilIdle() async -> Bool {
+        var spins = 0
+        while busy {
+            if Task.isCancelled || spins == 40 { return !busy && !Task.isCancelled }
+            spins += 1
+            try? await Task.sleep(nanoseconds: 5_000_000)
+        }
+        return !Task.isCancelled
+    }
+}
+
 /// Timers are system callbacks too: this one is created in nonisolated code and only hops to the
 /// main actor, so no closure written inside a `@MainActor` type is ever called by the system.
 enum PointingTimers {
@@ -189,6 +213,8 @@ final class PointingController {
     // MARK: Signals (the real monitor and the self-test both call this)
 
     func handle(_ signal: PointingHotkeyMonitor.Signal) {
+        ControllerTurn.enter()
+        defer { ControllerTurn.leave() }
         switch signal {
         case .began: begin()
         case .ended: end()
@@ -238,17 +264,12 @@ final class PointingController {
         marker.listen()
         if services.drawWhileHeld() { startInk() }
         startSampling()
-        // Yield before touching this controller. The main queue can drain inside the cancel
-        // that follows (NSLog, ordering a panel) and would otherwise run this job while the
-        // cancel still holds the turn.
         prepareTask = Task { @MainActor in
-            await Task.yield()
-            guard !Task.isCancelled else { return [] }
+            guard await ControllerTurn.waitUntilIdle() else { return [] }
             return await prepare()
         }
         captureTask = Task { @MainActor [weak self] in
-            await Task.yield()
-            guard !Task.isCancelled, let self else { return }
+            guard await ControllerTurn.waitUntilIdle(), let self else { return }
             await self.captureAtPointer(generation: generation)
         }
     }
@@ -263,8 +284,7 @@ final class PointingController {
         marker.think()
         let id = attempt
         work = Task { @MainActor [weak self] in
-            await Task.yield()
-            guard !Task.isCancelled, let self else { return }
+            guard await ControllerTurn.waitUntilIdle(), let self else { return }
             await self.finishTurn(generation: generation, attempt: id)
         }
     }
@@ -374,19 +394,28 @@ final class PointingController {
         return metrics.spans.line(outcome: outcome)
     }
 
-    /// Call-outs for a cancel. `session` and `metrics` are already stored. NSLog and panel
-    /// ordering can drain the main queue; a capture job may run here only after the borrow ended.
+    /// Call-outs for a cancel. Cleanup returns before the log, so a main-queue drain inside
+    /// `NSLog` cannot observe a borrow that `halt` or `explanation.stop` still holds.
     @inline(never)
     private func releaseHold(line: String?, cancelID: UUID?, clearScreen: Bool, stopExplanation: Bool, cancelScreen: Bool) {
+        performHoldCleanup(clearScreen: clearScreen, stopExplanation: stopExplanation, cancelScreen: cancelScreen)
+        deliverCancel(line: line, cancelID: cancelID)
+    }
+
+    @inline(never)
+    private func performHoldCleanup(clearScreen: Bool, stopExplanation: Bool, cancelScreen: Bool) {
         halt(clearScreen: clearScreen)
         if stopExplanation { explanation.stop() }
         if cancelScreen { explanation.screenContext.cancel() }
+    }
+
+    @inline(never)
+    private func deliverCancel(line: String?, cancelID: UUID?) {
         if let cancelID { inputs.cancel(cancelID) }
         marker.idle()
-        if let line {
-            let log = services.log
-            log(line)
-        }
+        guard let line else { return }
+        let log = services.log
+        log(line)
     }
 
     @inline(never)
@@ -397,14 +426,8 @@ final class PointingController {
             if unchangedDisplay { stopWatching(); hideMarks() }
             return
         }
-        halt(clearScreen: true)
-        if stopExplanation { explanation.stop() }
-        if let cancelID { inputs.cancel(cancelID) }
-        marker.idle()
-        if let line {
-            let log = services.log
-            log(line)
-        }
+        performHoldCleanup(clearScreen: true, stopExplanation: stopExplanation, cancelScreen: false)
+        deliverCancel(line: line, cancelID: cancelID)
     }
 
     private func fail(_ message: String) {
@@ -447,6 +470,14 @@ final class PointingController {
         return services.displays().first { $0.frame.contains(point) }
     }
 
+    /// One store of the capture count, then return, so the following `await` cannot keep the borrow.
+    @inline(never)
+    private func noteCaptureAttempt() {
+        var copy = metrics
+        copy.captureAttempts += 1
+        metrics = copy
+    }
+
     /// One event-driven capture, only when the owner already granted Screen Recording.
     private func captureAtPointer(generation: Int) async {
         if Task.isCancelled { return }
@@ -460,7 +491,7 @@ final class PointingController {
         }
         screenNoticeShown = false
         guard session.isCurrent(generation) || session.state == .processing, let display = displayUnderPointer() else { return }
-        metrics.captureAttempts += 1
+        noteCaptureAttempt()
         do {
             _ = try await explanation.screenContext.captureSelectedDisplay(display.id, lease: .renewing(max: 120))
             mark(.screenshotReady)
@@ -691,18 +722,15 @@ final class PointingController {
         metrics.releaseAt = services.now()
         marker.think()
         prepareTask = Task { @MainActor in
-            await Task.yield()
-            guard !Task.isCancelled else { return [] }
+            guard await ControllerTurn.waitUntilIdle() else { return [] }
             return await prepare()
         }
         captureTask = Task { @MainActor [weak self] in
-            await Task.yield()
-            guard !Task.isCancelled, let self else { return }
+            guard await ControllerTurn.waitUntilIdle(), let self else { return }
             await self.captureAtPointer(generation: generation)
         }
         work = Task { @MainActor [weak self] in
-            await Task.yield()
-            guard !Task.isCancelled, let self else { return }
+            guard await ControllerTurn.waitUntilIdle(), let self else { return }
             await self.finishTextTurn(generation: generation, text: text)
         }
     }
