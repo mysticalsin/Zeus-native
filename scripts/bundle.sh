@@ -5,6 +5,12 @@
 #   SIGN_IDENTITY="Developer ID Application: …" scripts/bundle.sh
 # The stable local identity keeps the same designated requirement on every rebuild, so Keychain
 # access and privacy permissions survive rebuilds (an ad-hoc signature changes every build).
+#
+# Before the app is compiled, scripts/build-visual-lib.sh builds crates/zeus-visual
+# and writes libzeus_visual.a under Sources/CZeusVisual/lib. That directory is
+# gitignored, so a scratch worktree does not contain the archive until this runs.
+# The script then renames rust_eh_personality in the archive. See that script for
+# the cargo invocation. The archive is not vendored into git.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -33,6 +39,9 @@ if [ "$SIGN_IDENTITY" = - ] || [ "$LOCAL_IDENTITY" = 1 ]; then
   TIMESTAMP_ARGS=(--timestamp=none)
 fi
 APP="build/Zeus.app"
+
+# Gitignored staticlib. A scratch worktree has none until this step writes it.
+bash scripts/build-visual-lib.sh
 
 swift build -c "$CONFIG"
 BIN="$(swift build -c "$CONFIG" --show-bin-path)"

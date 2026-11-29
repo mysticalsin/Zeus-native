@@ -59,9 +59,15 @@ cd "$SCRATCH"
 bash scripts/bundle.sh
 ```
 
-`scripts/bundle.sh` writes `build/Zeus.app` in that worktree. If the bundle step
-cannot sign, stop and record the script's stderr. Do not point the self-test at
-a different app than this tip.
+`scripts/bundle.sh` writes `build/Zeus.app` in that worktree. Before it compiles
+the app it runs `scripts/build-visual-lib.sh`. That script builds
+`crates/zeus-visual` with `cargo build --release`, copies `libzeus_visual.a`
+into `Sources/CZeusVisual/lib`, and runs `tools/hide-visual-personality.sh` on
+that archive. The `lib` directory is gitignored, so a new worktree has no
+archive until this step writes it. When `cargo` is absent, the script installs
+a minimal stable Rust toolchain the same way the macOS app job does. That job
+runs this script before its own Swift build. If the bundle step cannot sign, stop and record
+the script's stderr. Do not point the self-test at a different app than this tip.
 
 The self-test refuses to run when `CI` or `GITHUB_ACTIONS` is set. It opens
 Zeus's own fixture windows. Missing Screen Recording or Accessibility is a

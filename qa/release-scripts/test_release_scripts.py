@@ -105,6 +105,11 @@ class ReleaseScripts(unittest.TestCase):
 
     def bundle_fixture(self):
         # Only substitute the macOS-only absolute PlistBuddy path; all shell control flow is original.
+        # The temp tree has no Rust crate. The product script always builds it; this stub
+        # only records that bundle.sh invoked that step before the Swift compile.
+        visual = self.root / "scripts/build-visual-lib.sh"
+        visual.write_text("#!/usr/bin/env bash\nprintf '%s\\n' '[\"build-visual-lib\"]' >> \"$ZEUS_TEST_LOG\"\n")
+        visual.chmod(0o755)
         bundle = self.root / "scripts/bundle.sh"
         bundle.write_text(bundle.read_text().replace("/usr/libexec/PlistBuddy", "plistbuddy"))
         for name in ("Info.plist", "Logo.png", "Logo.pdf", "MenuBarTemplate.png", "MenuBarTemplate@2x.png", "NOTICES.txt", "Zeus.entitlements"):
@@ -120,6 +125,23 @@ class ReleaseScripts(unittest.TestCase):
         for name in ("Zeus", "zeus-hook", "zeus-bridge", "zeus-cli"):
             (output / name).write_text("executable")
         self.env["ZEUS_TEST_BIN"] = str(output)
+
+    def test_bundle_builds_the_visual_staticlib_before_linking(self):
+        bundle = (REPO / "scripts/bundle.sh").read_text()
+        before_swift = bundle.split("swift build", 1)[0]
+        self.assertIn("bash scripts/build-visual-lib.sh", before_swift)
+        visual = (REPO / "scripts/build-visual-lib.sh").read_text()
+        self.assertIn("cargo build --release --manifest-path crates/zeus-visual/Cargo.toml", visual)
+        self.assertIn("cp crates/zeus-visual/target/release/libzeus_visual.a Sources/CZeusVisual/lib/", visual)
+        self.assertIn("sh tools/hide-visual-personality.sh Sources/CZeusVisual/lib/libzeus_visual.a", visual)
+        self.assertIn("Sources/CZeusVisual/lib/", (REPO / ".gitignore").read_text())
+        self.bundle_fixture()
+        result = self.run_script("bundle.sh", SIGN_IDENTITY="-")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        commands = self.commands()
+        visual_at = next(i for i, command in enumerate(commands) if command == ["build-visual-lib"])
+        swift_at = next(i for i, command in enumerate(commands) if command[0] == "swift")
+        self.assertLess(visual_at, swift_at)
 
     def test_developer_id_bundle_uses_secure_timestamps(self):
         self.bundle_fixture()
