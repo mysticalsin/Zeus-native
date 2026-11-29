@@ -272,6 +272,331 @@ class ReleaseScripts(unittest.TestCase):
         deletes = [c[2] for c in self.commands() if c[:2] == ["defaults", "delete"]]
         self.assertEqual(deletes, ["zeus.tests.example.12345678-ABCD-1234-ABCD-123456789ABC", "zeus.tests.onboarding.Skip"])
 
+    def test_homebrew_visual_lib_uses_llvm_formula_without_rustup(self):
+        # Toto: Homebrew cargo/rustc is present, llvm-objcopy is keg-only, rustup is absent.
+        visual = (REPO / "scripts/build-visual-lib.sh").read_text()
+        finder = (REPO / "tools/find-llvm-objcopy.sh").read_text()
+        hide = (REPO / "tools/hide-visual-personality.sh").read_text()
+        readme = (REPO / "README.md").read_text()
+        runbook = (REPO / "qa/feature-proof/MAC-RUNBOOK.md").read_text()
+        self.assertIn("sh tools/find-llvm-objcopy.sh", visual)
+        lines = visual.splitlines()
+        component_at = next(i for i, line in enumerate(lines) if line.strip().startswith("rustup component add llvm-tools"))
+        guard_at = max(i for i, line in enumerate(lines[:component_at]) if "command -v rustup" in line)
+        finder_at = min(i for i, line in enumerate(lines) if "sh tools/find-llvm-objcopy.sh" in line)
+        self.assertLess(finder_at, guard_at)
+        self.assertLess(guard_at, component_at)
+        hide_commands = [line for line in hide.splitlines() if line.strip() and not line.lstrip().startswith("#")]
+        self.assertFalse(any("rustup" in line for line in hide_commands))
+        code = "\n".join(line for line in finder.splitlines() if not line.lstrip().startswith("#"))
+        order = [
+            code.index("brew --prefix llvm"),
+            code.index("rustc --print sysroot"),
+            code.index("command -v llvm-objcopy"),
+            code.index("xcrun --find llvm-objcopy"),
+        ]
+        self.assertEqual(order, sorted(order))
+        homebrew_code = code[:code.index("rustc --print sysroot")]
+        self.assertIn("/opt/homebrew/opt/llvm", homebrew_code)
+        self.assertIn("/usr/local/opt/llvm", homebrew_code)
+        self.assertIn("/opt/homebrew/opt/llvm", finder)
+        self.assertIn("/usr/local/opt/llvm", finder)
+        self.assertIn("brew install llvm", finder)
+        for document in (readme, runbook, finder):
+            self.assertIn("brew install llvm", document)
+            self.assertIn("/opt/homebrew/opt/llvm/bin/llvm-objcopy", document)
+            self.assertIn("/usr/local/opt/llvm/bin/llvm-objcopy", document)
+
+        brew_tool = self._llvm_choice("brew")
+        sysroot_tool = self._llvm_choice("sysroot")
+        sysroot = sysroot_tool.parents[4]
+        self.assertEqual(sysroot / "lib/rustlib/aarch64-apple-darwin/bin/llvm-objcopy", sysroot_tool)
+        xcrun_tool = self._llvm_choice("xcrun")
+        found = self._find_llvm({
+            "ZEUS_LLVM_PREFIXES": str(brew_tool.parent.parent),
+            "FAKE_HOST": "aarch64-apple-darwin",
+            "FAKE_SYSROOT": str(sysroot),
+            "XCRUN_LLVM_OBJCOPY": str(xcrun_tool),
+        }, extra=self._llvm_fakes(sysroot_tool, path_tool=True, xcrun_tool=xcrun_tool))
+        self.assertEqual(found.returncode, 0, found.stderr)
+        self.assertEqual(found.stdout.strip(), str(brew_tool))
+        self.assertFalse(found.rustup_called)
+
+        sysroot_only = self._find_llvm({
+            "ZEUS_LLVM_PREFIXES": str(self._empty_prefix()),
+            "FAKE_HOST": "aarch64-apple-darwin",
+            "FAKE_SYSROOT": str(sysroot),
+            "XCRUN_LLVM_OBJCOPY": str(xcrun_tool),
+        }, extra=self._llvm_fakes(sysroot_tool, path_tool=True, xcrun_tool=xcrun_tool))
+        self.assertEqual(sysroot_only.stdout.strip(), str(sysroot_tool))
+        self.assertFalse(sysroot_only.rustup_called)
+
+        path_only = self._find_llvm({
+            "ZEUS_LLVM_PREFIXES": str(self._empty_prefix()),
+        }, extra=self._llvm_fakes(None, path_tool=True, xcrun_tool=xcrun_tool))
+        self.assertEqual(path_only.stdout.strip(), str(path_only.bin_dir / "llvm-objcopy"))
+
+        xcrun_only = self._find_llvm({
+            "ZEUS_LLVM_PREFIXES": str(self._empty_prefix()),
+            "XCRUN_LLVM_OBJCOPY": str(xcrun_tool),
+        }, extra=self._llvm_fakes(None, path_tool=False, xcrun_tool=xcrun_tool))
+        self.assertEqual(xcrun_only.stdout.strip(), str(xcrun_tool))
+
+        # A rustc that fails --print sysroot must not hide a later PATH hit.
+        broken_rustc = self._find_llvm({
+            "ZEUS_LLVM_PREFIXES": str(self._empty_prefix()),
+        }, extra={
+            "rustc": """
+import sys
+raise SystemExit(1)
+""",
+            "llvm-objcopy": "#!/bin/sh\nexit 0\n",
+        })
+        self.assertEqual(broken_rustc.returncode, 0, broken_rustc.stderr)
+        self.assertEqual(broken_rustc.stdout.strip(), str(broken_rustc.bin_dir / "llvm-objcopy"))
+
+        # brew --prefix is the production lookup. The fake formula wins before
+        # the Apple Silicon and Intel opt paths, including when those exist.
+        via_brew = self._find_llvm({
+            "FAKE_LLVM_PREFIX": str(brew_tool.parent.parent),
+            "BREW_LOG": "SET",
+        }, extra=self._llvm_fakes(None, path_tool=True, xcrun_tool=None), brew=True)
+        self.assertEqual(via_brew.stdout.strip(), str(brew_tool), via_brew.stderr)
+        self.assertIn("--prefix llvm", via_brew.brew_log)
+        self.assertFalse(via_brew.rustup_called)
+
+        built = self._run_visual_lib(brew_tool, with_rustup=True)
+        self.assertEqual(built.returncode, 0, built.stderr)
+        self.assertIn(f"build-visual-lib: llvm-objcopy {brew_tool}", built.stdout)
+        self.assertIn("renamed rust_eh_personality", built.stdout)
+        self.assertIn(f"{brew_tool} --redefine-sym rust_eh_personality=zeus_visual_eh_personality", built.objcopy_log)
+        self.assertFalse(built.rustup_called)
+        copied = built.root / "Sources/CZeusVisual/lib/libzeus_visual.a"
+        self.assertTrue(copied.is_file())
+        self.assertNotIn("rust_eh_personality", subprocess.check_output(["nm", "-g", str(copied)], text=True))
+
+        missing = self._run_visual_lib(None, with_rustup=False)
+        self.assertEqual(missing.returncode, 1, missing.stderr)
+        self.assertIn("brew install llvm", missing.stderr)
+        self.assertIn("/opt/homebrew/opt/llvm/bin/llvm-objcopy", missing.stderr)
+        self.assertNotIn("command not found", missing.stderr)
+        self.assertNotIn("renamed rust_eh_personality", missing.stdout)
+        self.assertTrue((missing.root / "Sources/CZeusVisual/lib/libzeus_visual.a").is_file())
+        self.assertFalse(missing.rustup_called)
+
+    def test_visual_lib_adds_llvm_tools_when_rustup_is_installed(self):
+        # CI and a rustup install still receive llvm-tools when the four lookups miss.
+        sysroot = self._empty_prefix() / "sysroot"
+        host = "x86_64-unknown-linux-gnu"
+        tool = sysroot / "lib/rustlib" / host / "bin/llvm-objcopy"
+        built = self._run_visual_lib(None, with_rustup="install", sysroot=sysroot, host=host)
+        self.assertEqual(built.returncode, 0, built.stderr)
+        self.assertIn("component add llvm-tools", built.rustup_log)
+        self.assertIn(f"build-visual-lib: llvm-objcopy {tool}", built.stdout)
+        self.assertIn(f"{tool} --redefine-sym rust_eh_personality=zeus_visual_eh_personality", built.objcopy_log)
+        failed = self._run_visual_lib(None, with_rustup="fail")
+        self.assertEqual(failed.returncode, 1, failed.stderr)
+        self.assertIn("component add llvm-tools", failed.rustup_log)
+        self.assertIn("rustup component add llvm-tools failed", failed.stderr)
+        self.assertIn("brew install llvm", failed.stderr)
+
+    def _empty_prefix(self):
+        directory = Path(tempfile.mkdtemp(prefix="zeus-llvm-prefix-"))
+        self.addCleanup(lambda: shutil.rmtree(directory, ignore_errors=True))
+        return directory
+
+    def _llvm_choice(self, name):
+        directory = Path(tempfile.mkdtemp(prefix=f"zeus-llvm-{name}-"))
+        self.addCleanup(lambda: shutil.rmtree(directory, ignore_errors=True))
+        if name == "sysroot":
+            path = directory / "lib/rustlib/aarch64-apple-darwin/bin/llvm-objcopy"
+        else:
+            path = directory / "bin/llvm-objcopy"
+        path.parent.mkdir(parents=True)
+        path.write_text("#!/bin/sh\nexit 0\n")
+        path.chmod(0o755)
+        return path
+
+    def _llvm_fakes(self, sysroot_tool, path_tool, xcrun_tool):
+        fakes = {}
+        if sysroot_tool is not None:
+            fakes["rustc"] = """
+import os, sys
+if sys.argv[1] == "-vV":
+    print("host: " + os.environ["FAKE_HOST"])
+    raise SystemExit(0)
+if sys.argv[1:3] == ["--print", "sysroot"]:
+    print(os.environ["FAKE_SYSROOT"])
+    raise SystemExit(0)
+raise SystemExit(1)
+"""
+        if path_tool:
+            fakes["llvm-objcopy"] = "#!/bin/sh\nexit 0\n"
+        if xcrun_tool is not None:
+            fakes["xcrun"] = """
+import os, sys
+if sys.argv[1:3] == ["--find", "llvm-objcopy"]:
+    print(os.environ["XCRUN_LLVM_OBJCOPY"])
+    raise SystemExit(0)
+raise SystemExit(1)
+"""
+        return fakes
+
+    def _find_llvm(self, env, extra, brew=False):
+        bin_dir = Path(tempfile.mkdtemp(prefix="zeus-llvm-bin-"))
+        self.addCleanup(lambda: shutil.rmtree(bin_dir, ignore_errors=True))
+        rustup_log = bin_dir / "rustup.log"
+        brew_log = bin_dir / "brew.log"
+        self._py(bin_dir, "rustup", """
+import os, pathlib, sys
+pathlib.Path(os.environ["RUSTUP_LOG"]).write_text(" ".join(sys.argv) + "\\n")
+raise SystemExit(127)
+""")
+        if brew:
+            self._py(bin_dir, "brew", """
+import os, sys
+open(os.environ["BREW_LOG"], "a").write(" ".join(sys.argv) + "\\n")
+if sys.argv[1:3] == ["--prefix", "llvm"]:
+    print(os.environ["FAKE_LLVM_PREFIX"])
+    raise SystemExit(0)
+raise SystemExit(1)
+""")
+        for name, body in extra.items():
+            if body.startswith("#!"):
+                path = bin_dir / name
+                path.write_text(body)
+                path.chmod(0o755)
+            else:
+                self._py(bin_dir, name, body)
+        run_env = {
+            "PATH": f"{bin_dir}:/usr/bin:/bin",
+            "HOME": str(bin_dir),
+            "LANG": "C",
+            "RUSTUP_LOG": str(rustup_log),
+            "BREW_LOG": str(brew_log),
+        }
+        run_env.update(env)
+        if run_env.get("BREW_LOG") == "SET":
+            run_env["BREW_LOG"] = str(brew_log)
+        result = subprocess.run(["sh", str(REPO / "tools/find-llvm-objcopy.sh")], env=run_env, text=True, capture_output=True)
+        result.rustup_called = rustup_log.exists()
+        result.brew_log = brew_log.read_text() if brew_log.exists() else ""
+        result.bin_dir = bin_dir
+        return result
+
+    def _run_visual_lib(self, brew_tool, with_rustup, sysroot=None, host=None):
+        root = Path(tempfile.mkdtemp(prefix="zeus-visual-pack-"))
+        self.addCleanup(lambda: shutil.rmtree(root, ignore_errors=True))
+        for rel in ("scripts/build-visual-lib.sh", "tools/find-llvm-objcopy.sh", "tools/hide-visual-personality.sh"):
+            dest = root / rel
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(REPO / rel, dest)
+            dest.chmod(0o755)
+        bin_dir = root / "bin"
+        bin_dir.mkdir()
+        objcopy_log = root / "objcopy.log"
+        rustup_log = root / "rustup.log"
+        cargo_log = root / "cargo.log"
+        template = root / "objcopy.py"
+        template.write_text(f"#!{sys.executable}\n" + self._OBJCOPY)
+        template.chmod(0o755)
+        self._py(bin_dir, "cargo", self._CARGO)
+        prefix = brew_tool.parent.parent if brew_tool is not None else self._empty_prefix()
+        if brew_tool is not None:
+            # The formula binary is the fake that rewrites the archive.
+            brew_tool.write_text(template.read_text())
+            brew_tool.chmod(0o755)
+        if with_rustup == "install":
+            self._py(bin_dir, "rustup", self._RUSTUP_INSTALL)
+            self._py(bin_dir, "rustc", self._RUSTC)
+        elif with_rustup == "fail":
+            self._py(bin_dir, "rustup", """
+import os, pathlib, sys
+pathlib.Path(os.environ["RUSTUP_LOG"]).write_text(" ".join(sys.argv) + "\\n")
+raise SystemExit(1)
+""")
+        elif with_rustup:
+            self._py(bin_dir, "rustup", """
+import os, pathlib, sys
+pathlib.Path(os.environ["RUSTUP_LOG"]).write_text(" ".join(sys.argv) + "\\n")
+raise SystemExit(127)
+""")
+        env = {
+            "PATH": f"{bin_dir}:/usr/bin:/bin",
+            "HOME": str(root),
+            "LANG": "C",
+            "ZEUS_LLVM_PREFIXES": str(prefix),
+            "LLVM_OBJCOPY_LOG": str(objcopy_log),
+            "RUSTUP_LOG": str(rustup_log),
+            "CARGO_LOG": str(cargo_log),
+            "OBJCOPY_TEMPLATE": str(template),
+        }
+        if sysroot is not None:
+            env["FAKE_SYSROOT"] = str(sysroot)
+            env["FAKE_HOST"] = host
+        result = subprocess.run(["bash", str(root / "scripts/build-visual-lib.sh")], cwd=root, env=env, text=True, capture_output=True)
+        result.root = root
+        result.objcopy_log = objcopy_log.read_text() if objcopy_log.exists() else ""
+        result.rustup_log = rustup_log.read_text() if rustup_log.exists() else ""
+        result.rustup_called = rustup_log.exists()
+        return result
+
+    def _py(self, directory, name, body):
+        path = directory / name
+        path.write_text(f"#!{sys.executable}\n{body}")
+        path.chmod(0o755)
+        return path
+
+    _CARGO = """
+import os, pathlib, subprocess
+pathlib.Path(os.environ["CARGO_LOG"]).write_text("cargo\\n")
+dest = pathlib.Path.cwd() / "crates/zeus-visual/target/release"
+dest.mkdir(parents=True, exist_ok=True)
+src = dest / "personality.c"
+src.write_text("void rust_eh_personality(void) {}\\n")
+obj = dest / "personality.o"
+subprocess.check_call(["cc", "-c", "-o", str(obj), str(src)])
+subprocess.check_call(["ar", "rcs", str(dest / "libzeus_visual.a"), str(obj)])
+"""
+
+    _OBJCOPY = """
+import os, pathlib, subprocess, sys
+with open(os.environ["LLVM_OBJCOPY_LOG"], "a") as handle:
+    handle.write(" ".join(sys.argv) + "\\n")
+if "--redefine-sym" not in sys.argv:
+    raise SystemExit(2)
+archive = pathlib.Path(sys.argv[-1])
+src = archive.parent / "renamed.c"
+src.write_text("void zeus_visual_eh_personality(void) {}\\n")
+obj = archive.parent / "renamed.o"
+if archive.exists():
+    archive.unlink()
+subprocess.check_call(["cc", "-c", "-o", str(obj), str(src)])
+subprocess.check_call(["ar", "rcs", str(archive), str(obj)])
+"""
+
+    _RUSTC = """
+import os, sys
+if len(sys.argv) > 1 and sys.argv[1] == "-vV":
+    print("host: " + os.environ["FAKE_HOST"])
+    raise SystemExit(0)
+if sys.argv[1:3] == ["--print", "sysroot"]:
+    print(os.environ["FAKE_SYSROOT"])
+    raise SystemExit(0)
+raise SystemExit(1)
+"""
+
+    _RUSTUP_INSTALL = """
+import os, pathlib, shutil, sys
+pathlib.Path(os.environ["RUSTUP_LOG"]).write_text(" ".join(sys.argv) + "\\n")
+if sys.argv[1:4] != ["component", "add", "llvm-tools"]:
+    raise SystemExit(1)
+dest = pathlib.Path(os.environ["FAKE_SYSROOT"]) / "lib/rustlib" / os.environ["FAKE_HOST"] / "bin/llvm-objcopy"
+dest.parent.mkdir(parents=True, exist_ok=True)
+shutil.copy2(os.environ["OBJCOPY_TEMPLATE"], dest)
+dest.chmod(0o755)
+"""
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

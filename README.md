@@ -263,6 +263,19 @@ and release app configs both link this release archive, matching the macOS app
 job. `swift build` links that archive, so run `scripts/build-visual-lib.sh` or
 `scripts/bundle.sh` first.
 
+`tools/hide-visual-personality.sh` renames `rust_eh_personality` with
+`llvm-objcopy`. `tools/find-llvm-objcopy.sh` looks up that binary in this order:
+the Homebrew `llvm` formula, the rustc sysroot, `PATH`, then `xcrun`. The
+`llvm` formula is keg-only, so a normal shell does not see it. On a Mac whose
+`cargo` and `rustc` come from Homebrew (`brew install rust`, including rustc
+1.96.0), install the tool with `brew install llvm`. The scripts use
+`$(brew --prefix llvm)/bin/llvm-objcopy` when `brew` is on `PATH`, and also
+`/opt/homebrew/opt/llvm/bin/llvm-objcopy` and
+`/usr/local/opt/llvm/bin/llvm-objcopy`. When
+`rustup` is already installed and none of those locations has `llvm-objcopy`,
+`scripts/build-visual-lib.sh` runs `rustup component add llvm-tools` and reads
+the sysroot copy.
+
 ## Rules
 
 - No telemetry. Keys go in the macOS Keychain, never in the repo.
