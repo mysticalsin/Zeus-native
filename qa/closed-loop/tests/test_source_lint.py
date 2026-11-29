@@ -1771,6 +1771,20 @@ class SpokenProbeChromeLint(unittest.TestCase):
         self.assertTrue(alert_stack_wraps_a_probe_row(
             "struct AlertStackView: View {\nvar body: some View {\nVStack(spacing: 4) {\nZStack {}\n}\n}\nstruct AlertCapsule"))
 
+    def test_wiki_actions_compiles_without_an_orphaned_memory_label(self):
+        # ZEU-7: scripts/bundle.sh stops in WikiActions when a Say label has no view.
+        text = (APP / "Wiki/WikiView.swift").read_text(encoding="utf-8")
+        self.assertNotIn('Say what the memory page button says', text)
+        actions = text[text.index("struct WikiActions"):]
+        body = actions[actions.index("var body"): actions.index(".confirmationDialog")]
+        statements = [line.strip() for line in body.splitlines() if line.strip() and not line.strip().startswith("//")]
+        # The HStack's first statement is a real button, not a leftover modifier.
+        self.assertIn("Button(page.pinned", statements[2] if len(statements) > 2 else "")
+        self.assertFalse(any(line.startswith(".accessibilityLabel") and "memory page button" in line for line in statements))
+        broken = "struct WikiActions: View {\n    var body: some View {\n        HStack(spacing: 8) {\n                .accessibilityLabel(\"Say what the memory page button says\")\n            Button(\"Pin\") { }\n        }\n    }\n}\n"
+        self.assertIn('Say what the memory page button says', broken)
+        self.assertTrue(dangling_probe_offenders(broken, "WikiView.swift"))
+
     def test_spoken_probe_samples_that_must_fail(self):
         painted = 'GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the weather") { speak() }\n'
         self.assertTrue(spoken_probe_offenders(painted))
