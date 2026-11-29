@@ -152,36 +152,133 @@ final class PointingController {
     let hotkey = PointingHotkeyMonitor()
     let textEntry = PointingTextEntry()
     let watcher = PointingTargetWatcher()
-    private(set) var session = PointingSession()
-    private var actionTools = PointingActionTools()
-    private(set) var metrics = Metrics()
-    private(set) var trace = PointingTrace()
-    private(set) var candidatesForTest: [PointingTargetCandidate] = []
-    var onNotice: ((PointingNotice) -> Void)?
+
+    /// Mutable turn state lives here, not in stored properties. The capture task suspends at
+    /// `await` and the self-test resumes on the main queue; a stored `metrics` or `session`
+    /// still under `swift_beginAccess` traps that resume. `pointee` is not an exclusive borrow.
+    private let turnMemory = UnprotectedMemory(TurnStorage())
+    private struct TurnStorage {
+        var session = PointingSession()
+        var actionTools = PointingActionTools()
+        var metrics = Metrics()
+        var trace = PointingTrace()
+        var candidatesForTest: [PointingTargetCandidate] = []
+        var onNotice: ((PointingNotice) -> Void)?
+        var attempt: UUID?
+        var prepareTask: Task<[PointingProviderPath], Never>?
+        var captureTask: Task<Void, Never>?
+        var work: Task<Void, Never>?
+        var sampler: Timer?
+        var dwellProbes: [Task<(CGPoint, PointingRawTarget?), Never>] = []
+        var inkOwner = false
+        var strokeCount = 0
+        var flightLaunched = false
+        var screenNoticeShown = false
+        var stale: PointingStaleTarget?
+        var watchedQuartzPoint: CGPoint?
+        var staleWork: Task<Void, Never>?
+        var inkTrail = VisualInk()
+        var traceEmitted = true
+        var systemObservers: [NSObjectProtocol] = []
+        /// A stroke publish can spin the run loop back into `sample` while this call still holds the ink.
+        var insideSample = false
+    }
+
+    private(set) var session: PointingSession {
+        get { turnMemory.pointer.pointee.session }
+        set { turnMemory.pointer.pointee.session = newValue }
+    }
+    private var actionTools: PointingActionTools {
+        get { turnMemory.pointer.pointee.actionTools }
+        set { turnMemory.pointer.pointee.actionTools = newValue }
+    }
+    private(set) var metrics: Metrics {
+        get { turnMemory.pointer.pointee.metrics }
+        set { turnMemory.pointer.pointee.metrics = newValue }
+    }
+    private(set) var trace: PointingTrace {
+        get { turnMemory.pointer.pointee.trace }
+        set { turnMemory.pointer.pointee.trace = newValue }
+    }
+    private(set) var candidatesForTest: [PointingTargetCandidate] {
+        get { turnMemory.pointer.pointee.candidatesForTest }
+        set { turnMemory.pointer.pointee.candidatesForTest = newValue }
+    }
+    var onNotice: ((PointingNotice) -> Void)? {
+        get { turnMemory.pointer.pointee.onNotice }
+        set { turnMemory.pointer.pointee.onNotice = newValue }
+    }
+    private var attempt: UUID? {
+        get { turnMemory.pointer.pointee.attempt }
+        set { turnMemory.pointer.pointee.attempt = newValue }
+    }
+    private var prepareTask: Task<[PointingProviderPath], Never>? {
+        get { turnMemory.pointer.pointee.prepareTask }
+        set { turnMemory.pointer.pointee.prepareTask = newValue }
+    }
+    private var captureTask: Task<Void, Never>? {
+        get { turnMemory.pointer.pointee.captureTask }
+        set { turnMemory.pointer.pointee.captureTask = newValue }
+    }
+    private var work: Task<Void, Never>? {
+        get { turnMemory.pointer.pointee.work }
+        set { turnMemory.pointer.pointee.work = newValue }
+    }
+    private var sampler: Timer? {
+        get { turnMemory.pointer.pointee.sampler }
+        set { turnMemory.pointer.pointee.sampler = newValue }
+    }
+    private var dwellProbes: [Task<(CGPoint, PointingRawTarget?), Never>] {
+        get { turnMemory.pointer.pointee.dwellProbes }
+        set { turnMemory.pointer.pointee.dwellProbes = newValue }
+    }
+    private var inkOwner: Bool {
+        get { turnMemory.pointer.pointee.inkOwner }
+        set { turnMemory.pointer.pointee.inkOwner = newValue }
+    }
+    private var strokeCount: Int {
+        get { turnMemory.pointer.pointee.strokeCount }
+        set { turnMemory.pointer.pointee.strokeCount = newValue }
+    }
+    private var flightLaunched: Bool {
+        get { turnMemory.pointer.pointee.flightLaunched }
+        set { turnMemory.pointer.pointee.flightLaunched = newValue }
+    }
+    private var screenNoticeShown: Bool {
+        get { turnMemory.pointer.pointee.screenNoticeShown }
+        set { turnMemory.pointer.pointee.screenNoticeShown = newValue }
+    }
+    private var stale: PointingStaleTarget? {
+        get { turnMemory.pointer.pointee.stale }
+        set { turnMemory.pointer.pointee.stale = newValue }
+    }
+    private var watchedQuartzPoint: CGPoint? {
+        get { turnMemory.pointer.pointee.watchedQuartzPoint }
+        set { turnMemory.pointer.pointee.watchedQuartzPoint = newValue }
+    }
+    private var staleWork: Task<Void, Never>? {
+        get { turnMemory.pointer.pointee.staleWork }
+        set { turnMemory.pointer.pointee.staleWork = newValue }
+    }
+    private var inkTrail: VisualInk { turnMemory.pointer.pointee.inkTrail }
+    private var traceEmitted: Bool {
+        get { turnMemory.pointer.pointee.traceEmitted }
+        set { turnMemory.pointer.pointee.traceEmitted = newValue }
+    }
+    private var systemObservers: [NSObjectProtocol] {
+        get { turnMemory.pointer.pointee.systemObservers }
+        set { turnMemory.pointer.pointee.systemObservers = newValue }
+    }
+    private var insideSample: Bool {
+        get { turnMemory.pointer.pointee.insideSample }
+        set { turnMemory.pointer.pointee.insideSample = newValue }
+    }
 
     private let services: Services
     private let inputs: Inputs
     private let marker: Marker
     private let prepare: () async -> [PointingProviderPath]
     private let recordAudio: (Double) -> Void
-    private var attempt: UUID?
-    private var prepareTask: Task<[PointingProviderPath], Never>?
-    private var captureTask: Task<Void, Never>?
-    private var work: Task<Void, Never>?
-    private var sampler: Timer?
-    private var dwellProbes: [Task<(CGPoint, PointingRawTarget?), Never>] = []
-    private var inkOwner = false
-    private var strokeCount = 0
-    private var flightLaunched = false
-    private var screenNoticeShown = false
-    private var stale: PointingStaleTarget?
-    private var watchedQuartzPoint: CGPoint?
-    private var staleWork: Task<Void, Never>?
-    private var inkTrail = VisualInk()
-    private var traceEmitted = true
-    private var systemObservers: [NSObjectProtocol] = []
-    /// A stroke publish can spin the run loop back into `sample` while this call still holds the ink.
-    private var insideSample = false
 
     init(explanation: ExplanationController, services: Services = Services(), inputs: Inputs? = nil, marker: Marker,
          prepare: @escaping () async -> [PointingProviderPath], recordAudio: @escaping (Double) -> Void = { _ in }) {

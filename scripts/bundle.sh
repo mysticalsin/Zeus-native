@@ -43,7 +43,14 @@ APP="build/Zeus.app"
 # Gitignored staticlib. A scratch worktree has none until this step writes it.
 bash scripts/build-visual-lib.sh
 
-swift build -c "$CONFIG"
+# ZEUS_POINTING_SYMBOLS=1 keeps a release-optimization build (-O, not -O0) but emits DWARF
+# and does not strip local symbols. An exclusivity trap can then name the real function.
+# The ordinary bundle still strips. The dSYM is written beside Zeus.app, never inside it.
+SWIFT_ARGS=()
+if [ "${ZEUS_POINTING_SYMBOLS:-0}" = 1 ]; then
+  SWIFT_ARGS+=(-Xswiftc -g)
+fi
+swift build -c "$CONFIG" ${SWIFT_ARGS[@]+"${SWIFT_ARGS[@]}"}
 BIN="$(swift build -c "$CONFIG" --show-bin-path)"
 
 rm -rf "$APP"
@@ -76,7 +83,11 @@ cp -R extension/dist extension/icons extension/popup.html "$APP/Contents/Resourc
 # Lean install: debug info and local symbols are not needed to run. Dynamic symbols stay, so behaviour is
 # unchanged; dSYMs are never copied into the app. Done before signing, which seals the stripped files.
 # ZEUS_KEEP_SYMBOLS=1 keeps them for a profiling build.
-if [ "${ZEUS_KEEP_SYMBOLS:-0}" != 1 ]; then
+# ZEUS_POINTING_SYMBOLS=1 also keeps them and writes Zeus.app.dSYM beside the app for atos.
+if [ "${ZEUS_POINTING_SYMBOLS:-0}" = 1 ]; then
+  xcrun dsymutil "$APP/Contents/MacOS/Zeus" -o "$APP.dSYM"
+  echo "Pointing symbols: local symbols kept in $APP/Contents/MacOS/Zeus; dSYM at $APP.dSYM"
+elif [ "${ZEUS_KEEP_SYMBOLS:-0}" != 1 ]; then
   for bin in "$APP/Contents/MacOS/Zeus" "$APP/Contents/Helpers/"*; do
     xcrun strip -S -x "$bin"
   done

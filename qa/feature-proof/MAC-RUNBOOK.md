@@ -56,8 +56,21 @@ Build an app in the scratch tree. This does not replace an installed Zeus.
 SCRATCH="$HOME/AI-Brain-build/zeus-feature-proof/app-$(git rev-parse --short=12 HEAD)"
 git worktree add "$SCRATCH" HEAD
 cd "$SCRATCH"
-bash scripts/bundle.sh
+ZEUS_POINTING_SYMBOLS=1 bash scripts/bundle.sh
 ```
+
+`ZEUS_POINTING_SYMBOLS=1` is still `swift build -c release`. It adds `-g`, skips
+`strip -x`, and writes `build/Zeus.app.dSYM` beside the app, not inside it.
+If `--pointing-selftest` still aborts, the trap names the real function instead
+of the nearest export (`LiveLockSpace`). Symbolicate a raw address with:
+
+```sh
+atos -o build/Zeus.app.dSYM/Contents/Resources/DWARF/Zeus -arch arm64 -l <slide> <address>
+```
+
+`<slide>` is the runtime load address of the Zeus image minus the dSYM's
+preferred load address (`otool -l` segment `__TEXT` vmaddr). A plain
+`bash scripts/bundle.sh` still strips, and that report cannot name the function.
 
 `scripts/bundle.sh` writes `build/Zeus.app` in that worktree. Before it compiles
 the app it runs `scripts/build-visual-lib.sh`. That script builds

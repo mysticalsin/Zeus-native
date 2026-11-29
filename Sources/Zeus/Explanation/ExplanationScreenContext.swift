@@ -89,22 +89,113 @@ final class ExplanationScreenContext {
     enum Invalidation: String {
         case changed, expired, permissionLost, verificationUnavailable, cancelled, cleared
     }
-    private(set) var snapshot: ExplanationScreenSnapshot?
-    private(set) var annotationContext: ExplanationCaptureContext?
-    private(set) var invalidation: Invalidation?
-    private(set) var isCapturing = false
-    @ObservationIgnored var onInvalidation: ((Invalidation) -> Void)?
-    @ObservationIgnored private let services: ExplanationScreenServices
-    @ObservationIgnored private var generation = UUID()
-    @ObservationIgnored private var identity: ExplanationScreenIdentity?
-    @ObservationIgnored private var deadline: TimeInterval?
-    @ObservationIgnored private var leaseCap: TimeInterval?
-    @ObservationIgnored private var lastMetadataCheck: TimeInterval?
-    @ObservationIgnored private var changes: ExplanationScreenObservation?
-    @ObservationIgnored private var clock: ExplanationScreenObservation?
-    @ObservationIgnored private var invalidationObservers: [UUID: (Invalidation) -> Void] = [:]
+    /// Capture state is not a stored property. `captureSelectedDisplay` suspends inside
+    /// ScreenCaptureKit, and a later main-queue job reads `isCapturing` and `snapshot`.
+    /// A stored property's setter and getter are the 140-byte `swift_beginAccess` pair the
+    /// stripped crash names as `LiveLockSpace`. Pointer memory is not in that check.
+    @ObservationIgnored private let memory: UnprotectedMemory<Fields>
+    private struct Fields {
+        var snapshot: ExplanationScreenSnapshot?
+        var annotationContext: ExplanationCaptureContext?
+        var invalidation: Invalidation?
+        var isCapturing = false
+        var onInvalidation: ((Invalidation) -> Void)?
+        var services: ExplanationScreenServices
+        var generation = UUID()
+        var identity: ExplanationScreenIdentity?
+        var deadline: TimeInterval?
+        var leaseCap: TimeInterval?
+        var lastMetadataCheck: TimeInterval?
+        var changes: ExplanationScreenObservation?
+        var clock: ExplanationScreenObservation?
+        var invalidationObservers: [UUID: (Invalidation) -> Void] = [:]
+    }
 
-    init(services: ExplanationScreenServices = .live) { self.services = services }
+    private(set) var snapshot: ExplanationScreenSnapshot? {
+        get {
+            _$observationRegistrar.access(self, keyPath: \.snapshot)
+            return memory.pointer.pointee.snapshot
+        }
+        set {
+            _$observationRegistrar.withMutation(of: self, keyPath: \.snapshot) {
+                memory.pointer.pointee.snapshot = newValue
+            }
+        }
+    }
+    private(set) var annotationContext: ExplanationCaptureContext? {
+        get {
+            _$observationRegistrar.access(self, keyPath: \.annotationContext)
+            return memory.pointer.pointee.annotationContext
+        }
+        set {
+            _$observationRegistrar.withMutation(of: self, keyPath: \.annotationContext) {
+                memory.pointer.pointee.annotationContext = newValue
+            }
+        }
+    }
+    private(set) var invalidation: Invalidation? {
+        get {
+            _$observationRegistrar.access(self, keyPath: \.invalidation)
+            return memory.pointer.pointee.invalidation
+        }
+        set {
+            _$observationRegistrar.withMutation(of: self, keyPath: \.invalidation) {
+                memory.pointer.pointee.invalidation = newValue
+            }
+        }
+    }
+    private(set) var isCapturing: Bool {
+        get {
+            _$observationRegistrar.access(self, keyPath: \.isCapturing)
+            return memory.pointer.pointee.isCapturing
+        }
+        set {
+            _$observationRegistrar.withMutation(of: self, keyPath: \.isCapturing) {
+                memory.pointer.pointee.isCapturing = newValue
+            }
+        }
+    }
+    var onInvalidation: ((Invalidation) -> Void)? {
+        get { memory.pointer.pointee.onInvalidation }
+        set { memory.pointer.pointee.onInvalidation = newValue }
+    }
+    private var services: ExplanationScreenServices { memory.pointer.pointee.services }
+    private var generation: UUID {
+        get { memory.pointer.pointee.generation }
+        set { memory.pointer.pointee.generation = newValue }
+    }
+    private var identity: ExplanationScreenIdentity? {
+        get { memory.pointer.pointee.identity }
+        set { memory.pointer.pointee.identity = newValue }
+    }
+    private var deadline: TimeInterval? {
+        get { memory.pointer.pointee.deadline }
+        set { memory.pointer.pointee.deadline = newValue }
+    }
+    private var leaseCap: TimeInterval? {
+        get { memory.pointer.pointee.leaseCap }
+        set { memory.pointer.pointee.leaseCap = newValue }
+    }
+    private var lastMetadataCheck: TimeInterval? {
+        get { memory.pointer.pointee.lastMetadataCheck }
+        set { memory.pointer.pointee.lastMetadataCheck = newValue }
+    }
+    private var changes: ExplanationScreenObservation? {
+        get { memory.pointer.pointee.changes }
+        set { memory.pointer.pointee.changes = newValue }
+    }
+    private var clock: ExplanationScreenObservation? {
+        get { memory.pointer.pointee.clock }
+        set { memory.pointer.pointee.clock = newValue }
+    }
+    private var invalidationObservers: [UUID: (Invalidation) -> Void] {
+        get { memory.pointer.pointee.invalidationObservers }
+        set { memory.pointer.pointee.invalidationObservers = newValue }
+    }
+
+    init(services: ExplanationScreenServices = .live) {
+        memory = UnprotectedMemory(Fields(services: services))
+    }
 
     isolated deinit {
         changes?.cancel(); clock?.cancel()

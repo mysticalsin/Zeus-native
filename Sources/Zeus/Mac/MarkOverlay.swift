@@ -7,13 +7,74 @@ import ZeusCore
 @MainActor @Observable
 final class MarkModel {
     static let shared = MarkModel()
-    var strokes: [[CGPoint]] = []
-    var trail: [CGPoint] = []
-    var caption = ""
+    /// Ink the overlay draws. Stored properties trap when a SwiftUI update reads them while a
+    /// setter's exclusive access is still open. The view still observes these computed properties.
+    @ObservationIgnored private let memory = UnprotectedMemory(Storage())
+    private struct Storage {
+        var strokes: [[CGPoint]] = []
+        var trail: [CGPoint] = []
+        var caption = ""
+        var inkColor: Color?
+        var pins: [MarkPin] = []
+    }
+
+    var strokes: [[CGPoint]] {
+        get {
+            _$observationRegistrar.access(self, keyPath: \.strokes)
+            return memory.pointer.pointee.strokes
+        }
+        set {
+            _$observationRegistrar.withMutation(of: self, keyPath: \.strokes) {
+                memory.pointer.pointee.strokes = newValue
+            }
+        }
+    }
+    var trail: [CGPoint] {
+        get {
+            _$observationRegistrar.access(self, keyPath: \.trail)
+            return memory.pointer.pointee.trail
+        }
+        set {
+            _$observationRegistrar.withMutation(of: self, keyPath: \.trail) {
+                memory.pointer.pointee.trail = newValue
+            }
+        }
+    }
+    var caption: String {
+        get {
+            _$observationRegistrar.access(self, keyPath: \.caption)
+            return memory.pointer.pointee.caption
+        }
+        set {
+            _$observationRegistrar.withMutation(of: self, keyPath: \.caption) {
+                memory.pointer.pointee.caption = newValue
+            }
+        }
+    }
     /// Ink colour for the pointing trail. nil uses the Zeus accent.
-    var inkColor: Color?
+    var inkColor: Color? {
+        get {
+            _$observationRegistrar.access(self, keyPath: \.inkColor)
+            return memory.pointer.pointee.inkColor
+        }
+        set {
+            _$observationRegistrar.withMutation(of: self, keyPath: \.inkColor) {
+                memory.pointer.pointee.inkColor = newValue
+            }
+        }
+    }
     /// Numbered marks in global points. A mark whose display is gone is removed on the next rebuild.
-    var pins: [MarkPin] = []
+    var pins: [MarkPin] {
+        get {
+            _$observationRegistrar.access(self, keyPath: \.pins)
+            return memory.pointer.pointee.pins
+        }
+        set {
+            _$observationRegistrar.withMutation(of: self, keyPath: \.pins) {
+                memory.pointer.pointee.pins = newValue
+            }
+        }
+    }
 }
 
 /// One transparent, click-through panel per screen, above everything, excluded from capture.
