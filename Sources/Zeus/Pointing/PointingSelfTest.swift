@@ -192,6 +192,11 @@ final class PointingSelfTestRunner {
 
     // MARK: Helpers
 
+    /// Opaque reads. A borrow of `controller.metrics` must not stay open across `handle` or an await.
+    @inline(never) private func requestCount() -> Int { controller.metrics.requestsSent }
+    @inline(never) private func captureCount() -> Int { controller.metrics.captureAttempts }
+    @inline(never) private func metricsSnapshot() -> PointingController.Metrics { controller.metrics }
+
     private func name(_ state: PointingSession.State) -> String {
         switch state {
         case .idle: "idle"; case .listening: "listening"; case .drawing: "drawing"; case .processing: "processing"
@@ -225,7 +230,7 @@ final class PointingSelfTestRunner {
     /// follows the state machine until it is idle again.
     private func normalTurn(label: String, keepOverlay: Bool = false) async -> TurnOutcome {
         var outcome = TurnOutcome()
-        let attemptsBefore = controller.metrics.captureAttempts
+        let attemptsBefore = captureCount()
         let flightsBefore = flights.count
         var last = name(controller.state)
         outcome.states = [last]
@@ -243,11 +248,12 @@ final class PointingSelfTestRunner {
             && explanation.phase != .preparingSpeech && explanation.phase != .speaking }
         note()
         outcome.completed = finished && explanation.phase == .completed
-        outcome.captureAttempts = controller.metrics.captureAttempts - attemptsBefore
-        outcome.lagMilliseconds = controller.metrics.flightLagMilliseconds
+        let metricsNow = metricsSnapshot()
+        outcome.captureAttempts = metricsNow.captureAttempts - attemptsBefore
+        outcome.lagMilliseconds = metricsNow.flightLagMilliseconds
         outcome.flights = flights.count - flightsBefore
-        outcome.metrics = controller.metrics
-        outcome.failure = controller.metrics.lastFailure ?? explanation.problem
+        outcome.metrics = metricsNow
+        outcome.failure = metricsNow.lastFailure ?? explanation.problem
         if keepOverlay { turnAScene = explanation.scene; turnACapture = explanation.screenContext.annotationContext }
         else { cleanup() }
         return outcome
@@ -269,10 +275,10 @@ final class PointingSelfTestRunner {
         controller.handle(.began); controller.handle(.began)
         metrics["input_begins_after_double_hold"] = counts.begins
         if counts.begins != 1 { problems.append("a second hold started a second session") }
-        // Spoil cancels with no request.
-        let requestsBefore = controller.metrics.requestsSent
+        // Spoil cancels with no request. Each read is its own call so it cannot stay open across handle.
+        let requestsBefore = requestCount()
         controller.handle(.cancelled)
-        let sent = controller.metrics.requestsSent - requestsBefore
+        let sent = requestCount() - requestsBefore
         metrics["requests_after_spoil"] = sent
         metrics["finishes_after_spoil"] = counts.finishes
         if controller.state != .idle { problems.append("spoil did not return to idle") }

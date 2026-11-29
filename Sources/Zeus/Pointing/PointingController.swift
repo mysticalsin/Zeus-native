@@ -96,7 +96,12 @@ final class PointingController {
             return NSWorkspace.shared.open(url)
         }
         /// One `[ZEUS] pointing-trace` line per turn. Offsets only; never text or image data.
-        var log: (String) -> Void = { line in NSLog("%@", line) }
+        /// `fputs` does not drain the main queue. `NSLog` does, and that drain ran a Swift job
+        /// while this turn still held an exclusive borrow.
+        var log: (String) -> Void = { line in
+            fputs(line + "\n", stderr)
+            fflush(stderr)
+        }
     }
 
     /// Speech input. Live: the explanation microphone. The self-test injects a fixed transcript.
