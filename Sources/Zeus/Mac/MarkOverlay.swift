@@ -286,6 +286,7 @@ final class MarkOverlay {
 private final class MarkPanel: NSPanel {
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
+    override func accessibilityHitTest(_ point: NSPoint) -> Any? { nil }
 }
 
 private final class MarkCaptureView: NSView {

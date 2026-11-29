@@ -139,4 +139,6 @@ final class ExplanationOverlay {
 private final class ExplanationDrawingPanel: NSPanel {
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
+    /// A full-screen drawing panel is not the control under the pointer.
+    override func accessibilityHitTest(_ point: NSPoint) -> Any? { nil }
 }
