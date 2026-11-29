@@ -11,6 +11,10 @@
 #   2. copy target/release/libzeus_visual.a to Sources/CZeusVisual/lib/
 #   3. tools/hide-visual-personality.sh renames rust_eh_personality inside that
 #      archive so it can sit beside FluidAudio's Rust static library.
+#      llvm-objcopy is resolved by tools/find-llvm-objcopy.sh: the Homebrew
+#      llvm formula (keg-only; brew install llvm), the rustc sysroot, PATH,
+#      or xcrun. rustup component add llvm-tools runs only when rustup is
+#      already on PATH and those locations have no llvm-objcopy yet.
 # Debug and release app configs both link this release archive. The binary is
 # produced here and is not committed.
 set -euo pipefail
@@ -26,7 +30,17 @@ echo "build-visual-lib: cargo build --release crates/zeus-visual"
 cargo build --release --manifest-path crates/zeus-visual/Cargo.toml
 mkdir -p Sources/CZeusVisual/lib
 cp crates/zeus-visual/target/release/libzeus_visual.a Sources/CZeusVisual/lib/
-if ! command -v llvm-objcopy >/dev/null 2>&1 && ! xcrun --find llvm-objcopy >/dev/null 2>&1; then
-  rustup component add llvm-tools
+# Homebrew rust provides cargo and rustc. rustup component add llvm-tools runs
+# when rustup is already on PATH and the finder missed. The finder prints
+# `brew install llvm` when the tool is still missing.
+if ! llvm_objcopy=$(sh tools/find-llvm-objcopy.sh 2>/dev/null); then
+  if command -v rustup >/dev/null 2>&1; then
+    rustup component add llvm-tools || printf 'build-visual-lib: rustup component add llvm-tools failed\n' >&2
+  fi
+  if ! llvm_objcopy=$(sh tools/find-llvm-objcopy.sh); then
+    exit 1
+  fi
 fi
+printf 'build-visual-lib: llvm-objcopy %s\n' "$llvm_objcopy"
+export ZEUS_LLVM_OBJCOPY="$llvm_objcopy"
 sh tools/hide-visual-personality.sh Sources/CZeusVisual/lib/libzeus_visual.a

@@ -9024,6 +9024,18 @@
         "file": "qa/release-scripts/test_release_scripts.py",
         "function": "test_bundle_builds_the_visual_staticlib_before_linking"
       }
+    },
+    {
+      "id": "REG-1019",
+      "failure": "Homebrew cargo and rustc were already installed and rustup was absent. scripts/build-visual-lib.sh copied libzeus_visual.a, then ran rustup component add llvm-tools and exited 127 before tools/hide-visual-personality.sh.",
+      "features": [
+        "S06"
+      ],
+      "check": "release-mocks",
+      "guard": {
+        "file": "qa/release-scripts/test_release_scripts.py",
+        "function": "test_homebrew_visual_lib_uses_llvm_formula_without_rustup"
+      }
     }
   ]
 }

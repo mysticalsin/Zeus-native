@@ -2,6 +2,10 @@
 # FluidAudio's libtext_processing_rs.a and this archive both define
 # rust_eh_personality. The Mac link fails on that duplicate. Rename the copy
 # inside libzeus_visual.a so each archive keeps its own.
+#
+# llvm-objcopy comes from tools/find-llvm-objcopy.sh. On a Homebrew Mac,
+# install it with: brew install llvm
+# The formula is keg-only. The finder reads $(brew --prefix llvm)/bin.
 set -eu
 archive=${1:?usage: hide-visual-personality.sh libzeus_visual.a}
 
@@ -13,23 +17,11 @@ fi
 redefine() {
   from=$1
   to=$2
-  if command -v llvm-objcopy >/dev/null 2>&1; then
-    llvm-objcopy --redefine-sym "$from=$to" "$archive"
-  elif command -v xcrun >/dev/null 2>&1 && xcrun --find llvm-objcopy >/dev/null 2>&1; then
-    xcrun llvm-objcopy --redefine-sym "$from=$to" "$archive"
-  elif command -v rustc >/dev/null 2>&1; then
-    host=$(rustc -vV | sed -n 's/^host: //p')
-    tool="$(rustc --print sysroot)/lib/rustlib/${host}/bin/llvm-objcopy"
-    if [ -x "$tool" ]; then
-      "$tool" --redefine-sym "$from=$to" "$archive"
-    else
-      echo "llvm-objcopy is required to rename rust_eh_personality" >&2
-      exit 1
-    fi
-  else
-    echo "llvm-objcopy is required to rename rust_eh_personality" >&2
+  finder=$(dirname "$0")/find-llvm-objcopy.sh
+  if ! tool=$(sh "$finder"); then
     exit 1
   fi
+  "$tool" --redefine-sym "$from=$to" "$archive"
 }
 
 symbols=$(nm -g "$archive")

@@ -66,7 +66,19 @@ into `Sources/CZeusVisual/lib`, and runs `tools/hide-visual-personality.sh` on
 that archive. The `lib` directory is gitignored, so a new worktree has no
 archive until this step writes it. When `cargo` is absent, the script installs
 a minimal stable Rust toolchain the same way the macOS app job does. That job
-runs this script before its own Swift build. If the bundle step cannot sign, stop and record
+runs this script before its own Swift build.
+
+The rename needs `llvm-objcopy`. `tools/find-llvm-objcopy.sh` checks the
+Homebrew `llvm` formula, the rustc sysroot, `PATH`, and `xcrun`. Homebrew's
+`llvm` formula is keg-only. Install it with `brew install llvm`. The binary
+stays at `$(brew --prefix llvm)/bin/llvm-objcopy` (also
+`/opt/homebrew/opt/llvm/bin/llvm-objcopy` and
+`/usr/local/opt/llvm/bin/llvm-objcopy`). A Homebrew `rust` install such as
+rustc 1.96.0 ships `cargo` and `rustc`. `rustup component add llvm-tools` runs
+when `rustup` is already on `PATH` and the four lookups missed. If the tool is
+still missing, the script prints those paths and exits before `swift build`.
+
+If the bundle step cannot sign, stop and record
 the script's stderr. Do not point the self-test at a different app than this tip.
 
 The self-test refuses to run when `CI` or `GITHUB_ACTIONS` is set. It opens
