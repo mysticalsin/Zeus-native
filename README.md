@@ -271,7 +271,9 @@ job. `swift build` links that archive, so run `scripts/build-visual-lib.sh` or
 definition in `__LLVM,__bitcode`. `llvm-nm` prints that IR symbol with a
 dashed address (`---------------- T _rust_eh_personality`) and does not show
 the renamed native symbol. The script drops that section and rewrites a
-native symbol table that `--redefine-sym` left unchanged. Thin archives are
+native symbol table that `--redefine-sym` left unchanged. The macOS symbol
+index (`__.SYMDEF` inside a BSD `#1/N` member) is not an object and is
+skipped; the archive tool rebuilds it. Thin archives are
 packed back into a normal archive. Universal archives are split with
 `llvm-lipo` from the same prefix. `tools/find-llvm-objcopy.sh` looks up that binary in this order:
 the Homebrew `llvm` formula, the rustc sysroot, `PATH`, then `xcrun`. The

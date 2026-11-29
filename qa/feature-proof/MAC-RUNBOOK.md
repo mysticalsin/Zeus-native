@@ -94,9 +94,14 @@ exit 0 while `llvm-nm` still shows `T _rust_eh_personality` and no
 (`---------------- T _rust_eh_personality`) is the embedded
 `__LLVM,__bitcode` copy. The script removes that section and rewrites the
 native symbol when `--redefine-sym` does not change it. Undefined refs move
-with the definition. A thin archive is rewritten as a normal archive. A
-universal archive is split with `llvm-lipo` beside `llvm-objcopy`. The
-bundle still stops when the public personality symbol remains.
+with the definition. macOS `llvm-ar` puts the symbol index first, as a BSD
+`#1/N` member named `__.SYMDEF` (or `__.SYMDEF SORTED`). That member is not
+an object. Rewriting it made `llvm-nm` say `The file was not recognized as a
+valid object file` on `out/m000001.o` and stopped the rename. The script
+skips the index and `ar s` rebuilds it. A thin archive is rewritten as a
+normal archive. A universal archive is split with `llvm-lipo` beside
+`llvm-objcopy`. The bundle still stops when the public personality symbol
+remains.
 
 If the bundle step cannot sign, stop and record
 the script's stderr. Do not point the self-test at a different app than this tip.

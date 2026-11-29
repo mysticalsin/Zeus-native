@@ -30,6 +30,13 @@
 # stay on the old name. The script asks llvm-objcopy to drop those sections
 # and then rewrites any native symbol table the redefine did not change.
 # tools/rename-personality-object.py does that rewrite. It keeps N_EXT set.
+#
+# macOS llvm-ar writes a thick BSD archive. Its first member is the symbol
+# index, stored as #1/N with the name __.SYMDEF (or __.SYMDEF SORTED) in the
+# payload, not in the 16-byte header. That payload is not a Mach-O. Running
+# the rewrite on it makes llvm-nm report "The file was not recognized as a
+# valid object file" and the rename stops on m000001.o. The index is skipped.
+# ar s rebuilds it from the renamed objects.
 set -eu
 archive=${1:?usage: hide-visual-personality.sh libzeus_visual.a}
 
@@ -123,7 +130,9 @@ file_kind() {
 }
 
 is_index_name() {
-  trimmed=$(printf '%s' "$1" | sed 's/ *$//')
+  # BSD ar puts NULs after __.SYMDEF because the name lives in the payload
+  # of a #1/N member. The header itself only says #1/N.
+  trimmed=$(printf '%s' "$1" | tr -d '\000' | sed 's/ *$//')
   case $trimmed in
     /|//|/SYM64/|__.SYMDEF|__SYMDEF|"__.SYMDEF SORTED")
       return 0
@@ -298,16 +307,9 @@ rewrite_members() {
     else
       read_at "$file" $((off + 60)) "$size" "$slot/payload"
       off=$((off + 60 + size + (size % 2)))
-      if is_index_name "$rawname"; then
-        trimmed=$(printf '%s' "$rawname" | sed 's/ *$//')
-        if [ "$trimmed" = "//" ]; then
-          cp "$slot/payload" "$strtab"
-        fi
-        continue
-      fi
       trimmed=$(printf '%s' "$rawname" | sed 's/ *$//')
-      index=$((index + 1))
-      extracted=$(printf '%s/in/m%06d.o' "$slot" "$index")
+      member_name=$trimmed
+      body=$slot/payload
       case $trimmed in
         '#1/'*)
           nlen=$(decimal "$(printf '%s' "$trimmed" | sed 's/^#1\///')")
@@ -315,12 +317,23 @@ rewrite_members() {
             echo "archive member name is longer than its payload in $file" >&2
             exit 1
           fi
-          read_at "$slot/payload" "$nlen" $((size - nlen)) "$extracted"
-          ;;
-        *)
-          cp "$slot/payload" "$extracted"
+          # The member name is the first nlen bytes. __.SYMDEF is only
+          # visible here; the 16-byte header says #1/N.
+          read_at "$slot/payload" 0 "$nlen" "$slot/bsdname"
+          member_name=$(tr -d '\000' < "$slot/bsdname" | sed 's/ *$//')
+          body=$slot/body
+          read_at "$slot/payload" "$nlen" $((size - nlen)) "$body"
           ;;
       esac
+      if is_index_name "$trimmed" || is_index_name "$member_name"; then
+        if [ "$trimmed" = "//" ]; then
+          cp "$slot/payload" "$strtab"
+        fi
+        continue
+      fi
+      index=$((index + 1))
+      extracted=$(printf '%s/in/m%06d.o' "$slot" "$index")
+      cp "$body" "$extracted"
     fi
   done
   # Member names are renumbered. Rust staticlibs repeat short names, and

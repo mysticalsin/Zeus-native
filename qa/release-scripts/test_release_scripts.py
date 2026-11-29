@@ -558,6 +558,40 @@ raise SystemExit(1)
         self.assertIn(b"__nobitcd", rewritten.read_bytes())
         self.assertNotIn(b"BC\xc0\xde", rewritten.read_bytes())
         self.assertIn(b"\xc0\x03\x5f\xd6", rewritten.read_bytes())
+        self.assertTrue(rewritten.read_bytes().startswith(b"\xcf\xfa\xed\xfe"))
+        llvm_nm = self._find_llvm_nm()
+        if llvm_nm is not None:
+            listed = subprocess.run([llvm_nm, "-g", str(rewritten)], text=True, capture_output=True)
+            self.assertEqual(listed.returncode, 0, listed.stderr)
+            self.assertNotIn("not recognized", listed.stderr)
+            self.assertIn("T _zeus_visual_eh_personality", listed.stdout)
+            self.assertNotIn("rust_eh_personality", listed.stdout)
+
+    def test_bsd_symbol_index_is_not_an_object(self):
+        # REG-1023. Toto on b6d01511: after the per-member rewrite, llvm-nm
+        # failed on out/m000001.o with "The file was not recognized as a valid
+        # object file". macOS llvm-ar stores the symbol index as a BSD #1/N
+        # member whose payload name is __.SYMDEF. That body is not a Mach-O.
+        # Hide aborted before it could rename rust_eh_personality.
+        archive = self._personality_archive("symdef")
+        result = self._hide_personality(archive, objcopy=self._OBJCOPY_NOOP)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("renamed rust_eh_personality", result.stdout)
+        self.assertEqual(result.objcopy_log.count("--redefine-sym "), 3)
+        text = subprocess.check_output(["nm", "-g", str(archive)], text=True)
+        self.assertIn(" T zeus_visual_eh_personality", text)
+        self.assertNotIn("rust_eh_personality", text)
+        self.assertEqual(self._symbol_lines(text, "T", "keeper"), 1)
+        dest = archive.parent / "rebuilt-members"
+        dest.mkdir()
+        subprocess.check_call(["ar", "x", str(archive)], cwd=dest)
+        members = [path for path in dest.iterdir() if path.is_file()]
+        self.assertEqual(len(members), 3, dest)
+        for member in members:
+            listed = subprocess.run(["nm", "-g", str(member)], text=True, capture_output=True)
+            self.assertEqual(listed.returncode, 0, f"{member.name}: {listed.stderr}")
+            self.assertNotIn("not recognized", listed.stderr)
+            self.assertNotIn("file format not recognized", listed.stderr)
 
     def _defining_archive(self, bitcode, suffix=False):
         root = Path(tempfile.mkdtemp(prefix="zeus-defining-"))
@@ -721,7 +755,8 @@ raise SystemExit(1)
         symtab = (0x2).to_bytes(4, "little") + (24).to_bytes(4, "little")
         symtab += sym_off.to_bytes(4, "little") + (3).to_bytes(4, "little")
         symtab += str_off.to_bytes(4, "little") + len(strings).to_bytes(4, "little")
-        mach_header = b"\xfe\xed\xfa\xcf"
+        # MH_CIGAM_64. arm64 macOS objects use this little-endian magic.
+        mach_header = b"\xcf\xfa\xed\xfe"
         mach_header += (0x0100000C).to_bytes(4, "little")  # CPU_TYPE_ARM64
         mach_header += (0).to_bytes(4, "little")
         mach_header += (1).to_bytes(4, "little")  # MH_OBJECT
@@ -731,8 +766,18 @@ raise SystemExit(1)
         mach_header += (0).to_bytes(4, "little")
         return mach_header + segment + symtab + text + bitcode + symbols + strings
 
+    def _find_llvm_nm(self):
+        found = shutil.which("llvm-nm")
+        if found:
+            return found
+        for folder in ("/usr/lib/llvm-18/bin", "/usr/lib/llvm-20/bin", "/opt/homebrew/opt/llvm/bin"):
+            candidate = Path(folder) / "llvm-nm"
+            if candidate.is_file() and os.access(candidate, os.X_OK):
+                return str(candidate)
+        return None
+
     def _macho_symbols(self, data):
-        self.assertEqual(data[:4], b"\xfe\xed\xfa\xcf")
+        self.assertEqual(data[:4], b"\xcf\xfa\xed\xfe")
         ncmds = int.from_bytes(data[16:20], "little")
         cursor = 32
         sym = None
@@ -822,6 +867,20 @@ raise SystemExit(1)
         if kind == "bsd":
             archive = root / "libzeus_visual.a"
             archive.write_bytes(self._bsd_archive([
+                (b"keeper.o", objects["keep"].read_bytes()),
+                (b"personality.o", objects["def"].read_bytes()),
+                (b"use.o", objects["use"].read_bytes()),
+            ]))
+            return archive
+        if kind == "symdef":
+            # llvm-ar on macOS: #1/12 and the name __.SYMDEF\0\0\0, then a
+            # second index some ranlib builds name __.SYMDEF SORTED. Neither
+            # body is an object. The bytes after the name are the index.
+            archive = root / "libzeus_visual.a"
+            index = b"\x20\x00\x00\x00" + b"\x00" * 32
+            archive.write_bytes(self._bsd_archive([
+                (b"__.SYMDEF\x00\x00\x00", index),
+                (b"__.SYMDEF SORTED\x00\x00\x00\x00", index),
                 (b"keeper.o", objects["keep"].read_bytes()),
                 (b"personality.o", objects["def"].read_bytes()),
                 (b"use.o", objects["use"].read_bytes()),
