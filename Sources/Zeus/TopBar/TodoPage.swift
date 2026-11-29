@@ -4,35 +4,35 @@ import ZeusCore
 
 /// The to-do list speaks whether done items are shown and whether voice add is on. It does not add or clear one.
 enum TodoShownVoice {
-    static var speakList: () -> Void = {}
+    @MainActor static var speakList: () -> Void = {}
 }
 
 /// The to-do line speaks whether a to-do is typed and how many suggestions are showing. The words stay unspoken.
 enum TodoLineVoice {
-    static var speakLine: () -> Void = {}
+    @MainActor static var speakLine: () -> Void = {}
 }
 
 /// The to-do mic speaks whether it is listening and whether the line is empty. It does not start listening.
 enum TodoMicVoice {
-    static var speakMic: () -> Void = {}
+    @MainActor static var speakMic: () -> Void = {}
 }
 
 /// The to-do notices speak a microphone problem, a warning, and whether the list is on this Mac, a note, or read only.
 /// The words stay unspoken. Nothing is added.
 enum TodoNoticeVoice {
-    static var speakNotice: () -> Void = {}
+    @MainActor static var speakNotice: () -> Void = {}
 }
 
 /// The done to-do footer speaks Show done or Hide done, and whether Clear done is on the page.
 /// Titles stay unspoken. Nothing is shown, hidden, or cleared.
 enum TodoClearVoice {
-    static var speakClear: () -> Void = {}
+    @MainActor static var speakClear: () -> Void = {}
 }
 
 /// The to-do row speaks Move up, Move down, Change due date, and Delete, and whether a due chip is up.
 /// Titles stay unspoken. Nothing is moved or deleted.
 enum TodoRowVoice {
-    static var speakRow: () -> Void = {}
+    @MainActor static var speakRow: () -> Void = {}
 }
 
 /// The To-do tab: one input line on top, the list underneath, Glance's compact row style.
@@ -346,7 +346,7 @@ private struct TodoField: NSViewRepresentable {
 /// Today's brain list speaks how many tasks are showing and how many are for today.
 /// It does not scan a folder or speak a task name.
 enum BrainTodayVoice {
-    static var speakToday: () -> Void = {}
+    @MainActor static var speakToday: () -> Void = {}
 }
 
 /// "What do I have today?" from the second brain, shown beside the Today tab.

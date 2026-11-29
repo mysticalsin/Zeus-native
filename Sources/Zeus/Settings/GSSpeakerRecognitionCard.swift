@@ -4,25 +4,25 @@ import ZeusCore
 
 /// Speaker recognition speaks the two models and call-window names. It does not download a model or ask for Accessibility.
 enum SpeakerSetupVoice {
-    static var speakSetup: () -> Void = {}
+    @MainActor static var speakSetup: () -> Void = {}
     /// Whether names from the call window are already allowed. Reading this does not ask.
-    static var namesOn: () -> Bool = { AXIsProcessTrusted() }
+    @MainActor static var namesOn: () -> Bool = { AXIsProcessTrusted() }
 }
 
 /// Tell voices apart and Follow speakers live speak Download, Cancel, or Try again. Nothing is downloaded.
 enum ModelButtonVoice {
-    static var speakModel: () -> Void = {}
-    static var onPage = false
-    static var apart = "Hidden"
-    static var live = "Hidden"
+    @MainActor static var speakModel: () -> Void = {}
+    @MainActor static var onPage = false
+    @MainActor static var apart = "Hidden"
+    @MainActor static var live = "Hidden"
 
-    static func sync(apart: String, live: String) {
+    @MainActor static func sync(apart: String, live: String) {
         onPage = true
         self.apart = apart
         self.live = live
     }
 
-    static func close() {
+    @MainActor static func close() {
         onPage = false
         apart = "Hidden"
         live = "Hidden"
@@ -31,18 +31,18 @@ enum ModelButtonVoice {
 
 /// Delete all and Keep speak which saved-voice buttons are up. Nothing is deleted.
 enum WipeButtonVoice {
-    static var speakWipe: () -> Void = {}
-    static var onPage = false
-    static var wipe = "Dim"
-    static var keep = "Hidden"
+    @MainActor static var speakWipe: () -> Void = {}
+    @MainActor static var onPage = false
+    @MainActor static var wipe = "Dim"
+    @MainActor static var keep = "Hidden"
 
-    static func sync(wipe: String, keep: String) {
+    @MainActor static func sync(wipe: String, keep: String) {
         onPage = true
         self.wipe = wipe
         self.keep = keep
     }
 
-    static func close() {
+    @MainActor static func close() {
         onPage = false
         wipe = "Dim"
         keep = "Hidden"

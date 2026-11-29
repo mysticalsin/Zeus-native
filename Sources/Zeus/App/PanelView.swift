@@ -4,23 +4,23 @@ import ZeusCore
 /// Finish Setup and the Chrome buttons speak Connect Chrome, Disconnect, or Show Extension.
 /// Nothing is connected or opened.
 enum PanelButtonVoice {
-    static var speakPanel: () -> Void = {}
-    static var read: () -> (setup: String, chrome: String) = { ("Hidden", "Connect") }
+    @MainActor static var speakPanel: () -> Void = {}
+    @MainActor static var read: () -> (setup: String, chrome: String) = { ("Hidden", "Connect") }
 }
 
 /// Turn On and the Claude button speak only while the menu panel is up.
 /// Nothing is opened or connected.
 enum PopButtonVoice {
-    static var speakPop: () -> Void = {}
-    static var read: () -> (gate: String, code: String) = { ("Away", "Away") }
+    @MainActor static var speakPop: () -> Void = {}
+    @MainActor static var read: () -> (gate: String, code: String) = { ("Away", "Away") }
 }
 
 /// The Chrome card speaks whether the bridge is registered and whether the extension is loaded.
 /// It does not connect Chrome or ping the extension.
 enum ChromeLinkVoice {
-    static var speakLink: () -> Void = {}
-    static var bridgeOn: () -> Bool = { false }
-    static var extensionOn: () -> Bool = { false }
+    @MainActor static var speakLink: () -> Void = {}
+    @MainActor static var bridgeOn: () -> Bool = { false }
+    @MainActor static var extensionOn: () -> Bool = { false }
 }
 
 struct PanelView: View {

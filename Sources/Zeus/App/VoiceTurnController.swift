@@ -11587,11 +11587,11 @@ final class VoiceTurnController {
 
     /// The saved talk key and bolt captions. A custom chord stays unspoken. Reading them does not change the key.
     private func talkHoldParts() -> (key: String, captions: String) {
-        let stored = UserDefaults.standard.string(forKey: Shortcut.talkKey)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let stored = UserDefaults.standard.string(forKey: ShortcutStore.talkKey)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let key: String
         if stored.isEmpty {
             key = "Default"
-        } else if let parsed = Shortcut.parse(stored), parsed == Shortcut.talkDefault {
+        } else if let parsed = Shortcut.parse(stored), parsed == ShortcutStore.talkDefault {
             key = "Default"
         } else {
             key = "Chosen"
@@ -30194,16 +30194,16 @@ final class VoiceTurnController {
     }
 
     /// The home card button, or a spoken "what does the home card button say", says Start focus or Open Agents.
-    func sayHomeCards() {
-        presentHomeCards(speak: true)
+    func sayHomeCardButtons() {
+        presentHomeCardButtons(speak: true)
     }
 
-    private func answerHomeCards(speak: Bool) -> TurnResult {
-        presentHomeCards(speak: speak)
+    private func answerHomeCardButtons(speak: Bool) -> TurnResult {
+        presentHomeCardButtons(speak: speak)
         return TurnResult(spoken: homeCardLine())
     }
 
-    private func presentHomeCards(speak: Bool) {
+    private func presentHomeCardButtons(speak: Bool) {
         let parts = homeCardParts()
         let line = HomeCardAsk.line(focus: parts.focus, agents: parts.agents)
         let plan = HomeCardDraw.plan(focus: parts.focus, agents: parts.agents)
@@ -34787,7 +34787,7 @@ final class VoiceTurnController {
             return result
         }
         if HomeCardAsk.matches(transcript) {
-            let result = answerHomeCards(speak: speak)
+            let result = answerHomeCardButtons(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

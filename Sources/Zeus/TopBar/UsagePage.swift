@@ -3,12 +3,12 @@ import ZeusCore
 
 /// The usage meter speaks whether it uses a saved limit and whether alerts are on. It does not scan logs.
 enum UsageMeterVoice {
-    static var speakMeter: () -> Void = {}
+    @MainActor static var speakMeter: () -> Void = {}
 }
 
 /// Usage cards speak how many are showing and how many have sessions this week. Tokens stay unspoken.
 enum UsageCardsVoice {
-    static var speakCards: () -> Void = {}
+    @MainActor static var speakCards: () -> Void = {}
 }
 
 /// Usage tab: one card per coding agent with its limit rings, reset countdowns and a

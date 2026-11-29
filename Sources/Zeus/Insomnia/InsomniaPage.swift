@@ -3,30 +3,30 @@ import ZeusCore
 
 /// The keep-awake session speaks whether it is running and whether it stops on its own. Nothing is started.
 enum AwakeRunVoice {
-    static var speakRun: () -> Void = {}
+    @MainActor static var speakRun: () -> Void = {}
 }
 
 /// The keep-awake menu speaks which length chip is on, or that it is hidden while a session runs.
 /// Nothing is started or stopped.
 enum AwakeMenuVoice {
-    static var speakMenu: () -> Void = {}
+    @MainActor static var speakMenu: () -> Void = {}
 }
 
 /// The keep-awake status rows speak the battery and how the last session ended.
 /// The lid and the heat stay on their own buttons. Nothing is started.
 enum AwakeStatusVoice {
-    static var speakStatus: () -> Void = {}
+    @MainActor static var speakStatus: () -> Void = {}
 }
 
 /// The keep-awake side rows speak frozen apps, the hotspot, and whether a nudge is off.
 /// Names and the hotspot name stay unspoken. Nothing is started.
 enum AwakeSideVoice {
-    static var speakSide: () -> Void = {}
+    @MainActor static var speakSide: () -> Void = {}
 }
 
 /// Start, Stop, the hour buttons, and Set up lid-closed mode. Nothing is started or set up.
 enum PaceButtonVoice {
-    static var speakPace: () -> Void = {}
+    @MainActor static var speakPace: () -> Void = {}
 }
 
 /// The Insomnia tab: type how long (or until when) the Mac stays awake, Start, and the lid-closed

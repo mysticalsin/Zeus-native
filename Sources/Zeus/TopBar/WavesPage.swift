@@ -3,13 +3,13 @@ import ZeusCore
 
 /// The live spectrum speaks whether it is running and whether a track is playing. It does not start the spectrum or say the song.
 enum WavesLiveVoice {
-    static var speakLive: () -> Void = {}
+    @MainActor static var speakLive: () -> Void = {}
 }
 
 /// The waves hint speaks whether recording is off, waiting, quiet, or moving, and whether Allow is on the page.
 /// It does not ask for permission or start the spectrum.
 enum WavesHintVoice {
-    static var speakHint: () -> Void = {}
+    @MainActor static var speakHint: () -> Void = {}
 }
 
 /// Waves tab: a big live spectrum of whatever the Mac is playing, with the current track beside it.

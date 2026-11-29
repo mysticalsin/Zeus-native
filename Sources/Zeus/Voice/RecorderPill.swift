@@ -5,7 +5,7 @@ import ZeusCore
 
 /// Cancel and Finish speak only while the dictation pill is listening. Nothing is cancelled or finished.
 enum DoseButtonVoice {
-    static var speakDose: () -> Void = {}
+    @MainActor static var speakDose: () -> Void = {}
 }
 
 /// Floating recorder: a small floating pill at the bottom of the screen with a live

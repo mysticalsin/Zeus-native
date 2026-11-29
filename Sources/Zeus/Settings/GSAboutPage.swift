@@ -4,36 +4,36 @@ import ZeusCore
 
 /// Updates speak whether automatic checks are on and whether a feed is set. The address stays unspoken, and nothing is fetched.
 enum UpdateSetupVoice {
-    static var speakUpdates: () -> Void = {}
+    @MainActor static var speakUpdates: () -> Void = {}
 }
 
 /// Check now and the update button speak whether Check now is on the About card,
 /// and whether Dismiss is beside the update button. Nothing is fetched or dismissed.
 enum MarkButtonVoice {
-    static var speakMark: () -> Void = {}
+    @MainActor static var speakMark: () -> Void = {}
     /// Settings is on screen, so the page badge can show Dismiss.
-    static var settingsUp = false
+    @MainActor static var settingsUp = false
     /// The About card is the page on screen.
-    static var about = false
+    @MainActor static var about = false
     /// The Settings page is drawing the update badge.
-    static var settingsBadge = false
+    @MainActor static var settingsBadge = false
     /// The menu bar is drawing the update button.
-    static var menuShown = false
+    @MainActor static var menuShown = false
 }
 
 /// Show, Privacy settings, GitHub, and Done speak which About buttons are up.
 /// Nothing is opened or dismissed.
 enum AboutButtonVoice {
-    static var speakAbout: () -> Void = {}
-    static var onPage = false
-    static var done = false
+    @MainActor static var speakAbout: () -> Void = {}
+    @MainActor static var onPage = false
+    @MainActor static var done = false
 
-    static func sync(sheet: Bool) {
+    @MainActor static func sync(sheet: Bool) {
         onPage = true
         done = sheet
     }
 
-    static func close() {
+    @MainActor static func close() {
         onPage = false
         done = false
     }

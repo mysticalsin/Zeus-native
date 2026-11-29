@@ -18,7 +18,7 @@ final class SecretDrafts {
 /// The account buttons speak Sign out and whether the key buttons say Save or Remove.
 /// Nothing is saved or removed.
 enum AccountButtonVoice {
-    static var speakAccount: () -> Void = {}
+    @MainActor static var speakAccount: () -> Void = {}
 }
 
 /// Assistant: account (your own keys, or ChatGPT sign-in later), model and behaviour.
@@ -27,9 +27,9 @@ struct AssistantSettings: View {
     let drafts: SecretDrafts
     private var store: SettingsStore { .shared }
     /// The Provider menu speaks who answers. It does not read a key.
-    static var speakProvider: () -> Void = {}
+    @MainActor static var speakProvider: () -> Void = {}
     /// The Model menu speaks the selected model and whether that provider has a key. It does not save one.
-    static var speakModel: () -> Void = {}
+    @MainActor static var speakModel: () -> Void = {}
 
     var body: some View {
         VStack(alignment: .leading, spacing: Glass.gap) {

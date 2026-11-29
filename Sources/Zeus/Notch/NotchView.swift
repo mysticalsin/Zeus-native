@@ -655,12 +655,12 @@ private struct ElapsedText: View {
 /// A waiting approval speaks whether it is marked danger, counting down, or able to allow the whole chat.
 /// It does not approve or deny.
 enum ApprovalCardVoice {
-    static var speakCard: () -> Void = {}
+    @MainActor static var speakCard: () -> Void = {}
 }
 
 /// Deny, Approve, and the plan and question buttons. Nothing is approved or denied.
 enum VerdictButtonVoice {
-    static var speakVerdict: () -> Void = {}
+    @MainActor static var speakVerdict: () -> Void = {}
 }
 
 private struct ApprovalBody: View {

@@ -5,97 +5,97 @@ import ZeusCore
 
 /// The Day to day card speaks which of its six switches are on. It does not change them.
 enum DayToDayVoice {
-    static var speakDay: () -> Void = {}
+    @MainActor static var speakDay: () -> Void = {}
 }
 
 /// The music display hold speaks the switch and whether the screen is being held. It does not start a hold.
 enum MusicHoldVoice {
-    static var speakHold: () -> Void = {}
+    @MainActor static var speakHold: () -> Void = {}
 }
 
 /// The Agent notifications card speaks errors, the stall, and quiet while sharing. It does not ask macOS.
 enum NotifySetupVoice {
-    static var speakNotices: () -> Void = {}
+    @MainActor static var speakNotices: () -> Void = {}
 }
 
 /// Screen sharing speaks the share switch, the hide switch, and whether shares show Zeus. It does not change them.
 enum ShareSeenVoice {
-    static var speakSeen: () -> Void = {}
+    @MainActor static var speakSeen: () -> Void = {}
 }
 
 /// Permission requests and finished-agent banners. It does not ask macOS for notification permission.
 enum AskFinishVoice {
-    static var speakAsks: () -> Void = {}
+    @MainActor static var speakAsks: () -> Void = {}
 }
 
 /// The Weather card speaks the city and the units. It does not fetch a forecast.
 enum WeatherPlaceVoice {
-    static var speakPlace: () -> Void = {}
+    @MainActor static var speakPlace: () -> Void = {}
 }
 
 /// The Home style and Physical finish rows speak the frame. They do not change the card pictures.
 enum HomeFrameVoice {
-    static var speakFrame: () -> Void = {}
+    @MainActor static var speakFrame: () -> Void = {}
 }
 
 /// The Screen card speaks the bottom-corner rounding and the size. It does not move a window.
 enum ScreenCornerVoice {
-    static var speakCorners: () -> Void = {}
+    @MainActor static var speakCorners: () -> Void = {}
 }
 
 /// The Card details card speaks auto-hide and the close delay. It does not close the notch.
 enum NotchCloseVoice {
-    static var speakClose: () -> Void = {}
+    @MainActor static var speakClose: () -> Void = {}
 }
 
 /// The Everyday actions rows speak which lights are on. They do not change them.
 enum EverydayLightsVoice {
-    static var speakLights: () -> Void = {}
+    @MainActor static var speakLights: () -> Void = {}
 }
 
 /// The halo arm and island rows speak those two choices. They do not change the light picture.
 enum HaloArmVoice {
-    static var speakArm: () -> Void = {}
+    @MainActor static var speakArm: () -> Void = {}
 }
 
 /// The Music rows speak the four music lights. They do not start playback.
 enum MusicLightsVoice {
-    static var speakLights: () -> Void = {}
+    @MainActor static var speakLights: () -> Void = {}
     /// The live music-wave switch. A missing key is on, the same as the notch.
-    static var wingsOn: () -> Bool = {
+    @MainActor static var wingsOn: () -> Bool = {
         UserDefaults.standard.object(forKey: "topBar.musicWings") as? Bool ?? true
     }
 }
 
 /// The Running card speaks the look, how the notch opens, and the hover delay. It does not open the notch.
 enum RunningCardVoice {
-    static var speakCard: () -> Void = {}
+    @MainActor static var speakCard: () -> Void = {}
 }
 
 /// The microphone and speech buttons speak Allow, Open System Settings, or that the button is hidden.
 /// Nothing is requested.
 enum HearButtonVoice {
-    static var speakHear: () -> Void = {}
+    @MainActor static var speakHear: () -> Void = {}
 }
 
 /// The camera and screen-recording buttons speak Allow or Open System Settings. Nothing is requested.
 enum CamButtonVoice {
-    static var speakCam: () -> Void = {}
-    static var read: () -> (camera: String, screen: String) = { ("Hidden", "Hidden") }
+    @MainActor static var speakCam: () -> Void = {}
+    @MainActor static var read: () -> (camera: String, screen: String) = { ("Hidden", "Hidden") }
 }
 
 /// The permission buttons speak Allow all, and whether the automation button says Allow or Allow more.
 /// Nothing is requested.
 enum PermButtonVoice {
-    static var speakButtons: () -> Void = {}
-    static var read: () -> (sweep: String, auto: String) = { ("Hidden", "Allow") }
+    @MainActor static var speakButtons: () -> Void = {}
+    @MainActor static var read: () -> (sweep: String, auto: String) = { ("Hidden", "Allow") }
 }
 
 /// The Notifications row and the banner row speak Allow, or Open System Settings.
 /// Nothing is requested.
 enum BellButtonVoice {
-    static var speakBell: () -> Void = {}
-    static var read: () -> (note: String, pane: String) = { ("Hidden", "Hidden") }
+    @MainActor static var speakBell: () -> Void = {}
+    @MainActor static var read: () -> (note: String, pane: String) = { ("Hidden", "Hidden") }
 }
 
 /// What the Settings pages read and do.
@@ -183,18 +183,18 @@ private extension View {
 
 /// Codex, Claude Code, and Open guide. Nothing is chosen or opened.
 enum AgentPickVoice {
-    static var speakPick: () -> Void = {}
-    static var onPage = false
-    static var pick = "Away"
-    static var guide = "Away"
+    @MainActor static var speakPick: () -> Void = {}
+    @MainActor static var onPage = false
+    @MainActor static var pick = "Away"
+    @MainActor static var guide = "Away"
 
-    static func sync(pick: String) {
+    @MainActor static func sync(pick: String) {
         onPage = true
         self.pick = pick
         guide = "Shown"
     }
 
-    static func close() {
+    @MainActor static func close() {
         onPage = false
         pick = "Away"
         guide = "Away"
@@ -341,18 +341,18 @@ struct GSSetupCard: View {
 
 /// Say it and Reset on the appearance page. Nothing is spoken or moved.
 enum LookButtonVoice {
-    static var speakLook: () -> Void = {}
-    static var onPage = false
-    static var say = "Away"
-    static var reset = "Away"
+    @MainActor static var speakLook: () -> Void = {}
+    @MainActor static var onPage = false
+    @MainActor static var say = "Away"
+    @MainActor static var reset = "Away"
 
-    static func sync(say: String) {
+    @MainActor static func sync(say: String) {
         onPage = true
         self.say = say
         reset = "Shown"
     }
 
-    static func close() {
+    @MainActor static func close() {
         onPage = false
         say = "Away"
         reset = "Away"
@@ -740,12 +740,12 @@ private struct AppearancePage: View {
 
 /// The world clock and countdown speak the city choice, whether a title is set, and the day. The words stay unspoken.
 enum HomeLaterVoice {
-    static var speakLater: () -> Void = {}
+    @MainActor static var speakLater: () -> Void = {}
 }
 
 /// The Home backdrop speaks the drawing and whether it moves. It does not change the backdrop.
 enum HomeBackdropVoice {
-    static var speakBackdrop: () -> Void = {}
+    @MainActor static var speakBackdrop: () -> Void = {}
 }
 
 /// Home: which widget each of the four cards shows, its style, the backdrop. The same choices as Customize Home on the notch.
@@ -823,18 +823,18 @@ private struct HomeAppearanceCard: View {
 /// The tab row speaks Move earlier, Move later, and whether a switch for a tab that is off is dim.
 /// Nothing is moved or switched.
 enum TabButtonVoice {
-    static var speakMove: () -> Void = {}
-    static var onPage = false
-    static var move = "Hidden"
-    static var wait = "Ready"
+    @MainActor static var speakMove: () -> Void = {}
+    @MainActor static var onPage = false
+    @MainActor static var move = "Hidden"
+    @MainActor static var wait = "Ready"
 
-    static func sync(_ layout: TopBarLayout) {
+    @MainActor static func sync(_ layout: TopBarLayout) {
         onPage = true
         move = layout.tabs.contains { $0 != .home } ? "Shown" : "Hidden"
         wait = layout.isFull() ? "Dim" : "Ready"
     }
 
-    static func close() {
+    @MainActor static func close() {
         onPage = false
         move = "Hidden"
         wait = "Ready"
@@ -919,18 +919,18 @@ private struct TopBarTabsCard: View {
 
 /// The cue and voice-cue previews say Play. Nothing is played.
 enum CuePlayVoice {
-    static var speakCue: () -> Void = {}
-    static var onPage = false
-    static var cue = "Away"
-    static var voice = "Away"
+    @MainActor static var speakCue: () -> Void = {}
+    @MainActor static var onPage = false
+    @MainActor static var cue = "Away"
+    @MainActor static var voice = "Away"
 
-    static func sync(voice: String) {
+    @MainActor static func sync(voice: String) {
         onPage = true
         cue = "Ready"
         self.voice = voice
     }
 
-    static func close() {
+    @MainActor static func close() {
         onPage = false
         cue = "Away"
         voice = "Away"
@@ -1141,23 +1141,23 @@ private struct GSNotificationsPage: View {
 
 /// The second talk key and the dictation shortcut. Nothing is recorded and listening does not start.
 enum ExtraKeyVoice {
-    static var speakExtra: () -> Void = {}
+    @MainActor static var speakExtra: () -> Void = {}
 }
 
 /// Turn off and Reset on the shortcut menus. Nothing is turned off or reset.
 enum GearButtonVoice {
-    static var speakGear: () -> Void = {}
-    static var onPage = false
-    static var off = "Away"
-    static var reset = "Away"
+    @MainActor static var speakGear: () -> Void = {}
+    @MainActor static var onPage = false
+    @MainActor static var off = "Away"
+    @MainActor static var reset = "Away"
 
-    static func sync(off: String, reset: String) {
+    @MainActor static func sync(off: String, reset: String) {
         onPage = true
         self.off = off
         self.reset = reset
     }
 
-    static func close() {
+    @MainActor static func close() {
         onPage = false
         off = "Away"
         reset = "Away"
@@ -1364,23 +1364,23 @@ private struct ShortcutsPage: View {
 
 /// Learned shortcuts speak how many are saved and whether one was saved today. The phrases stay unspoken.
 enum LearnedBoardVoice {
-    static var speakBoard: () -> Void = {}
+    @MainActor static var speakBoard: () -> Void = {}
 }
 
 /// Undo on each saved shortcut. The phrases stay unspoken. Nothing is undone.
 enum LearnUndoVoice {
-    static var speakUndo: () -> Void = {}
-    static var onPage = false
-    static var undo = "Away"
-    static var today = "Away"
+    @MainActor static var speakUndo: () -> Void = {}
+    @MainActor static var onPage = false
+    @MainActor static var undo = "Away"
+    @MainActor static var today = "Away"
 
-    static func sync(undo: String, today: String) {
+    @MainActor static func sync(undo: String, today: String) {
         onPage = true
         self.undo = undo
         self.today = today
     }
 
-    static func close() {
+    @MainActor static func close() {
         onPage = false
         undo = "Away"
         today = "Away"
@@ -1439,8 +1439,8 @@ private final class LearnedShortcutList: ObservableObject {
 /// The connection buttons speak Connect or Repair, and Check again sits beside each one.
 /// Nothing is connected.
 enum JoinButtonVoice {
-    static var speakJoin: () -> Void = {}
-    static var read: () -> (claude: String, codex: String) = { ("Connect", "Connect") }
+    @MainActor static var speakJoin: () -> Void = {}
+    @MainActor static var read: () -> (claude: String, codex: String) = { ("Connect", "Connect") }
 }
 
 private struct IntegrationsPage: View {
@@ -1484,18 +1484,18 @@ private struct IntegrationsPage: View {
 
 /// Copy and Show on the Murmure page, and whether dictation sounds are on. Nothing is copied.
 enum MurmurButtonVoice {
-    static var speakMurmur: () -> Void = {}
-    static var onPage = false
-    static var see = "Away"
-    static var sound = "Away"
+    @MainActor static var speakMurmur: () -> Void = {}
+    @MainActor static var onPage = false
+    @MainActor static var see = "Away"
+    @MainActor static var sound = "Away"
 
-    static func sync(sound: String) {
+    @MainActor static func sync(sound: String) {
         onPage = true
         see = "Here"
         self.sound = sound
     }
 
-    static func close() {
+    @MainActor static func close() {
         onPage = false
         see = "Away"
         sound = "Away"
@@ -1565,18 +1565,18 @@ private struct MurmurePage: View {
 
 /// Reset the default words. The custom words stay unspoken. Nothing is reset.
 enum WordButtonVoice {
-    static var speakWords: () -> Void = {}
-    static var onPage = false
-    static var see = "Away"
-    static var list = "Away"
+    @MainActor static var speakWords: () -> Void = {}
+    @MainActor static var onPage = false
+    @MainActor static var see = "Away"
+    @MainActor static var list = "Away"
 
-    static func sync(list: String) {
+    @MainActor static func sync(list: String) {
         onPage = true
         see = "Here"
         self.list = list
     }
 
-    static func close() {
+    @MainActor static func close() {
         onPage = false
         see = "Away"
         list = "Away"
@@ -1722,18 +1722,18 @@ private struct WakeWordCard: View {
 /// The license card speaks Activate a license, and Use another license or Try again.
 /// Nothing is activated.
 enum SeatButtonVoice {
-    static var speakSeat: () -> Void = {}
+    @MainActor static var speakSeat: () -> Void = {}
     /// The license card is the page on screen.
-    static var page = false
+    @MainActor static var page = false
     /// The license field has a key. The key itself stays unspoken.
-    static var keyFilled = false
+    @MainActor static var keyFilled = false
 
-    static func sync(key: String) {
+    @MainActor static func sync(key: String) {
         page = true
         keyFilled = !key.trimmingCharacters(in: .whitespaces).isEmpty
     }
 
-    static func close() {
+    @MainActor static func close() {
         page = false
         keyFilled = false
     }
@@ -1797,109 +1797,109 @@ private struct LicensePage: View {
 
 /// The waves speak the style and whether system audio is allowed. They do not ask or start the spectrum.
 enum WavesSetupVoice {
-    static var speakWaves: () -> Void = {}
+    @MainActor static var speakWaves: () -> Void = {}
 }
 
 /// The other notch lights speak mute, the system HUD, the edge, peeks, and an added event. They do not change them.
 enum HudExtraVoice {
-    static var speakExtras: () -> Void = {}
+    @MainActor static var speakExtras: () -> Void = {}
 }
 
 /// The four extra agent sounds speak their switches. Nothing is played.
 enum ExtraSoundVoice {
-    static var speakExtra: () -> Void = {}
+    @MainActor static var speakExtra: () -> Void = {}
 }
 
 /// The talk microphone speaks Automatic, this Mac, a chosen input, or unavailable. It does not start listening.
 enum TalkMicVoice {
-    static var speakMic: () -> Void = {}
+    @MainActor static var speakMic: () -> Void = {}
 }
 
 /// Whether talk can see the screen, and whether it draws while answering. Nothing is captured.
 enum TalkSightVoice {
-    static var speakSight: () -> Void = {}
+    @MainActor static var speakSight: () -> Void = {}
 }
 
 /// The companion and the agent face. Nothing is changed.
 enum CompanionVoice {
-    static var speakCompanion: () -> Void = {}
+    @MainActor static var speakCompanion: () -> Void = {}
 }
 
 /// The halo entrance speaks the animation. It does not play it or change it.
 enum HaloEntranceVoice {
-    static var speakEntrance: () -> Void = {}
+    @MainActor static var speakEntrance: () -> Void = {}
 }
 
 /// The halo measures speak strength, speed, and thickness. They do not play the entrance.
 enum HaloMeasureVoice {
-    static var speakMeasure: () -> Void = {}
+    @MainActor static var speakMeasure: () -> Void = {}
 }
 
 /// The halo wash speaks the wallpaper match and the edge wave. It does not sample the desktop or flash the wave.
 enum HaloWashVoice {
-    static var speakWash: () -> Void = {}
+    @MainActor static var speakWash: () -> Void = {}
 }
 
 /// Arrival lights speak the AirDrop glow, the screenshot cue, and whether those folders were asked. Nothing is listed.
 enum ArrivalLightsVoice {
-    static var speakLights: () -> Void = {}
+    @MainActor static var speakLights: () -> Void = {}
 }
 
 /// Sound feedback speaks the master switch and the cue volume. It does not play a sound.
 enum FeedbackSetupVoice {
-    static var speakFeedback: () -> Void = {}
+    @MainActor static var speakFeedback: () -> Void = {}
 }
 
 /// System banners speak the Zeus switch, banner dismiss, and whether any apps are chosen. App names stay unspoken.
 enum BannerSetupVoice {
-    static var speakBanners: () -> Void = {}
+    @MainActor static var speakBanners: () -> Void = {}
 }
 
 /// Approval keywords speak listening and whether each list is still the default. Custom words stay unspoken.
 enum KeywordSetupVoice {
-    static var speakWords: () -> Void = {}
+    @MainActor static var speakWords: () -> Void = {}
 }
 
 /// Privacy speaks project details, synced lyrics, and Chrome media. It does not fetch or change them.
 enum ShareSetupVoice {
-    static var speakShare: () -> Void = {}
+    @MainActor static var speakShare: () -> Void = {}
 }
 
 /// New chats speak whether Claude Code and Codex are offered and connected. Nothing is connected or changed.
 enum OfferSetupVoice {
-    static var speakOffer: () -> Void = {}
-    static var claudeConnected: () -> Bool = { false }
-    static var codexConnected: () -> Bool = { false }
+    @MainActor static var speakOffer: () -> Void = {}
+    @MainActor static var claudeConnected: () -> Bool = { false }
+    @MainActor static var codexConnected: () -> Bool = { false }
 }
 
 /// Automation speaks Music, Spotify, Keynote, and PowerPoint. It does not ask macOS.
 enum ScriptSetupVoice {
-    static var speakScript: () -> Void = {}
+    @MainActor static var speakScript: () -> Void = {}
 }
 
 /// Location, Full Disk Access, and key access speak their states. Nothing is requested.
 enum LocalAccessVoice {
-    static var speakLocal: () -> Void = {}
+    @MainActor static var speakLocal: () -> Void = {}
 }
 
 /// The default agent for a new chat speaks Claude Code or Codex. It does not open a chat.
 enum DefaultAgentVoice {
-    static var speakAgent: () -> Void = {}
+    @MainActor static var speakAgent: () -> Void = {}
 }
 
 /// The agent picker shortcut and keyboard answers speak together. They do not change a shortcut.
 enum PickerSetupVoice {
-    static var speakPicker: () -> Void = {}
+    @MainActor static var speakPicker: () -> Void = {}
 }
 
 /// Accessibility, Calendar, and Reminders speak their states. Nothing is requested.
 enum GrantVoice {
-    static var speakGrants: () -> Void = {}
+    @MainActor static var speakGrants: () -> Void = {}
 }
 
 /// Microphone, speech recognition and the camera speak their states. Nothing is requested.
 enum AccessVoice {
-    static var speakAccess: () -> Void = {}
+    @MainActor static var speakAccess: () -> Void = {}
 
     /// The three Access rows. Reading them does not raise a prompt.
     static func parts() -> (mic: String, speech: String, camera: String) {
@@ -1917,18 +1917,18 @@ enum AccessVoice {
 
 /// Accessibility and Location each say Allow until that permission is on. Nothing is requested.
 enum AllowRowVoice {
-    static var speakAllow: () -> Void = {}
-    static var onPage = false
-    static var access = "Away"
-    static var place = "Away"
+    @MainActor static var speakAllow: () -> Void = {}
+    @MainActor static var onPage = false
+    @MainActor static var access = "Away"
+    @MainActor static var place = "Away"
 
-    static func sync(access: String, place: String) {
+    @MainActor static func sync(access: String, place: String) {
         onPage = true
         self.access = access
         self.place = place
     }
 
-    static func close() {
+    @MainActor static func close() {
         onPage = false
         access = "Away"
         place = "Away"
@@ -1937,18 +1937,18 @@ enum AllowRowVoice {
 
 /// Calendar and Reminders each say Allow until that permission is on. Nothing is requested.
 enum DateAllowVoice {
-    static var speakDates: () -> Void = {}
-    static var onPage = false
-    static var day = "Away"
-    static var task = "Away"
+    @MainActor static var speakDates: () -> Void = {}
+    @MainActor static var onPage = false
+    @MainActor static var day = "Away"
+    @MainActor static var task = "Away"
 
-    static func sync(day: String, task: String) {
+    @MainActor static func sync(day: String, task: String) {
         onPage = true
         self.day = day
         self.task = task
     }
 
-    static func close() {
+    @MainActor static func close() {
         onPage = false
         day = "Away"
         task = "Away"
@@ -1957,18 +1957,18 @@ enum DateAllowVoice {
 
 /// Full Disk Access says Allow, and Allow Input Monitoring is separate. Nothing is requested.
 enum DiskAllowVoice {
-    static var speakDisk: () -> Void = {}
-    static var onPage = false
-    static var disk = "Away"
-    static var key = "Away"
+    @MainActor static var speakDisk: () -> Void = {}
+    @MainActor static var onPage = false
+    @MainActor static var disk = "Away"
+    @MainActor static var key = "Away"
 
-    static func sync(disk: String, key: String) {
+    @MainActor static func sync(disk: String, key: String) {
         onPage = true
         self.disk = disk
         self.key = key
     }
 
-    static func close() {
+    @MainActor static func close() {
         onPage = false
         disk = "Away"
         key = "Away"
@@ -2202,18 +2202,18 @@ private struct PermissionsPage: View {
 
 /// The closed notch speaks its drop and the waves' sensitivity. It does not move the bar.
 enum NotchFitVoice {
-    static var speakFit: () -> Void = {}
+    @MainActor static var speakFit: () -> Void = {}
 }
 
 /// Command-line control speaks the switch and the reset notice. It does not turn the switch on or dismiss the notice.
 enum CommandSetupVoice {
-    static var speakCommand: () -> Void = {}
+    @MainActor static var speakCommand: () -> Void = {}
 }
 
 /// Open extensions and Got it speak whether each button is on its card.
 /// Nothing is opened or dismissed.
 enum ExtButtonVoice {
-    static var speakExt: () -> Void = {}
+    @MainActor static var speakExt: () -> Void = {}
 }
 
 private struct PrivacyPage: View {
@@ -2300,18 +2300,18 @@ private struct PrivacyPage: View {
 
 /// Restart, and whether the local connection is up. Nothing is restarted.
 enum RestartButtonVoice {
-    static var speakRestart: () -> Void = {}
-    static var onPage = false
-    static var see = "Away"
-    static var link = "Away"
+    @MainActor static var speakRestart: () -> Void = {}
+    @MainActor static var onPage = false
+    @MainActor static var see = "Away"
+    @MainActor static var link = "Away"
 
-    static func sync(link: String) {
+    @MainActor static func sync(link: String) {
         onPage = true
         see = "Here"
         self.link = link
     }
 
-    static func close() {
+    @MainActor static func close() {
         onPage = false
         see = "Away"
         link = "Away"
@@ -2356,18 +2356,18 @@ private struct DiagnosticsPage: View {
 /// System Audio Recording: its status, and "Allow" (the only place besides the toggle and the Waves tab that may ask).
 /// The system audio button says Allow, Open System Settings, or it is hidden. Nothing is asked.
 enum PitchButtonVoice {
-    static var speakPitch: () -> Void = {}
-    static var onPage = false
-    static var face = "Away"
-    static var style = "Away"
+    @MainActor static var speakPitch: () -> Void = {}
+    @MainActor static var onPage = false
+    @MainActor static var face = "Away"
+    @MainActor static var style = "Away"
 
-    static func sync(face: String, style: String) {
+    @MainActor static func sync(face: String, style: String) {
         onPage = true
         self.face = face
         self.style = style
     }
 
-    static func close() {
+    @MainActor static func close() {
         onPage = false
         face = "Away"
         style = "Away"
@@ -2442,13 +2442,13 @@ private struct RunningCardMini: View {
 
 /// Downloads and Desktop access speak whether each has been asked. Nothing is requested.
 enum FolderScopeVoice {
-    static var speakFolders: () -> Void = {}
+    @MainActor static var speakFolders: () -> Void = {}
 }
 
 /// The AirDrop and screenshot buttons speak Allow, Open System Settings, or that the button is hidden.
 /// Nothing is requested.
 enum DropButtonVoice {
-    static var speakDrop: () -> Void = {}
+    @MainActor static var speakDrop: () -> Void = {}
 }
 
 private struct AirDropPermissionRow: View {

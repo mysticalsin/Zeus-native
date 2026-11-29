@@ -4,35 +4,35 @@ import ZeusCore
 
 /// Memory learning speaks whether it is on and how many meetings are forgotten. It does not learn, reset, or name a page.
 enum MemoryLearnVoice {
-    static var speakLearn: () -> Void = {}
+    @MainActor static var speakLearn: () -> Void = {}
 }
 
 /// Memory pages speak how many are saved and how many are pinned. Titles stay unspoken.
 enum MemoryPagesVoice {
-    static var speakPages: () -> Void = {}
+    @MainActor static var speakPages: () -> Void = {}
 }
 
 /// The Memory banners speak whether settings could be read, whether learning is paused, and whether a page warning is waiting.
 /// The warning words stay unspoken. Nothing is reset or learned.
 enum MemoryBannerVoice {
-    static var speakBanner: () -> Void = {}
+    @MainActor static var speakBanner: () -> Void = {}
 }
 
 /// Memory review speaks how many pages need review and how many are shared.
 /// Titles and reasons stay unspoken. Nothing is reviewed, exported, or promoted.
 enum MemoryReviewVoice {
-    static var speakReview: () -> Void = {}
+    @MainActor static var speakReview: () -> Void = {}
 }
 
 /// The Memory page speaks Pin or Unpin, and whether Export and Promote can be pressed.
 /// Nothing is pinned, exported, or deleted.
 enum WikiButtonVoice {
-    static var speakPage: () -> Void = {}
-    static var onPage = false
-    static var pin = "Away"
-    static var hand = "Away"
+    @MainActor static var speakPage: () -> Void = {}
+    @MainActor static var onPage = false
+    @MainActor static var pin = "Away"
+    @MainActor static var hand = "Away"
 
-    static func sync(page: WikiPage?, promotionOpen: Bool, acknowledged: Bool) {
+    @MainActor static func sync(page: WikiPage?, promotionOpen: Bool, acknowledged: Bool) {
         onPage = true
         guard let page else {
             pin = "Away"
@@ -51,7 +51,7 @@ enum WikiButtonVoice {
         }
     }
 
-    static func close() {
+    @MainActor static func close() {
         onPage = false
         pin = "Away"
         hand = "Away"
@@ -60,18 +60,18 @@ enum WikiButtonVoice {
 
 /// Explore connections, and the related page buttons. Nothing is opened.
 enum RelateButtonVoice {
-    static var speakRelate: () -> Void = {}
-    static var onPage = false
-    static var link = "Away"
-    static var rows = "Away"
+    @MainActor static var speakRelate: () -> Void = {}
+    @MainActor static var onPage = false
+    @MainActor static var link = "Away"
+    @MainActor static var rows = "Away"
 
-    static func sync(link: String, rows: String) {
+    @MainActor static func sync(link: String, rows: String) {
         onPage = true
         self.link = link
         self.rows = rows
     }
 
-    static func close() {
+    @MainActor static func close() {
         onPage = false
         link = "Away"
         rows = "Away"
@@ -80,18 +80,18 @@ enum RelateButtonVoice {
 
 /// Reset settings, and Reset and resume learning with Cancel. Nothing is reset.
 enum ResetButtonVoice {
-    static var speakReset: () -> Void = {}
-    static var onPage = false
-    static var reset = "Away"
-    static var ask = "Away"
+    @MainActor static var speakReset: () -> Void = {}
+    @MainActor static var onPage = false
+    @MainActor static var reset = "Away"
+    @MainActor static var ask = "Away"
 
-    static func sync(reset: String, ask: String) {
+    @MainActor static func sync(reset: String, ask: String) {
         onPage = true
         self.reset = reset
         self.ask = ask
     }
 
-    static func close() {
+    @MainActor static func close() {
         onPage = false
         reset = "Away"
         ask = "Away"
@@ -100,18 +100,18 @@ enum ResetButtonVoice {
 
 /// A page warning and a notice each say Dismiss. Nothing is dismissed.
 enum WarnButtonVoice {
-    static var speakWarn: () -> Void = {}
-    static var onPage = false
-    static var issue = "Away"
-    static var note = "Away"
+    @MainActor static var speakWarn: () -> Void = {}
+    @MainActor static var onPage = false
+    @MainActor static var issue = "Away"
+    @MainActor static var note = "Away"
 
-    static func sync(issue: String, note: String) {
+    @MainActor static func sync(issue: String, note: String) {
         onPage = true
         self.issue = issue
         self.note = note
     }
 
-    static func close() {
+    @MainActor static func close() {
         onPage = false
         issue = "Away"
         note = "Away"
@@ -120,18 +120,18 @@ enum WarnButtonVoice {
 
 /// Forget this meeting, and Forget with Cancel. Nothing is forgotten.
 enum ForgetButtonVoice {
-    static var speakForget: () -> Void = {}
-    static var onPage = false
-    static var meet = "Away"
-    static var ask = "Away"
+    @MainActor static var speakForget: () -> Void = {}
+    @MainActor static var onPage = false
+    @MainActor static var meet = "Away"
+    @MainActor static var ask = "Away"
 
-    static func sync(meet: String, ask: String) {
+    @MainActor static func sync(meet: String, ask: String) {
         onPage = true
         self.meet = meet
         self.ask = ask
     }
 
-    static func close() {
+    @MainActor static func close() {
         onPage = false
         meet = "Away"
         ask = "Away"
@@ -140,18 +140,18 @@ enum ForgetButtonVoice {
 
 /// Send to vault, Clear search, and Update from meetings. Nothing is exported or refreshed.
 enum MemoryBarVoice {
-    static var speakBar: () -> Void = {}
-    static var onPage = false
-    static var find = "Away"
-    static var fresh = "Away"
+    @MainActor static var speakBar: () -> Void = {}
+    @MainActor static var onPage = false
+    @MainActor static var find = "Away"
+    @MainActor static var fresh = "Away"
 
-    static func sync(find: String, fresh: String) {
+    @MainActor static func sync(find: String, fresh: String) {
         onPage = true
         self.find = find
         self.fresh = fresh
     }
 
-    static func close() {
+    @MainActor static func close() {
         onPage = false
         find = "Away"
         fresh = "Away"

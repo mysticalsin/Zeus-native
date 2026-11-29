@@ -6,7 +6,7 @@ import ZeusCore
 /// The license buttons speak Activate or Checking, and whether Deactivate, Try again, or Press again is on the page.
 /// The key stays unspoken. Nothing is activated or deactivated.
 enum LicenseButtonVoice {
-    static var speakButtons: () -> Void = {}
+    @MainActor static var speakButtons: () -> Void = {}
 }
 
 /// License: trial or licensed status, activate a key, seats on this Mac, deactivate to move.

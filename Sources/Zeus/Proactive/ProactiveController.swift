@@ -8,7 +8,7 @@ import ZeusCore
 
 /// Proactive notices speak the morning brief and due to-dos. They do not show a brief or schedule a notice.
 enum ProactiveSetupVoice {
-    static var speakSetup: () -> Void = {}
+    @MainActor static var speakSetup: () -> Void = {}
 }
 
 /// Proactive settings. Both start off. The morning brief does not raise the calendar prompt. Due nudges still ask for reminders.

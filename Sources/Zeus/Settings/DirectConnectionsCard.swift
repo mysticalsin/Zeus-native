@@ -52,18 +52,18 @@ final class DirectConnectionsModel {
 
 /// Save key and Remove on the direct connection rows. Nothing is saved or removed.
 enum DirectButtonVoice {
-    static var speakDirect: () -> Void = {}
-    static var onPage = false
-    static var save = "Away"
-    static var drop = "Away"
+    @MainActor static var speakDirect: () -> Void = {}
+    @MainActor static var onPage = false
+    @MainActor static var save = "Away"
+    @MainActor static var drop = "Away"
 
-    static func sync(save: String, drop: String) {
+    @MainActor static func sync(save: String, drop: String) {
         onPage = true
         self.save = save
         self.drop = drop
     }
 
-    static func close() {
+    @MainActor static func close() {
         onPage = false
         save = "Away"
         drop = "Away"

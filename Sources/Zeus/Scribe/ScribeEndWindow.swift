@@ -5,7 +5,7 @@ import ZeusCore
 /// The meeting end buttons speak End meeting now, Keep recording, Retry save, or Open notes.
 /// Nothing is ended or saved.
 enum MeetButtonVoice {
-    static var speakMeet: () -> Void = {}
+    @MainActor static var speakMeet: () -> Void = {}
 }
 
 /// One native card follows the real end workflow. It never advances a session or simulates completion.

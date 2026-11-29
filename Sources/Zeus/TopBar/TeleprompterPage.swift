@@ -4,19 +4,19 @@ import ZeusCore
 
 /// The script preview speaks how many blocks there are and whether they fit. It does not start rolling.
 enum ScriptPreviewVoice {
-    static var speakPreview: () -> Void = {}
+    @MainActor static var speakPreview: () -> Void = {}
 }
 
 /// The rolling prompter speaks Pause or Resume, and whether voice follow is on.
 /// The script stays unspoken. Nothing is paused, skipped, or stopped.
 enum PrompterMoveVoice {
-    static var speakMove: () -> Void = {}
+    @MainActor static var speakMove: () -> Void = {}
 }
 
 /// The setup page speaks whether Start is dim or ready, and whether Follow my voice is on.
 /// The script stays unspoken. Nothing is started.
 enum PrompterStartVoice {
-    static var speakStart: () -> Void = {}
+    @MainActor static var speakStart: () -> Void = {}
 }
 
 /// The notch teleprompter. Your script reads just under the camera; it follows your voice,

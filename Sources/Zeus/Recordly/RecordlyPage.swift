@@ -4,50 +4,50 @@ import ZeusCore
 
 /// Recordly export speaks the format, size, quality, and cursor follow. It does not export or start a recording.
 enum RecordlyExportVoice {
-    static var speakExport: () -> Void = {}
+    @MainActor static var speakExport: () -> Void = {}
 }
 
 /// Recordly capture speaks the source and system audio. It does not start a recording or list windows.
 enum RecordlyCaptureVoice {
-    static var speakCapture: () -> Void = {}
+    @MainActor static var speakCapture: () -> Void = {}
 }
 
 /// The Recordly screen speaks capture or editor, and whether a recording is open. It does not start one.
 enum RecordlyScreenVoice {
-    static var speakScreen: () -> Void = {}
+    @MainActor static var speakScreen: () -> Void = {}
 }
 
 /// The Recordly button speaks the word on it, and the countdown digit. It does not start or stop a recording.
 enum RecordlyButtonVoice {
-    static var speakButton: () -> Void = {}
+    @MainActor static var speakButton: () -> Void = {}
 }
 
 /// The Recordly clock speaks whether it is hidden, recording, or saving, and the time it prints.
 /// It does not start or stop a recording.
 enum RecordlyClockVoice {
-    static var speakClock: () -> Void = {}
+    @MainActor static var speakClock: () -> Void = {}
 }
 
 /// Recordly's notices speak whether Screen Recording is on, and whether a notice or another try is waiting.
 /// The notice words stay unspoken. Nothing is opened or retried.
 enum RecordlyBannerVoice {
-    static var speakBanner: () -> Void = {}
+    @MainActor static var speakBanner: () -> Void = {}
 }
 
 /// Try again and Open Screen Recording settings. Nothing is retried or opened.
 enum NoticeButtonVoice {
-    static var speakNotice: () -> Void = {}
-    static var onCapture = false
-    static var retry = "Hidden"
-    static var open = "Hidden"
+    @MainActor static var speakNotice: () -> Void = {}
+    @MainActor static var onCapture = false
+    @MainActor static var retry = "Hidden"
+    @MainActor static var open = "Hidden"
 
-    static func sync(capture: Bool, retry: Bool, open: Bool) {
+    @MainActor static func sync(capture: Bool, retry: Bool, open: Bool) {
         onCapture = capture
         self.retry = capture && retry ? "Shown" : "Hidden"
         self.open = capture && open ? "Shown" : "Hidden"
     }
 
-    static func close() {
+    @MainActor static func close() {
         onCapture = false
         retry = "Hidden"
         open = "Hidden"
@@ -57,44 +57,44 @@ enum NoticeButtonVoice {
 /// The Recordly chips speak whether system audio is off, on, or locked, and whether cursor zoom is on.
 /// Nothing is toggled or started.
 enum RecordlyChipVoice {
-    static var speakChips: () -> Void = {}
+    @MainActor static var speakChips: () -> Void = {}
 }
 
 /// The saved clip speaks how many zoom regions it has, and whether a save warning or a recovery note is up.
 /// The warning words and the file name stay unspoken. Nothing is exported or opened.
 enum RecordlyClipVoice {
-    static var speakClip: () -> Void = {}
+    @MainActor static var speakClip: () -> Void = {}
 }
 
 /// The Recordly New button speaks whether it is ready, dim during an export, or hidden while asking first.
 /// Nothing is exported or discarded.
 enum RecordlyNewVoice {
-    static var speakNew: () -> Void = {}
+    @MainActor static var speakNew: () -> Void = {}
 }
 
 /// The saved clip buttons speak Open, Show in Finder, and Copy, and Edit or Done.
 /// Nothing is opened or copied.
 enum ClipButtonVoice {
-    static var speakClip: () -> Void = {}
+    @MainActor static var speakClip: () -> Void = {}
     /// True while the saved clip's edit controls are open. The editor keeps this current.
-    static var editing = false
+    @MainActor static var editing = false
 }
 
 /// The Recordly source buttons speak Display and Window, and Load windows, Cancel, Check again, or Refresh.
 /// Nothing is listed or started.
 enum WindowButtonVoice {
-    static var speakWindow: () -> Void = {}
+    @MainActor static var speakWindow: () -> Void = {}
     /// True while a source detail covers the grid. The capture view keeps this current.
-    static var detailOpen = false
+    @MainActor static var detailOpen = false
 }
 
 /// The window-list pager speaks Previous page and Next page. It does not turn the page or reload windows.
 enum PageButtonVoice {
-    static var speakPage: () -> Void = {}
-    static var back = "Hidden"
-    static var next = "Hidden"
+    @MainActor static var speakPage: () -> Void = {}
+    @MainActor static var back = "Hidden"
+    @MainActor static var next = "Hidden"
 
-    static func sync(pages: Int, current: Int) {
+    @MainActor static func sync(pages: Int, current: Int) {
         guard pages > 1 else {
             back = "Hidden"
             next = "Hidden"
@@ -104,7 +104,7 @@ enum PageButtonVoice {
         next = current < pages - 1 ? "Ready" : "Dim"
     }
 
-    static func close() {
+    @MainActor static func close() {
         back = "Hidden"
         next = "Hidden"
     }
@@ -1520,24 +1520,24 @@ private struct RecordlyEditor: View {
 
 /// Keep saved and Retry save speak which editor buttons are up. Nothing is kept or saved again.
 enum KeepButtonVoice {
-    static var speakKeep: () -> Void = {}
+    @MainActor static var speakKeep: () -> Void = {}
 }
 
 /// The export button speaks Export, Cancel, or that Export is dim, and whether Show in Finder is up.
 /// File names stay unspoken. Nothing is exported or revealed.
 enum RecordlyGoVoice {
-    static var speakGo: () -> Void = {}
+    @MainActor static var speakGo: () -> Void = {}
 }
 
 /// The export chips speak whether they can be pressed, and whether Follow while zoomed is on.
 /// Nothing is exported.
 enum ExportChipVoice {
-    static var speakChips: () -> Void = {}
-    static var onEditor = false
-    static var press = "Away"
-    static var follow = "Away"
+    @MainActor static var speakChips: () -> Void = {}
+    @MainActor static var onEditor = false
+    @MainActor static var press = "Away"
+    @MainActor static var follow = "Away"
 
-    static func sync(options: Bool, exporting: Bool, followOn: Bool) {
+    @MainActor static func sync(options: Bool, exporting: Bool, followOn: Bool) {
         onEditor = true
         if !options {
             press = "Hidden"
@@ -1548,7 +1548,7 @@ enum ExportChipVoice {
         follow = followOn ? "On" : "Off"
     }
 
-    static func close() {
+    @MainActor static func close() {
         onEditor = false
         press = "Away"
         follow = "Away"

@@ -4,7 +4,7 @@ import ZeusCore
 /// The meeting card button speaks Join, Record, Allow, Try again, Switch, or Cancel.
 /// Nothing is joined, recorded, or cancelled.
 enum CardButtonVoice {
-    static var speakCard: () -> Void = {}
+    @MainActor static var speakCard: () -> Void = {}
 }
 
 // The meeting card, drawn. A pure function of one `ScribeMeetingCard`, the two clock readings, the apps the call

@@ -108,7 +108,7 @@ struct SoundsSettings: View {
 
 /// The quick to-do key speaks the chosen shortcut and whether it matches the agent picker. It does not change either key.
 enum QuickTodoVoice {
-    static var speakKey: () -> Void = {}
+    @MainActor static var speakKey: () -> Void = {}
 }
 
 struct ShortcutSettings: View {

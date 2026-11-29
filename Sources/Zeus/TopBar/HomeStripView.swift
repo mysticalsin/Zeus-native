@@ -4,7 +4,7 @@ import ZeusCore
 /// The Home strip speaks Add 15 minutes, End keep-awake, and whether a battery chip is beside them.
 /// It does not add time or end the session.
 enum HomeStripVoice {
-    static var speakStrip: () -> Void = {}
+    @MainActor static var speakStrip: () -> Void = {}
 }
 
 extension TopBarModel {

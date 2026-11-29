@@ -85,12 +85,12 @@ private struct GlanceEmpty: View {
 /// The Today list speaks how many events, due items, and notes are showing.
 /// It does not scan a folder, open a note, or speak a title.
 enum TodayListVoice {
-    static var speakList: () -> Void = {}
+    @MainActor static var speakList: () -> Void = {}
 }
 
 /// Mark done and Open Permissions speak which Today button is up. Nothing is checked or opened.
 enum DayButtonVoice {
-    static var speakDay: () -> Void = {}
+    @MainActor static var speakDay: () -> Void = {}
 }
 
 /// What you have today: events, due to-dos and tasks from your second brain, today's note.
@@ -210,23 +210,23 @@ struct TodayPage: View {
 
 /// The reminder chips speak the open list and a waiting due time. They do not read or add a reminder.
 enum ReminderListVoice {
-    static var speakList: () -> Void = {}
+    @MainActor static var speakList: () -> Void = {}
 }
 
 /// The open list speaks how many reminders are showing and how many are flagged. Nothing is fetched or ticked.
 enum ReminderCountVoice {
-    static var speakCount: () -> Void = {}
+    @MainActor static var speakCount: () -> Void = {}
 }
 
 /// The new reminder line speaks whether it is hidden, empty, or typed. It does not add a reminder.
 enum ReminderLineVoice {
-    static var speakLine: () -> Void = {}
+    @MainActor static var speakLine: () -> Void = {}
 }
 
 /// The reminders page speaks Allow Reminders or Open Settings, and whether Flag and Complete are on each reminder.
 /// Titles stay unspoken. Nothing is allowed, flagged, or completed.
 enum ReminderButtonVoice {
-    static var speakButtons: () -> Void = {}
+    @MainActor static var speakButtons: () -> Void = {}
 
     static func parts(of reminders: RemindersController) -> (gate: String, flag: String) {
         if !reminders.allowed {
@@ -349,18 +349,18 @@ struct RemindersPage: View {
 
 /// Notch alerts speak whether they are shown and whether older ones were cleared. Nothing is read from Notification Center.
 enum AlertMirrorVoice {
-    static var speakMirror: () -> Void = {}
+    @MainActor static var speakMirror: () -> Void = {}
 }
 
 /// Alert groups speak how many are waiting and from how many apps. Names stay unspoken, and nothing is cleared.
 enum AlertGroupsVoice {
-    static var speakGroups: () -> Void = {}
+    @MainActor static var speakGroups: () -> Void = {}
 }
 
 /// The notifications buttons speak Show, open Full Disk Access, try again, all clear, or Clear all.
 /// Nothing is turned on, opened, or cleared.
 enum AlertButtonVoice {
-    static var speakButtons: () -> Void = {}
+    @MainActor static var speakButtons: () -> Void = {}
 }
 
 struct NotificationsPage: View {

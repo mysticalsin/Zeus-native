@@ -152,22 +152,22 @@ final class SettingsNavigation {
 
 /// Show me speaks circling on the screen and whether safe steps run without asking. It does not start a mark.
 enum ShowMeVoice {
-    static var speakShow: () -> Void = {}
+    @MainActor static var speakShow: () -> Void = {}
 }
 
 /// Where Zeus lives speaks the menu bar icon and the date calendar. It does not hide the icon.
 enum LivesVoice {
-    static var speakLives: () -> Void = {}
+    @MainActor static var speakLives: () -> Void = {}
 }
 
 /// The talk key and bolt captions. The key is not changed and listening does not start.
 enum TalkHoldVoice {
-    static var speakHold: () -> Void = {}
+    @MainActor static var speakHold: () -> Void = {}
 }
 
 /// Quick cues and the cursor anchor. The buddy's show rule stays its own ask. Nothing is moved.
 enum LiveTouchVoice {
-    static var speakTouch: () -> Void = {}
+    @MainActor static var speakTouch: () -> Void = {}
 }
 
 struct SettingsView: View {
@@ -625,7 +625,7 @@ private struct TopBarSettings: View {
 
 /// Dictation paste speaks whether the clipboard is put back and how many apps are typed into. It does not write or name the apps.
 enum PasteSetupVoice {
-    static var speakPaste: () -> Void = {}
+    @MainActor static var speakPaste: () -> Void = {}
 }
 
 /// Dictation: key, modes, vocabulary, history.

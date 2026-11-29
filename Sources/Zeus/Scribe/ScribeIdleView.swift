@@ -6,18 +6,18 @@ import ZeusCore
 
 /// The source chips speak the microphone, call audio, and names. They do not ask for permission or start Scribe.
 enum SourceChipVoice {
-    static var speakChips: () -> Void = {}
+    @MainActor static var speakChips: () -> Void = {}
 }
 
 /// The up next card speaks whether a meeting is waiting and whether the people row fits.
 /// It does not start Scribe or speak a name.
 enum UpNextVoice {
-    static var speakCard: () -> Void = {}
+    @MainActor static var speakCard: () -> Void = {}
 }
 
 /// The idle page speaks Take notes and Open Microphone settings. It does not start Scribe or open settings.
 enum NotesButtonVoice {
-    static var speakNotes: () -> Void = {}
+    @MainActor static var speakNotes: () -> Void = {}
 }
 
 // The idle Scribe page (docs/SCRIBE-RECORDLY-REDESIGN.md). Red never appears here: the capture control is a

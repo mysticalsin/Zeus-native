@@ -4,37 +4,37 @@ import ZeusCore
 
 /// Visual explanation speaks the spoken-request shortcut and whether requests stay on this Mac. It does not start one.
 enum ExplainSetupVoice {
-    static var speakSetup: () -> Void = {}
+    @MainActor static var speakSetup: () -> Void = {}
 }
 
 /// The explanation retry buttons speak Retry opening this conversation, and Retry save.
 /// Nothing is opened or saved.
 enum RetryButtonVoice {
-    static var speakRetry: () -> Void = {}
-    static var read: () -> (open: String, save: String) = { ("Hidden", "Hidden") }
+    @MainActor static var speakRetry: () -> Void = {}
+    @MainActor static var read: () -> (open: String, save: String) = { ("Hidden", "Hidden") }
 }
 
 /// The explanation playback buttons speak Next caption, Pause, or Resume, and Stop, Return to scene, or Replay.
 /// Nothing is played or stopped.
 enum BeatButtonVoice {
-    static var speakBeat: () -> Void = {}
-    static var read: () -> (lead: String, tail: String) = { ("Away", "Away") }
+    @MainActor static var speakBeat: () -> Void = {}
+    @MainActor static var read: () -> (lead: String, tail: String) = { ("Away", "Away") }
 }
 
 /// Speak and Hold to talk. Nothing is spoken or started.
 enum TalkButtonVoice {
-    static var speakTalk: () -> Void = {}
-    static var onPane = false
-    static var speak = "Away"
-    static var talk = "Away"
+    @MainActor static var speakTalk: () -> Void = {}
+    @MainActor static var onPane = false
+    @MainActor static var speak = "Away"
+    @MainActor static var talk = "Away"
 
-    static func sync(speak: String, talk: String) {
+    @MainActor static func sync(speak: String, talk: String) {
         onPane = true
         self.speak = speak
         self.talk = talk
     }
 
-    static func close() {
+    @MainActor static func close() {
         onPane = false
         speak = "Away"
         talk = "Away"
@@ -44,21 +44,21 @@ enum TalkButtonVoice {
 /// Undo and Redo speak ready or dim while the visual explanation pane is up.
 /// Nothing is undone or redone.
 enum UndoButtonVoice {
-    static var speakUndo: () -> Void = {}
+    @MainActor static var speakUndo: () -> Void = {}
     /// The chat window is on screen. Hiding it does not close the pane's last reading.
-    static var windowUp = false
+    @MainActor static var windowUp = false
     /// The visual explanation pane is in the window.
-    static var pane = false
-    static var undo = false
-    static var redo = false
+    @MainActor static var pane = false
+    @MainActor static var undo = false
+    @MainActor static var redo = false
 
-    static func sync(_ controller: ExplanationController) {
+    @MainActor static func sync(_ controller: ExplanationController) {
         pane = true
         undo = controller.canUndo
         redo = controller.canRedo
     }
 
-    static func closePane() {
+    @MainActor static func closePane() {
         pane = false
         undo = false
         redo = false
@@ -67,11 +67,11 @@ enum UndoButtonVoice {
 
 /// The empty-scene prompts and Cancel speak whether each is on the pane. Nothing is typed or stopped.
 enum LoopButtonVoice {
-    static var speakLoop: () -> Void = {}
-    static var prompts = false
-    static var cancel = false
+    @MainActor static var speakLoop: () -> Void = {}
+    @MainActor static var prompts = false
+    @MainActor static var cancel = false
 
-    static func sync(_ controller: ExplanationController) {
+    @MainActor static func sync(_ controller: ExplanationController) {
         if let scene = controller.scene {
             prompts = scene.objects.isEmpty && !scene.hasModel3D
         } else {
@@ -80,7 +80,7 @@ enum LoopButtonVoice {
         cancel = controller.microphone.state != .idle
     }
 
-    static func close() {
+    @MainActor static func close() {
         prompts = false
         cancel = false
     }
@@ -88,20 +88,20 @@ enum LoopButtonVoice {
 
 /// Capture selected display and Copy measurements speak ready or dim. Nothing is captured or copied.
 enum ShotButtonVoice {
-    static var speakShot: () -> Void = {}
-    static var options = false
-    static var measures = false
-    static var shotReady = false
-    static var copyReady = false
+    @MainActor static var speakShot: () -> Void = {}
+    @MainActor static var options = false
+    @MainActor static var measures = false
+    @MainActor static var shotReady = false
+    @MainActor static var copyReady = false
 
-    static func sync(options: Bool, measures: Bool, shotReady: Bool, copyReady: Bool) {
+    @MainActor static func sync(options: Bool, measures: Bool, shotReady: Bool, copyReady: Bool) {
         self.options = options
         self.measures = measures
         self.shotReady = shotReady
         self.copyReady = copyReady
     }
 
-    static func close() {
+    @MainActor static func close() {
         options = false
         measures = false
         shotReady = false
@@ -112,17 +112,17 @@ enum ShotButtonVoice {
 /// The scene send button speaks ready or dim, and whether Remove snapshot is on the page.
 /// Nothing is sent or removed.
 enum SceneButtonVoice {
-    static var speakScene: () -> Void = {}
-    static var sendReady = false
-    static var snap = false
+    @MainActor static var speakScene: () -> Void = {}
+    @MainActor static var sendReady = false
+    @MainActor static var snap = false
 
-    static func sync(_ controller: ExplanationController) {
+    @MainActor static func sync(_ controller: ExplanationController) {
         let draft = !controller.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         sendReady = draft && controller.history != nil
         snap = controller.screenContext.snapshot != nil
     }
 
-    static func close() {
+    @MainActor static func close() {
         sendReady = false
         snap = false
     }
@@ -130,13 +130,13 @@ enum SceneButtonVoice {
 
 /// Narration voice, the explanation microphone, caption mode, and Whisper. Names stay unspoken. Nothing starts.
 enum ExplainHearVoice {
-    static var speakHear: () -> Void = {}
+    @MainActor static var speakHear: () -> Void = {}
     /// Caption mode while an explanation is open. Closed means off. Reading it does not stop narration.
-    static var captionOn: () -> Bool = { false }
+    @MainActor static var captionOn: () -> Bool = { false }
     /// The chosen explanation microphone, or nil for the system default. Reading it does not open the mic.
-    static var microphoneUID: () -> String? = { nil }
+    @MainActor static var microphoneUID: () -> String? = { nil }
     /// Whether a model already loaded by Zeus is used. Reading it does not download one.
-    static var whisperOn: () -> Bool = { false }
+    @MainActor static var whisperOn: () -> Bool = { false }
 }
 
 /// The real Chat surface. Controls call the production controller; no canned scene

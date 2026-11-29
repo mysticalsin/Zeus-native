@@ -726,7 +726,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             DiskAllowVoice.speakDisk = { [weak self] in self?.voice.sayDiskButtons() }
             AgentPickVoice.speakPick = { [weak self] in self?.voice.sayAgentButtons() }
             VerdictButtonVoice.speakVerdict = { [weak self] in self?.voice.sayVerdictButtons() }
-            HomeCardVoice.speakCards = { [weak self] in self?.voice.sayHomeCards() }
+            HomeCardVoice.speakCards = { [weak self] in self?.voice.sayHomeCardButtons() }
             AgentRowVoice.speakRow = { [weak self] in self?.voice.sayAgentRows() }
             PaceButtonVoice.speakPace = { [weak self] in self?.voice.sayPaceButtons() }
             GraphButtonVoice.speakGraph = { [weak self] in self?.voice.sayGraphButtons() }

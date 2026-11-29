@@ -9,16 +9,16 @@ private let editorAccent: Color = {
 
 /// The transcript block speaks Reassign this block to and Assign selected words to. It does not reassign or assign.
 enum BlockButtonVoice {
-    static var speakBlock: () -> Void = {}
-    static var rows: [String: (tools: Bool, reassign: Bool, words: Bool)] = [:]
+    @MainActor static var speakBlock: () -> Void = {}
+    @MainActor static var rows: [String: (tools: Bool, reassign: Bool, words: Bool)] = [:]
 
-    static func sync(id: String, tools: Bool, reassign: Bool, words: Bool) {
+    @MainActor static func sync(id: String, tools: Bool, reassign: Bool, words: Bool) {
         rows[id] = (tools, reassign, words)
     }
 
-    static func release(_ id: String) { rows[id] = nil }
+    @MainActor static func release(_ id: String) { rows[id] = nil }
 
-    static var parts: (reassign: String, words: String) {
+    @MainActor static var parts: (reassign: String, words: String) {
         let live = rows.values.filter { $0.tools }
         guard !live.isEmpty else { return ("Away", "Away") }
         return (live.contains { $0.reassign } ? "Open" : "Closed", live.contains { $0.words } ? "Open" : "Closed")
@@ -84,13 +84,13 @@ struct ScribeTranscriptBlock: View {
 
 /// The assign picker speaks Assign, and whether a name is listed. It does not assign.
 enum AssignButtonVoice {
-    static var speakAssign: () -> Void = {}
-    static var rows: [String: (ready: Bool, names: Bool)] = [:]
+    @MainActor static var speakAssign: () -> Void = {}
+    @MainActor static var rows: [String: (ready: Bool, names: Bool)] = [:]
 
-    static func sync(id: String, ready: Bool, names: Bool) { rows[id] = (ready, names) }
-    static func release(_ id: String) { rows[id] = nil }
+    @MainActor static func sync(id: String, ready: Bool, names: Bool) { rows[id] = (ready, names) }
+    @MainActor static func release(_ id: String) { rows[id] = nil }
 
-    static var parts: (tap: String, list: String) {
+    @MainActor static var parts: (tap: String, list: String) {
         guard !rows.isEmpty else { return ("Away", "Away") }
         let ready = rows.values.contains { $0.ready }
         let names = rows.values.contains { $0.names }

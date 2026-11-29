@@ -3,28 +3,28 @@ import ZeusCore
 
 /// Lock and wake speaks the switch and whether each chime is built in or a chosen file. It does not play a chime.
 enum LockChimeVoice {
-    static var speakChimes: () -> Void = {}
+    @MainActor static var speakChimes: () -> Void = {}
 }
 
 /// The chime volume speaks how loud the lock chimes are and whether sound feedback lets them play. It does not play them.
 enum ChimeLoudVoice {
-    static var speakLoud: () -> Void = {}
+    @MainActor static var speakLoud: () -> Void = {}
 }
 
 /// Play, Choose sound, and Use default speak which chime buttons are up. Nothing is played.
 enum ChimeButtonVoice {
-    static var speakChime: () -> Void = {}
-    static var onPage = false
-    static var lock = "Off"
-    static var wake = "Off"
+    @MainActor static var speakChime: () -> Void = {}
+    @MainActor static var onPage = false
+    @MainActor static var lock = "Off"
+    @MainActor static var wake = "Off"
 
-    static func sync(lock: String, wake: String) {
+    @MainActor static func sync(lock: String, wake: String) {
         onPage = true
         self.lock = lock
         self.wake = wake
     }
 
-    static func close() {
+    @MainActor static func close() {
         onPage = false
         lock = "Off"
         wake = "Off"

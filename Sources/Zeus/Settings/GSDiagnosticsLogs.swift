@@ -5,16 +5,16 @@ import ZeusCore
 /// The logs card speaks Copy log, Choose folder, Export, and whether Show in Finder is up.
 /// Nothing is copied or exported.
 enum LogButtonVoice {
-    static var speakLog: () -> Void = {}
-    static var onPage = false
-    static var finder = false
+    @MainActor static var speakLog: () -> Void = {}
+    @MainActor static var onPage = false
+    @MainActor static var finder = false
 
-    static func sync(finder: Bool) {
+    @MainActor static func sync(finder: Bool) {
         onPage = true
         self.finder = finder
     }
 
-    static func close() {
+    @MainActor static func close() {
         onPage = false
         finder = false
     }

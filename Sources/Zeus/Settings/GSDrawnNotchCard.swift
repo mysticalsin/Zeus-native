@@ -3,29 +3,29 @@ import ZeusCore
 
 /// The notchless shape speaks Pill or Notch and whether it is shown. It does not change the shape or calibrate.
 enum NotchlessVoice {
-    static var speakShape: () -> Void = {}
+    @MainActor static var speakShape: () -> Void = {}
 }
 
 /// The drawn notch size speaks width, height, and place. It does not start calibration.
 enum DrawnSizeVoice {
-    static var speakSize: () -> Void = {}
+    @MainActor static var speakSize: () -> Void = {}
 }
 
 /// Calibrate, Choose displays, and Reset, Cancel, and Done speak which drawn-notch buttons are up.
 /// Nothing is calibrated, reset, or saved.
 enum DrawButtonVoice {
-    static var speakDraw: () -> Void = {}
-    static var onPage = false
-    static var face = "Hidden"
-    static var adjust = "Hidden"
+    @MainActor static var speakDraw: () -> Void = {}
+    @MainActor static var onPage = false
+    @MainActor static var face = "Hidden"
+    @MainActor static var adjust = "Hidden"
 
-    static func sync(face: String, adjust: Bool) {
+    @MainActor static func sync(face: String, adjust: Bool) {
         onPage = true
         self.face = face
         self.adjust = adjust ? "Shown" : "Hidden"
     }
 
-    static func close() {
+    @MainActor static func close() {
         onPage = false
         face = "Hidden"
         adjust = "Hidden"

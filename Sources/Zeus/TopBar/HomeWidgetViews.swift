@@ -3,34 +3,34 @@ import ZeusCore
 
 /// The Home note speaks whether one is saved and whether its card is on Home. The words stay unspoken.
 enum HomeNoteVoice {
-    static var speakNote: () -> Void = {}
+    @MainActor static var speakNote: () -> Void = {}
 }
 
 /// The agent queue speaks how many are working and how many need you. Names stay unspoken.
 enum AgentWorkVoice {
-    static var speakWork: () -> Void = {}
+    @MainActor static var speakWork: () -> Void = {}
 }
 
 /// The agent list speaks how many are listed, whether Stop all is showing, and whether the picker is open.
 /// It does not stop a run or speak a name.
 enum AgentListVoice {
-    static var speakList: () -> Void = {}
+    @MainActor static var speakList: () -> Void = {}
 }
 
 /// Start focus and Open Agents on the Home cards. Nothing is started or opened.
 enum HomeCardVoice {
-    static var speakCards: () -> Void = {}
-    static var onHome = false
-    static var focus = "Away"
-    static var agents = "Away"
+    @MainActor static var speakCards: () -> Void = {}
+    @MainActor static var onHome = false
+    @MainActor static var focus = "Away"
+    @MainActor static var agents = "Away"
 
-    static func sync(focus: String, agents: String) {
+    @MainActor static func sync(focus: String, agents: String) {
         onHome = true
         self.focus = focus
         self.agents = agents
     }
 
-    static func close() {
+    @MainActor static func close() {
         onHome = false
         focus = "Away"
         agents = "Away"
@@ -39,12 +39,12 @@ enum HomeCardVoice {
 
 /// Stop and Open terminal on an agent row. Nothing is stopped or opened.
 enum AgentRowVoice {
-    static var speakRow: () -> Void = {}
+    @MainActor static var speakRow: () -> Void = {}
 }
 
 /// The world clock card speaks how many cities are saved and whether every one is showing. Names stay unspoken.
 enum WorldClockCardVoice {
-    static var speakCities: () -> Void = {}
+    @MainActor static var speakCities: () -> Void = {}
 }
 
 /// Sizes of the customise bar under Home's cards.
@@ -774,7 +774,7 @@ enum CountdownMath {
 /// The world clock day marks speak whether a shown city is a day ahead, behind, or on today.
 /// City names and clock times stay unspoken.
 enum ZoneDayVoice {
-    static var speakDays: () -> Void = {}
+    @MainActor static var speakDays: () -> Void = {}
 }
 
 /// "Europe/London, America/New_York": the zones the world clock shows.
@@ -999,13 +999,13 @@ struct AnalogClock: View {
 /// The next-event card speaks whether it is on Home and whether the timed event has started.
 /// It does not open the calendar or speak the title.
 enum NextCardVoice {
-    static var speakCard: () -> Void = {}
+    @MainActor static var speakCard: () -> Void = {}
 }
 
 /// The month card speaks how many days have an event and whether today is one of them.
 /// It does not open the calendar or speak an event name.
 enum MonthCardVoice {
-    static var speakCard: () -> Void = {}
+    @MainActor static var speakCard: () -> Void = {}
 }
 
 /// A month in a card: weekday initials, the days, today filled, a dot under days with events.
@@ -1061,67 +1061,67 @@ struct MiniMonth: View {
 /// The feels-like card speaks whether it matches the air, or how many degrees warmer or cooler it is.
 /// It does not fetch the forecast or speak the city.
 enum FeelsCardVoice {
-    static var speakCard: () -> Void = {}
+    @MainActor static var speakCard: () -> Void = {}
 }
 
 /// The wind card speaks the speed it prints, in kilometers or miles. It does not fetch the forecast or speak the city.
 enum WindCardVoice {
-    static var speakCard: () -> Void = {}
+    @MainActor static var speakCard: () -> Void = {}
 }
 
 /// The clock card speaks which face is on Home, and whether that face prints the seconds. It does not say the time.
 enum ClockCardVoice {
-    static var speakCard: () -> Void = {}
+    @MainActor static var speakCard: () -> Void = {}
 }
 
 /// The music card speaks which face is on Home, and whether a track is playing. It does not play or speak a title.
 enum MusicCardVoice {
-    static var speakCard: () -> Void = {}
+    @MainActor static var speakCard: () -> Void = {}
 }
 
 /// The focus card speaks Ready, Focusing, or Break, and whether the button says Start or Stop.
 /// It does not start or stop a round.
 enum FocusCardVoice {
-    static var speakCard: () -> Void = {}
+    @MainActor static var speakCard: () -> Void = {}
 }
 
 /// The weather summary speaks the sky and the degrees it prints. It does not fetch the forecast or speak the city.
 enum SummaryCardVoice {
-    static var speakCard: () -> Void = {}
+    @MainActor static var speakCard: () -> Void = {}
 }
 
 /// The battery card speaks its caption and percent, and whether the number is marked low.
 /// It does not change the power settings.
 enum BatteryCardVoice {
-    static var speakCard: () -> Void = {}
+    @MainActor static var speakCard: () -> Void = {}
 }
 
 /// The countdown card speaks whether it is on Home and the day word it prints. It does not say the title.
 enum CountCardVoice {
-    static var speakCard: () -> Void = {}
+    @MainActor static var speakCard: () -> Void = {}
 }
 
 /// The agents card speaks the caption it prints: nobody running, or how many are listed and working.
 /// Names stay unspoken. Nothing is stopped.
 enum AgentCardVoice {
-    static var speakCard: () -> Void = {}
+    @MainActor static var speakCard: () -> Void = {}
 }
 
 /// The day row speaks how many forecast days there are and whether four fit. It does not fetch the forecast.
 enum DayRowVoice {
-    static var speakRow: () -> Void = {}
+    @MainActor static var speakRow: () -> Void = {}
 }
 
 /// The week strip speaks how many of the seven days are busy and whether today is one of them.
 /// It does not fetch the calendar or speak an event name.
 enum WeekStripVoice {
-    static var speakStrip: () -> Void = {}
+    @MainActor static var speakStrip: () -> Void = {}
 }
 
 /// The agenda card speaks how many events are coming up and whether both rows fit.
 /// It does not open the calendar or speak a title.
 enum AgendaCardVoice {
-    static var speakCard: () -> Void = {}
+    @MainActor static var speakCard: () -> Void = {}
 }
 
 /// The next events as a list: colour bar, title, time.

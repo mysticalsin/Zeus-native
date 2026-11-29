@@ -5,7 +5,7 @@ import ZeusCore
 
 /// The visual-explanation switch speaks whether it is on and whether an endpoint is ready. It does not start one.
 enum VisualReadyVoice {
-    static var speakReady: () -> Void = {}
+    @MainActor static var speakReady: () -> Void = {}
 }
 
 /// The sidebar search capsule.
@@ -114,7 +114,7 @@ struct SettingsOptionCards: View {
 
 /// The system pointer speaks the settings switch and the engine. It does not move the pointer.
 enum PointerGlideVoice {
-    static var speakGlide: () -> Void = {}
+    @MainActor static var speakGlide: () -> Void = {}
 }
 
 struct SettingOptionRow: View {

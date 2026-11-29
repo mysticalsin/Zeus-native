@@ -4,18 +4,18 @@ import ZeusCore
 /// Validate is dim while the field is empty or a check is running. Remove sits beside it only after a key is saved.
 /// The local voice hides that row. Nothing is checked, tested, or removed.
 enum SealButtonVoice {
-    static var speakSeal: () -> Void = {}
-    static var onPage = false
-    static var see = "Away"
-    static var drop = "Away"
+    @MainActor static var speakSeal: () -> Void = {}
+    @MainActor static var onPage = false
+    @MainActor static var see = "Away"
+    @MainActor static var drop = "Away"
 
-    static func sync(see: String, drop: String) {
+    @MainActor static func sync(see: String, drop: String) {
         onPage = true
         self.see = see
         self.drop = drop
     }
 
-    static func close() {
+    @MainActor static func close() {
         onPage = false
         see = "Away"
         drop = "Away"

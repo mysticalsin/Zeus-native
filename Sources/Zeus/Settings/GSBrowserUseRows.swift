@@ -4,13 +4,13 @@ import ZeusCore
 
 /// The separate browser speaks uv, browser-use, Chromium, and whether sites are limited. Nothing is downloaded.
 enum SeparateBrowserVoice {
-    static var speakBrowser: () -> Void = {}
+    @MainActor static var speakBrowser: () -> Void = {}
 }
 
 /// The separate-browser button speaks Set up or Check again, and whether Set up is dim.
 /// Nothing is downloaded.
 enum BrowserButtonVoice {
-    static var speakButton: () -> Void = {}
+    @MainActor static var speakButton: () -> Void = {}
 }
 
 /// What the "Separate browser (browser-use)" option needs, and the button that fetches it.

@@ -368,12 +368,12 @@ struct AboutYouView: View {
 
 /// Teach Zeus About You speaks whether a name and a notes folder are saved. It does not say them or open the flow.
 enum TeachYouVoice {
-    static var speakYou: () -> Void = {}
+    @MainActor static var speakYou: () -> Void = {}
 }
 
 /// The About You footer speaks Not Now, Get Started, Back, Continue, Save Note, or Done. Nothing is saved.
 enum YouButtonVoice {
-    static var speakYou: () -> Void = {}
+    @MainActor static var speakYou: () -> Void = {}
 }
 
 /// Settings › General: re-open the flow.

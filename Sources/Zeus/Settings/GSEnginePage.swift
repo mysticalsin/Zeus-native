@@ -3,23 +3,23 @@ import ZeusCore
 
 /// Jev speaks whether it is on, whether a key is saved, and whether a limit is set. It does not read the key or the amount.
 enum JevSetupVoice {
-    static var speakJev: () -> Void = {}
+    @MainActor static var speakJev: () -> Void = {}
 }
 
 /// Confirm no charge and Try with Jev speak which Jev buttons are up. Nothing is billed or retried.
 enum JevButtonVoice {
-    static var speakButtons: () -> Void = {}
-    static var onPage = false
-    static var pause = "Hidden"
-    static var trial = "Hidden"
+    @MainActor static var speakButtons: () -> Void = {}
+    @MainActor static var onPage = false
+    @MainActor static var pause = "Hidden"
+    @MainActor static var trial = "Hidden"
 
-    static func sync(pause: String, trial: Bool) {
+    @MainActor static func sync(pause: String, trial: Bool) {
         onPage = true
         self.pause = pause
         self.trial = trial ? "Shown" : "Hidden"
     }
 
-    static func close() {
+    @MainActor static func close() {
         onPage = false
         pause = "Hidden"
         trial = "Hidden"
@@ -28,18 +28,18 @@ enum JevButtonVoice {
 
 /// Save key and Remove speak which Jev key buttons are up. The key stays unspoken. Nothing is saved.
 enum JevKeyVoice {
-    static var speakKey: () -> Void = {}
-    static var onPage = false
-    static var save = "Hidden"
-    static var drop = "Hidden"
+    @MainActor static var speakKey: () -> Void = {}
+    @MainActor static var onPage = false
+    @MainActor static var save = "Hidden"
+    @MainActor static var drop = "Hidden"
 
-    static func sync(save: String, drop: String) {
+    @MainActor static func sync(save: String, drop: String) {
         onPage = true
         self.save = save
         self.drop = drop
     }
 
-    static func close() {
+    @MainActor static func close() {
         onPage = false
         save = "Hidden"
         drop = "Hidden"
@@ -48,18 +48,18 @@ enum JevKeyVoice {
 
 /// Set limit and Remove speak which monthly-limit buttons are up. The amount stays unspoken.
 enum LimitButtonVoice {
-    static var speakLimit: () -> Void = {}
-    static var onPage = false
-    static var set = "Dim"
-    static var drop = "Hidden"
+    @MainActor static var speakLimit: () -> Void = {}
+    @MainActor static var onPage = false
+    @MainActor static var set = "Dim"
+    @MainActor static var drop = "Hidden"
 
-    static func sync(set: String, drop: String) {
+    @MainActor static func sync(set: String, drop: String) {
         onPage = true
         self.set = set
         self.drop = drop
     }
 
-    static func close() {
+    @MainActor static func close() {
         onPage = false
         set = "Dim"
         drop = "Hidden"

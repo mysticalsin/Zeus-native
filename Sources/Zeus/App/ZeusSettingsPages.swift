@@ -8,12 +8,12 @@ import ZeusCore
 
 /// To-do settings speak the notch tab, the Reminders mirror, and learning. Nothing is added or cleared.
 enum TodoSetupVoice {
-    static var speakTodos: () -> Void = {}
+    @MainActor static var speakTodos: () -> Void = {}
 }
 
 /// The second brain speaks whether a vault is connected and how it may be used. The path stays unspoken.
 enum BrainSetupVoice {
-    static var speakBrain: () -> Void = {}
+    @MainActor static var speakBrain: () -> Void = {}
 }
 
 struct TodoSettingsPage: View {
@@ -117,18 +117,18 @@ final class MemorySettingsModel: ObservableObject {
 
 /// Choose and Disconnect speak which vault buttons are up. Nothing is connected or disconnected.
 enum VaultButtonVoice {
-    static var speakVault: () -> Void = {}
-    static var onPage = false
-    static var pick = "Ready"
-    static var drop = "Hidden"
+    @MainActor static var speakVault: () -> Void = {}
+    @MainActor static var onPage = false
+    @MainActor static var pick = "Ready"
+    @MainActor static var drop = "Hidden"
 
-    static func sync(linked: Bool) {
+    @MainActor static func sync(linked: Bool) {
         onPage = true
         pick = "Ready"
         drop = linked ? "Shown" : "Hidden"
     }
 
-    static func close() {
+    @MainActor static func close() {
         onPage = false
         pick = "Ready"
         drop = "Hidden"
@@ -237,17 +237,17 @@ struct AgentsSettingsPage: View {
 
 /// The stickies speak how many are saved and how many sit on a screen edge. A note's words stay unspoken.
 enum StickyBoardVoice {
-    static var speakBoard: () -> Void = {}
+    @MainActor static var speakBoard: () -> Void = {}
 }
 
 /// New sticky in Settings, and New sticky, Delete, and Save to brain on an open note.
 /// Nothing is created or deleted.
 enum NoteButtonVoice {
-    static var speakNote: () -> Void = {}
-    static var onPage = false
+    @MainActor static var speakNote: () -> Void = {}
+    @MainActor static var onPage = false
 
-    static func open() { onPage = true }
-    static func close() { onPage = false }
+    @MainActor static func open() { onPage = true }
+    @MainActor static func close() { onPage = false }
 }
 
 struct StickiesSettingsPage: View {
@@ -283,23 +283,23 @@ struct StickiesSettingsPage: View {
 
 /// The keep-awake options speak the display hold and whether agents keep the Mac awake. They do not start a session.
 enum AwakeHoldVoice {
-    static var speakHold: () -> Void = {}
+    @MainActor static var speakHold: () -> Void = {}
 }
 
 /// +15 min and End now speak which keep-awake buttons are up. Nothing is started or ended.
 enum WakeButtonVoice {
-    static var speakWake: () -> Void = {}
-    static var onPage = false
-    static var plus = "Hidden"
-    static var end = "Hidden"
+    @MainActor static var speakWake: () -> Void = {}
+    @MainActor static var onPage = false
+    @MainActor static var plus = "Hidden"
+    @MainActor static var end = "Hidden"
 
-    static func sync(plus: Bool, end: Bool) {
+    @MainActor static func sync(plus: Bool, end: Bool) {
         onPage = true
         self.plus = plus ? "Shown" : "Hidden"
         self.end = end ? "Shown" : "Hidden"
     }
 
-    static func close() {
+    @MainActor static func close() {
         onPage = false
         plus = "Hidden"
         end = "Hidden"

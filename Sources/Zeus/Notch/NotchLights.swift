@@ -248,7 +248,7 @@ struct HaloArmsCanvas: View {
 /// The volume mark speaks whether it is on the bar, and whether it is muted or at a percent.
 /// It does not change the volume.
 enum VolumeMarkVoice {
-    static var speakMark: () -> Void = {}
+    @MainActor static var speakMark: () -> Void = {}
 }
 
 struct VolumeSteadyLightMark: View {

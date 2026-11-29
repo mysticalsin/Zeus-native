@@ -3,29 +3,29 @@ import ZeusCore
 
 /// Dictation speaks whether it is enabled, whether its sounds play, and whether voice commands use that engine.
 enum DictateSwitchVoice {
-    static var speakSwitch: () -> Void = {}
+    @MainActor static var speakSwitch: () -> Void = {}
 }
 
 /// The speech-engine key button speaks Save key, and whether Cancel is beside it.
 /// Nothing is saved.
 enum SpeechKeyVoice {
-    static var speakKey: () -> Void = {}
+    @MainActor static var speakKey: () -> Void = {}
 }
 
 /// On this Mac and Cloud speak Use, Download, Set up, Cancel, or Add key. Nothing is downloaded.
 enum EngineButtonVoice {
-    static var speakEngine: () -> Void = {}
-    static var onPage = false
-    static var mac = "Quiet"
-    static var cloud = "Quiet"
+    @MainActor static var speakEngine: () -> Void = {}
+    @MainActor static var onPage = false
+    @MainActor static var mac = "Quiet"
+    @MainActor static var cloud = "Quiet"
 
-    static func sync(mac: String, cloud: String) {
+    @MainActor static func sync(mac: String, cloud: String) {
         onPage = true
         self.mac = mac
         self.cloud = cloud
     }
 
-    static func close() {
+    @MainActor static func close() {
         onPage = false
         mac = "Quiet"
         cloud = "Quiet"

@@ -4,42 +4,42 @@ import ZeusCore
 
 /// The fast path speaks whether simple commands run at once. It does not run a command or change the switch.
 enum FastPathVoice {
-    static var speakPath: () -> Void = {}
+    @MainActor static var speakPath: () -> Void = {}
 }
 
 /// The Teleprompter card speaks which of its five switches are on. It does not change them.
 enum PrompterSetupVoice {
-    static var speakSetup: () -> Void = {}
+    @MainActor static var speakSetup: () -> Void = {}
 }
 
 /// The Browser agent card speaks whether it may work, the step limit, and which browser. It does not start a task.
 enum BrowserAgentVoice {
-    static var speakAgent: () -> Void = {}
+    @MainActor static var speakAgent: () -> Void = {}
 }
 
 /// The extra ask-words speak the count and the built-in list. The words stay unspoken, and no task starts.
 enum AskWordsVoice {
-    static var speakAsk: () -> Void = {}
+    @MainActor static var speakAsk: () -> Void = {}
 }
 
 /// The Coding in the terminal card speaks the agent and the terminal. It does not start a session.
 enum CodingSetupVoice {
-    static var speakSetup: () -> Void = {}
+    @MainActor static var speakSetup: () -> Void = {}
 }
 
 /// The Research card speaks the depth and whether reports use the default folder. It does not start research.
 enum ResearchSetupVoice {
-    static var speakSetup: () -> Void = {}
+    @MainActor static var speakSetup: () -> Void = {}
 }
 
 /// The Scribe card speaks when a meeting starts and what holds an automatic start. It does not start a meeting.
 enum ScribeSetupVoice {
-    static var speakSetup: () -> Void = {}
+    @MainActor static var speakSetup: () -> Void = {}
 }
 
 /// The model cap speaks the Sonnet ceiling and whether a pin is saved. The pin text stays unspoken.
 enum ModelCapVoice {
-    static var speakCap: () -> Void = {}
+    @MainActor static var speakCap: () -> Void = {}
 }
 
 /// Settings › Features: a switch and the options for the things Zeus does on its own.
@@ -234,7 +234,7 @@ struct GSTextInput: View {
 /// The research buttons speak Choose, and whether Default is beside it. Allow on the Scribe card stays in that answer.
 /// A folder path stays unspoken. Nothing is chosen or requested.
 enum FolderButtonVoice {
-    static var speakFolder: () -> Void = {}
+    @MainActor static var speakFolder: () -> Void = {}
 }
 
 /// Scribe's one row, "When a meeting starts", and the row that names what blocks an automatic start, if anything.

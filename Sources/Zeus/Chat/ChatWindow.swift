@@ -4,13 +4,13 @@ import ZeusCore
 
 /// The chat search speaks whether a search is typed and whether it narrows the list. Titles stay unspoken.
 enum ChatSearchVoice {
-    static var speakSearch: () -> Void = {}
+    @MainActor static var speakSearch: () -> Void = {}
 }
 
 /// The chat line speaks whether it is empty, whether another chat is answering, and whether Send or Stop is on.
 /// The words stay unspoken. Nothing is sent or stopped.
 enum ChatLineVoice {
-    static var speakLine: () -> Void = {}
+    @MainActor static var speakLine: () -> Void = {}
 }
 
 /// The floating chat window: history on the left, the conversation on the right, in the
@@ -67,10 +67,11 @@ final class ChatWindowController {
     var isShowing: Bool { window?.isVisible == true }
 }
 
+@MainActor
 final class ChatPanel: NSPanel {
     /// Explicit AppKit lifecycle: a retained hosting view is not guaranteed to
     /// receive SwiftUI onDisappear when its window is hidden or miniaturized.
-    var onHide: () -> Void = {}
+    var onHide: @MainActor () -> Void = {}
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { true }
 
@@ -82,33 +83,33 @@ final class ChatPanel: NSPanel {
 
 /// The floating chat window speaks whether it is open and how many chats are pinned. It does not open the window.
 enum ChatPaneVoice {
-    static var speakPane: () -> Void = {}
-    static var windowOpen: () -> Bool = { false }
-    static var pinnedCount: () -> Int = { 0 }
+    @MainActor static var speakPane: () -> Void = {}
+    @MainActor static var windowOpen: () -> Bool = { false }
+    @MainActor static var pinnedCount: () -> Int = { 0 }
 }
 
 /// The chat list menu speaks Pin or Unpin, and whether Copy and Delete are on each chat.
 /// Titles stay unspoken. Nothing is pinned, copied, or deleted.
 enum ChatMenuVoice {
-    static var speakMenu: () -> Void = {}
+    @MainActor static var speakMenu: () -> Void = {}
 }
 
 /// The chat bar speaks whether Conversation and Visual explanation are on the window.
 /// It does not open the window or start an explanation.
 enum ChatBarVoice {
-    static var speakBar: () -> Void = {}
+    @MainActor static var speakBar: () -> Void = {}
 }
 
 /// A chat message menu speaks Make Sticky and Save to Brain, or that a failed reply has neither.
 /// The words stay unspoken. Nothing is saved or stuck.
 enum ChatBubbleVoice {
-    static var speakBubble: () -> Void = {}
+    @MainActor static var speakBubble: () -> Void = {}
 }
 
 /// The chat link speaks whether this chat has a visual explanation, and whether a sidebar link is unsaved or gone.
 /// The warning words stay unspoken. Nothing is saved or opened.
 enum ChatLinkVoice {
-    static var speakLink: () -> Void = {}
+    @MainActor static var speakLink: () -> Void = {}
 }
 
 struct ChatWindowView: View {
