@@ -228,7 +228,7 @@ public enum TranscriptPolish {
 
     /// Drops spoken fillers at the start ("um,", "uh ") without an LLM.
     public static func dropLeadingSpeechFillers(_ text: String) -> String {
-        var result = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        var result = LeadingSpeechFillerBox.trimmedText(text)
         guard let pattern = try? NSRegularExpression(
             pattern: #"^(?:um+|uh+|erm|ah+|hmm+)[,\s]+"#,
             options: .caseInsensitive) else { return result }
@@ -236,7 +236,7 @@ public enum TranscriptPolish {
             let range = NSRange(result.startIndex..., in: result)
             let next = pattern.stringByReplacingMatches(in: result, options: [], range: range, withTemplate: "")
             if next == result { break }
-            result = next.trimmingCharacters(in: .whitespacesAndNewlines)
+            result = LeadingSpeechFillerBox.trimmedText(next)
         }
         return result
     }
@@ -588,6 +588,40 @@ public enum CloudKeywordBox {
 public enum TranscriptTidyBox {
     /// Space, tab, newline, carriage return, and no-break space. U+200B is not a member.
     /// Linux `CharacterSet.whitespacesAndNewlines` treats U+200B as blank, so the tidy trim is not asked of that set.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
+    public static func trimmedText(_ raw: String) -> String {
+        let scalars = raw.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, blankScalars.contains(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if blankScalars.contains(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
+    }
+}
+
+/// The blank trim for the text inside `TranscriptPolish.dropLeadingSpeechFillers`.
+/// Both the opening trim and the trim after each filler use `trimmedText`.
+/// This type does not call a recognizer, read a key, or send a transcript.
+public enum LeadingSpeechFillerBox {
+    /// Space, tab, newline, carriage return, and no-break space. U+200B is not a member.
+    /// Linux `CharacterSet.whitespacesAndNewlines` treats U+200B as blank, so the filler trim is not asked of that set.
     public static let blankScalars: Set<Unicode.Scalar> = [
         " ",
         "\t",
