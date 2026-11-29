@@ -32,7 +32,7 @@ public enum AskWordsAsk {
 
     /// Comma-separated words, blanks dropped. The words themselves are not returned.
     public static func extraCount(_ stored: String) -> Int {
-        stored.split(separator: ",").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.count
+        stored.split(separator: ",").map { AskWordsDrawLineBox.trimmedLine(String($0)) }.filter { !$0.isEmpty }.count
     }
 
     private static func knownCount(_ value: String) -> Bool {
@@ -142,5 +142,38 @@ public struct AskWordsDraw: Equatable, Sendable {
             guard origin.x.isFinite, origin.y.isFinite else { return nil }
             return origin
         }
+    }
+}
+
+/// The blank check for the field trim in `AskWordsAsk.extraCount`.
+/// This type does not read a screen, a keyboard, or a clock.
+public enum AskWordsDrawLineBox {
+    /// Space, tab, newline, carriage return, and no-break space. U+200B is not a member.
+    /// Linux `CharacterSet.whitespacesAndNewlines` treats U+200B as blank, so a stored extra field is not counted from that set.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
+    public static func trimmedLine(_ raw: String) -> String {
+        let scalars = raw.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, blankScalars.contains(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if blankScalars.contains(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
     }
 }
