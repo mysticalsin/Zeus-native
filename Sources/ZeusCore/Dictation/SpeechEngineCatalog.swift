@@ -136,7 +136,7 @@ public enum TranscriptPolish {
     public static func tidy(_ text: String) -> String {
         var result = text.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
         result = result.replacingOccurrences(of: #" ([,.;:!?])"#, with: "$1", options: .regularExpression)
-        result = result.trimmingCharacters(in: .whitespacesAndNewlines)
+        result = TranscriptTidyBox.trimmedText(result)
         guard let first = result.first, first.isLowercase else { return result }
         return first.uppercased() + result.dropFirst()
     }
@@ -565,6 +565,39 @@ public enum CloudKeywordBox {
 
     /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
     public static func trimmedKeyword(_ raw: String) -> String {
+        let scalars = raw.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, blankScalars.contains(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if blankScalars.contains(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
+    }
+}
+
+/// The blank trim for the text inside `TranscriptPolish.tidy`.
+/// This type does not call a recognizer, read a key, or send a transcript.
+public enum TranscriptTidyBox {
+    /// Space, tab, newline, carriage return, and no-break space. U+200B is not a member.
+    /// Linux `CharacterSet.whitespacesAndNewlines` treats U+200B as blank, so the tidy trim is not asked of that set.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
+    public static func trimmedText(_ raw: String) -> String {
         let scalars = raw.unicodeScalars
         var start = scalars.startIndex
         var end = scalars.endIndex
