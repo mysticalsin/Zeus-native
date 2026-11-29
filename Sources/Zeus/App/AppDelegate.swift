@@ -24,6 +24,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var menuBarMeters: MenuBarMetersController?
     private var menuBarSound: MenuBarSoundController?
     private var panel: MenuBarPanel!
+    private var menuBarClipboard: MenuBarClipboardController?
     private let preferences: Preferences?
     private let connections = ConnectionsModel()
     private let buddy = BuddyController()
@@ -107,6 +108,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         pointing?.stop()
         // Every shaping tap is destroyed and the claim released, so no app is left muted.
         equaliser?.shutdown()
+        // The copy readout's timer goes with the process. The icon itself is the status item.
+        menuBarClipboard?.stop()
         if on(.lockChimes) { LockChimeController.shared.stop() }
         // Tiling removes its key tap, observers and overlays. It never moves a window on the way out. The controller
         // is not even made when the service is denied.
@@ -158,6 +161,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if on(.buddy) {
             buddy.start()
             BuddyPreference.shared.onChange = { [weak self] choice in self?.buddy.showPolicy = choice }
+        }
+        // Recent text copies on this same icon. A QA startup keeps the icon alone.
+        if on(.menuBarClipboard), let button = statusItem.button {
+            let clipboard = MenuBarClipboardController(item: statusItem, button: button)
+            clipboard.start()
+            menuBarClipboard = clipboard
         }
         notch.topBar = topBar
         notch.onPresentationChange = { [weak self] presentation in self?.buddy.setHiddenForPanel(presentation == .panel) }
@@ -1515,6 +1524,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func showContextMenu() {
         let menu = NSMenu()
+        if let menuBarClipboard {
+            for item in menuBarClipboard.menuItems() { menu.addItem(item) }
+            menu.addItem(.separator())
+        }
         menu.addItem(withTitle: "Set Up ZEUS…", action: #selector(setupFromMenu), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Play Demo", action: #selector(playDemoFromMenu), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Chat with ZEUS…", action: #selector(openChatFromMenu), keyEquivalent: "").target = self

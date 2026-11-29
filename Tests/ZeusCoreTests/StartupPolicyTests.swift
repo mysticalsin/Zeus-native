@@ -155,6 +155,7 @@ struct StartupPolicyTests {
     @Test func denylistInvariant() {
         let mustDeny: [StartupService] = [
             .wakeWord, .assistantKeyImport, .routines, .insomniaLaunch, .insomniaShutdown, .cliInstall,
+            .menuBarClipboard,
             .agentServer, .updates, .connectionsRefresh, .settingsWindow, .chatBrain, .chatWindow, .deepLinks,
             .onboardingWindow, .demoPlayback, .voiceTurn, .talkHotkey, .pointingHotkey, .dictation, .teleprompter,
             .notchUI, .panelUI, .intelligence, .windowSharing, .systemNotifications, .facePresence,

@@ -21,6 +21,8 @@ public enum StartupService: String, CaseIterable, Sendable {
     case settingsWindow, onboardingWindow, chatWindow, demoPlayback, facePresence
     // Arranging other apps' windows from the keyboard. Off until the owner turns it on; a QA startup denies it.
     case tiling
+    // Recent text copies on the Zeus icon. QA keeps only the bare icon.
+    case menuBarClipboard
 }
 
 public enum StartupMode: Equatable, Sendable {
