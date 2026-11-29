@@ -46,7 +46,7 @@ final class SoundDeskModel: ObservableObject {
     }
 
     func perform(_ action: SoundDeskRowAction) {
-        step(SoundDeskRows.event(for: action))
+        step(ZeusCore.SoundDeskRows.event(for: action))
     }
 
     private func refresh() {
