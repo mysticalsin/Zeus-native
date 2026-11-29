@@ -32253,6 +32253,78 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The shelf remove button, or a spoken "what does the shelf remove button say", says Remove.
+    func sayBinButtons() {
+        presentBinButtons(speak: true)
+    }
+
+    private func answerBinButtons(speak: Bool) -> TurnResult {
+        presentBinButtons(speak: speak)
+        return TurnResult(spoken: binButtonLine())
+    }
+
+    private func presentBinButtons(speak: Bool) {
+        let parts = binButtonParts()
+        let line = BinButtonAsk.line(see: parts.see, spot: parts.spot)
+        let plan = BinButtonDraw.plan(see: parts.see, spot: parts.spot)
+        buddy.idle()
+        showBinButtons(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same Remove button a loose shelf file draws. Nothing is removed.
+    private func binButtonParts() -> (see: String, spot: String) {
+        guard notch.model.presentation == .panel, let bar = notch.topBar, bar.selectedTab == .shelf else {
+            return ("Away", "Away")
+        }
+        if BinButtonVoice.ribbon { return ("Ribbon", "Hidden") }
+        if bar.shelf.isEmpty { return ("Empty", "Hidden") }
+        let files: [TopBarModel.ShelfItem] = ShelfStacks.cells(bar.shelf).compactMap { cell in
+            if case .item(let item) = cell { return item }
+            return nil
+        }
+        guard !files.isEmpty else { return ("Stacks", "Hidden") }
+        let shown = files.contains { bar.hovered == "s\($0.id)" }
+        return ("Files", shown ? "Shown" : "Hidden")
+    }
+
+    private func binButtonLine() -> String {
+        let parts = binButtonParts()
+        return BinButtonAsk.line(see: parts.see, spot: parts.spot)
+    }
+
+    /// Draws Bin, then the two facts. The caller speaks the full line.
+    private func showBinButtons(_ plan: BinButtonDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyBinButtons(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyBinButtons(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyBinButtons(_ plan: BinButtonDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -34860,6 +34932,11 @@ final class VoiceTurnController {
         }
         if DoseButtonAsk.matches(transcript) {
             let result = answerDoseButtons(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if BinButtonAsk.matches(transcript) {
+            let result = answerBinButtons(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

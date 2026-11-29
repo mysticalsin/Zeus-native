@@ -1413,6 +1413,14 @@ enum ShelfBrainVoice {
     static var speakBrain: () -> Void = {}
 }
 
+/// Remove is on each loose file, faded until the pointer is over it. An open stack hides it. Nothing is removed.
+enum BinButtonVoice {
+    static var speakBin: () -> Void = {}
+    static var ribbon = false
+
+    static func closeRibbon() { ribbon = false }
+}
+
 struct ShelfPage: View {
     let topBar: TopBarModel
     /// The stack whose files are laid out in a ribbon, if one is open.
@@ -1433,6 +1441,7 @@ struct ShelfPage: View {
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether AirDrop is on the shelf") { ShelfSendVoice.speakSend() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what a shelf stack says") { ShelfGroupVoice.speakGroup() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the shelf file menu says") { ShelfBrainVoice.speakBrain() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the shelf remove button says") { BinButtonVoice.speakBin() }
                 Text("Drag them out again, AirDrop, or transcribe audio")
                     .font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudQuiet).multilineTextAlignment(.center)
             }
@@ -1472,6 +1481,21 @@ struct ShelfPage: View {
             }
             return true
         } }
+        .onAppear { publishBinButtons() }
+        .onDisappear { BinButtonVoice.closeRibbon() }
+        .onChange(of: binToken) { publishBinButtons() }
+    }
+
+    /// An open stack replaces the file row. Reading this does not open or remove one.
+    private var ribbonOpen: Bool {
+        guard let openStack else { return false }
+        return topBar.shelf.filter { $0.stackID == openStack }.count > 1
+    }
+
+    private var binToken: String { "\(openStack?.uuidString ?? "")|\(topBar.shelf.count)" }
+
+    private func publishBinButtons() {
+        BinButtonVoice.ribbon = ribbonOpen
     }
 }
 
