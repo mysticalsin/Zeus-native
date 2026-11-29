@@ -31875,6 +31875,68 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The dictation copy button, or a spoken "what does the dictation copy button say", says Copy or Show.
+    func sayMurmurButtons() {
+        presentMurmurButtons(speak: true)
+    }
+
+    private func answerMurmurButtons(speak: Bool) -> TurnResult {
+        presentMurmurButtons(speak: speak)
+        return TurnResult(spoken: murmurButtonLine())
+    }
+
+    private func presentMurmurButtons(speak: Bool) {
+        let parts = murmurButtonParts()
+        let line = MurmurButtonAsk.line(see: parts.see, sound: parts.sound)
+        let plan = MurmurButtonDraw.plan(see: parts.see, sound: parts.sound)
+        buddy.idle()
+        showMurmurButtons(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same Copy and Show buttons the Murmure page draws. Nothing is copied.
+    private func murmurButtonParts() -> (see: String, sound: String) {
+        guard MurmurButtonVoice.onPage else { return ("Away", "Away") }
+        return (MurmurButtonVoice.see, MurmurButtonVoice.sound)
+    }
+
+    private func murmurButtonLine() -> String {
+        let parts = murmurButtonParts()
+        return MurmurButtonAsk.line(see: parts.see, sound: parts.sound)
+    }
+
+    /// Draws Murmur, then the two facts. The caller speaks the full line.
+    private func showMurmurButtons(_ plan: MurmurButtonDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyMurmurButtons(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyMurmurButtons(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyMurmurButtons(_ plan: MurmurButtonDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -34452,6 +34514,11 @@ final class VoiceTurnController {
         }
         if PastButtonAsk.matches(transcript) {
             let result = answerPastButtons(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if MurmurButtonAsk.matches(transcript) {
+            let result = answerMurmurButtons(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

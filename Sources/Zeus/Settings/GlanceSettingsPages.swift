@@ -1482,6 +1482,26 @@ private struct IntegrationsPage: View {
 
 // MARK: Murmure
 
+/// Copy and Show on the Murmure page, and whether dictation sounds are on. Nothing is copied.
+enum MurmurButtonVoice {
+    static var speakMurmur: () -> Void = {}
+    static var onPage = false
+    static var see = "Away"
+    static var sound = "Away"
+
+    static func sync(sound: String) {
+        onPage = true
+        see = "Here"
+        self.sound = sound
+    }
+
+    static func close() {
+        onPage = false
+        see = "Away"
+        sound = "Away"
+    }
+}
+
 private struct MurmurePage: View {
     let context: GSContext
     let navigation: GSNavigation
@@ -1490,6 +1510,9 @@ private struct MurmurePage: View {
     var body: some View {
         GSPageHeading(section: .murmure, subtitle: "")
             .padding(.bottom, -GS.cardGap)
+            .onAppear { publishMurmurButtons() }
+            .onDisappear { MurmurButtonVoice.close() }
+            .onChange(of: murmurToken) { publishMurmurButtons() }
         GSCard("Dictation") {
             GSToggleRow(symbol: "mic", title: "Enable dictation",
                         text: "A cloud engine sends your audio to its provider.", detail: "Apple Speech and downloaded engines run on this Mac.",
@@ -1518,13 +1541,23 @@ private struct MurmurePage: View {
             }
             GSDivider()
             GSRow(symbol: "doc.on.clipboard", title: "Copy last dictation") {
-                Button("Copy") { context.copyLastDictation() }.buttonStyle(GSButtonStyle())
+                HStack(spacing: 8) {
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the dictation copy button says") { MurmurButtonVoice.speakMurmur() }
+                    Button("Copy") { context.copyLastDictation() }.buttonStyle(GSButtonStyle())
+                }
             }
             GSDivider()
             GSRow(symbol: "doc.text", title: "Third-party licenses") {
                 Button("Show") { context.showLicenses() }.buttonStyle(GSButtonStyle())
             }
         }
+    }
+
+    /// Copy and Show follow the Murmure page. Sounds follow the dictation cue switch. Reading this does not copy or open licenses.
+    private var murmurToken: String { settings.sounds ? "On" : "Off" }
+
+    private func publishMurmurButtons() {
+        MurmurButtonVoice.sync(sound: murmurToken)
     }
 }
 
