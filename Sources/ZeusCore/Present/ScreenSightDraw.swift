@@ -17,8 +17,7 @@ public struct ScreenSightDraw: Equatable, Sendable {
 
     /// Nil unless the notice is the screen-recording line.
     public static func from(message: String) -> ScreenSightDraw? {
-        let flat = message.replacingOccurrences(of: "\n", with: " ")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let flat = ScreenSightDrawLineBox.trimmedLine(message.replacingOccurrences(of: "\n", with: " "))
         guard flat.hasPrefix(lead) else { return nil }
         let marks: [TalkDraw.Mark] = [
             .init(shape: .ring(center: .init(x: 320, y: 320), radius: 36), at: 0),
@@ -73,5 +72,38 @@ public struct ScreenSightDraw: Equatable, Sendable {
             guard origin.x.isFinite, origin.y.isFinite else { return nil }
             return origin
         }
+    }
+}
+
+/// The blank check for the line trim in `ScreenSightDraw.from`.
+/// This type does not read a screen, a recording, or a clock.
+public enum ScreenSightDrawLineBox {
+    /// Space, tab, newline, carriage return, and no-break space. U+200B is not a member.
+    /// Linux `CharacterSet.whitespacesAndNewlines` treats U+200B as blank, so a line is not asked of that set.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
+    public static func trimmedLine(_ raw: String) -> String {
+        let scalars = raw.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, blankScalars.contains(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if blankScalars.contains(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
     }
 }
