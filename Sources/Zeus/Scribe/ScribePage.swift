@@ -3,66 +3,66 @@ import ZeusCore
 
 /// Saved meetings speak how many are kept and how many were saved today. Titles stay unspoken.
 enum MeetingListVoice {
-    static var speakList: () -> Void = {}
+    @MainActor static var speakList: () -> Void = {}
 }
 
 /// Open meeting notes speak how many decisions and action items are showing. The words stay unspoken.
 enum MeetingNotesVoice {
-    static var speakNotes: () -> Void = {}
+    @MainActor static var speakNotes: () -> Void = {}
 }
 
 /// Scribe notices speak the first storage warning and how many are waiting behind it.
 /// The warning words stay unspoken. Nothing is dismissed or deleted.
 enum ScribeNoticeVoice {
-    static var speakNotices: () -> Void = {}
+    @MainActor static var speakNotices: () -> Void = {}
 }
 
 /// The storage notice speaks its buttons, and whether another notice is waiting.
 /// The warning words stay unspoken. Nothing is dismissed, retried, or discarded.
 enum ScribeButtonVoice {
-    static var speakButtons: () -> Void = {}
+    @MainActor static var speakButtons: () -> Void = {}
 }
 
 /// The open meeting speaks Delete permanently, and whether Keep is on the page.
 /// The note and the title stay unspoken. Nothing is deleted.
 enum ScribeDeleteVoice {
-    static var speakDelete: () -> Void = {}
+    @MainActor static var speakDelete: () -> Void = {}
 }
 
 /// The meeting transcript speaks Copy, and whether the action boxes are open or done.
 /// The words stay unspoken. Nothing is copied or checked.
 enum MeetingCopyVoice {
-    static var speakCopy: () -> Void = {}
+    @MainActor static var speakCopy: () -> Void = {}
 }
 
 /// The recording input speaks whether the microphone is recorded and whether meeting audio is arriving.
 /// The warning words stay unspoken. Nothing is started or stopped.
 enum ScribeInputVoice {
-    static var speakInput: () -> Void = {}
+    @MainActor static var speakInput: () -> Void = {}
 }
 
 /// The end screen speaks whether Scribe is counting down or finishing, and why. It does not end the meeting.
 enum ScribeEndVoice {
-    static var speakEnd: () -> Void = {}
+    @MainActor static var speakEnd: () -> Void = {}
 }
 
 /// The Scribe stage speaks ready, connecting, recording, ending, writing, notes, or needs attention,
 /// and whether the clock is running. It does not start, end, or discard a meeting.
 enum ScribeStageVoice {
-    static var speakStage: () -> Void = {}
+    @MainActor static var speakStage: () -> Void = {}
 }
 
 /// The live Scribe lines speak the microphone, a stalled system sound, and a transcript problem.
 /// Off the recording page they are hidden. The warning words stay unspoken.
 /// Nothing is started, ended, or discarded.
 enum ScribeLineVoice {
-    static var speakLine: () -> Void = {}
+    @MainActor static var speakLine: () -> Void = {}
 }
 
 /// The saved-meeting speaker list speaks a name waiting to be confirmed, an undo, and folded voices.
 /// Names and the undo words stay unspoken. Nothing is confirmed, undone, or restored.
 enum ScribeSpeakerVoice {
-    static var speakSpeakers: () -> Void = {}
+    @MainActor static var speakSpeakers: () -> Void = {}
 }
 
 /// Scribe's tab. The stage (idle, recording, writing, notes ...) changes only on session-machine events;
@@ -1060,13 +1060,13 @@ struct ScribeSpeakerTools {
 /// The name editor speaks Save name or that it is dim, and whether Play 3 seconds is on the editor.
 /// Names stay unspoken. Nothing is saved or played.
 enum NameButtonVoice {
-    static var speakName: () -> Void = {}
-    static var ownerID: String?
-    static var editing = false
-    static var play = false
-    static var saveReady = false
+    @MainActor static var speakName: () -> Void = {}
+    @MainActor static var ownerID: String?
+    @MainActor static var editing = false
+    @MainActor static var play = false
+    @MainActor static var saveReady = false
 
-    static func sync(id: String, editing: Bool, play: Bool, saveReady: Bool) {
+    @MainActor static func sync(id: String, editing: Bool, play: Bool, saveReady: Bool) {
         if editing {
             ownerID = id
             self.editing = true
@@ -1077,7 +1077,7 @@ enum NameButtonVoice {
         }
     }
 
-    static func release(_ id: String) {
+    @MainActor static func release(_ id: String) {
         guard ownerID == id else { return }
         ownerID = nil
         editing = false
@@ -1089,18 +1089,18 @@ enum NameButtonVoice {
 /// Confirm, Not them, and Accept speak whether each is on a speaker row.
 /// Names stay unspoken. Nothing is confirmed or accepted.
 enum ConfirmButtonVoice {
-    static var speakConfirm: () -> Void = {}
-    static var rows: [String: (confirm: Bool, accept: Bool)] = [:]
+    @MainActor static var speakConfirm: () -> Void = {}
+    @MainActor static var rows: [String: (confirm: Bool, accept: Bool)] = [:]
 
-    static func sync(id: String, confirm: Bool, accept: Bool) {
+    @MainActor static func sync(id: String, confirm: Bool, accept: Bool) {
         rows[id] = (confirm, accept)
     }
 
-    static func release(_ id: String) {
+    @MainActor static func release(_ id: String) {
         rows[id] = nil
     }
 
-    static var parts: (confirm: String, accept: String) {
+    @MainActor static var parts: (confirm: String, accept: String) {
         let confirm = rows.values.contains { $0.confirm }
         let accept = rows.values.contains { $0.accept }
         return (confirm ? "Shown" : "Hidden", accept ? "Shown" : "Hidden")

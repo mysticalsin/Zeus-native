@@ -3,17 +3,17 @@ import ZeusCore
 
 /// The Arrange card speaks whether tiling is on, which keys it uses, and the focus ring. It does not move a window.
 enum TilingSetupVoice {
-    static var speakSetup: () -> Void = {}
+    @MainActor static var speakSetup: () -> Void = {}
 }
 
 /// The Layout card speaks the two gaps and the default split. It does not move a window.
 enum TilingGapVoice {
-    static var speakGaps: () -> Void = {}
+    @MainActor static var speakGaps: () -> Void = {}
 }
 
 /// The left-out list speaks whether any apps are excluded and how many. Bundle ids stay unspoken.
 enum LeftOutVoice {
-    static var speakLeft: () -> Void = {}
+    @MainActor static var speakLeft: () -> Void = {}
 }
 
 /// Settings › Tiling: the switch, the keys, the gaps and the split. Every row is a catalog row

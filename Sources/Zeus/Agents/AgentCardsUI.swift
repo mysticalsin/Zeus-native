@@ -28,12 +28,12 @@ final class AgentSettings {
 
 /// Settings › General › Agents. Finished agents speak the card, the sound, full-screen quiet, and voice stop.
 enum AgentFinishVoice {
-    static var speakFinish: () -> Void = {}
+    @MainActor static var speakFinish: () -> Void = {}
 }
 
 /// Question answers speak whether they are filled in or sent as a message. Nothing is reset.
 enum AnswerPathVoice {
-    static var speakPath: () -> Void = {}
+    @MainActor static var speakPath: () -> Void = {}
 }
 
 /// Settings › General › Agents.

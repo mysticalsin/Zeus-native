@@ -120,6 +120,51 @@ class FeatureProofTests(unittest.TestCase):
                 self.assertIn(f"@MainActor public static var {name}:", text)
                 self.assertNotIn(f"nonisolated(unsafe) public static var {name}:", text)
 
+    def test_app_speak_hook_statics_are_main_actor(self):
+        # Stored speak/live hooks under Sources/Zeus are the same #MutableGlobalVariable
+        # class as the seven ZeusCore hooks. A @MainActor type already isolates its statics.
+        type_re = re.compile(
+            r"^(?:(?:public|private|fileprivate|internal|open|final)\s+)*(?:struct|class|enum|extension|actor)\s+\w+\b"
+        )
+        missed = []
+        annotated = 0
+        named = 0
+        for path in (ROOT / "Sources/Zeus").rglob("*.swift"):
+            lines = path.read_text(encoding="utf-8").splitlines()
+            depth = 0
+            stack = []
+            for index, line in enumerate(lines):
+                stripped = line.strip()
+                code = re.sub(r"//.*", "", line)
+                is_type = type_re.match(stripped) if not stripped.startswith("//") else None
+                if is_type and ((not stack and depth == 0) or (stack and depth == stack[-1][0] + 1)):
+                    isolated = "@MainActor" in line
+                    if not isolated:
+                        for earlier in range(index - 1, -1, -1):
+                            token = lines[earlier].strip()
+                            if token.startswith("@MainActor"):
+                                isolated = True
+                                break
+                            if token and not token.startswith(("//", "@", "#")):
+                                break
+                    stack.append([depth, isolated])
+                if "static var " in stripped and not stripped.startswith("//"):
+                    head = stripped.split("{", 1)[0]
+                    stored = "=" in head
+                    if stored and stripped.startswith("@MainActor"):
+                        annotated += 1
+                    if stored and re.search(r"\bstatic var (?:speak|live)\w*\b", stripped):
+                        named += 1
+                        on_type = bool(stack) and stack[-1][1]
+                        if not stripped.startswith("@MainActor") and not on_type:
+                            missed.append(f"{path.relative_to(ROOT)}:{index + 1}: {stripped}")
+                depth += code.count("{") - code.count("}")
+                while stack and depth <= stack[-1][0]:
+                    stack.pop()
+        self.assertEqual(missed, [])
+        self.assertGreaterEqual(named, 400)
+        self.assertGreaterEqual(annotated, 619)
+
 
 if __name__ == "__main__":
     unittest.main()

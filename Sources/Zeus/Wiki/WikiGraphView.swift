@@ -3,18 +3,18 @@ import ZeusCore
 
 /// Reset filters and Dismiss on the connections sheet. Nothing is reset or dismissed.
 enum ConnButtonVoice {
-    static var speakConn: () -> Void = {}
-    static var onSheet = false
-    static var reset = "Away"
-    static var drop = "Away"
+    @MainActor static var speakConn: () -> Void = {}
+    @MainActor static var onSheet = false
+    @MainActor static var reset = "Away"
+    @MainActor static var drop = "Away"
 
-    static func sync(reset: Bool, notice: Bool) {
+    @MainActor static func sync(reset: Bool, notice: Bool) {
         onSheet = true
         self.reset = reset ? "Ready" : "Dim"
         drop = notice ? "Shown" : "Hidden"
     }
 
-    static func close() {
+    @MainActor static func close() {
         onSheet = false
         reset = "Away"
         drop = "Away"
@@ -23,18 +23,18 @@ enum ConnButtonVoice {
 
 /// Graph or List, and more in List. Nothing is switched.
 enum GraphButtonVoice {
-    static var speakGraph: () -> Void = {}
-    static var onSheet = false
-    static var view = "Away"
-    static var more = "Away"
+    @MainActor static var speakGraph: () -> Void = {}
+    @MainActor static var onSheet = false
+    @MainActor static var view = "Away"
+    @MainActor static var more = "Away"
 
-    static func sync(list: Bool, more: Bool) {
+    @MainActor static func sync(list: Bool, more: Bool) {
         onSheet = true
         view = list ? "List" : "Graph"
         self.more = more ? "Shown" : "Hidden"
     }
 
-    static func close() {
+    @MainActor static func close() {
         onSheet = false
         view = "Away"
         more = "Away"

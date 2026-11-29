@@ -6,13 +6,13 @@ import ZeusCore
 
 /// The nearby strip speaks whether Fling is looking and how many Macs are showing. It does not turn Fling on.
 enum FlingNearbyVoice {
-    static var speakNearby: () -> Void = {}
+    @MainActor static var speakNearby: () -> Void = {}
 }
 
 /// The nearby strip speaks Turn on, Open Settings, or Pair, and whether AirDrop is on the strip.
 /// Names stay unspoken. Nothing is turned on, paired, or sent.
 enum FlingStripVoice {
-    static var speakStrip: () -> Void = {}
+    @MainActor static var speakStrip: () -> Void = {}
 }
 
 /// The strip above the Shelf's files: off, refused, or the Macs nearby with AirDrop last.

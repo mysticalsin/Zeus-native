@@ -35,7 +35,7 @@ final class StickyState {
 /// The sticky buttons speak Edit or Preview, and Tuck or Float. A note's words stay unspoken.
 /// Nothing is edited, tucked, or floated.
 enum StickyButtonVoice {
-    static var speakButtons: () -> Void = {}
+    @MainActor static var speakButtons: () -> Void = {}
 }
 
 /// Owns every sticky: restores them at launch, saves on change, one panel per note.

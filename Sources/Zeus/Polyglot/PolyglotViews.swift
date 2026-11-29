@@ -170,35 +170,35 @@ struct PolyglotBanner: View {
 
 /// The Polyglot bar speaks whether it is pinned and whether the floating captions are open. It does not start or copy.
 enum PolyglotBarVoice {
-    static var speakBar: () -> Void = {}
+    @MainActor static var speakBar: () -> Void = {}
 }
 
 /// The Polyglot page speaks Start or Stop, and Pop out or Close the floating captions.
 /// Nothing is started or popped out.
 enum PolyglotButtonVoice {
-    static var speakButtons: () -> Void = {}
+    @MainActor static var speakButtons: () -> Void = {}
 }
 
 /// The Polyglot banners speak whether a language pack is needed or downloading, and whether a notice can open Settings.
 /// The words stay unspoken. Nothing is downloaded or started.
 enum PolyglotBannerVoice {
-    static var speakBanner: () -> Void = {}
+    @MainActor static var speakBanner: () -> Void = {}
 }
 
 /// Download and Open Settings on the Polyglot banners. Nothing is downloaded or opened.
 enum LangButtonVoice {
-    static var speakLang: () -> Void = {}
-    static var onPage = false
-    static var pack = "Away"
-    static var pane = "Away"
+    @MainActor static var speakLang: () -> Void = {}
+    @MainActor static var onPage = false
+    @MainActor static var pack = "Away"
+    @MainActor static var pane = "Away"
 
-    static func sync(pack: String, pane: String) {
+    @MainActor static func sync(pack: String, pane: String) {
         onPage = true
         self.pack = pack
         self.pane = pane
     }
 
-    static func close() {
+    @MainActor static func close() {
         onPage = false
         pack = "Away"
         pane = "Away"
@@ -207,12 +207,12 @@ enum LangButtonVoice {
 
 /// Pin Polyglot bar or Unpin Polyglot bar, and Translate to. Nothing is pinned.
 enum HoldButtonVoice {
-    static var speakHold: () -> Void = {}
+    @MainActor static var speakHold: () -> Void = {}
 }
 
 /// Microphone, Mac audio, and Both. Nothing is started.
 enum SourceButtonVoice {
-    static var speakSource: () -> Void = {}
+    @MainActor static var speakSource: () -> Void = {}
 }
 
 /// The Polyglot tab: start and stop, the source and target, and the live captions.

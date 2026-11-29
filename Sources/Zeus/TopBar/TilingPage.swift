@@ -3,25 +3,25 @@ import ZeusCore
 
 /// The tiling picture speaks how many windows are tiled and on how many screens. Nothing is moved.
 enum TileLayoutVoice {
-    static var speakLayout: () -> Void = {}
+    @MainActor static var speakLayout: () -> Void = {}
 }
 
 /// The tiling access row speaks whether Accessibility is on, whether a key note is waiting,
 /// and whether Open Permissions is on the page. Nothing is opened, and tiling is not paused.
 enum TilingAccessVoice {
-    static var speakAccess: () -> Void = {}
+    @MainActor static var speakAccess: () -> Void = {}
 }
 
 /// The tiling pause button speaks Pause, Resume, or that it is hidden, and whether the switch is on.
 /// Nothing is paused or turned on.
 enum TilingPauseVoice {
-    static var speakPause: () -> Void = {}
+    @MainActor static var speakPause: () -> Void = {}
 }
 
 /// The tiling key buttons speak which pair is checked, and whether the key card is up.
 /// The chords stay unspoken. Nothing is changed.
 enum TilingKeyVoice {
-    static var speakKeys: () -> Void = {}
+    @MainActor static var speakKeys: () -> Void = {}
 }
 
 /// The Tiling tab: the switch and the state beside it, the gaps and the key pair, a picture of the layout as it

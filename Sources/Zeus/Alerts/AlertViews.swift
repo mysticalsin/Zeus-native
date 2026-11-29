@@ -5,7 +5,7 @@ import ZeusCore
 /// The alert under the notch speaks Open, Snooze, Clear, and Reply when you point at it.
 /// Titles stay unspoken. Nothing is opened, replied to, or cleared.
 enum NotchAlertVoice {
-    static var speakAlert: () -> Void = {}
+    @MainActor static var speakAlert: () -> Void = {}
 }
 
 // MARK: Shared material

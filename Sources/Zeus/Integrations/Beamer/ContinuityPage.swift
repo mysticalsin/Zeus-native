@@ -3,13 +3,13 @@ import ZeusCore
 
 /// Paired machines speak how many there are and whether the list shows every name. Nothing is paired.
 enum PairListVoice {
-    static var speakList: () -> Void = {}
+    @MainActor static var speakList: () -> Void = {}
 }
 
 /// The Continuity buttons speak Install, Start, or Open, and whether Pause, Resume, or Bring input home is on the page.
 /// Machine names stay unspoken. Nothing is started, paused, or sent home.
 enum ContinuityButtonVoice {
-    static var speakButtons: () -> Void = {}
+    @MainActor static var speakButtons: () -> Void = {}
 }
 
 /// The Continuity tab: where your keyboard and mouse are, with Pause, Open Beamer and a button per

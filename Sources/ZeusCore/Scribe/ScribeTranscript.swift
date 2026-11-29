@@ -23,6 +23,15 @@ public enum ScribeSpeaker: Equatable, Hashable, Sendable {
         case .unknown: return "Unknown"
         }
     }
+
+    /// Row key for the name and confirm buttons. The spoken name stays `displayName`.
+    public var id: String {
+        switch self {
+        case .you: "you"
+        case .unknown: "unknown"
+        case .participant(let label): "participant:\(label)"
+        }
+    }
 }
 
 public struct ScribeTranscriptSegment: Equatable, Sendable {

@@ -3,38 +3,38 @@ import ZeusCore
 
 /// The voice style rows speak replies, personality, the orb, and the effect. They do not change the voice.
 enum VoiceStyleVoice {
-    static var speakStyle: () -> Void = {}
+    @MainActor static var speakStyle: () -> Void = {}
 }
 
 /// The cloud voice keys speak whether ElevenLabs, OpenAI, and Gemini are saved. The keys stay unspoken.
 enum VoiceKeyVoice {
-    static var speakKeys: () -> Void = {}
+    @MainActor static var speakKeys: () -> Void = {}
 }
 
 /// Voice tuning speaks quality, effect strength, and Kokoro pace. It does not play a voice.
 enum VoiceTuneVoice {
-    static var speakTune: () -> Void = {}
+    @MainActor static var speakTune: () -> Void = {}
 }
 
 /// Kokoro speaks whether the model is on this Mac and which of the nine voices is chosen. It does not download or play.
 enum KokoroSetupVoice {
-    static var speakKokoro: () -> Void = {}
+    @MainActor static var speakKokoro: () -> Void = {}
 }
 
 /// Set up Kokoro, and the voice menu that replaces it. Nothing is downloaded.
 enum KokoroButtonVoice {
-    static var speakButton: () -> Void = {}
-    static var onPage = false
-    static var row = "Away"
-    static var menu = "Away"
+    @MainActor static var speakButton: () -> Void = {}
+    @MainActor static var onPage = false
+    @MainActor static var row = "Away"
+    @MainActor static var menu = "Away"
 
-    static func sync(row: String, menu: String) {
+    @MainActor static func sync(row: String, menu: String) {
         onPage = true
         self.row = row
         self.menu = menu
     }
 
-    static func close() {
+    @MainActor static func close() {
         onPage = false
         row = "Away"
         menu = "Away"
@@ -43,59 +43,59 @@ enum KokoroButtonVoice {
 
 /// The named OpenAI and Gemini voices. A missing key stays none. Nothing is played or saved.
 enum CloudVoiceVoice {
-    static var speakCloud: () -> Void = {}
+    @MainActor static var speakCloud: () -> Void = {}
 }
 
 /// The voice design buttons speak Create, Design, or Again, and whether Play or Stop is on a preview.
 /// Nothing is designed or played.
 enum VoiceDesignVoice {
-    static var speakDesign: () -> Void = {}
+    @MainActor static var speakDesign: () -> Void = {}
 }
 
 /// The test voice and answer voice buttons speak Test voice or Speaking, and Preview or Playing.
 /// Nothing is played.
 enum VoiceTryVoice {
-    static var speakTry: () -> Void = {}
+    @MainActor static var speakTry: () -> Void = {}
 }
 
 /// The OpenAI and Gemini key buttons speak Save key or Clear. Nothing is saved or cleared.
 enum CloudKeyVoice {
-    static var speakKeys: () -> Void = {}
+    @MainActor static var speakKeys: () -> Void = {}
 }
 
 /// The ElevenLabs key buttons speak Save key, and Get a key or Remove.
 /// Nothing is saved, removed, or opened.
 enum LabsButtonVoice {
-    static var speakLabs: () -> Void = {}
+    @MainActor static var speakLabs: () -> Void = {}
 }
 
 /// The Mac voice buttons speak Open Spoken Content and Dismiss, or that the note is hidden.
 /// Nothing is opened or dismissed.
 enum HintButtonVoice {
-    static var speakHint: () -> Void = {}
+    @MainActor static var speakHint: () -> Void = {}
 }
 
 /// The voice catalog buttons speak Load voices, and Preview, Loading, or Stop.
 /// Nothing is loaded or played.
 enum CatalogButtonVoice {
-    static var speakCatalog: () -> Void = {}
+    @MainActor static var speakCatalog: () -> Void = {}
 }
 
 /// Use speaks whether a designed preview can be kept, and whether Play or Stop is beside it.
 /// Nothing is used or played.
 enum UseButtonVoice {
-    static var speakUse: () -> Void = {}
-    static var onPage = false
-    static var use = "Hidden"
-    static var hear = "Hidden"
+    @MainActor static var speakUse: () -> Void = {}
+    @MainActor static var onPage = false
+    @MainActor static var use = "Hidden"
+    @MainActor static var hear = "Hidden"
 
-    static func sync(use: String, hear: String) {
+    @MainActor static func sync(use: String, hear: String) {
         onPage = true
         self.use = use
         self.hear = hear
     }
 
-    static func close() {
+    @MainActor static func close() {
         onPage = false
         use = "Hidden"
         hear = "Hidden"

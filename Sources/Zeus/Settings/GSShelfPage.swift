@@ -3,25 +3,25 @@ import ZeusCore
 
 /// The Fling card speaks whether it is on, who can see this Mac, and where arrivals go. It does not turn Fling on.
 enum FlingVoice {
-    static var speakFling: () -> Void = {}
+    @MainActor static var speakFling: () -> Void = {}
     /// The Receiving card speaks which arrival switches are on. It does not turn Fling on.
-    static var speakReceive: () -> Void = {}
+    @MainActor static var speakReceive: () -> Void = {}
 }
 
 /// Flick sensitivity speaks Low, Normal, or High. It does not send a file.
 enum FlickSetupVoice {
-    static var speakFlick: () -> Void = {}
+    @MainActor static var speakFlick: () -> Void = {}
 }
 
 /// The name nearby Macs see, and how many Macs are paired. Names stay unspoken. Nothing is removed.
 enum FlingPeerVoice {
-    static var speakPeers: () -> Void = {}
+    @MainActor static var speakPeers: () -> Void = {}
 }
 
 /// The Fling settings buttons speak Open System Settings, and whether Remove is on a paired Mac.
 /// Nothing is opened or removed.
 enum NetButtonVoice {
-    static var speakNet: () -> Void = {}
+    @MainActor static var speakNet: () -> Void = {}
 }
 
 /// Settings › Shelf: the Fling switch, who can see this Mac, where arrivals go, and the paired Macs. Every row is a

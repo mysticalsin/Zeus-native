@@ -4,45 +4,45 @@ import ZeusCore
 /// The routine buttons speak Run Now or Running, and whether the result card says Copy.
 /// Names and prompts stay unspoken. Nothing is run.
 enum RunButtonVoice {
-    static var speakRun: () -> Void = {}
+    @MainActor static var speakRun: () -> Void = {}
 }
 
 /// Saved routines speak how many are saved and how many are on. Names and prompts stay unspoken, and nothing is run.
 enum RoutineListVoice {
-    static var speakList: () -> Void = {}
+    @MainActor static var speakList: () -> Void = {}
 }
 
 /// Routine history speaks how many runs are kept and how many of the visible ones failed. Nothing is run.
 enum RoutineHistoryVoice {
-    static var speakHistory: () -> Void = {}
+    @MainActor static var speakHistory: () -> Void = {}
 }
 
 /// The routine schedule speaks whether days are every day, weekdays, or mixed, and whether the times share a part of the day.
 /// Names, prompts, and clock times stay unspoken. Nothing is added or run.
 enum RoutineWhenVoice {
-    static var speakWhen: () -> Void = {}
+    @MainActor static var speakWhen: () -> Void = {}
 }
 
 /// The routine engines speak whether Zeus chooses, the work stays on this Mac, or the choices are mixed.
 /// Names and prompts stay unspoken. Nothing is run.
 enum RoutineEngineVoice {
-    static var speakEngine: () -> Void = {}
+    @MainActor static var speakEngine: () -> Void = {}
 }
 
 /// Add Routine and Delete speak which list buttons are up. Nothing is added or deleted.
 enum AddRoutineVoice {
-    static var speakAdd: () -> Void = {}
-    static var onPage = false
-    static var add = "Ready"
-    static var drop = "Hidden"
+    @MainActor static var speakAdd: () -> Void = {}
+    @MainActor static var onPage = false
+    @MainActor static var add = "Ready"
+    @MainActor static var drop = "Hidden"
 
-    static func sync(saved: Bool) {
+    @MainActor static func sync(saved: Bool) {
         onPage = true
         add = "Ready"
         drop = saved ? "Shown" : "Hidden"
     }
 
-    static func close() {
+    @MainActor static func close() {
         onPage = false
         add = "Ready"
         drop = "Hidden"

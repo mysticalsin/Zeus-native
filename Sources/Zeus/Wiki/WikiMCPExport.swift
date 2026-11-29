@@ -203,18 +203,18 @@ final class WikiMCPExportModel: Identifiable {
 
 /// Close, Stop, Review export, and the recovery buttons. Nothing is sent or stopped.
 enum VaultSendVoice {
-    static var speakSend: () -> Void = {}
-    static var onSheet = false
-    static var left = "Away"
-    static var side = "Away"
+    @MainActor static var speakSend: () -> Void = {}
+    @MainActor static var onSheet = false
+    @MainActor static var left = "Away"
+    @MainActor static var side = "Away"
 
-    static func sync(left: String, side: String) {
+    @MainActor static func sync(left: String, side: String) {
         onSheet = true
         self.left = left
         self.side = side
     }
 
-    static func close() {
+    @MainActor static func close() {
         onSheet = false
         left = "Away"
         side = "Away"

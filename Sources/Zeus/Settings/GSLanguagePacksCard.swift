@@ -3,13 +3,13 @@ import ZeusCore
 
 /// The Language packs card speaks the four packs. It does not install or remove one.
 enum LanguagePackVoice {
-    static var speakPacks: () -> Void = {}
+    @MainActor static var speakPacks: () -> Void = {}
 }
 
 /// The language-pack buttons speak the group button and whether a pack has its own button.
 /// Nothing is installed or removed.
 enum PackButtonVoice {
-    static var speakButtons: () -> Void = {}
+    @MainActor static var speakButtons: () -> Void = {}
 }
 
 /// Settings > Dictation: Language packs. English, French, Spanish and Portuguese install after the app, in the

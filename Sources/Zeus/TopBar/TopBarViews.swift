@@ -251,18 +251,18 @@ struct ProgressLine: View {
 
 /// The open notch speaks the page, the more menu, and tab editing. It does not switch a tab.
 enum OpenPageVoice {
-    static var speakPage: () -> Void = {}
+    @MainActor static var speakPage: () -> Void = {}
 }
 
 /// The tab row speaks how many tabs are switched on and whether fourteen fit. It does not switch a tab.
 enum TabRowVoice {
-    static var speakRow: () -> Void = {}
+    @MainActor static var speakRow: () -> Void = {}
 }
 
 /// The notch header speaks whether the island is closed, peeked, or open, and which card is showing.
 /// It does not open or close the notch.
 enum NotchShapeVoice {
-    static var speakShape: () -> Void = {}
+    @MainActor static var speakShape: () -> Void = {}
 }
 
 /// Tab icons along the top of the open notch, split around the camera housing like the
@@ -572,23 +572,23 @@ struct PageSwitcher<Key: Hashable, Page: View>: View {
 
 /// Shuffle and repeat speak the modes the player has reported. They do not change playback.
 enum PlaybackModeVoice {
-    static var speakModes: () -> Void = {}
+    @MainActor static var speakModes: () -> Void = {}
 }
 
 /// Lyrics speak whether they are on screen and whether the playhead is being dragged. They do not seek.
 enum LyricShowVoice {
-    static var speakLyrics: () -> Void = {}
+    @MainActor static var speakLyrics: () -> Void = {}
 }
 
 /// Track progress speaks whether it is playing and how far through. The title stays unspoken.
 enum TrackPlaceVoice {
-    static var speakPlace: () -> Void = {}
+    @MainActor static var speakPlace: () -> Void = {}
 }
 
 /// The shuffle and repeat buttons speak whether each is missing, ready, or waiting to be read.
 /// They do not shuffle or repeat.
 enum ModeButtonVoice {
-    static var speakModes: () -> Void = {}
+    @MainActor static var speakModes: () -> Void = {}
 }
 
 struct MusicControls: View {
@@ -643,7 +643,7 @@ final class LyricsToggle: ObservableObject {
 /// The music progress line speaks whether it is up and whether you can drag it.
 /// It does not seek or skip.
 enum MusicScrubVoice {
-    static var speakScrub: () -> Void = {}
+    @MainActor static var speakScrub: () -> Void = {}
 }
 
 struct MusicPage: View {
@@ -767,28 +767,28 @@ struct OutputDeviceMenu: View {
 
 /// The calendar page speaks whether the picked day is today and whether an event is open. It does not add an event.
 enum CalendarPageVoice {
-    static var speakPage: () -> Void = {}
+    @MainActor static var speakPage: () -> Void = {}
 }
 
 /// The calendar grid speaks the month on screen and whether a quick add is typed. The words stay unspoken.
 enum CalendarGridVoice {
-    static var speakGrid: () -> Void = {}
+    @MainActor static var speakGrid: () -> Void = {}
 }
 
 /// The calendar add line speaks whether it is typed and what kind of note is beside it.
 /// The words stay unspoken. Nothing is added.
 enum CalendarAddVoice {
-    static var speakNote: () -> Void = {}
+    @MainActor static var speakNote: () -> Void = {}
 }
 
 /// The add event button speaks Add, and Open Settings or the month arrows. Nothing is added.
 enum EventButtonVoice {
-    static var speakEvent: () -> Void = {}
+    @MainActor static var speakEvent: () -> Void = {}
 }
 
 /// The picked day speaks how many events are showing and how many are all day. Nothing is added.
 enum DayEventsVoice {
-    static var speakDay: () -> Void = {}
+    @MainActor static var speakDay: () -> Void = {}
 }
 
 struct CalendarPage: View {
@@ -949,7 +949,7 @@ private struct CalendarMonthGrid: View {
 /// Join on the day's events speaks whether a row says Join, and whether the selected row is one of them.
 /// Titles and links stay unspoken. Nothing is joined or opened.
 enum CalendarJoinVoice {
-    static var speakJoin: () -> Void = {}
+    @MainActor static var speakJoin: () -> Void = {}
 }
 
 /// The picked day's events; a click opens one in the panel on the right.
@@ -987,13 +987,13 @@ private struct CalendarDayList: View {
 /// The calendar side speaks the open event's span and join, or the reminder list beside the day.
 /// It does not open an event, join it, or speak a title.
 enum CalendarSideVoice {
-    static var speakSide: () -> Void = {}
+    @MainActor static var speakSide: () -> Void = {}
 }
 
 /// Close and Join, or Allow Reminders, speak what the calendar side buttons say.
 /// Nothing is closed, joined, or requested.
 enum SideButtonVoice {
-    static var speakSide: () -> Void = {}
+    @MainActor static var speakSide: () -> Void = {}
 }
 
 /// The same access check the side list uses. Reading it does not ask for Reminders.
@@ -1097,17 +1097,17 @@ private struct EventRow: View {
 
 /// The weather page speaks whether the forecast is ready and whether the rain banner is showing. It does not fetch.
 enum WeatherPageVoice {
-    static var speakPage: () -> Void = {}
+    @MainActor static var speakPage: () -> Void = {}
 }
 
 /// The humidity and wind speak the numbers on the forecast. They do not fetch the weather.
 enum WeatherAirVoice {
-    static var speakAir: () -> Void = {}
+    @MainActor static var speakAir: () -> Void = {}
 }
 
 /// The hour strip speaks how many forecast hours there are and whether eight fit. It does not fetch.
 enum HourStripVoice {
-    static var speakStrip: () -> Void = {}
+    @MainActor static var speakStrip: () -> Void = {}
 }
 
 struct WeatherPage: View {
@@ -1190,34 +1190,34 @@ final class ClipboardSearchState {
 
 /// The clipboard chips speak which kind is showing and how many clips are pinned. They do not copy or clear.
 enum ClipboardFilterVoice {
-    static var speakFilter: () -> Void = {}
+    @MainActor static var speakFilter: () -> Void = {}
 }
 
 /// The clipboard search speaks whether a search is typed and whether it narrows the list. The words stay unspoken.
 enum ClipSearchVoice {
-    static var speakSearch: () -> Void = {}
+    @MainActor static var speakSearch: () -> Void = {}
 }
 
 /// Clipboard kinds speak how many images and how many links are kept. The words stay unspoken.
 enum ClipKindsVoice {
-    static var speakKinds: () -> Void = {}
+    @MainActor static var speakKinds: () -> Void = {}
 }
 
 /// Clipboard text and files speak how many text items and how many files are kept. The words stay unspoken.
 enum ClipTextVoice {
-    static var speakText: () -> Void = {}
+    @MainActor static var speakText: () -> Void = {}
 }
 
 /// The clipboard page speaks whether it says empty, whether the visible list is narrowed, and whether Clear is on the page.
 /// The words on a clip stay unspoken. Nothing is copied or cleared.
 enum ClipboardPageVoice {
-    static var speakPage: () -> Void = {}
+    @MainActor static var speakPage: () -> Void = {}
 }
 
 /// The clipboard pin speaks Pin, Unpin, or both, and whether that button is on the row or in the menu.
 /// The words on a clip stay unspoken. Nothing is pinned or removed.
 enum ClipboardPinVoice {
-    static var speakPin: () -> Void = {}
+    @MainActor static var speakPin: () -> Void = {}
 }
 
 struct ClipboardPage: View {
@@ -1376,49 +1376,49 @@ private struct ClipboardRow: View {
 
 /// Shelf stacks speak how many files are verified and how many groups there are. Names stay unspoken.
 enum ShelfStackVoice {
-    static var speakStacks: () -> Void = {}
+    @MainActor static var speakStacks: () -> Void = {}
 }
 
 /// Shelf media speaks how many files can be transcribed and how many are other files. Names stay unspoken.
 enum ShelfMediaVoice {
-    static var speakMedia: () -> Void = {}
+    @MainActor static var speakMedia: () -> Void = {}
 }
 
 /// The shelf grid speaks how many loose files and how many stacks it draws. Names stay unspoken.
 enum ShelfGridVoice {
-    static var speakGrid: () -> Void = {}
+    @MainActor static var speakGrid: () -> Void = {}
 }
 
 /// The shelf drop well speaks whether a file is over it, and whether the shelf is already holding files.
 /// Names stay unspoken. Nothing is added.
 enum ShelfDropVoice {
-    static var speakDrop: () -> Void = {}
+    @MainActor static var speakDrop: () -> Void = {}
 }
 
 /// The shelf file row speaks AirDrop or Fling to, and whether Transcribe is on a media file.
 /// Names stay unspoken. Nothing is sent or transcribed.
 enum ShelfSendVoice {
-    static var speakSend: () -> Void = {}
+    @MainActor static var speakSend: () -> Void = {}
 }
 
 /// A shelf stack speaks Open stack, Save, and Ungroup, and whether Fling to is on that menu.
 /// Names stay unspoken. Nothing is opened or sent.
 enum ShelfGroupVoice {
-    static var speakGroup: () -> Void = {}
+    @MainActor static var speakGroup: () -> Void = {}
 }
 
 /// The shelf file menu speaks Save to Brain, and whether Make Sticky is on a text file.
 /// Names stay unspoken. Nothing is saved or stuck.
 enum ShelfBrainVoice {
-    static var speakBrain: () -> Void = {}
+    @MainActor static var speakBrain: () -> Void = {}
 }
 
 /// Remove is on each loose file, faded until the pointer is over it. An open stack hides it. Nothing is removed.
 enum BinButtonVoice {
-    static var speakBin: () -> Void = {}
-    static var ribbon = false
+    @MainActor static var speakBin: () -> Void = {}
+    @MainActor static var ribbon = false
 
-    static func closeRibbon() { ribbon = false }
+    @MainActor static func closeRibbon() { ribbon = false }
 }
 
 struct ShelfPage: View {
@@ -1542,40 +1542,40 @@ struct ShelfCell: View {
 
 /// The focus page speaks the round length and the break. It does not start a round.
 enum FocusLengthVoice {
-    static var speakLength: () -> Void = {}
+    @MainActor static var speakLength: () -> Void = {}
 }
 
 /// The focus clock speaks whether it is running and what kind of round is on. It does not start a round.
 enum FocusClockVoice {
-    static var speakClock: () -> Void = {}
+    @MainActor static var speakClock: () -> Void = {}
 }
 
 /// The focus ring speaks the word in the middle and how far around it has gone. It does not start a round.
 enum FocusRingVoice {
-    static var speakRing: () -> Void = {}
+    @MainActor static var speakRing: () -> Void = {}
 }
 
 /// The focus buttons speak Start, Pause, or Resume, and whether Stop is on the page.
 /// They do not start, pause, or stop a round.
 enum FocusButtonVoice {
-    static var speakButtons: () -> Void = {}
+    @MainActor static var speakButtons: () -> Void = {}
 }
 
 /// The focus chips speak which of 15, 25, or 50 is lit, and whether a round is going.
 /// Nothing is started or extended.
 enum FocusChipVoice {
-    static var speakChips: () -> Void = {}
+    @MainActor static var speakChips: () -> Void = {}
 }
 
 /// The music buttons speak Play or Pause, and which skip buttons are drawn. They do not play or skip.
 enum MusicButtonsVoice {
-    static var speakButtons: () -> Void = {}
+    @MainActor static var speakButtons: () -> Void = {}
 }
 
 /// The Open button speaks Music, Spotify, or Chrome, and whether the lyrics button is drawn.
 /// The track and the site stay unspoken. Nothing is opened or played.
 enum MusicOpenVoice {
-    static var speakOpen: () -> Void = {}
+    @MainActor static var speakOpen: () -> Void = {}
 }
 
 struct FocusPage: View {
@@ -1670,24 +1670,24 @@ struct FocusPage: View {
 
 /// Saved dictations speak how many are kept and how many were saved today. The words stay unspoken.
 enum DictationListVoice {
-    static var speakList: () -> Void = {}
+    @MainActor static var speakList: () -> Void = {}
 }
 
 /// The history list speaks whether every saved dictation is showing. The words stay unspoken.
 enum DictationShownVoice {
-    static var speakShown: () -> Void = {}
+    @MainActor static var speakShown: () -> Void = {}
 }
 
 /// Transcribe a file and the history Copy button speak whether dictation is going and where Copy sits.
 /// The words stay unspoken. Nothing is transcribed or copied.
 enum DictationCopyVoice {
-    static var speakCopy: () -> Void = {}
+    @MainActor static var speakCopy: () -> Void = {}
 }
 
 /// The dictation chip speaks whether it is built in or custom, and whether it rewrites.
 /// The name and the instructions stay unspoken. Nothing is changed.
 enum DictationChipVoice {
-    static var speakChip: () -> Void = {}
+    @MainActor static var speakChip: () -> Void = {}
 }
 
 struct DictationPage: View {
@@ -1860,7 +1860,7 @@ struct NotchActionButton: View {
 /// The closed wings speak which live thing they are showing, and whether Scribe rides with Recordly.
 /// Titles and cue text stay unspoken. Nothing is stopped.
 enum ClosedWingVoice {
-    static var speakWings: () -> Void = {}
+    @MainActor static var speakWings: () -> Void = {}
 }
 
 /// What sits either side of the camera housing while the notch is closed: a cue, a live

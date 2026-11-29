@@ -5,20 +5,20 @@ import ZeusCore
 /// The Beamer pause and bring-back buttons speak Pause or Resume, and whether Bring back is dim.
 /// Nothing is paused or sent home.
 enum BeamerPauseVoice {
-    static var speakPause: () -> Void = {}
+    @MainActor static var speakPause: () -> Void = {}
 }
 
 /// The Beamer card speaks Install, Start, Machines panel, Allow, and Switch to.
 /// Nothing is installed or started.
 enum BeamButtonVoice {
-    static var speakBeam: () -> Void = {}
+    @MainActor static var speakBeam: () -> Void = {}
 }
 
 /// The Zeus and Beamer card speaks start, the crossing light, and the Continuity tab. It does not start Beamer.
 enum BeamerSetupVoice {
-    static var speakSetup: () -> Void = {}
+    @MainActor static var speakSetup: () -> Void = {}
     /// Whether the open notch already shows the Continuity tab. Reading it does not move the keyboard.
-    static var continuityOn: () -> Bool = { false }
+    @MainActor static var continuityOn: () -> Bool = { false }
 }
 
 /// Settings › Beamer: install and open Beamer, see its machines, pause crossing, and decide how

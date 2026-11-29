@@ -4,7 +4,7 @@ import ZeusCore
 /// The action receipt speaks Undo and whether it is on the page or the closed wing.
 /// The note, the path, and the words stay unspoken. Nothing is undone.
 enum ReceiptButtonVoice {
-    static var speakReceipt: () -> Void = {}
+    @MainActor static var speakReceipt: () -> Void = {}
 }
 
 /// The private receipt after a Zeus action. It uses the existing notch glass: a white hairline

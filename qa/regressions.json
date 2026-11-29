@@ -9000,6 +9000,18 @@
         "file": "qa/closed-loop/tests/test_feature_proof.py",
         "function": "test_speak_hooks_are_main_actor_isolated"
       }
+    },
+    {
+      "id": "REG-1017",
+      "failure": "Shared speak and live hooks under Sources/Zeus were nonisolated mutable statics, so Swift 6 bundle.sh stopped on #MutableGlobalVariable before an app existed.",
+      "features": [
+        "F09"
+      ],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_feature_proof.py",
+        "function": "test_app_speak_hook_statics_are_main_actor"
+      }
     }
   ]
 }

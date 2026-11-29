@@ -5,7 +5,7 @@ import ZeusCore
 /// The Polyglot settings buttons speak Open Polyglot.app, and Pop out or Close.
 /// Nothing is opened or popped out.
 enum PolyglotAppVoice {
-    static var speakApp: () -> Void = {}
+    @MainActor static var speakApp: () -> Void = {}
 }
 
 /// Settings > Polyglot: live translated captions, native to Zeus.

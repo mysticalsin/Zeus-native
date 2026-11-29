@@ -3,29 +3,29 @@ import ZeusCore
 
 /// The chat hub speaks whether history is showing and whether a new chat is open. It does not start a chat.
 enum ChatHubVoice {
-    static var speakHub: () -> Void = {}
+    @MainActor static var speakHub: () -> Void = {}
 }
 
 /// The new chat form speaks whether an instruction is typed and whether a folder is chosen. It does not start a chat.
 enum NewChatFormVoice {
-    static var speakForm: () -> Void = {}
+    @MainActor static var speakForm: () -> Void = {}
 }
 
 /// A session reply speaks whether it is open, typed, and sending. The words stay unspoken.
 enum SessionReplyVoice {
-    static var speakReply: () -> Void = {}
+    @MainActor static var speakReply: () -> Void = {}
 }
 
 /// The session Send button speaks Send or Sending, and whether Open is on the page.
 /// The words stay unspoken. Nothing is sent.
 enum SessionSendVoice {
-    static var speakSend: () -> Void = {}
+    @MainActor static var speakSend: () -> Void = {}
 }
 
 /// The new chat Start button speaks Start or Starting, and whether Allow once is on the page.
 /// Nothing is started or allowed.
 enum LaunchButtonVoice {
-    static var speakLaunch: () -> Void = {}
+    @MainActor static var speakLaunch: () -> Void = {}
 }
 
 /// Chat tab as the agent hub. Running Claude Code, Codex, Gemini and Cursor sessions on the left,

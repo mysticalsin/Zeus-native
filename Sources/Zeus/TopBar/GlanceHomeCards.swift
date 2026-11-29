@@ -246,7 +246,7 @@ private struct Wiggle: ViewModifier {
 /// The Home customize bar speaks the checked slot button, and whether a style row is on it.
 /// Nothing is changed.
 enum HomeEditVoice {
-    static var speakEdit: () -> Void = {}
+    @MainActor static var speakEdit: () -> Void = {}
 }
 
 /// Under the cards in customise mode: the widget and style for the selected slot, then the backdrop and Done.

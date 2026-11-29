@@ -5,18 +5,18 @@ import ZeusCore
 
 /// Muted apps and trusted chats speak the counts. Names and projects stay unspoken.
 enum QuietSetupVoice {
-    static var speakQuiet: () -> Void = {}
+    @MainActor static var speakQuiet: () -> Void = {}
 }
 
 /// The mute buttons speak Mute or Unmute, and whether Clear all and Stop trusting are up.
 /// Names stay unspoken. Nothing is muted or cleared.
 enum MuteButtonVoice {
-    static var speakMute: () -> Void = {}
+    @MainActor static var speakMute: () -> Void = {}
 }
 
 /// The Other apps card speaks the mirror, the peek, and details. It does not read Notification Center.
 enum OtherAppsVoice {
-    static var speakApps: () -> Void = {}
+    @MainActor static var speakApps: () -> Void = {}
 }
 
 /// Settings > Notifications: apps whose notifications stay out of the notch, plus the mirror, quiet-originals and banner rows.

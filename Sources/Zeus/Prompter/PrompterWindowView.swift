@@ -3,35 +3,35 @@ import ZeusCore
 
 /// The prompter script speaks the scroll mode, the type size, and the speed. It does not start rolling.
 enum PrompterRollVoice {
-    static var speakRoll: () -> Void = {}
+    @MainActor static var speakRoll: () -> Void = {}
 }
 
 /// The prompter window speaks how dim it is and where it sits. It does not dim or move the window.
 enum PrompterWindowVoice {
-    static var speakWindow: () -> Void = {}
+    @MainActor static var speakWindow: () -> Void = {}
 }
 
 /// The prompter play button speaks Start or Pause, and whether a countdown is up.
 /// It does not start or pause the roll.
 enum PrompterPlayVoice {
-    static var speakPlay: () -> Void = {}
+    @MainActor static var speakPlay: () -> Void = {}
 }
 
 /// Smaller text, Larger text, Slower, and Faster speak which size buttons are up.
 /// Nothing is resized or sped up.
 enum SizeButtonVoice {
-    static var speakSize: () -> Void = {}
-    static var onPage = false
-    static var text = "Shown"
-    static var speed = "Hidden"
+    @MainActor static var speakSize: () -> Void = {}
+    @MainActor static var onPage = false
+    @MainActor static var text = "Shown"
+    @MainActor static var speed = "Hidden"
 
-    static func sync(words: Bool) {
+    @MainActor static func sync(words: Bool) {
         onPage = true
         text = "Shown"
         speed = words ? "Hidden" : "Shown"
     }
 
-    static func close() {
+    @MainActor static func close() {
         onPage = false
         text = "Shown"
         speed = "Hidden"
@@ -41,18 +41,18 @@ enum SizeButtonVoice {
 /// The prompter menu speaks Follow slides or Stop following slides, and whether Rec is recording.
 /// It does not follow slides or start a recording.
 enum PrompterSlidesVoice {
-    static var speakSlides: () -> Void = {}
+    @MainActor static var speakSlides: () -> Void = {}
 }
 
 /// Import Script, Edit Script, and Reload Speaker Notes. Nothing is imported or reloaded.
 enum ScriptButtonVoice {
-    static var speakScript: () -> Void = {}
+    @MainActor static var speakScript: () -> Void = {}
 }
 
 /// The empty-notes buttons speak Try again, and whether Open Settings is beside it.
 /// Nothing is reloaded and Settings is not opened.
 enum PrompterNoteVoice {
-    static var speakNotes: () -> Void = {}
+    @MainActor static var speakNotes: () -> Void = {}
 }
 
 struct PrompterActions {

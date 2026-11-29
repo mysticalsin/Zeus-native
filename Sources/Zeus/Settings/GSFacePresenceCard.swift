@@ -3,12 +3,12 @@ import ZeusCore
 
 /// The face-presence settings speak the switch and the lock wait. They do not open the camera or lock the Mac.
 enum FacePresenceSetVoice {
-    static var speakSet: () -> Void = {}
+    @MainActor static var speakSet: () -> Void = {}
 }
 
 /// The enroll button speaks Enroll, and whether Delete is on a saved face. Nothing is enrolled or deleted.
 enum EnrollButtonVoice {
-    static var speakEnroll: () -> Void = {}
+    @MainActor static var speakEnroll: () -> Void = {}
 }
 
 /// What the Face presence card shows, as plain values: one status, one row per enrolled face, whether Enroll can be

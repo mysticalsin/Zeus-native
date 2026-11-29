@@ -4,23 +4,23 @@ import ZeusCore
 
 /// Cursor and Gemini new-chat offers. Claude Code and Codex stay on their own ask. Nothing is connected.
 enum ExtraOfferVoice {
-    static var speakOffers: () -> Void = {}
+    @MainActor static var speakOffers: () -> Void = {}
 }
 
 /// Copy and Docs on an open install row. Nothing is copied or opened.
 enum InstallButtonVoice {
-    static var speakInstall: () -> Void = {}
-    static var onPage = false
-    static var copy = "Away"
-    static var docs = "Away"
+    @MainActor static var speakInstall: () -> Void = {}
+    @MainActor static var onPage = false
+    @MainActor static var copy = "Away"
+    @MainActor static var docs = "Away"
 
-    static func sync(copy: String, docs: String) {
+    @MainActor static func sync(copy: String, docs: String) {
         onPage = true
         self.copy = copy
         self.docs = docs
     }
 
-    static func close() {
+    @MainActor static func close() {
         onPage = false
         copy = "Away"
         docs = "Away"
@@ -29,18 +29,18 @@ enum InstallButtonVoice {
 
 /// Claude and Codex connect buttons. Nothing is installed or connected.
 enum HookButtonVoice {
-    static var speakHook: () -> Void = {}
-    static var onPage = false
-    static var claude = "Away"
-    static var codex = "Away"
+    @MainActor static var speakHook: () -> Void = {}
+    @MainActor static var onPage = false
+    @MainActor static var claude = "Away"
+    @MainActor static var codex = "Away"
 
-    static func sync(claude: String, codex: String) {
+    @MainActor static func sync(claude: String, codex: String) {
         onPage = true
         self.claude = claude
         self.codex = codex
     }
 
-    static func close() {
+    @MainActor static func close() {
         onPage = false
         claude = "Away"
         codex = "Away"
@@ -49,18 +49,18 @@ enum HookButtonVoice {
 
 /// Cursor and Gemini connect buttons. Nothing is installed or connected.
 enum TwinButtonVoice {
-    static var speakTwin: () -> Void = {}
-    static var onPage = false
-    static var cursor = "Away"
-    static var gemini = "Away"
+    @MainActor static var speakTwin: () -> Void = {}
+    @MainActor static var onPage = false
+    @MainActor static var cursor = "Away"
+    @MainActor static var gemini = "Away"
 
-    static func sync(cursor: String, gemini: String) {
+    @MainActor static func sync(cursor: String, gemini: String) {
         onPage = true
         self.cursor = cursor
         self.gemini = gemini
     }
 
-    static func close() {
+    @MainActor static func close() {
         onPage = false
         cursor = "Away"
         gemini = "Away"
@@ -69,18 +69,18 @@ enum TwinButtonVoice {
 
 /// ChatGPT and Grok row buttons. Nothing is installed or opened.
 enum DeskButtonVoice {
-    static var speakDesk: () -> Void = {}
-    static var onPage = false
-    static var chat = "Away"
-    static var grok = "Away"
+    @MainActor static var speakDesk: () -> Void = {}
+    @MainActor static var onPage = false
+    @MainActor static var chat = "Away"
+    @MainActor static var grok = "Away"
 
-    static func sync(chat: String, grok: String) {
+    @MainActor static func sync(chat: String, grok: String) {
         onPage = true
         self.chat = chat
         self.grok = grok
     }
 
-    static func close() {
+    @MainActor static func close() {
         onPage = false
         chat = "Away"
         grok = "Away"
@@ -89,18 +89,18 @@ enum DeskButtonVoice {
 
 /// Ollama and LM Studio row buttons. Nothing is installed or started.
 enum MacButtonVoice {
-    static var speakMac: () -> Void = {}
-    static var onPage = false
-    static var ollama = "Away"
-    static var studio = "Away"
+    @MainActor static var speakMac: () -> Void = {}
+    @MainActor static var onPage = false
+    @MainActor static var ollama = "Away"
+    @MainActor static var studio = "Away"
 
-    static func sync(ollama: String, studio: String) {
+    @MainActor static func sync(ollama: String, studio: String) {
         onPage = true
         self.ollama = ollama
         self.studio = studio
     }
 
-    static func close() {
+    @MainActor static func close() {
         onPage = false
         ollama = "Away"
         studio = "Away"
@@ -343,23 +343,23 @@ private struct InstallRow: View {
 /// The "Any LLM" card: an OpenAI compatible endpoint. The key goes to the Keychain once and is
 /// never shown again. The speaker says whether an address, a model, and a key are set. It does not test or save.
 enum GatewayVoice {
-    static var speakGateway: () -> Void = {}
+    @MainActor static var speakGateway: () -> Void = {}
 }
 
 /// Save key and Remove on the Any LLM card. The key stays unspoken. Nothing is saved or removed.
 enum LlmButtonVoice {
-    static var speakLlm: () -> Void = {}
-    static var onPage = false
-    static var save = "Away"
-    static var drop = "Away"
+    @MainActor static var speakLlm: () -> Void = {}
+    @MainActor static var onPage = false
+    @MainActor static var save = "Away"
+    @MainActor static var drop = "Away"
 
-    static func sync(save: String, drop: String) {
+    @MainActor static func sync(save: String, drop: String) {
         onPage = true
         self.save = save
         self.drop = drop
     }
 
-    static func close() {
+    @MainActor static func close() {
         onPage = false
         save = "Away"
         drop = "Away"
@@ -368,18 +368,18 @@ enum LlmButtonVoice {
 
 /// The endpoint Test button. Nothing is tested.
 enum ProbeButtonVoice {
-    static var speakProbe: () -> Void = {}
-    static var onPage = false
-    static var press = "Away"
-    static var mark = "Away"
+    @MainActor static var speakProbe: () -> Void = {}
+    @MainActor static var onPage = false
+    @MainActor static var press = "Away"
+    @MainActor static var mark = "Away"
 
-    static func sync(press: String, mark: String) {
+    @MainActor static func sync(press: String, mark: String) {
         onPage = true
         self.press = press
         self.mark = mark
     }
 
-    static func close() {
+    @MainActor static func close() {
         onPage = false
         press = "Away"
         mark = "Away"

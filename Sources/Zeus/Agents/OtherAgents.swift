@@ -83,7 +83,7 @@ enum AgentHookInstaller {
 
 /// The other-agent rows speak whether each one shows in the notch. They do not connect or remove a hook.
 enum HookShowVoice {
-    static var speakHooks: () -> Void = {}
+    @MainActor static var speakHooks: () -> Void = {}
 }
 
 /// Settings rows to connect each agent.

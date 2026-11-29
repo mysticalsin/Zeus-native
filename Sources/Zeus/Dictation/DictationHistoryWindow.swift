@@ -5,14 +5,14 @@ import ZeusCore
 /// The history buttons speak Save Correction, and Reprocess or Working.
 /// The text stays unspoken. Nothing is saved or run again.
 enum HistButtonVoice {
-    static var speakHist: () -> Void = {}
+    @MainActor static var speakHist: () -> Void = {}
 }
 
 /// Copy and Add to Vocabulary speak whether a dictation is selected and a suggestion is waiting.
 /// The text stays unspoken. Nothing is copied or taught.
 enum TeachButtonVoice {
-    static var speakTeach: () -> Void = {}
-    static var read: () -> (copy: String, teach: String) = { ("Hidden", "Hidden") }
+    @MainActor static var speakTeach: () -> Void = {}
+    @MainActor static var read: () -> (copy: String, teach: String) = { ("Hidden", "Hidden") }
 }
 
 /// Dictation history in its own window: read, correct, teach the vocabulary from a fix, and

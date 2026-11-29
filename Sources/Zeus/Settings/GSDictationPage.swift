@@ -5,53 +5,53 @@ import ZeusCore
 
 /// The Modes card speaks the built-in mode in use and switch by app. It does not start dictation.
 enum DictationModeVoice {
-    static var speakMode: () -> Void = {}
+    @MainActor static var speakMode: () -> Void = {}
 }
 
 /// Extra modes speak how many you added and whether one of those is in use. A mode's words stay unspoken.
 enum ExtraModeVoice {
-    static var speakExtra: () -> Void = {}
+    @MainActor static var speakExtra: () -> Void = {}
 }
 
 /// The Recording card speaks the pill, the check, pause music, and typing. It does not start dictation.
 enum DictationRecordVoice {
-    static var speakRecord: () -> Void = {}
+    @MainActor static var speakRecord: () -> Void = {}
 }
 
 /// The start and stop sound speaks the chosen cue. It does not play it or change it.
 enum DictationSoundVoice {
-    static var speakSound: () -> Void = {}
+    @MainActor static var speakSound: () -> Void = {}
 }
 
 /// Dictation's microphone and cue volume. A device name stays unspoken, and the cue is not played.
 enum DictateHearVoice {
-    static var speakHear: () -> Void = {}
+    @MainActor static var speakHear: () -> Void = {}
 }
 
 /// The vocabulary speaks how many words and replacements are saved. The words stay unspoken.
 enum VocabSetupVoice {
-    static var speakVocab: () -> Void = {}
+    @MainActor static var speakVocab: () -> Void = {}
 }
 
 /// History speaks how long a dictation is kept. It does not open history or delete anything.
 enum DictationKeepVoice {
-    static var speakKeep: () -> Void = {}
+    @MainActor static var speakKeep: () -> Void = {}
 }
 
 /// Open history, and Copy on a recent dictation. Nothing is opened or copied.
 enum PastButtonVoice {
-    static var speakPast: () -> Void = {}
-    static var onPage = false
-    static var open = "Away"
-    static var copy = "Away"
+    @MainActor static var speakPast: () -> Void = {}
+    @MainActor static var onPage = false
+    @MainActor static var open = "Away"
+    @MainActor static var copy = "Away"
 
-    static func sync(open: String, copy: String) {
+    @MainActor static func sync(open: String, copy: String) {
         onPage = true
         self.open = open
         self.copy = copy
     }
 
-    static func close() {
+    @MainActor static func close() {
         onPage = false
         open = "Away"
         copy = "Away"
@@ -61,29 +61,29 @@ enum PastButtonVoice {
 /// The dictation mode editor speaks Save mode, and whether a new mode or a saved mode is open.
 /// Nothing is saved.
 enum ModeWriteVoice {
-    static var speakWrite: () -> Void = {}
+    @MainActor static var speakWrite: () -> Void = {}
 }
 
 /// Add a mode and Remove speak whether Add a mode is dim, and whether a custom mode says Remove.
 /// Nothing is added or removed.
 enum AddButtonVoice {
-    static var speakAdd: () -> Void = {}
+    @MainActor static var speakAdd: () -> Void = {}
 }
 
 /// Each mode says Use or Edit. Nothing is selected or opened.
 enum ModeRowVoice {
-    static var speakRows: () -> Void = {}
-    static var onPage = false
-    static var use = "Away"
-    static var edit = "Away"
+    @MainActor static var speakRows: () -> Void = {}
+    @MainActor static var onPage = false
+    @MainActor static var use = "Away"
+    @MainActor static var edit = "Away"
 
-    static func sync(use: String, edit: String) {
+    @MainActor static func sync(use: String, edit: String) {
         onPage = true
         self.use = use
         self.edit = edit
     }
 
-    static func close() {
+    @MainActor static func close() {
         onPage = false
         use = "Away"
         edit = "Away"
@@ -93,13 +93,13 @@ enum ModeRowVoice {
 /// The vocabulary buttons speak Save vocabulary, and whether Copy is on a recent dictation.
 /// Nothing is saved, opened, or copied.
 enum VocabButtonVoice {
-    static var speakButtons: () -> Void = {}
+    @MainActor static var speakButtons: () -> Void = {}
 }
 
 /// The dictation test and preview buttons speak Test microphone or Stop, and whether Play is dim.
 /// Nothing is tested and the sound is not played.
 enum MicTestVoice {
-    static var speakTest: () -> Void = {}
+    @MainActor static var speakTest: () -> Void = {}
 }
 
 /// Draft text for the Dictation page (this toolchain has no SwiftUI `@State` macro).

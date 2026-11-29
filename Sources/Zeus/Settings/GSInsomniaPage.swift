@@ -3,37 +3,37 @@ import ZeusCore
 
 /// The hotspot speaks whether a name is set and whether a password is saved. The name and the password stay unspoken.
 enum HotspotSetupVoice {
-    static var speakHotspot: () -> Void = {}
+    @MainActor static var speakHotspot: () -> Void = {}
 }
 
 /// The hotspot buttons speak whether Save is dim and whether Remove is on the page.
 /// Nothing is saved or removed.
 enum HotspotButtonVoice {
-    static var speakButtons: () -> Void = {}
+    @MainActor static var speakButtons: () -> Void = {}
 }
 
 /// The lid-closed rule speaks whether it is ready and how many apps freeze. Names stay unspoken, and the rule is not installed.
 enum FreezeSetupVoice {
-    static var speakFreeze: () -> Void = {}
+    @MainActor static var speakFreeze: () -> Void = {}
 }
 
 /// The admin-rule button speaks Remove, Set up, or Waiting, and whether the freeze list says Done.
 /// Nothing is installed or removed.
 enum RuleButtonVoice {
-    static var speakRule: () -> Void = {}
+    @MainActor static var speakRule: () -> Void = {}
 }
 
 /// The freeze-list app buttons speak Remove, and whether Add is on the picker.
 /// Nothing is added or removed.
 enum AppsButtonVoice {
-    static var speakApps: () -> Void = {}
+    @MainActor static var speakApps: () -> Void = {}
 }
 
 /// The Insomnia cards speak lid-closed mode, mute, and Low Power Mode. They do not install the rule.
 enum InsomniaSetupVoice {
-    static var speakSetup: () -> Void = {}
+    @MainActor static var speakSetup: () -> Void = {}
     /// The Agents in tmux card speaks the nudge and the wait. It does not send a nudge.
-    static var speakNudge: () -> Void = {}
+    @MainActor static var speakNudge: () -> Void = {}
 }
 
 /// Drafts for the Insomnia page (this toolchain has no SwiftUI `@State` macro).

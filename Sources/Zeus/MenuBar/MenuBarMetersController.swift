@@ -1,4 +1,5 @@
 import AppKit
+import Observation
 import ZeusCore
 
 /// The menu-bar item that shows Zeus meters and opens their panel.

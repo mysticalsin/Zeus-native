@@ -8,18 +8,18 @@ import ZeusCore
 
 /// Orbit left, Reset view, and Pause motion. Nothing is moved.
 enum OrbitButtonVoice {
-    static var speakOrbit: () -> Void = {}
-    static var onPage = false
-    static var row = "Away"
-    static var pause = "Away"
+    @MainActor static var speakOrbit: () -> Void = {}
+    @MainActor static var onPage = false
+    @MainActor static var row = "Away"
+    @MainActor static var pause = "Away"
 
-    static func sync(row: String, pause: String) {
+    @MainActor static func sync(row: String, pause: String) {
         onPage = true
         self.row = row
         self.pause = pause
     }
 
-    static func close() {
+    @MainActor static func close() {
         onPage = false
         row = "Away"
         pause = "Away"

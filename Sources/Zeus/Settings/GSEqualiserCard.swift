@@ -4,14 +4,14 @@ import ZeusCore
 
 /// Per-app sound speaks the switch, whether any apps are saved, and whether any are shaped. Names stay unspoken.
 enum BandSetupVoice {
-    static var speakBands: () -> Void = {}
+    @MainActor static var speakBands: () -> Void = {}
 }
 
 /// The live equaliser speaks what it is doing and how many apps it is shaping. Names stay unspoken, and nothing is tapped.
 enum BandLiveVoice {
-    static var speakLive: () -> Void = {}
+    @MainActor static var speakLive: () -> Void = {}
     /// Not checked until the equaliser exists. Reading this does not start a tap.
-    static var snapshot: () -> (live: String, apps: String) = { ("Not checked", "0") }
+    @MainActor static var snapshot: () -> (live: String, apps: String) = { ("Not checked", "0") }
 
     static func parts(of state: EqualiserLifecycle.State) -> (live: String, apps: String) {
         switch state {
@@ -30,31 +30,31 @@ enum BandLiveVoice {
 /// The saved equaliser shapes speak the shared preset and whether the volumes are full.
 /// App names stay unspoken. Nothing is tapped or changed.
 enum BandShapeVoice {
-    static var speakShape: () -> Void = {}
+    @MainActor static var speakShape: () -> Void = {}
 }
 
 /// The equaliser rows speak whether apps are playing and whether any are left out.
 /// Names and the reason stay unspoken. Nothing is tapped or changed.
 enum BandRowVoice {
-    static var speakRows: () -> Void = {}
+    @MainActor static var speakRows: () -> Void = {}
     /// Not checked until the equaliser exists. Reading this does not start a tap.
-    static var snapshot: () -> (book: String, play: String, skip: String) = { ("Away", "Hidden", "Hidden") }
+    @MainActor static var snapshot: () -> (book: String, play: String, skip: String) = { ("Away", "Hidden", "Hidden") }
 }
 
 /// The equaliser row buttons speak Reset to flat and Forget this app, and whether Try again is up.
 /// App names stay unspoken. Nothing is reset or forgotten.
 enum FlatButtonVoice {
-    static var speakFlat: () -> Void = {}
+    @MainActor static var speakFlat: () -> Void = {}
     /// The app row that is open on the card. Nil when the card is off screen or every row is closed.
-    static var openID: String?
+    @MainActor static var openID: String?
 }
 
 /// The equaliser stop buttons speak Try again, and whether Open System Settings is beside it.
 /// Names stay unspoken. Nothing is tapped.
 enum BandStopVoice {
-    static var speakStop: () -> Void = {}
+    @MainActor static var speakStop: () -> Void = {}
     /// Not checked until the equaliser exists. Reading this does not start a tap.
-    static var snapshot: () -> (see: String, word: String) = { ("Away", "Hidden") }
+    @MainActor static var snapshot: () -> (see: String, word: String) = { ("Away", "Hidden") }
 }
 
 // Settings > Sounds > "Per-app sound": the owner's switch, one line that says what the equaliser is doing, and a row

@@ -60,12 +60,12 @@ struct ScribeMemoryRow: Identifiable {
 
 /// The memory window speaks Clear search and With. It does not open a page, clear a search, or filter.
 enum MemoryButtonVoice {
-    static var speakMemory: () -> Void = {}
-    static var windowUp = false
-    static var clear = false
-    static var withMenu = false
+    @MainActor static var speakMemory: () -> Void = {}
+    @MainActor static var windowUp = false
+    @MainActor static var clear = false
+    @MainActor static var withMenu = false
 
-    static func sync(clear: Bool, withMenu: Bool) {
+    @MainActor static func sync(clear: Bool, withMenu: Bool) {
         self.clear = clear
         self.withMenu = withMenu
     }
