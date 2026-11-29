@@ -154,7 +154,7 @@ public struct AIConnectionRegistry: Equatable, Sendable {
 
     public static func secretSaved(_ plug: AIConnectionPlug, store: KeychainStore) -> Bool {
         guard let account = plug.keychainAccount, let value = store.get(account) else { return false }
-        return !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return !AIConnectionSecretBox.trimmedSecret(value).isEmpty
     }
 
     public static func diagnostic(saved: Bool) -> String { saved ? "key present" : "key missing" }
@@ -281,5 +281,38 @@ public struct AIConnectionSession {
 
     private static func store(_ data: Data, defaults: UserDefaults) {
         defaults.set(data, forKey: preferencesKey)
+    }
+}
+
+/// The blank check for the secret trim in `AIConnectionRegistry.secretSaved`.
+/// This type does not read a vault, a file, or a clock.
+public enum AIConnectionSecretBox {
+    /// Space, tab, newline, carriage return, and no-break space. U+200B is not a member.
+    /// Linux `CharacterSet.whitespacesAndNewlines` treats U+200B as blank, so a stored secret is not asked of that set.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
+    public static func trimmedSecret(_ raw: String) -> String {
+        let scalars = raw.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, blankScalars.contains(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if blankScalars.contains(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
     }
 }
