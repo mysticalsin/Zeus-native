@@ -8868,6 +8868,18 @@
         "file": "Tests/ZeusCoreTests/STTFlushLinesTests.swift",
         "function": "aCancelledOpenStillFlushesBothTipLines"
       }
+    },
+    {
+      "id": "REG-1006",
+      "failure": "A spoken-explanation replay treated an earlier beat as finished when its identifier matched the last beat. The rebuild then showed a scene the incremental cache refused.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-explanation",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ExplanationPlaybackTests.swift",
+        "function": "anEarlierBeatMustFinishBeforeTheNextEvenWhenIdentifiersMatch"
+      }
     }
   ]
 }

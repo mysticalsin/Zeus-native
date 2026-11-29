@@ -350,4 +350,66 @@ struct ExplanationPlaybackTests {
         let changed = try cache.sample(events: [replacement], cues: [.init(event: replacement, cueIndex: 0, presentationTime: 0)], at: 0)
         #expect(changed.objects["old"] == nil && changed.objects["replacement"] != nil)
     }
+
+    @Test func replayRebuildMatchesTheIncrementalCache() throws {
+        let f = Fixture()
+        let event = f.event(cues: [.init(id: "move", operations: [.create(object()),
+            .animate(id: "object", animation: .init(property: .position, to: .init(x: 100, y: 0), duration: 10, curve: .linear))])])
+        let cue = ExplanationCueAdmission(event: event, cueIndex: 0, presentationTime: 0)
+        let full = try ExplanationPresentation.replay(from: f.baseline, events: [event], cues: [cue], at: 4)
+        var cache = try ExplanationReplayPresentation(scene: f.baseline)
+        let cached = try cache.sample(events: [event], cues: [cue], at: 4)
+        #expect(full == cached)
+        #expect(full.objects["object"]?.transform.position.x == 40)
+        let empty = try ExplanationPresentation.replay(from: f.baseline, events: [], cues: [], at: 0)
+        #expect(empty == f.baseline)
+        #expect(try cache.sample(events: [], cues: [], at: 0) == f.baseline)
+    }
+
+    @Test func heldOutClocksAreRefusedOnBothReplayPaths() throws {
+        let f = Fixture()
+        let event = f.event()
+        let before = try ExplanationReplayPresentation(scene: f.baseline)
+        var cache = before
+        for time in [Double.nan, -Double.infinity, Double.infinity, -0.1] {
+            #expect(throws: ExplanationFailure.self) {
+                try ExplanationPresentation.replay(from: f.baseline, events: [event], cues: [], at: time)
+            }
+            #expect(throws: ExplanationFailure.self) {
+                try cache.sample(events: [event], cues: [], at: time)
+            }
+        }
+        #expect(cache == before)
+    }
+
+    @Test func anEarlierBeatMustFinishBeforeTheNextEvenWhenIdentifiersMatch() throws {
+        let f = Fixture()
+        func event(_ index: Int, cues: [ExplanationCue]) -> ExplanationEvent {
+            .init(sessionID: f.session, turnID: f.turn, sceneID: f.scene, sequence: index,
+                  baseRevision: index, revision: index + 1, beatID: "shared",
+                  speech: .init(chunkID: "chunk\(index)", text: "An explanation."), cues: cues, isFinal: index == 1)
+        }
+        let first = event(0, cues: [.init(id: "create", operations: [.create(object())])])
+        let second = event(1, cues: [])
+        #expect(throws: ExplanationFailure.self) {
+            try ExplanationPresentation.replay(from: f.baseline, events: [first, second], cues: [], at: 0)
+        }
+        var cache = try ExplanationReplayPresentation(scene: f.baseline)
+        #expect(throws: ExplanationFailure.self) {
+            try cache.sample(events: [first, second], cues: [], at: 0)
+        }
+    }
+
+    @Test func onScreenPoseUsesTheSharedMotionBlend() throws {
+        let f = Fixture()
+        var presentation = try ExplanationPresentation(scene: f.baseline)
+        let event = f.event(cues: [.init(id: "move", operations: [.create(object()),
+            .animate(id: "object", animation: .init(property: .position, to: .init(x: 100, y: 0), duration: 10, curve: .easeInOut))])])
+        try presentation.apply(.init(event: event, cueIndex: 0, presentationTime: 0))
+        let unit = ExplanationMotionBlend.unit(elapsed: 2.5, duration: 10, curve: .easeInOut)
+        let expected = ExplanationMotionBlend.vector(.zero, .init(x: 100, y: 0), unit: unit)
+        let sampled = try presentation.sample(at: 2.5).objects["object"]?.transform.position
+        #expect(sampled == expected)
+        #expect(abs(unit - 0.15625) < 0.0000001)
+    }
 }

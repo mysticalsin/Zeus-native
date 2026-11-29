@@ -1,6 +1,11 @@
 import Foundation
 
 /// Ensures tool actions never commit from a partial that later changes (O2).
+public enum PartialActionAnswer: Equatable, Sendable {
+    case act
+    case refuse
+}
+
 public struct PartialActionGate: Sendable, Equatable {
     public private(set) var lastPartialKey: String?
     public private(set) var committedPartialKey: String?
@@ -11,13 +16,20 @@ public struct PartialActionGate: Sendable, Equatable {
         lastPartialKey = Self.key(text)
     }
 
+    /// Call when a fast path or tool would act on the current partial.
+    /// `.act` records the commit. `.refuse` leaves the commit untouched: nothing was observed,
+    /// or a later partial replaced this one.
+    public mutating func answer(_ text: String) -> PartialActionAnswer {
+        let key = Self.key(text)
+        guard key == lastPartialKey else { return .refuse }
+        committedPartialKey = key
+        return .act
+    }
+
     /// Call when a fast path or tool would act on the current partial. Returns false if the partial
     /// was superseded before the final transcript landed.
     public mutating func mayActOnPartial(_ text: String) -> Bool {
-        let key = Self.key(text)
-        guard key == lastPartialKey else { return false }
-        committedPartialKey = key
-        return true
+        answer(text) == .act
     }
 
     public mutating func finalize(_ text: String) {
