@@ -205,7 +205,7 @@ public struct TranscriptionRouter: Sendable {
             do {
                 let text = try await engine.transcribe(samples: samples, hints: hints, language: language)
                 let ms = Int(clock().timeIntervalSince(started) * 1000)
-                return Transcript(text: text.trimmingCharacters(in: .whitespacesAndNewlines), engine: kind, latencyMs: ms)
+                return Transcript(text: TranscriptTextBox.trimmedText(text), engine: kind, latencyMs: ms)
             } catch {
                 lastError = error
             }
@@ -255,5 +255,38 @@ public enum TranscriptMetrics {
             previous = current
         }
         return previous[b.count]
+    }
+}
+
+/// The blank check for the transcript trim in `TranscriptionRouter.transcribe`.
+/// This type does not read a vault, a file, or a clock.
+public enum TranscriptTextBox {
+    /// Space, tab, newline, carriage return, and no-break space. U+200B is not a member.
+    /// Linux `CharacterSet.whitespacesAndNewlines` treats U+200B as blank, so a transcript is not asked of that set.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
+    public static func trimmedText(_ raw: String) -> String {
+        let scalars = raw.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, blankScalars.contains(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if blankScalars.contains(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
     }
 }
