@@ -1,0 +1,77 @@
+import Darwin
+import Foundation
+import IOKit.ps
+
+/// One read of the machine for the menu-bar meters.
+///
+/// CPU and memory come from the public host statistics. Battery uses the same power-source
+/// description Zeus already reads for keep-awake. Nothing here is polled on its own.
+enum MenuBarMeterSampler {
+    struct Memory {
+        var usedBytes: UInt64
+        var totalBytes: UInt64
+    }
+
+    struct Battery {
+        var percent: Int?
+        var charging: Bool
+        var onBattery: Bool
+    }
+
+    static func cpuTicks() -> MenuBarCPUTicks? {
+        var load = host_cpu_load_info()
+        var count = mach_msg_type_number_t(HOST_CPU_LOAD_INFO_COUNT)
+        let result = withUnsafeMutablePointer(to: &count) { countPointer in
+            withUnsafeMutablePointer(to: &load) { loadPointer in
+                loadPointer.withMemoryRebound(to: integer_t.self, capacity: Int(countPointer.pointee)) {
+                    host_statistics(mach_host_self(), HOST_CPU_LOAD_INFO, $0, countPointer)
+                }
+            }
+        }
+        guard result == KERN_SUCCESS else { return nil }
+        let ticks = load.cpu_ticks
+        return MenuBarCPUTicks(user: UInt64(ticks.0), system: UInt64(ticks.1), idle: UInt64(ticks.2), nice: UInt64(ticks.3))
+    }
+
+    static func memory() -> Memory? {
+        var stats = vm_statistics64()
+        var count = mach_msg_type_number_t(HOST_VM_INFO64_COUNT)
+        let result = withUnsafeMutablePointer(to: &count) { countPointer in
+            withUnsafeMutablePointer(to: &stats) { statsPointer in
+                statsPointer.withMemoryRebound(to: integer_t.self, capacity: Int(countPointer.pointee)) {
+                    host_statistics64(mach_host_self(), HOST_VM_INFO64, $0, countPointer)
+                }
+            }
+        }
+        guard result == KERN_SUCCESS else { return nil }
+        // In use: active, wired and compressor pages. The panel also shows the machine's physical total.
+        let counts = MenuBarMemoryCounts(
+            activePages: UInt64(stats.active_count),
+            wiredPages: UInt64(stats.wire_count),
+            compressorPages: UInt64(stats.compressor_page_count),
+            pageSize: UInt64(vm_kernel_page_size)
+        )
+        guard let used = MenuBarMemoryCounts.usedBytes(counts) else { return nil }
+        return Memory(usedBytes: used, totalBytes: ProcessInfo.processInfo.physicalMemory)
+    }
+
+    /// The internal battery. A desktop Mac, or a failed read, has no percent.
+    static func battery() -> Battery {
+        guard let blob = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
+              let list = IOPSCopyPowerSourcesList(blob)?.takeRetainedValue() as? [CFTypeRef] else {
+            return Battery(percent: nil, charging: false, onBattery: false)
+        }
+        for source in list {
+            guard let info = IOPSGetPowerSourceDescription(blob, source)?.takeUnretainedValue() as? [String: Any],
+                  (info[kIOPSTypeKey] as? String) == kIOPSInternalBatteryType,
+                  let current = info[kIOPSCurrentCapacityKey] as? Int,
+                  let max = info[kIOPSMaxCapacityKey] as? Int, max > 0 else { continue }
+            return Battery(
+                percent: current * 100 / max,
+                charging: info[kIOPSIsChargingKey] as? Bool ?? false,
+                onBattery: (info[kIOPSPowerSourceStateKey] as? String) == kIOPSBatteryPowerValue
+            )
+        }
+        return Battery(percent: nil, charging: false, onBattery: false)
+    }
+}
