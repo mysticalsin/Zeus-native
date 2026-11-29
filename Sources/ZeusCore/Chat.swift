@@ -109,7 +109,7 @@ public struct ChatConversation: Codable, Equatable, Identifiable, Sendable {
         guard flat.count > limit else { return flat }
         let cut = flat.prefix(limit)
         let base = cut.lastIndex(of: " ").map { cut[..<$0] } ?? cut
-        return base.trimmingCharacters(in: .whitespaces) + "…"
+        return ChatShortenBaseBox.trimmedBase(String(base)) + "…"
     }
 }
 
