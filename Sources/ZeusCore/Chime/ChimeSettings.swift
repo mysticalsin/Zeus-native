@@ -132,7 +132,7 @@ public enum ChimeSettingsImport {
     /// A path is stored only when it is a regular file, not a symlink, within the size cap, and short enough.
     /// The check opens the file. The sandbox is off, so the path itself is what gets measured.
     public static func storedPath(path: String, readable: Bool, seconds: Double = 0, maxBytes: Int = ChimeAudioLimits.maxFileBytes) -> String {
-        let trimmed = path.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = ChimeStoredPathBox.trimmedStoredPath(path)
         guard !trimmed.isEmpty, readable else { return "" }
         guard seconds.isFinite, seconds > 0, seconds <= ChimeAudioLimits.maxSeconds else { return "" }
         guard case .success = ChimeFileAccess.measureRegularFile(at: trimmed, maxBytes: maxBytes) else { return "" }
@@ -183,6 +183,39 @@ public enum ChimeVolumeBox {
 
     /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
     public static func trimmedVolume(_ raw: String) -> String {
+        let scalars = raw.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, blankScalars.contains(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if blankScalars.contains(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
+    }
+}
+
+/// The blank check for the path in `ChimeSettingsImport.storedPath`.
+/// This type does not play audio, read a clock, or open a file.
+public enum ChimeStoredPathBox {
+    /// Space, tab, newline, carriage return, and no-break space. U+200B is not a member.
+    /// Linux `CharacterSet.whitespacesAndNewlines` treats U+200B as blank, so a path is not asked of that set.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
+    public static func trimmedStoredPath(_ raw: String) -> String {
         let scalars = raw.unicodeScalars
         var start = scalars.startIndex
         var end = scalars.endIndex
