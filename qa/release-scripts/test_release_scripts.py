@@ -494,13 +494,277 @@ raise SystemExit(1)
                     self.assertEqual(external.read_bytes(), external_before)
                     self.assertIn("rust_eh_personality", subprocess.check_output(["nm", "-g", str(external)], text=True))
 
+    def test_defining_personality_object_actually_changes(self):
+        # REG-1022. Toto on b4f1a72e: per-member --redefine-sym exited 0 and
+        # llvm-nm still showed `---------------- T _rust_eh_personality` plus
+        # U refs, and no _zeus_visual_eh_personality. The dashes are the
+        # embedded bitcode symbol. The defining object's own symbol table has
+        # to change, including when llvm-objcopy copies the member unchanged.
+        archive, original = self._defining_archive(bitcode=False)
+        noop = self._hide_personality(archive, objcopy=self._OBJCOPY_NOOP)
+        self.assertEqual(noop.returncode, 0, noop.stderr)
+        self.assertIn("renamed rust_eh_personality", noop.stdout)
+        self.assertGreaterEqual(noop.objcopy_log.count("--redefine-sym "), 3)
+        defined = self._member_with(archive, "T", "zeus_visual_eh_personality")
+        self.assertNotEqual(defined.read_bytes(), original)
+        text = subprocess.check_output(["nm", "-g", str(archive)], text=True)
+        self.assertEqual(self._symbol_lines(text, "T", "zeus_visual_eh_personality"), 1)
+        self.assertEqual(self._symbol_lines(text, "U", "zeus_visual_eh_personality"), 1)
+        self.assertEqual(self._symbol_lines(text, "T", "keeper"), 1)
+        self.assertEqual(self._symbol_lines(text, "T", "rust_eh_personality"), 0)
+        self.assertEqual(self._symbol_lines(text, "U", "rust_eh_personality"), 0)
+        defined_text = subprocess.check_output(["nm", "-g", str(defined)], text=True)
+        self.assertIn(" T zeus_visual_eh_personality", defined_text)
+        self.assertNotIn("rust_eh_personality", defined_text)
+
+        # rustc stores the defining st_name as a suffix of a longer string
+        # (.rela.rodata.rust_eh_personality). A rewrite that only walks
+        # NUL-terminated string starts leaves that T symbol unchanged.
+        shared = self._defining_archive(bitcode=False, suffix=True)
+        shared_archive, shared_original = shared
+        shared_nm = subprocess.check_output(["nm", "-g", str(shared_archive)], text=True)
+        self.assertEqual(self._symbol_lines(shared_nm, "T", "rust_eh_personality"), 1)
+        shared_result = self._hide_personality(shared_archive, objcopy=self._OBJCOPY_NOOP)
+        self.assertEqual(shared_result.returncode, 0, shared_result.stderr)
+        shared_defined = self._member_with(shared_archive, "T", "zeus_visual_eh_personality")
+        self.assertNotEqual(shared_defined.read_bytes(), shared_original)
+        shared_text = subprocess.check_output(["nm", "-g", str(shared_defined)], text=True)
+        self.assertIn(" T zeus_visual_eh_personality", shared_text)
+        self.assertEqual(self._symbol_lines(shared_text, "T", "rust_eh_personality"), 0)
+
+        bitcode_archive, bitcode_original = self._defining_archive(bitcode=True)
+        kept = self._hide_personality(bitcode_archive, objcopy=self._OBJCOPY_KEEP_BITCODE)
+        self.assertEqual(kept.returncode, 0, kept.stderr)
+        bitcode_defined = self._member_with(bitcode_archive, "T", "zeus_visual_eh_personality")
+        self.assertNotEqual(bitcode_defined.read_bytes(), bitcode_original)
+        sections = subprocess.check_output(["readelf", "-S", str(bitcode_defined)], text=True)
+        self.assertNotIn(".llvm.lto", sections)
+        self.assertNotIn(".llvmbc", sections)
+        bitcode_text = subprocess.check_output(["nm", "-g", str(bitcode_defined)], text=True)
+        self.assertIn(" T zeus_visual_eh_personality", bitcode_text)
+        self.assertNotIn("rust_eh_personality", bitcode_text)
+
+        macho = self._macho_personality_object()
+        rewritten = macho.parent / "rewritten.o"
+        subprocess.check_call([
+            sys.executable, str(REPO / "tools/rename-personality-object.py"),
+            "_rust_eh_personality", "_zeus_visual_eh_personality", str(macho), str(rewritten),
+        ])
+        symbols = self._macho_symbols(rewritten.read_bytes())
+        self.assertEqual(symbols["_zeus_visual_eh_personality"], {0x0F, 0x01})
+        self.assertNotIn("_rust_eh_personality", symbols)
+        self.assertEqual(symbols["_keeper"], {0x0F})
+        self.assertNotIn(b"__bitcode", rewritten.read_bytes())
+        self.assertIn(b"__nobitcd", rewritten.read_bytes())
+        self.assertNotIn(b"BC\xc0\xde", rewritten.read_bytes())
+        self.assertIn(b"\xc0\x03\x5f\xd6", rewritten.read_bytes())
+
+    def _defining_archive(self, bitcode, suffix=False):
+        root = Path(tempfile.mkdtemp(prefix="zeus-defining-"))
+        self.addCleanup(lambda: shutil.rmtree(root, ignore_errors=True))
+        objects = {}
+        sources = {
+            "def": "void rust_eh_personality(void) {}\n",
+            "use": "void rust_eh_personality(void);\nvoid other(void) { rust_eh_personality(); }\n",
+            "keep": "void keeper(void) {}\n",
+        }
+        for name, body in sources.items():
+            src = root / f"{name}.c"
+            obj = root / f"{name}.o"
+            src.write_text(body)
+            subprocess.check_call(["cc", "-c", "-o", str(obj), str(src)])
+            objects[name] = obj
+        original = objects["def"].read_bytes()
+        if bitcode:
+            payload = root / "lto.bin"
+            payload.write_bytes(b"BC\xc0\xde" + b"rust_eh_personality\x00")
+            stamped = root / "def-bitcode.o"
+            subprocess.check_call([
+                "objcopy", "--add-section", f".llvm.lto={payload}", str(objects["def"]), str(stamped),
+            ], stderr=subprocess.DEVNULL)
+            objects["def"] = stamped
+            original = stamped.read_bytes()
+        if suffix:
+            self._share_personality_suffix(objects["def"])
+            original = objects["def"].read_bytes()
+        archive = root / "libzeus_visual.a"
+        # The fake .llvm.lto payload is not real bitcode. ranlib's LLVM plugin
+        # reports that once while it indexes the archive.
+        ar_stderr = subprocess.DEVNULL if bitcode else None
+        subprocess.check_call([
+            "ar", "rcs", str(archive), str(objects["def"]), str(objects["use"]), str(objects["keep"]),
+        ], stdout=ar_stderr, stderr=ar_stderr)
+        return archive, original
+
+    def _share_personality_suffix(self, obj):
+        # Point the defining symbol at the tail of tail.rust_eh_personality.
+        data = bytearray(obj.read_bytes())
+        self.assertEqual(data[:4], b"\x7fELF")
+        self.assertEqual(data[4], 2)
+        endian = "little"
+
+        def read(offset, size):
+            return int.from_bytes(data[offset:offset + size], endian)
+
+        def write(offset, value, size):
+            data[offset:offset + size] = value.to_bytes(size, endian)
+
+        e_shoff = read(40, 8)
+        e_shentsize = read(58, 2)
+        e_shnum = read(60, 2)
+        symbol_at = None
+        str_index = None
+        old_tab = b""
+        tab_off = tab_size = 0
+        for index in range(e_shnum):
+            base = e_shoff + index * e_shentsize
+            if read(base + 4, 4) != 2:
+                continue
+            sym_off = read(base + 24, 8)
+            sym_size = read(base + 32, 8)
+            str_index = read(base + 40, 4)
+            link = e_shoff + str_index * e_shentsize
+            tab_off = read(link + 24, 8)
+            tab_size = read(link + 32, 8)
+            old_tab = bytes(data[tab_off:tab_off + tab_size])
+            for number in range(sym_size // 24):
+                at = sym_off + number * 24
+                st_name = read(at, 4)
+                end = old_tab.find(b"\x00", st_name)
+                if old_tab[st_name:end] == b"rust_eh_personality":
+                    symbol_at = at
+                    break
+            break
+        self.assertIsNotNone(symbol_at)
+        prefix = b"tail."
+        addition = prefix + b"rust_eh_personality\x00"
+        new_off = len(data)
+        data.extend(old_tab + addition)
+        suffix_at = len(old_tab) + len(prefix)
+        link = e_shoff + str_index * e_shentsize
+        write(link + 24, new_off, 8)
+        write(link + 32, len(old_tab) + len(addition), 8)
+        write(symbol_at, suffix_at, 4)
+        obj.write_bytes(data)
+        text = subprocess.check_output(["nm", "-g", str(obj)], text=True)
+        self.assertIn(" T rust_eh_personality", text)
+
+    def _member_with(self, archive, kind, name):
+        dest = archive.parent / f"members-{kind}-{name}"
+        if dest.exists():
+            shutil.rmtree(dest)
+        dest.mkdir()
+        subprocess.check_call(["ar", "x", str(archive)], cwd=dest)
+        found = []
+        for member in dest.iterdir():
+            text = subprocess.check_output(["nm", "-g", str(member)], text=True)
+            if any(line.endswith(f" {kind} {name}") for line in text.splitlines()):
+                found.append(member)
+        self.assertEqual(len(found), 1, dest)
+        return found[0]
+
+    def _macho_personality_object(self):
+        root = Path(tempfile.mkdtemp(prefix="zeus-macho-"))
+        self.addCleanup(lambda: shutil.rmtree(root, ignore_errors=True))
+        path = root / "personality.o"
+        path.write_bytes(self._macho_object_bytes())
+        return path
+
+    def _macho_object_bytes(self):
+        # Little-endian Mach-O 64. One defined external personality, one
+        # undefined reference, one unrelated defined symbol, and an embedded
+        # __LLVM,__bitcode section whose contents are the IR copy llvm-nm reads.
+        text = b"\xc0\x03\x5f\xd6"
+        bitcode = b"BC\xc0\xde" + b"_rust_eh_personality\x00"
+        strings = b"\x00_rust_eh_personality\x00_keeper\x00"
+        # nlist_64: strx, type, sect, desc, value
+        defined = (1).to_bytes(4, "little") + bytes([0x0F, 1, 0, 0]) + (0).to_bytes(8, "little")
+        undefined = (1).to_bytes(4, "little") + bytes([0x01, 0, 0, 0]) + (0).to_bytes(8, "little")
+        keeper_at = strings.index(b"_keeper")
+        keeper = keeper_at.to_bytes(4, "little") + bytes([0x0F, 1, 0, 0]) + (0).to_bytes(8, "little")
+        symbols = defined + undefined + keeper
+        header = 32
+        # segment_command_64 is 72, two section_64 are 160, symtab is 24.
+        sizeofcmds = 72 + 160 + 24
+        content = header + sizeofcmds
+        text_off = content
+        bit_off = text_off + len(text)
+        sym_off = bit_off + len(bitcode)
+        str_off = sym_off + len(symbols)
+
+        def section(sect, seg, addr, size, offset):
+            blob = sect.encode().ljust(16, b"\x00")
+            blob += seg.encode().ljust(16, b"\x00")
+            blob += addr.to_bytes(8, "little")
+            blob += size.to_bytes(8, "little")
+            blob += offset.to_bytes(4, "little")
+            blob += (2).to_bytes(4, "little")  # align 4
+            blob += (0).to_bytes(4, "little")
+            blob += (0).to_bytes(4, "little")
+            blob += (0x80000400).to_bytes(4, "little")
+            blob += (0).to_bytes(12, "little")
+            return blob
+
+        segment = (0x19).to_bytes(4, "little")
+        segment += (72 + 160).to_bytes(4, "little")
+        segment += b"\x00" * 16
+        segment += (0).to_bytes(8, "little")
+        segment += (len(text) + len(bitcode)).to_bytes(8, "little")
+        segment += text_off.to_bytes(8, "little")
+        segment += (len(text) + len(bitcode)).to_bytes(8, "little")
+        segment += (7).to_bytes(4, "little")
+        segment += (7).to_bytes(4, "little")
+        segment += (2).to_bytes(4, "little")
+        segment += (0).to_bytes(4, "little")
+        segment += section("__text", "__TEXT", 0, len(text), text_off)
+        segment += section("__bitcode", "__LLVM", len(text), len(bitcode), bit_off)
+        symtab = (0x2).to_bytes(4, "little") + (24).to_bytes(4, "little")
+        symtab += sym_off.to_bytes(4, "little") + (3).to_bytes(4, "little")
+        symtab += str_off.to_bytes(4, "little") + len(strings).to_bytes(4, "little")
+        mach_header = b"\xfe\xed\xfa\xcf"
+        mach_header += (0x0100000C).to_bytes(4, "little")  # CPU_TYPE_ARM64
+        mach_header += (0).to_bytes(4, "little")
+        mach_header += (1).to_bytes(4, "little")  # MH_OBJECT
+        mach_header += (2).to_bytes(4, "little")  # ncmds
+        mach_header += sizeofcmds.to_bytes(4, "little")
+        mach_header += (0).to_bytes(4, "little")
+        mach_header += (0).to_bytes(4, "little")
+        return mach_header + segment + symtab + text + bitcode + symbols + strings
+
+    def _macho_symbols(self, data):
+        self.assertEqual(data[:4], b"\xfe\xed\xfa\xcf")
+        ncmds = int.from_bytes(data[16:20], "little")
+        cursor = 32
+        sym = None
+        for _ in range(ncmds):
+            cmd = int.from_bytes(data[cursor:cursor + 4], "little")
+            cmdsize = int.from_bytes(data[cursor + 4:cursor + 8], "little")
+            if cmd == 0x2:
+                sym = {
+                    "symoff": int.from_bytes(data[cursor + 8:cursor + 12], "little"),
+                    "nsyms": int.from_bytes(data[cursor + 12:cursor + 16], "little"),
+                    "stroff": int.from_bytes(data[cursor + 16:cursor + 20], "little"),
+                    "strsize": int.from_bytes(data[cursor + 20:cursor + 24], "little"),
+                }
+            cursor += cmdsize
+        self.assertIsNotNone(sym)
+        table = data[sym["stroff"]:sym["stroff"] + sym["strsize"]]
+        found = {}
+        for number in range(sym["nsyms"]):
+            at = sym["symoff"] + number * 16
+            name_at = int.from_bytes(data[at:at + 4], "little")
+            name = table[name_at:].split(b"\x00", 1)[0].decode()
+            n_type = data[at + 4]
+            found.setdefault(name, set()).add(n_type)
+        return found
+
     def _symbol_lines(self, text, kind, name):
         suffix = f" {kind} {name}"
         return sum(1 for line in text.splitlines() if line.endswith(suffix))
 
-    def _hide_personality(self, archive):
+    def _hide_personality(self, archive, objcopy=None):
         tool = self._llvm_choice("redefine")
-        tool.write_text(f"#!{sys.executable}\n" + self._OBJCOPY)
+        tool.write_text(f"#!{sys.executable}\n" + (objcopy or self._OBJCOPY))
         tool.chmod(0o755)
         log = tool.parent / "objcopy.log"
         env = {
@@ -687,7 +951,7 @@ raise SystemExit(1)
     def _run_visual_lib(self, brew_tool, with_rustup, sysroot=None, host=None, sibling_nm=False, path_nm="system", path_llvm_nm=False):
         root = Path(tempfile.mkdtemp(prefix="zeus-visual-pack-"))
         self.addCleanup(lambda: shutil.rmtree(root, ignore_errors=True))
-        for rel in ("scripts/build-visual-lib.sh", "tools/find-llvm-objcopy.sh", "tools/find-llvm-nm.sh", "tools/hide-visual-personality.sh"):
+        for rel in ("scripts/build-visual-lib.sh", "tools/find-llvm-objcopy.sh", "tools/find-llvm-nm.sh", "tools/hide-visual-personality.sh", "tools/rename-personality-object.py"):
             dest = root / rel
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(REPO / rel, dest)
@@ -815,6 +1079,51 @@ if header.startswith(b"!<arch>\\n") or header.startswith(b"!<thin>\\n"):
         pathlib.Path(paths[1]).write_bytes(source.read_bytes())
     raise SystemExit(0)
 subprocess.check_call(["/usr/bin/objcopy", *sys.argv[1:]])
+"""
+
+    # Copies every input unchanged. This is the Mac failure mode of
+    # --redefine-sym: exit 0, and the defining symbol is still the old name.
+    _OBJCOPY_NOOP = r"""
+import os, pathlib, sys
+with open(os.environ["LLVM_OBJCOPY_LOG"], "a") as handle:
+    handle.write(" ".join(sys.argv) + "\n")
+if "--redefine-sym" not in sys.argv:
+    raise SystemExit(2)
+paths = [arg for arg in sys.argv[1:] if not arg.startswith("-") and "=" not in arg]
+source = pathlib.Path(paths[0])
+dest = pathlib.Path(paths[1]) if len(paths) > 1 else source
+if source != dest:
+    dest.write_bytes(source.read_bytes())
+raise SystemExit(0)
+"""
+
+    # Renames with the system objcopy but ignores --remove-section, so an
+    # embedded bitcode section stays until the member rewriter clears it.
+    _OBJCOPY_KEEP_BITCODE = r"""
+import os, pathlib, subprocess, sys
+args = []
+skip = False
+for arg in sys.argv[1:]:
+    if skip:
+        skip = False
+        continue
+    if arg == "--remove-section" or arg.startswith("--remove-section="):
+        if arg == "--remove-section":
+            skip = True
+        continue
+    args.append(arg)
+with open(os.environ["LLVM_OBJCOPY_LOG"], "a") as handle:
+    handle.write(" ".join(sys.argv) + "\n")
+if "--redefine-sym" not in sys.argv:
+    raise SystemExit(2)
+paths = [arg for arg in args if not arg.startswith("-") and "=" not in arg]
+source = pathlib.Path(paths[0])
+header = source.read_bytes()[:8]
+if header.startswith(b"!<arch>\n") or header.startswith(b"!<thin>\n"):
+    if len(paths) > 1 and paths[0] != paths[1]:
+        pathlib.Path(paths[1]).write_bytes(source.read_bytes())
+    raise SystemExit(0)
+subprocess.check_call(["/usr/bin/objcopy", *args], stderr=subprocess.DEVNULL)
 """
 
     _RUSTC = """

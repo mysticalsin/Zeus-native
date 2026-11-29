@@ -9060,6 +9060,18 @@
         "file": "qa/release-scripts/test_release_scripts.py",
         "function": "test_redefine_clears_public_personality_in_every_member"
       }
+    },
+    {
+      "id": "REG-1022",
+      "failure": "On tip b4f1a72e, per-member llvm-objcopy --redefine-sym exited 0 and rebuilt libzeus_visual.a, but llvm-nm still showed ---------------- T _rust_eh_personality and the undefined refs, with no _zeus_visual_eh_personality. The dashed address is the embedded __LLVM,__bitcode symbol, so the defining object had not actually changed.",
+      "features": [
+        "S06"
+      ],
+      "check": "release-mocks",
+      "guard": {
+        "file": "qa/release-scripts/test_release_scripts.py",
+        "function": "test_defining_personality_object_actually_changes"
+      }
     }
   ]
 }

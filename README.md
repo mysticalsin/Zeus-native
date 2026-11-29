@@ -267,9 +267,13 @@ job. `swift build` links that archive, so run `scripts/build-visual-lib.sh` or
 `llvm-objcopy` on each archive member, then rebuilds the archive with
 `llvm-ar` from that same prefix (`ar` on `PATH` is the fallback). A
 `--redefine-sym` pass on the `.a` file alone can exit 0 while
-`T rust_eh_personality` is still public. Thin archives are packed back into
-a normal archive. Universal archives are split with `llvm-lipo` from the
-same prefix. `tools/find-llvm-objcopy.sh` looks up that binary in this order:
+`T rust_eh_personality` is still public. Homebrew rustc also embeds the
+definition in `__LLVM,__bitcode`. `llvm-nm` prints that IR symbol with a
+dashed address (`---------------- T _rust_eh_personality`) and does not show
+the renamed native symbol. The script drops that section and rewrites a
+native symbol table that `--redefine-sym` left unchanged. Thin archives are
+packed back into a normal archive. Universal archives are split with
+`llvm-lipo` from the same prefix. `tools/find-llvm-objcopy.sh` looks up that binary in this order:
 the Homebrew `llvm` formula, the rustc sysroot, `PATH`, then `xcrun`. The
 `llvm` formula is keg-only, so a normal shell does not see it. On a Mac whose
 `cargo` and `rustc` come from Homebrew (`brew install rust`, including rustc

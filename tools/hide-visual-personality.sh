@@ -21,6 +21,15 @@
 # object, and rebuilds the archive so the table of contents matches.
 # llvm-ar beside llvm-objcopy is preferred. ar on PATH is the fallback.
 # A universal archive is split with llvm-lipo from that same prefix.
+#
+# A member rewrite can also exit 0 while llvm-nm still prints
+# `---------------- T _rust_eh_personality`. The dashes mean the definition
+# llvm-nm is showing is LLVM IR, from the Mach-O section __LLVM,__bitcode
+# (or .llvm.lto). llvm-nm prefers that IR over the native symbol table, so
+# the renamed native symbol is invisible and the undefined refs in the IR
+# stay on the old name. The script asks llvm-objcopy to drop those sections
+# and then rewrites any native symbol table the redefine did not change.
+# tools/rename-personality-object.py does that rewrite. It keeps N_EXT set.
 set -eu
 archive=${1:?usage: hide-visual-personality.sh libzeus_visual.a}
 
@@ -39,24 +48,27 @@ if ! objcopy=$(sh "$root/find-llvm-objcopy.sh"); then
   exit 1
 fi
 
-if ! symbols=$("$nm_tool" -g "$archive"); then
+work=$(mktemp -d "${TMPDIR:-/tmp}/zeus-hide-personality.XXXXXX")
+trap 'rm -rf "$work"' EXIT
+slot_seq=0
+ZEUS_LLVM_BIN=$(dirname "$objcopy")
+export ZEUS_LLVM_BIN
+
+if ! "$nm_tool" -g "$archive" >"$work/scan.txt" 2>"$work/scan.err"; then
+  cat "$work/scan.err" >&2
   echo "nm failed ($nm_tool) reading $archive" >&2
   exit 1
 fi
-if printf '%s\n' "$symbols" | grep -Eq '(^|[[:space:]])_rust_eh_personality$'; then
+if grep -Eq '(^|[[:space:]])_rust_eh_personality$' "$work/scan.txt"; then
   from=_rust_eh_personality
   to=_zeus_visual_eh_personality
-elif printf '%s\n' "$symbols" | grep -Eq '(^|[[:space:]])rust_eh_personality$'; then
+elif grep -Eq '(^|[[:space:]])rust_eh_personality$' "$work/scan.txt"; then
   from=rust_eh_personality
   to=zeus_visual_eh_personality
 else
   echo "visual archive has no rust_eh_personality"
   exit 0
 fi
-
-work=$(mktemp -d "${TMPDIR:-/tmp}/zeus-hide-personality.XXXXXX")
-trap 'rm -rf "$work"' EXIT
-slot_seq=0
 
 decimal() {
   number=$(printf '%s' "$1" | tr -cd '0-9')
@@ -189,28 +201,44 @@ next_slot() {
   slot_seq=$((slot_seq + 1))
   slot=$work/s$slot_seq
   mkdir -p "$slot"
-  printf '%s\n' "$slot"
 }
 
-symbol_in() {
-  if ! text=$("$nm_tool" -g "$1" 2>/dev/null); then
-    return 1
+# grep on a file, not a pipe. grep -q closes a pipe early and printf then
+# reports "write error: Broken pipe" under set -e.
+personality_public() {
+  target=$1
+  if ! "$nm_tool" -g "$target" >"$slot/nm.out" 2>"$slot/nm.err"; then
+    cat "$slot/nm.err" >&2
+    echo "nm failed ($nm_tool) reading $target" >&2
+    exit 1
   fi
-  printf '%s\n' "$text" | grep -Eq '(^|[[:space:]])_?rust_eh_personality$'
+  grep -Eq '(^|[[:space:]])'"$from"'$' "$slot/nm.out"
 }
 
 redefine_object() {
   input=$1
   output=$2
-  if "$objcopy" --redefine-sym "$from=$to" "$input" "$output" 2>"$slot/objcopy.err"; then
-    return 0
+  stage=$slot/stage.o
+  # Drop the IR copy llvm-nm prefers. A missing section is not an error.
+  # When this command fails, the native rewrite below still runs on the
+  # original member. N_EXT stays set on the renamed definition and its refs.
+  if ! "$objcopy" \
+      --redefine-sym "$from=$to" \
+      --remove-section=.llvmbc \
+      --remove-section=.llvm.lto \
+      --remove-section='__LLVM,__bitcode' \
+      "$input" "$stage" 2>"$slot/objcopy.err"; then
+    cp "$input" "$stage"
   fi
-  if symbol_in "$input"; then
+  if ! python3 "$root/rename-personality-object.py" "$from" "$to" "$stage" "$output"; then
     cat "$slot/objcopy.err" >&2
-    echo "llvm-objcopy failed to rename $from in a member of $archive" >&2
+    echo "failed to rename $from in a member of $archive" >&2
     exit 1
   fi
-  cp "$input" "$output"
+  if personality_public "$output"; then
+    echo "rust_eh_personality is still public in a member of $archive" >&2
+    exit 1
+  fi
 }
 
 rebuild_archive() {
@@ -235,7 +263,7 @@ rebuild_archive() {
 rewrite_members() {
   file=$1
   kind=$2
-  slot=$(next_slot)
+  next_slot
   strtab=$slot/strtab
   mkdir -p "$slot/in" "$slot/out"
   filesize=$(wc -c < "$file" | tr -d ' ')
@@ -322,7 +350,8 @@ rewrite_fat() {
     echo "universal archive has no slices: $destination" >&2
     exit 1
   fi
-  fat_slot=$(next_slot)
+  next_slot
+  fat_slot=$slot
   set --
   for arch in $archs; do
     slice=$fat_slot/$arch.a
@@ -345,7 +374,7 @@ rewrite() {
       rewrite_members "$file" "$kind"
       ;;
     object)
-      slot=$(next_slot)
+      next_slot
       redefine_object "$file" "$slot/object.out"
       mv "$slot/object.out" "$file"
       ;;
@@ -354,15 +383,18 @@ rewrite() {
 
 rewrite "$archive"
 
-if ! symbols=$("$nm_tool" -g "$archive"); then
+if ! "$nm_tool" -g "$archive" >"$work/verify.txt" 2>"$work/verify.err"; then
+  cat "$work/verify.err" >&2
   echo "nm failed ($nm_tool) reading $archive" >&2
   exit 1
 fi
-if printf '%s\n' "$symbols" | grep -Eq '(^|[[:space:]])_?rust_eh_personality$'; then
+if grep -Eq '(^|[[:space:]])'"$from"'$' "$work/verify.txt"; then
   echo "rust_eh_personality is still public in $archive" >&2
   exit 1
 fi
-if ! printf '%s\n' "$symbols" | grep -Eq '(^|[[:space:]])'"$to"'$'; then
+# A defined global (T, and the other defined letters) must remain. Undefined
+# refs of the new name are not enough: the archive would still fail the link.
+if ! grep -Eq '[[:space:]][ABCDGINRSTVW][[:space:]]'"$to"'$' "$work/verify.txt"; then
   echo "rename target $to is missing in $archive" >&2
   exit 1
 fi

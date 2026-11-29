@@ -13,7 +13,10 @@
 #      archive so it can sit beside FluidAudio's Rust static library.
 #      The rename is applied to each object member, then the archive is
 #      rebuilt. llvm-objcopy --redefine-sym on the .a itself can exit 0
-#      while the defined symbol is still public.
+#      while the defined symbol is still public. llvm-nm prints a dashed
+#      address for a definition that lives in embedded LLVM bitcode
+#      (__LLVM,__bitcode). That copy is removed, and a native symbol table
+#      that --redefine-sym left unchanged is rewritten in the member.
 #      llvm-objcopy is resolved by tools/find-llvm-objcopy.sh: the Homebrew
 #      llvm formula (keg-only; brew install llvm), the rustc sysroot, PATH,
 #      or xcrun. rustup component add llvm-tools runs only when rustup is
