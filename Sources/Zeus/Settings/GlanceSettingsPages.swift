@@ -2298,11 +2298,34 @@ private struct PrivacyPage: View {
 
 // MARK: Diagnostics
 
+/// Restart, and whether the local connection is up. Nothing is restarted.
+enum RestartButtonVoice {
+    static var speakRestart: () -> Void = {}
+    static var onPage = false
+    static var see = "Away"
+    static var link = "Away"
+
+    static func sync(link: String) {
+        onPage = true
+        see = "Here"
+        self.link = link
+    }
+
+    static func close() {
+        onPage = false
+        see = "Away"
+        link = "Away"
+    }
+}
+
 private struct DiagnosticsPage: View {
     let context: GSContext
     var body: some View {
         GSPageHeading(section: .diagnostics, subtitle: "")
             .padding(.bottom, -GS.cardGap)
+            .onAppear { publishRestartButtons() }
+            .onDisappear { RestartButtonVoice.close() }
+            .onChange(of: restartToken) { publishRestartButtons() }
         GSCard("Local connection") {
             let agents = SettingStatus.value("diag.agents")
             GSRow(symbol: "point.3.connected.trianglepath.dotted", title: "Agents", text: agents.0 ? agents.1 : "") {
@@ -2314,9 +2337,19 @@ private struct DiagnosticsPage: View {
         DiagnosticsLogsCard()
         GSCard("Restart the local connection") {
             GSRow(symbol: "arrow.clockwise", title: "Restart the connection", text: "Agents and running tasks keep going in their own apps.") {
-                Button("Restart") { context.restartConnection() }.buttonStyle(GSButtonStyle())
+                HStack(spacing: 8) {
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the restart button says") { RestartButtonVoice.speakRestart() }
+                    Button("Restart") { context.restartConnection() }.buttonStyle(GSButtonStyle())
+                }
             }
         }
+    }
+
+    /// Restart follows the diagnostics page. The link follows the local connection. Reading this does not restart it.
+    private var restartToken: String { context.connectionUp() ? "Up" : "Down" }
+
+    private func publishRestartButtons() {
+        RestartButtonVoice.sync(link: restartToken)
     }
 }
 
