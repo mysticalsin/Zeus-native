@@ -7660,9 +7660,7 @@ final class VoiceTurnController {
     /// The two model rows and whether call-window names are already on. A refresh only re-reads disk.
     /// Reading them does not download a model or ask for Accessibility.
     private func speakerSetupParts() -> (apart: String, live: String, names: String) {
-        let apart = SpeakerModelController.shared
         let live = StreamingDiarizerModelController.shared
-        apart.refresh()
         live.refresh()
         func word(_ state: ModelPreparation.State) -> String {
             switch state {
@@ -7672,7 +7670,7 @@ final class VoiceTurnController {
             case .idle: "Off"
             }
         }
-        return (word(apart.state), word(live.state), SpeakerSetupVoice.namesOn() ? "On" : "Off")
+        return (SpeakerModelSpokenState.word(), word(live.state), SpeakerSetupVoice.namesOn() ? "On" : "Off")
     }
 
     private func speakerSetupLine() -> String {

@@ -469,6 +469,7 @@ final class RecordlyController {
         // countdown. The thumbnail request still stops, so a snapshot never keeps a real screen capture.
         if !holdsSeededStateForSnapshot { perform(countdown.send(.cancel)) }
         thumbnailTask?.cancel()
+        NoticeButtonVoice.close()
     }
 
     private func perform(_ effects: [RecordlyCountdown.Effect]) {
