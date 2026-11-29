@@ -316,10 +316,6 @@ struct SettingsView: View {
     private var general: some View {
         VStack(spacing: Glass.gap) {
             GlassCard(title: "Talk to ZEUS") {
-                HStack {
-                    Spacer(minLength: 0)
-                        .accessibilityLabel("Say the talk key and captions")
-                }
                 GlassRow(title: "Talk key", note: (DictationSettings.shared.enabled && DictationSettings.shared.key == preferences.pushToTalk ? "Double-tap it, then speak. Holding the same key dictates." : "Hold it, ask, let go. ZEUS answers out loud and points.")) {
                     ShortcutRecorderButton(shortcut: preferences.pushToTalk, onChange: { preferences.chooseTalkKey($0) }, accessibilityName: "Talk key")
                 }
@@ -329,10 +325,6 @@ struct SettingsView: View {
                 }
             }
             GlassCard(title: "Where ZEUS lives") {
-                HStack {
-                    Spacer(minLength: 0)
-                        .accessibilityLabel("Say the menu bar icon and the calendar")
-                }
                 GlassRow(title: "Show ZEUS in the menu bar",
                          note: preferences.showMenuBarIcon ? nil : "To get back here, open ZEUS again from Applications or Spotlight.") {
                     GlassToggle(isOn: Binding(get: { preferences.showMenuBarIcon }, set: { preferences.showMenuBarIcon = $0 }), label: "Menu bar icon")
@@ -348,10 +340,6 @@ struct SettingsView: View {
                 }
             }
             GlassCard(title: "Show me and drive") {
-                HStack {
-                    Spacer(minLength: 0)
-                        .accessibilityLabel("Say how show me is set")
-                }
                 GlassRow(title: "Draw on screen", note: "Hold the left Control key, then circle or underline anything. ZEUS answers about that spot.") {
                     GlassToggle(isOn: $annotateEnabled, label: "Show me")
                 }
@@ -381,10 +369,6 @@ struct SettingsView: View {
                     }
                 }
                 GlassCard(title: "Live touches") {
-                    HStack {
-                        Spacer(minLength: 0)
-                            .accessibilityLabel("Say the quick cues and whether Zeus sits next to the cursor")
-                    }
                     GlassRow(title: "Quick cues", note: "Copy, caps lock, volume and battery flash beside the notch.") {
                         GlassToggle(isOn: Binding(get: { topBar.cuesEnabled }, set: { topBar.cuesEnabled = $0 }), label: "Quick cues")
                     }
@@ -449,10 +433,6 @@ struct SettingsView: View {
                     }
                 }
                 GlassCard(title: "Chrome") {
-                    HStack {
-                        Spacer(minLength: 0)
-                            .accessibilityLabel("Say how Chrome is connected")
-                    }
                     GlassRow(title: "Bridge", note: permissions.chromeMessage, icon: ("globe", Color(hex: 0x4285F4))) {
                         HStack(spacing: 8) {
                             GlassStatus(ok: permissions.chromeHostInstalled, text: permissions.chromeHostInstalled ? "Registered" : "Off")
@@ -693,10 +673,6 @@ private struct DictationSettingsView: View {
                 }
             }
             GlassCard(title: "Pasting and history") {
-                HStack {
-                    Spacer(minLength: 0)
-                        .accessibilityLabel("Say how dictation pastes")
-                }
                 GlassRow(title: "Put the clipboard back after pasting") {
                     GlassToggle(isOn: Binding(get: { settings.restoreClipboard }, set: { settings.restoreClipboard = $0 }), label: "Restore clipboard")
                 }

@@ -104,8 +104,6 @@ struct ShelfSettingsPage: View {
                     if index > 0 { GSDivider() }
                     GSRow(symbol: "laptopcomputer", title: mac.name, text: "Paired. Last seen \(Self.lastSeen(mac.lastSeen)).") {
                         HStack(spacing: 8) {
-                            if index == 0 {
-                            }
                             Button("Remove") { _ = fling?.removePairedMac(id: mac.id) }
                                 .buttonStyle(GSButtonStyle())
                                 .accessibilityLabel("Remove \(mac.name)")

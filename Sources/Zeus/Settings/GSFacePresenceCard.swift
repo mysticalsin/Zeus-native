@@ -88,8 +88,6 @@ struct GSFacePresenceCard: View {
                 GSDivider()
                 GSRow(symbol: "person.fill", title: face.name) {
                     HStack(spacing: 14) {
-                        if face.id == model.faces.first?.id {
-                        }
                         Toggle(face.name, isOn: Binding(get: { face.isEnabled }, set: { setFace(face.id, $0) }))
                             .toggleStyle(GSToggleStyle()).labelsHidden()
                         Button { deleteFace(face.id) } label: { Image(systemName: "trash") }
