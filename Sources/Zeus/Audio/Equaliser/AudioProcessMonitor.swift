@@ -157,7 +157,9 @@ final class AudioProcessMonitor: EqualiserMonitoring {
         }
     }
 
-    static func defaultOutputDeviceID() -> AudioObjectID {
+    /// Core Audio property read with no instance state. Nonisolated so a synchronous sound-desk port can
+    /// call it without taking this monitor's main-actor isolation.
+    nonisolated static func defaultOutputDeviceID() -> AudioObjectID {
         ScribeCoreAudio.readObjectID(
             AudioObjectID(kAudioObjectSystemObject), ScribeCoreAudio.address(kAudioHardwarePropertyDefaultOutputDevice))
             ?? AudioObjectID(kAudioObjectUnknown)
@@ -218,7 +220,9 @@ final class AudioProcessMonitor: EqualiserMonitoring {
             .reduce(0) { $0 + Int($1.mNumberChannels) }
     }
 
-    static func readObjectIDs(_ object: AudioObjectID, _ address: AudioObjectPropertyAddress) -> [AudioObjectID] {
+    /// Core Audio property read with no instance state. Nonisolated so a synchronous sound-desk port can
+    /// call it without taking this monitor's main-actor isolation.
+    nonisolated static func readObjectIDs(_ object: AudioObjectID, _ address: AudioObjectPropertyAddress) -> [AudioObjectID] {
         var address = address
         guard AudioObjectHasProperty(object, &address) else { return [] }
         var size: UInt32 = 0
