@@ -253,10 +253,18 @@ open build/Zeus.app
 cd extension && npm ci && npm run build
 ```
 
+## Zeus Desk
+
+Menu-bar utilities (mixer, window layout, clipboard, shelf, and the rest of that set) live in
+`Utilities/ZeusDesk` as a separate program named Zeus Desk, bundle id `app.zeus.desk`. It is
+GPL-3.0-or-later and is not linked into the Zeus executable. Upstream source:
+https://github.com/vorssaint/vorssaint-utils. Build it on a Mac with `Utilities/ZeusDesk/build.sh`.
+
 ## Rules
 
 - No telemetry. Keys go in the macOS Keychain, never in the repo.
 - Nothing is copied from other apps: behaviour only, never assets, sounds, prompts or names.
+  Zeus Desk is the exception: it is the upstream utilities program, kept as its own GPL executable.
 - Third-party code keeps its licence notice (see `NOTICES.md`).
 - `zeus-hook` never answers `allow` on its own.
 

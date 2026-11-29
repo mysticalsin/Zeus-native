@@ -3,6 +3,14 @@
 ZEUS ships or downloads the following third-party work. Attribution lives here and in About,
 never in the product UI.
 
+## Zeus Desk (separate program, GPL-3.0-or-later)
+
+`Utilities/ZeusDesk` is a separate executable, bundle id `app.zeus.desk`. It is not linked
+into the Zeus binary. Source is GPL-3.0-or-later, Copyright (C) 2026 Vorssaint, upstream
+https://github.com/vorssaint/vorssaint-utils. The license text is `Utilities/ZeusDesk/LICENSE`.
+This build is not an official release of that project and does not use its name, logo, icon,
+or signing identity.
+
 ## Qwen 2.5 (last-resort fallback through Ollama, optional, not bundled)
 - qwen2.5:7b by the Qwen team, Alibaba Cloud, Apache License 2.0, run only through a separately
   installed Ollama and only when Jev gave no answer.
