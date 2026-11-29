@@ -34,6 +34,8 @@ public enum StartupService: String, CaseIterable, Sendable {
     case menuBarFocus
     // menuBarBrightness: display brightness on the Zeus icon. QA keeps only the bare icon.
     case menuBarBrightness
+    // menuBarTrueTone: True Tone on the Zeus icon. QA keeps only the bare icon.
+    case menuBarTrueTone
 }
 
 public enum StartupMode: Equatable, Sendable {
