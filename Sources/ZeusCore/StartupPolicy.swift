@@ -6,6 +6,8 @@ public enum StartupService: String, CaseIterable, Sendable {
     case statusItem
     // CPU, memory and battery in their own status item. QA keeps only the bare icon.
     case menuBarMeters
+    // Microphone mute and playing apps on the Zeus icon. QA keeps only the bare icon.
+    case menuBarSound
     // Everything else is denied in QA, including the permission status read, the notch and the menu bar
     // panel (non-interactive startup).
     case permissionStatusRead, notchUI, panelUI, intelligence, windowSharing, systemNotifications

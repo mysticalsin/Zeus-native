@@ -22,6 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private var statusItem: NSStatusItem!
     private var menuBarMeters: MenuBarMetersController?
+    private var menuBarSound: MenuBarSoundController?
     private var panel: MenuBarPanel!
     private let preferences: Preferences?
     private let connections = ConnectionsModel()
@@ -98,6 +99,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        // The sound readout's timer goes with the process. The icon itself is the status item.
+        menuBarSound?.stop()
         // Quitting while Zeus listens or speaks must not leave the Mac's output at the lowered volume.
         SystemAudioDucker.end()
         explanation?.stop()
@@ -144,6 +147,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let meters = MenuBarMetersController()
             meters.start()
             menuBarMeters = meters
+        }
+        // Microphone mute and playing apps, on this same icon. QA keeps the icon alone.
+        if on(.menuBarSound), let button = statusItem.button {
+            let sound = MenuBarSoundController(item: statusItem, button: button)
+            sound.start()
+            menuBarSound = sound
         }
 
         if on(.buddy) {
@@ -1518,6 +1527,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(ScreenShareQuickToggle.menuItem(target: self, action: #selector(toggleScreenShareFromMenu)))
         ScreenShareQuickToggle.installCatcher(on: menu)
         menu.addItem(.separator())
+        if let menuBarSound {
+            for item in menuBarSound.menuItems() { menu.addItem(item) }
+            menu.addItem(.separator())
+        }
         menu.addItem(withTitle: "Settings…", action: #selector(openSettingsFromMenu), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Quit ZEUS", action: #selector(quitFromMenu), keyEquivalent: "").target = self
         statusItem.menu = menu
