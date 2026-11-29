@@ -156,6 +156,7 @@ struct StartupPolicyTests {
         let mustDeny: [StartupService] = [
             .wakeWord, .assistantKeyImport, .routines, .insomniaLaunch, .insomniaShutdown, .cliInstall,
             .menuBarClipboard,
+            .menuBarNightShift,
             .agentServer, .updates, .connectionsRefresh, .settingsWindow, .chatBrain, .chatWindow, .deepLinks,
             .onboardingWindow, .demoPlayback, .voiceTurn, .talkHotkey, .pointingHotkey, .dictation, .teleprompter,
             .menuBarAppSwitcher,
