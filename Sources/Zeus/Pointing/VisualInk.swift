@@ -61,31 +61,42 @@ final class VisualInk {
         }
     }
 
-    /// The buffer access ends when this returns, so a later SwiftUI publish cannot still hold it.
+    /// `withUnsafeMutableBufferPointer` opens `ArrayBuffer.beginCOWMutation` on `xs`, `ys`, and
+    /// `lengths`. Reading `.count` or a subscript of those arrays inside the closure is the other
+    /// access: sample → smoothed → copyOut aborted at `lengths.count` / `xs.count` on that pair.
+    /// Counts are taken first. Points are copied from the raw pointers, then the closures return
+    /// and the mutation ends before any later Array use.
     @inline(never)
     private func copyOut() -> [[CGPoint]] {
-        let strokeCount = xs.withUnsafeMutableBufferPointer { xsBuf in
+        let xsCount = xs.count
+        let lengthsCount = lengths.count
+        return xs.withUnsafeMutableBufferPointer { xsBuf in
             ys.withUnsafeMutableBufferPointer { ysBuf in
                 lengths.withUnsafeMutableBufferPointer { lengthsBuf in
                     if let duringExport { MainActor.assumeIsolated { duringExport() } }
-                    guard let xsPtr = xsBuf.baseAddress, let ysPtr = ysBuf.baseAddress,
-                          let lengthsPtr = lengthsBuf.baseAddress else { return Int32(0) }
-                    return zeus_visual_ink_smoothed(
-                        box, xsPtr, ysPtr, lengthsPtr, Int32(lengths.count), Int32(xs.count))
+                    guard xsCount > 0, lengthsCount > 0,
+                          let xsPtr = xsBuf.baseAddress, let ysPtr = ysBuf.baseAddress,
+                          let lengthsPtr = lengthsBuf.baseAddress else { return [] }
+                    let strokeCount = Int(zeus_visual_ink_smoothed(
+                        box, xsPtr, ysPtr, lengthsPtr, Int32(lengthsCount), Int32(xsCount)))
+                    guard strokeCount > 0 else { return [] }
+                    var strokes: [[CGPoint]] = []
+                    var start = 0
+                    let limit = min(strokeCount, lengthsCount)
+                    for index in 0..<limit {
+                        let count = Int(lengthsPtr[index])
+                        guard count > 0, start >= 0, start + count <= xsCount else { break }
+                        var points: [CGPoint] = []
+                        points.reserveCapacity(count)
+                        for offset in 0..<count {
+                            points.append(CGPoint(x: xsPtr[start + offset], y: ysPtr[start + offset]))
+                        }
+                        strokes.append(points)
+                        start += count
+                    }
+                    return strokes
                 }
             }
         }
-        guard strokeCount > 0 else { return [] }
-        var strokes: [[CGPoint]] = []
-        var start = 0
-        for index in 0..<Int(strokeCount) {
-            let count = Int(lengths[index])
-            let points = (0..<count).map { offset in
-                CGPoint(x: xs[start + offset], y: ys[start + offset])
-            }
-            strokes.append(points)
-            start += count
-        }
-        return strokes
     }
 }
