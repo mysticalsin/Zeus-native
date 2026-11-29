@@ -206,3 +206,64 @@ public enum KeepAwakeDrawLineBox {
         return String(String.UnicodeScalarView(scalars[start..<end]))
     }
 }
+
+/// Which keep-awake session should stay on, from a lid-closed flag and a requested length.
+///
+/// The caller already has the flag and the minutes text. This type does not start a session,
+/// close a lid, or read a clock.
+public enum KeepAwakeLidRead {
+    /// The session that should stay awake.
+    public struct Session: Equatable, Sendable {
+        public var lidClosed: Bool
+        public var minutes: Int
+
+        public init(lidClosed: Bool, minutes: Int) {
+            self.lidClosed = lidClosed
+            self.minutes = minutes
+        }
+    }
+
+    /// Space, tab, newline, carriage return, and no-break space.
+    /// A zero-width space, a vertical tab, and an ideographic space stay.
+    /// Linux `CharacterSet.whitespacesAndNewlines` treats U+200B as blank, so a length is not asked of that set.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// The session that should stay awake. None when the requested minutes are zero.
+    /// The minutes text is trimmed with `blankScalars` only, then read as a whole number.
+    /// A length that is not a whole number is none. A zero-width space stays, so it is not a number.
+    public static func session(lidClosed: Bool, minutes raw: String) -> Session? {
+        guard let minutes = Int(trimmedText(raw)), minutes != 0 else { return nil }
+        return Session(lidClosed: lidClosed, minutes: minutes)
+    }
+
+    /// A requested minute count. Zero stays off. Any other whole number stays awake.
+    public static func session(lidClosed: Bool, minutes: Int) -> Session? {
+        guard minutes != 0 else { return nil }
+        return Session(lidClosed: lidClosed, minutes: minutes)
+    }
+
+    /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
+    public static func trimmedText(_ text: String) -> String {
+        let scalars = text.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, blankScalars.contains(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if blankScalars.contains(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
+    }
+}
