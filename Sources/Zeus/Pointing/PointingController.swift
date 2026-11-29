@@ -22,9 +22,11 @@ enum PointingNotice: Equatable {
 }
 
 /// How many controller turns are on the stack. An `UnsafeMutablePointer` so the main-queue job
-/// that drains during `NSLog` can see it without a Swift exclusivity check.
+/// that drains during `NSLog` can see it without a Swift exclusivity check. `nonisolated(unsafe)`
+/// is the same opt-out the rest of the app uses for intentional shared mutable state: the pointer
+/// is not `Sendable`, and Swift 6 otherwise rejects the static.
 private enum ControllerTurn {
-    static let depth: UnsafeMutablePointer<Int> = {
+    nonisolated(unsafe) static let depth: UnsafeMutablePointer<Int> = {
         let pointer = UnsafeMutablePointer<Int>.allocate(capacity: 1)
         pointer.initialize(to: 0)
         return pointer
