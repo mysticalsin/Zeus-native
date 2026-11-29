@@ -14,7 +14,7 @@ HeyClicky name, mark, or layout.
 - A blank id is dropped. An id that is only a zero-width space plus text is kept.
 - A presence cue that carries levels becomes a levels update. The cue's description does not include the device name.
 
-The notch view does not call `CanopySlot.offer`. Pixel proof is pending on a Mac.
+The TopBar path calls `CanopySlot.offer` before an earbud cue is shown. Pixel proof is pending on a Mac.
 Live Bluetooth is pending on a Mac. Neither is claimed here.
 
 ## HeyClicky

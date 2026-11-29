@@ -65,6 +65,7 @@ TWINS = {
         "Sources/ZeusCore/Earbuds/EarbudsCuePolicyBox.swift",
         "Sources/ZeusCore/Earbuds/EarbudsPresence.swift",
         "Sources/ZeusCore/Earbuds/CanopySlot.swift",
+        "Sources/Zeus/TopBar/CanopyNotchOffer.swift",
         "qa/feature-proof/twins/CanopyTwin.swift",
     ],
     # PointingSession admits a PointerGuidePlan. That file names CompanionFlight,

@@ -78,9 +78,18 @@ class FeatureProofTests(unittest.TestCase):
             ["bash", str(ROOT / "scripts/canopy-notch-proof.sh")],
             cwd=ROOT, capture_output=True, text=True,
         )
-        self.assertEqual(completed.returncode, 3, completed.stdout + completed.stderr)
-        self.assertIn("pending", completed.stdout)
-        self.assertFalse(runner.notch_wired(ROOT))
+        # Exit 2: the TopBar call exists, and this script still accepts no pixel receipt.
+        self.assertEqual(completed.returncode, 2, completed.stdout + completed.stderr)
+        self.assertNotEqual(completed.returncode, 0)
+        self.assertIn("No pixel receipt", completed.stderr)
+        self.assertTrue(runner.notch_wired(ROOT))
+        rows, problems = runner.judge(
+            passing_payloads(), {"canopy": 0, "heyclicky": 0}, notch_wired_now=True
+        )
+        self.assertEqual(problems, [])
+        pixels = next(row for row in rows if row["id"] == "canopy.notch.pixels")
+        self.assertEqual(pixels["status"], "pending-mac")
+        self.assertIn("not a pass", pixels["evidence"])
 
     def test_tasks_name_every_linux_case(self):
         text = (ROOT / "qa/feature-proof/tasks.md").read_text(encoding="utf-8")
