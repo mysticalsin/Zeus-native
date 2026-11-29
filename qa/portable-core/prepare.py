@@ -216,6 +216,11 @@ GROUPS = {
         core("MenuBar/MenuBarMeters.swift", "TopBar/MachineGlance.swift"),
         tests("MachineGlanceTests"),
     ),
+    # Foundation only. The desk decides per-display level and shade. It does not read a screen.
+    "display-desk": (
+        core("TopBar/DisplayDesk.swift"),
+        tests("DisplayDeskTests"),
+    ),
     "chimes": (
         core("Chime/ChimeSession.swift", "Chime/ChimeSettings.swift", "Chime/ChimeSoundResolver.swift",
              "Chime/ChimeTone.swift", "Chime/ChimeFileAccess.swift"),

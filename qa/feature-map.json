@@ -432,6 +432,13 @@
       "scope": "CPU, memory and battery rows taken from a meter reading. No live sample, graph, GPU, fan or network."
     },
     {
+      "id": "portable-display-desk",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "display-desk",
+      "scope": "Per-display hardware level and software shade. No screen read, status item, or display write."
+    },
+    {
       "id": "portable-dictation-insertion",
       "kind": "portable",
       "tier": "contract",
@@ -2977,6 +2984,41 @@
             {
               "file": "Tests/ZeusCoreTests/CompanionPointingTests.swift",
               "function": "reducedMotionShowsTheWholeUnicodeLabelAtArrival"
+            }
+          ]
+        },
+        {
+          "id": "F09.display-desk",
+          "check": "portable-display-desk",
+          "acceptance": "The display desk remembers a hardware level and a software shade while it is closed, applies them when it opens, orders panels from left to right, keeps one main display, and refuses a missing display or a level that is not a finite 0 to 1.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/DisplayDeskTests.swift",
+              "function": "aClosedDeskRemembersALevelAndAppliesItOnOpen"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DisplayDeskTests.swift",
+              "function": "shadeIsExtraDimmingAndDoesNotChangeTheHardwareLevel"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DisplayDeskTests.swift",
+              "function": "aMissingDisplayRefusesTheWrite"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DisplayDeskTests.swift",
+              "function": "aLevelOutsideZeroToOneIsRefused"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DisplayDeskTests.swift",
+              "function": "panelsOrderLeftToRightAndKeepOneMain"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DisplayDeskTests.swift",
+              "function": "aDisplayThatLeavesDropsItsAsk"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DisplayDeskTests.swift",
+              "function": "theSmallerDisplayOwnsASharedPoint"
             }
           ]
         },
