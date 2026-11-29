@@ -20,8 +20,7 @@ public struct NotFieldDraw: Equatable, Sendable {
 
     /// Nil unless the line names a numbered element that is not a text field.
     public static func from(line: String) -> NotFieldDraw? {
-        let flat = line.replacingOccurrences(of: "\n", with: " ")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let flat = NotFieldDrawLineBox.trimmedLine(line.replacingOccurrences(of: "\n", with: " "))
         guard flat.hasPrefix(lead), flat.hasSuffix(tail), flat.count > lead.count + tail.count else { return nil }
         let raw = String(flat.dropFirst(lead.count).dropLast(tail.count))
         guard let number = clean(raw) else { return nil }
@@ -83,5 +82,38 @@ public struct NotFieldDraw: Equatable, Sendable {
             guard origin.x.isFinite, origin.y.isFinite else { return nil }
             return origin
         }
+    }
+}
+
+/// The blank check for the line trim in `NotFieldDraw.from`.
+/// This type does not read a screen, a field, or a page.
+public enum NotFieldDrawLineBox {
+    /// Space, tab, newline, carriage return, and no-break space. U+200B is not a member.
+    /// Linux `CharacterSet.whitespacesAndNewlines` treats U+200B as blank, so a line is not asked of that set.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
+    public static func trimmedLine(_ raw: String) -> String {
+        let scalars = raw.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, blankScalars.contains(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if blankScalars.contains(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
     }
 }
