@@ -201,7 +201,7 @@ public enum TranscriptPolish {
             // "Send it to Paul, no, I meant send it to Marc".
             let boundary = prefix.lastIndex(where: { ".!?;\n".contains($0) })
             let clauseStart = boundary.map { result.index(after: $0) } ?? result.startIndex
-            let clause = result[clauseStart..<whole.lowerBound].trimmingCharacters(in: .whitespaces)
+            let clause = ExplicitMeantClauseBox.trimmedClause(String(result[clauseStart..<whole.lowerBound]))
             let words = clause.split(whereSeparator: \.isWhitespace)
             let replacementWords = replacement.split(whereSeparator: \.isWhitespace)
             if words.count >= 2, replacementWords.count >= 2,
@@ -466,6 +466,40 @@ public enum ExplicitMeantReplacementBox {
     /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
     public static func trimmedReplacement(_ replacement: String) -> String {
         let scalars = replacement.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, blankScalars.contains(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if blankScalars.contains(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
+    }
+}
+
+/// The blank trim for the clause inside `TranscriptPolish.selfCorrect`.
+/// The call is the clause trim in `replaceExplicitMeantCorrection`.
+/// This type does not read a file, a network, or a clock.
+public enum ExplicitMeantClauseBox {
+    /// Space, tab, newline, carriage return, and no-break space. U+200B is not a member.
+    /// Linux `CharacterSet.whitespacesAndNewlines` treats U+200B as blank, so a meant clause is not asked of that set.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
+    public static func trimmedClause(_ clause: String) -> String {
+        let scalars = clause.unicodeScalars
         var start = scalars.startIndex
         var end = scalars.endIndex
         while start < end, blankScalars.contains(scalars[start]) {
