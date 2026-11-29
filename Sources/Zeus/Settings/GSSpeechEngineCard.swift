@@ -52,11 +52,6 @@ struct SpeechEngineCard: View {
             } else {
                 fullBody
             }
-            HStack {
-                Spacer(minLength: 0)
-                if !compact {
-                }
-            }
             GSDivider()
             if compact, let navigation {
                 GSLinkRow(symbol: "waveform", title: "Use for voice commands too", destination: .dictation, navigation: navigation)

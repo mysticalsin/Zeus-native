@@ -255,12 +255,6 @@ struct AlertStackView: View {
     private var reduceMotion: Bool { Motion.reduced }
 
     var body: some View {
-        VStack(spacing: 4) {
-            stackBody
-        }
-    }
-
-    private var stackBody: some View {
         ZStack(alignment: .top) {
             ForEach(Array(stack.visible.enumerated()), id: \.element.id) { depth, item in
                 AlertCapsule(item: item, depth: depth, hovered: stack.isHovered, hiddenCount: stack.hiddenCount,

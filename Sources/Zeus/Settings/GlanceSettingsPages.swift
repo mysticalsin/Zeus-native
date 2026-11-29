@@ -1956,11 +1956,9 @@ private struct PermissionsPage: View {
     }
 
     /// Allowed / Not asked yet (Allow raises macOS's one prompt) / Refused (Allow opens the pane).
-    private func voicePerm(_ symbol: String, _ title: String, _ text: String, _ state: PermissionState, _ kind: PermissionsModel.Kind, speak: (() -> Void)? = nil) -> some View {
+    private func voicePerm(_ symbol: String, _ title: String, _ text: String, _ state: PermissionState, _ kind: PermissionsModel.Kind, speak _: (() -> Void)? = nil) -> some View {
         GSRow(symbol: symbol, title: title, text: state == .denied ? "Turn \(title) on under Privacy in System Settings." : text) {
             HStack(spacing: 8) {
-            if let speak {
-            }
             switch state {
             case .authorized: GSStatus(ok: true, text: "Allowed")
             case .notDetermined:
@@ -1977,13 +1975,9 @@ private struct PermissionsPage: View {
     }
 
     /// Camera and Screen Recording: request-only (never starts capture).
-    private func capturePerm(_ symbol: String, _ title: String, _ text: String, _ state: PermissionState, _ kind: PermissionsModel.Kind, speak: (() -> Void)? = nil, buttonSpeak: (() -> Void)? = nil, allow: @escaping () -> Void) -> some View {
+    private func capturePerm(_ symbol: String, _ title: String, _ text: String, _ state: PermissionState, _ kind: PermissionsModel.Kind, speak _: (() -> Void)? = nil, buttonSpeak _: (() -> Void)? = nil, allow: @escaping () -> Void) -> some View {
         GSRow(symbol: symbol, title: title, text: state == .denied ? "Turn \(title) on under Privacy in System Settings." : text) {
             HStack(spacing: 8) {
-                if let speak {
-                }
-                if let buttonSpeak {
-                }
                 switch state {
                 case .authorized: GSStatus(ok: true, text: "Allowed")
                 case .notDetermined:
@@ -1998,11 +1992,9 @@ private struct PermissionsPage: View {
         }
     }
 
-    private func perm(_ symbol: String, _ title: String, _ text: String, _ granted: Bool, speak: (() -> Void)? = nil, allow: @escaping () -> Void) -> some View {
+    private func perm(_ symbol: String, _ title: String, _ text: String, _ granted: Bool, speak _: (() -> Void)? = nil, allow: @escaping () -> Void) -> some View {
         GSRow(symbol: symbol, title: title, text: text) {
             HStack(spacing: 8) {
-                if let speak {
-                }
                 if granted { GSStatus(ok: true, text: "Allowed") } else {
                     Button("Allow", action: allow).buttonStyle(GSButtonStyle()).accessibilityLabel("Allow \(title)")
                 }

@@ -352,7 +352,6 @@ struct NotificationsPage: View {
     @Bindable var notifications: NotificationsController
 
     var body: some View {
-        VStack(spacing: 6) {
         Group {
             if !notifications.enabled {
                 GlanceEmpty(symbol: "bell.badge.fill", tint: Theme.bolt,
@@ -384,8 +383,8 @@ struct NotificationsPage: View {
                 AlertsGroupedList(notifications: notifications)
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .onAppear { notifications.refresh() }
-        }
         .task(id: notifications.enabled) {
             // Fresh while the tab is open; stops when it closes.
             while notifications.enabled, !Task.isCancelled {

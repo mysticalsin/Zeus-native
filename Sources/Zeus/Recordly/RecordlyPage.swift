@@ -118,8 +118,9 @@ struct RecordlyPage: View {
     private var isEditor: Bool { if case .editor = recordly.phase { true } else { false } }
 
     var body: some View {
-        VStack(spacing: 6) {
-            HStack(spacing: 8) {
+        // The card is the only row. A stack above it (the removed speaker probes) shrinks the
+        // capture below RecordlyRecordLayout.minimumHeight and the page starts scrolling.
+        HStack(spacing: 8) {
             Tile(padding: 0) {
                 ZStack(alignment: .topLeading) {
                     RecordlyCardBeam(recordly: recordly)
@@ -133,7 +134,6 @@ struct RecordlyPage: View {
                     .padding(CardFinish.inset)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 }
-            }
             }
         }
         .animation(reduceMotion ? .easeInOut(duration: Motion.crossfadeDuration) : TopBarStyle.pageSpring, value: isEditor)
@@ -301,9 +301,10 @@ private enum RecordlyPush {
     }
 }
 
-/// Lays the content out at the room it gets. Only when that room is under `minimumHeight` (the top bar page never
-/// is) does the content keep its minimum height inside a vertical scroll view, which a new `resetToken` returns to
-/// the top. ImageRenderer cannot draw scroll views, so snapshots always lay out flat.
+/// Lays the content out at the room it gets. A measured room under `minimumHeight` keeps that
+/// height inside a vertical scroll view, which a new `resetToken` returns to the top. A zero
+/// offer is an unfinished pass, and the top bar page is never that short, so neither scrolls.
+/// ImageRenderer cannot draw scroll views, so snapshots always lay out flat.
 private struct RecordlyFitOrScroll<Content: View>: View {
     let minimumHeight: CGFloat
     let resetToken: Int
@@ -313,7 +314,7 @@ private struct RecordlyFitOrScroll<Content: View>: View {
 
     var body: some View {
         GeometryReader { proxy in
-            if TopBarStyle.isSnapshot || proxy.size.height >= minimumHeight {
+            if TopBarStyle.isSnapshot || !RecordlyPageFit.scrolls(offeredHeight: proxy.size.height, minimumHeight: minimumHeight) {
                 content.frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
             } else {
                 ScrollViewReader { reader in

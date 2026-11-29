@@ -39,7 +39,6 @@ struct AssistantSettings: View {
                                                   : "Add a key below, or sign in with ChatGPT when it arrives.",
                          icon: ("person.crop.circle.fill", Color(hex: 0x10A37F))) {
                     HStack(spacing: 6) {
-                        .accessibilityLabel("Say what the account button says")
                     if account.isSignedIn {
                         Button(drafts.confirmSignOut ? "Press again" : "Sign out") {
                             if drafts.confirmSignOut { account.signOut(); drafts.confirmSignOut = false } else { drafts.confirmSignOut = true }
@@ -69,7 +68,6 @@ struct AssistantSettings: View {
             GlassCard(title: "Model") {
                 GlassRow(title: "Provider", note: "Who answers in chat and drafts replies.") {
                     HStack(spacing: 6) {
-                            .accessibilityLabel("Say who answers")
                         GlassSegmented(options: [("Claude CLI", "Claude CLI"), ("OpenAI", "OpenAI"), ("Anthropic", "Anthropic")],
                                        selection: store.stringBinding("assistant.provider"))
                     }
@@ -77,7 +75,6 @@ struct AssistantSettings: View {
                 GlassDivider()
                 GlassRow(title: "Model", note: modelNote) {
                     HStack(spacing: 6) {
-                            .accessibilityLabel("Say the chat model")
                         GlassMenu(options: models.map { ($0, $0) }, selection: Binding(get: { models.contains(store.string("assistant.model")) ? store.string("assistant.model") : models[0] },
                                                                                   set: { store.set("assistant.model", $0) }))
                     }

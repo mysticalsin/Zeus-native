@@ -137,3 +137,14 @@ public enum RecordlyRecordLayout {
         RecordlyPageLayout.innerHeight - headerHeight - sectionGap - 2 * stagePadding - pagerHeight - gridSpacing
     }
 }
+
+/// Whether the Record page should put its card in a scroll view.
+///
+/// A zero offer is an unfinished layout pass, not a short page. The fixed top bar
+/// offers `RecordlyPageLayout.innerHeight`, which is at least `minimumHeight`, so the
+/// card stays flat. Only a real, shorter measurement scrolls.
+public enum RecordlyPageFit {
+    public static func scrolls(offeredHeight: CGFloat, minimumHeight: CGFloat) -> Bool {
+        offeredHeight > 0 && offeredHeight < minimumHeight
+    }
+}
