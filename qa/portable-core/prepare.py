@@ -205,10 +205,16 @@ GROUPS = {
         tests("EqualiserTypesTests", "EqualiserModelTests", "EqualiserDSPTests", "EqualiserCardRulesTests",
               "EqualiserPolicyTests", "EqualiserLifecycleTests", "EqualiserConsentTests"),
     ),
-    # Foundation only. The desk decides volume, route and mute words. It does not open a device.
+    # Foundation only. The desk decides volume, route and mute words. The writer talks to a port.
+    # It does not open a device. The notch rows take their words from the readout.
     "sound-desk": (
-        core("TopBar/SoundDesk.swift"),
-        tests("SoundDeskTests"),
+        core("TopBar/SoundDesk.swift", "TopBar/SoundDeskWriter.swift"),
+        tests("SoundDeskTests", "SoundDeskWriterTests"),
+    ),
+    # Foundation only. Three meter rows from a reading. No sample, graph, fan or network.
+    "machine-glance": (
+        core("MenuBar/MenuBarMeters.swift", "TopBar/MachineGlance.swift"),
+        tests("MachineGlanceTests"),
     ),
     "chimes": (
         core("Chime/ChimeSession.swift", "Chime/ChimeSettings.swift", "Chime/ChimeSoundResolver.swift",

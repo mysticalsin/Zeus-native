@@ -9120,6 +9120,42 @@
         "file": "Tests/ZeusCoreTests/SoundDeskTests.swift",
         "function": "micMuteWithNothingToWriteStaysUnconfirmed"
       }
+    },
+    {
+      "id": "REG-1027",
+      "failure": "A microphone gain of zero was treated as a confirmed mute while the switch still read live.",
+      "features": [
+        "F03"
+      ],
+      "check": "portable-sound-desk",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/SoundDeskWriterTests.swift",
+        "function": "zeroGainDoesNotConfirmAMute"
+      }
+    },
+    {
+      "id": "REG-1028",
+      "failure": "A refused per-app level was reported as applied, or the requested level was dropped.",
+      "features": [
+        "F03"
+      ],
+      "check": "portable-sound-desk",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/SoundDeskWriterTests.swift",
+        "function": "aRefusedLevelStaysARequest"
+      }
+    },
+    {
+      "id": "REG-1029",
+      "failure": "The machine glance drew a row other than CPU, memory and battery.",
+      "features": [
+        "F03"
+      ],
+      "check": "portable-machine-glance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MachineGlanceTests.swift",
+        "function": "theGlanceIsCpuMemoryAndBatteryOnly"
+      }
     }
   ]
 }
