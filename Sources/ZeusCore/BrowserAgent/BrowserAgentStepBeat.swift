@@ -32,7 +32,7 @@ public struct BrowserAgentStepBeat: Equatable, Sendable {
     public static func make(step: Int, maxSteps: Int, action: String) -> BrowserAgentStepBeat {
         switch kind(of: action) {
         case .look:
-            let text = action.trimmingCharacters(in: .whitespacesAndNewlines)
+            let text = BrowserAgentStepLookBox.trimmedLook(action)
             return BrowserAgentStepBeat(spoken: nil, bolt: text.isEmpty ? "Here" : "Looking")
         case .waiting:
             return BrowserAgentStepBeat(spoken: nil, bolt: "Needs you")
@@ -82,6 +82,39 @@ public enum BrowserAgentStepKindBox {
 
     /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
     public static func trimmedAction(_ raw: String) -> String {
+        let scalars = raw.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, blankScalars.contains(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if blankScalars.contains(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
+    }
+}
+
+/// The blank check for a browser-agent step that is only a look.
+/// This type does not open a page, a socket, or a file.
+public enum BrowserAgentStepLookBox {
+    /// Space, tab, newline, carriage return, and no-break space. U+200B is not a member.
+    /// Linux `CharacterSet.whitespacesAndNewlines` treats U+200B as blank, so a look action is not asked of that set.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
+    public static func trimmedLook(_ raw: String) -> String {
         let scalars = raw.unicodeScalars
         var start = scalars.startIndex
         var end = scalars.endIndex
