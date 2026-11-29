@@ -57,7 +57,7 @@ public struct SentenceChunker: Sendable {
             index += 1
         }
         let rest = String(chars[start...])
-        buffer = rest.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "" : rest
+        buffer = ChunkerBufferBox.trimmedRemainder(rest).isEmpty ? "" : rest
         return out
     }
 
