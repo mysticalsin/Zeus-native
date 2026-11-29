@@ -84,7 +84,7 @@ public enum DictationVocabularyPrompt {
     /// The person's vocabulary with the built-in names added, so corrections also restore their casing.
     public static func merged(_ user: Vocabulary) -> Vocabulary {
         var words = user.words
-        let known = Set(user.words.map { $0.trimmingCharacters(in: .whitespaces).lowercased() })
+        let known = Set(user.words.map { VocabularyKnownWordBox.trimmedWord($0).lowercased() })
         words += names.filter { !known.contains($0.lowercased()) }
         return Vocabulary(words: words, replacements: user.replacements)
     }
@@ -413,5 +413,38 @@ public enum WhisperKitCLI {
         text = text.replacingOccurrences(of: #"\[[A-Z_ ]+\]"#, with: "", options: .regularExpression)
         return text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }.joined(separator: " ")
+    }
+}
+
+/// The blank trim for a known word inside `DictationVocabularyPrompt.merged`.
+/// This type does not read a file, a network, or a clock.
+public enum VocabularyKnownWordBox {
+    /// Space, tab, newline, carriage return, and no-break space. U+200B is not a member.
+    /// Linux `CharacterSet.whitespacesAndNewlines` treats U+200B as blank, so a known word is not asked of that set.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
+    public static func trimmedWord(_ word: String) -> String {
+        let scalars = word.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, blankScalars.contains(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if blankScalars.contains(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
     }
 }
