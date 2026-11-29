@@ -439,6 +439,13 @@
       "scope": "Per-display hardware level and software shade. No screen read, status item, or display write."
     },
     {
+      "id": "portable-text-tools",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "text-tools",
+      "scope": "Snippet expansion and tracking-parameter removal. No pasteboard, network, or notch view."
+    },
+    {
       "id": "portable-dictation-insertion",
       "kind": "portable",
       "tier": "contract",
@@ -1406,6 +1413,41 @@
             {
               "file": "Tests/ZeusAppTests/AudioSamplesConversionTests.swift",
               "function": "contestedConversionRejectsWithoutWaitingAndThenRecovers"
+            }
+          ]
+        },
+        {
+          "id": "F01.text-tools",
+          "check": "portable-text-tools",
+          "acceptance": "A saved trigger expands clipboard, date and time words supplied by the caller, a trigger with a space is refused, and tracking parameters drop from an http link while a non-link is left alone.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/SnippetDeskTests.swift",
+              "function": "expandsClipboardDateAndTime"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SnippetDeskTests.swift",
+              "function": "anUnknownTriggerDoesNotExpand"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SnippetDeskTests.swift",
+              "function": "aPinnedSnippetStaysFirst"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SnippetDeskTests.swift",
+              "function": "aTriggerWithASpaceIsRefused"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SnippetDeskTests.swift",
+              "function": "aClosedDeskStillExpands"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/LinkCleanTests.swift",
+              "function": "trackingParametersDropAndTheFragmentStays"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/LinkCleanTests.swift",
+              "function": "aNonLinkIsLeftAlone"
             }
           ]
         }
