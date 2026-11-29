@@ -56,6 +56,7 @@ enum PointingTargetProbe {
             if let local = controlInOurWindow(at: point) { return local }
             RunLoop.current.run(mode: .common, before: Date(timeIntervalSinceNow: 0.05))
             prepareHitTest?()
+            defer { finishHitTest?() }
             if let again = copy(at: point) { found = again }
             if coversTheScreen(found), let local = controlInOurWindow(at: point) { return local }
         }

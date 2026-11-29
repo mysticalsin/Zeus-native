@@ -132,45 +132,67 @@ private final class HandsScratchBox: NSObject {
 final class HandsHUD {
     static let shared = HandsHUD()
 
+    enum KeyAction: Equatable {
+        case accept
+        case dismiss
+    }
+
     weak var notch: NotchController?
     private var tap: CFMachPort?
     private var source: CFRunLoopSource?
     private var edit: SelectionEdit?
     private var covered: NSWindow?
+    /// Tap reference mirrored for the C event-tap callback without touching main-actor storage.
+    private nonisolated(unsafe) static var callbackTap: CFMachPort?
 
     func present(_ edit: SelectionEdit, notch: NotchController?) {
         self.notch = notch
         self.edit = edit
         notch?.model.selectionEdit = edit
         notch?.show(.peek)
-        armKeys()
+        if notch == nil || notch?.model.presentation == .peek {
+            armKeys()
+        } else {
+            disarm()
+        }
     }
 
     func show(preview: WorkBehindPreview?, window: NSWindow? = nil) {
         notch?.model.workBehind = preview
         covered = window
-        if preview?.streaming == true { notch?.show(.peek) }
+        if preview?.streaming == true {
+            notch?.show(.peek)
+        } else {
+            closePeekIfEmpty()
+        }
     }
 
     func openCoveredWindow() {
         covered?.makeKeyAndOrderFront(nil)
         notch?.model.workBehind = nil
         covered = nil
+        closePeekIfEmpty()
     }
 
     func accept() {
         guard var edit else { return }
+        self.edit = nil
         edit.accepted = true
         let session = SelectionEditSession(edit: edit, clipboard: NSPasteboard.general.string(forType: .string))
         var applying = session
         applying.accept()
-        if applying.sendPressed { disarm(); return }
+        if applying.sendPressed {
+            notch?.model.selectionEdit = nil
+            disarm()
+            closePeekIfEmpty()
+            return
+        }
         if let text = applying.appliedText {
             replaceSelection(text)
         }
-        self.edit = applying.edit
         notch?.model.selectionEdit = nil
         disarm()
+        closePeekIfEmpty()
     }
 
     func dismiss() {
@@ -178,6 +200,23 @@ final class HandsHUD {
         notch?.model.selectionEdit = nil
         notch?.model.workBehind = nil
         disarm()
+        closePeekIfEmpty()
+    }
+
+    private func closePeekIfEmpty() {
+        guard let notch, notch.model.presentation == .peek, !NotchView.peekHasCard(model: notch.model) else { return }
+        notch.show(.closed)
+    }
+
+    /// Only bare Return (36) or Escape (53) acts on the edit card. Modified keys pass through.
+    nonisolated static func keyAction(keyCode: Int64, flags: CGEventFlags) -> KeyAction? {
+        let modifiers: CGEventFlags = [.maskCommand, .maskAlternate, .maskControl, .maskShift]
+        guard flags.intersection(modifiers).isEmpty else { return nil }
+        switch keyCode {
+        case 36: return .accept
+        case 53: return .dismiss
+        default: return nil
+        }
     }
 
     /// Replaces only the selection. A field that refuses the write is never given the whole value
@@ -204,35 +243,47 @@ final class HandsHUD {
     private func armKeys() {
         disarm()
         guard AXIsProcessTrusted() else { return }
-        let mask = CGEventMask(1 << CGEventType.keyDown.rawValue)
-        guard let tap = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
-                                          eventsOfInterest: mask, callback: HandsHUD.callback,
-                                          userInfo: Unmanaged.passUnretained(self).toOpaque()) else { return }
-        self.tap = tap
-        source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
-        if let source { CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes) }
-        CGEvent.tapEnable(tap: tap, enable: true)
+        guard let installed = Self.createKeyTap() else { return }
+        tap = installed.tap
+        source = installed.source
     }
 
     private func disarm() {
-        if let tap { CGEvent.tapEnable(tap: tap, enable: false) }
+        Self.callbackTap = nil
         if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
+        if let tap { CGEvent.tapEnable(tap: tap, enable: false); CFMachPortInvalidate(tap) }
         tap = nil
         source = nil
     }
 
-    private static let callback: CGEventTapCallBack = { _, type, event, refcon in
-        guard let refcon else { return Unmanaged.passUnretained(event) }
+    nonisolated private static func createKeyTap() -> (tap: CFMachPort, source: CFRunLoopSource)? {
+        let mask = CGEventMask(1 << CGEventType.keyDown.rawValue)
+        guard let tap = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
+                                          eventsOfInterest: mask, callback: HandsHUD.callback, userInfo: nil) else { return nil }
+        guard let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0) else {
+            CFMachPortInvalidate(tap)
+            return nil
+        }
+        callbackTap = tap
+        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+        CGEvent.tapEnable(tap: tap, enable: true)
+        return (tap, source)
+    }
+
+    private nonisolated static let callback: CGEventTapCallBack = { _, type, event, _ in
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            let hud = Unmanaged<HandsHUD>.fromOpaque(refcon).takeUnretainedValue()
-            if let tap = hud.tap { CGEvent.tapEnable(tap: tap, enable: true) }
+            if let tap = HandsHUD.callbackTap { CGEvent.tapEnable(tap: tap, enable: true) }
             return Unmanaged.passUnretained(event)
         }
-        let code = event.getIntegerValueField(.keyboardEventKeycode)
-        guard code == 36 || code == 53 else { return Unmanaged.passUnretained(event) }
-        let key = code
+        guard type == .keyDown,
+              let action = HandsHUD.keyAction(keyCode: event.getIntegerValueField(.keyboardEventKeycode), flags: event.flags) else {
+            return Unmanaged.passUnretained(event)
+        }
         DispatchQueue.main.async {
-            if key == 36 { HandsHUD.shared.accept() } else { HandsHUD.shared.dismiss() }
+            switch action {
+            case .accept: HandsHUD.shared.accept()
+            case .dismiss: HandsHUD.shared.dismiss()
+            }
         }
         return nil
     }

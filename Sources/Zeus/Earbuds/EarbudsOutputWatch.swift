@@ -10,7 +10,7 @@ final class EarbudsOutputWatch {
     var present: (EarbudsCueFacts, String, Bool) -> Void = { _, _, _ in }
 
     private var primed = false
-    private var last = Snap(id: 0, name: "Earbuds", bluetooth: false)
+    private var last = Snapshot(id: 0, name: "Earbuds", bluetooth: false)
 
     /// The output Zeus would treat as earbuds right now. `seen` is false when the device cannot be read.
     /// This does not read a battery.
@@ -25,8 +25,21 @@ final class EarbudsOutputWatch {
         var name: String
     }
 
+    struct Snapshot: Equatable {
+        var id: AudioDeviceID
+        var name: String
+        var bluetooth: Bool
+        var token: String { id == 0 ? "" : "output-\(id)" }
+    }
+
     func poll() {
-        let snap = Self.read()
+        poll(Self.read())
+    }
+
+    func poll(_ snap: Snapshot) {
+        // Transient CoreAudio failures return device id 0. Keep the previous route so sleep/wake
+        // or device teardown does not announce a false disconnect followed by a false reconnect.
+        guard snap.id != 0 else { return }
         let previous = last
         last = snap
         guard primed else {
@@ -40,17 +53,10 @@ final class EarbudsOutputWatch {
         }
     }
 
-    private struct Snap {
-        var id: AudioDeviceID
-        var name: String
-        var bluetooth: Bool
-        var token: String { id == 0 ? "" : "output-\(id)" }
-    }
-
-    private static func read() -> Snap {
+    private static func read() -> Snapshot {
         let id = defaultOutput()
         let name = deviceName(id) ?? "Earbuds"
-        return Snap(id: id, name: name, bluetooth: id != 0 && isBluetooth(id))
+        return Snapshot(id: id, name: name, bluetooth: id != 0 && isBluetooth(id))
     }
 
     private static func defaultOutput() -> AudioDeviceID {

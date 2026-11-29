@@ -341,6 +341,9 @@ final class PointingController {
         hotkey.stop()
         removeSystemObservers()
         textEntry.hide()
+        let cancelID = attempt
+        attempt = nil
+        if let cancelID { inputs.cancel(cancelID) }
         halt(clearScreen: true)
         _ = session.send(.failure("stopped")); _ = session.send(.cleanedUp)
     }
@@ -390,6 +393,8 @@ final class PointingController {
         let draw = services.drawWhileHeld()
         afterTurn { [weak self] in
             guard let self else { return }
+            guard self.session.isCurrent(generation)
+                || (self.session.generation == generation + 1 && self.session.state == .processing) else { return }
             ExplanationAudioArbitration.yieldToNewCapture()
             if barge {
                 self.halt(clearScreen: true)
@@ -427,7 +432,7 @@ final class PointingController {
         metrics.releaseAt = services.now()
         let id = attempt
         afterTurn { [weak self] in
-            guard let self else { return }
+            guard let self, self.session.isCurrent(generation) else { return }
             self.stopSampling()
             self.stopInk()
             self.marker.think()
@@ -453,17 +458,20 @@ final class PointingController {
         }
     }
 
-    /// Esc, or a stop request, while a turn is processing or speaking.
+    /// Esc, or a stop request, while a turn is holding, processing, or speaking.
     @inline(never)
     func interrupt() {
         let transition = session.send(.escape)
         guard transition.changed else { return }
         let began = services.now()
         metrics.stopLatency = services.now() - began
-        let line = sealedCancelLine(.interrupted)
+        let cancelID = attempt
+        attempt = nil
+        let outcome: PointingTraceSpans.Outcome = transition.to == .cancelled ? .cancelled : .interrupted
+        let line = sealedCancelLine(outcome)
         _ = session.send(.cleanedUp)
         afterTurn { [weak self] in
-            self?.releaseHold(line: line, cancelID: nil, clearScreen: false, stopExplanation: true, cancelScreen: true)
+            self?.releaseHold(line: line, cancelID: cancelID, clearScreen: false, stopExplanation: true, cancelScreen: true)
         }
     }
 
@@ -687,15 +695,17 @@ final class PointingController {
             guard session.isCurrent(generation) else { return }
         }
         let turn = await buildTurn()
-        guard session.isCurrent(generation), let id else { return }
-        explanation.desktopTurn = turn
-        metrics.turns += 1; metrics.requestsSent += 1
-        metrics.droppedSamples = trace.droppedSamples
-        inputs.finish(id)
+        guard session.isCurrent(generation) else { return }
         // The tasks have finished. Leaving the handles set reports a pending task after the turn.
         prepareTask = nil
         captureTask = nil
         work = nil
+        guard let id else { return }
+        explanation.desktopTurn = turn
+        metrics.turns += 1; metrics.requestsSent += 1
+        metrics.droppedSamples = trace.droppedSamples
+        attempt = nil
+        inputs.finish(id)
     }
 
     func buildTurn() async -> ExplanationController.PointingTurn {
@@ -925,6 +935,10 @@ final class PointingController {
         explanation.desktopTurn = turn
         explanation.draft = text
         metrics.turns += 1; metrics.requestsSent += 1
+        // The tasks have finished. Leaving the handles set reports a pending task after the turn.
+        prepareTask = nil
+        captureTask = nil
+        work = nil
         explanation.submit()
         // `submit()` consumes the turn only when it can run; a leftover means it did not.
         if explanation.desktopTurn != nil {
