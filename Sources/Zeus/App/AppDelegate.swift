@@ -33,6 +33,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let hotkey = HotkeyMonitor()
     /// menuBarAppSwitcher: front app on the existing Zeus icon. Nil when a QA startup denies it.
     private var menuBarAppSwitcher: MenuBarAppSwitcherController?
+    /// menuBarNightShift: Night Shift on the existing Zeus icon. Nil when a QA startup denies it.
+    private var menuBarNightShift: MenuBarNightShiftController?
     private var talkChordDefaultsObserver: NSObjectProtocol?
     /// The talk chord and the second talk key as the last sync point worked them out. The talk monitor reads them on every key
     /// event and hold tick, so they are stored here and never worked out in the key path (no access check, no Carbon call).
@@ -124,6 +126,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if on(.panelUI) { WikiController.shared.flushEdit() }
         // menuBarAppSwitcher: the front-app watch ends with the process. The icon stays the status item.
         menuBarAppSwitcher?.stop()
+        // menuBarNightShift: the readout ends with the process. The icon stays the status item.
+        menuBarNightShift?.stop()
     }
 
     /// A voice saved outside the app (a script, another ZEUS) is picked up when the app comes forward.
@@ -180,6 +184,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let switcher = MenuBarAppSwitcherController(item: statusItem, button: button)
             switcher.start()
             menuBarAppSwitcher = switcher
+        }
+        // menuBarNightShift: a short Night Shift readout on this same icon. A QA startup keeps the icon alone.
+        if on(.menuBarNightShift), let button = statusItem.button {
+            let nightShift = MenuBarNightShiftController(item: statusItem, button: button)
+            nightShift.start()
+            menuBarNightShift = nightShift
         }
         if on(.notchUI) { ScreenCornerOverlay.shared.start() }
         // A permission cue is eligible for a system notification, which reads SettingsStore.shared (migration
@@ -1546,6 +1556,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let menuBarAppSwitcher {
             menu.addItem(.separator())
             for item in menuBarAppSwitcher.menuItems() { menu.addItem(item) }
+            menu.addItem(.separator())
+        }
+        // menuBarNightShift: the switch that hides the readout. Left click stays the Zeus panel.
+        if let menuBarNightShift {
+            for item in menuBarNightShift.menuItems() { menu.addItem(item) }
             menu.addItem(.separator())
         }
         let stop = menu.addItem(withTitle: "Stop Speaking", action: #selector(stopSpeakingFromMenu), keyEquivalent: "")

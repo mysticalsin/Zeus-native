@@ -25,6 +25,8 @@ public enum StartupService: String, CaseIterable, Sendable {
     case tiling
     // Recent text copies on the Zeus icon. QA keeps only the bare icon.
     case menuBarClipboard
+    // Night Shift on the Zeus icon. The readout never changes it. QA keeps only the bare icon.
+    case menuBarNightShift
 }
 
 public enum StartupMode: Equatable, Sendable {
