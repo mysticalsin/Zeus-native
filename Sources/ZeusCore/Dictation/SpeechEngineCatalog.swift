@@ -120,7 +120,7 @@ public enum DictationVocabularyPrompt {
     /// `>` or a line break, so those are dropped, as are overly long phrases.
     public static func cloudKeywords(_ terms: [String], maxCount: Int = 100, maxLength: Int = 50) -> [String] {
         var seen = Set<String>()
-        return terms.map { $0.trimmingCharacters(in: .whitespaces) }
+        return terms.map { CloudKeywordBox.trimmedKeyword($0) }
             .filter { term in
                 !term.isEmpty && term.count <= maxLength
                     && !term.contains(where: { $0 == "<" || $0 == ">" || $0 == "\n" || $0 == "\r" })
@@ -532,6 +532,39 @@ public enum WhisperPromptBox {
 
     /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
     public static func trimmedTerm(_ raw: String) -> String {
+        let scalars = raw.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, blankScalars.contains(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if blankScalars.contains(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
+    }
+}
+
+/// The blank trim for a term inside `DictationVocabularyPrompt.cloudKeywords`.
+/// This type does not call a recognizer, read a key, or send a keyword list.
+public enum CloudKeywordBox {
+    /// Space, tab, newline, carriage return, and no-break space. U+200B is not a member.
+    /// Linux `CharacterSet.whitespaces` treats U+200B as blank, so a keyword is not asked of that set.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
+    public static func trimmedKeyword(_ raw: String) -> String {
         let scalars = raw.unicodeScalars
         var start = scalars.startIndex
         var end = scalars.endIndex
