@@ -411,7 +411,7 @@ public enum WhisperKitCLI {
         }
         text = text.replacingOccurrences(of: #"<\|[^|]*\|>"#, with: "", options: .regularExpression)
         text = text.replacingOccurrences(of: #"\[[A-Z_ ]+\]"#, with: "", options: .regularExpression)
-        return text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
+        return text.split(whereSeparator: \.isNewline).map { WhisperKitCleanBox.trimmedLine(String($0)) }
             .filter { !$0.isEmpty }.joined(separator: " ")
     }
 }
@@ -666,6 +666,40 @@ public enum ScratchTailBox {
 
     /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
     public static func trimmedText(_ raw: String) -> String {
+        let scalars = raw.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, blankScalars.contains(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if blankScalars.contains(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
+    }
+}
+
+/// The blank trim for each line inside WhisperKit CLI output.
+/// `trimmedLine` is one line after the heading, special tokens, and bracketed marks are removed.
+/// This type does not call a recognizer, read a key, or send a transcript.
+public enum WhisperKitCleanBox {
+    /// Space, tab, newline, carriage return, and no-break space. U+200B is not a member.
+    /// Linux `CharacterSet.whitespaces` treats U+200B as blank, so a CLI line is not asked of that set.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
+    public static func trimmedLine(_ raw: String) -> String {
         let scalars = raw.unicodeScalars
         var start = scalars.startIndex
         var end = scalars.endIndex
