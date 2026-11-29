@@ -276,6 +276,16 @@ the Homebrew `llvm` formula, the rustc sysroot, `PATH`, then `xcrun`. The
 `scripts/build-visual-lib.sh` runs `rustup component add llvm-tools` and reads
 the sysroot copy.
 
+The personality scan uses `llvm-nm` from that same LLVM prefix
+(`$(brew --prefix llvm)/bin/llvm-nm`,
+`/opt/homebrew/opt/llvm/bin/llvm-nm`, and
+`/usr/local/opt/llvm/bin/llvm-nm`), then the rustc sysroot, `PATH`, and
+`xcrun`. `nm` is the fallback when those miss. Apple `nm` from Xcode cannot
+read objects written by Homebrew rustc 1.96 / LLVM 22.1.6 (`Unknown attribute
+kind (105)`). When the Homebrew `llvm` formula already supplied
+`llvm-objcopy`, `llvm-nm` is in the same keg. Another `brew install llvm` is
+not required for the scan.
+
 ## Rules
 
 - No telemetry. Keys go in the macOS Keychain, never in the repo.

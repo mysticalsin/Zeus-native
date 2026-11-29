@@ -9036,6 +9036,18 @@
         "file": "qa/release-scripts/test_release_scripts.py",
         "function": "test_homebrew_visual_lib_uses_llvm_formula_without_rustup"
       }
+    },
+    {
+      "id": "REG-1020",
+      "failure": "Homebrew rustc 1.96 / LLVM 22.1.6 wrote libzeus_visual.a and tools/find-llvm-objcopy.sh found the Homebrew llvm keg's llvm-objcopy. tools/hide-visual-personality.sh then scanned with Apple nm, which exited on Unknown attribute kind (105), so the rename never ran and swift build did not start.",
+      "features": [
+        "S06"
+      ],
+      "check": "release-mocks",
+      "guard": {
+        "file": "qa/release-scripts/test_release_scripts.py",
+        "function": "test_homebrew_llvm_prefix_supplies_nm_without_rustup"
+      }
     }
   ]
 }

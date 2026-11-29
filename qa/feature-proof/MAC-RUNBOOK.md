@@ -78,6 +78,15 @@ rustc 1.96.0 ships `cargo` and `rustc`. `rustup component add llvm-tools` runs
 when `rustup` is already on `PATH` and the four lookups missed. If the tool is
 still missing, the script prints those paths and exits before `swift build`.
 
+The symbol scan uses `llvm-nm` from the same prefix as that `llvm-objcopy`
+(`$(brew --prefix llvm)/bin/llvm-nm`,
+`/opt/homebrew/opt/llvm/bin/llvm-nm`, and
+`/usr/local/opt/llvm/bin/llvm-nm`), then the rustc sysroot, `PATH`, and
+`xcrun`. `nm` is used only when those miss. Apple `nm` stops on Homebrew
+rustc 1.96 / LLVM 22.1.6 objects with `Unknown attribute kind (105)`. When
+`llvm-objcopy` already resolves from the Homebrew `llvm` keg, `llvm-nm` is
+beside it. Do not run `brew install llvm` again for that scan.
+
 If the bundle step cannot sign, stop and record
 the script's stderr. Do not point the self-test at a different app than this tip.
 

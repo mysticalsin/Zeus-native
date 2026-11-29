@@ -1,5 +1,6 @@
 #!/bin/sh
 # Print the llvm-objcopy that renames rust_eh_personality in libzeus_visual.a.
+# tools/find-llvm-nm.sh reads the archive with llvm-nm from that same prefix.
 #
 # A Homebrew rust install (cargo and rustc, no rustup) does not put
 # llvm-objcopy on PATH, and the rust formula does not ship the llvm-tools
