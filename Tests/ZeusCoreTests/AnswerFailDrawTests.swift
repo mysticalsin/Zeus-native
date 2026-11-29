@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import ZeusCore
 
@@ -30,5 +31,71 @@ struct AnswerFailDrawTests {
         #expect(AnswerFailDraw.from(message: "I can't see your screen yet.") == nil)
         #expect(AnswerFailDraw.from(message: "I can't hear you yet.") == nil)
         #expect(AnswerFailDraw.from(message: "The AI failed") == nil)
+    }
+}
+
+/// A zero-width space stays on the line trim inside `AnswerFailDraw.from`.
+/// These tests name the blanks. Linux `CharacterSet.whitespacesAndNewlines` treats U+200B as blank.
+@Suite("Answer fail line box")
+struct AnswerFailDrawLineBoxTests {
+    @Test func blankScalarsAreSpaceTabNewlineCarriageReturnAndNoBreakSpace() {
+        #expect(AnswerFailDrawLineBox.blankScalars == Set<Unicode.Scalar>([
+            " ", "\t", "\n", "\r", "\u{00A0}",
+        ]))
+        #expect(AnswerFailDrawLineBox.blankScalars.count == 5)
+        #expect(AnswerFailDrawLineBox.blankScalars.contains(" "))
+        #expect(AnswerFailDrawLineBox.blankScalars.contains("\t"))
+        #expect(AnswerFailDrawLineBox.blankScalars.contains("\n"))
+        #expect(AnswerFailDrawLineBox.blankScalars.contains("\r"))
+        #expect(AnswerFailDrawLineBox.blankScalars.contains("\u{00A0}"))
+        #expect(!AnswerFailDrawLineBox.blankScalars.contains("\u{200B}"))
+        #expect(!AnswerFailDrawLineBox.blankScalars.contains("\u{000B}"))
+        #expect(!AnswerFailDrawLineBox.blankScalars.contains("\u{3000}"))
+    }
+
+    @Test func aZeroWidthSpaceStaysOnTheTrimmedLine() {
+        let line = "Every AI is out of quota; instant commands still work."
+        #expect(AnswerFailDrawLineBox.trimmedLine("\u{200B}") == "\u{200B}")
+        #expect(AnswerFailDrawLineBox.trimmedLine(" \u{200B} ") == "\u{200B}")
+        #expect(AnswerFailDrawLineBox.trimmedLine("\t\u{200B}\n") == "\u{200B}")
+        #expect(AnswerFailDrawLineBox.trimmedLine("\u{200B}" + line) == "\u{200B}" + line)
+        #expect(AnswerFailDrawLineBox.trimmedLine(line + "\u{200B}") == line + "\u{200B}")
+        #expect(AnswerFailDrawLineBox.trimmedLine("Every AI is out of quota;\u{200B} instant commands still work.") == "Every AI is out of quota;\u{200B} instant commands still work.")
+        #expect(AnswerFailDrawLineBox.trimmedLine(" \t\n\r\u{00A0}") == "")
+        #expect(AnswerFailDrawLineBox.trimmedLine("") == "")
+        #expect(AnswerFailDrawLineBox.trimmedLine("\u{000B}" + line) == "\u{000B}" + line)
+        #expect(AnswerFailDrawLineBox.trimmedLine("\u{3000}" + line) == "\u{3000}" + line)
+        #expect(AnswerFailDrawLineBox.trimmedLine(" \t" + line + "\r\n") == line)
+        #expect(AnswerFailDrawLineBox.trimmedLine("\u{00A0}" + line + "\u{00A0}") == line)
+        #expect(AnswerFailDrawLineBox.trimmedLine(line) == line)
+        #expect(AnswerFailDrawLineBox.trimmedLine("\n") == "")
+        #expect(AnswerFailDrawLineBox.trimmedLine("\r") == "")
+        #expect(AnswerFailDrawLineBox.trimmedLine("\n\u{200B}\r") == "\u{200B}")
+        #expect(AnswerFailDrawLineBox.trimmedLine("\n\u{200B}\n") == "\u{200B}")
+        #expect(AnswerFailDrawLineBox.trimmedLine("\u{00A0}\u{200B}\u{00A0}") == "\u{200B}")
+        #expect(AnswerFailDrawLineBox.trimmedLine("\u{3000}") == "\u{3000}")
+        #expect(AnswerFailDrawLineBox.trimmedLine("\u{000B}") == "\u{000B}")
+        #expect(AnswerFailDrawLineBox.trimmedLine("a\nb") == "a\nb")
+    }
+
+    @Test func aZeroWidthSpaceStaysOffTheAnswerFailLine() {
+        let line = "Every AI is out of quota; instant commands still work."
+        #expect(AnswerFailDraw.from(message: "\u{200B}" + line) == nil)
+        #expect(AnswerFailDraw.from(message: line + "\u{200B}") == nil)
+        #expect(AnswerFailDraw.from(message: " \u{200B}" + line) == nil)
+        #expect(AnswerFailDraw.from(message: "\u{000B}" + line) == nil)
+        #expect(AnswerFailDraw.from(message: line + "\u{000B}") == nil)
+        #expect(AnswerFailDraw.from(message: "\u{3000}" + line) == nil)
+        #expect(AnswerFailDraw.from(message: line + "\u{3000}") == nil)
+        #expect(AnswerFailDraw.from(message: "\u{200B}") == nil)
+        #expect(AnswerFailDraw.from(message: " " + line + " ") != nil)
+        #expect(AnswerFailDraw.from(message: "\t" + line + "\r") != nil)
+        #expect(AnswerFailDraw.from(message: "\u{00A0}" + line + "\u{00A0}") != nil)
+        #expect(AnswerFailDraw.from(message: "\n" + line) != nil)
+        #expect(AnswerFailDraw.from(message: line) != nil)
+        let planned = AnswerFailDraw.from(message: " \t" + line + "\r\n")
+        #expect(planned != nil)
+        #expect(planned?.boltCaption(at: 0) == "AI")
+        #expect(planned?.boltCaption(at: ExplainBeatSchedule.gap) == "Quota")
     }
 }
