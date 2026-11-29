@@ -87,7 +87,7 @@ public struct VoiceProviderSelectionMachine: Equatable, Sendable {
         case .selectLocal:
             choice = .local
         case .select(let id):
-            let trimmed = id.trimmingCharacters(in: .whitespacesAndNewlines)
+            let trimmed = ProviderSelectionIDBox.trimmedID(id)
             if trimmed.isEmpty || trimmed == VoiceProviderChoice.localID {
                 choice = .local
             } else {
