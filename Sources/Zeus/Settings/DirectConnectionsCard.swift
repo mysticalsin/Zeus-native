@@ -50,11 +50,35 @@ final class DirectConnectionsModel {
     }
 }
 
+/// Save key and Remove on the direct connection rows. Nothing is saved or removed.
+enum DirectButtonVoice {
+    static var speakDirect: () -> Void = {}
+    static var onPage = false
+    static var save = "Away"
+    static var drop = "Away"
+
+    static func sync(save: String, drop: String) {
+        onPage = true
+        self.save = save
+        self.drop = drop
+    }
+
+    static func close() {
+        onPage = false
+        save = "Away"
+        drop = "Away"
+    }
+}
+
 struct DirectConnectionsCard: View {
     private var model: DirectConnectionsModel { .shared }
 
     var body: some View {
         GSCard("AI Connections") {
+            HStack {
+                Spacer(minLength: 0)
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the direct connection button says") { DirectButtonVoice.speakDirect() }
+            }
             ForEach(Array(model.rows.enumerated()), id: \.element.id) { index, row in
                 if index > 0 { GSDivider() }
                 connection(row)
@@ -62,6 +86,36 @@ struct DirectConnectionsCard: View {
             if let notice = model.notice, !notice.isEmpty { GSInfo(text: notice) }
             GSInfo(text: "Nothing is sent from this page. A saved key stays in the Keychain.")
         }
+        .onAppear { publishDirectButtons() }
+        .onDisappear { DirectButtonVoice.close() }
+        .onChange(of: directToken) { publishDirectButtons() }
+    }
+
+    /// Save key follows an empty field. Remove follows a saved key. Reading this does not save or remove it.
+    private var directToken: String {
+        let parts = directParts()
+        return "\(parts.save)|\(parts.drop)"
+    }
+
+    private func directParts() -> (save: String, drop: String) {
+        let plugs = model.rows.flatMap(\.secretPlugs)
+        guard !plugs.isEmpty else { return ("None", "None") }
+        let filled = plugs.map { !model.draft(for: $0.id).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        let save: String
+        if filled.allSatisfy({ $0 }) { save = "Ready" }
+        else if filled.contains(true) { save = "Mixed" }
+        else { save = "Dim" }
+        let kept = plugs.map { model.secretSaved($0) }
+        let drop: String
+        if kept.allSatisfy({ $0 }) { drop = "Shown" }
+        else if kept.contains(true) { drop = "Some" }
+        else { drop = "Hidden" }
+        return (save, drop)
+    }
+
+    private func publishDirectButtons() {
+        let parts = directParts()
+        DirectButtonVoice.sync(save: parts.save, drop: parts.drop)
     }
 
     private func connection(_ row: AIConnectionSectionRow) -> some View {
@@ -87,6 +141,7 @@ struct DirectConnectionsCard: View {
                      ? "Saved in the Keychain for \(plug.title). This page does not send it."
                      : "Paste a key. It is saved in the Keychain and not in settings.") {
             HStack(spacing: 10) {
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the direct connection button says") { DirectButtonVoice.speakDirect() }
                 SecureField(placeholder, text: Binding(get: { model.draft(for: plug.id) }, set: { model.setDraft($0, plugID: plug.id) }))
                     .textFieldStyle(.plain)
                     .snapshotSafeText(draft, placeholder: placeholder, secure: true)
