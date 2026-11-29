@@ -11,6 +11,9 @@
 #   2. copy target/release/libzeus_visual.a to Sources/CZeusVisual/lib/
 #   3. tools/hide-visual-personality.sh renames rust_eh_personality inside that
 #      archive so it can sit beside FluidAudio's Rust static library.
+#      The rename is applied to each object member, then the archive is
+#      rebuilt. llvm-objcopy --redefine-sym on the .a itself can exit 0
+#      while the defined symbol is still public.
 #      llvm-objcopy is resolved by tools/find-llvm-objcopy.sh: the Homebrew
 #      llvm formula (keg-only; brew install llvm), the rustc sysroot, PATH,
 #      or xcrun. rustup component add llvm-tools runs only when rustup is

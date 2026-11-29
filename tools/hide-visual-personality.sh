@@ -12,6 +12,15 @@
 # kind (105) on those objects, and this script stops before the rename.
 # llvm-nm from the same prefix as the resolved llvm-objcopy can read them.
 # nm on PATH is only the fallback when the llvm-nm lookups miss.
+#
+# llvm-objcopy --redefine-sym on the archive file itself can exit 0 while
+# llvm-nm still shows T _rust_eh_personality and never shows the new name.
+# That happens for thin archives and for universal (fat) archives whose
+# slices are archives: the tool does not rewrite every defined symbol the
+# scan reads. This script extracts each member, renames the symbol in that
+# object, and rebuilds the archive so the table of contents matches.
+# llvm-ar beside llvm-objcopy is preferred. ar on PATH is the fallback.
+# A universal archive is split with llvm-lipo from that same prefix.
 set -eu
 archive=${1:?usage: hide-visual-personality.sh libzeus_visual.a}
 
@@ -26,34 +35,335 @@ if ! nm_tool=$(sh "$root/find-llvm-nm.sh"); then
   exit 1
 fi
 
-redefine() {
-  from=$1
-  to=$2
-  if ! tool=$(sh "$root/find-llvm-objcopy.sh"); then
-    exit 1
-  fi
-  "$tool" --redefine-sym "$from=$to" "$archive"
-}
+if ! objcopy=$(sh "$root/find-llvm-objcopy.sh"); then
+  exit 1
+fi
 
 if ! symbols=$("$nm_tool" -g "$archive"); then
   echo "nm failed ($nm_tool) reading $archive" >&2
   exit 1
 fi
 if printf '%s\n' "$symbols" | grep -Eq '(^|[[:space:]])_rust_eh_personality$'; then
-  redefine _rust_eh_personality _zeus_visual_eh_personality
+  from=_rust_eh_personality
+  to=_zeus_visual_eh_personality
 elif printf '%s\n' "$symbols" | grep -Eq '(^|[[:space:]])rust_eh_personality$'; then
-  redefine rust_eh_personality zeus_visual_eh_personality
+  from=rust_eh_personality
+  to=zeus_visual_eh_personality
 else
   echo "visual archive has no rust_eh_personality"
   exit 0
 fi
 
+work=$(mktemp -d "${TMPDIR:-/tmp}/zeus-hide-personality.XXXXXX")
+trap 'rm -rf "$work"' EXIT
+slot_seq=0
+
+decimal() {
+  number=$(printf '%s' "$1" | tr -cd '0-9')
+  number=$(printf '%s' "$number" | sed 's/^0*//;s/^$/0/')
+  case $number in
+    ''|*[!0-9]*)
+      echo "archive member size is not decimal: $1" >&2
+      exit 1
+      ;;
+  esac
+  printf '%s\n' "$number"
+}
+
+read_at() {
+  src=$1
+  start=$(($2 + 1))
+  length=$3
+  dest=$4
+  if [ "$length" -eq 0 ]; then
+    : > "$dest"
+    return 0
+  fi
+  tail -c +"$start" "$src" | head -c "$length" > "$dest"
+  got=$(wc -c < "$dest" | tr -d ' ')
+  if [ "$got" -ne "$length" ]; then
+    echo "short read from $src at offset $2" >&2
+    exit 1
+  fi
+}
+
+file_kind() {
+  magic=$(dd if="$1" bs=8 count=1 2>/dev/null || true)
+  case $magic in
+    '!<arch>')
+      printf '%s\n' thick
+      return
+      ;;
+    '!<thin>')
+      printf '%s\n' thin
+      return
+      ;;
+  esac
+  sig=$(od -An -N 4 -t x1 "$1" 2>/dev/null | tr -d ' \n' || true)
+  case $sig in
+    cafebabe|bebafeca)
+      printf '%s\n' fat
+      ;;
+    *)
+      printf '%s\n' object
+      ;;
+  esac
+}
+
+is_index_name() {
+  trimmed=$(printf '%s' "$1" | sed 's/ *$//')
+  case $trimmed in
+    /|//|/SYM64/|__.SYMDEF|__SYMDEF|"__.SYMDEF SORTED")
+      return 0
+      ;;
+  esac
+  return 1
+}
+
+header_name() {
+  trimmed=$(printf '%s' "$1" | sed 's/ *$//')
+  case $trimmed in
+    '#1/'*)
+      printf '%s\n' "$trimmed"
+      ;;
+    '/'[0-9]*)
+      offset=$(decimal "$(printf '%s' "$trimmed" | sed 's|^/||')")
+      if [ ! -f "$strtab" ]; then
+        echo "archive string table missing for member /$offset" >&2
+        exit 1
+      fi
+      # The table is often shorter than one member name slot. Take the
+      # remainder, then the first record, instead of requiring 4096 bytes.
+      tail -c +$((offset + 1)) "$strtab" | head -c 4096 > "$slot/nametmp" || true
+      line=$(head -n 1 "$slot/nametmp" || true)
+      printf '%s\n' "${line%/}"
+      ;;
+    */)
+      printf '%s\n' "${trimmed%/}"
+      ;;
+    *)
+      printf '%s\n' "$trimmed"
+      ;;
+  esac
+}
+
+archive_tool() {
+  candidate=$(dirname "$objcopy")/llvm-ar
+  if [ -x "$candidate" ]; then
+    printf '%s\n' "$candidate"
+    return 0
+  fi
+  if command -v llvm-ar >/dev/null 2>&1; then
+    command -v llvm-ar
+    return 0
+  fi
+  if command -v ar >/dev/null 2>&1; then
+    command -v ar
+    return 0
+  fi
+  echo "ar is required to rebuild the visual archive after renaming $from." >&2
+  echo "llvm-ar beside llvm-objcopy is preferred." >&2
+  return 1
+}
+
+lipo_tool() {
+  candidate=$(dirname "$objcopy")/llvm-lipo
+  if [ -x "$candidate" ]; then
+    printf '%s\n' "$candidate"
+    return 0
+  fi
+  if command -v llvm-lipo >/dev/null 2>&1; then
+    command -v llvm-lipo
+    return 0
+  fi
+  if command -v lipo >/dev/null 2>&1; then
+    command -v lipo
+    return 0
+  fi
+  echo "llvm-lipo is required to rename $from in a universal archive." >&2
+  echo "It sits beside llvm-objcopy in the Homebrew llvm formula." >&2
+  return 1
+}
+
+next_slot() {
+  slot_seq=$((slot_seq + 1))
+  slot=$work/s$slot_seq
+  mkdir -p "$slot"
+  printf '%s\n' "$slot"
+}
+
+symbol_in() {
+  if ! text=$("$nm_tool" -g "$1" 2>/dev/null); then
+    return 1
+  fi
+  printf '%s\n' "$text" | grep -Eq '(^|[[:space:]])_?rust_eh_personality$'
+}
+
+redefine_object() {
+  input=$1
+  output=$2
+  if "$objcopy" --redefine-sym "$from=$to" "$input" "$output" 2>"$slot/objcopy.err"; then
+    return 0
+  fi
+  if symbol_in "$input"; then
+    cat "$slot/objcopy.err" >&2
+    echo "llvm-objcopy failed to rename $from in a member of $archive" >&2
+    exit 1
+  fi
+  cp "$input" "$output"
+}
+
+rebuild_archive() {
+  srcdir=$1
+  dest=$2
+  list=$slot/members.list
+  find "$srcdir" -type f | sort > "$list"
+  count=$(wc -l < "$list" | tr -d ' ')
+  if [ "$count" -eq 0 ]; then
+    echo "visual archive has no object members: $archive" >&2
+    exit 1
+  fi
+  ar_tool=$(archive_tool)
+  first=$(head -n 1 "$list")
+  "$ar_tool" rc "$dest" "$first"
+  if [ "$count" -gt 1 ]; then
+    tail -n +2 "$list" | xargs "$ar_tool" q "$dest"
+  fi
+  "$ar_tool" s "$dest"
+}
+
+rewrite_members() {
+  file=$1
+  kind=$2
+  slot=$(next_slot)
+  strtab=$slot/strtab
+  mkdir -p "$slot/in" "$slot/out"
+  filesize=$(wc -c < "$file" | tr -d ' ')
+  off=8
+  index=0
+  while [ "$off" -lt "$filesize" ]; do
+    if [ $((off + 60)) -gt "$filesize" ]; then
+      echo "truncated archive header in $file" >&2
+      exit 1
+    fi
+    read_at "$file" "$off" 60 "$slot/hdr"
+    magic=$(od -An -t x1 -j 58 -N 2 "$slot/hdr" | tr -d ' \n')
+    if [ "$magic" != "600a" ]; then
+      echo "archive member header is not an ar record in $file" >&2
+      exit 1
+    fi
+    rawname=$(dd if="$slot/hdr" bs=1 count=16 2>/dev/null || true)
+    size=$(decimal "$(dd if="$slot/hdr" bs=1 skip=48 count=10 2>/dev/null || true)")
+    if [ "$kind" = thin ] && ! is_index_name "$rawname"; then
+      member_name=$(header_name "$rawname")
+      index=$((index + 1))
+      extracted=$(printf '%s/in/m%06d.o' "$slot" "$index")
+      if [ -f "$member_name" ]; then
+        cp "$member_name" "$extracted"
+      elif [ -f "$(dirname "$file")/$member_name" ]; then
+        cp "$(dirname "$file")/$member_name" "$extracted"
+      else
+        echo "thin archive member is missing: $member_name" >&2
+        exit 1
+      fi
+      off=$((off + 60))
+    else
+      read_at "$file" $((off + 60)) "$size" "$slot/payload"
+      off=$((off + 60 + size + (size % 2)))
+      if is_index_name "$rawname"; then
+        trimmed=$(printf '%s' "$rawname" | sed 's/ *$//')
+        if [ "$trimmed" = "//" ]; then
+          cp "$slot/payload" "$strtab"
+        fi
+        continue
+      fi
+      trimmed=$(printf '%s' "$rawname" | sed 's/ *$//')
+      index=$((index + 1))
+      extracted=$(printf '%s/in/m%06d.o' "$slot" "$index")
+      case $trimmed in
+        '#1/'*)
+          nlen=$(decimal "$(printf '%s' "$trimmed" | sed 's/^#1\///')")
+          if [ "$nlen" -gt "$size" ]; then
+            echo "archive member name is longer than its payload in $file" >&2
+            exit 1
+          fi
+          read_at "$slot/payload" "$nlen" $((size - nlen)) "$extracted"
+          ;;
+        *)
+          cp "$slot/payload" "$extracted"
+          ;;
+      esac
+    fi
+  done
+  # Member names are renumbered. Rust staticlibs repeat short names, and
+  # extracting those names in place would drop the defined symbol. The link
+  # resolves rust_eh_personality from the symbol table, not the member name.
+  index=0
+  for input in "$slot/in"/m*.o; do
+    if [ ! -f "$input" ]; then
+      break
+    fi
+    index=$((index + 1))
+    output=$(printf '%s/out/m%06d.o' "$slot" "$index")
+    redefine_object "$input" "$output"
+  done
+  rebuild_archive "$slot/out" "$slot/rebuilt.a"
+  mv "$slot/rebuilt.a" "$file"
+}
+
+rewrite_fat() {
+  # Nested rewrite calls share globals. Keep the caller's path in destination.
+  destination=$1
+  if ! lipo=$(lipo_tool); then
+    exit 1
+  fi
+  archs=$("$lipo" -archs "$destination")
+  if [ -z "$archs" ]; then
+    echo "universal archive has no slices: $destination" >&2
+    exit 1
+  fi
+  fat_slot=$(next_slot)
+  set --
+  for arch in $archs; do
+    slice=$fat_slot/$arch.a
+    "$lipo" "$destination" -thin "$arch" -output "$slice"
+    rewrite "$slice"
+    set -- "$@" "$slice"
+  done
+  "$lipo" -create "$@" -output "$fat_slot/universal.a"
+  mv "$fat_slot/universal.a" "$destination"
+}
+
+rewrite() {
+  file=$1
+  kind=$(file_kind "$file")
+  case $kind in
+    fat)
+      rewrite_fat "$file"
+      ;;
+    thick|thin)
+      rewrite_members "$file" "$kind"
+      ;;
+    object)
+      slot=$(next_slot)
+      redefine_object "$file" "$slot/object.out"
+      mv "$slot/object.out" "$file"
+      ;;
+  esac
+}
+
+rewrite "$archive"
+
 if ! symbols=$("$nm_tool" -g "$archive"); then
   echo "nm failed ($nm_tool) reading $archive" >&2
   exit 1
 fi
-if printf '%s\n' "$symbols" | grep -Eq ' [TDS] _?rust_eh_personality$'; then
+if printf '%s\n' "$symbols" | grep -Eq '(^|[[:space:]])_?rust_eh_personality$'; then
   echo "rust_eh_personality is still public in $archive" >&2
+  exit 1
+fi
+if ! printf '%s\n' "$symbols" | grep -Eq '(^|[[:space:]])'"$to"'$'; then
+  echo "rename target $to is missing in $archive" >&2
   exit 1
 fi
 echo "renamed rust_eh_personality in $archive"

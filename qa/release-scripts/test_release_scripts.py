@@ -373,7 +373,9 @@ raise SystemExit(1)
         self.assertFalse(built.rustup_called)
         copied = built.root / "Sources/CZeusVisual/lib/libzeus_visual.a"
         self.assertTrue(copied.is_file())
-        self.assertNotIn("rust_eh_personality", subprocess.check_output(["nm", "-g", str(copied)], text=True))
+        copied_nm = subprocess.check_output(["nm", "-g", str(copied)], text=True)
+        self.assertNotIn("rust_eh_personality", copied_nm)
+        self.assertIn(" T zeus_visual_eh_personality", copied_nm)
 
         missing = self._run_visual_lib(None, with_rustup=False)
         self.assertEqual(missing.returncode, 1, missing.stderr)
@@ -452,7 +454,135 @@ raise SystemExit(1)
         self.assertEqual(built.apple_nm_log, "")
         self.assertFalse(built.rustup_called)
         copied = built.root / "Sources/CZeusVisual/lib/libzeus_visual.a"
-        self.assertNotIn("rust_eh_personality", subprocess.check_output(["nm", "-g", str(copied)], text=True))
+        copied_nm = subprocess.check_output(["nm", "-g", str(copied)], text=True)
+        self.assertNotIn("rust_eh_personality", copied_nm)
+        self.assertIn(" T zeus_visual_eh_personality", copied_nm)
+
+    def test_redefine_clears_public_personality_in_every_member(self):
+        # REG-1021. Toto: llvm-objcopy --redefine-sym on the .a exited 0 and
+        # left T rust_eh_personality in place. The fake objcopy does that for
+        # archives and only renames symbols inside object files.
+        duplicate = self._personality_archive("duplicate")
+        thin = self._personality_archive("thin")
+        bsd = self._personality_archive("bsd")
+        for label, archive, members, external in (
+            ("duplicate", duplicate, 4, None),
+            ("thin", thin, 2, thin.parent / "a" / "def.o"),
+            ("bsd", bsd, 3, None),
+        ):
+            with self.subTest(label=label):
+                external_before = external.read_bytes() if external is not None else None
+                result = self._hide_personality(archive)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("renamed rust_eh_personality", result.stdout)
+                self.assertEqual(result.objcopy_log.count("--redefine-sym "), members)
+                self.assertNotIn(".a ", result.objcopy_log)
+                self.assertNotRegex(result.objcopy_log, r"\.a\n")
+                text = subprocess.check_output(["nm", "-g", str(archive)], text=True)
+                self.assertNotIn("rust_eh_personality", text)
+                self.assertEqual(self._symbol_lines(text, "T", "zeus_visual_eh_personality"), 1)
+                self.assertEqual(self._symbol_lines(text, "U", "zeus_visual_eh_personality"), 1)
+                self.assertEqual(self._symbol_lines(text, "T", "rust_eh_personality"), 0)
+                self.assertEqual(self._symbol_lines(text, "U", "rust_eh_personality"), 0)
+                self.assertEqual(self._symbol_lines(text, "T", "other"), 1)
+                if label == "duplicate":
+                    self.assertEqual(self._symbol_lines(text, "T", "keeper"), 1)
+                    self.assertEqual(self._symbol_lines(text, "T", "keeper_long"), 1)
+                if label == "bsd":
+                    self.assertEqual(self._symbol_lines(text, "T", "keeper"), 1)
+                if external is not None:
+                    self.assertEqual(external.read_bytes(), external_before)
+                    self.assertIn("rust_eh_personality", subprocess.check_output(["nm", "-g", str(external)], text=True))
+
+    def _symbol_lines(self, text, kind, name):
+        suffix = f" {kind} {name}"
+        return sum(1 for line in text.splitlines() if line.endswith(suffix))
+
+    def _hide_personality(self, archive):
+        tool = self._llvm_choice("redefine")
+        tool.write_text(f"#!{sys.executable}\n" + self._OBJCOPY)
+        tool.chmod(0o755)
+        log = tool.parent / "objcopy.log"
+        env = {
+            "PATH": "/usr/bin:/bin",
+            "HOME": str(tool.parent),
+            "LANG": "C",
+            "ZEUS_LLVM_OBJCOPY": str(tool),
+            "ZEUS_LLVM_NM": "/usr/bin/nm",
+            "LLVM_OBJCOPY_LOG": str(log),
+        }
+        result = subprocess.run(
+            ["sh", str(REPO / "tools/hide-visual-personality.sh"), str(archive)],
+            env=env, text=True, capture_output=True)
+        result.objcopy_log = log.read_text() if log.exists() else ""
+        return result
+
+    def _personality_archive(self, kind):
+        root = Path(tempfile.mkdtemp(prefix=f"zeus-personality-{kind}-"))
+        self.addCleanup(lambda: shutil.rmtree(root, ignore_errors=True))
+        sources = {
+            "def": "void rust_eh_personality(void) {}\n",
+            "keep": "void keeper(void) {}\n",
+            "use": "void rust_eh_personality(void);\nvoid other(void) { rust_eh_personality(); }\n",
+            "long": "void keeper_long(void) {}\n",
+        }
+        objects = {}
+        for name, body in sources.items():
+            src = root / f"{name}.c"
+            obj = root / f"{name}.o"
+            src.write_text(body)
+            subprocess.check_call(["cc", "-c", "-o", str(obj), str(src)])
+            objects[name] = obj
+        if kind == "duplicate":
+            one = root / "one"
+            two = root / "two"
+            one.mkdir()
+            two.mkdir()
+            shutil.copy(objects["keep"], one / "foo.o")
+            shutil.copy(objects["def"], two / "foo.o")
+            long = root / "this_is_a_very_long_object_name_for_the_archive_member.o"
+            shutil.copy(objects["long"], long)
+            archive = root / "libzeus_visual.a"
+            subprocess.check_call(["ar", "rcs", str(archive), str(one / "foo.o"), str(two / "foo.o"), str(objects["use"]), str(long)])
+            return archive
+        if kind == "thin":
+            member_a = root / "a"
+            member_b = root / "b"
+            member_a.mkdir()
+            member_b.mkdir()
+            shutil.copy(objects["def"], member_a / "def.o")
+            shutil.copy(objects["use"], member_b / "use.o")
+            archive = root / "libzeus_visual.a"
+            subprocess.check_call(["ar", "rcsT", str(archive), "a/def.o", "b/use.o"], cwd=root)
+            return archive
+        if kind == "bsd":
+            archive = root / "libzeus_visual.a"
+            archive.write_bytes(self._bsd_archive([
+                (b"keeper.o", objects["keep"].read_bytes()),
+                (b"personality.o", objects["def"].read_bytes()),
+                (b"use.o", objects["use"].read_bytes()),
+            ]))
+            return archive
+        raise AssertionError(kind)
+
+    def _bsd_archive(self, members):
+        chunks = [b"!<arch>\n"]
+        for name, data in members:
+            payload = name + data
+            header = f"#1/{len(name)}".encode().ljust(16)
+            header += f"{0:<12}".encode()
+            header += f"{0:<6}".encode()
+            header += f"{0:<6}".encode()
+            header += f"{644:<8}".encode()
+            header += f"{len(payload):<10}".encode()
+            header += b"`\n"
+            if len(header) != 60:
+                raise AssertionError(len(header))
+            blob = header + payload
+            if len(payload) % 2:
+                blob += b"\n"
+            chunks.append(blob)
+        return b"".join(chunks)
 
     def test_visual_lib_adds_llvm_tools_when_rustup_is_installed(self):
         # CI and a rustup install still receive llvm-tools when the four lookups miss.
@@ -669,20 +799,22 @@ sys.stderr.write("Unknown attribute kind (105) (Producer: 'LLVM22.1.6' Reader: '
 raise SystemExit(1)
 """
 
+    # Archive inputs stay unchanged, matching Homebrew llvm-objcopy on the
+    # Mac .a. Object inputs are renamed by the system objcopy.
     _OBJCOPY = """
 import os, pathlib, subprocess, sys
 with open(os.environ["LLVM_OBJCOPY_LOG"], "a") as handle:
     handle.write(" ".join(sys.argv) + "\\n")
 if "--redefine-sym" not in sys.argv:
     raise SystemExit(2)
-archive = pathlib.Path(sys.argv[-1])
-src = archive.parent / "renamed.c"
-src.write_text("void zeus_visual_eh_personality(void) {}\\n")
-obj = archive.parent / "renamed.o"
-if archive.exists():
-    archive.unlink()
-subprocess.check_call(["cc", "-c", "-o", str(obj), str(src)])
-subprocess.check_call(["ar", "rcs", str(archive), str(obj)])
+paths = [arg for arg in sys.argv[1:] if not arg.startswith("-") and "=" not in arg]
+source = pathlib.Path(paths[0])
+header = source.read_bytes()[:8]
+if header.startswith(b"!<arch>\\n") or header.startswith(b"!<thin>\\n"):
+    if len(paths) > 1 and paths[0] != paths[1]:
+        pathlib.Path(paths[1]).write_bytes(source.read_bytes())
+    raise SystemExit(0)
+subprocess.check_call(["/usr/bin/objcopy", *sys.argv[1:]])
 """
 
     _RUSTC = """
