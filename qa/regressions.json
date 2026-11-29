@@ -9108,6 +9108,18 @@
         "file": "Tests/ZeusAppTests/PointingControllerTests.swift",
         "function": "aSpoilCancelReleasesTheTurnBeforeCaptureRuns"
       }
+    },
+    {
+      "id": "REG-1026",
+      "failure": "A microphone mute with no switch and no gain was treated as muted.",
+      "features": [
+        "F03"
+      ],
+      "check": "portable-sound-desk",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/SoundDeskTests.swift",
+        "function": "micMuteWithNothingToWriteStaysUnconfirmed"
+      }
     }
   ]
 }

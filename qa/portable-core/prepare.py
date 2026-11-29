@@ -205,6 +205,11 @@ GROUPS = {
         tests("EqualiserTypesTests", "EqualiserModelTests", "EqualiserDSPTests", "EqualiserCardRulesTests",
               "EqualiserPolicyTests", "EqualiserLifecycleTests", "EqualiserConsentTests"),
     ),
+    # Foundation only. The desk decides volume, route and mute words. It does not open a device.
+    "sound-desk": (
+        core("TopBar/SoundDesk.swift"),
+        tests("SoundDeskTests"),
+    ),
     "chimes": (
         core("Chime/ChimeSession.swift", "Chime/ChimeSettings.swift", "Chime/ChimeSoundResolver.swift",
              "Chime/ChimeTone.swift", "Chime/ChimeFileAccess.swift"),

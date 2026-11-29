@@ -418,6 +418,13 @@
       "scope": "Actual equaliser types, band table, filter maths, policy, lifecycle reducer and card rules; Apple platform only, no tap, device or audio."
     },
     {
+      "id": "portable-sound-desk",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "sound-desk",
+      "scope": "Sound desk volume, per-app route intent and microphone confirmation. No device write, sample or menu bar."
+    },
+    {
       "id": "portable-dictation-insertion",
       "kind": "portable",
       "tier": "contract",
@@ -1840,6 +1847,37 @@
             {
               "file": "Tests/ZeusCoreTests/EqualiserCardRulesTests.swift",
               "function": "theOpenedRowEndsWhereTheHeaderEnds"
+            }
+          ]
+        },
+        {
+          "id": "F03.sound-desk",
+          "check": "portable-sound-desk",
+          "acceptance": "The Music-notch sound desk stores a per-app volume up to twice unity, keeps a pin when the app stops, sends an app back to the default output when its route disappears, and calls the microphone muted only when the mute switch reads muted.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/SoundDeskTests.swift",
+              "function": "aClosedDeskRemembersVolumeAndAppliesItOnOpen"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SoundDeskTests.swift",
+              "function": "volumeCanPassUnityAndMuteRemembersTheLevel"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SoundDeskTests.swift",
+              "function": "aPinnedAppStaysWhenItStopsPlaying"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SoundDeskTests.swift",
+              "function": "aMissingOutputFallsBackToTheDefault"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SoundDeskTests.swift",
+              "function": "micMuteWithNothingToWriteStaysUnconfirmed"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SoundDeskTests.swift",
+              "function": "aMutedSwitchConfirmsOnlyWhenTheReadSaysMuted"
             }
           ]
         },
