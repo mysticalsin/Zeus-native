@@ -384,6 +384,76 @@ raise SystemExit(1)
         self.assertTrue((missing.root / "Sources/CZeusVisual/lib/libzeus_visual.a").is_file())
         self.assertFalse(missing.rustup_called)
 
+    def test_homebrew_llvm_prefix_supplies_nm_without_rustup(self):
+        # REG-1020. Toto: llvm-objcopy already resolves from the Homebrew llvm
+        # keg, rustup is absent, and Apple nm cannot read LLVM 22.1.6 objects.
+        visual = (REPO / "scripts/build-visual-lib.sh").read_text()
+        hide = (REPO / "tools/hide-visual-personality.sh").read_text()
+        finder = (REPO / "tools/find-llvm-nm.sh").read_text()
+        readme = (REPO / "README.md").read_text()
+        runbook = (REPO / "qa/feature-proof/MAC-RUNBOOK.md").read_text()
+        lines = visual.splitlines()
+        component_at = next(i for i, line in enumerate(lines) if "rustup component add llvm-tools" in line)
+        nm_at = max(i for i, line in enumerate(lines) if "find-llvm-nm.sh" in line)
+        self.assertGreater(nm_at, component_at)
+        hide_commands = [line for line in hide.splitlines() if line.strip() and not line.lstrip().startswith("#")]
+        self.assertFalse(any("rustup" in line for line in hide_commands))
+        self.assertIn("find-llvm-nm.sh", hide)
+        self.assertFalse(any("nm -g" in line for line in hide_commands))
+        code = "\n".join(line for line in finder.splitlines() if not line.lstrip().startswith("#"))
+        order = [
+            code.index('$(dirname "$resolved_objcopy")/llvm-nm'),
+            code.index("brew --prefix llvm"),
+            code.index("rustc --print sysroot"),
+            code.index("command -v llvm-nm"),
+            code.index("xcrun --find llvm-nm"),
+            code.index("command -v nm"),
+        ]
+        self.assertEqual(order, sorted(order))
+        homebrew_code = code[:code.index("rustc --print sysroot")]
+        self.assertIn("/opt/homebrew/opt/llvm", homebrew_code)
+        self.assertIn("/usr/local/opt/llvm", homebrew_code)
+        self.assertNotIn("rustup", code)
+        for document in (readme, runbook, finder):
+            self.assertIn("/opt/homebrew/opt/llvm/bin/llvm-nm", document)
+            self.assertIn("/usr/local/opt/llvm/bin/llvm-nm", document)
+
+        brew_tool = self._llvm_choice("nm-keg")
+        apple_only = self._run_visual_lib(brew_tool, with_rustup=False, path_nm="fail")
+        self.assertNotEqual(apple_only.returncode, 0, apple_only.stdout)
+        self.assertIn("Unknown attribute kind (105)", apple_only.stderr)
+        self.assertIn("LLVM22.1.6", apple_only.stderr)
+        self.assertIn("LLVM APPLE_1_2100.4.1.1_0", apple_only.stderr)
+        self.assertIn(f"build-visual-lib: llvm-objcopy {brew_tool}", apple_only.stdout)
+        self.assertIn(f"build-visual-lib: nm {apple_only.root / 'bin' / 'nm'}", apple_only.stdout)
+        self.assertNotIn("renamed rust_eh_personality", apple_only.stdout)
+        self.assertEqual(apple_only.objcopy_log, "")
+        self.assertNotEqual(apple_only.apple_nm_log, "")
+        self.assertEqual(apple_only.sibling_nm_log, "")
+        self.assertEqual(apple_only.path_llvm_nm_log, "")
+        self.assertFalse(apple_only.rustup_called)
+        self.assertIn("rust_eh_personality", subprocess.check_output(
+            ["nm", "-g", str(apple_only.root / "Sources/CZeusVisual/lib/libzeus_visual.a")], text=True))
+
+        # The same Apple nm failure is skipped when llvm-nm sits beside llvm-objcopy.
+        # A failing llvm-nm earlier on PATH must not win over that sibling.
+        keg = self._llvm_choice("nm-sibling")
+        built = self._run_visual_lib(
+            keg, with_rustup=False, sibling_nm=True, path_nm="fail", path_llvm_nm="fail")
+        sibling = keg.parent / "llvm-nm"
+        self.assertEqual(built.returncode, 0, built.stderr)
+        self.assertIn(f"build-visual-lib: llvm-objcopy {keg}", built.stdout)
+        self.assertIn(f"build-visual-lib: nm {sibling}", built.stdout)
+        self.assertIn("renamed rust_eh_personality", built.stdout)
+        self.assertIn(f"{keg} --redefine-sym rust_eh_personality=zeus_visual_eh_personality", built.objcopy_log)
+        self.assertGreaterEqual(built.sibling_nm_log.count("\n"), 2)
+        self.assertIn("-g", built.sibling_nm_log)
+        self.assertEqual(built.path_llvm_nm_log, "")
+        self.assertEqual(built.apple_nm_log, "")
+        self.assertFalse(built.rustup_called)
+        copied = built.root / "Sources/CZeusVisual/lib/libzeus_visual.a"
+        self.assertNotIn("rust_eh_personality", subprocess.check_output(["nm", "-g", str(copied)], text=True))
+
     def test_visual_lib_adds_llvm_tools_when_rustup_is_installed(self):
         # CI and a rustup install still receive llvm-tools when the four lookups miss.
         sysroot = self._empty_prefix() / "sysroot"
@@ -484,10 +554,10 @@ raise SystemExit(1)
         result.bin_dir = bin_dir
         return result
 
-    def _run_visual_lib(self, brew_tool, with_rustup, sysroot=None, host=None):
+    def _run_visual_lib(self, brew_tool, with_rustup, sysroot=None, host=None, sibling_nm=False, path_nm="system", path_llvm_nm=False):
         root = Path(tempfile.mkdtemp(prefix="zeus-visual-pack-"))
         self.addCleanup(lambda: shutil.rmtree(root, ignore_errors=True))
-        for rel in ("scripts/build-visual-lib.sh", "tools/find-llvm-objcopy.sh", "tools/hide-visual-personality.sh"):
+        for rel in ("scripts/build-visual-lib.sh", "tools/find-llvm-objcopy.sh", "tools/find-llvm-nm.sh", "tools/hide-visual-personality.sh"):
             dest = root / rel
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(REPO / rel, dest)
@@ -506,6 +576,17 @@ raise SystemExit(1)
             # The formula binary is the fake that rewrites the archive.
             brew_tool.write_text(template.read_text())
             brew_tool.chmod(0o755)
+            sibling = brew_tool.parent / "llvm-nm"
+            if sibling_nm:
+                self._py(brew_tool.parent, "llvm-nm", self._SIBLING_NM)
+            elif sibling.exists():
+                sibling.unlink()
+        if path_llvm_nm == "fail":
+            self._py(bin_dir, "llvm-nm", self._PATH_LLVM_NM_FAIL)
+        elif path_llvm_nm:
+            self._py(bin_dir, "llvm-nm", self._SIBLING_NM.replace("SIBLING_NM_LOG", "PATH_LLVM_NM_LOG"))
+        if path_nm == "fail":
+            self._py(bin_dir, "nm", self._APPLE_NM_FAIL)
         if with_rustup == "install":
             self._py(bin_dir, "rustup", self._RUSTUP_INSTALL)
             self._py(bin_dir, "rustc", self._RUSTC)
@@ -534,11 +615,17 @@ raise SystemExit(127)
         if sysroot is not None:
             env["FAKE_SYSROOT"] = str(sysroot)
             env["FAKE_HOST"] = host
+        env["SIBLING_NM_LOG"] = str(root / "sibling-nm.log")
+        env["PATH_LLVM_NM_LOG"] = str(root / "path-llvm-nm.log")
+        env["APPLE_NM_LOG"] = str(root / "apple-nm.log")
         result = subprocess.run(["bash", str(root / "scripts/build-visual-lib.sh")], cwd=root, env=env, text=True, capture_output=True)
         result.root = root
         result.objcopy_log = objcopy_log.read_text() if objcopy_log.exists() else ""
         result.rustup_log = rustup_log.read_text() if rustup_log.exists() else ""
         result.rustup_called = rustup_log.exists()
+        result.sibling_nm_log = (root / "sibling-nm.log").read_text() if (root / "sibling-nm.log").exists() else ""
+        result.path_llvm_nm_log = (root / "path-llvm-nm.log").read_text() if (root / "path-llvm-nm.log").exists() else ""
+        result.apple_nm_log = (root / "apple-nm.log").read_text() if (root / "apple-nm.log").exists() else ""
         return result
 
     def _py(self, directory, name, body):
@@ -557,6 +644,29 @@ src.write_text("void rust_eh_personality(void) {}\\n")
 obj = dest / "personality.o"
 subprocess.check_call(["cc", "-c", "-o", str(obj), str(src)])
 subprocess.check_call(["ar", "rcs", str(dest / "libzeus_visual.a"), str(obj)])
+"""
+
+    _SIBLING_NM = """
+import os, sys
+with open(os.environ["SIBLING_NM_LOG"], "a") as handle:
+    handle.write(" ".join(sys.argv) + "\\n")
+os.execv("/usr/bin/nm", ["/usr/bin/nm", *sys.argv[1:]])
+"""
+
+    _PATH_LLVM_NM_FAIL = """
+import os, sys
+with open(os.environ["PATH_LLVM_NM_LOG"], "a") as handle:
+    handle.write(" ".join(sys.argv) + "\\n")
+sys.stderr.write("Unknown attribute kind (105) (Producer: 'LLVM22.1.6' Reader: 'LLVM APPLE_1_2100.4.1.1_0')\\n")
+raise SystemExit(1)
+"""
+
+    _APPLE_NM_FAIL = """
+import os, sys
+with open(os.environ["APPLE_NM_LOG"], "a") as handle:
+    handle.write(" ".join(sys.argv) + "\\n")
+sys.stderr.write("Unknown attribute kind (105) (Producer: 'LLVM22.1.6' Reader: 'LLVM APPLE_1_2100.4.1.1_0')\\n")
+raise SystemExit(1)
 """
 
     _OBJCOPY = """

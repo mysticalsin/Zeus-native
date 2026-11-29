@@ -15,6 +15,11 @@
 #      llvm formula (keg-only; brew install llvm), the rustc sysroot, PATH,
 #      or xcrun. rustup component add llvm-tools runs only when rustup is
 #      already on PATH and those locations have no llvm-objcopy yet.
+#      tools/find-llvm-nm.sh then prefers llvm-nm beside that llvm-objcopy
+#      so the personality scan can read Homebrew rustc / LLVM 22 objects.
+#      nm on PATH is used only when the llvm-nm lookups miss. When the
+#      Homebrew llvm keg already supplied llvm-objcopy, llvm-nm is beside
+#      it and brew install llvm is not required again.
 # Debug and release app configs both link this release archive. The binary is
 # produced here and is not committed.
 set -euo pipefail
@@ -43,4 +48,9 @@ if ! llvm_objcopy=$(sh tools/find-llvm-objcopy.sh 2>/dev/null); then
 fi
 printf 'build-visual-lib: llvm-objcopy %s\n' "$llvm_objcopy"
 export ZEUS_LLVM_OBJCOPY="$llvm_objcopy"
+if ! nm_tool=$(sh tools/find-llvm-nm.sh); then
+  exit 1
+fi
+printf 'build-visual-lib: nm %s\n' "$nm_tool"
+export ZEUS_LLVM_NM="$nm_tool"
 sh tools/hide-visual-personality.sh Sources/CZeusVisual/lib/libzeus_visual.a
