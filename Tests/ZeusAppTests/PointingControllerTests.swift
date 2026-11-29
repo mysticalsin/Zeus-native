@@ -30,7 +30,8 @@ struct PointingControllerTests {
         }
     }
 
-    private func make(permission: Bool = false, enabled: Bool = true, draw: Bool = true) -> (PointingController, Calls) {
+    private func make(permission: Bool = false, enabled: Bool = true, draw: Bool = true,
+                      onPermission: (() -> Bool)? = nil, onLog: ((String) -> Void)? = nil) -> (PointingController, Calls) {
         let calls = Calls()
         let context = ExplanationScreenContext(services: ExplanationScreenServices(
             hasPermission: { permission },
@@ -46,14 +47,14 @@ struct PointingControllerTests {
         services.now = { 10 }
         services.mouseLocation = { CGPoint(x: 100, y: 100) }
         services.displays = { [PointingDisplay(id: 1, frame: CGRect(x: 0, y: 0, width: 1440, height: 900), scale: 2)] }
-        services.hasScreenPermission = { permission }
+        services.hasScreenPermission = onPermission ?? { permission }
         services.frontmostBundleID = { nil }
         services.probe = { _ in nil }
         services.focusedInput = { nil }
         services.enabled = { enabled }
         services.sendScreenshot = { false }
         services.drawWhileHeld = { draw }
-        services.log = { calls.traces.append($0) }
+        services.log = onLog ?? { calls.traces.append($0) }
         let inputs = PointingController.Inputs(begin: { calls.begins += 1; return UUID() },
                                                finish: { _ in calls.finishes += 1 }, cancel: { _ in calls.cancels += 1 })
         let marker = PointingController.Marker(listen: {}, think: {}, idle: { calls.idles += 1 }, flight: { _, _ in true })
@@ -206,6 +207,30 @@ struct PointingControllerTests {
         let (controller, calls) = make()
         controller.systemInterrupt(.systemWake)
         #expect(controller.state == .idle && calls.cancels == 0 && calls.traces.isEmpty)
+    }
+
+    /// The Mac self-test logs the cancel, then NSLog drains the main queue. The capture job must
+    /// not read the turn until that cancel has stored idle. A read during the exclusive borrow aborts.
+    @Test func aSpoilCancelReleasesTheTurnBeforeCaptureRuns() async {
+        final class Sink {
+            var lines: [String] = []
+            var states: [PointingSession.State] = []
+            weak var controller: PointingController?
+        }
+        let sink = Sink()
+        let (controller, _) = make(onPermission: {
+            if let state = sink.controller?.state { sink.states.append(state) }
+            return false
+        }, onLog: { line in
+            sink.lines.append(line)
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.2))
+        })
+        sink.controller = controller
+        controller.handle(.began)
+        controller.handle(.cancelled)
+        #expect(sink.lines.count == 1)
+        #expect(sink.states.allSatisfy { $0 == .idle })
+        #expect(controller.state == .idle)
     }
 
     /// The release self-test publishes a stroke while the ink buffers are still exclusively borrowed,

@@ -9099,14 +9099,14 @@
     },
     {
       "id": "REG-1025",
-      "failure": "On tip f205dc27, Zeus --pointing-selftest aborted with exit 134 after one cancelled pointing-trace (cancel_complete=11) and wrote no receipt. The stripped release binary reported the exclusivity trap in LiveLockSpace's type metadata accessor, the nearest global symbol before the internal pointing ink. Publishing a stroke re-entered the ink export while its buffers were still exclusively borrowed.",
+      "failure": "On tip 56911634, Zeus --pointing-selftest still aborted with exit 134 after outcome=cancelled cancel_complete=11. The stripped binary reported the exclusivity trap at LiveLockSpace's type metadata accessor. The current read ran from a main-queue Swift job (runJobInEstablishedExecutorContext, dispatch_main_queue_drain, CFRunLoop) while the cancel's modification of the turn was still borrowed. NSLog drains that queue before the cancel stores idle.",
       "features": [
         "F09"
       ],
       "check": "native-PointingControllerTests",
       "guard": {
         "file": "Tests/ZeusAppTests/PointingControllerTests.swift",
-        "function": "nestedStrokeExportDoesNotTrap"
+        "function": "aSpoilCancelReleasesTheTurnBeforeCaptureRuns"
       }
     }
   ]

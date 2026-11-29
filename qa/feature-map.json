@@ -4816,6 +4816,10 @@
             {
               "file": "Tests/ZeusAppTests/PointingControllerTests.swift",
               "function": "nestedStrokeExportDoesNotTrap"
+            },
+            {
+              "file": "Tests/ZeusAppTests/PointingControllerTests.swift",
+              "function": "aSpoilCancelReleasesTheTurnBeforeCaptureRuns"
             }
           ]
         },

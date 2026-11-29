@@ -238,8 +238,19 @@ final class PointingController {
         marker.listen()
         if services.drawWhileHeld() { startInk() }
         startSampling()
-        prepareTask = Task { [prepare] in await prepare() }
-        captureTask = Task { [weak self] in await self?.captureAtPointer(generation: generation) }
+        // Yield before touching this controller. The main queue can drain inside the cancel
+        // that follows (NSLog, ordering a panel) and would otherwise run this job while the
+        // cancel still holds the turn.
+        prepareTask = Task { @MainActor in
+            await Task.yield()
+            guard !Task.isCancelled else { return [] }
+            return await prepare()
+        }
+        captureTask = Task { @MainActor [weak self] in
+            await Task.yield()
+            guard !Task.isCancelled, let self else { return }
+            await self.captureAtPointer(generation: generation)
+        }
     }
 
     private func end(event: PointingSession.Event = .keyUp) {
@@ -251,51 +262,53 @@ final class PointingController {
         stopSampling(); stopInk()
         marker.think()
         let id = attempt
-        work = Task { [weak self] in await self?.finishTurn(generation: generation, attempt: id) }
+        work = Task { @MainActor [weak self] in
+            await Task.yield()
+            guard !Task.isCancelled, let self else { return }
+            await self.finishTurn(generation: generation, attempt: id)
+        }
     }
 
+    /// Not inlined, so a caller's read of `metrics` or `session` ends before this body runs,
+    /// and this body's writes end before `releaseHold` calls out to AppKit or NSLog.
+    @inline(never)
     private func cancelHold() {
         let transition = session.send(.spoiled)
         guard transition.changed else { return }
-        halt(clearScreen: true)
-        if let id = attempt { inputs.cancel(id) }
+        let cancelID = attempt
         attempt = nil
-        marker.idle()
-        finishCancel(.cancelled)
+        let line = sealedCancelLine(.cancelled)
         _ = session.send(.cleanedUp)
+        releaseHold(line: line, cancelID: cancelID, clearScreen: true, stopExplanation: false, cancelScreen: false)
     }
 
     /// Esc, or a stop request, while a turn is processing or speaking.
+    @inline(never)
     func interrupt() {
         let transition = session.send(.escape)
         guard transition.changed else { return }
         let began = services.now()
-        halt(clearScreen: false)
-        explanation.stop()
         metrics.stopLatency = services.now() - began
-        explanation.screenContext.cancel()
-        marker.idle()
-        finishCancel(.interrupted)
+        let line = sealedCancelLine(.interrupted)
         _ = session.send(.cleanedUp)
+        releaseHold(line: line, cancelID: nil, clearScreen: false, stopExplanation: true, cancelScreen: true)
     }
 
     /// Sleep, wake or a display change. A hold in progress is dropped without a request; a turn in
     /// flight is stopped; marks are hidden because the capture geometry is no longer valid.
+    @inline(never)
     func systemInterrupt(_ event: PointingSession.Event) {
         let transition = session.send(event)
-        hotkey.interruptGesture()
-        textEntry.hide()
-        guard transition.changed else {
-            if event == .displaysChanged { stopWatching(); hideMarks() }
-            return
+        let stopExplanation = transition.effects.contains(.stopOutput)
+        let outcome: PointingTraceSpans.Outcome = transition.to == .interrupted ? .interrupted : .cancelled
+        let cancelID = transition.changed ? attempt : nil
+        let line = transition.changed ? sealedCancelLine(outcome) : nil
+        if transition.changed {
+            attempt = nil
+            _ = session.send(.cleanedUp)
         }
-        halt(clearScreen: true)
-        if transition.effects.contains(.stopOutput) { explanation.stop() }
-        if let id = attempt { inputs.cancel(id) }
-        attempt = nil
-        marker.idle()
-        finishCancel(transition.to == .interrupted ? .interrupted : .cancelled)
-        _ = session.send(.cleanedUp)
+        releaseSystem(line: line, cancelID: cancelID, stopExplanation: stopExplanation,
+                      changed: transition.changed, unchangedDisplay: !transition.changed && event == .displaysChanged)
     }
 
     private func installSystemObservers() {
@@ -350,6 +363,50 @@ final class PointingController {
         emitTrace(outcome)
     }
 
+    /// Writes the cancel mark and returns the trace line. No AppKit and no log, so the
+    /// exclusive borrow of `metrics` ends before the caller reaches `releaseHold`.
+    @inline(never)
+    private func sealedCancelLine(_ outcome: PointingTraceSpans.Outcome) -> String? {
+        let now = services.now()
+        metrics.spans.mark(.cancelComplete, at: now)
+        guard !traceEmitted, !metrics.spans.isEmpty else { return nil }
+        traceEmitted = true
+        return metrics.spans.line(outcome: outcome)
+    }
+
+    /// Call-outs for a cancel. `session` and `metrics` are already stored. NSLog and panel
+    /// ordering can drain the main queue; a capture job may run here only after the borrow ended.
+    @inline(never)
+    private func releaseHold(line: String?, cancelID: UUID?, clearScreen: Bool, stopExplanation: Bool, cancelScreen: Bool) {
+        halt(clearScreen: clearScreen)
+        if stopExplanation { explanation.stop() }
+        if cancelScreen { explanation.screenContext.cancel() }
+        if let cancelID { inputs.cancel(cancelID) }
+        marker.idle()
+        if let line {
+            let log = services.log
+            log(line)
+        }
+    }
+
+    @inline(never)
+    private func releaseSystem(line: String?, cancelID: UUID?, stopExplanation: Bool, changed: Bool, unchangedDisplay: Bool) {
+        hotkey.interruptGesture()
+        textEntry.hide()
+        guard changed else {
+            if unchangedDisplay { stopWatching(); hideMarks() }
+            return
+        }
+        halt(clearScreen: true)
+        if stopExplanation { explanation.stop() }
+        if let cancelID { inputs.cancel(cancelID) }
+        marker.idle()
+        if let line {
+            let log = services.log
+            log(line)
+        }
+    }
+
     private func fail(_ message: String) {
         let transition = session.send(.failure(message))
         guard transition.changed else { return }
@@ -392,6 +449,7 @@ final class PointingController {
 
     /// One event-driven capture, only when the owner already granted Screen Recording.
     private func captureAtPointer(generation: Int) async {
+        if Task.isCancelled { return }
         guard services.hasScreenPermission() else {
             if !screenNoticeShown {
                 screenNoticeShown = true
@@ -632,9 +690,21 @@ final class PointingController {
         let generation = session.generation
         metrics.releaseAt = services.now()
         marker.think()
-        prepareTask = Task { [prepare] in await prepare() }
-        captureTask = Task { [weak self] in await self?.captureAtPointer(generation: generation) }
-        work = Task { [weak self] in await self?.finishTextTurn(generation: generation, text: text) }
+        prepareTask = Task { @MainActor in
+            await Task.yield()
+            guard !Task.isCancelled else { return [] }
+            return await prepare()
+        }
+        captureTask = Task { @MainActor [weak self] in
+            await Task.yield()
+            guard !Task.isCancelled, let self else { return }
+            await self.captureAtPointer(generation: generation)
+        }
+        work = Task { @MainActor [weak self] in
+            await Task.yield()
+            guard !Task.isCancelled, let self else { return }
+            await self.finishTextTurn(generation: generation, text: text)
+        }
     }
 
     private func finishTextTurn(generation: Int, text: String) async {
