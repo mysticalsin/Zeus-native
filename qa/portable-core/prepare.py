@@ -226,6 +226,11 @@ GROUPS = {
              "Chime/ChimeTone.swift", "Chime/ChimeFileAccess.swift"),
         tests("ChimeTests"),
     ),
+    # Foundation only. Snippets and link cleaning. No pasteboard and no network.
+    "text-tools": (
+        core("TopBar/SnippetDesk.swift", "TopBar/LinkClean.swift"),
+        tests("SnippetDeskTests", "LinkCleanTests"),
+    ),
     # Optional: the Linux Foundation replaceItemAt limitation affects persistence tests here.
     "wiki": (
         core("MeetingCopilot.swift", "ZeusPaths.swift", "Scribe/ScribeCapture.swift", "Scribe/ScribeNotes.swift",

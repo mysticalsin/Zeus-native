@@ -9168,6 +9168,18 @@
         "file": "Tests/ZeusCoreTests/DisplayDeskTests.swift",
         "function": "aLevelOutsideZeroToOneIsRefused"
       }
+    },
+    {
+      "id": "REG-1031",
+      "failure": "A snippet left the clipboard token unexpanded.",
+      "features": [
+        "F01"
+      ],
+      "check": "portable-text-tools",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/SnippetDeskTests.swift",
+        "function": "expandsClipboardDateAndTime"
+      }
     }
   ]
 }

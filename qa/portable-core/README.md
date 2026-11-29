@@ -44,6 +44,7 @@ Use `--output /path/to/new-directory` to retain artifacts at a chosen location. 
 | `sound-desk` | The Music-notch sound desk, the writer port, and the notch rows bound to the readout | A real device write, a process tap, the Mac notch view and the menu bar |
 | `machine-glance` | CPU, memory and battery rows taken from a meter reading | A live sample, the Machine tab, graphs, GPU, fans and network |
 | `display-desk` | The display desk and its tests: per-display hardware level, software shade, order, and one main display | Screen reads, display writes, the notch view, and the menu bar |
+| `text-tools` | Snippet expansion, the snippet list, and tracking-parameter removal, with their tests | The pasteboard, the clock, the network, and the notch view |
 | `wiki` (optional) | Complete Wiki files/tests and the exact `ScribeMeetingRecord` declaration | Native filesystem semantics and the app's learning integration |
 | `keychain` | KeychainStore, the AI connection registry and its tests, with an in-memory backend | macOS Keychain API, the Settings card, and any live provider call |
 
