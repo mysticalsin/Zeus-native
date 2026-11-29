@@ -139,6 +139,8 @@ final class PointingController {
     private var inkTrail = VisualInk()
     private var traceEmitted = true
     private var systemObservers: [NSObjectProtocol] = []
+    /// A stroke publish can spin the run loop back into `sample` while this call still holds the ink.
+    private var insideSample = false
 
     init(explanation: ExplanationController, services: Services = Services(), inputs: Inputs? = nil, marker: Marker,
          prepare: @escaping () async -> [PointingProviderPath], recordAudio: @escaping (Double) -> Void = { _ in }) {
@@ -324,7 +326,10 @@ final class PointingController {
 
     // MARK: Trace spans
 
-    private func mark(_ mark: PointingTraceSpans.Mark) { metrics.spans.mark(mark, at: services.now()) }
+    private func mark(_ mark: PointingTraceSpans.Mark) {
+        let now = services.now()
+        metrics.spans.mark(mark, at: now)
+    }
 
     private func beginSpans() {
         metrics.spans = PointingTraceSpans(); traceEmitted = false
@@ -334,7 +339,9 @@ final class PointingController {
     private func emitTrace(_ outcome: PointingTraceSpans.Outcome) {
         guard !traceEmitted, !metrics.spans.isEmpty else { return }
         traceEmitted = true
-        services.log(metrics.spans.line(outcome: outcome))
+        let line = metrics.spans.line(outcome: outcome)
+        let log = services.log
+        log(line)
     }
 
     /// A cancelled or interrupted turn is finished once its work is stopped.
@@ -358,7 +365,12 @@ final class PointingController {
     }
 
     private func halt(clearScreen: Bool) {
-        stopSampling(); stopInk(); cancelTasks(); stopWatching()
+        // Drop the sampler and the capture task before any window call. Ordering a panel can
+        // spin the run loop, and that must not start a capture while this turn is still tearing down.
+        stopSampling()
+        cancelTasks()
+        stopInk()
+        stopWatching()
         explanation.desktopTurn = nil
         if clearScreen { explanation.screenContext.cancel(); explanation.screenContext.clear() }
     }
@@ -523,6 +535,9 @@ final class PointingController {
     /// The pointer path itself is the ink: hovering draws, a pause starts a new shape, and nothing
     /// here takes the mouse, so clicks and focus stay with the app underneath.
     func sample(at point: CGPoint? = nil) {
+        guard !insideSample else { return }
+        insideSample = true
+        defer { insideSample = false }
         guard session.state == .listening || session.state == .drawing else { return }
         if metrics.spans.times[.firstMic] == nil, explanation.microphone.state == .listening { mark(.firstMic) }
         let location = point ?? services.mouseLocation()

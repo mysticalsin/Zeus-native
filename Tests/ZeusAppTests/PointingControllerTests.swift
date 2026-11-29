@@ -207,4 +207,21 @@ struct PointingControllerTests {
         controller.systemInterrupt(.systemWake)
         #expect(controller.state == .idle && calls.cancels == 0 && calls.traces.isEmpty)
     }
+
+    /// The release self-test publishes a stroke while the ink buffers are still exclusively borrowed,
+    /// then a nested sample exports again. That aborts. A nested export must leave the buffers alone.
+    @Test func nestedStrokeExportDoesNotTrap() {
+        let ink = VisualInk()
+        _ = ink.add(CGPoint(x: 0, y: 0), at: 0)
+        _ = ink.add(CGPoint(x: 20, y: 4), at: 0.2)
+        let nested = Calls()
+        ink.duringExport = {
+            nested.begins += 1
+            #expect(ink.smoothed.isEmpty)
+        }
+        let strokes = ink.smoothed
+        ink.duringExport = nil
+        #expect(nested.begins == 1)
+        #expect(strokes.count == 1 && strokes[0].count >= 2)
+    }
 }

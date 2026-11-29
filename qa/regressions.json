@@ -9096,6 +9096,18 @@
         "file": "qa/release-scripts/test_release_scripts.py",
         "function": "test_shared_personality_stays_one_routine"
       }
+    },
+    {
+      "id": "REG-1025",
+      "failure": "On tip f205dc27, Zeus --pointing-selftest aborted with exit 134 after one cancelled pointing-trace (cancel_complete=11) and wrote no receipt. The stripped release binary reported the exclusivity trap in LiveLockSpace's type metadata accessor, the nearest global symbol before the internal pointing ink. Publishing a stroke re-entered the ink export while its buffers were still exclusively borrowed.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-PointingControllerTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/PointingControllerTests.swift",
+        "function": "nestedStrokeExportDoesNotTrap"
+      }
     }
   ]
 }

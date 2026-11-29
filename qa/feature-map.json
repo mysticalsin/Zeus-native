@@ -4812,6 +4812,10 @@
             {
               "file": "Tests/ZeusAppTests/PointingControllerTests.swift",
               "function": "systemEventsWhileIdleChangeNothing"
+            },
+            {
+              "file": "Tests/ZeusAppTests/PointingControllerTests.swift",
+              "function": "nestedStrokeExportDoesNotTrap"
             }
           ]
         },
