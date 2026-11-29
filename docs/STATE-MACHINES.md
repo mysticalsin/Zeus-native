@@ -14,6 +14,12 @@ reviewed and left, Pointing is explicit (22). Nothing could be compiled in the a
 
 ## Added after the audit
 
+### 29. Sound desk. EXPLICIT from the start
+
+`TopBar/SoundDesk.swift`: one value holds the lanes, the routes and the microphone word. Volume, pin, route and mute requests are events. Device writes are effects, and only while the Music section is open, except the microphone shortcut, which may ask while the section is closed. A mute is confirmed only by a later switch reading. A missing route clears that lane's choice and, while open, asks for the system default.
+
+
+
 ### 23. Scribe meeting start and call end. EXPLICIT from the start (2026-11-11), one machine from sighting to result (2026-11-14)
 - Where: `ZeusCore/Scribe/ScribeAutoStart.swift` (`ScribeAutoStartMachine`), driven by `Zeus/Scribe/ScribeAutoStartController.swift` through the ports `ScribeStartPort` (Scribe), `ScribeOneShotScheduling`, `ScribeMeetingCardRendering` and a microphone answer, fed by `ScribeCallWatcher` (Core Audio wake-ups in `ScribeMicActivity.swift`, one calendar reader `ScribeCalendarReader`, a plan from `ZeusCore/Scribe/ScribeDetectorPlan.swift`), drawn by `ScribeMeetingCardPanel.swift`. Setting `scribe.autoStart`: Off, Ask me (default), Start automatically.
 - States: idle, upcoming (the heads-up: a calendar meeting starts within 2 min, one card for 20 s, longer under the pointer), armed (seen, debouncing 3 s; `offerUntil` keeps a standing heads-up on screen through the check), prompting (the offer, 20 s, with the reason an automatic start is blocked), countingDown (5 s, Cancel), held (Scribe is still ending or saving the last meeting; `startOwed` is a tap or Switch that starts when Scribe is free), starting (one `ScribeStartAttempt`: meeting, origin tap or automatic, previous session, session), recording (Recording confirmed for 1.5 s, then watched until Scribe is idle), failed (60 s, longer under the pointer). The memory of what was done about each meeting is `ScribeMeetingLedger`, not a state.
