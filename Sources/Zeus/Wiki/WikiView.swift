@@ -259,8 +259,6 @@ private struct WikiTopBar: View {
                 .font(.system(size: 11)).foregroundStyle(Theme.cloudSecondary)
                 .lineLimit(1)
             Spacer(minLength: 0)
-                .accessibilityLabel("Say what the memory page button says")
-                .accessibilityLabel("Say what the memory bar button says")
             Button("Send to vault…") { controller.beginVaultExport() }
                 .accessibilityHint("Choose Memory pages and review a new note before exporting to your configured vault.")
             Button("Update from meetings") { controller.refreshFromMeetings(force: true) }
@@ -276,9 +274,6 @@ private struct WikiTopBar: View {
             .accessibilityHint(controller.settingsUnreadable
                 ? "Unavailable until you reset Memory's settings."
                 : "While on, Zeus adds nothing new to Memory.")
-                .accessibilityLabel("Say whether memory learning is on")
-                .accessibilityLabel("Say whether Memory settings could be read")
-                .accessibilityLabel("Say how many memory pages need review")
         }
         .padding(.horizontal, 14).padding(.vertical, 10)
     }
@@ -289,10 +284,6 @@ private struct WikiBanners: View {
 
     var body: some View {
         VStack(spacing: 6) {
-            HStack {
-                Spacer(minLength: 0)
-                    .accessibilityLabel("Say whether Memory settings could be read")
-            }
             if controller.settingsUnreadable {
                 WikiBanner(
                     text: "Memory's settings couldn't be read, so learning stays paused. Deleting and forgetting meetings still work. Resetting keeps a copy of the unreadable file and turns learning on again.",
@@ -389,8 +380,6 @@ private struct WikiSidebar: View {
                 Text("\(pages.count) of \(controller.pages.count) pages")
                     .font(.caption).foregroundStyle(Theme.cloudSecondary)
                     .accessibilityIdentifier("memory.results")
-                    .accessibilityLabel("Say how many memory pages")
-                    .accessibilityLabel("Say what the memory bar button says")
                 Spacer(minLength: 0)
                 Button("Clear search") { controller.query = ""; searchFocused = true }
                     .font(.caption)
@@ -545,7 +534,6 @@ private struct WikiReviewBanner: View {
                 .font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.cloudPrimary)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
-                .accessibilityLabel("Say how many memory pages need review")
             Button("I've reviewed this") { controller.markReviewed() }
                 .accessibilityHint("Confirms you checked this page. Export and promotion become available again.")
         }
@@ -730,7 +718,6 @@ private struct WikiActions: View {
 
     var body: some View {
         HStack(spacing: 8) {
-                .accessibilityLabel("Say what the memory page button says")
             Button(page.pinned ? "Unpin" : "Pin") { controller.togglePin(page.id) }
                 .accessibilityHint("Keeps this page at the top of the list.")
             if page.scope == .global {

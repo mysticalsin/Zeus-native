@@ -9228,6 +9228,31 @@
         "file": "Tests/ZeusCoreTests/ChatDismissTests.swift",
         "function": "aFinishedIdleChatArmsAndTypingOrABusyReplyDoesNot"
       }
+    },
+    {
+      "id": "REG-1037",
+      "failure": "ZEU-7: gold-probe cleanup left speaker-button labels with no view. WikiActions in WikiView.swift does not compile, so scripts/bundle.sh cannot build the Mac package. The same cleanup stacked a row above Record and Notifications, so Record scrolled and the alerts list grew until the page clipped it. The Memory actions start on a real button, the Record card is the only row, and alerts scroll inside the page.",
+      "features": [
+        "F08"
+      ],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_source_lint.py",
+        "function": "test_record_and_notifications_fit_without_probe_rows"
+      }
+    },
+    {
+      "id": "REG-1038",
+      "failure": "ZEU-7: WikiActions in Sources/Zeus/Wiki/WikiView.swift opened with .accessibilityLabel(\"Say what the memory page button says\") and no view. scripts/bundle.sh cannot compile the Mac package until that label is gone and the first statement in the actions row is a button.",
+      "features": [
+        "F10",
+        "S06"
+      ],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_source_lint.py",
+        "function": "test_wiki_actions_compiles_without_an_orphaned_memory_label"
+      }
     }
   ]
 }

@@ -139,18 +139,6 @@ struct SettingOptionRow: View {
     @ViewBuilder private var control: some View {
         switch option.kind {
         case .toggle:
-            if option.id == "pointing.enabled" {
-                    .accessibilityLabel("Say how the pointing trail is set")
-            }
-            if option.id == "talk.seeScreen" {
-                    .accessibilityLabel("Say how talk sight is set")
-            }
-            if option.id == "explanation.enabled" {
-                    .accessibilityLabel("Say whether visual explanations are on")
-            }
-            if option.id == "present.physicalPointer" {
-                    .accessibilityLabel("Say the system pointer switch and engine")
-            }
             if option.id == "general.launchAtLogin" {
                 GlassToggle(isOn: Binding(get: { store.bool(option.id) },
                                           set: { store.set(option.id, $0 ? "true" : "false") }), label: option.title)
@@ -164,12 +152,6 @@ struct SettingOptionRow: View {
                     GlassSegmented(options: pairs, selection: store.stringBinding(option.id))
                 } else {
                     GlassMenu(options: pairs, selection: store.stringBinding(option.id))
-                }
-                if option.id == "pointing.shortcut" {
-                        .accessibilityLabel("Say which keys point")
-                }
-                if option.id == "pointing.provider" {
-                        .accessibilityLabel("Say who pointing asks")
                 }
                 if option.id.hasPrefix("sound."), option.id.hasSuffix("Style") {
                     Button { SoundStyles.preview(option: option.id) } label: { Image(systemName: "play.fill") }

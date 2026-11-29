@@ -43,7 +43,11 @@ struct AlertsGroupedList: View {
                     }
                 }
             }
+            // The page proposes a fixed height. Without this, the scroll view grows to the list
+            // and the ancestor clips it, so the alerts cannot be reached without a broken scroll.
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
     private func summary(_ groups: [AlertGroup]) -> String {

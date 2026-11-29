@@ -41,7 +41,6 @@ struct PanelView: View {
                     .foregroundStyle(Theme.cloudPrimary)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
-                    .accessibilityLabel("Say what the panel chrome button says")
                 Text("v\(ZeusCoreVersion.string)")
                     .font(Glass.caption)
                     .foregroundStyle(Theme.cloudQuiet)
@@ -54,10 +53,6 @@ struct PanelView: View {
             }
 
             Card(title: "Permissions") {
-                HStack {
-                    Spacer()
-                        .accessibilityLabel("Say what the claude panel button says")
-                }
                 if permissions.allGranted {
                     StatusRow(name: "All permissions are on", ok: true, detail: "")
                         .accessibilityElement(children: .combine)
@@ -80,7 +75,6 @@ struct PanelView: View {
                     .accessibilityElement(children: .combine)
                 Note(permissions.hookMessage
                      ?? (permissions.claudeHooksInstalled ? nil : "Adds Zeus's hooks to ~/.claude/settings.json, with a backup. Your other hooks stay."))
-                    .accessibilityLabel("Say what the claude panel button says")
                 Button(permissions.claudeHooksInstalled ? "Disconnect" : "Connect Claude Code") {
                     if permissions.claudeHooksInstalled {
                         permissions.disconnectClaudeCode()
@@ -92,10 +86,6 @@ struct PanelView: View {
             }
 
             Card(title: "Chrome") {
-                HStack {
-                    Spacer()
-                        .accessibilityLabel("Say how Chrome is connected")
-                }
                 StatusRow(name: "Bridge", ok: permissions.chromeHostInstalled,
                           detail: permissions.chromeHostInstalled ? "Registered" : "Off")
                     .accessibilityElement(children: .combine)
@@ -104,7 +94,6 @@ struct PanelView: View {
                     .accessibilityElement(children: .combine)
                 Note(permissions.chromeMessage)
                 HStack {
-                        .accessibilityLabel("Say what the panel chrome button says")
                     Button(permissions.chromeHostInstalled ? "Disconnect" : "Connect Chrome") {
                         if permissions.chromeHostInstalled {
                             permissions.disconnectChrome()
@@ -136,7 +125,6 @@ struct PanelView: View {
                     .font(Glass.body)
                     .foregroundStyle(Theme.cloudPrimary)
                     .tint(OB.controlAccent)
-                    .accessibilityLabel("Say the quick cues and whether Zeus sits next to the cursor")
             }
 
             // The same switch as "Show Zeus in screen shares" in the "..." menu and Settings.

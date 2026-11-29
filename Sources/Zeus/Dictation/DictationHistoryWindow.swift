@@ -140,7 +140,6 @@ struct DictationHistoryView: View {
                 DictationRecordDetail(topBar: topBar, record: record, state: state)
             } else {
                 VStack(spacing: 8) {
-                        .accessibilityLabel("Say what the teach button says")
                     Text("Select a dictation").foregroundStyle(.secondary)
                 }
             }
@@ -164,11 +163,9 @@ private struct DictationRecordDetail: View {
                     .frame(minHeight: 110)
                     .accessibilityLabel("Dictated text")
                 HStack {
-                        .accessibilityLabel("Say what the dictation history button says")
                     Button("Save Correction") { saveCorrection() }
                         .disabled(state.draft == record.result)
                         .keyboardShortcut("s", modifiers: .command)
-                        .accessibilityLabel("Say what the teach button says")
                     Button("Copy") {
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(state.draft, forType: .string)
@@ -192,7 +189,6 @@ private struct DictationRecordDetail: View {
                         Label("Expect the word “\(word)”", systemImage: "character.book.closed")
                     }
                     HStack {
-                            .accessibilityLabel("Say what the teach button says")
                         Button("Add to Vocabulary") {
                             controller?.learn(suggestion)
                             state.suggestion = nil

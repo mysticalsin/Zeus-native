@@ -123,4 +123,13 @@ struct RecordlyRecordNavigationTests {
         #expect(3 * RecordlyRecordLayout.windowTileHeight + 2 * RecordlyRecordLayout.gridSpacing
             <= RecordlyRecordLayout.standardTileRoomHeight)
     }
+
+    @Test func theStandardPageDoesNotScrollAndAnUnfinishedPassDoesNotEither() {
+        let minimum = RecordlyRecordLayout.minimumHeight
+        #expect(RecordlyPageFit.scrolls(offeredHeight: RecordlyPageLayout.innerHeight, minimumHeight: minimum) == false)
+        #expect(RecordlyPageFit.scrolls(offeredHeight: minimum, minimumHeight: minimum) == false)
+        #expect(RecordlyPageFit.scrolls(offeredHeight: 0, minimumHeight: minimum) == false)
+        #expect(RecordlyPageFit.scrolls(offeredHeight: -1, minimumHeight: minimum) == false)
+        #expect(RecordlyPageFit.scrolls(offeredHeight: minimum - 1, minimumHeight: minimum))
+    }
 }
