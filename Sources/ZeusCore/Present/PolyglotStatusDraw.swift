@@ -23,8 +23,7 @@ public enum PolyglotStatusAsk {
 
     /// The language that fits on the card. Blank is nil.
     public static func cardName(_ raw: String) -> String? {
-        let flat = raw.replacingOccurrences(of: "\n", with: " ")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let flat = PolyglotStatusDrawNameBox.trimmedName(raw.replacingOccurrences(of: "\n", with: " "))
         guard !flat.isEmpty else { return nil }
         return String(flat.prefix(TalkDraw.maxTextCharacters))
     }
@@ -139,5 +138,38 @@ public struct PolyglotStatusDraw: Equatable, Sendable {
             guard origin.x.isFinite, origin.y.isFinite else { return nil }
             return origin
         }
+    }
+}
+
+/// The blank check for the name trim in `PolyglotStatusAsk.cardName`.
+/// This type does not read a screen, a language, or a clock.
+public enum PolyglotStatusDrawNameBox {
+    /// Space, tab, newline, carriage return, and no-break space. U+200B is not a member.
+    /// Linux `CharacterSet.whitespacesAndNewlines` treats U+200B as blank, so a language name is not asked of that set.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
+    public static func trimmedName(_ raw: String) -> String {
+        let scalars = raw.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, blankScalars.contains(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if blankScalars.contains(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
     }
 }
