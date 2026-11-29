@@ -2,17 +2,19 @@ import Foundation
 import ZeusCore
 
 /// Puts an earbud connect or disconnect on the closed notch and says the sentence.
-/// A protected cue stays up. A blank device id is dropped.
+/// The TopBar offer asks Canopy. A refusal leaves the notch unchanged. A blank device id is dropped.
 @MainActor
 final class EarbudsNotchPresenter {
     weak var topBar: TopBarModel?
     var say: (String) -> Void = { _ in }
     var hideDetails: () -> Bool = { false }
+    private var canopy = CanopyNotchOffer()
 
     func present(_ facts: EarbudsCueFacts, id: String, speak: Bool) {
         let kind: EarbudsCueShow.Kind = facts.connected ? .connected : .disconnected
         let request = EarbudsCueShow(id: id, name: facts.name, kind: kind)
-        guard EarbudsCuePolicy.mayShow(request, over: occupant(topBar?.cue)) else { return }
+        let decision = canopy.offer(request, visible: occupant(topBar?.cue))
+        guard decision.shown else { return }
         let line = EarbudsNotchCue.make(facts, hideDetails: hideDetails())
         topBar?.show(.earbuds(text: line.text, connected: line.connected))
         if speak, !line.spoken.isEmpty { say(line.spoken) }

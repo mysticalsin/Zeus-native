@@ -6,8 +6,9 @@ earbud sources compile together.
 
 `CanopySlot` is the missing seam. Presence cues become overlay requests, and
 `offer` applies `EarbudsCuePolicy`. A refusal changes nothing and queues nothing.
-TopBar and Notch are left unwired; `scripts/canopy-notch-proof.sh` exits 3 until
-a call exists, and even then it does not accept a pixel receipt.
+`Sources/Zeus/TopBar/CanopyNotchOffer.swift` calls `CanopySlot.offer`. The earbud
+presenter uses that decision before it shows the cue. `scripts/canopy-notch-proof.sh`
+then exits 2. That exit is still pending: the script accepts no pixel receipt.
 
 HeyClicky proof replays `PointingKeyGesture` and `PointingSession`. `PointingSession`
 admits a `PointerGuidePlan`, so the twin also compiles that file and the production

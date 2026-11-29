@@ -30,7 +30,8 @@ bash qa/feature-proof/run.sh --output "$HOME/AI-Brain-build/zeus-feature-proof/r
 
 Expect exit 0. The printed tip and tree match step 1. Fifteen rows are `pass`.
 Six rows are `pending-mac`. Four rows are `not-executed`. Exit 0 does not pass
-the pending rows.
+the pending rows. The `canopy.notch.pixels` evidence says a notch call exists and
+this lane still has no pixel receipt, so that row is not a pass.
 
 If the tree is dirty, the command exits 2 and writes nothing. Do not delete
 files to force a second story for the same tip. Commit the real change, then run
@@ -42,11 +43,10 @@ once on that new tip.
 bash scripts/canopy-notch-proof.sh
 ```
 
-Expect exit 3 and the word `pending`. That is the honest result while
-`Sources/Zeus/TopBar` and `Sources/Zeus/Notch` do not call `CanopySlot.offer`.
-Exit 2 means a call appeared and this script still has no pixel receipt. Neither
-exit is a pass. Do not grant Bluetooth for this step. The decision proof in
-step 2 already ran without a radio.
+Expect exit 2. `Sources/Zeus/TopBar/CanopyNotchOffer.swift` calls `CanopySlot.offer`,
+and the script still accepts no pixel receipt. Exit 2 is not a pass. Exit 3 would
+mean the call disappeared. Do not grant Bluetooth for this step. The decision proof
+in step 2 already ran without a radio.
 
 ## 4. HeyClicky device receipt
 

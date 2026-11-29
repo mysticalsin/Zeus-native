@@ -17,60 +17,89 @@ func show(_ kind: EarbudsCueShow.Kind, id: String = "bud-1", name: String = "Qui
     EarbudsCueShow(id: id, name: name, kind: kind)
 }
 
+/// The notch maps a visible earbud cue to this occupant. The device id lives on the offer.
+let notchEarbuds = EarbudsCueOccupant.earbuds(id: "shown", name: "", connected: true)
+
 func runCanopy() -> [CaseReport] {
     var cases: [CaseReport] = []
 
-    let admitted = CanopySlot.offer(show(.connected), over: .none)
+    var clear = CanopyNotchOffer()
+    let admitted = clear.offer(show(.connected), visible: .none)
+    let direct = CanopySlot.offer(show(.connected), over: .none)
     record(
         &cases, "canopy.connect-over-clear",
-        admitted.shown && admitted.duration == 4 && admitted.queued == 0
-            && admitted.occupant == .earbuds(id: "bud-1", name: "Quiet", connected: true),
+        admitted == direct && admitted.shown && admitted.duration == 4 && admitted.queued == 0
+            && admitted.occupant == .earbuds(id: "bud-1", name: "Quiet", connected: true)
+            && clear.occupant == admitted.occupant,
         "shown 4s queued 0"
     )
 
+    var protectedGate = CanopyNotchOffer()
     var protectedOK = EarbudsProtectedCue.allCases.count == 9
     for cue in EarbudsProtectedCue.allCases {
-        let decision = CanopySlot.offer(show(.connected), over: .protected(cue))
-        if decision.shown || decision.queued != 0 || decision.occupant != .protected(cue) {
+        let decision = protectedGate.offer(show(.connected), visible: .protected(cue))
+        let directDecision = CanopySlot.offer(show(.connected), over: .protected(cue))
+        if decision != directDecision || decision.shown || decision.queued != 0
+            || decision.occupant != .protected(cue) || protectedGate.occupant != .none {
             protectedOK = false
         }
     }
     record(&cases, "canopy.connect-refused-over-protected", protectedOK, "9 protected cues dropped")
 
-    let connected = CanopySlot.offer(show(.connected), over: .none)
-    let levels = CanopySlot.offer(show(.levels), over: connected.occupant)
-    let gone = CanopySlot.offer(show(.disconnected), over: levels.occupant)
-    let after = CanopySlot.offer(show(.levels), over: gone.occupant)
-    let journeyOK = levels.shown && levels.duration == 4 && gone.shown && gone.duration == 3
+    var journey = CanopyNotchOffer()
+    let connected = journey.offer(show(.connected), visible: .none)
+    let levels = journey.offer(show(.levels), visible: notchEarbuds)
+    let gone = journey.offer(show(.disconnected), visible: notchEarbuds)
+    let after = journey.offer(show(.levels), visible: notchEarbuds)
+    let directConnected = CanopySlot.offer(show(.connected), over: .none)
+    let directLevels = CanopySlot.offer(show(.levels), over: directConnected.occupant)
+    let directGone = CanopySlot.offer(show(.disconnected), over: directLevels.occupant)
+    let directAfter = CanopySlot.offer(show(.levels), over: directGone.occupant)
+    let journeyOK = connected == directConnected && levels == directLevels && gone == directGone
+        && after == directAfter && levels.shown && levels.duration == 4 && gone.shown && gone.duration == 3
         && gone.occupant == .earbuds(id: "bud-1", name: "Quiet", connected: false)
         && after.shown == false && after.queued == 0 && after.occupant == gone.occupant
     record(&cases, "canopy.levels-then-disconnect-blocks-levels", journeyOK, "shown shown shown refused queued 0")
 
+    var same = CanopyNotchOffer()
+    _ = same.offer(show(.connected), visible: .none)
     let other = EarbudsCueOccupant.earbuds(id: "bud-1", name: "Quiet", connected: true)
-    let jumped = CanopySlot.offer(show(.levels, id: "bud-2"), over: other)
+    let jumped = same.offer(show(.levels, id: "bud-2"), visible: notchEarbuds)
+    let directJumped = CanopySlot.offer(show(.levels, id: "bud-2"), over: other)
     record(
         &cases, "canopy.levels-same-id-only",
-        jumped.shown == false && jumped.occupant == other,
+        jumped == directJumped && jumped.shown == false && jumped.occupant == other && same.occupant == other,
         "other id refused"
     )
 
-    let blank = CanopySlot.offer(show(.connected, id: " \n"), over: .none)
-    record(&cases, "canopy.blank-id-refused", blank.shown == false && blank.occupant == .none, "blank dropped")
+    var blankGate = CanopyNotchOffer()
+    let blank = blankGate.offer(show(.connected, id: " \n"), visible: .none)
+    record(
+        &cases, "canopy.blank-id-refused",
+        blank.shown == false && blank.occupant == .none && blankGate.occupant == .none,
+        "blank dropped"
+    )
 
-    let kept = CanopySlot.offer(show(.connected, id: "\u{200B}bud-1"), over: .none)
+    var keptGate = CanopyNotchOffer()
+    let kept = keptGate.offer(show(.connected, id: "\u{200B}bud-1"), visible: .none)
     record(
         &cases, "canopy.zero-width-id-kept",
-        kept.shown && kept.occupant == .earbuds(id: "\u{200B}bud-1", name: "Quiet", connected: true),
+        kept.shown && kept.occupant == .earbuds(id: "\u{200B}bud-1", name: "Quiet", connected: true)
+            && keptGate.occupant == kept.occupant,
         "zero-width id kept"
     )
 
     let cue = EarbudsCue(id: EarbudsID("bud-1"), name: "Quiet", event: .connected, levels: [.left: .fresh(80)])
     let mapped = CanopySlot.show(from: cue)
-    let mappedDecision = CanopySlot.offer(mapped, over: .earbuds(id: "bud-1", name: "Quiet", connected: true))
+    var mappedGate = CanopyNotchOffer()
+    _ = mappedGate.offer(show(.connected), visible: .none)
+    let mappedDecision = mappedGate.offer(mapped, visible: notchEarbuds)
+    let directMapped = CanopySlot.offer(mapped, over: .earbuds(id: "bud-1", name: "Quiet", connected: true))
     let described = String(describing: mapped)
     record(
         &cases, "canopy.presence-cue-maps-levels",
-        mapped.kind == .levels && mapped.id == "bud-1" && mappedDecision.shown && mappedDecision.queued == 0
+        mapped.kind == .levels && mapped.id == "bud-1" && mappedDecision == directMapped
+            && mappedDecision.shown && mappedDecision.queued == 0
             && described == "earbuds" && described.contains("Quiet") == false,
         "levels update; description omits the name"
     )
