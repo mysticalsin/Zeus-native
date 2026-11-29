@@ -27,10 +27,17 @@ enum PointingTargetProbe {
     /// Overall budget for one probe, including the attribute reads.
     static let budget: TimeInterval = 0.05
 
+    /// Runs on the main actor immediately before the system hit test. The controller hides its
+    /// full-screen drawing here so the element under the pointer is the control, not that panel.
+    @MainActor static var prepareHitTest: (@MainActor () -> Void)?
+    @MainActor static var finishHitTest: (@MainActor () -> Void)?
+
     /// Main actor only: AX calls from this process stay on the main thread (repo rule). Each call is
     /// bounded by the 0.1 s messaging timeout and the attribute reads by `budget`.
     /// `quartzPoint` is already in Quartz global space.
     @MainActor static func hitTest(atQuartzPoint point: CGPoint) -> PointingRawTarget? {
+        prepareHitTest?()
+        defer { finishHitTest?() }
         guard AXIsProcessTrusted(), point.x.isFinite, point.y.isFinite else { return nil }
         let started = ProcessInfo.processInfo.systemUptime
         let system = AXUIElementCreateSystemWide()

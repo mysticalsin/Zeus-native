@@ -306,6 +306,15 @@ final class PointingController {
         explanation.onTranscriptFinal = { [weak self] in self?.mark(.transcriptFinal) }
         explanation.onRequestSent = { [weak self] in self?.mark(.requestSent) }
         explanation.onFirstValidBeat = { [weak self] in self?.mark(.firstValidBeat) }
+        // A full-screen drawing panel is an AXGroup. Hide it for the hit test itself, or the
+        // probe lands on the panel instead of the control underneath.
+        PointingTargetProbe.prepareHitTest = { [weak explanation] in
+            explanation?.overlay.beginHitTestPassThrough()
+            MarkOverlay.shared.hide()
+        }
+        PointingTargetProbe.finishHitTest = { [weak explanation] in
+            explanation?.overlay.endHitTestPassThrough()
+        }
     }
 
     var state: PointingSession.State { session.state }
@@ -679,6 +688,10 @@ final class PointingController {
         metrics.turns += 1; metrics.requestsSent += 1
         metrics.droppedSamples = trace.droppedSamples
         inputs.finish(id)
+        // The tasks have finished. Leaving the handles set reports a pending task after the turn.
+        prepareTask = nil
+        captureTask = nil
+        work = nil
     }
 
     func buildTurn() async -> ExplanationController.PointingTurn {

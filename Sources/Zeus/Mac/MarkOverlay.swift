@@ -234,6 +234,8 @@ final class MarkOverlay {
         panel.hasShadow = false
         panel.level = .screenSaver
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+        panel.setAccessibilityElement(false)
+        panel.setAccessibilityHidden(true)
         ZeusWindowSharing.apply(to: panel, visibleInShare: lastVisibleInShare, surface: .zeusStandard)
         let view = MarkCaptureView(frame: CGRect(origin: .zero, size: frame.size))
         view.owner = self

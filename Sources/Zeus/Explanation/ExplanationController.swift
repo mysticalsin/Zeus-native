@@ -205,6 +205,9 @@ final class ExplanationController {
     func prepareDesktopSession(maxAge: TimeInterval = 600) {
         guard !isClosing else { return }
         desktopCard.end() // A new hold starts a new turn: the last card goes.
+        // A reused session used to return here and leave the previous turn's full-screen
+        // drawing up. Accessibility then hit that panel (an AXGroup) instead of the control.
+        overlay.hide()
         if let history, let started = desktopSessionStart, Date().timeIntervalSince(started) < maxAge,
            history.canonicalScene.sessionID == requestedConversationID { return }
         stop(); screenContext.clear(); overlay.hide()
