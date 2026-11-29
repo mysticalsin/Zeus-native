@@ -23,6 +23,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem!
     private var menuBarMeters: MenuBarMetersController?
     private var menuBarSound: MenuBarSoundController?
+    /// menuBarSnap: snap actions on the existing Zeus icon. Nil when a QA startup denies it.
+    private var menuBarSnap: MenuBarSnapController?
     private var panel: MenuBarPanel!
     private var menuBarClipboard: MenuBarClipboardController?
     private let preferences: Preferences?
@@ -120,6 +122,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if on(.insomniaShutdown) { InsomniaController.shared.shutdown() }
         // The meters item and its two-second refresh go with the process.
         menuBarMeters?.stop()
+        // menuBarSnap: the snap actions go with the process. The icon stays the status item.
+        menuBarSnap?.stop()
         // A Memory edit typed inside its 600 ms pause is written before Zeus goes.
         if on(.panelUI) { WikiController.shared.flushEdit() }
         // menuBarAppSwitcher: the front-app watch ends with the process. The icon stays the status item.
@@ -160,6 +164,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let sound = MenuBarSoundController(item: statusItem, button: button)
             sound.start()
             menuBarSound = sound
+        }
+        // menuBarSnap: left, right, top and a named preset on this same icon. A QA startup keeps the icon alone.
+        if on(.menuBarSnap) {
+            let snap = MenuBarSnapController(item: statusItem)
+            snap.start()
+            menuBarSnap = snap
         }
 
         if on(.buddy) {
@@ -1558,6 +1568,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(.separator())
         if let menuBarSound {
             for item in menuBarSound.menuItems() { menu.addItem(item) }
+            menu.addItem(.separator())
+        }
+        // menuBarSnap: left, right, top and the named preset. Left click stays the Zeus panel.
+        if let menuBarSnap {
+            for item in menuBarSnap.menuItems() { menu.addItem(item) }
             menu.addItem(.separator())
         }
         menu.addItem(withTitle: "Settings…", action: #selector(openSettingsFromMenu), keyEquivalent: "").target = self

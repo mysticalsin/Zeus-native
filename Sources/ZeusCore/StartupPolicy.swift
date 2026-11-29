@@ -8,6 +8,8 @@ public enum StartupService: String, CaseIterable, Sendable {
     case menuBarMeters
     // Microphone mute and playing apps on the Zeus icon. QA keeps only the bare icon.
     case menuBarSound
+    // Left, right, top and a named preset on the existing Zeus icon. QA keeps only the bare icon.
+    case menuBarSnap
     // Everything else is denied in QA, including the permission status read, the notch and the menu bar
     // panel (non-interactive startup).
     case permissionStatusRead, notchUI, panelUI, intelligence, windowSharing, systemNotifications

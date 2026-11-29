@@ -161,6 +161,7 @@ struct StartupPolicyTests {
             .menuBarAppSwitcher,
             .notchUI, .panelUI, .intelligence, .windowSharing, .systemNotifications, .facePresence,
             .menuBarSound,
+            .menuBarSnap,
         ]
         for service in mustDeny { #expect(!StartupPolicy.qaAllowed.contains(service), "\(service)") }
     }
