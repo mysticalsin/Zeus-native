@@ -20,7 +20,9 @@ reviewed and left, Pointing is explicit (22). Nothing could be compiled in the a
 
 `TopBar/SoundDeskWriter.swift` carries the effects to a port. An input effect is followed by one microphone read, and that read is the next event. A refused effect stays a refusal. The Music rows in `SoundDeskNotch` copy the readout's words. `TopBar/MachineGlance.swift` is not part of this machine: it is three meter rows from a `MenuBarReading`.
 
+### 30. Display desk. EXPLICIT from the start
 
+`TopBar/DisplayDesk.swift`: one value holds the panels. A hardware level and a software shade are events. Display writes are effects, and only while the desk is open. A shade does not change the hardware level. Panels are ordered from left to right, and exactly one is main. A missing display, a blank id, and a level that is not a finite 0 to 1 change nothing. Closing the desk writes nothing and keeps the asks.
 
 ### 23. Scribe meeting start and call end. EXPLICIT from the start (2026-11-11), one machine from sighting to result (2026-11-14)
 - Where: `ZeusCore/Scribe/ScribeAutoStart.swift` (`ScribeAutoStartMachine`), driven by `Zeus/Scribe/ScribeAutoStartController.swift` through the ports `ScribeStartPort` (Scribe), `ScribeOneShotScheduling`, `ScribeMeetingCardRendering` and a microphone answer, fed by `ScribeCallWatcher` (Core Audio wake-ups in `ScribeMicActivity.swift`, one calendar reader `ScribeCalendarReader`, a plan from `ZeusCore/Scribe/ScribeDetectorPlan.swift`), drawn by `ScribeMeetingCardPanel.swift`. Setting `scribe.autoStart`: Off, Ask me (default), Start automatically.

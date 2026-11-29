@@ -9156,6 +9156,18 @@
         "file": "Tests/ZeusCoreTests/MachineGlanceTests.swift",
         "function": "theGlanceIsCpuMemoryAndBatteryOnly"
       }
+    },
+    {
+      "id": "REG-1032",
+      "failure": "A non-finite display level, and a level outside 0 to 1, was stored as a hardware ask.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-display-desk",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DisplayDeskTests.swift",
+        "function": "aLevelOutsideZeroToOneIsRefused"
+      }
     }
   ]
 }
