@@ -9072,6 +9072,18 @@
         "file": "qa/release-scripts/test_release_scripts.py",
         "function": "test_defining_personality_object_actually_changes"
       }
+    },
+    {
+      "id": "REG-1023",
+      "failure": "On tip b6d01511, hide-visual-personality rewrote the BSD __.SYMDEF index as out/m000001.o. llvm-nm reported The file was not recognized as a valid object file and aborted before rust_eh_personality was renamed, so libzeus_visual.a still had T _rust_eh_personality and no _zeus_visual_eh_personality.",
+      "features": [
+        "S06"
+      ],
+      "check": "release-mocks",
+      "guard": {
+        "file": "qa/release-scripts/test_release_scripts.py",
+        "function": "test_bsd_symbol_index_is_not_an_object"
+      }
     }
   ]
 }

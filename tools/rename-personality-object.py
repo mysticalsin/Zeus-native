@@ -9,9 +9,11 @@ over the native symbol table. A native redefine then never shows up.
 This rewrites the native symbol table when the old name is still there, and
 renames embedded bitcode sections so the native names are what llvm-nm prints.
 Undefined references of the same symbol move with the definition. N_EXT is left
-set so the renamed definition stays linkable. Pure bitcode members are renamed
-with llvm-dis and llvm-as from the same directory as llvm-objcopy when those
-tools exist (ZEUS_LLVM_BIN).
+set so the renamed definition stays linkable. Members that do not contain the
+symbol are returned unchanged. Little-endian Mach-O (CF FA ED FE, the arm64
+macOS object clang and rustc write) is read as 64-bit little-endian. Pure
+bitcode members are renamed with llvm-dis and llvm-as from the same directory
+as llvm-objcopy when those tools exist (ZEUS_LLVM_BIN).
 """
 
 import os
@@ -203,30 +205,44 @@ def rewrite_elf(data, old, new):
     return bytes(data)
 
 
+def _macho_class(magic):
+    # MH_CIGAM_64 / MH_MAGIC_64 / MH_CIGAM / MH_MAGIC. Little-endian Mach-O,
+    # which is what clang and rustc write for arm64 macOS, starts CF FA ED FE.
+    # The FE ED FA CF byte string is the big-endian 64-bit magic, not that file.
+    if magic == b"\xcf\xfa\xed\xfe":
+        return True, "little", 32
+    if magic == b"\xfe\xed\xfa\xcf":
+        return True, "big", 32
+    if magic == b"\xce\xfa\xed\xfe":
+        return False, "little", 28
+    if magic == b"\xfe\xed\xfa\xce":
+        return False, "big", 28
+    return None
+
+
 def rewrite_macho(data, old, new):
-    magic = data[:4]
-    if magic in (b"\xfe\xed\xfa\xcf", b"\xce\xfa\xed\xfe"):
-        wide = True
-        endian = "little" if magic == b"\xfe\xed\xfa\xcf" else "big"
-        header = 32
-    else:
-        wide = False
-        endian = "little" if magic == b"\xfe\xed\xfa\xce" else "big"
-        header = 28
+    layout = _macho_class(data[:4])
+    if layout is None:
+        return bytes(data)
+    wide, endian, header = layout
+    original = bytes(data)
+    if header + 8 > len(data):
+        return original
     ncmds = _u(data, 16, 4, endian)
     sizeofcmds = _u(data, 20, 4, endian)
-    if header + sizeofcmds > len(data):
-        return bytes(data)
+    commands_end = header + sizeofcmds
+    if sizeofcmds < 8 or commands_end > len(data) or ncmds > 4096:
+        return original
     cursor = header
     sym = None
     segments = []
     for _ in range(ncmds):
-        if cursor + 8 > len(data):
-            break
+        if cursor + 8 > commands_end:
+            return original
         cmd = _u(data, cursor, 4, endian)
         cmdsize = _u(data, cursor + 4, 4, endian)
-        if cmdsize < 8 or cursor + cmdsize > len(data):
-            break
+        if cmdsize < 8 or cursor + cmdsize > commands_end:
+            return original
         if cmd == 0x2 and cmdsize >= 24:  # LC_SYMTAB
             sym = {
                 "at": cursor,
@@ -238,6 +254,8 @@ def rewrite_macho(data, old, new):
         elif cmd in (0x1, 0x19):
             segments.append((cursor, cmd))
         cursor += cmdsize
+    if cursor != commands_end:
+        return original
     records = []
     old_tab = b""
     matched = False
@@ -245,17 +263,31 @@ def rewrite_macho(data, old, new):
         nlist = 16 if wide else 12
         sym_end = sym["symoff"] + sym["nsyms"] * nlist
         str_end = sym["stroff"] + sym["strsize"]
-        if sym_end <= len(data) and str_end <= len(data):
-            old_tab = bytes(data[sym["stroff"]:str_end])
-            for number in range(sym["nsyms"]):
-                at = sym["symoff"] + number * nlist
-                st_name = _u(data, at, 4, endian)
-                records.append((at, st_name))
-                if _cstr(old_tab, st_name) == old:
-                    matched = True
+        if sym["nsyms"] > 1_000_000 or sym_end > len(data) or str_end > len(data) or sym["stroff"] < 0:
+            return original
+        old_tab = bytes(data[sym["stroff"]:str_end])
+        for number in range(sym["nsyms"]):
+            at = sym["symoff"] + number * nlist
+            st_name = _u(data, at, 4, endian)
+            records.append((at, st_name))
+            if _cstr(old_tab, st_name) == old:
+                matched = True
+    bitcode = _macho_bitcode_ranges(data, segments, endian, commands_end)
+    mentioned = any(_range_has(data, start, size, old) for start, size in bitcode)
+    # A member that does not carry this symbol stays byte-for-byte.
+    if not matched and not mentioned:
+        return original
+    for start, size in bitcode:
+        if _overlaps(start, size, sym["symoff"] if sym else 0, (sym["nsyms"] * (16 if wide else 12)) if sym else 0):
+            continue
+        if sym and _overlaps(start, size, sym["stroff"], sym["strsize"]):
+            continue
+        data[start:start + size] = b"\x00" * size
     for cursor, cmd in segments:
-        _neuter_macho_segment(data, cursor, cmd, endian)
+        _rename_macho_bitcode(data, cursor, cmd, endian)
     if not matched:
+        if data[:4] != original[:4]:
+            return original
         return bytes(data)
     rebuilt, mapping = _rebuild_strtab(old_tab, old, new, [st_name for _, st_name in records])
     new_off = len(data)
@@ -263,11 +295,52 @@ def rewrite_macho(data, old, new):
     _p(data, sym["at"] + 16, new_off, 4, endian)
     _p(data, sym["at"] + 20, len(rebuilt), 4, endian)
     for at, st_name in records:
-        _p(data, at, mapping.get(st_name, 0), 4, endian)
+        mapped = mapping.get(st_name)
+        if mapped is None:
+            mapped = 0
+        _p(data, at, mapped, 4, endian)
+    if data[:4] != original[:4]:
+        return original
+    str_end = new_off + len(rebuilt)
+    sym_end = sym["symoff"] + sym["nsyms"] * (16 if wide else 12)
+    if str_end > len(data) or sym_end > len(data):
+        return original
     return bytes(data)
 
 
-def _neuter_macho_segment(data, cursor, cmd, endian):
+def _overlaps(start, size, other, other_size):
+    if size <= 0 or other_size <= 0:
+        return False
+    return start < other + other_size and other < start + size
+
+
+def _range_has(data, start, size, needle):
+    if size <= 0 or start < 0 or start + size > len(data):
+        return False
+    return needle in data[start:start + size]
+
+
+def _macho_bitcode_ranges(data, segments, endian, commands_end):
+    ranges = []
+    for cursor, cmd in segments:
+        for sect_at, section_size, wide in _macho_sections(data, cursor, cmd, endian):
+            sectname = bytes(data[sect_at:sect_at + 16]).split(b"\x00", 1)[0]
+            segname = bytes(data[sect_at + 16:sect_at + 32]).split(b"\x00", 1)[0]
+            if not (segname == b"__LLVM" and sectname in SECTION_RENAMES):
+                continue
+            if wide:
+                size = _u(data, sect_at + 40, 8, endian)
+                offset = _u(data, sect_at + 48, 4, endian)
+            else:
+                size = _u(data, sect_at + 36, 4, endian)
+                offset = _u(data, sect_at + 40, 4, endian)
+            if size <= 0 or offset < commands_end or offset + size > len(data):
+                continue
+            ranges.append((offset, size))
+    return ranges
+
+
+def _macho_sections(data, cursor, cmd, endian):
     if cmd == 0x19:
         if cursor + 72 > len(data):
             return
@@ -282,23 +355,22 @@ def _neuter_macho_segment(data, cursor, cmd, endian):
         section_size = 68
         sect_at = cursor + 56
         wide = False
+    if nsects > 256:
+        return
     for _ in range(nsects):
         if sect_at + section_size > len(data):
             return
+        yield sect_at, section_size, wide
+        sect_at += section_size
+
+
+def _rename_macho_bitcode(data, cursor, cmd, endian):
+    for sect_at, _section_size, _wide in _macho_sections(data, cursor, cmd, endian):
         sectname = bytes(data[sect_at:sect_at + 16]).split(b"\x00", 1)[0]
         segname = bytes(data[sect_at + 16:sect_at + 32]).split(b"\x00", 1)[0]
         if segname == b"__LLVM" and sectname in SECTION_RENAMES:
             renamed = SECTION_RENAMES[sectname]
             data[sect_at:sect_at + 16] = renamed + b"\x00" * (16 - len(renamed))
-            if wide:
-                size = _u(data, sect_at + 40, 8, endian)
-                offset = _u(data, sect_at + 48, 4, endian)
-            else:
-                size = _u(data, sect_at + 36, 4, endian)
-                offset = _u(data, sect_at + 40, 4, endian)
-            if size and offset + size <= len(data):
-                data[offset:offset + size] = b"\x00" * size
-        sect_at += section_size
 
 
 def _rename_exact_strings(data, start, size, mapping):

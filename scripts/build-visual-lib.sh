@@ -17,6 +17,8 @@
 #      address for a definition that lives in embedded LLVM bitcode
 #      (__LLVM,__bitcode). That copy is removed, and a native symbol table
 #      that --redefine-sym left unchanged is rewritten in the member.
+#      A macOS archive's first member is the BSD __.SYMDEF index, not an
+#      object. It is skipped, and ar s rebuilds the index afterwards.
 #      llvm-objcopy is resolved by tools/find-llvm-objcopy.sh: the Homebrew
 #      llvm formula (keg-only; brew install llvm), the rustc sysroot, PATH,
 #      or xcrun. rustup component add llvm-tools runs only when rustup is
