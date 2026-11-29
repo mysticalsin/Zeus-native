@@ -37,3 +37,67 @@ struct KeepAwakeDrawTests {
         #expect(KeepAwakeAsk.command(in: "what's the weather") == nil)
     }
 }
+
+/// A keep-awake read keeps a zero-width space on a requested length.
+/// Linux `CharacterSet.whitespacesAndNewlines` treats U+200B as blank.
+@Suite("Keep awake lid read")
+struct KeepAwakeLidReadTests {
+    @Test func blankScalarsAreSpaceTabNewlineCarriageReturnAndNoBreakSpace() {
+        #expect(KeepAwakeLidRead.blankScalars == Set<Unicode.Scalar>([
+            " ", "\t", "\n", "\r", "\u{00A0}",
+        ]))
+        #expect(KeepAwakeLidRead.blankScalars.count == 5)
+        #expect(KeepAwakeLidRead.blankScalars.contains(" "))
+        #expect(KeepAwakeLidRead.blankScalars.contains("\t"))
+        #expect(KeepAwakeLidRead.blankScalars.contains("\n"))
+        #expect(KeepAwakeLidRead.blankScalars.contains("\r"))
+        #expect(KeepAwakeLidRead.blankScalars.contains("\u{00A0}"))
+        #expect(!KeepAwakeLidRead.blankScalars.contains("\u{200B}"))
+        #expect(!KeepAwakeLidRead.blankScalars.contains("\u{000B}"))
+        #expect(!KeepAwakeLidRead.blankScalars.contains("\u{3000}"))
+    }
+
+    @Test func aZeroWidthSpaceStaysOnARequestedLength() {
+        #expect(KeepAwakeLidRead.trimmedText("\u{200B}") == "\u{200B}")
+        #expect(KeepAwakeLidRead.trimmedText(" \u{200B} ") == "\u{200B}")
+        #expect(KeepAwakeLidRead.trimmedText("\t\u{200B}\n") == "\u{200B}")
+        #expect(KeepAwakeLidRead.trimmedText("\u{200B}15") == "\u{200B}15")
+        #expect(KeepAwakeLidRead.trimmedText("15\u{200B}") == "15\u{200B}")
+        #expect(KeepAwakeLidRead.trimmedText(" \t\n\r\u{00A0}") == "")
+        #expect(KeepAwakeLidRead.trimmedText("") == "")
+        #expect(KeepAwakeLidRead.trimmedText("\u{000B}") == "\u{000B}")
+        #expect(KeepAwakeLidRead.trimmedText("\u{3000}") == "\u{3000}")
+        #expect(KeepAwakeLidRead.trimmedText(" \t15\r\n") == "15")
+        #expect(KeepAwakeLidRead.trimmedText("\u{00A0}15\u{00A0}") == "15")
+        #expect(KeepAwakeLidRead.trimmedText("15") == "15")
+        #expect(KeepAwakeLidRead.trimmedText("\n") == "")
+        #expect(KeepAwakeLidRead.trimmedText("\r") == "")
+        #expect(KeepAwakeLidRead.trimmedText("\n\u{200B}\r") == "\u{200B}")
+        #expect(KeepAwakeLidRead.trimmedText("\u{00A0}\u{200B}\u{00A0}") == "\u{200B}")
+        #expect(KeepAwakeLidRead.trimmedText("1\n5") == "1\n5")
+        #expect(KeepAwakeLidRead.trimmedText("\u{000B}15") == "\u{000B}15")
+        #expect(KeepAwakeLidRead.trimmedText("\u{3000}15") == "\u{3000}15")
+    }
+
+    @Test func zeroMinutesStaysOffAndAnyOtherLengthStaysAwake() {
+        #expect(KeepAwakeLidRead.session(lidClosed: true, minutes: "0") == nil)
+        #expect(KeepAwakeLidRead.session(lidClosed: false, minutes: "0") == nil)
+        #expect(KeepAwakeLidRead.session(lidClosed: true, minutes: " 0 ") == nil)
+        #expect(KeepAwakeLidRead.session(lidClosed: true, minutes: "\u{00A0}0\u{00A0}") == nil)
+        #expect(KeepAwakeLidRead.session(lidClosed: true, minutes: 0) == nil)
+        #expect(KeepAwakeLidRead.session(lidClosed: false, minutes: 0) == nil)
+        #expect(KeepAwakeLidRead.session(lidClosed: true, minutes: "15") == .init(lidClosed: true, minutes: 15))
+        #expect(KeepAwakeLidRead.session(lidClosed: false, minutes: " \t15\r\n") == .init(lidClosed: false, minutes: 15))
+        #expect(KeepAwakeLidRead.session(lidClosed: true, minutes: "\u{00A0}30\u{00A0}") == .init(lidClosed: true, minutes: 30))
+        #expect(KeepAwakeLidRead.session(lidClosed: true, minutes: 45) == .init(lidClosed: true, minutes: 45))
+        #expect(KeepAwakeLidRead.session(lidClosed: false, minutes: -5) == .init(lidClosed: false, minutes: -5))
+        #expect(KeepAwakeLidRead.session(lidClosed: true, minutes: "\u{200B}15") == nil)
+        #expect(KeepAwakeLidRead.session(lidClosed: true, minutes: "15\u{200B}") == nil)
+        #expect(KeepAwakeLidRead.session(lidClosed: false, minutes: "\u{000B}15") == nil)
+        #expect(KeepAwakeLidRead.session(lidClosed: false, minutes: "\u{3000}15") == nil)
+        #expect(KeepAwakeLidRead.session(lidClosed: true, minutes: "1\n5") == nil)
+        #expect(KeepAwakeLidRead.session(lidClosed: true, minutes: "") == nil)
+        #expect(KeepAwakeLidRead.session(lidClosed: true, minutes: " \t\n\r\u{00A0}") == nil)
+        #expect(KeepAwakeLidRead.session(lidClosed: true, minutes: "15 minutes") == nil)
+    }
+}
