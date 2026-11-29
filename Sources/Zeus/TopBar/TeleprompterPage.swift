@@ -81,7 +81,7 @@ private struct PrompterSetup: View {
                     } else {
                         // As much of the script as fits, fading out at the bottom (never a cue cut from its text).
                         VStack(alignment: .leading, spacing: 4) {
-                            ForEach(script.blocks.prefix(ScriptPreviewAsk.shown)) { block in }
+                            ForEach(script.blocks.prefix(ScriptPreviewAsk.shown)) { block in
                                 Text(block.isCue ? block.text.uppercased() : block.text)
                                     .font(block.isCue ? TopBarStyle.label(10, .bold) : TopBarStyle.label(12))
                                     .foregroundStyle(block.isCue ? Theme.bolt : Theme.cloudPrimary)

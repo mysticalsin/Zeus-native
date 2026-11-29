@@ -1142,7 +1142,7 @@ struct AgendaList: View {
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the agenda card fits") { AgendaCardVoice.speakCard() }
                 GlanceRoundButton(symbol: "arrow.up.right", size: 24, filled: true, label: "Open Calendar", action: open)
             }
-            ForEach(events.prefix(AgendaCardAsk.shown)) { event in }
+            ForEach(events.prefix(AgendaCardAsk.shown)) { event in
                 HStack(spacing: 6) {
                     Capsule().fill(Color(hex: event.colorHex)).frame(width: 3, height: 16)
                     Text(event.title).font(.system(size: 12, weight: .medium)).foregroundStyle(.white).lineLimit(1)

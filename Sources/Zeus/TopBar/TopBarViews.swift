@@ -1046,7 +1046,7 @@ private struct CalendarSidePanel: View {
                 } else if topBar.openReminders.isEmpty {
                     Text("All done").font(TopBarStyle.label(11)).foregroundStyle(Theme.cloudQuiet)
                 }
-                ForEach(remindersAllowed ? Array(topBar.openReminders.prefix(CalendarSideAsk.shown)) : []) { reminder in }
+                ForEach(remindersAllowed ? Array(topBar.openReminders.prefix(CalendarSideAsk.shown)) : []) { reminder in
                     HStack(spacing: 6) {
                         Circle().strokeBorder(Theme.cloudSecondary, lineWidth: 1.2).frame(width: 11, height: 11)
                         Text(reminder.title).font(TopBarStyle.label(11)).foregroundStyle(Theme.cloudPrimary).lineLimit(1)
@@ -1741,7 +1741,7 @@ struct DictationPage: View {
                     }
                     PageScroll(.vertical) {
                         VStack(spacing: 4) {
-                            ForEach(topBar.dictationHistory.prefix(DictationShownAsk.shown)) { record in }
+                            ForEach(topBar.dictationHistory.prefix(DictationShownAsk.shown)) { record in
                                 HStack(spacing: 6) {
                                     Text(record.result).font(TopBarStyle.label(11)).foregroundStyle(Theme.cloudPrimary).lineLimit(1)
                                     Spacer(minLength: 4)
