@@ -20,8 +20,7 @@ public struct EndpointMissDraw: Equatable, Sendable {
 
     /// Nil unless the line is an endpoint that is not set up or did not answer.
     public static func from(line: String) -> EndpointMissDraw? {
-        let flat = line.replacingOccurrences(of: "\n", with: " ")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let flat = EndpointMissDrawLineBox.trimmedLine(line.replacingOccurrences(of: "\n", with: " "))
         let detail: String
         switch flat {
         case setup: detail = "Setup"
@@ -81,5 +80,38 @@ public struct EndpointMissDraw: Equatable, Sendable {
             guard origin.x.isFinite, origin.y.isFinite else { return nil }
             return origin
         }
+    }
+}
+
+/// The blank check for the line trim in `EndpointMissDraw.from`.
+/// This type does not read a screen, an endpoint, or a clock.
+public enum EndpointMissDrawLineBox {
+    /// Space, tab, newline, carriage return, and no-break space. U+200B is not a member.
+    /// Linux `CharacterSet.whitespacesAndNewlines` treats U+200B as blank, so a line is not asked of that set.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
+    public static func trimmedLine(_ raw: String) -> String {
+        let scalars = raw.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, blankScalars.contains(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if blankScalars.contains(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
     }
 }
