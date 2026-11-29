@@ -9216,6 +9216,18 @@
         "file": "Tests/ZeusCoreTests/ExplanationCardBeatsTests.swift",
         "function": "aVisibleCardLingersThreeSecondsAndABadTickDoesNotMoveIt"
       }
+    },
+    {
+      "id": "REG-1036",
+      "failure": "The floating chat stayed up after a reply finished. It now leaves after 3 seconds when the window is showing, the draft is empty, and no reply is still being written. Typing keeps it.",
+      "features": [
+        "F12"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ChatDismissTests.swift",
+        "function": "aFinishedIdleChatArmsAndTypingOrABusyReplyDoesNot"
+      }
     }
   ]
 }

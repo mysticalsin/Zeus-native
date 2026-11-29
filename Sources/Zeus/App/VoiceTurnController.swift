@@ -102,6 +102,8 @@ final class VoiceTurnController {
     private var handsFreeTask: Task<Void, Never>?
     /// Hands-free follow-ups after the wake word (O20): end after 90 s of silence, Esc, or ✕.
     private var wakeConversationActive = false
+    /// A spoken turn just finished. The chat window uses this to leave after an idle wait.
+    var onTurnFinished: @MainActor () -> Void = {}
     /// The Murmure engine for this turn when "Use for voice commands too" is on; nil is Apple live.
     private var turnEngine: (any TranscriptionEngine)?
     /// Starts a brain during a 0.7 s pause. A changed phrase drops it.
@@ -484,6 +486,7 @@ final class VoiceTurnController {
         let run = turnRun.begin()
         turnTask = Task {
             let result = await finishTurn()
+            self.onTurnFinished()
             let live = turnRun.finish(run)
             if live, wakeConversationActive, result.error == nil, !result.cancelled {
                 handsFree()

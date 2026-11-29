@@ -24,6 +24,27 @@ final class ChatWindowController {
 
     init(chat: ChatModel = .shared) {
         self.chat = chat
+        chat.onExchangeFinished = { [weak self] in self?.armIdleDismiss() }
+        chat.onComposerActivity = { [weak self] in self?.cancelIdleDismiss() }
+    }
+
+    private var dismissTask: Task<Void, Never>?
+
+    /// After a finished reply, leave in 3 seconds unless a draft is being typed.
+    func armIdleDismiss() {
+        dismissTask?.cancel()
+        guard ChatDismiss.arms(showing: isShowing, draft: chat.draft, sending: chat.isSending) else { return }
+        dismissTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(ChatDismiss.seconds))
+            guard let self, !Task.isCancelled else { return }
+            guard ChatDismiss.arms(showing: self.isShowing, draft: self.chat.draft, sending: self.chat.isSending) else { return }
+            self.window?.orderOut(nil)
+        }
+    }
+
+    func cancelIdleDismiss() {
+        dismissTask?.cancel()
+        dismissTask = nil
     }
 
     func show() {

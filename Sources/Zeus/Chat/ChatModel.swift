@@ -11,7 +11,17 @@ final class ChatModel {
 
     private(set) var conversations: [ChatConversation] = []
     private(set) var currentID: UUID?
-    var draft = ""
+    var draft = "" {
+        didSet {
+            if !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                onComposerActivity()
+            }
+        }
+    }
+    /// A finished reply. The window uses this to leave after a short idle wait.
+    var onExchangeFinished: @MainActor () -> Void = {}
+    /// The composer gained text. Cancels a pending idle dismiss.
+    var onComposerActivity: @MainActor () -> Void = {}
     var search = ""
     private(set) var isSending = false
     /// The Chat page speaks how many chats are saved, or that Zeus is writing. Titles stay off.
@@ -142,6 +152,7 @@ final class ChatModel {
 
     /// Cancels the reply being written; what arrived so far stays.
     func stop() {
+        let wasSending = isSending
         sendTask?.cancel()
         sendTask = nil
         // Stopped before the first word: the empty bubble says so now instead of waiting for the task to wind down.
@@ -156,6 +167,7 @@ final class ChatModel {
         turn = nil
         sendingID = nil
         isSending = false
+        if wasSending { onExchangeFinished() }
     }
 
     func send() {
@@ -168,6 +180,7 @@ final class ChatModel {
         if let spoken = InstantTable.spokenAnswer(for: text) {
             conversation.append(ChatMessage(role: .assistant, text: spoken, engine: "local", engineReason: "Instant"))
             upsert(conversation)
+            onExchangeFinished()
             return
         }
         if case .fastCommand = InstantTable.route(text), let intent = FastIntent.parse(text) {
@@ -176,11 +189,13 @@ final class ChatModel {
                 let ack = plan.ack ?? plan.summary
                 conversation.append(ChatMessage(role: .assistant, text: ack, engine: "local", engineReason: "Instant"))
                 upsert(conversation)
+                onExchangeFinished()
                 Task { _ = await plan.run { } }
                 return
             case .ask(let question):
                 conversation.append(ChatMessage(role: .assistant, text: question, engine: "local", engineReason: "Instant"))
                 upsert(conversation)
+                onExchangeFinished()
                 return
             case .pass:
                 break
@@ -200,6 +215,7 @@ final class ChatModel {
         guard let brain = routed else {
             let message = answering == nil ? decision.reason : "Zeus isn't connected to \(answering!.title) yet. Open Setup to connect it."
             mutate(conversation.id) { $0.update(reply.id, text: message, failed: true) }
+            onExchangeFinished()
             return
         }
         activeBrain = brain
@@ -244,6 +260,7 @@ final class ChatModel {
             self.turn = nil
             self.sendingID = nil
             self.isSending = false
+            self.onExchangeFinished()
         }
     }
 

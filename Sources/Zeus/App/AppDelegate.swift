@@ -348,6 +348,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Push-to-talk → Claude CLI → spoken, captioned answer + spark.
         if on(.voiceTurn) {
             voice = VoiceTurnController(buddy: buddy, notch: notch, brain: ClaudeCLIProvider())
+            voice.onTurnFinished = { [weak self] in self?.chatWindow?.armIdleDismiss() }
             commands = CommandCenter(voice: voice)
         }
         // The fast path: instant app, media, volume, to-do, timer, link and lock commands.

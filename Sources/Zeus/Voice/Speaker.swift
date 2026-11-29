@@ -588,6 +588,10 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
         watchdog.cancel()
         systemRendering = false
         if !gotAudio, !Task.isCancelled {
+            // The effect engine holds the output. Release it before the Mac voice speaks,
+            // or the direct utterance is silent.
+            chain.releaseOutput()
+            synthesizer.stopSpeaking(at: .immediate)
             VoiceLog.log("speak", "system voice gave no buffers; speaking it directly")
             markAudioReady()
             synthesizer.speak(utterance())
