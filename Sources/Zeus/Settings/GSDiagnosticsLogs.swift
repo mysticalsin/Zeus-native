@@ -96,10 +96,6 @@ struct DiagnosticsLogsCard: View {
 
     var body: some View {
         GSCard("Logs") {
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the diagnostics log button says") { LogButtonVoice.speakLog() }
-            }
             GSRow(symbol: "line.3.horizontal.decrease", title: "Show") {
                 GSPopup(selection: Binding(get: { model.filter }, set: { model.filter = $0 }), options: DiagnosticsLogModel.filters)
             }
@@ -114,7 +110,6 @@ struct DiagnosticsLogsCard: View {
             GSDivider()
             GSRow(symbol: "square.and.arrow.up", title: "Export diagnostics", text: "") {
                 HStack(spacing: 8) {
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the diagnostics log button says") { LogButtonVoice.speakLog() }
                     Button("Copy log") { model.copyVisible() }.buttonStyle(GSButtonStyle())
                     Button("Choose folder") { model.chooseFolder() }.buttonStyle(GSButtonStyle())
                     Button("Export") { model.exportToDesktop() }.buttonStyle(GSButtonStyle(prominent: true))
@@ -124,7 +119,6 @@ struct DiagnosticsLogsCard: View {
                 HStack(spacing: 10) {
                     Text(message).font(GS.rowText).foregroundStyle(GS.secondary)
                     if let zip = model.exported {
-                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the diagnostics log button says") { LogButtonVoice.speakLog() }
                         Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([zip]) }.buttonStyle(GSButtonStyle())
                     }
                 }

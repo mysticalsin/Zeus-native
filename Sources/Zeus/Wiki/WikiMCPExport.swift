@@ -268,7 +268,6 @@ struct WikiMCPExportSheet: View {
             }
             if let message = model.message { Text(message).font(.callout).accessibilityLabel(message) }
             HStack {
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the vault export button says") { VaultSendVoice.speakSend() }
                 Button(model.busy ? "Stop" : "Close") { model.cancel(); close() }.keyboardShortcut(.cancelAction)
                 if model.busy { ProgressView().controlSize(.small) }
                 Spacer()

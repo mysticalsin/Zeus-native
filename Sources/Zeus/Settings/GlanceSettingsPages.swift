@@ -214,16 +214,11 @@ private struct GeneralPage: View {
         GSCard("Your defaults") {
             GSRow(symbol: "display.2", title: "Show the notch on") {
                 HStack(spacing: 8) {
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say where the notch is") { NotchController.speakNotch() }
                     GSPopup(selection: SettingsStore.binding("notch.displays"), options: NotchDisplayMode.allCases.map(\.rawValue)).popupLabel("Show the notch on")
                 }
             }
             GSDivider()
             GSRow(symbol: "bubble.left.and.bubble.right", title: "Default agent", text: "For new conversations opened from the notch.") {
-                HStack(spacing: 8) {
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the default agent") { DefaultAgentVoice.speakAgent() }
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the default agent button says") { AgentPickVoice.speakPick() }
-                }
             }
             HStack(spacing: 12) {
                 agentChoice("Codex")
@@ -232,11 +227,6 @@ private struct GeneralPage: View {
             .padding(.bottom, 8)
         }
         GSCard("Day to day") {
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what's on day to day") { DayToDayVoice.speakDay() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether music holds the display") { MusicHoldVoice.speakHold() }
-            }
             GSToggleRow(symbol: "power", title: "Launch Zeus at login", text: "Ready as soon as you sign in to your Mac.", isOn: bool("general.launchAtLogin"))
             GSDivider()
             GSToggleRow(symbol: "cup.and.saucer", title: "Keep the Mac from sleeping", text: "Agents keep working while the screen can still lock.", detail: "Your screen can still turn off and lock.", isOn: bool("general.keepAwake"))
@@ -251,10 +241,6 @@ private struct GeneralPage: View {
         }
         GSSetupCard(openGuide: openGuide)
         GSCard("Keep awake") {
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how keep awake is set") { KeepAwakeSession.speakSetup() }
-            }
             GSRow(symbol: "timer", title: "Session length", text: "How long the cup on Home keeps the Mac awake.") {
                 GSPopup(selection: Binding(
                     get: { KeepAwakeLength.label(keepAwake.homeMinutes) },
@@ -327,7 +313,6 @@ struct GSSetupCard: View {
         GSCard("Setup") {
             GSRow(symbol: "sparkles", title: "Show setup guide", text: "Open the guide again, even if you closed it earlier.", detail: "Revisit agents and permissions.") {
                 HStack(spacing: 8) {
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the default agent button says") { AgentPickVoice.speakPick() }
                     Button("Open guide", action: openGuide)
                         .buttonStyle(GSButtonStyle())
                         .ownedJourneyControl("settings.general.openGuide")
@@ -412,12 +397,10 @@ private struct AppearancePage: View {
             HStack(spacing: 8) {
                 GSInfo(text: "Changes apply instantly.")
                 Spacer(minLength: 8)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the card style") { CardFinish.speakLook() }
             }
             GSDivider()
             GSRow(symbol: "circle.lefthalf.filled", title: "Dark Mode", text: "Whether the Mac is using Dark Mode.") {
                 HStack(spacing: 8) {
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the appearance button says") { LookButtonVoice.speakLook() }
                     Button("Say it") { context.topBar?.speakDarkMode() }
                         .buttonStyle(GSButtonStyle())
                         .disabled(context.topBar == nil)
@@ -427,7 +410,6 @@ private struct AppearancePage: View {
             GSRow(symbol: "rectangle.3.group", title: "Home style", text: "The frame of the Home band: cards, no frame, or no frame with colour.") {
                 HStack(spacing: 8) {
                     GSPopup(selection: SettingsStore.binding("appearance.homeStyle"), options: SettingsCatalog.option("appearance.homeStyle")?.choices ?? []).popupLabel("Home style")
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the Home frame") { HomeFrameVoice.speakFrame() }
                 }
             }
             GSDivider()
@@ -436,10 +418,6 @@ private struct AppearancePage: View {
             }
         }
         GSCard("Top bar") {
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how the closed notch is set") { NotchFitVoice.speakFit() }
-            }
             GSRow(symbol: "arrow.up.and.down", title: "Top bar position",
                   text: "Lowers the closed notch with its light, ticker and wings.", detail: "The open panel and the screen edge light stay at the top, on every display.") {
                 HStack(spacing: 10) {
@@ -456,17 +434,12 @@ private struct AppearancePage: View {
             GSDivider()
             GSRow(symbol: "arrow.counterclockwise", title: "Reset position", text: "Back to flush with the top of the screen.") {
                 HStack(spacing: 8) {
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the appearance button says") { LookButtonVoice.speakLook() }
                     Button("Reset") { TopBarPositionModel.shared.reset() }
                         .buttonStyle(GSButtonStyle())
                         .ownedJourneyControl("settings.appearance.topBarPositionReset")
                 }
             }
             GSDivider()
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether screen sharing hides Zeus") { ShareSeenVoice.speakSeen() }
-            }
             GSToggleRow(symbol: store.bool(ZeusScreenSharePolicy.showInSharingKey) ? "eye" : "eye.slash",
                         title: "Show Zeus in screen shares",
                         text: "People sharing your screen can see Zeus when this is on.", detail: "Off keeps Zeus out of screen sharing and screenshots, including during meetings.",
@@ -474,10 +447,6 @@ private struct AppearancePage: View {
         }
         if let drawnNotchCard = DrawnNotchCardModel(context: context, navigation: navigation) { DrawnNotchCard(model: drawnNotchCard) }
         GSCard("Running card") {
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how the running card is set") { RunningCardVoice.speakCard() }
-            }
             HStack(spacing: 12) {
                 runningTheme("Wave", "")
                 runningTheme("Essentials", "")
@@ -486,7 +455,6 @@ private struct AppearancePage: View {
             GSRow(symbol: "cursorarrow.click", title: "Open the notch on", text: "Hover opens the notch after the delay.", detail: "Click opens it only when you click the notch.") {
                 HStack(spacing: 8) {
                     GSPopup(selection: SettingsStore.binding("notch.openTrigger"), options: SettingsCatalog.option("notch.openTrigger")?.choices ?? []).popupLabel("Open the notch on")
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how the notch opens") { NotchController.speakOpen() }
                 }
             }
             GSDivider()
@@ -500,10 +468,6 @@ private struct AppearancePage: View {
         }
         HomeAppearanceCard()
         GSCard("Card details and behavior") {
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how the notch closes") { NotchCloseVoice.speakClose() }
-            }
             GSToggleRow(symbol: "rectangle.topthird.inset.filled", title: "Hide the notch automatically", text: "Closes when you move the pointer away.", isOn: bool("notch.autoHide"))
             GSDivider()
             GSRow(symbol: "timer", title: "Delay before closing") {
@@ -517,7 +481,6 @@ private struct AppearancePage: View {
                     GSPopup(selection: Binding(get: { BuddyPreference.shared.show.title },
                                                set: { value in BuddyPreference.shared.show = BuddyShow.allCases.first { $0.title == value } ?? .onCall }),
                             options: BuddyShow.allCases.map(\.title)).popupLabel("Show Zeus beside the pointer")
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say when Zeus appears") { BuddyPreference.speakShow() }
                 }
             }
             GSInfo(text: "The More button (three dots) on the notch has the same choice for a quick change.")
@@ -528,15 +491,10 @@ private struct AppearancePage: View {
                     GSPopup(selection: Binding(get: { PersonaSetting.shared.displayName },
                                                set: { PersonaSetting.shared.select(displayName: $0) }),
                             options: PersonaSetting.choices, label: "Persona and mascot")
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the companion and the agent face") { CompanionVoice.speakCompanion() }
                 }
             }
         }
         GSCard("A face for your agents") {
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the companion and the agent face") { CompanionVoice.speakCompanion() }
-            }
             HStack(spacing: 12) {
                 avatar("Glyphs", "", mascot: false)
                 avatar("Zeus", "", mascot: true)
@@ -553,21 +511,12 @@ private struct AppearancePage: View {
                 }
             }
             .padding(.bottom, 6)
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the notch light") { HaloStyle.speakLight() }
-            }
             GSRow(symbol: "sparkles", title: "Entrance animation") {
                 HStack(spacing: 8) {
                     GSPopup(selection: HaloChoices.entranceTitle, options: HaloChoices.entrances).popupLabel("Entrance animation")
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the halo entrance") { HaloEntranceVoice.speakEntrance() }
                 }
             }
             GSDivider()
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how the halo is measured") { HaloMeasureVoice.speakMeasure() }
-            }
             GSRow(symbol: "bolt.fill", title: "Entrance intensity") {
                 OBTickSlider(value: Binding(get: { min(max(store.double("halo.intensity"), 50), 150) }, set: { store.set("halo.intensity", String(Int($0))) }), range: 50...150, step: 10)
                     .frame(width: 260).environment(\.ob, OB.Palette.settings).accessibilityLabel("Entrance intensity")
@@ -581,7 +530,6 @@ private struct AppearancePage: View {
             GSRow(symbol: "arrow.left.and.right", title: "Halo arm width") {
                 HStack(spacing: 8) {
                     GSPopup(selection: SettingsStore.binding("halo.armWidth"), options: HaloChoices.armWidths).popupLabel("Halo arm width")
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the halo arm") { HaloArmVoice.speakArm() }
                 }
             }
             GSDivider()
@@ -595,18 +543,9 @@ private struct AppearancePage: View {
                     .frame(width: 260).environment(\.ob, OB.Palette.settings).accessibilityLabel("Light thickness")
             }
             GSDivider()
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how the halo meets the screen") { HaloWashVoice.speakWash() }
-            }
             GSToggleRow(symbol: "dot.radiowaves.left.and.right", title: "Light wave to the screen edges", text: "A wave of light leaves the notch when an agent starts or finishes.", detail: "The wave ripples across the screen and fades.", isOn: bool("halo.edgeWave"))
         }
         GSCard("Small moments, softly signaled") {
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which everyday lights are on") { EverydayLightsVoice.speakLights() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the volume mark is on the bar") { VolumeMarkVoice.speakMark() }
-            }
             Text("Keep the visual feedback you find useful.").font(GS.rowText).foregroundStyle(GS.secondary).padding(.bottom, 4)
             Text("Everyday actions").font(OB.font(13, .semibold)).foregroundStyle(GS.secondary).padding(.top, 8)
             light("lights.battery", "battery.100.bolt", "Green gauge when plugged in", "Shows the battery level when power changes.")
@@ -616,10 +555,6 @@ private struct AppearancePage: View {
             light("lights.reminderGlow", "checklist", "Glow when a reminder is added", nil)
             light("lights.copy", "doc.on.doc", "Light sweep on copy", "A white sweep confirms a copy.")
             light("lights.shelf", "tray.and.arrow.down", "Intake light when files land", "A brief glow for Shelf drops.")
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how the arrival lights are set") { ArrivalLightsVoice.speakLights() }
-            }
             AirDropPermissionRow()
             GSDivider()
             ScreenshotPermissionRow()
@@ -628,7 +563,6 @@ private struct AppearancePage: View {
             HStack {
                 Text("Music").font(OB.font(13, .semibold)).foregroundStyle(GS.secondary)
                 Spacer(minLength: 8)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which music lights are on") { MusicLightsVoice.speakLights() }
             }
             .padding(.top, 14)
             GSToggleRow(symbol: "waveform", title: "Light wave while music plays", text: "A soft wave in the artwork\u{2019}s colors beside the notch while a track plays.", isOn: musicWingsBinding)
@@ -640,7 +574,6 @@ private struct AppearancePage: View {
             GSRow(symbol: "chart.bar.fill", title: "Waves style", text: "How the Waves tab draws the spectrum.", detail: "Add the tab under Top bar tabs, further down this page.") {
                 HStack(spacing: 8) {
                     GSPopup(selection: SettingsStore.binding("waves.style"), options: WaveStyle.allCases.map(\.rawValue)).popupLabel("Waves style")
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how the waves are set") { WavesSetupVoice.speakWaves() }
                 }
             }
             GSDivider()
@@ -662,10 +595,6 @@ private struct AppearancePage: View {
 
     private var screenCard: some View {
         GSCard("Screen") {
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how the screen corners are set") { ScreenCornerVoice.speakCorners() }
-            }
             GSToggleRow(symbol: "rectangle.roundedbottom", title: "Round the bottom screen corners",
                         text: "Rounds the bottom corners of a notched display to match the top.", detail: "The rounded corners are click-through.",
                         isOn: bool("screen.roundBottomCorners"))
@@ -680,7 +609,6 @@ private struct AppearancePage: View {
         GSCard("Music source") {
             GSRow(symbol: "music.note.list", title: "Show music from") {
                 HStack(spacing: 8) {
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which player the notch shows") { NowPlayingHub.speakSource() }
                     GSPopup(selection: SettingsStore.binding(NowPlayingHub.followSettingID),
                             options: SettingsCatalog.option(NowPlayingHub.followSettingID)?.choices ?? []).popupLabel("Show music from")
                 }
@@ -690,11 +618,6 @@ private struct AppearancePage: View {
 
     private var hudCard: some View {
         GSCard("Volume, brightness and keys") {
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which notch lights are on") { SystemHUDSettings.speakLights() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which other notch lights are on") { HudExtraVoice.speakExtras() }
-            }
             light("lights.hud.volume", "speaker.wave.2", "Volume in the notch", "Level glow and wings when the output volume changes.")
             light("lights.hud.brightness", "sun.max", "Brightness in the notch", "Level glow when the built-in display brightness changes.")
             light("lights.hud.keyboard", "light.max", "Keyboard backlight in the notch", "Level glow when keyboard illumination changes. Skipped on Macs without a backlight.")
@@ -757,8 +680,6 @@ private struct HomeAppearanceCard: View {
             HStack(alignment: .top, spacing: 8) {
                 Text("Choose what the four Home cards show. Long-press Home or open the More menu (three dots) to change them right on the notch.")
                     .font(GS.rowText).foregroundStyle(GS.secondary)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the Home cards") { HomeSlots.speakHome() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether a home note is saved") { HomeNoteVoice.speakNote() }
             }
             .padding(.bottom, 8)
             ForEach(1...4, id: \.self) { slot in
@@ -766,10 +687,6 @@ private struct HomeAppearanceCard: View {
                     GSPopup(selection: SettingsStore.binding(HomeSlots.settingID(slot: slot)), options: SettingsCatalog.option(HomeSlots.settingIDs[slot - 1])?.choices ?? [])
                 }
                 GSDivider()
-            }
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the Home styles") { HomeSlots.speakStyles() }
             }
             style("clock", "Clock style", "home.variant.clock")
             GSDivider()
@@ -779,10 +696,6 @@ private struct HomeAppearanceCard: View {
             GSDivider()
             style("calendar", "Calendar style", "home.variant.calendar")
             GSDivider()
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how the world clock and countdown are set") { HomeLaterVoice.speakLater() }
-            }
             GSRow(symbol: "globe", title: "World clock cities", text: "Time zone names, like Europe/London.") {
                 GSTextInput(text: SettingsStore.binding("home.worldClock.zones"), placeholder: "Europe/London, Asia/Tokyo", label: "World clock cities")
             }
@@ -796,10 +709,6 @@ private struct HomeAppearanceCard: View {
             }
         }
         GSCard("Home backdrop") {
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the Home backdrop") { HomeBackdropVoice.speakBackdrop() }
-            }
             let current = HomeBackdrop.resolve(SettingsStore.shared.string(HomeBackdrop.settingID))
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 4), spacing: 12) {
                 ForEach(HomeBackdrop.allCases) { backdrop in
@@ -853,8 +762,6 @@ private struct TopBarTabsCard: View {
                 HStack(alignment: .top, spacing: 8) {
                     Text("Choose which pages the open notch shows and in what order. Home always comes first.")
                         .font(GS.rowText).foregroundStyle(GS.secondary)
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which tabs are on") { TopBarLayout.speakTabs() }
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the tab move button says") { TabButtonVoice.speakMove() }
                 }
                 .padding(.bottom, 4)
                 ForEach(Array(TopBarTab.allCases.enumerated()), id: \.element.id) { index, tab in
@@ -864,7 +771,6 @@ private struct TopBarTabsCard: View {
                     GSRow(symbol: tab.symbol, title: tab.title, text: tab.help == tab.title ? nil : tab.help) {
                         HStack(spacing: 8) {
                             if shown, tab != .home {
-                                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the tab move button says") { TabButtonVoice.speakMove() }
                                 arrow("chevron.up", "Move \(tab.title) earlier") { topBar.layout.move(tab, by: -1) }
                                 arrow("chevron.down", "Move \(tab.title) later") { topBar.layout.move(tab, by: 1) }
                             }
@@ -880,10 +786,6 @@ private struct TopBarTabsCard: View {
             .onDisappear { TabButtonVoice.close() }
             .onChange(of: topBar.layout.tabs) { _, _ in TabButtonVoice.sync(topBar.layout) }
             GSCard("Weather") {
-                HStack {
-                    Spacer(minLength: 0)
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say where the forecast is from") { WeatherPlaceVoice.speakPlace() }
-                }
                 GSRow(symbol: "location.magnifyingglass", title: "City", text: "Only the city name is sent.", detail: "Forecasts come from Open-Meteo. Press Return to apply the city.") {
                     TextField("City", text: Binding(get: { topBar.weatherCity }, set: { topBar.weatherCity = $0 }))
                         .textFieldStyle(.plain)
@@ -946,10 +848,6 @@ private struct SoundsPage: View {
             .onDisappear { CuePlayVoice.close() }
             .onChange(of: cueToken) { publishCuePlay() }
         GSCard("Sound feedback") {
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how sound feedback is set") { FeedbackSetupVoice.speakFeedback() }
-            }
             GSToggleRow(symbol: "speaker.wave.2", title: "Sound feedback", text: "Short sounds when agents start, ask and finish.",
                         isOn: Binding(get: { ExtraPreferences.shared.soundsOn }, set: { ExtraPreferences.shared.soundsOn = $0 }))
             GSDivider()
@@ -965,11 +863,6 @@ private struct SoundsPage: View {
             .disabled(!ExtraPreferences.shared.soundsOn)
             .opacity(ExtraPreferences.shared.soundsOn ? 1 : 0.5)
         GSCard("Your cues") {
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the cue sounds") { SoundCatalog.speakCues() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the cue play button says") { CuePlayVoice.speakCue() }
-            }
             cue("play.circle", "Run start", "When an agent starts a new task.", "sound.startStyle", SoundStyles.runStart, .start)
             GSDivider()
             cue("hand.raised", "Requests", "When an agent needs a permission or an answer.", "sound.approvalStyle", SoundStyles.requests, .approval)
@@ -978,10 +871,6 @@ private struct SoundsPage: View {
             GSDivider()
             cue("checkmark.seal", "Completion", "The chime for a task completed successfully.", "sound.doneStyle", SoundStyles.done, .done)
             GSDivider()
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which extra sounds") { ExtraSoundVoice.speakExtra() }
-            }
             GSToggleRow(symbol: "timer", title: "Timer alarms", text: "A sound when a focus round ends.", isOn: bool("sound.timer"))
             GSDivider()
             GSToggleRow(symbol: "exclamationmark.octagon", title: "Failure sound", text: "A short sound when an agent turn fails.", isOn: bool("sound.failure"))
@@ -992,10 +881,6 @@ private struct SoundsPage: View {
         }
         // These switches still gate playback (ZeusSound.play), whatever style a cue above is set to.
         GSCard("Which events play a sound") {
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which events play a sound") { ExtraPreferences.speakEvents() }
-            }
             GSToggleRow(symbol: "hand.raised", title: "Play the Requests cue", text: "When an agent needs a permission or an answer.",
                         isOn: Binding(get: { ExtraPreferences.shared.soundApproval }, set: { ExtraPreferences.shared.soundApproval = $0 }))
             GSDivider()
@@ -1007,11 +892,6 @@ private struct SoundsPage: View {
         .disabled(!ExtraPreferences.shared.soundsOn)
         .opacity(ExtraPreferences.shared.soundsOn ? 1 : 0.5)
         GSCard("Voice cues") {
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which voice cues play") { ExtraPreferences.speakVoiceCues() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the cue play button says") { CuePlayVoice.speakCue() }
-            }
             voiceCue("ear", "Zeus is listening", "Hey Zeus heard, or the talk key went down.", \.soundListenStart, .listenStart)
             GSDivider()
             voiceCue("ear.badge.checkmark", "Zeus stopped listening", "You let go, or went quiet.", \.soundListenStop, .listenStop)
@@ -1084,15 +964,10 @@ private struct GSNotificationsPage: View {
         GSPageHeading(section: .notifications, subtitle: "")
             .padding(.bottom, -GS.cardGap)
         GSCard("Agent notifications") {
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how agent notices are set") { NotifySetupVoice.speakNotices() }
-            }
             // The old Permission requests and Finished tasks switches had no reader: nothing ever checked them. An agent
             // waits for the answer to a request, so it always shows; finished-task banners follow "Show system notifications".
             GSRow(symbol: "hand.raised", title: "Permission requests", text: "Always shown on the notch, because the agent waits for your answer.") {
                 HStack(spacing: 8) {
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how permission requests and finished agents show") { AskFinishVoice.speakAsks() }
                     GSStatus(ok: true, text: "Always on")
                 }
             }
@@ -1111,10 +986,6 @@ private struct GSNotificationsPage: View {
                         isOn: Binding(get: { ExtraPreferences.shared.quietWhileSharing }, set: { ExtraPreferences.shared.quietWhileSharing = $0 }))
         }
         GSCard("System notifications") {
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how system notifications are set") { BannerSetupVoice.speakBanners() }
-            }
             GSRow(symbol: "bell.badge", title: "Show system notifications", text: systemNotifications.permissionNote) {
                 HStack(spacing: 10) {
                     Toggle("Show system notifications", isOn: Binding(
@@ -1124,7 +995,6 @@ private struct GSNotificationsPage: View {
                     .toggleStyle(GSToggleStyle())
                     .labelsHidden()
                     .accessibilityLabel("Show system notifications")
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the alert allow button says") { BellButtonVoice.speakBell() }
                     if systemNotifications.authorization == .denied {
                         Button("Open System Settings") { systemNotifications.openSystemSettingsAfterUserAction() }
                             .buttonStyle(GSButtonStyle())
@@ -1274,11 +1144,6 @@ private struct ShortcutsPage: View {
                 if let new = $0 { Preferences.shared.chooseTalkKey(new) }
             }
             GSDivider()
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the second talk key and the dictation shortcut") { ExtraKeyVoice.speakExtra() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the shortcut menu button says") { GearButtonVoice.speakGear() }
-            }
             ShortcutRecorderRow(symbol: "mic", title: "Second talk key",
                                 text: "Hold to talk, let go to send, and double-tap to keep listening.", detail: "Left Option and Right Option with a letter still type as usual.",
                                 shortcut: Preferences.shared.secondTalkKey, defaultValue: ShortcutStore.secondTalkDefault, allowsOff: true,
@@ -1296,8 +1161,6 @@ private struct ShortcutsPage: View {
             GSRow(symbol: "bubble.left.and.bubble.right", title: "Open the chat window",
                   text: "Opens the chat window from any app.") {
                 HStack(spacing: 8) {
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the chat shortcut") { ChatHotkeyMonitor.speakChat() }
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the chat shortcut button says") { ChatFixVoice.speakFix() }
                     GSPopup(selection: Binding(get: { Self.title(chat) },
                                                set: { value in
                                                    guard let new = ChatHotkey.allCases.first(where: { Self.title($0) == value }) else { return }
@@ -1313,7 +1176,6 @@ private struct ShortcutsPage: View {
                     Image(systemName: "exclamationmark.triangle").font(.system(size: 11.5))
                     Text(clash.sentence).font(OB.font(13)).fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 8)
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the chat shortcut button says") { ChatFixVoice.speakFix() }
                     Button(clash.fix == .off ? "Turn Chat off" : "Move Chat to \(Self.title(clash.fix))") {
                         ChatHotkeyMonitor.shared.set(clash.fix)
                         chat = clash.fix
@@ -1340,10 +1202,6 @@ private struct ShortcutsPage: View {
             }
         }
         GSCard("Keyboard shortcut") {
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the agent picker shortcut") { PickerSetupVoice.speakPicker() }
-            }
             GSRow(symbol: "rectangle.and.hand.point.up.left", title: "Open the agent picker") {
                 GSPopup(selection: Binding(get: { ExtraPreferences.shared.openNotch.title },
                                            set: { value in ExtraPreferences.shared.openNotch = ShortcutPreset.allCases.first { $0.title == value } ?? .optionCommandZ }),
@@ -1352,11 +1210,6 @@ private struct ShortcutsPage: View {
         }
         GSCard("Answer from the keyboard") {
             GSToggleRow(symbol: "keyboard", title: "Answer permissions from the keyboard", text: "Approve, deny or open a request with a key while its card is waiting.", isOn: bool("shortcut.answerKeys"))
-        }
-        HStack {
-            Spacer(minLength: 0)
-            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many learned shortcuts") { LearnedBoardVoice.speakBoard() }
-            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the learned undo button says") { LearnUndoVoice.speakUndo() }
         }
         LearnedShortcutsCard()
     }
@@ -1457,10 +1310,6 @@ private struct IntegrationsPage: View {
             }
         }
         GSCard("Available apps") {
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which agents are offered") { OfferSetupVoice.speakOffer() }
-            }
             GSToggleRow(symbol: "plus.bubble", title: "Offer Claude Code for new chats", isOn: bool("integrations.offerClaude"))
             GSDivider()
             GSToggleRow(symbol: "plus.bubble", title: "Offer Codex for new chats", isOn: bool("integrations.offerCodex"))
@@ -1472,7 +1321,6 @@ private struct IntegrationsPage: View {
         return GSRow(symbol: symbol, title: name, text: connected ? "Activity and approvals reach the notch." : "Connection to finish") {
             HStack(spacing: 10) {
                 if connected { GSStatus(ok: true, text: "Connected") }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the connection button says") { JoinButtonVoice.speakJoin() }
                 Button(connected ? "Repair" : "Connect") { context.services.connect(agent) }.buttonStyle(GSButtonStyle(prominent: !connected))
                 Button("Check again") { context.refresh() }.buttonStyle(GSButtonStyle())
             }
@@ -1536,13 +1384,11 @@ private struct MurmurePage: View {
                     GSPopup(selection: Binding(get: { settings.language.title },
                                                set: { value in settings.language = DictationLanguage(persistedValue: value) }),
                             options: DictationLanguage.allCases.map(\.title)).popupLabel("Dictation language")
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how dictation is set") { DictationSettings.speakSetup() }
                 }
             }
             GSDivider()
             GSRow(symbol: "doc.on.clipboard", title: "Copy last dictation") {
                 HStack(spacing: 8) {
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the dictation copy button says") { MurmurButtonVoice.speakMurmur() }
                     Button("Copy") { context.copyLastDictation() }.buttonStyle(GSButtonStyle())
                 }
             }
@@ -1593,10 +1439,6 @@ private struct VoicePage: View {
             .onChange(of: wordToken) { publishWordButtons() }
         ZeusVoiceCards(navigation: navigation)
         GSCard("Talk to Zeus") {
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how talk sight is set") { TalkSightVoice.speakSight() }
-            }
             ShortcutLinkRow(symbol: "bolt", title: "Talk to Zeus", current: Preferences.shared.pushToTalk, navigation: navigation)
             GSDivider()
             TalkMicrophoneRow()
@@ -1613,10 +1455,6 @@ private struct VoicePage: View {
         }
         WakeWordCard()
         GSCard("Approval keywords") {
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how approval words are set") { KeywordSetupVoice.speakWords() }
-            }
             GSToggleRow(symbol: "waveform", title: "Listen for approval keywords",
                         text: "This opens the microphone only while a card is waiting.", detail: "Say a keyword such as yes or no. Off until you turn it on.",
                         isOn: bool("voice.answers"))
@@ -1631,7 +1469,6 @@ private struct VoicePage: View {
             GSDivider()
             words("arrow.up.forward.app", "Open the app", "voice.openWords")
             HStack(spacing: 8) {
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the keyword reset button says") { WordButtonVoice.speakWords() }
                 Button("Reset the default words") { store.actions["voice.resetWords"]?() }.buttonStyle(GSButtonStyle())
             }
             .padding(.bottom, 6)
@@ -1680,7 +1517,6 @@ private struct TalkMicrophoneRow: View {
                                                store.set(TalkMicrophoneChoice.settingID, new.stored)
                                            }),
                         options: choice.options(devices: devices), label: "Talk microphone")
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the talk microphone") { TalkMicVoice.speakMic() }
             }
         }
         .onAppear { Task { MicrophoneTester.shared.devices = await Task.detached(priority: .userInitiated) { Microphones.all() }.value } }
@@ -1696,7 +1532,6 @@ private struct WakeWordCard: View {
             GSRow(symbol: "ear", title: "Listen for \u{201C}Hey Zeus\u{201D}",
                   text: "Nothing is sent while Zeus waits for the phrase.", detail: "Say the phrase, then your request. Off until you turn it on.") {
                 HStack(spacing: 8) {
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether Hey Zeus is on") { wake.speakWake() }
                     Toggle("Listen for Hey Zeus", isOn: Binding(get: { wake.enabled }, set: { wake.enabled = $0 }))
                         .toggleStyle(GSToggleStyle()).labelsHidden()
                 }
@@ -1750,8 +1585,6 @@ private struct LicensePage: View {
         GSCard("Your license") {
             GSRow(symbol: "key", title: status, text: license.isLicensed ? "Your license is kept across updates." : "A one-time purchase for two Macs.") {
                 HStack(spacing: 8) {
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether Zeus is licensed") { license.speakLicense() }
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the license card button says") { SeatButtonVoice.speakSeat() }
                     if license.isLicensed || license.deactivationError != nil {
                         GSDeactivateLicenseControl()
                     }
@@ -1768,7 +1601,6 @@ private struct LicensePage: View {
                         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(GS.window))
                         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(GS.buttonStroke, lineWidth: 1))
                         .accessibilityLabel("License key")
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the license card button says") { SeatButtonVoice.speakSeat() }
                     Button("Activate a license") {
                         let key = navigation.licenseKey
                         Task {
@@ -1995,15 +1827,6 @@ private struct PermissionsPage: View {
             .onChange(of: diskToken) { publishDiskButtons() }
         if let sweep = context.sweep { allowAll(sweep) }
         GSCard("Access") {
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the microphone, speech and camera permissions") { AccessVoice.speakAccess() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say accessibility, calendar and reminders") { GrantVoice.speakGrants() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say location, disk and key access") { LocalAccessVoice.speakLocal() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the access allow button says") { AllowRowVoice.speakAllow() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the calendar allow button says") { DateAllowVoice.speakDates() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the disk allow button says") { DiskAllowVoice.speakDisk() }
-            }
             perm("accessibility", "Accessibility", "Shortcuts, volume, brightness and agents", context.services.granted(.accessibility)) { context.permissions.request(.accessibility) }
             GSDivider()
             perm("location", "Location", "Local weather and rain alerts", context.services.locationAllowed) { context.services.allowLocation() }
@@ -2037,11 +1860,6 @@ private struct PermissionsPage: View {
                 }
             }
             GSDivider()
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which apps Zeus can script") { ScriptSetupVoice.speakScript() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the permission button says") { PermButtonVoice.speakButtons() }
-            }
             GSRow(symbol: "music.note", title: "Automation",
                   text: context.permissions.automationMessage
                     ?? "Control playback and read slide notes while those apps are open.", detail: "macOS asks about each app only while it is open.") {
@@ -2118,7 +1936,6 @@ private struct PermissionsPage: View {
         return GSCard {
             GSRow(symbol: "checkmark.shield", title: sweep.progressLine, text: text, detail: detail) {
                 HStack(spacing: 8) {
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the permission button says") { PermButtonVoice.speakButtons() }
                     if sweep.needsRestart {
                         Button("Restart Zeus now") { sweep.restartZeus() }.buttonStyle(GSButtonStyle(prominent: true))
                     } else if sweep.isRunning {
@@ -2143,7 +1960,6 @@ private struct PermissionsPage: View {
         GSRow(symbol: symbol, title: title, text: state == .denied ? "Turn \(title) on under Privacy in System Settings." : text) {
             HStack(spacing: 8) {
             if let speak {
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the microphone allow button says") { speak() }
             }
             switch state {
             case .authorized: GSStatus(ok: true, text: "Allowed")
@@ -2165,10 +1981,8 @@ private struct PermissionsPage: View {
         GSRow(symbol: symbol, title: title, text: state == .denied ? "Turn \(title) on under Privacy in System Settings." : text) {
             HStack(spacing: 8) {
                 if let speak {
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the screen can be seen") { speak() }
                 }
                 if let buttonSpeak {
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the camera allow button says") { buttonSpeak() }
                 }
                 switch state {
                 case .authorized: GSStatus(ok: true, text: "Allowed")
@@ -2188,7 +2002,6 @@ private struct PermissionsPage: View {
         GSRow(symbol: symbol, title: title, text: text) {
             HStack(spacing: 8) {
                 if let speak {
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the alert allow button says") { speak() }
                 }
                 if granted { GSStatus(ok: true, text: "Allowed") } else {
                     Button("Allow", action: allow).buttonStyle(GSButtonStyle()).accessibilityLabel("Allow \(title)")
@@ -2235,11 +2048,6 @@ private struct PrivacyPage: View {
                         text: "Turn off to hide commands and project names on cards.", detail: "Meeting mode hides them too.", isOn: bool("privacy.details"))
         }
         GSCard("Music") {
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what Zeus shares") { ShareSetupVoice.speakShare() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the extensions button says") { ExtButtonVoice.speakExt() }
-            }
             GSToggleRow(symbol: "text.quote", title: "Synced lyrics",
                         text: "Sends the song title and artist to fetch lyrics kept on this Mac.", detail: "Off until you turn it on.",
                         isOn: bool("privacy.lyrics"))
@@ -2251,7 +2059,6 @@ private struct PrivacyPage: View {
                 GSDivider()
                 GSRow(symbol: "arrow.clockwise", title: "Zeus extension", text: reload.1) {
                     HStack(spacing: 8) {
-                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the extensions button says") { ExtButtonVoice.speakExt() }
                         Button("Open extensions") { store.actions["music.openExtensions"]?() }.buttonStyle(GSButtonStyle())
                     }
                 }
@@ -2266,22 +2073,15 @@ private struct PrivacyPage: View {
             GSRow(symbol: "cursorarrow.motionlines", title: "When Zeus may drive your Mac",
                   text: (DriveAutonomy(rawValue: driveAutonomy) ?? .default).explanation) {
                 HStack(spacing: 8) {
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say when Zeus may drive") { DriveController.speakDrive() }
                     GSPopup(selection: autonomyTitle, options: DriveAutonomy.allCases.map(\.title)).popupLabel("When Zeus may drive your Mac")
                 }
             }
         }
         GSCard("Command line") {
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how command-line control is set") { CommandSetupVoice.speakCommand() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the extensions button says") { ExtButtonVoice.speakExt() }
-            }
             if cliAccess.noticePending {
                 GSRow(symbol: "info.circle", title: "Command-line control was reset",
                       text: "This setting lives in your Keychain, and Zeus turned it off once.", detail: "Turn it on again below if you use the zeus command.") {
                     HStack(spacing: 8) {
-                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the extensions button says") { ExtButtonVoice.speakExt() }
                         Button("Got it") { cliAccess.dismissNotice() }.buttonStyle(GSButtonStyle())
                     }
                 }
@@ -2338,7 +2138,6 @@ private struct DiagnosticsPage: View {
         GSCard("Restart the local connection") {
             GSRow(symbol: "arrow.clockwise", title: "Restart the connection", text: "Agents and running tasks keep going in their own apps.") {
                 HStack(spacing: 8) {
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the restart button says") { RestartButtonVoice.speakRestart() }
                     Button("Restart") { context.restartConnection() }.buttonStyle(GSButtonStyle())
                 }
             }
@@ -2380,7 +2179,6 @@ private struct SpectrumPermissionRow: View {
         GSRow(symbol: "speaker.wave.2", title: "System audio",
               text: service.permission == .refused ? "Turn this on under Screen Recording in System Settings." : "Zeus never records or saves the sound; it only measures how loud each pitch is.") {
             HStack(spacing: 8) {
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the system audio button says") { PitchButtonVoice.speakPitch() }
                 switch service.permission {
                 case .allowed: GSStatus(ok: true, text: "Allowed")
                 case .notAsked:
@@ -2458,8 +2256,6 @@ private struct AirDropPermissionRow: View {
         GSRow(symbol: "airdrop", title: "Glow when AirDrop arrives",
               text: status == .denied ? "Turn on Zeus for the Downloads folder in System Settings." : "Blue intake glow and drops the file on the shelf.") {
             HStack(spacing: 8) {
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether Downloads and Desktop are allowed") { FolderScopeVoice.speakFolders() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the AirDrop button says") { DropButtonVoice.speakDrop() }
                 if status == .granted {
                     Toggle("Glow when AirDrop arrives", isOn: Binding(
                         get: { SettingsStore.shared.bool("lights.airDrop") },
@@ -2492,8 +2288,6 @@ private struct ScreenshotPermissionRow: View {
         GSRow(symbol: "camera", title: "Screenshot cue",
               text: status == .denied ? "Turn on Zeus for the Desktop folder in System Settings." : "Camera cue and shelf drop for new screenshots.") {
             HStack(spacing: 8) {
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether Downloads and Desktop are allowed") { FolderScopeVoice.speakFolders() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the AirDrop button says") { DropButtonVoice.speakDrop() }
                 if status == .granted {
                     Toggle("Screenshot cue", isOn: Binding(
                         get: { SettingsStore.shared.bool("lights.screenshot") },

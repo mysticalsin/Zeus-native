@@ -4,7 +4,7 @@ import Testing
 
 /// Phase 4 card beats (`docs/POINTING-ASSISTANT-PLAN.md`).
 /// The share is the current beat's non-capture creates and connects.
-/// The caption is the speech unchanged. A visible card lingers 25 seconds
+/// The caption is the speech unchanged. A visible card lingers 3 seconds
 /// after a normal finish, and a zero-width space is not a blank caption.
 @Suite("Explanation card beats")
 struct ExplanationCardBeatsTests {
@@ -20,7 +20,7 @@ struct ExplanationCardBeatsTests {
     }
 
     @Test func theClockContractMatchesTheCardAndTheProtocolLimits() {
-        #expect(Beats.lingerSeconds == 25)
+        #expect(Beats.lingerSeconds == 3)
         #expect(Beats.speechByteLimit == 1600)
         #expect(Beats.identifierByteLimit == 64)
         #expect(Beats.maxBeats == 64)
@@ -177,7 +177,7 @@ struct ExplanationCardBeatsTests {
         #expect(turn.admitted.count == 64)
     }
 
-    @Test func aVisibleCardLingersTwentyFiveSecondsAndABadTickDoesNotMoveIt() {
+    @Test func aVisibleCardLingersThreeSecondsAndABadTickDoesNotMoveIt() {
         var hidden = Beats.Turn()
         #expect(hidden.finish(visible: true) == .ended)
         #expect(hidden.phase == .ended)
@@ -195,11 +195,11 @@ struct ExplanationCardBeatsTests {
         #expect(turn.phase == .lingering)
         #expect(turn.share == share)
         #expect(turn.lingerElapsed == 0)
-        #expect(turn.tick(0) == .advanced(remaining: 25))
-        #expect(turn.tick(10) == .advanced(remaining: 15))
-        #expect(turn.lingerElapsed == 10)
+        #expect(turn.tick(0) == .advanced(remaining: 3))
+        #expect(turn.tick(1) == .advanced(remaining: 2))
+        #expect(turn.lingerElapsed == 1)
         #expect(turn.finish(visible: true) == .lingering)
-        #expect(turn.lingerElapsed == 10)
+        #expect(turn.lingerElapsed == 1)
         let elapsed = turn.lingerElapsed
         for step in [Double.nan, Double.infinity, -Double.infinity, -1, -0.1] {
             #expect(turn.tick(step) == .refused)
@@ -207,18 +207,18 @@ struct ExplanationCardBeatsTests {
             #expect(turn.phase == .lingering)
             #expect(turn.share == share)
         }
-        #expect(turn.tick(14.5) == .advanced(remaining: 0.5))
+        #expect(turn.tick(1.5) == .advanced(remaining: 0.5))
         #expect(turn.tick(0.5) == .ended)
         #expect(turn.phase == .ended)
         #expect(turn.share == nil)
-        #expect(turn.lingerElapsed == 25)
+        #expect(turn.lingerElapsed == 3)
         #expect(turn.tick(1) == .idle)
 
         var huge = Beats.Turn()
         #expect(shown(&huge, beat("b0", "Share")) != nil)
         #expect(huge.finish(visible: true) == .lingering)
         #expect(huge.tick(Double.greatestFiniteMagnitude) == .ended)
-        #expect(huge.lingerElapsed == 25)
+        #expect(huge.lingerElapsed == 3)
         #expect(huge.phase == .ended)
         #expect(huge.share == nil)
     }

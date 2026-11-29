@@ -297,6 +297,14 @@ final class UltronAudioChain {
         firstScheduledAt = nil
     }
 
+    /// Stops the output engine so a direct Mac voice can be heard. `AVSpeechSynthesizer`
+    /// stays silent while this engine still owns the device.
+    func releaseOutput() {
+        stop()
+        muted = false
+        if engine.isRunning { engine.stop() }
+    }
+
     func resetFirstAudioClock() { firstScheduledAt = nil }
 
     // MARK: Pure helpers (no engine)

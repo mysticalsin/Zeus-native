@@ -79,21 +79,6 @@ struct ScribePage: View {
 
     private var pageBody: some View {
         VStack(spacing: 6) {
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say if recording") { topBar.speakRecording() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many meetings are saved") { MeetingListVoice.speakList() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many meeting decisions") { MeetingNotesVoice.speakNotes() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether Scribe has a storage notice") { ScribeNoticeVoice.speakNotices() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Scribe notice button says") { ScribeButtonVoice.speakButtons() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether Scribe is asking to end the meeting") { ScribeEndVoice.speakEnd() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what stage Scribe is on") { ScribeStageVoice.speakStage() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the Scribe microphone line is clear") { ScribeLineVoice.speakLine() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether a speaker name is waiting") { ScribeSpeakerVoice.speakSpeakers() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the saved meeting delete button says") { ScribeDeleteVoice.speakDelete() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the meeting card button says") { CardButtonVoice.speakCard() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the Scribe microphone is being recorded") { ScribeInputVoice.speakInput() }
-            }
             // Persistent until the person retries or dismisses it; the controller also announces it.
             // At most one storage banner is shown, the most urgent first; the rest are counted, and each
             // appears as the one above it is dismissed or resolved, so the fixed page never overflows.
@@ -167,7 +152,6 @@ private struct ScribeIssueBanner: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityLabel("Warning: \(text)")
             Spacer(minLength: 0)
-            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Scribe notice button says") { ScribeButtonVoice.speakButtons() }
             if let actionTitle {
                 NotchActionButton(title: actionTitle, tint: TopBarStyle.rec) { action() }
             }
@@ -199,7 +183,6 @@ private struct ScribeUnsavedBanner: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityLabel("Warning: \(text)")
             Spacer(minLength: 0)
-            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Scribe notice button says") { ScribeButtonVoice.speakButtons() }
             if confirming {
                 NotchActionButton(title: "Keep meeting", tint: TopBarStyle.rec) { scribe.keepUnsaved() }
                 NotchActionButton(title: "Discard meeting", tint: Theme.cloudSecondary, filled: false) {
@@ -533,7 +516,6 @@ private struct ScribeRecapDetail: View {
                 setActionItem: { scribe.setActionItem($0, done: $1, for: recap.id) },
                 close: { scribe.closeRecap() },
                 actions: {
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the saved meeting delete button says") { ScribeDeleteVoice.speakDelete() }
                     if scribe.pendingDeleteID == recap.id {
                         ScribeDeleteConfirm(scribe: scribe, id: recap.id)
                     } else {
@@ -687,7 +669,6 @@ private struct ScribeRecording: View {
                 stopControl
                 ScribeLiveClock(state: state, elapsed: scribe.elapsed)
                 Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the Scribe microphone line is clear") { ScribeLineVoice.speakLine() }
                 ScribeCircleButton(symbol: "trash", label: "Discard recording", hint: "Asks before throwing this meeting away.") {
                     scribe.requestDiscard()
                 }
@@ -738,7 +719,6 @@ struct ScribeInputStatus: View {
         let mic = scribe.micIndicator
         let system = scribe.systemIndicator
         HStack(spacing: 14) {
-            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the Scribe microphone is being recorded") { ScribeInputVoice.speakInput() }
             HStack(spacing: 5) {
                 Image(systemName: mic.isRecorded ? "mic.fill" : "mic.slash.fill")
                     .font(.system(size: 10, weight: .bold))
@@ -914,7 +894,6 @@ private struct ScribeConfirmEnd: View {
                     Text(heading).font(TopBarStyle.label(14, .semibold)).foregroundStyle(Theme.cloudPrimary)
                         .accessibilityHidden(true)
                         .background { ScribeAccessibilityFocusAnchor(label: heading, focusToken: scribe.focusToken) }
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether Scribe is asking to end the meeting") { ScribeEndVoice.speakEnd() }
                 }
                 Text(scribe.endingReason == .boundCallAppClosed
                      ? "The call app closed. Keep recording to continue this meeting."
@@ -1131,8 +1110,6 @@ private struct ScribeSpeakerRow: View {
             HStack(spacing: 6) {
                 Circle().fill(tint).frame(width: 7, height: 7)
                 if canRename {
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the name button says") { NameButtonVoice.speakName() }
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the confirm button says") { ConfirmButtonVoice.speakConfirm() }
                     Button { startEditing() } label: {
                         Text(shownName)
                             .font(TopBarStyle.label(11, .semibold)).foregroundStyle(Theme.cloudPrimary).lineLimit(1)
@@ -1261,7 +1238,6 @@ private struct ScribeSpeakerRow: View {
                     .font(TopBarStyle.label(9)).foregroundStyle(Theme.cloudSecondary)
             }
             HStack(spacing: 6) {
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the name button says") { NameButtonVoice.speakName() }
                 NotchActionButton(title: "Save name", tint: TopBarStyle.rec) { commit() }
                     .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 NotchActionButton(title: "Cancel", tint: Theme.cloudSecondary, filled: false) { editing = false }
@@ -1386,7 +1362,6 @@ private struct ScribeMeetingBody<Actions: View>: View {
                         if stats.isWorthShowing {
                             card("Speakers") {
                                 HStack {
-                                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether a speaker name is waiting") { ScribeSpeakerVoice.speakSpeakers() }
                                     Spacer()
                                 }
                                 speakerHistoryControls
@@ -1550,9 +1525,6 @@ private struct ScribeMeetingBody<Actions: View>: View {
                 Text("Transcript").font(TopBarStyle.label(10, .semibold)).foregroundStyle(ScribeNotesStyle.accent)
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the meeting copy button says") { MeetingCopyVoice.speakCopy() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the transcript block button says") { BlockButtonVoice.speakBlock() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the assign button says") { AssignButtonVoice.speakAssign() }
                 if let speakerTools, !segments.isEmpty {
                     Button("Copy") { speakerTools.copyTranscript() }
                         .buttonStyle(.plain)

@@ -262,7 +262,7 @@ final class BuddyController: NSObject {
 
     func hideCaption() {
         captionHide?.cancel()
-        let delay = min(max(Double(model.caption.count) * 0.06, 3), 10)
+        let delay = 3.0
         captionHide = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(delay))
             guard !Task.isCancelled else { return }

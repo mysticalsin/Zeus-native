@@ -214,10 +214,6 @@ struct ProactiveSettingsSection: View {
 
     var body: some View {
         Section("Proactive") {
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how proactive is set") { ProactiveSetupVoice.speakSetup() }
-            }
             Toggle("Morning brief at the first unlock of the day",
                    isOn: Binding(get: { settings.morningBrief }, set: { ProactiveController.shared.setMorningBrief($0) }))
             Toggle("Notify me when a to-do is due",

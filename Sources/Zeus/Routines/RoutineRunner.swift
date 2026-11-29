@@ -268,8 +268,6 @@ struct RoutineCardView: View {
             MarkdownBlocksView(text: String(run.output.prefix(600)), size: 12, color: run.failed ? Theme.danger : Theme.cloudPrimary)
                 .lineLimit(8)
             HStack {
-                Button { RunButtonVoice.speakRun() } label: { Image(systemName: "speaker.wave.2.fill") }
-                    .buttonStyle(.borderless)
                     .accessibilityLabel("Say what the routine button says")
                 Button("Copy") {
                     NSPasteboard.general.clearContents()

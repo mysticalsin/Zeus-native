@@ -259,11 +259,7 @@ private struct WikiTopBar: View {
                 .font(.system(size: 11)).foregroundStyle(Theme.cloudSecondary)
                 .lineLimit(1)
             Spacer(minLength: 0)
-            Button { WikiButtonVoice.speakPage() } label: { Image(systemName: "speaker.wave.2.fill") }
-                .buttonStyle(.plain)
                 .accessibilityLabel("Say what the memory page button says")
-            Button { MemoryBarVoice.speakBar() } label: { Image(systemName: "speaker.wave.2.fill") }
-                .buttonStyle(.plain)
                 .accessibilityLabel("Say what the memory bar button says")
             Button("Send to vault…") { controller.beginVaultExport() }
                 .accessibilityHint("Choose Memory pages and review a new note before exporting to your configured vault.")
@@ -280,14 +276,8 @@ private struct WikiTopBar: View {
             .accessibilityHint(controller.settingsUnreadable
                 ? "Unavailable until you reset Memory's settings."
                 : "While on, Zeus adds nothing new to Memory.")
-            Button { MemoryLearnVoice.speakLearn() } label: { Image(systemName: "speaker.wave.2.fill") }
-                .buttonStyle(.plain)
                 .accessibilityLabel("Say whether memory learning is on")
-            Button { MemoryBannerVoice.speakBanner() } label: { Image(systemName: "speaker.wave.2.fill") }
-                .buttonStyle(.plain)
                 .accessibilityLabel("Say whether Memory settings could be read")
-            Button { MemoryReviewVoice.speakReview() } label: { Image(systemName: "speaker.wave.2.fill") }
-                .buttonStyle(.plain)
                 .accessibilityLabel("Say how many memory pages need review")
         }
         .padding(.horizontal, 14).padding(.vertical, 10)
@@ -301,11 +291,7 @@ private struct WikiBanners: View {
         VStack(spacing: 6) {
             HStack {
                 Spacer(minLength: 0)
-                Button { MemoryBannerVoice.speakBanner() } label: { Image(systemName: "speaker.wave.2.fill") }
-                    .buttonStyle(.plain)
                     .accessibilityLabel("Say whether Memory settings could be read")
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the memory reset button says") { ResetButtonVoice.speakReset() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the memory dismiss button says") { WarnButtonVoice.speakWarn() }
             }
             if controller.settingsUnreadable {
                 WikiBanner(
@@ -403,11 +389,7 @@ private struct WikiSidebar: View {
                 Text("\(pages.count) of \(controller.pages.count) pages")
                     .font(.caption).foregroundStyle(Theme.cloudSecondary)
                     .accessibilityIdentifier("memory.results")
-                Button { MemoryPagesVoice.speakPages() } label: { Image(systemName: "speaker.wave.2.fill") }
-                    .buttonStyle(.borderless)
                     .accessibilityLabel("Say how many memory pages")
-                Button { MemoryBarVoice.speakBar() } label: { Image(systemName: "speaker.wave.2.fill") }
-                    .buttonStyle(.borderless)
                     .accessibilityLabel("Say what the memory bar button says")
                 Spacer(minLength: 0)
                 Button("Clear search") { controller.query = ""; searchFocused = true }
@@ -563,8 +545,6 @@ private struct WikiReviewBanner: View {
                 .font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.cloudPrimary)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
-            Button { MemoryReviewVoice.speakReview() } label: { Image(systemName: "speaker.wave.2.fill") }
-                .buttonStyle(.plain)
                 .accessibilityLabel("Say how many memory pages need review")
             Button("I've reviewed this") { controller.markReviewed() }
                 .accessibilityHint("Confirms you checked this page. Export and promotion become available again.")
@@ -585,7 +565,6 @@ private struct WikiSources: View {
                 Text("Learned from")
                     .font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.cloudPrimary)
                     .accessibilityAddTraits(.isHeader)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the forget meeting button says") { ForgetButtonVoice.speakForget() }
             }
             if page.sources.isEmpty {
                 Text("No sources.").font(.system(size: 11)).foregroundStyle(Theme.cloudSecondary)
@@ -653,7 +632,6 @@ private struct WikiSources: View {
                 Spacer(minLength: 0)
                 Button("Forget this meeting") { controller.requestForget(id) }
                     .accessibilityLabel("Forget everything from \(controller.title(forMeeting: id))")
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the forget meeting button says") { ForgetButtonVoice.speakForget() }
             }
         case .preference(let key):
             Text("Preference: \(key)").font(.system(size: 11)).foregroundStyle(Theme.cloudSecondary)
@@ -674,7 +652,6 @@ private struct WikiRelatedPages: View {
                     .font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.cloudPrimary)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the related pages button says") { RelateButtonVoice.speakRelate() }
                 Button("Explore connections…") { controller.openGraph() }
                     .font(.system(size: 11))
                     .disabled(controller.settingsUnreadable)
@@ -753,8 +730,6 @@ private struct WikiActions: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Button { WikiButtonVoice.speakPage() } label: { Image(systemName: "speaker.wave.2.fill") }
-                .buttonStyle(.plain)
                 .accessibilityLabel("Say what the memory page button says")
             Button(page.pinned ? "Unpin" : "Pin") { controller.togglePin(page.id) }
                 .accessibilityHint("Keeps this page at the top of the list.")

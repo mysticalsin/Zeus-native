@@ -293,8 +293,6 @@ struct AboutYouView: View {
             body("Your profile note is in your vault's inbox. You can come back here any time from Settings.")
             if let written = model.written {
                 HStack(spacing: 8) {
-                    Button { YouButtonVoice.speakYou() } label: { Image(systemName: "speaker.wave.2.fill") }
-                        .buttonStyle(.plain)
                         .accessibilityLabel("Say what the about you button says")
                     Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([written]) }
                         .buttonStyle(ZeusButtonStyle(prominent: false))
@@ -307,8 +305,6 @@ struct AboutYouView: View {
 
     private var footer: some View {
         HStack {
-            Button { YouButtonVoice.speakYou() } label: { Image(systemName: "speaker.wave.2.fill") }
-                .buttonStyle(.plain)
                 .accessibilityLabel("Say what the about you button says")
             if model.step != .intro, model.step != .done {
                 Button("Back") { model.back() }
@@ -382,11 +378,7 @@ struct AboutYouSettingsRow: View {
         Section("You") {
             HStack {
                 Button("Teach Zeus About You…") { AboutYouWindow.shared.show() }
-                Button { TeachYouVoice.speakYou() } label: { Image(systemName: "speaker.wave.2.fill") }
-                    .buttonStyle(.borderless)
                     .accessibilityLabel("Say whether Zeus has been taught about you")
-                Button { YouButtonVoice.speakYou() } label: { Image(systemName: "speaker.wave.2.fill") }
-                    .buttonStyle(.borderless)
                     .accessibilityLabel("Say what the about you button says")
             }
             Text("Your name, your work and where your notes live. Nothing leaves this Mac.")

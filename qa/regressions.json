@@ -9180,6 +9180,54 @@
         "file": "Tests/ZeusCoreTests/SnippetDeskTests.swift",
         "function": "expandsClipboardDateAndTime"
       }
+    },
+    {
+      "id": "REG-1033",
+      "failure": "A gold speaker.wave.2.fill button was painted on canopy, home desk, settings, and the other chrome. Each one only spoke a description of the control already on screen. Volume, Speak replies, and sound-event icons are real marks and stay.",
+      "features": [
+        "F12"
+      ],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_source_lint.py",
+        "function": "test_spoken_probe_speakers_are_not_painted"
+      }
+    },
+    {
+      "id": "REG-1034",
+      "failure": "Hey Clicky draw on my screen and annotate did not use the local explain overlay, so a car-can-fly drawing never appeared. Those asks now plan the same traveling stroke as explain how a car can fly. A settings question about draw on screen stays undrawn.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-explain-showcase",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ExplainShowcaseTests.swift",
+        "function": "drawOnScreenUsesTheExplainOverlay"
+      }
+    },
+    {
+      "id": "REG-1035",
+      "failure": "After a pointing turn finished, the card stayed for 25 seconds. It now goes after 3 seconds, with the talk overlay and the completion peek.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ExplanationCardBeatsTests.swift",
+        "function": "aVisibleCardLingersThreeSecondsAndABadTickDoesNotMoveIt"
+      }
+    },
+    {
+      "id": "REG-1036",
+      "failure": "The floating chat stayed up after a reply finished. It now leaves after 3 seconds when the window is showing, the draft is empty, and no reply is still being written. Typing keeps it.",
+      "features": [
+        "F12"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ChatDismissTests.swift",
+        "function": "aFinishedIdleChatArmsAndTypingOrABusyReplyDoesNot"
+      }
     }
   ]
 }

@@ -37,11 +37,6 @@ struct LockWakeChimesCard: View {
 
     var body: some View {
         GSCard("Lock and wake") {
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how lock and wake is set") { LockChimeVoice.speakChimes() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how loud the lock chimes are") { ChimeLoudVoice.speakLoud() }
-            }
             GSToggleRow(symbol: "lock.laptopcomputer", title: "Lock and wake chimes",
                         text: "A soft chime when the Mac locks or sleeps, and another when it wakes. Quiet while Sound feedback is off, during a meeting, or when Focus status is not available. Zeus does not ask for Focus.",
                         isOn: store.boolBinding(ChimeSettingsKey.enabled))
@@ -94,7 +89,6 @@ struct LockWakeChimesCard: View {
         return VStack(alignment: .leading, spacing: 0) {
             GSRow(symbol: symbol, title: title, text: "\(detail) \(name).")
             HStack(spacing: 8) {
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the chime button says") { ChimeButtonVoice.speakChime() }
                 Button("Play") { LockChimeController.shared.preview(event) }
                     .buttonStyle(GSButtonStyle())
                     .disabled(!store.bool(ChimeSettingsKey.enabled))

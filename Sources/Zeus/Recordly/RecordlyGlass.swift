@@ -218,7 +218,6 @@ struct RecordlyLiveCapsule: View {
                     .font(TopBarStyle.label(12, .semibold)).foregroundStyle(Theme.cloudPrimary)
                 if recordly.isStopping { ProgressView().controlSize(.small) }
                 Spacer(minLength: 6)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Recordly clock says") { RecordlyClockVoice.speakClock() }
                 timer
             }
             if let name = recordly.selectedSourceName {
@@ -374,8 +373,6 @@ struct RecordlyClipCard: View {
             HStack(spacing: 6) {
                 Image(systemName: "checkmark.circle.fill").font(.system(size: 13)).foregroundStyle(Theme.accent)
                 Text("Recording saved").font(TopBarStyle.label(12, .semibold)).foregroundStyle(Theme.cloudPrimary)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many zoom regions are on the saved clip") { RecordlyClipVoice.speakClip() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the saved clip button says") { ClipButtonVoice.speakClip() }
             }
             let line = RecordlyClipSummary.line(duration: recordly.elapsed, bytes: recordly.mediaByteCount)
             if !line.isEmpty {

@@ -36,8 +36,6 @@ struct DictationExtrasSection: View {
         Section("Typing") {
             HStack {
                 Spacer(minLength: 0)
-                Button { PasteSetupVoice.speakPaste() } label: { Image(systemName: "speaker.wave.2.fill") }
-                    .buttonStyle(GlassButtonStyle(kind: .secondary, compact: true))
                     .accessibilityLabel("Say how dictation pastes")
             }
             Toggle("Show the text to correct before it goes in", isOn: Binding(get: { settings.previewBeforeInsert }, set: { settings.previewBeforeInsert = $0 }))

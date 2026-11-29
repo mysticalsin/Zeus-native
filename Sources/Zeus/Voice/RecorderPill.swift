@@ -150,7 +150,6 @@ struct RecorderPillView: View {
             leading
             content
             Spacer(minLength: 0)
-            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the dictation pill button says") { DoseButtonVoice.speakDose() }
             trailing
         }
         .padding(.horizontal, 14)

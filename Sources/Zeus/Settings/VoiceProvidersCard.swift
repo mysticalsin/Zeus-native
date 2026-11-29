@@ -53,7 +53,6 @@ struct VoiceProviderPicker: View {
             HStack(spacing: 12) {
                 Text("Provider").font(GS.rowTitle).foregroundStyle(GS.text)
                 Spacer(minLength: 12)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the validate button says") { SealButtonVoice.speakSeal() }
                 Picker("Provider", selection: Binding(
                     get: { selected },
                     set: { controller.use($0) }
@@ -146,7 +145,6 @@ struct VoiceProviderPicker: View {
                 .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(GS.buttonStroke, lineWidth: 1))
                 .accessibilityIdentifier("settings.voiceProviders.key")
                 .accessibilityLabel("API key")
-            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the validate button says") { SealButtonVoice.speakSeal() }
             Button("Validate") { controller.validate() }
                 .buttonStyle(GSButtonStyle(prominent: true))
                 .disabled(controller.keyDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || controller.busy)

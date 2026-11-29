@@ -24,6 +24,27 @@ final class ChatWindowController {
 
     init(chat: ChatModel = .shared) {
         self.chat = chat
+        chat.onExchangeFinished = { [weak self] in self?.armIdleDismiss() }
+        chat.onComposerActivity = { [weak self] in self?.cancelIdleDismiss() }
+    }
+
+    private var dismissTask: Task<Void, Never>?
+
+    /// After a finished reply, leave in 3 seconds unless a draft is being typed.
+    func armIdleDismiss() {
+        dismissTask?.cancel()
+        guard ChatDismiss.arms(showing: isShowing, draft: chat.draft, sending: chat.isSending) else { return }
+        dismissTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(ChatDismiss.seconds))
+            guard let self, !Task.isCancelled else { return }
+            guard ChatDismiss.arms(showing: self.isShowing, draft: self.chat.draft, sending: self.chat.isSending) else { return }
+            self.window?.orderOut(nil)
+        }
+    }
+
+    func cancelIdleDismiss() {
+        dismissTask?.cancel()
+        dismissTask = nil
     }
 
     func show() {
@@ -127,7 +148,6 @@ struct ChatWindowView: View {
             VStack(spacing: 0) {
                 if visualEnabled == "true" {
                     HStack {
-                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the conversation buttons are on the chat") { ChatBarVoice.speakBar() }
                         Button("Conversation") { showingVisual = false; explanation?.stop() }
                             .buttonStyle(.borderless)
                         Button { if explanation == nil { explanation = makeExplanation() }; showingVisual = true } label: {
@@ -143,7 +163,6 @@ struct ChatWindowView: View {
                             .fixedSize(horizontal: false, vertical: true)
                             .accessibilityIdentifier("explanation.sidebar-save-error")
                         Spacer(minLength: 0)
-                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether this chat has a visual explanation") { ChatLinkVoice.speakLink() }
                     }
                     .padding(.horizontal, 14).padding(.vertical, 8)
                 }
@@ -174,12 +193,6 @@ private struct ChatSidebar: View {
                 TextField("Search", text: Binding(get: { chat.search }, set: { chat.search = $0 }))
                     .textFieldStyle(.plain).font(TopBarStyle.label(12)).foregroundStyle(Theme.cloudPrimary)
                 GlyphButton(symbol: "square.and.pencil", size: 11, tint: Theme.bolt, label: "New chat") { chat.newChat() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the chat window is open") { ChatPaneVoice.speakPane() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether this chat has a visual explanation") { ChatLinkVoice.speakLink() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how the chat search is set") { ChatSearchVoice.speakSearch() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the chat pin says") { ChatMenuVoice.speakMenu() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the conversation buttons are on the chat") { ChatBarVoice.speakBar() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what a chat message menu says") { ChatBubbleVoice.speakBubble() }
             }
             .padding(.horizontal, 8)
             .frame(height: 30)
@@ -370,7 +383,6 @@ struct ChatComposer: View {
                 .focused($focused)
                 .accessibilityIdentifier("chat.message")
                 .onSubmit { chat.send() }
-            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether Send is ready") { ChatLineVoice.speakLine() }
             if chat.isSendingHere {
                 GlyphButton(symbol: "stop.fill", size: 11, tint: Theme.cloudPrimary, label: "Stop") { chat.stop() }
             } else {

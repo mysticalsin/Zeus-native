@@ -52,8 +52,6 @@ struct WavesPage: View {
                                 .font(TopBarStyle.label(11)).foregroundStyle(Theme.cloudSecondary).lineLimit(1)
                         }
                         Spacer(minLength: 0)
-                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the spectrum is running") { WavesLiveVoice.speakLive() }
-                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the waves page hint says") { WavesHintVoice.speakHint() }
                     }
                     Spacer(minLength: 0)
                     HStack(spacing: 4) {

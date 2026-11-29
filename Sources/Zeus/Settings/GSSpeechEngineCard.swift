@@ -54,10 +54,7 @@ struct SpeechEngineCard: View {
             }
             HStack {
                 Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether dictation is enabled") { DictateSwitchVoice.speakSwitch() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the speech key button says") { SpeechKeyVoice.speakKey() }
                 if !compact {
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the engine button says") { EngineButtonVoice.speakEngine() }
                 }
             }
             GSDivider()
@@ -190,7 +187,6 @@ struct SpeechEngineCard: View {
 
     private func keyEditor(_ kind: TranscriptionEngineKind) -> some View {
         HStack(spacing: 10) {
-            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the speech key button says") { SpeechKeyVoice.speakKey() }
             SecureField(kind == .openAI ? "sk-\u{2026}" : "Paste your ElevenLabs key", text: Binding(get: { board.keyDraft }, set: { board.keyDraft = $0 }))
                 .textFieldStyle(.plain)
                 .snapshotSafeText(board.keyDraft, placeholder: kind == .openAI ? "sk-\u{2026}" : "Paste your ElevenLabs key", secure: true)

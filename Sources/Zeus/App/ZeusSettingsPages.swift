@@ -24,8 +24,6 @@ struct TodoSettingsPage: View {
             GlassCard(title: "To-do tab") {
                 HStack {
                     Spacer(minLength: 0)
-                    Button { TodoSetupVoice.speakTodos() } label: { Image(systemName: "speaker.wave.2.fill") }
-                        .buttonStyle(GlassButtonStyle(kind: .secondary, compact: true))
                         .accessibilityLabel("Say how to-dos are set")
                 }
                 GlassRow(title: "Show in the notch", note: "Adds the To-do tab beside Home.") {
@@ -143,19 +141,13 @@ struct MemorySettingsPage: View {
             GlassCard(title: "Second brain") {
                 HStack {
                     Spacer(minLength: 0)
-                    Button { BrainSetupVoice.speakBrain() } label: { Image(systemName: "speaker.wave.2.fill") }
-                        .buttonStyle(GlassButtonStyle(kind: .secondary, compact: true))
                         .accessibilityLabel("Say how the second brain is set")
-                    Button { VaultButtonVoice.speakVault() } label: { Image(systemName: "speaker.wave.2.fill") }
-                        .buttonStyle(GlassButtonStyle(kind: .secondary, compact: true))
                         .accessibilityLabel("Say what the vault button says")
                 }
                 GlassRow(title: "Vault folder",
                          note: model.connection.map { "\($0.source.name) · \($0.source.path)" }
                             ?? "Choose an Obsidian vault or Markdown folder to connect.") {
                     HStack(spacing: 8) {
-                        Button { VaultButtonVoice.speakVault() } label: { Image(systemName: "speaker.wave.2.fill") }
-                            .buttonStyle(GlassButtonStyle(kind: .secondary, compact: true))
                             .accessibilityLabel("Say what the vault button says")
                         Button("Choose…") { model.pickVault() }
                             .buttonStyle(GlassButtonStyle(kind: .primary, compact: true))
@@ -256,14 +248,8 @@ struct StickiesSettingsPage: View {
             GlassCard(title: "Stickies") {
                 GlassRow(title: "New sticky", note: "A little note that stays on your screen.") {
                     HStack(spacing: 8) {
-                        Button { StickyBoardVoice.speakBoard() } label: { Image(systemName: "speaker.wave.2.fill") }
-                            .buttonStyle(GlassButtonStyle(kind: .secondary, compact: true))
                             .accessibilityLabel("Say how the stickies are set")
-                        Button { StickyButtonVoice.speakButtons() } label: { Image(systemName: "speaker.wave.2.fill") }
-                            .buttonStyle(GlassButtonStyle(kind: .secondary, compact: true))
                             .accessibilityLabel("Say what the sticky button says")
-                        Button { NoteButtonVoice.speakNote() } label: { Image(systemName: "speaker.wave.2.fill") }
-                            .buttonStyle(GlassButtonStyle(kind: .secondary, compact: true))
                             .accessibilityLabel("Say what the new sticky button says")
                         Button("New sticky") { _ = StickiesController.shared.new() }
                             .buttonStyle(GlassButtonStyle(kind: .primary, compact: true))
@@ -314,8 +300,6 @@ struct KeepAwakeSettingsPage: View {
             GlassCard(title: "Timed session") {
                 GlassRow(title: "Status", note: statusNote) {
                     HStack(spacing: 8) {
-                        Button { WakeButtonVoice.speakWake() } label: { Image(systemName: "speaker.wave.2.fill") }
-                            .buttonStyle(GlassButtonStyle(kind: .secondary, compact: true))
                             .accessibilityLabel("Say what the keep awake button says")
                         GlassStatus(ok: session.isActive, text: session.isActive ? session.label : "Off")
                     }
@@ -344,8 +328,6 @@ struct KeepAwakeSettingsPage: View {
                     GlassDivider()
                     GlassRow(title: "While running") {
                         HStack(spacing: 8) {
-                            Button { WakeButtonVoice.speakWake() } label: { Image(systemName: "speaker.wave.2.fill") }
-                                .buttonStyle(GlassButtonStyle(kind: .secondary, compact: true))
                                 .accessibilityLabel("Say what the keep awake button says")
                             if !session.isOpenEnded {
                                 Button("+15 min") { session.add(minutes: 15) }
@@ -382,8 +364,6 @@ struct KeepAwakeSettingsPage: View {
             GlassCard(title: "Options") {
                 HStack {
                     Spacer(minLength: 0)
-                    Button { AwakeHoldVoice.speakHold() } label: { Image(systemName: "speaker.wave.2.fill") }
-                        .buttonStyle(GlassButtonStyle(kind: .secondary, compact: true))
                         .accessibilityLabel("Say the keep awake options")
                 }
                 GlassRow(title: "Also keep the display awake", note: "Uses a separate display assertion. Releases when the session ends.") {

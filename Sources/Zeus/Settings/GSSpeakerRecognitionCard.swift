@@ -60,11 +60,6 @@ struct SpeakerRecognitionCard: View {
 
     var body: some View {
         GSCard("Speaker recognition") {
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how speaker recognition is set") { SpeakerSetupVoice.speakSetup() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the speaker model button says") { ModelButtonVoice.speakModel() }
-            }
             modelRow
             GSDivider()
             liveRow
@@ -79,7 +74,6 @@ struct SpeakerRecognitionCard: View {
                     GSDivider()
                     GSRow(symbol: "person.wave.2", title: voice.name, text: "Saved \(voice.updatedAt.formatted(date: .abbreviated, time: .omitted))") {
                         HStack(spacing: 8) {
-                            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the saved voice button says") { WipeButtonVoice.speakWipe() }
                             Button("Delete") { voices.delete(voice.id) }
                                 .buttonStyle(GSButtonStyle())
                                 .accessibilityLabel("Delete the saved voice of \(voice.name)")
@@ -106,7 +100,6 @@ struct SpeakerRecognitionCard: View {
     }
 
     private var modelSpeak: some View {
-        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the speaker model button says") { ModelButtonVoice.speakModel() }
     }
 
     /// Download, Cancel, or Try again on each model row. Reading the state does not download.
@@ -232,7 +225,6 @@ struct SpeakerRecognitionCard: View {
         GSRow(symbol: "person.2", title: "Saved voices", text: "Kept only on this Mac, never uploaded.") {
             if confirmingDeleteAll {
                 HStack(spacing: 8) {
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the saved voice button says") { WipeButtonVoice.speakWipe() }
                     Button("Delete all") { voices.deleteAll(); confirmingDeleteAll = false }
                         .buttonStyle(GSButtonStyle(prominent: true))
                     Button("Keep") { confirmingDeleteAll = false }
@@ -240,7 +232,6 @@ struct SpeakerRecognitionCard: View {
                 }
             } else {
                 HStack(spacing: 8) {
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the saved voice button says") { WipeButtonVoice.speakWipe() }
                     Button("Delete all") { confirmingDeleteAll = true }
                         .buttonStyle(GSButtonStyle())
                         .disabled(voices.voices.isEmpty)

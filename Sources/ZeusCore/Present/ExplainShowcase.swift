@@ -33,7 +33,10 @@ public struct ExplainShowcase: Equatable, Sendable {
     public var explanation: String { sentences.joined(separator: " ") }
 
     /// Nil for a command, or for "explain" with no subject.
+    /// A spoken "draw on my screen" or "annotate" uses this same plan, so the overlay
+    /// is the one "explain how a car can fly" already draws. It does not call a model.
     public static func plan(for request: String) -> ExplainShowcase? {
+        let request = screenDrawRequest(request) ?? request
         if let equation = equationShowcase(for: request) { return equation }
         guard let subject = subject(in: request) else { return nil }
         let pieces = parts(of: subject)
@@ -186,9 +189,58 @@ public struct ExplainShowcase: Equatable, Sendable {
         // The prefix check covers every request `plan` would draw, including one whose subject
         // is not long enough yet. Building the drawing here only to throw it away stalled the
         // speculative gate on every partial.
+        if let rewritten = screenDrawRequest(request) {
+            let drawn = normalized(rewritten)
+            return drawn == "explain" || drawn.hasPrefix("explain ")
+        }
         let key = normalized(request)
         return key == "explain" || key.hasPrefix("explain ") || key.contains(" explain ")
             || key.hasPrefix("show me how") || key.hasPrefix("walk me through")
+    }
+
+    /// "draw on my screen how a car can fly" is the same local overlay as "explain how a car can fly".
+    /// A settings question ("draw on screen is on") is not a drawing and stays nil.
+    static func screenDrawRequest(_ request: String) -> String? {
+        let key = screenDrawKey(request)
+        let wrappers = [
+            "please draw on my screen",
+            "draw on my screen",
+            "please draw on the screen",
+            "draw on the screen",
+            "please draw on screen",
+            "draw on screen",
+            "please annotate on my screen",
+            "annotate on my screen",
+            "please annotate on the screen",
+            "annotate on the screen",
+            "please annotate",
+            "annotate",
+            "please draw",
+            "draw",
+        ]
+        for wrapper in wrappers {
+            guard key == wrapper || key.hasPrefix(wrapper + " ") else { continue }
+            if key == wrapper { return "explain" }
+            let rest = String(key.dropFirst(wrapper.count + 1))
+            if isStatusRest(rest) { return nil }
+            if rest.hasPrefix("how ") || rest.hasPrefix("why ") || rest.hasPrefix("what ") {
+                return "explain " + rest
+            }
+            return "explain how " + rest
+        }
+        return nil
+    }
+
+    /// Drops a wake word so "hey clicky, draw on my screen…" matches the same leads.
+    private static func screenDrawKey(_ request: String) -> String {
+        var words = normalized(request).split(separator: " ").map(String.init)
+        let lead: Set<String> = ["hey", "hi", "ok", "okay", "zeus", "please", "um", "uh", "clicky", "heyclicky"]
+        while let first = words.first, lead.contains(first), words.count > 1 { words.removeFirst() }
+        return words.joined(separator: " ")
+    }
+
+    private static func isStatusRest(_ rest: String) -> Bool {
+        rest == "on" || rest == "off" || rest == "settings" || rest == "enabled" || rest.hasPrefix("is ")
     }
 
     /// The same marks in the pixel size of one real display. The presenter matches `displayFrame`

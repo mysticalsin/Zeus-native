@@ -41,8 +41,6 @@ struct PanelView: View {
                     .foregroundStyle(Theme.cloudPrimary)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
-                Button { PanelButtonVoice.speakPanel() } label: { Image(systemName: "speaker.wave.2.fill") }
-                    .buttonStyle(.plain)
                     .accessibilityLabel("Say what the panel chrome button says")
                 Text("v\(ZeusCoreVersion.string)")
                     .font(Glass.caption)
@@ -58,8 +56,6 @@ struct PanelView: View {
             Card(title: "Permissions") {
                 HStack {
                     Spacer()
-                    Button { PopButtonVoice.speakPop() } label: { Image(systemName: "speaker.wave.2.fill") }
-                        .buttonStyle(.plain)
                         .accessibilityLabel("Say what the claude panel button says")
                 }
                 if permissions.allGranted {
@@ -84,8 +80,6 @@ struct PanelView: View {
                     .accessibilityElement(children: .combine)
                 Note(permissions.hookMessage
                      ?? (permissions.claudeHooksInstalled ? nil : "Adds Zeus's hooks to ~/.claude/settings.json, with a backup. Your other hooks stay."))
-                Button { PopButtonVoice.speakPop() } label: { Image(systemName: "speaker.wave.2.fill") }
-                    .buttonStyle(.plain)
                     .accessibilityLabel("Say what the claude panel button says")
                 Button(permissions.claudeHooksInstalled ? "Disconnect" : "Connect Claude Code") {
                     if permissions.claudeHooksInstalled {
@@ -100,8 +94,6 @@ struct PanelView: View {
             Card(title: "Chrome") {
                 HStack {
                     Spacer()
-                    Button { ChromeLinkVoice.speakLink() } label: { Image(systemName: "speaker.wave.2.fill") }
-                        .buttonStyle(.plain)
                         .accessibilityLabel("Say how Chrome is connected")
                 }
                 StatusRow(name: "Bridge", ok: permissions.chromeHostInstalled,
@@ -112,8 +104,6 @@ struct PanelView: View {
                     .accessibilityElement(children: .combine)
                 Note(permissions.chromeMessage)
                 HStack {
-                    Button { PanelButtonVoice.speakPanel() } label: { Image(systemName: "speaker.wave.2.fill") }
-                        .buttonStyle(.plain)
                         .accessibilityLabel("Say what the panel chrome button says")
                     Button(permissions.chromeHostInstalled ? "Disconnect" : "Connect Chrome") {
                         if permissions.chromeHostInstalled {
@@ -146,8 +136,6 @@ struct PanelView: View {
                     .font(Glass.body)
                     .foregroundStyle(Theme.cloudPrimary)
                     .tint(OB.controlAccent)
-                Button { LiveTouchVoice.speakTouch() } label: { Image(systemName: "speaker.wave.2.fill") }
-                    .buttonStyle(.plain)
                     .accessibilityLabel("Say the quick cues and whether Zeus sits next to the cursor")
             }
 

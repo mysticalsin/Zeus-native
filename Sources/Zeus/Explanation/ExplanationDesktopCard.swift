@@ -102,7 +102,7 @@ final class ExplanationDesktopCard {
     }
 
     /// After the turn finishes normally the card stays long enough to read, then goes.
-    func beginLinger(seconds: Double = 25) {
+    func beginLinger(seconds: Double = ExplanationCardBeats.lingerSeconds) {
         guard let token = lifecycle.token, isVisible else { return }
         lingerTask?.cancel()
         lingerTask = Task { [weak self] in

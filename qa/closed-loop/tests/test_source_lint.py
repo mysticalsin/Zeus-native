@@ -1688,5 +1688,42 @@ class ZeusActivationTests(unittest.TestCase):
         self.assertIn("application.isActive == afterSetup", guide)
 
 
+# Spoken-state probes painted a gold speaker.wave.2.fill on every tile and settings row.
+# Real audio marks (volume, Speak replies, a sound-event row icon) stay.
+PROBE_SYMBOL = 'speaker.wave.2.fill'
+
+
+def spoken_probe_offenders(text, label="sample"):
+    problems = []
+    for number, raw in enumerate(text.splitlines(), 1):
+        code = raw.split("//", 1)[0]
+        if 'GlyphButton' in code and PROBE_SYMBOL in code:
+            problems.append(f"{label}:{number}: GlyphButton paints {PROBE_SYMBOL}")
+        if 'Image(systemName: "speaker.wave.2.fill")' in code and "Button" in code:
+            problems.append(f"{label}:{number}: button label paints {PROBE_SYMBOL}")
+    return problems
+
+
+class SpokenProbeChromeLint(unittest.TestCase):
+    def test_spoken_probe_speakers_are_not_painted(self):
+        offenders = []
+        for path in sorted(APP.rglob("*.swift")):
+            offenders.extend(spoken_probe_offenders(path.read_text(encoding="utf-8"), str(path.relative_to(ROOT))))
+        self.assertEqual(offenders, [])
+
+    def test_spoken_probe_samples_that_must_fail(self):
+        painted = 'GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the weather") { speak() }\n'
+        self.assertTrue(spoken_probe_offenders(painted))
+        button = 'Button { Voice.speak() } label: { Image(systemName: "speaker.wave.2.fill") }\n'
+        self.assertTrue(spoken_probe_offenders(button))
+        kept = '\n'.join([
+            'GSToggleRow(symbol: "speaker.wave.2.fill", title: "Speak replies")',
+            'GlassRow(title: "Done", icon: ("speaker.wave.2.fill", Color.pink))',
+            'case .volume: "speaker.wave.2.fill"',
+            'Image(systemName: "speaker.wave.2.fill").font(.caption)',
+        ])
+        self.assertEqual(spoken_probe_offenders(kept), [])
+
+
 if __name__ == "__main__":
     unittest.main()

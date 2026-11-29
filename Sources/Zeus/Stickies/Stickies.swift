@@ -314,7 +314,6 @@ struct StickyView: View {
                     .help("This note couldn't be saved. Check that the disk has room.")
                     .accessibilityLabel("Not saved. Check that the disk has room.")
             }
-            GlyphButton(symbol: "speaker.wave.2.fill", size: 10, tint: Theme.bolt, label: "Say what the sticky button says") { StickyButtonVoice.speakButtons() }
             GlyphButton(symbol: state.editing ? "eye" : "pencil", size: 10, tint: Theme.cloudSecondary,
                         label: state.editing ? "Preview (⌘E)" : "Edit (⌘E)") { state.editing.toggle() }
                 .keyboardShortcut("e", modifiers: .command)
@@ -323,7 +322,6 @@ struct StickyView: View {
                         tint: Theme.cloudSecondary, label: state.note.isOnEdge ? "Float (⇧⌘E)" : "Tuck into screen edge (⇧⌘E)",
                         action: actions.toggleEdge)
                 .keyboardShortcut("e", modifiers: [.command, .shift])
-            GlyphButton(symbol: "speaker.wave.2.fill", size: 10, tint: Theme.bolt, label: "Say what the new sticky button says") { NoteButtonVoice.speakNote() }
             GlyphButton(symbol: "plus", size: 10, tint: Theme.cloudSecondary, label: "New sticky (⌘N)", action: actions.new)
                 .keyboardShortcut("n", modifiers: .command)
             GlyphButton(symbol: "trash", size: 10, tint: Theme.cloudQuiet, label: "Delete sticky", action: actions.delete)

@@ -193,14 +193,14 @@ final class AgentEventServer {
             let alert = AgentAlert.finished(agent: completion.agent, project: completion.project,
                                             summary: completion.summary ?? "", session: completion.sessionID)
             Task { await SystemNotificationService.shared.deliverAgentAlert(alert) }
-            return peekBriefly(seconds: 4)
+            return peekBriefly(seconds: 3)
         }
         notch.model.completion = completion
         NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [
             .announcement: "\(completion.agent) finished in \(completion.project)",
             .priority: NSAccessibilityPriorityLevel.medium.rawValue,
         ])
-        peekBriefly(seconds: 7)
+        peekBriefly(seconds: 3)
     }
 
     /// Glance-style: show the peek, then fold back into the glowing notch. Quiet while a

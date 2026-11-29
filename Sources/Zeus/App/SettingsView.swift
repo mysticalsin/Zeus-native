@@ -318,8 +318,6 @@ struct SettingsView: View {
             GlassCard(title: "Talk to ZEUS") {
                 HStack {
                     Spacer(minLength: 0)
-                    Button { TalkHoldVoice.speakHold() } label: { Image(systemName: "speaker.wave.2.fill") }
-                        .buttonStyle(GlassButtonStyle(kind: .secondary, compact: true))
                         .accessibilityLabel("Say the talk key and captions")
                 }
                 GlassRow(title: "Talk key", note: (DictationSettings.shared.enabled && DictationSettings.shared.key == preferences.pushToTalk ? "Double-tap it, then speak. Holding the same key dictates." : "Hold it, ask, let go. ZEUS answers out loud and points.")) {
@@ -333,8 +331,6 @@ struct SettingsView: View {
             GlassCard(title: "Where ZEUS lives") {
                 HStack {
                     Spacer(minLength: 0)
-                    Button { LivesVoice.speakLives() } label: { Image(systemName: "speaker.wave.2.fill") }
-                        .buttonStyle(GlassButtonStyle(kind: .secondary, compact: true))
                         .accessibilityLabel("Say the menu bar icon and the calendar")
                 }
                 GlassRow(title: "Show ZEUS in the menu bar",
@@ -354,8 +350,6 @@ struct SettingsView: View {
             GlassCard(title: "Show me and drive") {
                 HStack {
                     Spacer(minLength: 0)
-                    Button { ShowMeVoice.speakShow() } label: { Image(systemName: "speaker.wave.2.fill") }
-                        .buttonStyle(GlassButtonStyle(kind: .secondary, compact: true))
                         .accessibilityLabel("Say how show me is set")
                 }
                 GlassRow(title: "Draw on screen", note: "Hold the left Control key, then circle or underline anything. ZEUS answers about that spot.") {
@@ -389,8 +383,6 @@ struct SettingsView: View {
                 GlassCard(title: "Live touches") {
                     HStack {
                         Spacer(minLength: 0)
-                        Button { LiveTouchVoice.speakTouch() } label: { Image(systemName: "speaker.wave.2.fill") }
-                            .buttonStyle(GlassButtonStyle(kind: .secondary, compact: true))
                             .accessibilityLabel("Say the quick cues and whether Zeus sits next to the cursor")
                     }
                     GlassRow(title: "Quick cues", note: "Copy, caps lock, volume and battery flash beside the notch.") {
@@ -459,8 +451,6 @@ struct SettingsView: View {
                 GlassCard(title: "Chrome") {
                     HStack {
                         Spacer(minLength: 0)
-                        Button { ChromeLinkVoice.speakLink() } label: { Image(systemName: "speaker.wave.2.fill") }
-                            .buttonStyle(GlassButtonStyle(kind: .secondary, compact: true))
                             .accessibilityLabel("Say how Chrome is connected")
                     }
                     GlassRow(title: "Bridge", note: permissions.chromeMessage, icon: ("globe", Color(hex: 0x4285F4))) {
@@ -705,8 +695,6 @@ private struct DictationSettingsView: View {
             GlassCard(title: "Pasting and history") {
                 HStack {
                     Spacer(minLength: 0)
-                    Button { PasteSetupVoice.speakPaste() } label: { Image(systemName: "speaker.wave.2.fill") }
-                        .buttonStyle(GlassButtonStyle(kind: .secondary, compact: true))
                         .accessibilityLabel("Say how dictation pastes")
                 }
                 GlassRow(title: "Put the clipboard back after pasting") {

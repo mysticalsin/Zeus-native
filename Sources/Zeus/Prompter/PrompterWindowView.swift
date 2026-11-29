@@ -137,7 +137,6 @@ struct PrompterWindowView: View {
                 .fixedSize(horizontal: false, vertical: true)
             if state.isBlocking {
                 HStack(spacing: 8) {
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the prompter notes button says") { PrompterNoteVoice.speakNotes() }
                     if state.opensPermissions {
                         NotchActionButton(title: "Open Settings › Permissions", tint: Theme.bolt, action: actions.openPermissions)
                     }
@@ -240,11 +239,6 @@ struct PrompterWindowView: View {
         HStack(spacing: 4) {
             GlyphButton(symbol: model.isRunning ? "pause.fill" : "play.fill", size: 12, tint: Theme.bolt,
                         label: model.isRunning ? "Pause (Space or Control-Option-P)" : "Start (Space or Control-Option-P)", action: actions.toggle)
-            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the prompter button says") { PrompterPlayVoice.speakPlay() }
-            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how the prompter script is set") { PrompterRollVoice.speakRoll() }
-            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the prompter slides menu says") { PrompterSlidesVoice.speakSlides() }
-            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the prompter script button says") { ScriptButtonVoice.speakScript() }
-            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the prompter notes button says") { PrompterNoteVoice.speakNotes() }
             GlyphButton(symbol: "backward.end.fill", size: 10, label: "Previous cue (Left arrow)") { actions.jumpCue(false) }
             GlyphButton(symbol: "forward.end.fill", size: 10, label: "Next cue (Right arrow)") { actions.jumpCue(true) }
             GlyphButton(symbol: "arrow.counterclockwise", size: 10, label: "Start over (R)", action: actions.restart)
@@ -287,14 +281,12 @@ struct PrompterWindowView: View {
                 .accessibilityLabel("Prompter options")
             }
             if model.mode != .words {
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the prompter size button says") { SizeButtonVoice.speakSize() }
                 GlyphButton(symbol: "tortoise.fill", size: 10, label: "Slower (Down arrow)") { model.roll.adjustSpeed(by: -4) }
                 Text("\(Int(model.roll.speed))").font(TopBarStyle.label(10.5).monospacedDigit()).foregroundStyle(Theme.cloudQuiet)
                     .accessibilityLabel("Speed \(Int(model.roll.speed))")
                 GlyphButton(symbol: "hare.fill", size: 10, label: "Faster (Up arrow)") { model.roll.adjustSpeed(by: 4) }
             }
             divider
-            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the prompter size button says") { SizeButtonVoice.speakSize() }
             GlyphButton(symbol: "textformat.size.smaller", size: 10, label: "Smaller text (-)") {
                 model.fontSize = max(model.fontSize - 2, PrompterWindowModel.fontRange.lowerBound)
             }
@@ -304,7 +296,6 @@ struct PrompterWindowView: View {
             GlyphButton(symbol: "circle.lefthalf.filled", size: 10, label: "Dim (\(Int((model.opacity * 100).rounded())) percent)") {
                 model.dimStep()
             }
-            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how dim the prompter is") { PrompterWindowVoice.speakWindow() }
             Spacer(minLength: 4)
             if let notice = model.notice {
                 Text(notice).font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudQuiet).lineLimit(1).truncationMode(.tail)

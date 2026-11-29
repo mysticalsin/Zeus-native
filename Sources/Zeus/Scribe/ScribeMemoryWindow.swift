@@ -161,7 +161,6 @@ private struct ScribeMemoryHeader: View {
             HStack(spacing: 10) {
                 searchField
                 personMenu
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the memory window button says") { MemoryButtonVoice.speakMemory() }
                 Button("What Zeus learned", action: openLearned)
                     .buttonStyle(.plain)
                     .font(TopBarStyle.label(11, .semibold)).foregroundStyle(Theme.cloudSecondary)

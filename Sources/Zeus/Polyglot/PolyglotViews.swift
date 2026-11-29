@@ -153,7 +153,6 @@ struct PolyglotBanner: View {
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 4)
             if let button {
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Polyglot banner button says") { LangButtonVoice.speakLang() }
                 Button(button, action: action)
                     .buttonStyle(.plain)
                     .font(TopBarStyle.label(11, .semibold)).foregroundStyle(Color.black)
@@ -233,11 +232,8 @@ struct PolyglotPage: View {
                             Text(detail).font(TopBarStyle.label(10.5)).foregroundStyle(Theme.cloudQuiet).lineLimit(1)
                         }
                         Spacer(minLength: 4)
-                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say if Polyglot is on") { topBar.speakPolyglot() }
-                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Polyglot start button says") { PolyglotButtonVoice.speakButtons() }
                     }
                     HStack(spacing: 6) {
-                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the polyglot source button says") { SourceButtonVoice.speakSource() }
                         ForEach(PolyglotSource.allCases) { source in sourceButton(source, settings: settings) }
                     }
                     Button {
@@ -258,8 +254,6 @@ struct PolyglotPage: View {
                     .buttonStyle(PressableStyle())
                     .accessibilityLabel("Translate to \(PolyglotLanguage.name(for: settings.target))")
                     HStack(spacing: 4) {
-                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the Polyglot bar is pinned") { PolyglotBarVoice.speakBar() }
-                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the polyglot pin button says") { HoldButtonVoice.speakHold() }
                         GlyphButton(symbol: polyglot.isPinned ? "pin.fill" : "pin", size: 12,
                                     tint: polyglot.isPinned ? Theme.bolt : Theme.cloudSecondary,
                                     label: polyglot.isPinned ? "Unpin Polyglot bar" : "Pin Polyglot bar") { polyglot.togglePin() }
@@ -280,8 +274,6 @@ struct PolyglotPage: View {
                     HStack(spacing: 8) {
                         Circle().fill(polyglot.isListening ? TopBarStyle.rec : Color.white.opacity(0.25)).frame(width: 7, height: 7)
                         Text(languagePair).font(TopBarStyle.label(11, .semibold)).foregroundStyle(Theme.cloudSecondary)
-                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether Polyglot needs a language pack") { PolyglotBannerVoice.speakBanner() }
-                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Polyglot banner button says") { LangButtonVoice.speakLang() }
                         Spacer()
                         if polyglot.isListening { LevelBars(color: Theme.cloudSecondary, active: true, level: polyglot.level, height: 12) }
                     }

@@ -111,6 +111,8 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
     /// `onStart` runs once, on the main actor, when this line's audio starts, before the next line begins.
     func speak(_ text: String, onStart: (@MainActor () -> Void)? = nil) {
         ExplanationAudioArbitration.yieldToNewCapture()
+        // A muted self-test must not leave the live reply silent.
+        chain.muted = false
         queue.append((text, onStart))
         guard pump == nil else { return }
         let token = UUID()
@@ -586,6 +588,10 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
         watchdog.cancel()
         systemRendering = false
         if !gotAudio, !Task.isCancelled {
+            // The effect engine holds the output. Release it before the Mac voice speaks,
+            // or the direct utterance is silent.
+            chain.releaseOutput()
+            synthesizer.stopSpeaking(at: .immediate)
             VoiceLog.log("speak", "system voice gave no buffers; speaking it directly")
             markAudioReady()
             synthesizer.speak(utterance())

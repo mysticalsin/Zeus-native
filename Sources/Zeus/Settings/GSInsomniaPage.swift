@@ -58,13 +58,8 @@ struct InsomniaSettingsPage: View {
         GSPageHeading(section: .insomnia, subtitle: "Close the lid. Your agents keep working.")
             .padding(.bottom, -GS.cardGap)
         GSCard("Lid-closed mode") {
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how Insomnia is set") { InsomniaSetupVoice.speakSetup() }
-            }
             GSRow(symbol: "lock.shield", title: "Admin rule", text: insomnia.setup.text) {
                 HStack(spacing: 10) {
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the admin rule button says") { RuleButtonVoice.speakRule() }
                     GSStatus(ok: insomnia.setup.isReady, text: insomnia.setup.isReady ? "Set up" : "Not set up")
                     if insomnia.setup.isReady {
                         Button("Remove", action: insomnia.uninstallRule).buttonStyle(GSButtonStyle()).disabled(insomnia.setupBusy)
@@ -93,14 +88,8 @@ struct InsomniaSettingsPage: View {
                         isOn: Binding(get: { insomnia.lowPowerOnBattery && ruleReady }, set: { insomnia.lowPowerOnBattery = $0 }))
                 .disabled(!ruleReady).opacity(ruleReady ? 1 : 0.55)
             GSDivider()
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how the lid-closed rule is set") { FreezeSetupVoice.speakFreeze() }
-            }
             GSRow(symbol: "snowflake", title: "Freeze these apps", text: "Paused while the lid is closed, resumed when it opens. Zeus, terminals, editors and agents are never frozen.") {
                 HStack(spacing: 8) {
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the admin rule button says") { RuleButtonVoice.speakRule() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the freeze app button says") { AppsButtonVoice.speakApps() }
                 Button(page.pickerOpen ? "Done" : "Add from running apps") {
                     page.running = insomnia.freezableRunningApps()
                     page.pickerOpen.toggle()
@@ -131,17 +120,12 @@ struct InsomniaSettingsPage: View {
             }
         }
         GSCard("Hotspot") {
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how the hotspot is set") { HotspotSetupVoice.speakHotspot() }
-            }
             GSRow(symbol: "personalhotspot", title: "iPhone hotspot", text: "If the network drops while the lid is closed, Zeus tries to join it. macOS needs Location access for Zeus to see Wi-Fi names.") {
                 field("iPhone name", text: Binding(get: { insomnia.hotspotSSID }, set: { insomnia.hotspotSSID = $0 }))
             }
             GSDivider()
             GSRow(symbol: "key", title: "Hotspot password", text: insomnia.hasHotspotPassword ? "Saved in your Keychain, never in a file." : "Optional. Kept in your Keychain only; without it Zeus uses the password macOS already knows.") {
                 HStack(spacing: 10) {
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the hotspot button says") { HotspotButtonVoice.speakButtons() }
                     SecureField(insomnia.hasHotspotPassword ? "Saved" : "Password", text: Binding(get: { page.passwordDraft }, set: { page.passwordDraft = $0 }))
                         .textFieldStyle(.plain)
                         .snapshotSafeText(page.passwordDraft, placeholder: insomnia.hasHotspotPassword ? "Saved" : "Password", secure: true)
@@ -159,10 +143,6 @@ struct InsomniaSettingsPage: View {
             }
         }
         GSCard("Agents in tmux") {
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how the agent nudge is set") { InsomniaSetupVoice.speakNudge() }
-            }
             GSToggleRow(symbol: "arrow.uturn.right", title: "Nudge stalled agents", text: "Every 2 minutes Zeus looks at tmux panes running claude, codex, gemini, cursor-agent or node. One that has not changed for the time below gets \"continue\" and Enter, once per stall. Plain shells are never touched.",
                         isOn: Binding(get: { insomnia.nudgeAgents }, set: { insomnia.nudgeAgents = $0 }))
             GSDivider()

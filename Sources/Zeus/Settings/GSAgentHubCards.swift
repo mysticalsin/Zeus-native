@@ -26,10 +26,6 @@ struct GSOtherAppsCards: View {
 
     var body: some View {
         GSCard("Other apps") {
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how other-app notices are set") { OtherAppsVoice.speakApps() }
-            }
             GSToggleRow(symbol: "bell.and.waves.left.and.right", title: "Show notifications from other apps in the notch",
                         text: "Reads Notification Center on this Mac. Needs Full Disk Access; nothing leaves your Mac.",
                         isOn: Binding(get: { notifications.enabled }, set: { notifications.enabled = $0 }))
@@ -90,10 +86,6 @@ struct GSOtherAppsCards: View {
             }
         }
         GSCard("Apps that notify you") {
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the mute button says") { MuteButtonVoice.speakMute() }
-            }
             let muted = NotificationPeekRules.mutedSet(store.string("notify.mutedApps"))
             let seen = Set(notifications.items.map { $0.app.lowercased() })
             let ids = Array(muted.union(seen)).sorted()
@@ -151,11 +143,6 @@ struct GSTrustedChatsCard: View {
 
     var body: some View {
         GSCard("Trusted chats") {
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many apps are muted and chats are trusted") { QuietSetupVoice.speakQuiet() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the mute button says") { MuteButtonVoice.speakMute() }
-            }
             GSRow(symbol: "checkmark.shield", title: "Chats you allowed", text: "\u{201C}Allow this whole chat\u{201D} approves a chat's requests without a card, except risky commands. Cleared when Zeus quits.") {
                 if !trusted.entries.isEmpty {
                     Button("Clear all") { trusted.clear() }.buttonStyle(GSButtonStyle())

@@ -69,9 +69,6 @@ private struct PrompterSetup: View {
                     HStack {
                         Text("Script").font(TopBarStyle.label(11, .semibold)).foregroundStyle(Theme.cloudSecondary)
                         Spacer()
-                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the prompter") { topBar.speakScript() }
-                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the script preview fits") { ScriptPreviewVoice.speakPreview() }
-                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the prompter pause button says") { PrompterMoveVoice.speakMove() }
                         Text("\(script.wordCount) words · ~\(PrompterTiming.minutes(script.readingTime())) · \(script.cues.count) cues")
                             .font(TopBarStyle.label(10.5)).foregroundStyle(Theme.cloudQuiet)
                     }
@@ -126,7 +123,6 @@ private struct PrompterSetup: View {
                         GlyphButton(symbol: "textformat.size.larger", size: 10, label: "Larger") { topBar.prompterTextSize = min(34, topBar.prompterTextSize + 2) }
                     }
                     Spacer(minLength: 0)
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the prompter start button says") { PrompterStartVoice.speakStart() }
                     NotchActionButton(title: "Start  3 · 2 · 1", tint: Theme.bolt) { topBar.startPrompter() }
                         .disabled(script.blocks.isEmpty)
                     Text("Hidden from screen sharing while it runs.").font(TopBarStyle.label(9.5)).foregroundStyle(Theme.cloudQuiet)
@@ -216,9 +212,6 @@ private struct PrompterRolling: View {
         return VStack(spacing: 6) {
             Text(status(roll)).font(TopBarStyle.label(10, .semibold)).foregroundStyle(statusColor(roll)).lineLimit(1)
             HStack(spacing: 2) {
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the prompter") { topBar.speakScript() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the script preview fits") { ScriptPreviewVoice.speakPreview() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the prompter pause button says") { PrompterMoveVoice.speakMove() }
                 GlyphButton(symbol: roll.phase == .rolling ? "pause.fill" : "play.fill", size: 12,
                             label: roll.phase == .rolling ? "Pause" : "Resume") {
                     roll.phase == .rolling ? topBar.roll.pause() : topBar.roll.resume()
