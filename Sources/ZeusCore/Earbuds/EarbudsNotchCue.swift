@@ -29,4 +29,59 @@ public struct EarbudsNotchCue: Equatable, Sendable {
             duration: EarbudsCuePolicy.duration(kind)
         )
     }
+
+    /// The closed-notch words after a Canopy decision. A refusal stays quiet.
+    /// The device name is not part of these words.
+    public static func canopyReadout(shown: Bool, kind: EarbudsCueShow.Kind, charge: String = "") -> String? {
+        CanopyNotchReadout.title(shown: shown, kind: kind, charge: charge)
+    }
+}
+
+/// Words for a Canopy notch decision. Pure: it reads no radio and draws no pixels.
+/// A refusal stays quiet. A levels charge keeps a zero-width space.
+public enum CanopyNotchReadout {
+    /// Space, tab, newline, carriage return, and no-break space. U+200B is not a member.
+    /// Linux `CharacterSet.whitespacesAndNewlines` treats U+200B as blank, so a charge is not asked of that set.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
+    public static func trimmedCharge(_ raw: String) -> String {
+        let scalars = raw.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, blankScalars.contains(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if blankScalars.contains(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
+    }
+
+    /// Quiet when the slot did not show the cue.
+    /// A shown connect says Connected. A shown disconnect says Disconnected.
+    /// A shown levels update says Levels, then the trimmed charge when one remains.
+    public static func title(shown: Bool, kind: EarbudsCueShow.Kind, charge: String = "") -> String? {
+        guard shown else { return nil }
+        switch kind {
+        case .connected:
+            return "Connected"
+        case .disconnected:
+            return "Disconnected"
+        case .levels:
+            let trimmed = trimmedCharge(charge)
+            return trimmed.isEmpty ? "Levels" : "Levels \(trimmed)"
+        }
+    }
 }
