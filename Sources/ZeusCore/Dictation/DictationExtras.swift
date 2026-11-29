@@ -252,7 +252,7 @@ public enum ZeusDeepLink: Equatable, Sendable {
         case ("prompter", _), ("teleprompter", _): return .prompter
         case ("settings", _): return .settings(section: parts.dropFirst().first)
         case ("sticky", nil), ("sticky", "new"), ("note", "new"):
-            let text = query["text"]?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let text = query["text"].map(StickyNoteTextBox.trimmedText)
             return .stickyNew(text: text?.isEmpty == false ? text : nil)
         case ("chat", "open"), ("chat", nil):
             let text = query["text"]?.trimmingCharacters(in: .whitespacesAndNewlines)
