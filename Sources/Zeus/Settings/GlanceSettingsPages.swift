@@ -1144,6 +1144,26 @@ enum ExtraKeyVoice {
     static var speakExtra: () -> Void = {}
 }
 
+/// Turn off and Reset on the shortcut menus. Nothing is turned off or reset.
+enum GearButtonVoice {
+    static var speakGear: () -> Void = {}
+    static var onPage = false
+    static var off = "Away"
+    static var reset = "Away"
+
+    static func sync(off: String, reset: String) {
+        onPage = true
+        self.off = off
+        self.reset = reset
+    }
+
+    static func close() {
+        onPage = false
+        off = "Away"
+        reset = "Away"
+    }
+}
+
 private struct ShortcutsPage: View {
     /// Mirrors the Chat choice for SwiftUI: the monitor itself is not observable.
     @State private var chat = ChatHotkeyMonitor.shared.hotkey
@@ -1210,12 +1230,37 @@ private struct ShortcutsPage: View {
                        secondTalkQuietNotes: quietNotes)
     }
 
+    /// Turn off follows a key that can be cleared. Reset follows a key that is not on its default. Reading this does not change a key.
+    private var gearToken: String {
+        let parts = gearParts()
+        return "\(parts.off)|\(parts.reset)"
+    }
+
+    private func gearParts() -> (off: String, reset: String) {
+        let talk = Preferences.shared.pushToTalk
+        let second = Preferences.shared.secondTalkKey
+        let dictation = DictationSettings.shared.key
+        let off = second != nil || dictation != nil
+        let reset = talk != ShortcutStore.talkDefault
+            || second != ShortcutStore.secondTalkDefault
+            || dictation != .rightCommand
+        return (off ? "Shown" : "Hidden", reset ? "Shown" : "Hidden")
+    }
+
+    private func publishGearButtons() {
+        let parts = gearParts()
+        GearButtonVoice.sync(off: parts.off, reset: parts.reset)
+    }
+
     var body: some View {
         let _ = secondTalkRevision
         let state = routing()
         let clash = state.clash
         GSPageHeading(section: .shortcuts, subtitle: "")
             .padding(.bottom, -GS.cardGap)
+            .onAppear { publishGearButtons() }
+            .onDisappear { GearButtonVoice.close() }
+            .onChange(of: gearToken) { publishGearButtons() }
         GSCard("Summon Zeus") {
             ShortcutRecorderRow(symbol: "mic.fill", title: "Talk to Zeus",
                                 text: "Hold to ask, then let go to send.", detail: "Zeus answers aloud, and if you point at something while you hold, it sees what you mean."
@@ -1232,6 +1277,7 @@ private struct ShortcutsPage: View {
             HStack {
                 Spacer(minLength: 0)
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the second talk key and the dictation shortcut") { ExtraKeyVoice.speakExtra() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the shortcut menu button says") { GearButtonVoice.speakGear() }
             }
             ShortcutRecorderRow(symbol: "mic", title: "Second talk key",
                                 text: "Hold to talk, let go to send, and double-tap to keep listening.", detail: "Left Option and Right Option with a letter still type as usual.",

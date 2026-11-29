@@ -31563,6 +31563,68 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The shortcut menu button, or a spoken "what does the shortcut menu button say", says Turn off or Reset.
+    func sayGearButtons() {
+        presentGearButtons(speak: true)
+    }
+
+    private func answerGearButtons(speak: Bool) -> TurnResult {
+        presentGearButtons(speak: speak)
+        return TurnResult(spoken: gearButtonLine())
+    }
+
+    private func presentGearButtons(speak: Bool) {
+        let parts = gearButtonParts()
+        let line = GearButtonAsk.line(off: parts.off, reset: parts.reset)
+        let plan = GearButtonDraw.plan(off: parts.off, reset: parts.reset)
+        buddy.idle()
+        showGearButtons(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same Turn off and Reset items the shortcut menus draw. Nothing is changed.
+    private func gearButtonParts() -> (off: String, reset: String) {
+        guard GearButtonVoice.onPage else { return ("Away", "Away") }
+        return (GearButtonVoice.off, GearButtonVoice.reset)
+    }
+
+    private func gearButtonLine() -> String {
+        let parts = gearButtonParts()
+        return GearButtonAsk.line(off: parts.off, reset: parts.reset)
+    }
+
+    /// Draws Gear, then the two facts. The caller speaks the full line.
+    private func showGearButtons(_ plan: GearButtonDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyGearButtons(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyGearButtons(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyGearButtons(_ plan: GearButtonDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -34115,6 +34177,11 @@ final class VoiceTurnController {
         }
         if KokoroButtonAsk.matches(transcript) {
             let result = answerKokoroButtons(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if GearButtonAsk.matches(transcript) {
+            let result = answerGearButtons(speak: speak)
             remember(transcript, result.spoken)
             return result
         }
