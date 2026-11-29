@@ -9,14 +9,15 @@
 # What this does, in order:
 #   1. cargo build --release --manifest-path crates/zeus-visual/Cargo.toml
 #   2. copy target/release/libzeus_visual.a to Sources/CZeusVisual/lib/
-#   3. tools/hide-visual-personality.sh renames rust_eh_personality inside that
-#      archive so it can sit beside FluidAudio's Rust static library.
-#      The rename is applied to each object member, then the archive is
-#      rebuilt. llvm-objcopy --redefine-sym on the .a itself can exit 0
-#      while the defined symbol is still public. llvm-nm prints a dashed
-#      address for a definition that lives in embedded LLVM bitcode
-#      (__LLVM,__bitcode). That copy is removed, and a native symbol table
-#      that --redefine-sym left unchanged is rewritten in the member.
+#   3. tools/hide-visual-personality.sh drops the visual definition of
+#      rust_eh_personality and leaves undefined references to that name, so
+#      FluidAudio's copy is the one compact-unwind personality.
+#      The share is applied to each object member, then the archive is
+#      rebuilt. llvm-objcopy on the .a itself can exit 0 while the defined
+#      symbol is still public. llvm-nm prints a dashed address for a
+#      definition that lives in embedded LLVM bitcode (__LLVM,__bitcode).
+#      That copy is removed, and a native definition that remains is cleared
+#      in the member. A new global personality name is not created.
 #      A macOS archive's first member is the BSD __.SYMDEF index, not an
 #      object. It is skipped, and ar s rebuilds the index afterwards.
 #      llvm-objcopy is resolved by tools/find-llvm-objcopy.sh: the Homebrew

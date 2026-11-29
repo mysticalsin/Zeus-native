@@ -368,21 +368,23 @@ raise SystemExit(1)
         built = self._run_visual_lib(brew_tool, with_rustup=True)
         self.assertEqual(built.returncode, 0, built.stderr)
         self.assertIn(f"build-visual-lib: llvm-objcopy {brew_tool}", built.stdout)
-        self.assertIn("renamed rust_eh_personality", built.stdout)
-        self.assertIn(f"{brew_tool} --redefine-sym rust_eh_personality=zeus_visual_eh_personality", built.objcopy_log)
+        self.assertIn("shared rust_eh_personality", built.stdout)
+        self.assertIn(f"{brew_tool} --remove-section=.llvmbc", built.objcopy_log)
+        self.assertNotIn("--redefine-sym", built.objcopy_log)
         self.assertFalse(built.rustup_called)
         copied = built.root / "Sources/CZeusVisual/lib/libzeus_visual.a"
         self.assertTrue(copied.is_file())
         copied_nm = subprocess.check_output(["nm", "-g", str(copied)], text=True)
-        self.assertNotIn("rust_eh_personality", copied_nm)
-        self.assertIn(" T zeus_visual_eh_personality", copied_nm)
+        self.assertNotIn(" T rust_eh_personality", copied_nm)
+        self.assertNotIn("zeus_visual_eh_personality", copied_nm)
+        self.assertIn(" U rust_eh_personality", copied_nm)
 
         missing = self._run_visual_lib(None, with_rustup=False)
         self.assertEqual(missing.returncode, 1, missing.stderr)
         self.assertIn("brew install llvm", missing.stderr)
         self.assertIn("/opt/homebrew/opt/llvm/bin/llvm-objcopy", missing.stderr)
         self.assertNotIn("command not found", missing.stderr)
-        self.assertNotIn("renamed rust_eh_personality", missing.stdout)
+        self.assertNotIn("shared rust_eh_personality", missing.stdout)
         self.assertTrue((missing.root / "Sources/CZeusVisual/lib/libzeus_visual.a").is_file())
         self.assertFalse(missing.rustup_called)
 
@@ -428,7 +430,7 @@ raise SystemExit(1)
         self.assertIn("LLVM APPLE_1_2100.4.1.1_0", apple_only.stderr)
         self.assertIn(f"build-visual-lib: llvm-objcopy {brew_tool}", apple_only.stdout)
         self.assertIn(f"build-visual-lib: nm {apple_only.root / 'bin' / 'nm'}", apple_only.stdout)
-        self.assertNotIn("renamed rust_eh_personality", apple_only.stdout)
+        self.assertNotIn("shared rust_eh_personality", apple_only.stdout)
         self.assertEqual(apple_only.objcopy_log, "")
         self.assertNotEqual(apple_only.apple_nm_log, "")
         self.assertEqual(apple_only.sibling_nm_log, "")
@@ -446,8 +448,9 @@ raise SystemExit(1)
         self.assertEqual(built.returncode, 0, built.stderr)
         self.assertIn(f"build-visual-lib: llvm-objcopy {keg}", built.stdout)
         self.assertIn(f"build-visual-lib: nm {sibling}", built.stdout)
-        self.assertIn("renamed rust_eh_personality", built.stdout)
-        self.assertIn(f"{keg} --redefine-sym rust_eh_personality=zeus_visual_eh_personality", built.objcopy_log)
+        self.assertIn("shared rust_eh_personality", built.stdout)
+        self.assertIn(f"{keg} --remove-section=.llvmbc", built.objcopy_log)
+        self.assertNotIn("--redefine-sym", built.objcopy_log)
         self.assertGreaterEqual(built.sibling_nm_log.count("\n"), 2)
         self.assertIn("-g", built.sibling_nm_log)
         self.assertEqual(built.path_llvm_nm_log, "")
@@ -455,13 +458,15 @@ raise SystemExit(1)
         self.assertFalse(built.rustup_called)
         copied = built.root / "Sources/CZeusVisual/lib/libzeus_visual.a"
         copied_nm = subprocess.check_output(["nm", "-g", str(copied)], text=True)
-        self.assertNotIn("rust_eh_personality", copied_nm)
-        self.assertIn(" T zeus_visual_eh_personality", copied_nm)
+        self.assertNotIn(" T rust_eh_personality", copied_nm)
+        self.assertNotIn("zeus_visual_eh_personality", copied_nm)
+        self.assertIn(" U rust_eh_personality", copied_nm)
 
     def test_redefine_clears_public_personality_in_every_member(self):
-        # REG-1021. Toto: llvm-objcopy --redefine-sym on the .a exited 0 and
-        # left T rust_eh_personality in place. The fake objcopy does that for
-        # archives and only renames symbols inside object files.
+        # REG-1021. Toto: llvm-objcopy on the .a exited 0 and left
+        # T rust_eh_personality in place. Objcopy runs on each member, not on
+        # the archive. The member rewriter clears that definition. Callers
+        # keep an undefined reference, and no second personality name is added.
         duplicate = self._personality_archive("duplicate")
         thin = self._personality_archive("thin")
         bsd = self._personality_archive("bsd")
@@ -474,16 +479,16 @@ raise SystemExit(1)
                 external_before = external.read_bytes() if external is not None else None
                 result = self._hide_personality(archive)
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertIn("renamed rust_eh_personality", result.stdout)
-                self.assertEqual(result.objcopy_log.count("--redefine-sym "), members)
+                self.assertIn("shared rust_eh_personality", result.stdout)
+                self.assertEqual(result.objcopy_log.count("--remove-section=.llvmbc "), members)
+                self.assertNotIn("--redefine-sym", result.objcopy_log)
                 self.assertNotIn(".a ", result.objcopy_log)
                 self.assertNotRegex(result.objcopy_log, r"\.a\n")
-                text = subprocess.check_output(["nm", "-g", str(archive)], text=True)
-                self.assertNotIn("rust_eh_personality", text)
-                self.assertEqual(self._symbol_lines(text, "T", "zeus_visual_eh_personality"), 1)
-                self.assertEqual(self._symbol_lines(text, "U", "zeus_visual_eh_personality"), 1)
+                text = subprocess.check_output(["nm", str(archive)], text=True)
+                self.assertNotIn("zeus_visual_eh_personality", text)
                 self.assertEqual(self._symbol_lines(text, "T", "rust_eh_personality"), 0)
-                self.assertEqual(self._symbol_lines(text, "U", "rust_eh_personality"), 0)
+                self.assertEqual(self._symbol_lines(text, "t", "rust_eh_personality"), 0)
+                self.assertEqual(self._symbol_lines(text, "U", "rust_eh_personality"), 2)
                 self.assertEqual(self._symbol_lines(text, "T", "other"), 1)
                 if label == "duplicate":
                     self.assertEqual(self._symbol_lines(text, "T", "keeper"), 1)
@@ -492,33 +497,35 @@ raise SystemExit(1)
                     self.assertEqual(self._symbol_lines(text, "T", "keeper"), 1)
                 if external is not None:
                     self.assertEqual(external.read_bytes(), external_before)
-                    self.assertIn("rust_eh_personality", subprocess.check_output(["nm", "-g", str(external)], text=True))
+                    self.assertIn(" T rust_eh_personality", subprocess.check_output(["nm", "-g", str(external)], text=True))
 
     def test_defining_personality_object_actually_changes(self):
-        # REG-1022. Toto on b4f1a72e: per-member --redefine-sym exited 0 and
+        # REG-1022. Toto on b4f1a72e: per-member llvm-objcopy exited 0 and
         # llvm-nm still showed `---------------- T _rust_eh_personality` plus
-        # U refs, and no _zeus_visual_eh_personality. The dashes are the
-        # embedded bitcode symbol. The defining object's own symbol table has
-        # to change, including when llvm-objcopy copies the member unchanged.
+        # U refs. The dashes are the embedded bitcode symbol. The defining
+        # object's own symbol table has to change, including when llvm-objcopy
+        # copies the member unchanged. The defined symbol becomes an undefined
+        # reference of the same name.
         archive, original = self._defining_archive(bitcode=False)
         noop = self._hide_personality(archive, objcopy=self._OBJCOPY_NOOP)
         self.assertEqual(noop.returncode, 0, noop.stderr)
-        self.assertIn("renamed rust_eh_personality", noop.stdout)
-        self.assertGreaterEqual(noop.objcopy_log.count("--redefine-sym "), 3)
-        defined = self._member_with(archive, "T", "zeus_visual_eh_personality")
+        self.assertIn("shared rust_eh_personality", noop.stdout)
+        self.assertGreaterEqual(noop.objcopy_log.count("--remove-section=.llvmbc "), 3)
+        defined = self._shared_definition_member(archive)
         self.assertNotEqual(defined.read_bytes(), original)
-        text = subprocess.check_output(["nm", "-g", str(archive)], text=True)
-        self.assertEqual(self._symbol_lines(text, "T", "zeus_visual_eh_personality"), 1)
-        self.assertEqual(self._symbol_lines(text, "U", "zeus_visual_eh_personality"), 1)
+        text = subprocess.check_output(["nm", str(archive)], text=True)
+        self.assertNotIn("zeus_visual_eh_personality", text)
         self.assertEqual(self._symbol_lines(text, "T", "keeper"), 1)
         self.assertEqual(self._symbol_lines(text, "T", "rust_eh_personality"), 0)
-        self.assertEqual(self._symbol_lines(text, "U", "rust_eh_personality"), 0)
-        defined_text = subprocess.check_output(["nm", "-g", str(defined)], text=True)
-        self.assertIn(" T zeus_visual_eh_personality", defined_text)
-        self.assertNotIn("rust_eh_personality", defined_text)
+        self.assertEqual(self._symbol_lines(text, "t", "rust_eh_personality"), 0)
+        self.assertEqual(self._symbol_lines(text, "U", "rust_eh_personality"), 2)
+        defined_text = subprocess.check_output(["nm", str(defined)], text=True)
+        self.assertIn(" U rust_eh_personality", defined_text)
+        self.assertEqual(self._symbol_lines(defined_text, "T", "rust_eh_personality"), 0)
+        self.assertEqual(self._symbol_lines(defined_text, "t", "rust_eh_personality"), 0)
 
         # rustc stores the defining st_name as a suffix of a longer string
-        # (.rela.rodata.rust_eh_personality). A rewrite that only walks
+        # (.rela.rodata.rust_eh_personality). A pass that only walks
         # NUL-terminated string starts leaves that T symbol unchanged.
         shared = self._defining_archive(bitcode=False, suffix=True)
         shared_archive, shared_original = shared
@@ -526,61 +533,67 @@ raise SystemExit(1)
         self.assertEqual(self._symbol_lines(shared_nm, "T", "rust_eh_personality"), 1)
         shared_result = self._hide_personality(shared_archive, objcopy=self._OBJCOPY_NOOP)
         self.assertEqual(shared_result.returncode, 0, shared_result.stderr)
-        shared_defined = self._member_with(shared_archive, "T", "zeus_visual_eh_personality")
+        shared_defined = self._shared_definition_member(shared_archive)
         self.assertNotEqual(shared_defined.read_bytes(), shared_original)
-        shared_text = subprocess.check_output(["nm", "-g", str(shared_defined)], text=True)
-        self.assertIn(" T zeus_visual_eh_personality", shared_text)
+        shared_text = subprocess.check_output(["nm", str(shared_defined)], text=True)
+        self.assertIn(" U rust_eh_personality", shared_text)
         self.assertEqual(self._symbol_lines(shared_text, "T", "rust_eh_personality"), 0)
+        self.assertEqual(self._symbol_lines(shared_text, "t", "rust_eh_personality"), 0)
+        self.assertNotIn("zeus_visual_eh_personality", shared_text)
 
         bitcode_archive, bitcode_original = self._defining_archive(bitcode=True)
         kept = self._hide_personality(bitcode_archive, objcopy=self._OBJCOPY_KEEP_BITCODE)
         self.assertEqual(kept.returncode, 0, kept.stderr)
-        bitcode_defined = self._member_with(bitcode_archive, "T", "zeus_visual_eh_personality")
+        bitcode_defined = self._shared_definition_member(bitcode_archive)
         self.assertNotEqual(bitcode_defined.read_bytes(), bitcode_original)
         sections = subprocess.check_output(["readelf", "-S", str(bitcode_defined)], text=True)
         self.assertNotIn(".llvm.lto", sections)
         self.assertNotIn(".llvmbc", sections)
-        bitcode_text = subprocess.check_output(["nm", "-g", str(bitcode_defined)], text=True)
-        self.assertIn(" T zeus_visual_eh_personality", bitcode_text)
-        self.assertNotIn("rust_eh_personality", bitcode_text)
+        bitcode_text = subprocess.check_output(["nm", str(bitcode_defined)], text=True)
+        self.assertIn(" U rust_eh_personality", bitcode_text)
+        self.assertEqual(self._symbol_lines(bitcode_text, "T", "rust_eh_personality"), 0)
+        self.assertNotIn("zeus_visual_eh_personality", bitcode_text)
 
         macho = self._macho_personality_object()
         rewritten = macho.parent / "rewritten.o"
         subprocess.check_call([
             sys.executable, str(REPO / "tools/rename-personality-object.py"),
-            "_rust_eh_personality", "_zeus_visual_eh_personality", str(macho), str(rewritten),
+            "--share", "_rust_eh_personality", str(macho), str(rewritten),
         ])
         symbols = self._macho_symbols(rewritten.read_bytes())
-        self.assertEqual(symbols["_zeus_visual_eh_personality"], {0x0F, 0x01})
-        self.assertNotIn("_rust_eh_personality", symbols)
+        self.assertEqual(symbols["_rust_eh_personality"], {0x01})
+        self.assertNotIn("_zeus_visual_eh_personality", symbols)
         self.assertEqual(symbols["_keeper"], {0x0F})
         self.assertNotIn(b"__bitcode", rewritten.read_bytes())
         self.assertIn(b"__nobitcd", rewritten.read_bytes())
         self.assertNotIn(b"BC\xc0\xde", rewritten.read_bytes())
         self.assertIn(b"\xc0\x03\x5f\xd6", rewritten.read_bytes())
+        self.assertIn(b"_rust_eh_personality", rewritten.read_bytes())
         self.assertTrue(rewritten.read_bytes().startswith(b"\xcf\xfa\xed\xfe"))
         llvm_nm = self._find_llvm_nm()
         if llvm_nm is not None:
             listed = subprocess.run([llvm_nm, "-g", str(rewritten)], text=True, capture_output=True)
             self.assertEqual(listed.returncode, 0, listed.stderr)
             self.assertNotIn("not recognized", listed.stderr)
-            self.assertIn("T _zeus_visual_eh_personality", listed.stdout)
-            self.assertNotIn("rust_eh_personality", listed.stdout)
+            self.assertIn("U _rust_eh_personality", listed.stdout)
+            self.assertNotIn("T _rust_eh_personality", listed.stdout)
+            self.assertNotIn("_zeus_visual_eh_personality", listed.stdout)
 
     def test_bsd_symbol_index_is_not_an_object(self):
         # REG-1023. Toto on b6d01511: after the per-member rewrite, llvm-nm
         # failed on out/m000001.o with "The file was not recognized as a valid
         # object file". macOS llvm-ar stores the symbol index as a BSD #1/N
         # member whose payload name is __.SYMDEF. That body is not a Mach-O.
-        # Hide aborted before it could rename rust_eh_personality.
+        # Hide aborted before it could share rust_eh_personality.
         archive = self._personality_archive("symdef")
         result = self._hide_personality(archive, objcopy=self._OBJCOPY_NOOP)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("renamed rust_eh_personality", result.stdout)
-        self.assertEqual(result.objcopy_log.count("--redefine-sym "), 3)
-        text = subprocess.check_output(["nm", "-g", str(archive)], text=True)
-        self.assertIn(" T zeus_visual_eh_personality", text)
-        self.assertNotIn("rust_eh_personality", text)
+        self.assertIn("shared rust_eh_personality", result.stdout)
+        self.assertEqual(result.objcopy_log.count("--remove-section=.llvmbc "), 3)
+        text = subprocess.check_output(["nm", str(archive)], text=True)
+        self.assertIn(" U rust_eh_personality", text)
+        self.assertEqual(self._symbol_lines(text, "T", "rust_eh_personality"), 0)
+        self.assertNotIn("zeus_visual_eh_personality", text)
         self.assertEqual(self._symbol_lines(text, "T", "keeper"), 1)
         dest = archive.parent / "rebuilt-members"
         dest.mkdir()
@@ -592,6 +605,75 @@ raise SystemExit(1)
             self.assertEqual(listed.returncode, 0, f"{member.name}: {listed.stderr}")
             self.assertNotIn("not recognized", listed.stderr)
             self.assertNotIn("file format not recognized", listed.stderr)
+
+    def test_shared_personality_stays_one_routine(self):
+        # REG-1024. Toto on cc3086d3: the visual personality was renamed, then
+        # ld64 rejected four compact-unwind personalities. The visual archive
+        # must not define the routine and must not invent a second name.
+        hide = (REPO / "tools/hide-visual-personality.sh").read_text()
+        commands = [line for line in hide.splitlines() if line.strip() and not line.lstrip().startswith("#")]
+        self.assertFalse(any("zeus_visual_eh_personality" in line or "--redefine-sym" in line for line in commands))
+        self.assertNotIn("zeus_visual_eh_personality", hide)
+        self.assertIn("shared rust_eh_personality", hide)
+        runbook = (REPO / "qa/feature-proof/MAC-RUNBOOK.md").read_text()
+        self.assertIn("shared rust_eh_personality in Sources/CZeusVisual/lib/libzeus_visual.a", runbook)
+        self.assertIn("U _rust_eh_personality", runbook)
+        self.assertIn("Too many personality routines", runbook)
+
+        archive, original = self._defining_archive(bitcode=False)
+        result = self._hide_personality(archive, objcopy=self._OBJCOPY_NOOP)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("shared rust_eh_personality", result.stdout)
+        text = subprocess.check_output(["nm", str(archive)], text=True)
+        self.assertEqual(self._symbol_lines(text, "T", "rust_eh_personality"), 0)
+        self.assertEqual(self._symbol_lines(text, "t", "rust_eh_personality"), 0)
+        self.assertGreaterEqual(self._symbol_lines(text, "U", "rust_eh_personality"), 1)
+        self.assertNotIn("zeus_visual_eh_personality", text)
+        defined = self._shared_definition_member(archive)
+        self.assertNotEqual(defined.read_bytes(), original)
+        untouched = archive.parent / "keeper-only.o"
+        untouched.write_bytes(self._object_bytes("void keeper(void) {}\n"))
+        copied = untouched.parent / "keeper-copy.o"
+        subprocess.check_call([
+            sys.executable, str(REPO / "tools/rename-personality-object.py"),
+            "--share", "rust_eh_personality", str(untouched), str(copied),
+        ])
+        self.assertEqual(copied.read_bytes(), untouched.read_bytes())
+
+        module = self._personality_module()
+        ir = (
+            "define dso_local void @rust_eh_personality(i32 %v) {\n"
+            "  ret void\n"
+            "}\n"
+            "define void @user() {\n"
+            "  call void @rust_eh_personality(i32 0)\n"
+            "  ret void\n"
+            "}\n"
+            "define void @rust_eh_personality_impl() {\n"
+            "  ret void\n"
+            "}\n"
+        )
+        shared_ir = module._share_ir(ir, "rust_eh_personality")
+        self.assertIn("declare dso_local void @rust_eh_personality(i32 %v)", shared_ir)
+        self.assertNotIn("define dso_local void @rust_eh_personality(", shared_ir)
+        self.assertIn("call void @rust_eh_personality(i32 0)", shared_ir)
+        self.assertIn("define void @rust_eh_personality_impl()", shared_ir)
+
+        macho = self._macho_personality_object()
+        rewritten = macho.parent / "shared.o"
+        subprocess.check_call([
+            sys.executable, str(REPO / "tools/rename-personality-object.py"),
+            "--share", "_rust_eh_personality", str(macho), str(rewritten),
+        ])
+        entries = self._macho_entries(rewritten.read_bytes())
+        personalities = [entry for entry in entries if entry[0] == "_rust_eh_personality"]
+        self.assertEqual(len(personalities), 2)
+        for _name, n_type, n_sect, n_value in personalities:
+            self.assertEqual(n_type, 0x01)
+            self.assertEqual(n_sect, 0)
+            self.assertEqual(n_value, 0)
+        self.assertTrue(any(entry[0] == "_keeper" and entry[1] == 0x0F for entry in entries))
+        self.assertFalse(any("zeus_visual" in entry[0] for entry in entries))
 
     def _defining_archive(self, bitcode, suffix=False):
         root = Path(tempfile.mkdtemp(prefix="zeus-defining-"))
@@ -683,19 +765,43 @@ raise SystemExit(1)
         text = subprocess.check_output(["nm", "-g", str(obj)], text=True)
         self.assertIn(" T rust_eh_personality", text)
 
-    def _member_with(self, archive, kind, name):
-        dest = archive.parent / f"members-{kind}-{name}"
+    def _shared_definition_member(self, archive):
+        dest = archive.parent / "shared-definition"
         if dest.exists():
             shutil.rmtree(dest)
         dest.mkdir()
         subprocess.check_call(["ar", "x", str(archive)], cwd=dest)
         found = []
         for member in dest.iterdir():
-            text = subprocess.check_output(["nm", "-g", str(member)], text=True)
-            if any(line.endswith(f" {kind} {name}") for line in text.splitlines()):
-                found.append(member)
-        self.assertEqual(len(found), 1, dest)
+            if not member.is_file():
+                continue
+            text = subprocess.check_output(["nm", str(member)], text=True)
+            if self._symbol_lines(text, "U", "rust_eh_personality") == 0:
+                continue
+            if self._symbol_lines(text, "T", "other") or self._symbol_lines(text, "T", "keeper"):
+                continue
+            if "keeper_long" in text:
+                continue
+            found.append(member)
+        self.assertEqual(len(found), 1, [(path.name, subprocess.check_output(["nm", str(path)], text=True)) for path in dest.iterdir()])
         return found[0]
+
+    def _object_bytes(self, source):
+        root = Path(tempfile.mkdtemp(prefix="zeus-one-object-"))
+        self.addCleanup(lambda: shutil.rmtree(root, ignore_errors=True))
+        src = root / "one.c"
+        obj = root / "one.o"
+        src.write_text(source)
+        subprocess.check_call(["cc", "-c", "-o", str(obj), str(src)])
+        return obj.read_bytes()
+
+    def _personality_module(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "rename_personality_object", REPO / "tools/rename-personality-object.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
 
     def _macho_personality_object(self):
         root = Path(tempfile.mkdtemp(prefix="zeus-macho-"))
@@ -802,6 +908,35 @@ raise SystemExit(1)
             n_type = data[at + 4]
             found.setdefault(name, set()).add(n_type)
         return found
+
+    def _macho_entries(self, data):
+        self.assertEqual(data[:4], b"\xcf\xfa\xed\xfe")
+        ncmds = int.from_bytes(data[16:20], "little")
+        cursor = 32
+        sym = None
+        for _ in range(ncmds):
+            cmd = int.from_bytes(data[cursor:cursor + 4], "little")
+            cmdsize = int.from_bytes(data[cursor + 4:cursor + 8], "little")
+            if cmd == 0x2:
+                sym = {
+                    "symoff": int.from_bytes(data[cursor + 8:cursor + 12], "little"),
+                    "nsyms": int.from_bytes(data[cursor + 12:cursor + 16], "little"),
+                    "stroff": int.from_bytes(data[cursor + 16:cursor + 20], "little"),
+                    "strsize": int.from_bytes(data[cursor + 20:cursor + 24], "little"),
+                }
+            cursor += cmdsize
+        self.assertIsNotNone(sym)
+        table = data[sym["stroff"]:sym["stroff"] + sym["strsize"]]
+        entries = []
+        for number in range(sym["nsyms"]):
+            at = sym["symoff"] + number * 16
+            name_at = int.from_bytes(data[at:at + 4], "little")
+            name = table[name_at:].split(b"\x00", 1)[0].decode()
+            n_type = data[at + 4]
+            n_sect = data[at + 5]
+            n_value = int.from_bytes(data[at + 8:at + 16], "little")
+            entries.append((name, n_type, n_sect, n_value))
+        return entries
 
     def _symbol_lines(self, text, kind, name):
         suffix = f" {kind} {name}"
@@ -916,7 +1051,8 @@ raise SystemExit(1)
         self.assertEqual(built.returncode, 0, built.stderr)
         self.assertIn("component add llvm-tools", built.rustup_log)
         self.assertIn(f"build-visual-lib: llvm-objcopy {tool}", built.stdout)
-        self.assertIn(f"{tool} --redefine-sym rust_eh_personality=zeus_visual_eh_personality", built.objcopy_log)
+        self.assertIn(f"{tool} --remove-section=.llvmbc", built.objcopy_log)
+        self.assertNotIn("--redefine-sym", built.objcopy_log)
         failed = self._run_visual_lib(None, with_rustup="fail")
         self.assertEqual(failed.returncode, 1, failed.stderr)
         self.assertIn("component add llvm-tools", failed.rustup_log)
@@ -1123,12 +1259,13 @@ raise SystemExit(1)
 """
 
     # Archive inputs stay unchanged, matching Homebrew llvm-objcopy on the
-    # Mac .a. Object inputs are renamed by the system objcopy.
+    # Mac .a. Object inputs lose the named sections; the personality symbol
+    # is cleared by rename-personality-object.py, not by this objcopy.
     _OBJCOPY = """
 import os, pathlib, subprocess, sys
 with open(os.environ["LLVM_OBJCOPY_LOG"], "a") as handle:
     handle.write(" ".join(sys.argv) + "\\n")
-if "--redefine-sym" not in sys.argv:
+if "--remove-section" not in " ".join(sys.argv):
     raise SystemExit(2)
 paths = [arg for arg in sys.argv[1:] if not arg.startswith("-") and "=" not in arg]
 source = pathlib.Path(paths[0])
@@ -1140,13 +1277,13 @@ if header.startswith(b"!<arch>\\n") or header.startswith(b"!<thin>\\n"):
 subprocess.check_call(["/usr/bin/objcopy", *sys.argv[1:]])
 """
 
-    # Copies every input unchanged. This is the Mac failure mode of
-    # --redefine-sym: exit 0, and the defining symbol is still the old name.
+    # Copies every input unchanged. This is the Mac failure mode where
+    # llvm-objcopy exits 0 and the defining symbol is still the old name.
     _OBJCOPY_NOOP = r"""
 import os, pathlib, sys
 with open(os.environ["LLVM_OBJCOPY_LOG"], "a") as handle:
     handle.write(" ".join(sys.argv) + "\n")
-if "--redefine-sym" not in sys.argv:
+if "--remove-section" not in " ".join(sys.argv):
     raise SystemExit(2)
 paths = [arg for arg in sys.argv[1:] if not arg.startswith("-") and "=" not in arg]
 source = pathlib.Path(paths[0])
@@ -1156,7 +1293,7 @@ if source != dest:
 raise SystemExit(0)
 """
 
-    # Renames with the system objcopy but ignores --remove-section, so an
+    # Copies with the system objcopy but ignores --remove-section, so an
     # embedded bitcode section stays until the member rewriter clears it.
     _OBJCOPY_KEEP_BITCODE = r"""
 import os, pathlib, subprocess, sys
@@ -1173,7 +1310,7 @@ for arg in sys.argv[1:]:
     args.append(arg)
 with open(os.environ["LLVM_OBJCOPY_LOG"], "a") as handle:
     handle.write(" ".join(sys.argv) + "\n")
-if "--redefine-sym" not in sys.argv:
+if "--remove-section" not in " ".join(sys.argv):
     raise SystemExit(2)
 paths = [arg for arg in args if not arg.startswith("-") and "=" not in arg]
 source = pathlib.Path(paths[0])

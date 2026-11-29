@@ -1,7 +1,12 @@
 #!/bin/sh
 # FluidAudio's libtext_processing_rs.a and this archive both define
-# rust_eh_personality. The Mac link fails on that duplicate. Rename the copy
-# inside libzeus_visual.a so each archive keeps its own.
+# rust_eh_personality. Two global definitions fail the Mac link. A second
+# global name for the visual copy also fails it: ld64 compact unwind encodes
+# at most three personality routines, and the Zeus-product link already has
+# FluidAudio's rust_eh_personality, ___objc_personality_v0, and
+# ___gxx_personality_v0. This script drops the visual definition and leaves
+# every reference undefined under the original name. FluidAudio's definition
+# is the one Rust personality. The product link stays at three.
 #
 # llvm-objcopy comes from tools/find-llvm-objcopy.sh. On a Homebrew Mac,
 # install it with: brew install llvm
@@ -9,34 +14,34 @@
 #
 # The symbol scan uses tools/find-llvm-nm.sh. Homebrew rustc 1.96 writes
 # LLVM 22.1.6 objects. Apple nm from Xcode exits with Unknown attribute
-# kind (105) on those objects, and this script stops before the rename.
+# kind (105) on those objects, and this script stops before the share.
 # llvm-nm from the same prefix as the resolved llvm-objcopy can read them.
 # nm on PATH is only the fallback when the llvm-nm lookups miss.
 #
-# llvm-objcopy --redefine-sym on the archive file itself can exit 0 while
-# llvm-nm still shows T _rust_eh_personality and never shows the new name.
-# That happens for thin archives and for universal (fat) archives whose
-# slices are archives: the tool does not rewrite every defined symbol the
-# scan reads. This script extracts each member, renames the symbol in that
-# object, and rebuilds the archive so the table of contents matches.
-# llvm-ar beside llvm-objcopy is preferred. ar on PATH is the fallback.
-# A universal archive is split with llvm-lipo from that same prefix.
+# llvm-objcopy on the archive file itself can exit 0 while llvm-nm still
+# shows T _rust_eh_personality. That happens for thin archives and for
+# universal (fat) archives whose slices are archives. This script extracts
+# each member, drops the defined symbol in that object, and rebuilds the
+# archive so the table of contents matches. llvm-ar beside llvm-objcopy is
+# preferred. ar on PATH is the fallback. A universal archive is split with
+# llvm-lipo from that same prefix.
 #
-# A member rewrite can also exit 0 while llvm-nm still prints
+# A member pass can also exit 0 while llvm-nm still prints
 # `---------------- T _rust_eh_personality`. The dashes mean the definition
 # llvm-nm is showing is LLVM IR, from the Mach-O section __LLVM,__bitcode
-# (or .llvm.lto). llvm-nm prefers that IR over the native symbol table, so
-# the renamed native symbol is invisible and the undefined refs in the IR
-# stay on the old name. The script asks llvm-objcopy to drop those sections
-# and then rewrites any native symbol table the redefine did not change.
-# tools/rename-personality-object.py does that rewrite. It keeps N_EXT set.
+# (or .llvm.lto). llvm-nm prefers that IR over the native symbol table.
+# The script asks llvm-objcopy to drop those sections and then clears any
+# defined native symbol the section drop left in place.
+# tools/rename-personality-object.py does that. N_EXT stays set on the
+# undefined reference, and the symbol index stays, so compact-unwind
+# relocations still name rust_eh_personality.
 #
 # macOS llvm-ar writes a thick BSD archive. Its first member is the symbol
 # index, stored as #1/N with the name __.SYMDEF (or __.SYMDEF SORTED) in the
 # payload, not in the 16-byte header. That payload is not a Mach-O. Running
 # the rewrite on it makes llvm-nm report "The file was not recognized as a
-# valid object file" and the rename stops on m000001.o. The index is skipped.
-# ar s rebuilds it from the renamed objects.
+# valid object file" and the share stops on m000001.o. The index is skipped.
+# ar s rebuilds it from the rewritten objects.
 set -eu
 archive=${1:?usage: hide-visual-personality.sh libzeus_visual.a}
 
@@ -68,10 +73,8 @@ if ! "$nm_tool" -g "$archive" >"$work/scan.txt" 2>"$work/scan.err"; then
 fi
 if grep -Eq '(^|[[:space:]])_rust_eh_personality$' "$work/scan.txt"; then
   from=_rust_eh_personality
-  to=_zeus_visual_eh_personality
 elif grep -Eq '(^|[[:space:]])rust_eh_personality$' "$work/scan.txt"; then
   from=rust_eh_personality
-  to=zeus_visual_eh_personality
 else
   echo "visual archive has no rust_eh_personality"
   exit 0
@@ -182,7 +185,7 @@ archive_tool() {
     command -v ar
     return 0
   fi
-  echo "ar is required to rebuild the visual archive after renaming $from." >&2
+  echo "ar is required to rebuild the visual archive after sharing $from." >&2
   echo "llvm-ar beside llvm-objcopy is preferred." >&2
   return 1
 }
@@ -201,7 +204,7 @@ lipo_tool() {
     command -v lipo
     return 0
   fi
-  echo "llvm-lipo is required to rename $from in a universal archive." >&2
+  echo "llvm-lipo is required to share $from in a universal archive." >&2
   echo "It sits beside llvm-objcopy in the Homebrew llvm formula." >&2
   return 1
 }
@@ -214,38 +217,40 @@ next_slot() {
 
 # grep on a file, not a pipe. grep -q closes a pipe early and printf then
 # reports "write error: Broken pipe" under set -e.
-personality_public() {
+# Uppercase letters are global definitions. Lowercase letters other than w
+# are local definitions (u is a GNU unique global). U and w are references.
+personality_defined() {
   target=$1
-  if ! "$nm_tool" -g "$target" >"$slot/nm.out" 2>"$slot/nm.err"; then
+  if ! "$nm_tool" "$target" >"$slot/nm.out" 2>"$slot/nm.err"; then
     cat "$slot/nm.err" >&2
     echo "nm failed ($nm_tool) reading $target" >&2
     exit 1
   fi
-  grep -Eq '(^|[[:space:]])'"$from"'$' "$slot/nm.out"
+  grep -Eq '[[:space:]][ABCDGINRSTVWabcdginrstvu][[:space:]]'"$from"'$' "$slot/nm.out"
 }
 
-redefine_object() {
+share_object() {
   input=$1
   output=$2
   stage=$slot/stage.o
   # Drop the IR copy llvm-nm prefers. A missing section is not an error.
-  # When this command fails, the native rewrite below still runs on the
-  # original member. N_EXT stays set on the renamed definition and its refs.
+  # When this command fails, the native share below still runs on the
+  # original member. Do not pass --redefine-sym: a new global name is a
+  # fourth compact-unwind personality.
   if ! "$objcopy" \
-      --redefine-sym "$from=$to" \
       --remove-section=.llvmbc \
       --remove-section=.llvm.lto \
       --remove-section='__LLVM,__bitcode' \
       "$input" "$stage" 2>"$slot/objcopy.err"; then
     cp "$input" "$stage"
   fi
-  if ! python3 "$root/rename-personality-object.py" "$from" "$to" "$stage" "$output"; then
+  if ! python3 "$root/rename-personality-object.py" --share "$from" "$stage" "$output"; then
     cat "$slot/objcopy.err" >&2
-    echo "failed to rename $from in a member of $archive" >&2
+    echo "failed to share $from in a member of $archive" >&2
     exit 1
   fi
-  if personality_public "$output"; then
-    echo "rust_eh_personality is still public in a member of $archive" >&2
+  if personality_defined "$output"; then
+    echo "rust_eh_personality is still defined in a member of $archive" >&2
     exit 1
   fi
 }
@@ -346,7 +351,7 @@ rewrite_members() {
     fi
     index=$((index + 1))
     output=$(printf '%s/out/m%06d.o' "$slot" "$index")
-    redefine_object "$input" "$output"
+    share_object "$input" "$output"
   done
   rebuild_archive "$slot/out" "$slot/rebuilt.a"
   mv "$slot/rebuilt.a" "$file"
@@ -388,7 +393,7 @@ rewrite() {
       ;;
     object)
       next_slot
-      redefine_object "$file" "$slot/object.out"
+      share_object "$file" "$slot/object.out"
       mv "$slot/object.out" "$file"
       ;;
   esac
@@ -396,19 +401,19 @@ rewrite() {
 
 rewrite "$archive"
 
-if ! "$nm_tool" -g "$archive" >"$work/verify.txt" 2>"$work/verify.err"; then
+if ! "$nm_tool" "$archive" >"$work/verify.txt" 2>"$work/verify.err"; then
   cat "$work/verify.err" >&2
   echo "nm failed ($nm_tool) reading $archive" >&2
   exit 1
 fi
-if grep -Eq '(^|[[:space:]])'"$from"'$' "$work/verify.txt"; then
-  echo "rust_eh_personality is still public in $archive" >&2
+if grep -Eq '[[:space:]][ABCDGINRSTVWabcdginrstvu][[:space:]]'"$from"'$' "$work/verify.txt"; then
+  echo "rust_eh_personality is still defined in $archive" >&2
   exit 1
 fi
-# A defined global (T, and the other defined letters) must remain. Undefined
-# refs of the new name are not enough: the archive would still fail the link.
-if ! grep -Eq '[[:space:]][ABCDGINRSTVW][[:space:]]'"$to"'$' "$work/verify.txt"; then
-  echo "rename target $to is missing in $archive" >&2
+# Callers in this archive must still reference the shared name. FluidAudio
+# defines it. A definition here would be a second personality.
+if ! grep -Eq '[[:space:]]U[[:space:]]'"$from"'$' "$work/verify.txt"; then
+  echo "shared reference $from is missing in $archive" >&2
   exit 1
 fi
-echo "renamed rust_eh_personality in $archive"
+echo "shared rust_eh_personality in $archive"

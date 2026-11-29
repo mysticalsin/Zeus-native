@@ -87,21 +87,31 @@ rustc 1.96 / LLVM 22.1.6 objects with `Unknown attribute kind (105)`. When
 `llvm-objcopy` already resolves from the Homebrew `llvm` keg, `llvm-nm` is
 beside it. Do not run `brew install llvm` again for that scan.
 
-The rename runs on each object in the archive, then rebuilds
-`libzeus_visual.a`. `llvm-objcopy --redefine-sym` on the archive file can
-exit 0 while `llvm-nm` still shows `T _rust_eh_personality` and no
-`_zeus_visual_eh_personality`. A dashed address
+The share runs on each object in the archive, then rebuilds
+`libzeus_visual.a`. ld64 compact unwind encodes at most three personality
+routines. A second global name for the visual copy is a fourth, beside
+FluidAudio's `_rust_eh_personality`, `___objc_personality_v0`, and
+`___gxx_personality_v0`, and the product link stops before `Zeus.app`. The
+script drops the visual definition and leaves every reference undefined
+under `_rust_eh_personality`, so FluidAudio's definition is the one Rust
+personality. `llvm-objcopy` on the archive file can exit 0 while `llvm-nm`
+still shows `T _rust_eh_personality`. A dashed address
 (`---------------- T _rust_eh_personality`) is the embedded
-`__LLVM,__bitcode` copy. The script removes that section and rewrites the
-native symbol when `--redefine-sym` does not change it. Undefined refs move
-with the definition. macOS `llvm-ar` puts the symbol index first, as a BSD
-`#1/N` member named `__.SYMDEF` (or `__.SYMDEF SORTED`). That member is not
-an object. Rewriting it made `llvm-nm` say `The file was not recognized as a
-valid object file` on `out/m000001.o` and stopped the rename. The script
-skips the index and `ar s` rebuilds it. A thin archive is rewritten as a
-normal archive. A universal archive is split with `llvm-lipo` beside
-`llvm-objcopy`. The bundle still stops when the public personality symbol
-remains.
+`__LLVM,__bitcode` copy. The script removes that section so the bitcode
+cannot put the definition back, then clears a native definition that
+remains. macOS `llvm-ar` puts the symbol index first, as a BSD `#1/N` member
+named `__.SYMDEF` (or `__.SYMDEF SORTED`). That member is not an object.
+Rewriting it made `llvm-nm` say `The file was not recognized as a valid
+object file` on `out/m000001.o` and stopped the share. The script skips the
+index and `ar s` rebuilds it. A thin archive is rewritten as a normal
+archive. A universal archive is split with `llvm-lipo` beside
+`llvm-objcopy`. The bundle still stops when a defined `rust_eh_personality`
+remains in the visual archive.
+
+A green hide prints `shared rust_eh_personality in Sources/CZeusVisual/lib/libzeus_visual.a`.
+`llvm-nm -g` on that archive shows `U _rust_eh_personality` and does not show
+`T _rust_eh_personality` or `_zeus_visual_eh_personality`. The product link
+does not print `Too many personality routines`, and `build/Zeus.app` exists.
 
 If the bundle step cannot sign, stop and record
 the script's stderr. Do not point the self-test at a different app than this tip.
