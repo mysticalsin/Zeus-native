@@ -30,7 +30,7 @@ public enum PointingDeixis {
     public static let window = 1.2
 
     public static func normalized(_ word: String) -> String {
-        word.lowercased().trimmingCharacters(in: .punctuationCharacters.union(.whitespacesAndNewlines))
+        PointingDeixisBox.trimmedWord(word)
     }
 
     public static func isDeictic(_ word: String) -> Bool { deicticWords.contains(normalized(word)) }
@@ -60,5 +60,43 @@ public enum PointingDeixis {
             out.append(.init(word: normalized(word.text), candidateID: id))
         }
         return Array(out.prefix(PointingContext.maxDeixis))
+    }
+}
+
+/// The word trim in `PointingDeixis.normalized`.
+/// This type does not read a vault, a file, or a clock.
+public enum PointingDeixisBox {
+    /// Space, tab, newline, carriage return, and no-break space. U+200B is not a member.
+    /// Linux `CharacterSet.whitespacesAndNewlines` treats U+200B as blank, so a word is not asked of that set.
+    /// A punctuation mark is still dropped. U+200B is not punctuation.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// Lowercased, then leading and trailing blanks and punctuation. A zero-width space stays.
+    public static func trimmedWord(_ word: String) -> String {
+        let scalars = word.lowercased().unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, drops(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if drops(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
+    }
+
+    private static func drops(_ scalar: Unicode.Scalar) -> Bool {
+        blankScalars.contains(scalar) || CharacterSet.punctuationCharacters.contains(scalar)
     }
 }
