@@ -140,23 +140,15 @@ struct SettingOptionRow: View {
         switch option.kind {
         case .toggle:
             if option.id == "pointing.enabled" {
-                Button { PointingSettings.speakTrail() } label: { Image(systemName: "speaker.wave.2.fill") }
-                    .buttonStyle(GlassButtonStyle(kind: .secondary, compact: true))
                     .accessibilityLabel("Say how the pointing trail is set")
             }
             if option.id == "talk.seeScreen" {
-                Button { TalkSightVoice.speakSight() } label: { Image(systemName: "speaker.wave.2.fill") }
-                    .buttonStyle(GlassButtonStyle(kind: .secondary, compact: true))
                     .accessibilityLabel("Say how talk sight is set")
             }
             if option.id == "explanation.enabled" {
-                Button { VisualReadyVoice.speakReady() } label: { Image(systemName: "speaker.wave.2.fill") }
-                    .buttonStyle(GlassButtonStyle(kind: .secondary, compact: true))
                     .accessibilityLabel("Say whether visual explanations are on")
             }
             if option.id == "present.physicalPointer" {
-                Button { PointerGlideVoice.speakGlide() } label: { Image(systemName: "speaker.wave.2.fill") }
-                    .buttonStyle(GlassButtonStyle(kind: .secondary, compact: true))
                     .accessibilityLabel("Say the system pointer switch and engine")
             }
             if option.id == "general.launchAtLogin" {
@@ -174,13 +166,9 @@ struct SettingOptionRow: View {
                     GlassMenu(options: pairs, selection: store.stringBinding(option.id))
                 }
                 if option.id == "pointing.shortcut" {
-                    Button { PointingSettings.speakKeys() } label: { Image(systemName: "speaker.wave.2.fill") }
-                        .buttonStyle(GlassButtonStyle(kind: .secondary, compact: true))
                         .accessibilityLabel("Say which keys point")
                 }
                 if option.id == "pointing.provider" {
-                    Button { PointingSettings.speakRoute() } label: { Image(systemName: "speaker.wave.2.fill") }
-                        .buttonStyle(GlassButtonStyle(kind: .secondary, compact: true))
                         .accessibilityLabel("Say who pointing asks")
                 }
                 if option.id.hasPrefix("sound."), option.id.hasSuffix("Style") {

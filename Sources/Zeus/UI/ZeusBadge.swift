@@ -64,7 +64,6 @@ struct SettingsUpdateBadgeRow: View {
     var body: some View {
         if case .available(let offer, _) = updates.badgeState {
             HStack(spacing: 8) {
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the update button says") { MarkButtonVoice.speakMark() }
                 ZeusBadge(
                     text: UpdateBadgeLogic.rollLabel(from: nil, to: offer.latest),
                     pulsingDot: true,

@@ -119,9 +119,6 @@ struct HomeWidgetCard: View {
             default: musicArt(playing)
             }
         }
-        .overlay(alignment: .topLeading) {
-            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which music face is on home") { MusicCardVoice.speakCard() }
-        }
     }
 
     /// Previous and Next are drawn only where the shown source can honour them; Play stays centred without them.
@@ -232,9 +229,6 @@ struct HomeWidgetCard: View {
                     HStack(alignment: .top) {
                         caption("Focus", running ? (timer.phase == .rest ? "Break" : "Focusing") : "Ready")
                         Spacer(minLength: 4)
-                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the time left") { topBar.speakTimeLeft() }
-                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the focus card says") { FocusCardVoice.speakCard() }
-                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the home card button says") { HomeCardVoice.speakCards() }
                         GlanceRoundButton(symbol: running ? "stop.fill" : "play.fill", filled: true, label: running ? "Stop focus" : "Start focus") {
                             if running {
                                 if topBar.focus.isPlainTimer { topBar.focus.stop() }
@@ -281,7 +275,6 @@ struct HomeWidgetCard: View {
             HStack(spacing: 6) {
                 caption("Weather", place.isEmpty ? weather.phrase : "\(place) · \(weather.phrase)")
                 Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the weather card says") { SummaryCardVoice.speakCard() }
             }
             Spacer(minLength: 0)
             HStack(alignment: .lastTextBaseline) {
@@ -315,7 +308,6 @@ struct HomeWidgetCard: View {
             HStack(spacing: 6) {
                 Text(place.isEmpty ? "Days" : "Days · \(place)").font(GlanceType.title).foregroundStyle(Color.white.opacity(0.70)).lineLimit(1)
                 Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the day row fits") { DayRowVoice.speakRow() }
             }
             Spacer(minLength: 0)
             if days.isEmpty {
@@ -341,7 +333,6 @@ struct HomeWidgetCard: View {
             HStack(spacing: 6) {
                 caption("Feels like", place.isEmpty ? weather.phrase : "\(place) · \(weather.phrase)")
                 Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether it feels warmer than the air") { FeelsCardVoice.speakCard() }
             }
             Spacer(minLength: 0)
             Text(topBar.temperature(weather.apparent)).font(GlanceType.numeral).foregroundStyle(.white)
@@ -356,7 +347,6 @@ struct HomeWidgetCard: View {
             HStack(spacing: 6) {
                 caption("Wind", place.isEmpty ? weather.phrase : place)
                 Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how fast the wind card is") { WindCardVoice.speakCard() }
             }
             Spacer(minLength: 0)
             HStack(alignment: .lastTextBaseline, spacing: 6) {
@@ -396,8 +386,6 @@ struct HomeWidgetCard: View {
             HStack(alignment: .top) {
                 caption("Calendar", subtitle)
                 Spacer(minLength: 4)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what's next") { sayNext() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether anything is waiting on the next card") { NextCardVoice.speakCard() }
                 openCalendar()
             }
             Spacer(minLength: 0)
@@ -420,8 +408,6 @@ struct HomeWidgetCard: View {
             HStack(alignment: .top) {
                 caption("This week", "\(calendar.component(.weekOfYear, from: today)) · \(ZeusDates.string(today, template: "MMMM"))")
                 Spacer()
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say this week") { topBar.speakWeek() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether today is a busy day") { WeekStripVoice.speakStrip() }
                 openCalendar()
             }
             Spacer(minLength: 0)
@@ -471,8 +457,6 @@ struct HomeWidgetCard: View {
                 }
                 .accessibilityElement(children: .combine)
                 Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the time") { sayClock() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which clock face is on home") { ClockCardVoice.speakCard() }
             }
             .frame(maxHeight: .infinity, alignment: .top)
         }
@@ -484,8 +468,6 @@ struct HomeWidgetCard: View {
                 HStack(alignment: .top) {
                     caption("Clock", ZeusDates.string(context.date, template: "EEEEMMMd"))
                     Spacer(minLength: 4)
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the time") { sayClock() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which clock face is on home") { ClockCardVoice.speakCard() }
                 }
                 Spacer(minLength: 0)
                 Text(context.date.formatted(ZeusDates.style.hour().minute())).font(GlanceType.numeral).monospacedDigit().foregroundStyle(.white)
@@ -502,8 +484,6 @@ struct HomeWidgetCard: View {
                 HStack(alignment: .top) {
                     caption("Clock", ZeusDates.string(context.date, template: "EEEEMMMd"))
                     Spacer(minLength: 4)
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the time") { sayClock() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which clock face is on home") { ClockCardVoice.speakCard() }
                 }
                 Spacer(minLength: 0)
                 HStack(alignment: .lastTextBaseline, spacing: 2) {
@@ -530,8 +510,6 @@ struct HomeWidgetCard: View {
                     HStack(alignment: .top, spacing: 4) {
                         Text(ZeusDates.string(context.date, template: "EEEE")).font(GlanceType.media).foregroundStyle(.white)
                         Spacer(minLength: 0)
-                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the time") { sayClock() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which clock face is on home") { ClockCardVoice.speakCard() }
                     }
                     Text(ZeusDates.string(context.date, template: "MMMd")).font(GlanceType.title).foregroundStyle(Color.white.opacity(0.55))
                 }
@@ -551,9 +529,6 @@ struct HomeWidgetCard: View {
                     HStack(alignment: .top) {
                         Text("World clock").font(GlanceType.title).foregroundStyle(Color.white.opacity(0.70))
                         Spacer(minLength: 4)
-                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the world clock") { sayWorld(at: context.date) }
-                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many world clock cities") { WorldClockCardVoice.speakCities() }
-                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether a world clock city is a day ahead") { ZoneDayVoice.speakDays() }
                     }
                     Spacer(minLength: 0)
                     ForEach(zones.prefix(3), id: \.identifier) { zone in
@@ -592,10 +567,6 @@ struct HomeWidgetCard: View {
                     HStack(alignment: .top) {
                         caption(title.isEmpty ? "Countdown" : title, target.formatted(ZeusDates.style.weekday(.abbreviated).day().month(.abbreviated)))
                         Spacer(minLength: 4)
-                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the countdown") {
-                            topBar.speakCountdown(title, days)
-                        }
-                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the countdown card says") { CountCardVoice.speakCard() }
                     }
                     Spacer(minLength: 0)
                     HStack(alignment: .lastTextBaseline, spacing: 6) {
@@ -607,10 +578,6 @@ struct HomeWidgetCard: View {
                     HStack(alignment: .top) {
                         caption("Countdown", "Pick a date in Settings")
                         Spacer(minLength: 4)
-                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the countdown") {
-                            topBar.speakNoCountdown()
-                        }
-                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the countdown card says") { CountCardVoice.speakCard() }
                     }
                     Spacer(minLength: 0)
                     Text("Appearance › Home").font(GlanceType.title).foregroundStyle(Color.white.opacity(0.4))
@@ -628,8 +595,6 @@ struct HomeWidgetCard: View {
                 HStack(alignment: .top) {
                     caption("Note", text.isEmpty ? "Pinned to Home" : "Pinned")
                     Spacer(minLength: 4)
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Read my note") { sayNote() }
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether a home note is saved") { HomeNoteVoice.speakNote() }
                 }
                 if text.isEmpty {
                     Spacer(minLength: 0)
@@ -660,8 +625,6 @@ struct HomeWidgetCard: View {
                     HStack(alignment: .top) {
                         caption("Battery", charging ? "Charging" : (topBar.battery?.pluggedIn == true ? "Plugged in" : "On battery"))
                         Spacer(minLength: 4)
-                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the battery") { sayBattery() }
-                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the battery card says") { BatteryCardVoice.speakCard() }
                     }
                     Spacer(minLength: 0)
                     HStack(alignment: .lastTextBaseline) {
@@ -675,8 +638,6 @@ struct HomeWidgetCard: View {
                     HStack(alignment: .top) {
                         caption("Battery", "No battery on this Mac")
                         Spacer(minLength: 4)
-                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the battery") { sayBattery() }
-                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the battery card says") { BatteryCardVoice.speakCard() }
                     }
                     Spacer(minLength: 0)
                 }
@@ -692,11 +653,6 @@ struct HomeWidgetCard: View {
                 HStack(alignment: .top) {
                     caption("Agents", agentSummary)
                     Spacer(minLength: 4)
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say who's working") { topBar.speakAgents() }
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many agents are working") { AgentWorkVoice.speakWork() }
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the agents card says") { AgentCardVoice.speakCard() }
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether Stop all is showing") { AgentListVoice.speakList() }
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the home card button says") { HomeCardVoice.speakCards() }
                     GlanceRoundButton(symbol: "arrow.up.right", filled: true, label: "Open Agents") { topBar.selectedTab = .agents }
                 }
                 Spacer(minLength: 0)
@@ -1024,8 +980,6 @@ struct MiniMonth: View {
             HStack {
                 Text(ZeusDates.string(now, template: "MMMM")).font(.system(size: 10.5, weight: .semibold)).foregroundStyle(Color.white.opacity(0.78))
                 Spacer(minLength: 4)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the date") { sayDate() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether today is busy on the month card") { MonthCardVoice.speakCard() }
                 Button(action: open) {
                     Image(systemName: "arrow.up.right").font(.system(size: 9, weight: .bold)).foregroundStyle(Color.white.opacity(0.6))
                 }
@@ -1138,8 +1092,6 @@ struct AgendaList: View {
                     Text(events.isEmpty ? "Nothing coming up" : "\(events.count) coming up").font(GlanceType.title).foregroundStyle(Color.white.opacity(0.55))
                 }
                 Spacer()
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the agenda") { say() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether the agenda card fits") { AgendaCardVoice.speakCard() }
                 GlanceRoundButton(symbol: "arrow.up.right", size: 24, filled: true, label: "Open Calendar", action: open)
             }
             ForEach(events.prefix(AgendaCardAsk.shown)) { event in

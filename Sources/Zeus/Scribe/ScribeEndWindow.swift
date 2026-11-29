@@ -70,8 +70,6 @@ private struct ScribeEndWindowView: View {
                 Label("Meetings", systemImage: "waveform.and.mic")
                     .font(.system(size: 12, weight: .semibold))
                 Spacer()
-                Button { MeetButtonVoice.speakMeet() } label: { Image(systemName: "speaker.wave.2.fill") }
-                    .buttonStyle(.plain)
                     .accessibilityLabel("Say what the meeting end button says")
                 Button(action: dismiss) { Image(systemName: "xmark") }
                     .buttonStyle(.plain)

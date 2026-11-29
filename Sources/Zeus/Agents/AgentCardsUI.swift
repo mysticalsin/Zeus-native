@@ -43,10 +43,6 @@ struct AgentSettingsSection: View {
 
     var body: some View {
         Section("Agents") {
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how finished agents are shown") { AgentFinishVoice.speakFinish() }
-            }
             Toggle("Show a card when an agent finishes", isOn: Binding(get: { settings.completionCards }, set: { settings.completionCards = $0 }))
             Toggle("Play a sound when an agent finishes", isOn: Binding(get: { settings.completionSound }, set: { settings.completionSound = $0 }))
             Toggle("Stay quiet while an app is full screen", isOn: Binding(get: { settings.quietInFullScreen }, set: { settings.quietInFullScreen = $0 }))
@@ -57,8 +53,6 @@ struct AgentSettingsSection: View {
                 .font(.callout).foregroundStyle(.secondary)
             LabeledContent("Question answers") {
                 HStack {
-                    Button { AnswerPathVoice.speakPath() } label: { Image(systemName: "speaker.wave.2.fill") }
-                        .buttonStyle(.borderless)
                         .accessibilityLabel("Say how question answers go back")
                     Text(answers.tracker.path == .allowWithAnswers ? "Filled into the question" : "Sent as a message")
                         .foregroundStyle(.secondary)

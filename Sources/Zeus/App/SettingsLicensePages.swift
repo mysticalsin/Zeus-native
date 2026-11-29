@@ -39,8 +39,6 @@ struct AssistantSettings: View {
                                                   : "Add a key below, or sign in with ChatGPT when it arrives.",
                          icon: ("person.crop.circle.fill", Color(hex: 0x10A37F))) {
                     HStack(spacing: 6) {
-                    Button { AccountButtonVoice.speakAccount() } label: { Image(systemName: "speaker.wave.2.fill") }
-                        .buttonStyle(GlassButtonStyle(kind: .secondary, compact: true))
                         .accessibilityLabel("Say what the account button says")
                     if account.isSignedIn {
                         Button(drafts.confirmSignOut ? "Press again" : "Sign out") {
@@ -71,8 +69,6 @@ struct AssistantSettings: View {
             GlassCard(title: "Model") {
                 GlassRow(title: "Provider", note: "Who answers in chat and drafts replies.") {
                     HStack(spacing: 6) {
-                        Button { AssistantSettings.speakProvider() } label: { Image(systemName: "speaker.wave.2.fill") }
-                            .buttonStyle(GlassButtonStyle(kind: .secondary, compact: true))
                             .accessibilityLabel("Say who answers")
                         GlassSegmented(options: [("Claude CLI", "Claude CLI"), ("OpenAI", "OpenAI"), ("Anthropic", "Anthropic")],
                                        selection: store.stringBinding("assistant.provider"))
@@ -81,8 +77,6 @@ struct AssistantSettings: View {
                 GlassDivider()
                 GlassRow(title: "Model", note: modelNote) {
                     HStack(spacing: 6) {
-                        Button { AssistantSettings.speakModel() } label: { Image(systemName: "speaker.wave.2.fill") }
-                            .buttonStyle(GlassButtonStyle(kind: .secondary, compact: true))
                             .accessibilityLabel("Say the chat model")
                         GlassMenu(options: models.map { ($0, $0) }, selection: Binding(get: { models.contains(store.string("assistant.model")) ? store.string("assistant.model") : models[0] },
                                                                                   set: { store.set("assistant.model", $0) }))

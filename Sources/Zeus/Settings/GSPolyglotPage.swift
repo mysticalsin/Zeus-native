@@ -19,10 +19,6 @@ struct PolyglotSettingsPage: View {
         GSPageHeading(section: .polyglot, subtitle: "Understand any language, live, on this Mac.")
             .padding(.bottom, -GS.cardGap)
         GSCard("Polyglot") {
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how Polyglot is set") { PolyglotSettings.speakSetup() }
-            }
             GSToggleRow(symbol: "globe", title: "Enable Polyglot",
                         text: "Adds live captions to the notch and the shortcut below. Speech and translation run on this Mac.",
                         isOn: Binding(get: { settings.enabled }, set: { settings.enabled = $0 }))
@@ -42,10 +38,6 @@ struct PolyglotSettingsPage: View {
             }
         }
         GSCard("Captions") {
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how the captions are set") { PolyglotSettings.speakCaptions() }
-            }
             GSToggleRow(symbol: "text.quote", title: "Show the original text",
                         text: "Keeps what was said, in its own language, under each translation.",
                         isOn: Binding(get: { settings.showOriginal }, set: { settings.showOriginal = $0 }))
@@ -59,16 +51,11 @@ struct PolyglotSettingsPage: View {
             GSRow(symbol: "pip.enter", title: "Floating captions",
                   text: "A strip that stays on top on every desktop and is hidden from screen sharing and recordings.") {
                 HStack(spacing: 8) {
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Polyglot settings button says") { PolyglotAppVoice.speakApp() }
                     Button(polyglot.isPoppedOut ? "Close" : "Pop out") { polyglot.togglePopOut() }.buttonStyle(GSButtonStyle())
                 }
             }
         }
         GSCard("Shortcut") {
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the Polyglot key and engine") { PolyglotSettings.speakChord() }
-            }
             ShortcutRecorderRow(symbol: "keyboard", title: "Start or stop Polyglot",
                                 text: "Click, then press any key or chord. It works from any app.",
                                 shortcut: settings.hotkey, defaultValue: PolyglotSettings.defaultHotkey, allowsOff: true,
@@ -78,10 +65,6 @@ struct PolyglotSettingsPage: View {
             GSInfo(text: "You can also say \u{201C}Hey Zeus, translate\u{201D} or \u{201C}start Polyglot\u{201D}.")
         }
         GSCard("Engine") {
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the Polyglot key and engine") { PolyglotSettings.speakChord() }
-            }
             GSRow(symbol: "cpu", title: "Speech to text",
                   text: "Parakeet v3 hears 25 European languages and detects them itself. Without it, Apple's on-device recognizer is used. Download Parakeet in Settings, Dictation.") {
                 GSStatus(ok: true, text: polyglot.engineName.isEmpty ? "Chosen at start" : polyglot.engineName)
@@ -94,7 +77,6 @@ struct PolyglotSettingsPage: View {
                 GSRow(symbol: "arrow.up.forward.app", title: "Polyglot.app is installed",
                       text: "Your Python-engine Polyglot, with the call modes and reply helper.") {
                     HStack(spacing: 8) {
-                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Polyglot settings button says") { PolyglotAppVoice.speakApp() }
                         Button("Open Polyglot.app") { NSWorkspace.shared.open(app) }.buttonStyle(GSButtonStyle())
                     }
                 }

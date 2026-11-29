@@ -112,7 +112,6 @@ struct ScribePermissionBanner: View {
                 .font(TopBarStyle.label(10, .semibold)).foregroundStyle(Theme.cloudPrimary)
                 .lineLimit(2).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
-            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the take notes button says") { NotesButtonVoice.speakNotes() }
             NotchActionButton(title: actionTitle, tint: Theme.cloudPrimary, filled: false, action: action)
                 .accessibilityHint(hint)
         }
@@ -140,10 +139,6 @@ private struct ScribeUpNextCard: View {
         .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.white.opacity(0.07)))
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.white.opacity(0.10), lineWidth: 1))
         .overlay(alignment: .topTrailing) {
-            HStack(spacing: 4) {
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether a meeting is waiting") { UpNextVoice.speakCard() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the take notes button says") { NotesButtonVoice.speakNotes() }
-            }
             .padding(8)
         }
     }
@@ -355,7 +350,6 @@ private struct ScribeSourceChipRow: View {
         let chips = ScribeSourceChips.chips(
             microphone: access.microphone, captureAvailable: captureAvailable, namesTrusted: access.namesTrusted)
         HStack(spacing: 6) {
-            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how the Scribe source chips are set") { SourceChipVoice.speakChips() }
             ForEach(chips, id: \.kind) { chip in
                 ScribeSourceChipView(chip: chip)
             }
@@ -429,8 +423,6 @@ private struct ScribeRecentMeetings: View {
                 Text("Recent meetings").font(TopBarStyle.label(11, .semibold)).foregroundStyle(Theme.cloudPrimary)
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the meeting end button says") { MeetButtonVoice.speakMeet() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the memory window button says") { MemoryButtonVoice.speakMemory() }
                 NotchActionButton(title: "Memory", tint: Theme.cloudSecondary, filled: false) {
                     ScribeMemoryWindowController.shared.show()
                 }

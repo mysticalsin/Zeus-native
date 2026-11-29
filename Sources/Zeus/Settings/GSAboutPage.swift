@@ -97,14 +97,9 @@ struct AboutPage: View {
         .frame(maxWidth: .infinity)
         .padding(.vertical, 14)
         GSCard {
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how updates are set") { UpdateSetupVoice.speakUpdates() }
-            }
             GSRow(symbol: "arrow.triangle.2.circlepath", title: "Check for Updates",
                   text: checked ? "Checked. An available update appears at the top of this page." : nil) {
                 HStack(spacing: 8) {
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the update button says") { MarkButtonVoice.speakMark() }
                     Button("Check now") {
                         UpdateCoordinator.shared.refreshBadge()
                         checked = true
@@ -114,7 +109,6 @@ struct AboutPage: View {
             GSDivider()
             GSRow(symbol: "doc.text", title: "Acknowledgements", text: "Open-source projects and fonts that ship with Zeus.") {
                 HStack(spacing: 8) {
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the about page button says") { AboutButtonVoice.speakAbout() }
                     Button("Show") { showNotices = true }.buttonStyle(GSButtonStyle())
                 }
             }
@@ -184,7 +178,6 @@ private struct AboutNoticesSheet: View {
                 Text("Acknowledgements").font(GS.cardTitle).foregroundStyle(GS.text)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the about page button says") { AboutButtonVoice.speakAbout() }
                 Button("Done") { dismiss() }.buttonStyle(GSButtonStyle(prominent: true))
                     .keyboardShortcut(.defaultAction)
             }

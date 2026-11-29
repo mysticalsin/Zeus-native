@@ -125,16 +125,12 @@ struct TodayPage: View {
                     Label(name, systemImage: "diamond.fill").labelStyle(.titleAndIcon)
                         .font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudQuiet)
                 }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Read my day aloud") { speakBrief() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what is on today") { TodayListVoice.speakList() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the today button says") { DayButtonVoice.speakDay() }
             }
             if events.isEmpty && todos.isEmpty && (today.summary?.isEmpty ?? true) {
                 if loading {
                     GlanceEmpty(symbol: "hourglass", text: "Reading your day…")
                 } else if topBar.calendarAccess == .denied {
                     VStack(spacing: 8) {
-                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the today button says") { DayButtonVoice.speakDay() }
                         GlanceEmpty(symbol: "calendar.badge.exclamationmark", tint: Theme.ember,
                                     text: "Calendar is off, so events can't show here. Turn it on in Settings, Permissions.",
                                     button: "Open Permissions") { topBar.openPermissions() }
@@ -163,7 +159,6 @@ struct TodayPage: View {
                             ForEach(todos) { item in
                                 GlanceRow(key: "tt\(item.id)", topBar: topBar, title: item.title) {
                                     HStack(spacing: 4) {
-                                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the today button says") { DayButtonVoice.speakDay() }
                                         Button { TodoController.shared.toggle(item.id) } label: {
                                             Image(systemName: "circle").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.cloudSecondary)
                                         }.buttonStyle(PressableStyle()).accessibilityLabel("Mark done")
@@ -248,12 +243,6 @@ struct RemindersPage: View {
         Group {
             if !reminders.allowed {
                 VStack(spacing: 8) {
-                    HStack {
-                        Spacer(minLength: 0)
-                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many reminders are showing") { ReminderCountVoice.speakCount() }
-                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether a new reminder is typed") { ReminderLineVoice.speakLine() }
-                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the reminders button says") { ReminderButtonVoice.speakButtons() }
-                    }
                     GlanceEmpty(symbol: "list.bullet.circle.fill", tint: Theme.ember,
                                 text: reminders.access == .notDetermined ? "See and tick off your Apple Reminders here." : "Zeus can't see Reminders. Turn it on in System Settings, Privacy, Reminders.",
                                 button: reminders.access == .notDetermined ? "Allow Reminders" : "Open Settings") {
@@ -263,11 +252,6 @@ struct RemindersPage: View {
             } else {
                 VStack(spacing: 6) {
                     HStack(spacing: 6) {
-                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the next reminder") { sayNextReminder() }
-                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which reminders are showing") { ReminderListVoice.speakList() }
-                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many reminders are showing") { ReminderCountVoice.speakCount() }
-                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether a new reminder is typed") { ReminderLineVoice.speakLine() }
-                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the reminders button says") { ReminderButtonVoice.speakButtons() }
                         ForEach(ReminderFilter.allCases) { filter in
                             ReminderChip(title: filter.rawValue, count: reminders.count(for: filter), selected: reminders.filter == filter) { reminders.filter = filter }
                         }
@@ -369,13 +353,6 @@ struct NotificationsPage: View {
 
     var body: some View {
         VStack(spacing: 6) {
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many notifications") { topBar.speakAlerts() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether notch alerts are on") { AlertMirrorVoice.speakMirror() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many apps have alerts") { AlertGroupsVoice.speakGroups() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the notifications button says") { AlertButtonVoice.speakButtons() }
-            }
         Group {
             if !notifications.enabled {
                 GlanceEmpty(symbol: "bell.badge.fill", tint: Theme.bolt,

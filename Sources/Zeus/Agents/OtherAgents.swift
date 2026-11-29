@@ -114,10 +114,6 @@ struct OtherAgentsSection: View {
 
     var body: some View {
         Section("Other agents") {
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which other agents show in the notch") { HookShowVoice.speakHooks() }
-            }
             ForEach(AgentHookConfig.Agent.allCases, id: \.self) { agent in
                 Toggle(isOn: Binding(get: { state.installed[agent] == true }, set: { state.set(agent, on: $0) })) {
                     VStack(alignment: .leading, spacing: 2) {

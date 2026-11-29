@@ -119,12 +119,6 @@ struct AIConnectionsPage: View {
         GSPageHeading(section: .integrations, subtitle: "Your agents, followed from the notch.")
             .padding(.bottom, -GS.cardGap)
         GSCard("Agents") {
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the extra agent button says") { TwinButtonVoice.speakTwin() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the agent connect button says") { HookButtonVoice.speakHook() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the install row button says") { InstallButtonVoice.speakInstall() }
-            }
             ForEach(Array([AIProvider.claudeCode, .codex, .cursor, .gemini].enumerated()), id: \.element) { index, provider in
                 if index > 0 { GSDivider() }
                 connection(provider)
@@ -137,10 +131,6 @@ struct AIConnectionsPage: View {
         .onChange(of: hookToken) { publishHookButtons() }
         .onChange(of: twinToken) { publishTwinButtons() }
         GSCard("Apps") {
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the app row button says") { DeskButtonVoice.speakDesk() }
-            }
             connection(.chatgpt)
             GSDivider()
             connection(.grok)
@@ -149,10 +139,6 @@ struct AIConnectionsPage: View {
         .onDisappear { DeskButtonVoice.close() }
         .onChange(of: deskToken) { publishDeskButtons() }
         GSCard("On this Mac") {
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the local model button says") { MacButtonVoice.speakMac() }
-            }
             connection(.ollama)
             GSDivider()
             connection(.lmStudio)
@@ -164,10 +150,6 @@ struct AIConnectionsPage: View {
         AnyLLMCard(services: services)
         DirectConnectionsCard()
         GSCard("Available apps") {
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether Cursor and Gemini are offered") { ExtraOfferVoice.speakOffers() }
-            }
             let shown = AIProvider.allCases.filter { provider in
                 guard provider.supportsNewChats else { return false }
                 return model.installed(provider) || model.status(provider, services: services) != .notInstalled
@@ -318,7 +300,6 @@ private struct InstallRow: View {
     var body: some View {
         GSRow(title: "Install", text: AIConnectFlow.installCommand(provider) ?? "Get it from the official download page.") {
             HStack(spacing: 10) {
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the install row button says") { InstallButtonVoice.speakInstall() }
                 if let command = AIConnectFlow.installCommand(provider) {
                     Button("Copy") {
                         NSPasteboard.general.clearContents()
@@ -393,10 +374,6 @@ private struct AnyLLMCard: View {
 
     var body: some View {
         GSCard("Any LLM") {
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how Any LLM is set") { GatewayVoice.speakGateway() }
-            }
             HStack(spacing: 0) {
                 BrandMark(provider: .anyLLM, side: 26).frame(width: 42, alignment: .leading).accessibilityHidden(true)
                 GSRow(title: "OpenAI compatible endpoint", text: "OpenRouter, vLLM, a company gateway or any server that speaks the same API.") {
@@ -420,7 +397,6 @@ private struct AnyLLMCard: View {
             GSDivider()
             GSRow(title: "API key", text: model.anyLLMKeyNeedsReentry ? "The saved key belongs to another address and is not sent here. Paste it again for this address." : model.anyLLMKeySaved ? "Saved in your Keychain for this address. Zeus reads it once." : "Kept in your Keychain. Leave empty for a local server.") {
                 HStack(spacing: 10) {
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Any LLM button says") { LlmButtonVoice.speakLlm() }
                     SecureField(model.anyLLMKeyNeedsReentry ? "Paste again" : model.anyLLMKeySaved ? "Saved" : "Paste a key", text: Binding(get: { model.keyDraft }, set: { model.keyDraft = $0 }))
                         .textFieldStyle(.plain)
                         .snapshotSafeText(model.keyDraft, placeholder: model.anyLLMKeyNeedsReentry ? "Paste again" : model.anyLLMKeySaved ? "Saved" : "Paste a key", secure: true)
@@ -439,7 +415,6 @@ private struct AnyLLMCard: View {
             GSDivider()
             GSRow(title: "Test", text: testText) {
                 HStack(spacing: 10) {
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the endpoint test button says") { ProbeButtonVoice.speakProbe() }
                     Button("Test") { Task { await model.testEndpoint() } }
                         .buttonStyle(GSButtonStyle(prominent: true)).disabled(!model.anyLLM.isComplete)
                 }

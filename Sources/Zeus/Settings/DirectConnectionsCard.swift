@@ -75,10 +75,6 @@ struct DirectConnectionsCard: View {
 
     var body: some View {
         GSCard("AI Connections") {
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the direct connection button says") { DirectButtonVoice.speakDirect() }
-            }
             ForEach(Array(model.rows.enumerated()), id: \.element.id) { index, row in
                 if index > 0 { GSDivider() }
                 connection(row)
@@ -141,7 +137,6 @@ struct DirectConnectionsCard: View {
                      ? "Saved in the Keychain for \(plug.title). This page does not send it."
                      : "Paste a key. It is saved in the Keychain and not in settings.") {
             HStack(spacing: 10) {
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the direct connection button says") { DirectButtonVoice.speakDirect() }
                 SecureField(placeholder, text: Binding(get: { model.draft(for: plug.id) }, set: { model.setDraft($0, plugID: plug.id) }))
                     .textFieldStyle(.plain)
                     .snapshotSafeText(draft, placeholder: placeholder, secure: true)

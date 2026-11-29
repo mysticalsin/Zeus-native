@@ -101,8 +101,6 @@ struct EnginePage: View {
         GSCard("Instant commands") {
             GSRow(symbol: "bolt", title: "Jev", text: center.jevReadiness.statusText) {
                 HStack(spacing: 8) {
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how Jev is set") { JevSetupVoice.speakJev() }
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Jev button says") { JevButtonVoice.speakButtons() }
                     GSStatus(ok: center.jevReadiness == .ready, text: center.jevReadiness == .ready ? "On" : "Off")
                 }
             }
@@ -110,7 +108,6 @@ struct EnginePage: View {
             if testMode {
                 GSRow(symbol: "key", title: "API key", text: "Disabled in Test Mode. No Keychain item is read or written.") {
                     HStack(spacing: 8) {
-                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Jev key button says") { JevKeyVoice.speakKey() }
                         Text("Unavailable").font(OB.font(13.5, .semibold)).foregroundStyle(GS.secondary)
                     }
                 }
@@ -126,7 +123,6 @@ struct EnginePage: View {
                             .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(GS.buttonStroke, lineWidth: 1))
                             .accessibilityLabel("Jev API key")
                             .onSubmit(saveKey)
-                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Jev key button says") { JevKeyVoice.speakKey() }
                         Button("Save key", action: saveKey).buttonStyle(GSButtonStyle()).disabled(page.jevKeyDraft.isEmpty)
                         if center.hasJevKey {
                             Button("Remove") { center.saveJevKey("") }.buttonStyle(GSButtonStyle())
@@ -147,7 +143,6 @@ struct EnginePage: View {
                         .accessibilityLabel("Jev monthly limit in US dollars")
                         .accessibilityIdentifier("settings.engine.jevLimit")
                         .onSubmit(saveCap)
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the limit button says") { LimitButtonVoice.speakLimit() }
                     Button("Set limit", action: saveCap).buttonStyle(GSButtonStyle()).disabled(parsedCapDraft == nil)
                     if (center.jevBudget.monthlyCap ?? 0) > 0 {
                         Button("Remove") { page.capDraft = ""; center.setJevCap(nil) }.buttonStyle(GSButtonStyle())
@@ -173,7 +168,6 @@ struct EnginePage: View {
                             .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(GS.window))
                             .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(GS.buttonStroke, lineWidth: 1))
                             .accessibilityLabel("Billed cloud model input tokens")
-                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Jev button says") { JevButtonVoice.speakButtons() }
                         Button("Record usage", action: reconcileBilledUsage)
                             .buttonStyle(GSButtonStyle()).disabled(parsedBilledInputTokens == nil)
                     }
@@ -181,7 +175,6 @@ struct EnginePage: View {
                 GSRow(title: "No charge", text: "Choose only after provider usage confirms this request was not billed.") {
                     if page.confirmingNoCharge {
                         HStack(spacing: 8) {
-                            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Jev button says") { JevButtonVoice.speakButtons() }
                             Button("Yes, not billed") { confirmNoCharge() }
                                 .buttonStyle(GSButtonStyle(prominent: true))
                                 .accessibilityLabel("Yes, provider usage shows this request was not billed")
@@ -189,7 +182,6 @@ struct EnginePage: View {
                         }
                     } else {
                         HStack(spacing: 8) {
-                            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Jev button says") { JevButtonVoice.speakButtons() }
                             Button("Confirm no charge") { page.confirmingNoCharge = true }.buttonStyle(GSButtonStyle())
                         }
                     }
@@ -220,7 +212,6 @@ struct EnginePage: View {
                     HStack(spacing: 8) {
                         EngineBadge(engine: record.engineName)
                         if !testMode, record.decision?.source != .jev, center.jevAvailable {
-                            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Jev button says") { JevButtonVoice.speakButtons() }
                             Button("Try with Jev") { Task { await center.tryWithJev(record) } }
                                 .buttonStyle(GSButtonStyle()).accessibilityLabel("Run \(record.utterance) again with Jev")
                         }

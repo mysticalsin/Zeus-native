@@ -52,7 +52,6 @@ struct ScribeTranscriptBlock: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
-            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the transcript block button says") { BlockButtonVoice.speakBlock() }
         }
         .contextMenu { menu }
         .popover(isPresented: $reassigning) {
@@ -121,7 +120,6 @@ struct ScribeNamePicker: View {
                 .onSubmit { submit() }
                 .accessibilityLabel("A name that is not listed")
             HStack(spacing: 6) {
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the assign button says") { AssignButtonVoice.speakAssign() }
                 NotchActionButton(title: "Assign", tint: TopBarStyle.rec) { submit() }
                     .disabled(trimmed.isEmpty)
             }

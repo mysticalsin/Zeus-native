@@ -24,8 +24,6 @@ struct FlingNearbyStrip: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many Macs are nearby") { FlingNearbyVoice.speakNearby() }
-            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the fling strip button says") { FlingStripVoice.speakStrip() }
             Group {
                 if !fling.isEnabled { offRow }
                 else if fling.localNetworkDenied { deniedRow }

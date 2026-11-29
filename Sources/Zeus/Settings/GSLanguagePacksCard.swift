@@ -21,10 +21,6 @@ struct LanguagePacksCard: View {
     var body: some View {
         let state = packs.state
         GSCard("Language packs") {
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which language packs") { LanguagePackVoice.speakPacks() }
-            }
             ForEach(Array(LanguagePackID.allCases.enumerated()), id: \.element) { index, pack in
                 if index > 0 { GSDivider() }
                 GSRow(symbol: "globe", title: pack.title, text: text(for: state.status(of: pack), pack: pack)) {
@@ -34,7 +30,6 @@ struct LanguagePacksCard: View {
             GSDivider()
             GSRow(symbol: "arrow.down.circle", title: "All four languages", text: "English, French, Spanish and Portuguese. macOS shows the size.") {
                 HStack(spacing: 10) {
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the language pack button says") { PackButtonVoice.speakButtons() }
                     if state.blockedByLowPower && state.isBusy {
                         Button("Install now") { packs.installNow() }
                             .buttonStyle(GSButtonStyle(prominent: true))

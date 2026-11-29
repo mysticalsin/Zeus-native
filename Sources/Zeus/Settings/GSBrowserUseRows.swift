@@ -55,14 +55,9 @@ struct GSBrowserUseRows: View {
 
     var body: some View {
         let status = model.status
-        HStack {
-            Spacer(minLength: 0)
-            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how the separate browser is set") { SeparateBrowserVoice.speakBrowser() }
-        }
         GSRow(symbol: "checklist", title: "Separate browser setup",
               text: "Zeus runs a separate browser in its own profile. Nothing is downloaded until you press Set up.") {
             HStack(spacing: 8) {
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the separate browser button says") { BrowserButtonVoice.speakButton() }
                 if model.working { ProgressView().controlSize(.small) }
                 Button(status?.ready == true ? "Check again" : "Set up") {
                     if status?.ready == true { Task { await model.refresh() } } else { model.setUp() }

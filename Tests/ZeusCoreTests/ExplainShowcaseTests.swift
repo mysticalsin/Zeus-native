@@ -255,6 +255,32 @@ private func elapsedShowcaseNanos(_ work: () -> Void) -> Double {
         #expect(cardsOfTex.allSatisfy { !$0.contains("$") && !$0.contains("=") })
     }
 
+    @Test func drawOnScreenUsesTheExplainOverlay() throws {
+        let known = try #require(ExplainShowcase.plan(for: "explain how a car can fly"))
+        #expect(known.travels)
+        for phrase in [
+            "draw on my screen how a car can fly",
+            "draw how a car can fly",
+            "Hey Clicky, draw on my screen how a car can fly",
+            "annotate how a car can fly",
+        ] {
+            let drawn = try #require(ExplainShowcase.plan(for: phrase))
+            #expect(drawn.travels == known.travels)
+            #expect(drawn.stroke == known.stroke)
+            #expect(ExplainShowcase.blocksModelRace(phrase))
+        }
+        let still = try #require(ExplainShowcase.plan(for: "annotate how photosynthesis works"))
+        let knownStill = try #require(ExplainShowcase.plan(for: "explain how photosynthesis works"))
+        #expect(still.travels == false)
+        #expect(still.stroke == knownStill.stroke)
+        #expect(ExplainShowcase.plan(for: "draw on screen is on") == nil)
+        #expect(ExplainShowcase.blocksModelRace("draw on screen is on") == false)
+        #expect(ExplainShowcase.plan(for: "open Safari") == nil)
+        #expect(ExplainShowcase.plan(for: "withdraw the offer") == nil)
+        #expect(ExplainShowcase.blocksModelRace("draw") == true)
+        #expect(ExplainShowcase.plan(for: "draw") == nil)
+    }
+
     @Test func aCommandOrABareExplainProducesNoShowcase() {
         #expect(ExplainShowcase.plan(for: "what time is it") == nil)
         #expect(ExplainShowcase.plan(for: "open Safari") == nil)

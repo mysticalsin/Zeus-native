@@ -111,6 +111,8 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
     /// `onStart` runs once, on the main actor, when this line's audio starts, before the next line begins.
     func speak(_ text: String, onStart: (@MainActor () -> Void)? = nil) {
         ExplanationAudioArbitration.yieldToNewCapture()
+        // A muted self-test must not leave the live reply silent.
+        chain.muted = false
         queue.append((text, onStart))
         guard pump == nil else { return }
         let token = UUID()

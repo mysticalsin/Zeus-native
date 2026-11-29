@@ -5,12 +5,12 @@ import Foundation
 /// Phase 4 card beats (`docs/POINTING-ASSISTANT-PLAN.md`). A beat contributes
 /// the objects it creates or connects outside capture space. The next admitted
 /// beat replaces that set. The caption is the speech text unchanged. After a
-/// normal finish, a visible card lingers 25 seconds. Cancel closes it at once.
+/// normal finish, a visible card lingers 3 seconds. Cancel closes it at once.
 /// A card the owner closed stays closed until the next turn. This type does not
 /// draw, does not read the screen, and does not schedule work.
 public enum ExplanationCardBeats {
     /// `ExplanationDesktopCard.beginLinger` default, in seconds.
-    public static let lingerSeconds = 25.0
+    public static let lingerSeconds = 3.0
     /// `ExplanationLimits.speech`, counted in UTF-8 bytes.
     public static let speechByteLimit = 1600
     /// `ExplanationSceneReducer.identifier`, counted in UTF-8 bytes.
@@ -166,7 +166,7 @@ public enum ExplanationCardBeats {
         }
 
         /// Moves the linger clock. A non-finite or negative step is refused.
-        /// Time is applied only while lingering. Reaching 25 seconds ends the card.
+        /// Time is applied only while lingering. Reaching 3 seconds ends the card.
         public mutating func tick(_ seconds: Double) -> Tick {
             guard phase == .lingering else { return .idle }
             guard seconds.isFinite, seconds >= 0 else { return .refused }

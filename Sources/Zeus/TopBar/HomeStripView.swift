@@ -25,7 +25,6 @@ struct HomeStripView: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Home strip button says") { HomeStripVoice.speakStrip() }
             ForEach(Array(topBar.homeStrip.chips.enumerated()), id: \.offset) { _, chip in
                 view(for: chip)
             }

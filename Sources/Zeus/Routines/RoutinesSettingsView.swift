@@ -65,17 +65,9 @@ struct RoutinesSettingsView: View {
             Section {
                 HStack {
                     Spacer()
-                    Button { RoutineListVoice.speakList() } label: { Image(systemName: "speaker.wave.2.fill") }
-                        .buttonStyle(.borderless)
                         .accessibilityLabel("Say how routines are set")
-                    Button { RoutineWhenVoice.speakWhen() } label: { Image(systemName: "speaker.wave.2.fill") }
-                        .buttonStyle(.borderless)
                         .accessibilityLabel("Say when routines run")
-                    Button { RoutineEngineVoice.speakEngine() } label: { Image(systemName: "speaker.wave.2.fill") }
-                        .buttonStyle(.borderless)
                         .accessibilityLabel("Say which routine engine is saved")
-                    Button { RunButtonVoice.speakRun() } label: { Image(systemName: "speaker.wave.2.fill") }
-                        .buttonStyle(.borderless)
                         .accessibilityLabel("Say what the routine button says")
                 }
                 if runner.routines.isEmpty {
@@ -86,8 +78,6 @@ struct RoutinesSettingsView: View {
                     RoutineEditor(routine: routine, runner: runner)
                 }
                 HStack(spacing: 8) {
-                    Button { AddRoutineVoice.speakAdd() } label: { Image(systemName: "speaker.wave.2.fill") }
-                        .buttonStyle(.borderless)
                         .accessibilityLabel("Say what the add routine button says")
                     Button("Add Routine") { _ = runner.add() }
                 }
@@ -99,8 +89,6 @@ struct RoutinesSettingsView: View {
             Section("History") {
                 HStack {
                     Spacer()
-                    Button { RoutineHistoryVoice.speakHistory() } label: { Image(systemName: "speaker.wave.2.fill") }
-                        .buttonStyle(.borderless)
                         .accessibilityLabel("Say how many routines have run")
                 }
                 if runner.runs.isEmpty {
@@ -162,14 +150,10 @@ private struct RoutineEditor: View {
                 ForEach(RouterEngine.allCases) { engine in Text(engine.title).tag(RouterChoice.engine(engine)) }
             }
             HStack {
-                Button { RunButtonVoice.speakRun() } label: { Image(systemName: "speaker.wave.2.fill") }
-                    .buttonStyle(.borderless)
                     .accessibilityLabel("Say what the routine button says")
                 Button(runner.running.contains(routine.id) ? "Running…" : "Run Now") { runner.run(routine, manual: true) }
                     .disabled(runner.running.contains(routine.id) || routine.prompt.trimmingCharacters(in: .whitespaces).isEmpty)
                 Spacer()
-                Button { AddRoutineVoice.speakAdd() } label: { Image(systemName: "speaker.wave.2.fill") }
-                    .buttonStyle(.borderless)
                     .accessibilityLabel("Say what the add routine button says")
                 Button("Delete", role: .destructive) { runner.delete(routine.id) }
             }

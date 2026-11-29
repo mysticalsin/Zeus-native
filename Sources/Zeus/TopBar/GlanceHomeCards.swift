@@ -136,10 +136,6 @@ struct GlanceHomeCards: View {
                 .padding(.horizontal, -4)
         }
         .overlay(alignment: .topTrailing) { if !editing { BeamerHomeChip().padding(6) } }
-        .overlay(alignment: .topLeading) {
-            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Home strip button says") { HomeStripVoice.speakStrip() }
-                .padding(6)
-        }
         // The 0.7 s press is pointer-only: a right-click menu and a VoiceOver action reach customise mode too.
         .contextMenu {
             if !editing { Button("Customize Home") { topBar.beginHomeCustomize() } }
@@ -262,7 +258,6 @@ struct HomeCustomizeBar: View {
         let backdrop = HomeBackdrop.resolve(store.string(HomeBackdrop.settingID))
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Home customize bar says") { HomeEditVoice.speakEdit() }
                 Text("Slot \(slot)").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.white.opacity(0.7)).frame(width: 44, alignment: .leading)
                 ForEach(HomeWidgetKind.allCases) { option in
                     Button { topBar.setHomeWidget(slot: slot, to: option) } label: {

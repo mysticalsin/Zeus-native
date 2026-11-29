@@ -77,7 +77,6 @@ struct ExplanationSceneView: View {
     private var details: some View {
         VStack(spacing: 8) {
             HStack(spacing: 10) {
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the orbit button says") { OrbitButtonVoice.speakOrbit() }
                 HStack(spacing: 10) {
                     Button { orbit(-Double.pi / 12) } label: { Image(systemName: "rotate.left") }
                         .help("Orbit left").accessibilityLabel("Orbit left")

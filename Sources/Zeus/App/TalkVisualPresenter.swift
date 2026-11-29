@@ -35,7 +35,7 @@ extension TalkVisualPresenting {
 final class TalkVisualPresenter: TalkVisualPresenting {
     struct Screen { var id: UInt32; var frame: CGRect; var scale: Double }
 
-    static let autoHideSeconds = 4.0
+    static let autoHideSeconds = 3.0
 
     private let overlay = ExplanationOverlay()
     private let screens: @MainActor () -> [Screen]

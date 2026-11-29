@@ -119,24 +119,6 @@ struct RecordlyPage: View {
 
     var body: some View {
         VStack(spacing: 6) {
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many screens") { topBar.speakScreens() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Recordly source button says") { WindowButtonVoice.speakWindow() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the recordly page button says") { PageButtonVoice.speakPage() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say if recording") { topBar.speakRecording() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how Recordly export is set") { RecordlyExportVoice.speakExport() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the keep saved button says") { KeepButtonVoice.speakKeep() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what Recordly captures") { RecordlyCaptureVoice.speakCapture() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which Recordly screen is open") { RecordlyScreenVoice.speakScreen() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Recordly button says") { RecordlyButtonVoice.speakButton() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Recordly clock says") { RecordlyClockVoice.speakClock() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether Recordly has a notice") { RecordlyBannerVoice.speakBanner() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the recordly notice button says") { NoticeButtonVoice.speakNotice() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Recordly chips say") { RecordlyChipVoice.speakChips() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many zoom regions are on the saved clip") { RecordlyClipVoice.speakClip() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Recordly New button says") { RecordlyNewVoice.speakNew() }
-            }
             HStack(spacing: 8) {
             Tile(padding: 0) {
                 ZStack(alignment: .topLeading) {
@@ -424,15 +406,6 @@ private struct RecordlyGrid: View {
         VStack(alignment: .leading, spacing: RecordlyRecordLayout.sectionGap) {
             HStack(spacing: 10) {
                 RecordlySourceSwitcher(recordly: recordly)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Recordly source button says") { WindowButtonVoice.speakWindow() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what Recordly captures") { RecordlyCaptureVoice.speakCapture() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say which Recordly screen is open") { RecordlyScreenVoice.speakScreen() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Recordly button says") { RecordlyButtonVoice.speakButton() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Recordly clock says") { RecordlyClockVoice.speakClock() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether Recordly has a notice") { RecordlyBannerVoice.speakBanner() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Recordly chips say") { RecordlyChipVoice.speakChips() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many zoom regions are on the saved clip") { RecordlyClipVoice.speakClip() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Recordly New button says") { RecordlyNewVoice.speakNew() }
                 Spacer(minLength: 8)
                 if !recordly.screenRecordingGranted {
                     RecordlyPermissionPill(recordly: recordly, compact: false).transition(.opacity)
@@ -687,7 +660,6 @@ private struct RecordlyWindowGrid: View {
                 Text(text).font(TopBarStyle.label(9)).foregroundStyle(Theme.cloudSecondary).lineLimit(1).help(text)
             }
             Spacer(minLength: 4)
-            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the recordly page button says") { PageButtonVoice.speakPage() }
             if pages > 1 {
                 pagerButton("chevron.left", label: "Previous page", enabled: current > 0) { turn(to: current - 1) }
                 Text("\(current + 1) / \(pages)")
@@ -933,7 +905,6 @@ private struct RecordlyNotices: View {
                         .lineLimit(needsPermission ? 1 : 2)
                         .help(summary)
                     if recordly.failureReason != nil {
-                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the recordly notice button says") { NoticeButtonVoice.speakNotice() }
                         Button("Try again") { recordly.retry() }.buttonStyle(.plain)
                             .font(TopBarStyle.label(10, .semibold)).foregroundStyle(Theme.cloudPrimary)
                             .fixedSize()
@@ -1481,7 +1452,6 @@ private struct RecordlyEditor: View {
                             .font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudSecondary)
                             .fixedSize(horizontal: false, vertical: true)
                         HStack(spacing: 8) {
-                            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the keep saved button says") { KeepButtonVoice.speakKeep() }
                             NotchActionButton(title: "Keep saved", tint: Theme.cloudSecondary) { recordly.reset() }
                                 .accessibilityLabel("Start a new recording and keep this one saved")
                             NotchActionButton(title: "Cancel", tint: Theme.cloudSecondary) { recordly.cancelNew() }
@@ -1499,10 +1469,8 @@ private struct RecordlyEditor: View {
                     } else {
                         HStack {
                             if recordly.checkpointWarning != nil {
-                                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the keep saved button says") { KeepButtonVoice.speakKeep() }
                                 NotchActionButton(title: "Retry save", tint: TopBarStyle.rec) { recordly.retryCheckpoint() }
                             }
-                            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Recordly New button says") { RecordlyNewVoice.speakNew() }
                             NotchActionButton(title: "New", tint: Theme.cloudSecondary) { recordly.requestNew() }
                                 .disabled(recordly.isExporting)
                             Spacer()
@@ -1564,8 +1532,6 @@ private struct RecordlyExportPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             if showsOptions { options }
-            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the export chip says") { ExportChipVoice.speakChips() }
-            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Recordly export button says") { RecordlyGoVoice.speakGo() }
             controls
             result
         }

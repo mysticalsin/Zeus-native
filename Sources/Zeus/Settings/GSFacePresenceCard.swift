@@ -65,17 +65,11 @@ struct GSFacePresenceCard: View {
 
     var body: some View {
         GSCard("Face presence") {
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how face presence is set") { FacePresenceSetVoice.speakSet() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the enroll button says") { EnrollButtonVoice.speakEnroll() }
-            }
             GSToggleRow(symbol: "person.crop.circle", title: "Face presence", isOn: $isOn)
             GSDivider()
             GSRow(symbol: model.status.symbol, title: "Status") {
                 // The word changes in place, with tabular numerals so the countdown does not shift. Nothing animates.
                 HStack(spacing: 8) {
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether you are present") { speak() }
                     Text(model.status.word)
                         .font(GS.rowTitle.monospacedDigit())
                         .foregroundStyle(GS.text)
@@ -95,7 +89,6 @@ struct GSFacePresenceCard: View {
                 GSRow(symbol: "person.fill", title: face.name) {
                     HStack(spacing: 14) {
                         if face.id == model.faces.first?.id {
-                            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the enroll button says") { EnrollButtonVoice.speakEnroll() }
                         }
                         Toggle(face.name, isOn: Binding(get: { face.isEnabled }, set: { setFace(face.id, $0) }))
                             .toggleStyle(GSToggleStyle()).labelsHidden()
@@ -108,7 +101,6 @@ struct GSFacePresenceCard: View {
             GSDivider()
             GSRow(symbol: "plus.circle", title: "Enroll") {
                 HStack(spacing: 8) {
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the enroll button says") { EnrollButtonVoice.speakEnroll() }
                     Button("Enroll", action: enroll)
                         .buttonStyle(GSButtonStyle())
                         .disabled(!model.enrollEnabled)

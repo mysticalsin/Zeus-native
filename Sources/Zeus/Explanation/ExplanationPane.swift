@@ -213,14 +213,12 @@ struct ExplanationPane: View {
             if !controller.canInteract, controller.phase != .loading, !controller.isClosing {
                 notice("This conversation is not ready. Any earlier scene shown here is retained for recovery; sending is disabled.", symbol: "lock")
                 HStack(spacing: 8) {
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the explanation retry button says") { RetryButtonVoice.speakRetry() }
                     Button("Retry opening this conversation") { Task { await controller.open(conversationID: conversationID) } }.buttonStyle(.borderless)
                 }
             }
             if let problem = controller.saveProblem {
                 notice(problem, symbol: "externaldrive.badge.exclamationmark")
                 HStack(spacing: 8) {
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the explanation retry button says") { RetryButtonVoice.speakRetry() }
                     Button("Retry save") {
                         Task { await controller.flushPendingSaves(); await controller.open(conversationID: conversationID) }
                     }.buttonStyle(.borderless)
@@ -240,7 +238,6 @@ struct ExplanationPane: View {
                 Text("When included, these pixels are sent to your configured model. Image support depends on that endpoint.")
                     .font(.caption2).foregroundStyle(.secondary)
                 HStack(spacing: 8) {
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the scene send button says") { SceneButtonVoice.speakScene() }
                     Button("Remove snapshot") { controller.clearSnapshot() }.buttonStyle(.borderless)
                 }
             }
@@ -344,11 +341,6 @@ struct ExplanationPane: View {
                 Text(status).font(TopBarStyle.label(10)).foregroundStyle(.secondary)
             }
             Spacer(minLength: 4)
-            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the explanation playback button says") { BeatButtonVoice.speakBeat() }
-            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the explanation retry button says") { RetryButtonVoice.speakRetry() }
-            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the undo button says") { UndoButtonVoice.speakUndo() }
-            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the capture display button says") { ShotButtonVoice.speakShot() }
-            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the explanation prompt button says") { LoopButtonVoice.speakLoop() }
             Button {
                 if !settingsOpen { installedVoices = ExplanationSystemVoices.installed() }
                 settingsOpen.toggle()
@@ -362,7 +354,6 @@ struct ExplanationPane: View {
             Text("Ask Zeus to explain a process, compare two ideas, or build a simple 3D illustration. Then refine it by speaking or typing.")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             HStack {
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the explanation prompt button says") { LoopButtonVoice.speakLoop() }
                 Button("Explain a feedback loop") { controller.draft = "Explain a feedback loop with a simple diagram." }
                 Button("Show an orbit in 3D") { controller.draft = "Explain an orbit using a simple illustrative 3D scene." }
             }.buttonStyle(.borderless).font(.caption)
@@ -373,7 +364,6 @@ struct ExplanationPane: View {
     private var playbackControls: some View {
         VStack(spacing: 8) {
             HStack(spacing: 12) {
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the explanation playback button says") { BeatButtonVoice.speakBeat() }
                 if controller.muted {
                     Button("Next caption", systemImage: "forward.end.fill", action: controller.advanceCaption)
                         .disabled(controller.phase != .captions)
@@ -401,7 +391,6 @@ struct ExplanationPane: View {
         VStack(spacing: 8) {
             if controller.microphone.state != .idle {
                 HStack {
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the explanation prompt button says") { LoopButtonVoice.speakLoop() }
                     Image(systemName: "mic.fill").foregroundStyle(Theme.bolt)
                     Text(controller.microphone.partial.isEmpty ? status : controller.microphone.partial).font(.caption).lineLimit(3)
                     Spacer()
@@ -419,19 +408,16 @@ struct ExplanationPane: View {
                     isEnabled: controller.history != nil && controller.microphone.state != .transcribing,
                     begin: controller.beginListening, finish: controller.finishListening, cancel: controller.cancelListening)
                     .frame(width: 112, height: 28)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the explanation talk button says") { TalkButtonVoice.speakTalk() }
                 Button("Speak") {
                     if controller.microphone.state == .listening { controller.finishListening() }
                     else { controller.beginListening() }
                 }.keyboardShortcut(shortcut == "Command-Shift-V" ? "v" : " ", modifiers: [.command, .shift])
                     .accessibilityLabel("Start or finish spoken request").buttonStyle(.borderless)
                 Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the undo button says") { UndoButtonVoice.speakUndo() }
                 Button { controller.undo() } label: { Image(systemName: "arrow.uturn.backward") }
                     .disabled(!controller.canUndo).accessibilityLabel("Undo scene change")
                 Button { controller.redo() } label: { Image(systemName: "arrow.uturn.forward") }
                     .disabled(!controller.canRedo).accessibilityLabel("Redo scene change")
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the scene send button says") { SceneButtonVoice.speakScene() }
                 Button(action: submit) { Image(systemName: "arrow.up.circle.fill").font(.system(size: 23)).foregroundStyle(Theme.bolt) }
                     .disabled(controller.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || controller.history == nil)
                     .accessibilityLabel("Send visual explanation request").accessibilityIdentifier("explanation.send")
@@ -440,18 +426,10 @@ struct ExplanationPane: View {
     }
     private var inputSettings: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how visual explanation is set") { ExplainSetupVoice.speakSetup() }
-            }
             Text(modelDestination).font(.caption.weight(.medium))
             Toggle("Local-only model requests", isOn: Binding(get: { localOnly == "true" }, set: { controller.stop(); localOnly = $0 ? "true" : "false" }))
             Text("Local-only mode refuses remote endpoints. It never substitutes another provider.")
                 .font(.caption2).foregroundStyle(.secondary)
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how narration is set") { ExplainHearVoice.speakHear() }
-            }
             Toggle("Caption mode", isOn: Binding(get: { controller.muted }, set: { controller.setMuted($0) }))
             Text("Caption mode never synthesizes audio. Advance each beat yourself.").font(.caption2).foregroundStyle(.secondary)
             Picker("Narration voice", selection: Binding(get: { voiceIdentifier }, set: {
@@ -493,7 +471,6 @@ struct ExplanationPane: View {
                 }
             }
             HStack(spacing: 8) {
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the capture display button says") { ShotButtonVoice.speakShot() }
                 Button("Capture selected display") { controller.captureDisplay(selectedDisplay) }
                     .disabled(!controller.canInteract || selectedDisplay == 0 || controller.screenContext.isCapturing)
             }
@@ -507,7 +484,6 @@ struct ExplanationPane: View {
                     Text("Failure counts cover model-provider, narration and response-validation failures after sending. Microphone, renderer and storage failures are not included in these counts.")
                         .foregroundStyle(.secondary)
                     HStack {
-                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the capture display button says") { ShotButtonVoice.speakShot() }
                         Button("Refresh measurements", action: refreshDiagnostics)
                         Button("Copy measurements") {
                             guard let diagnosticsJSON else { return }

@@ -140,8 +140,6 @@ struct DictationHistoryView: View {
                 DictationRecordDetail(topBar: topBar, record: record, state: state)
             } else {
                 VStack(spacing: 8) {
-                    Button { TeachButtonVoice.speakTeach() } label: { Image(systemName: "speaker.wave.2.fill") }
-                        .buttonStyle(.borderless)
                         .accessibilityLabel("Say what the teach button says")
                     Text("Select a dictation").foregroundStyle(.secondary)
                 }
@@ -166,14 +164,10 @@ private struct DictationRecordDetail: View {
                     .frame(minHeight: 110)
                     .accessibilityLabel("Dictated text")
                 HStack {
-                    Button { HistButtonVoice.speakHist() } label: { Image(systemName: "speaker.wave.2.fill") }
-                        .buttonStyle(.borderless)
                         .accessibilityLabel("Say what the dictation history button says")
                     Button("Save Correction") { saveCorrection() }
                         .disabled(state.draft == record.result)
                         .keyboardShortcut("s", modifiers: .command)
-                    Button { TeachButtonVoice.speakTeach() } label: { Image(systemName: "speaker.wave.2.fill") }
-                        .buttonStyle(.borderless)
                         .accessibilityLabel("Say what the teach button says")
                     Button("Copy") {
                         NSPasteboard.general.clearContents()
@@ -198,8 +192,6 @@ private struct DictationRecordDetail: View {
                         Label("Expect the word “\(word)”", systemImage: "character.book.closed")
                     }
                     HStack {
-                        Button { TeachButtonVoice.speakTeach() } label: { Image(systemName: "speaker.wave.2.fill") }
-                            .buttonStyle(.borderless)
                             .accessibilityLabel("Say what the teach button says")
                         Button("Add to Vocabulary") {
                             controller?.learn(suggestion)

@@ -58,20 +58,11 @@ struct FeaturesSettingsPage: View {
         GSPageHeading(section: .features, subtitle: "What Zeus does on its own, and how far it may go.")
             .padding(.bottom, -GS.cardGap)
         GSCard("Instant commands") {
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how the fast path is set") { FastPathVoice.speakPath() }
-            }
             GSToggleRow(symbol: "bolt", title: "Fast path", text: "Simple commands (open an app, volume, timers, to-dos, Beamer) run the moment you finish speaking. Off sends every command to the AI.",
                         isOn: store.boolBinding("fastPath.enabled"))
             GSInfo(text: "Which engine understands you, and its monthly cost cap, are on the Engine page.")
         }
         GSCard("Teleprompter") {
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how the prompter is set") { PrompterSetupVoice.speakSetup() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the prompter button says") { PrompterPlayVoice.speakPlay() }
-            }
             GSToggleRow(symbol: "play.rectangle", title: "Follow my presentation", text: "Opens the prompter on its own when a Keynote or PowerPoint slideshow starts, with each slide\u{2019}s notes.",
                         isOn: prompter($followPresentation))
             GSDivider()
@@ -84,10 +75,6 @@ struct FeaturesSettingsPage: View {
             GSToggleRow(symbol: "timer", title: "Count down before rolling", text: "A short countdown before the text starts scrolling, so you can get ready.", isOn: prompter($countdown))
         }
         GSCard("Browser agent") {
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how the browser agent is set") { BrowserAgentVoice.speakAgent() }
-            }
             GSToggleRow(symbol: "globe", title: "Let Zeus work in Chrome", text: "Web tasks you ask for, step by step, with a card you can stop. Passwords and card fields are always left to you.",
                         isOn: store.boolBinding("browserAgent.enabled"))
             GSDivider()
@@ -95,17 +82,12 @@ struct FeaturesSettingsPage: View {
                 GSPopup(selection: store.stringBinding("browserAgent.maxSteps"), options: FeatureSettings.browserStepChoices.map(String.init))
             }
             GSDivider()
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what always asks") { AskWordsVoice.speakAsk() }
-            }
             GSRow(symbol: "hand.raised", title: "Always ask before", text: "Words on a button or link, separated by commas. Buying, sending, deleting and posting always ask already.") {
                 GSTextInput(text: store.stringBinding("browserAgent.alwaysAsk"), placeholder: "e.g. apply, invite", label: "Always ask before")
             }
             GSDivider()
             GSRow(symbol: "macwindow", title: "Browser for the agent", text: "Your Chrome uses the Zeus extension and your own logins. A separate browser has its own profile and never touches your Chrome.") {
                 HStack(spacing: 8) {
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the separate browser button says") { BrowserButtonVoice.speakButton() }
                     GSPopup(selection: store.stringBinding("browserAgent.backend"), options: FeatureSettings.browserBackendChoices)
                 }
             }
@@ -117,10 +99,6 @@ struct FeaturesSettingsPage: View {
             }
         }
         GSCard("Coding in the terminal") {
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how coding is set") { CodingSetupVoice.speakSetup() }
-            }
             GSRow(symbol: "chevron.left.forwardslash.chevron.right", title: "Default coding agent", text: "Used when you say \u{201C}fix the login bug in zeus\u{201D} without naming one.") {
                 GSPopup(selection: Binding(get: { CodingTool(rawValue: codingTool)?.title ?? CodingTool.claude.title },
                                            set: { title in codingTool = (CodingTool.allCases.first { $0.title == title } ?? .claude).rawValue }),
@@ -136,28 +114,18 @@ struct FeaturesSettingsPage: View {
         scribeCard
         SpeakerRecognitionCard()
         GSCard("Research") {
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how research is set") { ResearchSetupVoice.speakSetup() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the research button says") { FolderButtonVoice.speakFolder() }
-            }
             GSRow(symbol: "magnifyingglass", title: "Depth", text: "Quick takes a few searches. Deep reads many sources and takes minutes. You can always say \u{201C}deep research\u{201D}.") {
                 GSPopup(selection: store.stringBinding("research.depth"), options: FeatureSettings.researchDepthChoices)
             }
             GSDivider()
             GSRow(symbol: "folder", title: "Save reports in", text: folderText) {
                 HStack(spacing: 8) {
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the research button says") { FolderButtonVoice.speakFolder() }
                     Button("Choose") { chooseFolder() }.buttonStyle(GSButtonStyle())
                     if !store.string("research.folder").isEmpty { Button("Default") { store.set("research.folder", "") }.buttonStyle(GSButtonStyle()) }
                 }
             }
         }
         GSCard("Models Zeus uses") {
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the model cap") { ModelCapVoice.speakCap() }
-            }
             ForEach(Array(RouterEngine.allCases.enumerated()), id: \.element) { index, engine in
                 if index > 0 { GSDivider() }
                 HStack(spacing: 0) {
@@ -247,10 +215,6 @@ struct ScribeAutoStartCard: View {
     var body: some View {
         let mode = ScribeAutoStartMode.parse(selection.wrappedValue)
         GSCard("Scribe") {
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how Scribe is set") { ScribeSetupVoice.speakSetup() }
-            }
             GSRow(symbol: "calendar.badge.clock", title: "When a meeting starts") {
                 GlassSegmented(options: ScribeAutoStartMode.allCases.map { ($0.title, $0.title) }, selection: selection)
                     .padding(.trailing, 13.5)
@@ -263,7 +227,6 @@ struct ScribeAutoStartCard: View {
                 GSRow(symbol: block == .firstRecordingOwed ? "record.circle" : "mic.slash", title: words) {
                     if block == .microphoneNotAsked || block == .microphoneDenied {
                         HStack(spacing: 8) {
-                            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the research button says") { FolderButtonVoice.speakFolder() }
                             Button("Allow") { allow(block) }
                                 .buttonStyle(GSButtonStyle())
                                 .accessibilityLabel("Allow microphone")

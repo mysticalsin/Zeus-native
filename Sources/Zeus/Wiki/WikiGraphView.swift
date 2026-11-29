@@ -63,7 +63,6 @@ struct WikiGraphView: View {
                     Text("List").tag(true)
                 }.pickerStyle(.segmented).frame(width: 150)
                     .accessibilityIdentifier("memory.graph.mode")
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the graph view button says") { GraphButtonVoice.speakGraph() }
             }
             HStack {
                 TextField("Filter connected pages", text: Binding(get: { controller.graphQuery }, set: { controller.graphQuery = $0 }))
@@ -86,7 +85,6 @@ struct WikiGraphView: View {
                         .accessibilityIdentifier("memory.graph.scope")
                 }
                 Spacer()
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the connection button says") { ConnButtonVoice.speakConn() }
                 Button("Reset filters") { controller.resetGraphFilters(); searchFocused = true }
                     .disabled(!controller.hasGraphFilters)
                     .accessibilityHint("Shows all connections for the current page and returns to the search field.")
@@ -132,7 +130,6 @@ struct WikiGraphView: View {
                                 Text("Solid: authored link · Dashed: shared source").font(.caption).foregroundStyle(.secondary)
                                 Spacer()
                                 if !controller.graphShowsList && snapshot.hiddenCount > 0 {
-                                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the graph view button says") { GraphButtonVoice.speakGraph() }
                                     Button("\(snapshot.hiddenCount) more in List") { controller.graphShowsList = true }.font(.caption)
                                         .accessibilityIdentifier("memory.graph.more")
                                 }

@@ -256,7 +256,6 @@ struct AlertStackView: View {
 
     var body: some View {
         VStack(spacing: 4) {
-            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the alert under the notch says") { NotchAlertVoice.speakAlert() }
             stackBody
         }
     }

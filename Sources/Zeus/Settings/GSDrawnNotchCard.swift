@@ -126,11 +126,6 @@ struct DrawnNotchCard: View {
 
     var body: some View {
         GSCard("Displays without a notch") {
-            HStack {
-                Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how big the drawn notch is") { DrawnSizeVoice.speakSize() }
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the drawn notch button says") { DrawButtonVoice.speakDraw() }
-            }
             let rows = model.rows
             ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
                 if index > 0 { GSDivider() }
@@ -173,14 +168,12 @@ struct DrawnNotchCard: View {
                 HStack(spacing: 8) {
                     GSSegmentedChoice(label: "Shape", options: [("Pill", NotchlessStyle.pill), ("Notch", .drawn)],
                                       selection: style, onSelect: model.choose)
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the notchless shape") { NotchlessVoice.speakShape() }
                 }
             }
         case .size(let text):
             GSRow(symbol: "arrow.up.left.and.arrow.down.right", title: "Size") {
                 HStack(spacing: 12) {
                     Text(text).font(GS.rowText).foregroundStyle(GS.secondary).monospacedDigit()
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the drawn notch button says") { DrawButtonVoice.speakDraw() }
                     Button("Calibrate", action: model.calibrate)
                         .buttonStyle(GSButtonStyle())
                         .accessibilityIdentifier("settings.appearance.drawnNotchCalibrate")
@@ -202,7 +195,6 @@ struct DrawnNotchCard: View {
         case .actions:
             HStack(spacing: 10) {
                 Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the drawn notch button says") { DrawButtonVoice.speakDraw() }
                 Button("Reset", action: model.reset).buttonStyle(GSButtonStyle())
                 Button("Cancel", action: model.cancel).buttonStyle(GSButtonStyle())
                 Button("Done", action: model.done).buttonStyle(GSButtonStyle(prominent: true))
@@ -212,7 +204,6 @@ struct DrawnNotchCard: View {
         case .notShown:
             GSRow(symbol: DrawnNotchCardModel.statusSymbol, title: DrawnNotchCardModel.statusText(.notShown)) {
                 HStack(spacing: 8) {
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the drawn notch button says") { DrawButtonVoice.speakDraw() }
                     Button(DrawnNotchCardModel.statusButtonTitle, action: model.showTheNotchOnGeneral)
                         .buttonStyle(GSButtonStyle())
                 }

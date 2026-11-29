@@ -692,8 +692,6 @@ private struct ApprovalBody: View {
                 .font(.system(size: 9.5, weight: .bold, design: .rounded))
                 .foregroundStyle(Theme.cloudSecondary)
                 .lineLimit(1)
-            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether an approval is waiting") { ApprovalCardVoice.speakCard() }
-            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the approval button says") { VerdictButtonVoice.speakVerdict() }
             Spacer(minLength: 4)
             if approval.risk == .high {
                 Label("DANGER", systemImage: "exclamationmark.triangle.fill")
@@ -842,7 +840,6 @@ private struct PanelBody: View {
 
             HStack {
                 Spacer(minLength: 0)
-                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether Stop all is showing") { AgentListVoice.speakList() }
                 if model.canStopAll { StopAllButton() }
             }
 
@@ -907,7 +904,6 @@ private struct TopBarPanelBody: View {
             VStack(spacing: 8) {
                 HStack {
                     Spacer(minLength: 0)
-                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether Stop all is showing") { AgentListVoice.speakList() }
                     if model.canStopAll { StopAllButton() }
                 }
                 if model.sessions.isEmpty {
@@ -982,7 +978,6 @@ private struct AgentCard: View {
             if let onStop, session.status == .working || session.status == .needsYou {
                 GlyphButton(symbol: "stop.fill", size: 11, tint: Theme.cloudSecondary, label: "Stop \(session.agent)") { onStop() }
             }
-            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the agent row button says") { AgentRowVoice.speakRow() }
             JumpToTerminalButton(session: session.id, agent: session.agent)
         }
         .padding(.horizontal, 14)
