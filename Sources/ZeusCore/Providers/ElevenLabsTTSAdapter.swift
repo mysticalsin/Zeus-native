@@ -77,7 +77,7 @@ public struct ElevenLabsTTSAdapter: TTSProvider, Sendable {
 
     /// Voice ids are a single path segment. A slash or `..` would retarget the request.
     static func pathComponent(_ voiceID: String) -> String? {
-        let trimmed = voiceID.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = ElevenLabsVoicePathBox.trimmedVoiceID(voiceID)
         guard !trimmed.isEmpty, !trimmed.contains("/"), !trimmed.contains(".."), !trimmed.contains("\\"),
               trimmed.unicodeScalars.allSatisfy({ CharacterSet.urlPathAllowed.contains($0) }),
               let encoded = trimmed.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed),
