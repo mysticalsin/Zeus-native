@@ -32061,6 +32061,68 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The validate button, or a spoken "what does the validate button say", says Validate.
+    func saySealButtons() {
+        presentSealButtons(speak: true)
+    }
+
+    private func answerSealButtons(speak: Bool) -> TurnResult {
+        presentSealButtons(speak: speak)
+        return TurnResult(spoken: sealButtonLine())
+    }
+
+    private func presentSealButtons(speak: Bool) {
+        let parts = sealButtonParts()
+        let line = SealButtonAsk.line(see: parts.see, drop: parts.drop)
+        let plan = SealButtonDraw.plan(see: parts.see, drop: parts.drop)
+        buddy.idle()
+        showSealButtons(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same Validate button the voice provider row draws. Nothing is checked or removed.
+    private func sealButtonParts() -> (see: String, drop: String) {
+        guard SealButtonVoice.onPage else { return ("Away", "Away") }
+        return (SealButtonVoice.see, SealButtonVoice.drop)
+    }
+
+    private func sealButtonLine() -> String {
+        let parts = sealButtonParts()
+        return SealButtonAsk.line(see: parts.see, drop: parts.drop)
+    }
+
+    /// Draws Seal, then the two facts. The caller speaks the full line.
+    private func showSealButtons(_ plan: SealButtonDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flySealButtons(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flySealButtons(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flySealButtons(_ plan: SealButtonDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -34653,6 +34715,11 @@ final class VoiceTurnController {
         }
         if RestartButtonAsk.matches(transcript) {
             let result = answerRestartButtons(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if SealButtonAsk.matches(transcript) {
+            let result = answerSealButtons(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

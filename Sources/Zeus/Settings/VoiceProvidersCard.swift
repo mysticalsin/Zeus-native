@@ -1,6 +1,27 @@
 import SwiftUI
 import ZeusCore
 
+/// Validate is dim while the field is empty or a check is running. Remove sits beside it only after a key is saved.
+/// The local voice hides that row. Nothing is checked, tested, or removed.
+enum SealButtonVoice {
+    static var speakSeal: () -> Void = {}
+    static var onPage = false
+    static var see = "Away"
+    static var drop = "Away"
+
+    static func sync(see: String, drop: String) {
+        onPage = true
+        self.see = see
+        self.drop = drop
+    }
+
+    static func close() {
+        onPage = false
+        see = "Away"
+        drop = "Away"
+    }
+}
+
 /// The voice choice inside Settings. Native controls, glass material, no extra window.
 struct VoiceProvidersCard: View {
     var embedded = false
@@ -32,6 +53,7 @@ struct VoiceProviderPicker: View {
             HStack(spacing: 12) {
                 Text("Provider").font(GS.rowTitle).foregroundStyle(GS.text)
                 Spacer(minLength: 12)
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the validate button says") { SealButtonVoice.speakSeal() }
                 Picker("Provider", selection: Binding(
                     get: { selected },
                     set: { controller.use($0) }
@@ -75,7 +97,28 @@ struct VoiceProviderPicker: View {
         .background { if !embedded { glass } }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("settings.voiceProviders")
+        .onAppear { publishSealButtons() }
+        .onDisappear { SealButtonVoice.close() }
+        .onChange(of: sealToken) { publishSealButtons() }
         .task { await controller.reload() }
+    }
+
+    /// Validate and Remove as that row draws them. Reading this does not check, test, or remove a key.
+    private var sealToken: String {
+        let selected = controller.configuringID
+            ?? controller.model.rows.first { $0.isSelected }?.id
+            ?? VoiceProviderChoice.localID
+        guard selected != VoiceProviderChoice.localID else { return "Quiet|Quiet" }
+        let empty = controller.keyDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let face = (controller.busy || empty) ? "Dim" : "Ready"
+        let drop = controller.model.rows.first { $0.id == selected }?.hasKey == true ? "Shown" : "Hidden"
+        return "\(face)|\(drop)"
+    }
+
+    private func publishSealButtons() {
+        let parts = sealToken.split(separator: "|").map(String.init)
+        guard parts.count == 2 else { return }
+        SealButtonVoice.sync(see: parts[0], drop: parts[1])
     }
 
     /// Same material as the glass settings shell: translucency, solid when Reduce Transparency is on.
@@ -103,6 +146,7 @@ struct VoiceProviderPicker: View {
                 .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(GS.buttonStroke, lineWidth: 1))
                 .accessibilityIdentifier("settings.voiceProviders.key")
                 .accessibilityLabel("API key")
+            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the validate button says") { SealButtonVoice.speakSeal() }
             Button("Validate") { controller.validate() }
                 .buttonStyle(GSButtonStyle(prominent: true))
                 .disabled(controller.keyDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || controller.busy)
