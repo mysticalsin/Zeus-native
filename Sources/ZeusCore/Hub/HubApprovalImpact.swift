@@ -275,7 +275,7 @@ private struct Found {
     }
 
     private func clean(_ text: String) -> String? {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = HubApprovalPathBox.trimmedPath(text)
         guard !trimmed.isEmpty, !trimmed.contains("://") else { return nil }
         return trimmed
     }
