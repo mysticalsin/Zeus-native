@@ -21,6 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private var statusItem: NSStatusItem!
+    private var menuBarMeters: MenuBarMetersController?
     private var panel: MenuBarPanel!
     private let preferences: Preferences?
     private let connections = ConnectionsModel()
@@ -109,6 +110,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if on(.tiling) { TilingController.shared.stop() }
         // A lid-closed session puts sleep, sound, Low Power and frozen apps back before Zeus goes.
         if on(.insomniaShutdown) { InsomniaController.shared.shutdown() }
+        // The meters item and its two-second refresh go with the process.
+        menuBarMeters?.stop()
         // A Memory edit typed inside its 600 ms pause is written before Zeus goes.
         if on(.panelUI) { WikiController.shared.flushEdit() }
     }
@@ -136,6 +139,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         // N2: menu bar status item is always visible so Zeus is reachable on displays without a notch.
         statusItem.isVisible = true
+        // A second item: compact CPU, memory and battery. It opens its own panel. QA keeps only the icon above.
+        if on(.menuBarMeters) {
+            let meters = MenuBarMetersController()
+            meters.start()
+            menuBarMeters = meters
+        }
 
         if on(.buddy) {
             buddy.start()
