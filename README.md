@@ -248,10 +248,20 @@ Runs on macOS 14.2+. Building the current sources requires Swift 6 and the macOS
 ```sh
 swift build
 scripts/test.sh                 # uses the selected Xcode/Command Line Tools toolchain
-scripts/bundle.sh               # → build/Zeus.app (ad-hoc signed)
+scripts/bundle.sh               # builds the visual staticlib, then → build/Zeus.app
 open build/Zeus.app
 cd extension && npm ci && npm run build
 ```
+
+`scripts/bundle.sh` runs `scripts/build-visual-lib.sh` before it compiles the app.
+That script runs `cargo build --release` for `crates/zeus-visual`, copies
+`libzeus_visual.a` to `Sources/CZeusVisual/lib`, and runs
+`tools/hide-visual-personality.sh` so the archive can link beside FluidAudio.
+`Sources/CZeusVisual/lib/` is gitignored, and the archive is not committed. A
+scratch worktree receives `libzeus_visual.a` when the bundle step runs. Debug
+and release app configs both link this release archive, matching the macOS app
+job. `swift build` links that archive, so run `scripts/build-visual-lib.sh` or
+`scripts/bundle.sh` first.
 
 ## Rules
 

@@ -9012,6 +9012,18 @@
         "file": "qa/closed-loop/tests/test_feature_proof.py",
         "function": "test_app_speak_hook_statics_are_main_actor"
       }
+    },
+    {
+      "id": "REG-1018",
+      "failure": "A scratch scripts/bundle.sh linked Zeus without building crates/zeus-visual, so Sources/CZeusVisual/lib was missing and ld reported library 'zeus_visual' not found.",
+      "features": [
+        "S06"
+      ],
+      "check": "release-mocks",
+      "guard": {
+        "file": "qa/release-scripts/test_release_scripts.py",
+        "function": "test_bundle_builds_the_visual_staticlib_before_linking"
+      }
     }
   ]
 }
