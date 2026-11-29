@@ -121,7 +121,7 @@ public enum NamedShortcutPhrase {
             action = LearnedActionCutBox.trimmedActionCut(String(rest[rest.index(after: comma)...]))
         } else if let range = rest.lowercased().range(of: " do ") {
             phrase = LearnedDoPhraseCutBox.trimmedDoPhraseCut(String(rest[..<range.lowerBound]))
-            action = String(rest[range.upperBound...]).trimmingCharacters(in: .whitespaces)
+            action = LearnedDoActionCutBox.trimmedDoActionCut(String(rest[range.upperBound...]))
         } else {
             return nil
         }
