@@ -2321,22 +2321,61 @@ private struct DiagnosticsPage: View {
 }
 
 /// System Audio Recording: its status, and "Allow" (the only place besides the toggle and the Waves tab that may ask).
+/// The system audio button says Allow, Open System Settings, or it is hidden. Nothing is asked.
+enum PitchButtonVoice {
+    static var speakPitch: () -> Void = {}
+    static var onPage = false
+    static var face = "Away"
+    static var style = "Away"
+
+    static func sync(face: String, style: String) {
+        onPage = true
+        self.face = face
+        self.style = style
+    }
+
+    static func close() {
+        onPage = false
+        face = "Away"
+        style = "Away"
+    }
+}
+
 private struct SpectrumPermissionRow: View {
     private var service: AudioSpectrumService { .shared }
     var body: some View {
         GSRow(symbol: "speaker.wave.2", title: "System audio",
               text: service.permission == .refused ? "Turn this on under Screen Recording in System Settings." : "Zeus never records or saves the sound; it only measures how loud each pitch is.") {
-            switch service.permission {
-            case .allowed: GSStatus(ok: true, text: "Allowed")
-            case .notAsked:
-                Button("Allow") { service.allowPressed() }.buttonStyle(GSButtonStyle()).accessibilityLabel("Allow system audio")
-            case .refused:
-                HStack(spacing: 10) {
-                    GSStatus(ok: false, text: "Denied")
-                    Button("Open System Settings") { service.openSystemSettings() }.buttonStyle(GSButtonStyle()).accessibilityLabel("Open system audio settings")
+            HStack(spacing: 8) {
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the system audio button says") { PitchButtonVoice.speakPitch() }
+                switch service.permission {
+                case .allowed: GSStatus(ok: true, text: "Allowed")
+                case .notAsked:
+                    Button("Allow") { service.allowPressed() }.buttonStyle(GSButtonStyle()).accessibilityLabel("Allow system audio")
+                case .refused:
+                    HStack(spacing: 10) {
+                        GSStatus(ok: false, text: "Denied")
+                        Button("Open System Settings") { service.openSystemSettings() }.buttonStyle(GSButtonStyle()).accessibilityLabel("Open system audio settings")
+                    }
                 }
             }
         }
+        .onAppear { publishPitchButtons() }
+        .onDisappear { PitchButtonVoice.close() }
+        .onChange(of: pitchToken) { publishPitchButtons() }
+    }
+
+    /// Allow follows a permission that has not been asked. The style follows the waves menu. Reading this does not ask.
+    private var pitchToken: String { "\(service.permission.rawValue)|\(store.string("waves.style"))" }
+
+    private func publishPitchButtons() {
+        let face: String
+        switch service.permission {
+        case .notAsked: face = "Allow"
+        case .refused: face = "Settings"
+        case .allowed: face = "Hidden"
+        }
+        PitchButtonVoice.sync(face: face, style: WaveStyle.parse(store.string("waves.style")).rawValue)
     }
 }
 
