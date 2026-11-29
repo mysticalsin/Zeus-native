@@ -63,13 +63,6 @@ struct RoutinesSettingsView: View {
                 }
             }
             Section {
-                HStack {
-                    Spacer()
-                        .accessibilityLabel("Say how routines are set")
-                        .accessibilityLabel("Say when routines run")
-                        .accessibilityLabel("Say which routine engine is saved")
-                        .accessibilityLabel("Say what the routine button says")
-                }
                 if runner.routines.isEmpty {
                     Text("No routines yet. A routine is a prompt Zeus runs for you, for example a weekday morning summary.")
                         .foregroundStyle(.secondary)
@@ -78,7 +71,6 @@ struct RoutinesSettingsView: View {
                     RoutineEditor(routine: routine, runner: runner)
                 }
                 HStack(spacing: 8) {
-                        .accessibilityLabel("Say what the add routine button says")
                     Button("Add Routine") { _ = runner.add() }
                 }
             } header: {
@@ -87,10 +79,6 @@ struct RoutinesSettingsView: View {
                 Text("Runs at the set time while the Mac is awake; if it was asleep, a missed routine runs once when it wakes. Results appear as a quiet card and stay in History.")
             }
             Section("History") {
-                HStack {
-                    Spacer()
-                        .accessibilityLabel("Say how many routines have run")
-                }
                 if runner.runs.isEmpty {
                     Text("Nothing has run yet.").foregroundStyle(.secondary)
                 }
@@ -150,11 +138,9 @@ private struct RoutineEditor: View {
                 ForEach(RouterEngine.allCases) { engine in Text(engine.title).tag(RouterChoice.engine(engine)) }
             }
             HStack {
-                    .accessibilityLabel("Say what the routine button says")
                 Button(runner.running.contains(routine.id) ? "Running…" : "Run Now") { runner.run(routine, manual: true) }
                     .disabled(runner.running.contains(routine.id) || routine.prompt.trimmingCharacters(in: .whitespaces).isEmpty)
                 Spacer()
-                    .accessibilityLabel("Say what the add routine button says")
                 Button("Delete", role: .destructive) { runner.delete(routine.id) }
             }
         } label: {

@@ -1361,9 +1361,6 @@ private struct ScribeMeetingBody<Actions: View>: View {
                         card("Decisions") { bullets(notes.decisions, empty: "None found.") }
                         if stats.isWorthShowing {
                             card("Speakers") {
-                                HStack {
-                                    Spacer()
-                                }
                                 speakerHistoryControls
                                 ForEach(Array(stats.speakers.enumerated()), id: \.offset) { _, entry in
                                     ScribeSpeakerRow(

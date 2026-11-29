@@ -53,7 +53,6 @@ struct AgentSettingsSection: View {
                 .font(.callout).foregroundStyle(.secondary)
             LabeledContent("Question answers") {
                 HStack {
-                        .accessibilityLabel("Say how question answers go back")
                     Text(answers.tracker.path == .allowWithAnswers ? "Filled into the question" : "Sent as a message")
                         .foregroundStyle(.secondary)
                     if answers.tracker.path == .denyWithAnswer {

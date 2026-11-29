@@ -1704,12 +1704,72 @@ def spoken_probe_offenders(text, label="sample"):
     return problems
 
 
+SAY_LABEL = re.compile(r'\.accessibilityLabel\("Say ')
+
+
+def dangling_probe_offenders(text, label="sample"):
+    """Gold-probe cleanup left the speaker button's label, or a modifier with no view.
+
+    A chained "Say …" label overrides the real control. A modifier that is the first
+    statement in a brace does not compile. Either one is a leftover of the removed button.
+    """
+    problems = []
+    previous = ""
+    for number, raw in enumerate(text.splitlines(), 1):
+        code = raw.split("//", 1)[0]
+        stripped = code.strip()
+        if SAY_LABEL.search(code):
+            problems.append(f"{label}:{number}: leftover Say accessibility label")
+        if stripped.startswith(".padding(") and previous.endswith("{"):
+            problems.append(f"{label}:{number}: padding has no view")
+        if stripped and not stripped.startswith("//"):
+            previous = stripped
+    return problems
+
+
+def record_page_stacks_a_probe_row(text):
+    body = text[text.index("struct RecordlyPage"): text.index("private struct RecordlyCardBeam")]
+    return "VStack(spacing: 6)" in body[body.index("var body"):]
+
+
+def notifications_page_stacks_a_probe_row(text):
+    body = text[text.index("struct NotificationsPage"): text.index("struct ReminderChip")]
+    return "VStack(spacing: 6)" in body[body.index("var body"):]
+
+
+def alert_stack_wraps_a_probe_row(text):
+    rest = text[text.index("struct AlertStackView"):]
+    opening = rest[rest.index("var body"):]
+    return "VStack(spacing: 4)" in opening[:opening.index("ZStack")]
+
+
 class SpokenProbeChromeLint(unittest.TestCase):
     def test_spoken_probe_speakers_are_not_painted(self):
         offenders = []
         for path in sorted(APP.rglob("*.swift")):
             offenders.extend(spoken_probe_offenders(path.read_text(encoding="utf-8"), str(path.relative_to(ROOT))))
         self.assertEqual(offenders, [])
+
+    def test_record_and_notifications_fit_without_probe_rows(self):
+        offenders = []
+        for path in sorted(APP.rglob("*.swift")):
+            offenders.extend(dangling_probe_offenders(path.read_text(encoding="utf-8"), str(path.relative_to(ROOT))))
+        self.assertEqual(offenders, [])
+        record = (APP / "Recordly/RecordlyPage.swift").read_text(encoding="utf-8")
+        notes = (APP / "TopBar/TodayPages.swift").read_text(encoding="utf-8")
+        alerts = (APP / "Alerts/AlertViews.swift").read_text(encoding="utf-8")
+        self.assertFalse(record_page_stacks_a_probe_row(record))
+        self.assertFalse(notifications_page_stacks_a_probe_row(notes))
+        self.assertFalse(alert_stack_wraps_a_probe_row(alerts))
+        self.assertTrue(dangling_probe_offenders('HStack {\n    .accessibilityLabel("Say the weather")\n}\n'))
+        self.assertTrue(dangling_probe_offenders('.overlay {\n    .padding(8)\n}\n'))
+        self.assertEqual(dangling_probe_offenders('Button("Open") { }\n    .accessibilityLabel("Open")\n'), [])
+        self.assertTrue(record_page_stacks_a_probe_row(
+            "struct RecordlyPage: View {\nvar body: some View {\nVStack(spacing: 6) {\nHStack {}\n}\n}\n}\nprivate struct RecordlyCardBeam"))
+        self.assertTrue(notifications_page_stacks_a_probe_row(
+            "struct NotificationsPage: View {\nvar body: some View {\nVStack(spacing: 6) {\nGroup {}\n}\n}\n}\nstruct ReminderChip"))
+        self.assertTrue(alert_stack_wraps_a_probe_row(
+            "struct AlertStackView: View {\nvar body: some View {\nVStack(spacing: 4) {\nZStack {}\n}\n}\nstruct AlertCapsule"))
 
     def test_spoken_probe_samples_that_must_fail(self):
         painted = 'GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say the weather") { speak() }\n'

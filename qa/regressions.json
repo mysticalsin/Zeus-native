@@ -9228,6 +9228,18 @@
         "file": "Tests/ZeusCoreTests/ChatDismissTests.swift",
         "function": "aFinishedIdleChatArmsAndTypingOrABusyReplyDoesNot"
       }
+    },
+    {
+      "id": "REG-1037",
+      "failure": "Gold-probe cleanup left speaker-button labels with no view, so the package did not compile, and left a row stacked above Record and Notifications. That row made Record scroll and let the alerts list grow until the page clipped it. The card is the only Record row, alerts scroll inside the page, and no Say-label from a removed speaker button remains.",
+      "features": [
+        "F08"
+      ],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_source_lint.py",
+        "function": "test_record_and_notifications_fit_without_probe_rows"
+      }
     }
   ]
 }
