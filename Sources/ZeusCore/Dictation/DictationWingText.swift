@@ -9,7 +9,7 @@ public enum DictationWingText {
 
     public static func line(listening: Bool, partial: String) -> String? {
         guard listening else { return nil }
-        let trimmed = partial.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = DictationWingLineBox.trimmedPartial(partial)
         guard !trimmed.isEmpty else { return nil }
         if trimmed.count <= limit { return trimmed }
         let room = limit - 1
@@ -22,5 +22,38 @@ public enum DictationWingText {
         }
         if current.isEmpty { return String(trimmed.prefix(room)) + "…" }
         return current + "…"
+    }
+}
+
+/// The blank check for the listening partial trim in `DictationWingText.line`.
+/// This type does not read a vault, a file, or a clock.
+public enum DictationWingLineBox {
+    /// Space, tab, newline, carriage return, and no-break space. U+200B is not a member.
+    /// Linux `CharacterSet.whitespacesAndNewlines` treats U+200B as blank, so a partial is not asked of that set.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
+    public static func trimmedPartial(_ raw: String) -> String {
+        let scalars = raw.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, blankScalars.contains(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if blankScalars.contains(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
     }
 }
