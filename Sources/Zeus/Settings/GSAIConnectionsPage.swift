@@ -67,6 +67,26 @@ enum DeskButtonVoice {
     }
 }
 
+/// Ollama and LM Studio row buttons. Nothing is installed or started.
+enum MacButtonVoice {
+    static var speakMac: () -> Void = {}
+    static var onPage = false
+    static var ollama = "Away"
+    static var studio = "Away"
+
+    static func sync(ollama: String, studio: String) {
+        onPage = true
+        self.ollama = ollama
+        self.studio = studio
+    }
+
+    static func close() {
+        onPage = false
+        ollama = "Away"
+        studio = "Away"
+    }
+}
+
 /// Settings > Integrations: every AI Zeus can follow or hand work to, each with its own mark,
 /// Connect, Check again, a status and "Offer for new chats". Installed tools are found by looking
 /// for files and local ports only.
@@ -107,11 +127,18 @@ struct AIConnectionsPage: View {
         .onDisappear { DeskButtonVoice.close() }
         .onChange(of: deskToken) { publishDeskButtons() }
         GSCard("On this Mac") {
+            HStack {
+                Spacer(minLength: 0)
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the local model button says") { MacButtonVoice.speakMac() }
+            }
             connection(.ollama)
             GSDivider()
             connection(.lmStudio)
             GSInfo(text: "Local models never send a word off this Mac.")
         }
+        .onAppear { publishMacButtons() }
+        .onDisappear { MacButtonVoice.close() }
+        .onChange(of: macToken) { publishMacButtons() }
         AnyLLMCard(services: services)
         DirectConnectionsCard()
         GSCard("Available apps") {
@@ -193,6 +220,22 @@ struct AIConnectionsPage: View {
 
     private func publishDeskButtons() {
         DeskButtonVoice.sync(chat: deskFace(.chatgpt), grok: deskFace(.grok))
+    }
+
+    /// Ollama and LM Studio as those rows draw them. Reading this does not start either server.
+    private var macToken: String { "\(macFace(.ollama))|\(macFace(.lmStudio))" }
+
+    private func macFace(_ provider: AIProvider) -> String {
+        if model.busy.contains(provider) { return "Busy" }
+        switch model.step(provider, services: services) {
+        case .install: return "Install"
+        case .connected: return "Live"
+        default: return "Start"
+        }
+    }
+
+    private func publishMacButtons() {
+        MacButtonVoice.sync(ollama: macFace(.ollama), studio: macFace(.lmStudio))
     }
 
     private func connection(_ provider: AIProvider) -> some View {
