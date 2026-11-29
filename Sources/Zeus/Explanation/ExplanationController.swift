@@ -49,6 +49,11 @@ final class ExplanationController {
         get { overlay.windowLevel }
         set { overlay.windowLevel = newValue; desktopCard.windowLevel = newValue }
     }
+    /// Hides the full-screen drawing. The overlay stays private to this type.
+    func hideOverlay() { overlay.hide() }
+    /// Hides the drawing and ignores a present until `endHitTestPassThrough`.
+    func beginHitTestPassThrough() { overlay.beginHitTestPassThrough() }
+    func endHitTestPassThrough() { overlay.endHitTestPassThrough() }
     /// The desktop card's windows, for own-process window-policy checks.
     var cardWindows: [NSWindow] { desktopCard.ownedWindows }
     var cardVisible: Bool { desktopCard.isVisible }

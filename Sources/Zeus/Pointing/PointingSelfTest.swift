@@ -231,11 +231,11 @@ final class PointingSelfTestRunner {
     private func cleanup() async {
         explanation.stop()
         explanation.screenContext.clear()
-        explanation.overlay.hide()
+        explanation.hideOverlay()
         MarkOverlay.shared.hide()
         // A present queued behind stop() would put the full-screen panel back. Drain, then hide again.
         await flushMain()
-        explanation.overlay.hide()
+        explanation.hideOverlay()
         MarkOverlay.shared.hide()
     }
 

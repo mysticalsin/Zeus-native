@@ -309,11 +309,11 @@ final class PointingController {
         // A full-screen drawing panel is an AXGroup. Hide it for the hit test itself, or the
         // probe lands on the panel instead of the control underneath.
         PointingTargetProbe.prepareHitTest = { [weak explanation] in
-            explanation?.overlay.beginHitTestPassThrough()
+            explanation?.beginHitTestPassThrough()
             MarkOverlay.shared.hide()
         }
         PointingTargetProbe.finishHitTest = { [weak explanation] in
-            explanation?.overlay.endHitTestPassThrough()
+            explanation?.endHitTestPassThrough()
         }
     }
 
