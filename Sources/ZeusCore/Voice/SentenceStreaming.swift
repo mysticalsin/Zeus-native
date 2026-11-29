@@ -63,7 +63,7 @@ public struct SentenceChunker: Sendable {
 
     /// The trailing text when the stream ends.
     public mutating func flush() -> String? {
-        let rest = buffer.trimmingCharacters(in: .whitespacesAndNewlines)
+        let rest = ChunkerFlushBox.trimmedFlush(buffer)
         buffer = ""
         return rest.isEmpty ? nil : rest
     }
