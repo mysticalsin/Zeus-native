@@ -34,14 +34,18 @@ private enum ControllerTurn {
     static var busy: Bool { depth.pointee > 0 }
     static func enter() { depth.pointee += 1 }
     static func leave() { depth.pointee -= 1 }
-    /// Waits out the turn that is still on the stack. `Task.sleep` suspends instead of draining
-    /// the main queue again, so this does not re-enter the borrow it is waiting on.
+    /// Waits out the turn that is still on the stack. The pause is a background-queue timer, so it
+    /// does not drain the main queue or re-enter the borrow it is waiting on.
     static func waitUntilIdle() async -> Bool {
         var spins = 0
         while busy {
             if Task.isCancelled || spins == 40 { return !busy && !Task.isCancelled }
             spins += 1
-            try? await Task.sleep(nanoseconds: 5_000_000)
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + .milliseconds(5)) {
+                    continuation.resume()
+                }
+            }
         }
         return !Task.isCancelled
     }

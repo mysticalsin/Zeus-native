@@ -123,6 +123,21 @@ final class SpeakerModelController {
     }
 }
 
+/// The spoken WeSpeaker row. Re-reads disk and the in-flight row. Never starts a download.
+@MainActor
+enum SpeakerModelSpokenState {
+    static func word() -> String {
+        let model = SpeakerModelController.shared
+        model.refresh()
+        switch model.state {
+        case .ready: "Ready"
+        case .preparing: "Downloading"
+        case .failed: "Failed"
+        case .idle: "Off"
+        }
+    }
+}
+
 /// Saved voices for the Settings list: loaded from and written to the local file, never anywhere else.
 @MainActor
 @Observable
