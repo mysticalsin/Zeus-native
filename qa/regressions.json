@@ -8880,6 +8880,42 @@
         "file": "Tests/ZeusCoreTests/ExplanationPlaybackTests.swift",
         "function": "anEarlierBeatMustFinishBeforeTheNextEvenWhenIdentifiersMatch"
       }
+    },
+    {
+      "id": "REG-1009",
+      "failure": "EarbudsDisplay declared a second EarbudsPart, so the Canopy sources did not compile and the feature-proof twin could not run.",
+      "features": [
+        "F07"
+      ],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_feature_proof.py",
+        "function": "test_earbuds_part_is_declared_once"
+      }
+    },
+    {
+      "id": "REG-1007",
+      "failure": "A Canopy connect over a protected notch cue could be treated as shown, or a refusal could be queued instead of dropped.",
+      "features": [
+        "F07"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/CanopySlotTests.swift",
+        "function": "aProtectedCueIsDroppedAndNothingIsQueued"
+      }
+    },
+    {
+      "id": "REG-1008",
+      "failure": "A feature-proof row could be marked passed with blank evidence, which is a build-green result rather than an executed case.",
+      "features": [
+        "F09"
+      ],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_feature_proof.py",
+        "function": "test_a_pass_without_evidence_is_rejected"
+      }
     }
   ]
 }
