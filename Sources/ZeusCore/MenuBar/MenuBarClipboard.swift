@@ -35,6 +35,10 @@ public enum MenuBarClipboard {
 public struct MenuBarClipboardChoice: Equatable, Sendable {
     public var enabled: Bool
 
+    public init(enabled: Bool) {
+        self.enabled = enabled
+    }
+
     public static let on = Self(enabled: true)
 
     /// A missing stored choice stays on.

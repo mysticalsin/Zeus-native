@@ -1902,7 +1902,7 @@ enum AccessVoice {
     @MainActor static var speakAccess: () -> Void = {}
 
     /// The three Access rows. Reading them does not raise a prompt.
-    static func parts() -> (mic: String, speech: String, camera: String) {
+    @MainActor static func parts() -> (mic: String, speech: String, camera: String) {
         func word(_ state: PermissionState) -> String {
             switch state {
             case .authorized: "Allowed"

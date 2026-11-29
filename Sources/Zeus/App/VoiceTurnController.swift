@@ -22903,8 +22903,8 @@ final class VoiceTurnController {
             guard shown else { return "Hidden" }
             return known ? "Ready" : "Dim"
         }
-        return (face(controls.contains(.shuffle), modes.shuffle != nil),
-                face(controls.contains(.repeatMode), modes.repeatMode != nil))
+        return (face(controls.contains(.shuffle), known: modes.shuffle != nil),
+                face(controls.contains(.repeatMode), known: modes.repeatMode != nil))
     }
 
     private func modeButtonLine() -> String {

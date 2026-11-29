@@ -998,7 +998,7 @@ enum SideButtonVoice {
 
 /// The same access check the side list uses. Reading it does not ask for Reminders.
 enum CalendarSideRead {
-    static func allowed() -> Bool {
+    @MainActor static func allowed() -> Bool {
         TopBarStyle.isSnapshot || EKEventStore.authorizationStatus(for: .reminder) == .fullAccess
     }
 }

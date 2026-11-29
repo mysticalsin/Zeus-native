@@ -1,12 +1,19 @@
 import Darwin
 import Foundation
 import IOKit.ps
+import ZeusCore
 
 /// One read of the machine for the menu-bar meters.
 ///
 /// CPU and memory come from the public host statistics. Battery uses the same power-source
 /// description Zeus already reads for keep-awake. Nothing here is polled on its own.
 enum MenuBarMeterSampler {
+    /// `HOST_CPU_LOAD_INFO_COUNT` and `HOST_VM_INFO64_COUNT` are C macros. Swift does not import them.
+    /// Each is `sizeof(struct) / sizeof(integer_t)`, the count `host_statistics` expects.
+    private static func hostInfoCount<T>(_: T.Type) -> mach_msg_type_number_t {
+        mach_msg_type_number_t(MemoryLayout<T>.size / MemoryLayout<integer_t>.size)
+    }
+
     struct Memory {
         var usedBytes: UInt64
         var totalBytes: UInt64
@@ -20,7 +27,7 @@ enum MenuBarMeterSampler {
 
     static func cpuTicks() -> MenuBarCPUTicks? {
         var load = host_cpu_load_info()
-        var count = mach_msg_type_number_t(HOST_CPU_LOAD_INFO_COUNT)
+        var count = hostInfoCount(host_cpu_load_info.self)
         let result = withUnsafeMutablePointer(to: &count) { countPointer in
             withUnsafeMutablePointer(to: &load) { loadPointer in
                 loadPointer.withMemoryRebound(to: integer_t.self, capacity: Int(countPointer.pointee)) {
@@ -35,7 +42,7 @@ enum MenuBarMeterSampler {
 
     static func memory() -> Memory? {
         var stats = vm_statistics64()
-        var count = mach_msg_type_number_t(HOST_VM_INFO64_COUNT)
+        var count = hostInfoCount(vm_statistics64.self)
         let result = withUnsafeMutablePointer(to: &count) { countPointer in
             withUnsafeMutablePointer(to: &stats) { statsPointer in
                 statsPointer.withMemoryRebound(to: integer_t.self, capacity: Int(countPointer.pointee)) {
