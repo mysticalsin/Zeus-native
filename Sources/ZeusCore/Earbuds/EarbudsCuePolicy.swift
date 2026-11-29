@@ -62,4 +62,64 @@ public enum EarbudsCuePolicy {
     public static func mayShow(_ cue: EarbudsCueShow, over current: EarbudsCueOccupant) -> Bool {
         EarbudsCuePolicyBox.mayShow(cue, over: current)
     }
+
+    /// Words for a protected notch hold. A free slot stays quiet. The device name is not read.
+    public static func canopyHoldReadout(over occupant: EarbudsCueOccupant, note: String = "") -> String? {
+        CanopyHoldReadout.title(over: occupant, note: note)
+    }
+}
+
+/// Words for the notch hold that keeps the Canopy earbud overlay quiet.
+/// Pure: it reads no radio and draws no pixels. A free slot stays quiet.
+/// The device name is not part of these words. A note keeps a zero-width space.
+public enum CanopyHoldReadout {
+    /// Space, tab, newline, carriage return, and no-break space. U+200B is not a member.
+    /// Linux `CharacterSet.whitespacesAndNewlines` treats U+200B as blank, so a note is not asked of that set.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
+    public static func trimmedNote(_ raw: String) -> String {
+        let scalars = raw.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, blankScalars.contains(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if blankScalars.contains(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
+    }
+
+    /// Quiet unless a protected cue holds the slot.
+    /// The hold word is Hint, Usage, Focus, Keep awake, Dictation, Volume, Brightness, Keyboard, or Permission.
+    /// A note that remains after the five-scalar trim is spoken after that word.
+    public static func title(over occupant: EarbudsCueOccupant, note: String = "") -> String? {
+        guard case .protected(let cue) = occupant else { return nil }
+        let word: String
+        switch cue {
+        case .hint: word = "Hint"
+        case .usage: word = "Usage"
+        case .focus: word = "Focus"
+        case .keepAwake: word = "Keep awake"
+        case .dictation: word = "Dictation"
+        case .volume: word = "Volume"
+        case .brightness: word = "Brightness"
+        case .keyboardLight: word = "Keyboard"
+        case .permission: word = "Permission"
+        }
+        let trimmed = trimmedNote(note)
+        return trimmed.isEmpty ? word : "\(word) \(trimmed)"
+    }
 }
