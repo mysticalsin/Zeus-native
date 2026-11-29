@@ -29,6 +29,9 @@ public enum StartupService: String, CaseIterable, Sendable {
     case menuBarClipboard
     // Night Shift on the Zeus icon. The readout never changes it. QA keeps only the bare icon.
     case menuBarNightShift
+    // menuBarFocus: a short Focus readout on the Zeus icon. QA keeps only the bare icon.
+    // The readout reads a supplied state. It never changes Focus.
+    case menuBarFocus
 }
 
 public enum StartupMode: Equatable, Sendable {

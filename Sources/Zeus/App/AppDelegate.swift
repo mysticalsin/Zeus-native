@@ -37,6 +37,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var menuBarAppSwitcher: MenuBarAppSwitcherController?
     /// menuBarNightShift: Night Shift on the existing Zeus icon. Nil when a QA startup denies it.
     private var menuBarNightShift: MenuBarNightShiftController?
+    /// menuBarFocus: Focus state on the existing Zeus icon. Nil when a QA startup denies it.
+    private var menuBarFocus: MenuBarFocusController?
     private var talkChordDefaultsObserver: NSObjectProtocol?
     /// The talk chord and the second talk key as the last sync point worked them out. The talk monitor reads them on every key
     /// event and hold tick, so they are stored here and never worked out in the key path (no access check, no Carbon call).
@@ -132,6 +134,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menuBarAppSwitcher?.stop()
         // menuBarNightShift: the readout ends with the process. The icon stays the status item.
         menuBarNightShift?.stop()
+        // menuBarFocus: the Focus readout ends with the process. The icon stays the status item.
+        menuBarFocus?.stop()
     }
 
     /// A voice saved outside the app (a script, another ZEUS) is picked up when the app comes forward.
@@ -200,6 +204,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let nightShift = MenuBarNightShiftController(item: statusItem, button: button)
             nightShift.start()
             menuBarNightShift = nightShift
+        }
+        // menuBarFocus: a short Focus readout on this same icon. A QA startup keeps the icon alone.
+        if on(.menuBarFocus), let button = statusItem.button {
+            let focus = MenuBarFocusController(item: statusItem, button: button)
+            focus.start()
+            menuBarFocus = focus
         }
         if on(.notchUI) { ScreenCornerOverlay.shared.start() }
         // A permission cue is eligible for a system notification, which reads SettingsStore.shared (migration
@@ -1588,6 +1598,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // menuBarSnap: left, right, top and the named preset. Left click stays the Zeus panel.
         if let menuBarSnap {
             for item in menuBarSnap.menuItems() { menu.addItem(item) }
+            menu.addItem(.separator())
+        }
+        // menuBarFocus: the right-click switch that hides the Focus readout. Left click stays the Zeus panel.
+        if let menuBarFocus {
+            for item in menuBarFocus.menuItems() { menu.addItem(item) }
             menu.addItem(.separator())
         }
         menu.addItem(withTitle: "Settings…", action: #selector(openSettingsFromMenu), keyEquivalent: "").target = self
