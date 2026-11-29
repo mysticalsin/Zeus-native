@@ -27,7 +27,7 @@ public struct Vocabulary: Codable, Equatable, Sendable {
     public var hints: [String] {
         var seen = Set<String>()
         return words
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .map { VocabularyHintBox.trimmedWord($0) }
             .filter { !$0.isEmpty && seen.insert($0.lowercased()).inserted }
             .prefix(100)
             .map { $0 }
@@ -338,5 +338,38 @@ public struct DictationStore: Sendable {
     public func save(_ vocabulary: Vocabulary) throws {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         try Self.encoder().encode(vocabulary).write(to: vocabularyURL, options: .atomic)
+    }
+}
+
+/// The blank check for a word inside `Vocabulary.hints`.
+/// This type does not read a file, a network, or a clock.
+public enum VocabularyHintBox {
+    /// Space, tab, newline, carriage return, and no-break space. U+200B is not a member.
+    /// Linux `CharacterSet.whitespaces` and `CharacterSet.whitespacesAndNewlines` treat U+200B as blank, so a word is not asked of those sets.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
+    public static func trimmedWord(_ word: String) -> String {
+        let scalars = word.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, blankScalars.contains(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if blankScalars.contains(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
     }
 }
