@@ -15,6 +15,8 @@ struct MenuBarClipboardTests {
         #expect(MenuBarClipboardChoice.resolved(stored: nil).enabled)
         #expect(MenuBarClipboardChoice.resolved(stored: true).enabled)
         #expect(!MenuBarClipboardChoice.resolved(stored: false).enabled)
+        #expect(MenuBarClipboardChoice(enabled: true) == .on)
+        #expect(MenuBarClipboardChoice(enabled: false) == MenuBarClipboardChoice.resolved(stored: false))
     }
 
     @Test func anEmptyReadoutIsQuiet() {

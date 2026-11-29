@@ -160,119 +160,180 @@ struct ExplanationPane: View {
     @State private var diagnosticsJSON: String?
 
     var body: some View {
+        watchDrawing(watchCapture(watchVoice(chrome)))
+            .task(id: conversationID) { await controller.open(conversationID: conversationID) }
+            .disabled(controller.isClosing)
+    }
+
+    private var chrome: some View {
         VStack(spacing: 0) {
             header
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    if let scene = controller.scene {
-                        if scene.objects.isEmpty && !scene.hasModel3D { emptyState }
-                        else {
-                            if scene.hasModel3D || scene.objects.values.contains(where: { $0.space == .world }) {
-                                Picker("View", selection: $showing3D) {
-                                    Text("Diagram").tag(false); Text("3D illustration").tag(true)
-                                }.pickerStyle(.segmented)
-                            }
-                            DisplaySynchronizedView(paused: !controller.wantsDisplayClock) { tick in
-                                Group {
-                                    if showing3D {
-                                        ExplanationSceneView(scene: scene, selection: $controller.selection,
-                                            isActive: visible, isInteractive: controller.canInteract && !controller.isBusy && !controller.isReplaying, onEdit: controller.edit)
-                                    } else {
-                                        ExplanationCanvas(scene: scene, selection: $controller.selection,
-                                            captureContext: controller.screenContext.snapshot?.frozenCanvasContext,
-                                            isInteractive: controller.canInteract && !controller.isBusy && !controller.isReplaying,
-                                            snapshotImage: snapshotImage,
-                                            onEdit: controller.edit)
-                                    }
-                                }
-                                .onChange(of: tick.date) { controller.sampleAudioClock() }
-                            }
-                        }
-                    } else if controller.phase == .loading { ProgressView("Opening explanation…") }
-                    if !controller.caption.isEmpty {
-                        Text(controller.caption).font(.system(size: 14, weight: .medium))
-                            .lineSpacing(4).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(12).background(TopBarStyle.tile, in: RoundedRectangle(cornerRadius: 12))
-                            .accessibilityLabel("Narration: \(controller.caption)")
-                    }
-                    if controller.isBusy || controller.canReplay || controller.isReplaying { playbackControls.disabled(!controller.canInteract) }
-                    if let problem = controller.problem { notice(problem, symbol: "exclamationmark.triangle") }
-                    if !controller.canInteract, controller.phase != .loading, !controller.isClosing {
-                        notice("This conversation is not ready. Any earlier scene shown here is retained for recovery; sending is disabled.", symbol: "lock")
-                        HStack(spacing: 8) {
-                            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the explanation retry button says") { RetryButtonVoice.speakRetry() }
-                            Button("Retry opening this conversation") { Task { await controller.open(conversationID: conversationID) } }.buttonStyle(.borderless)
-                        }
-                    }
-                    if let problem = controller.saveProblem {
-                        notice(problem, symbol: "externaldrive.badge.exclamationmark")
-                        HStack(spacing: 8) {
-                            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the explanation retry button says") { RetryButtonVoice.speakRetry() }
-                            Button("Retry save") {
-                                Task { await controller.flushPendingSaves(); await controller.open(conversationID: conversationID) }
-                            }.buttonStyle(.borderless)
-                        }
-                    }
-                    if controller.screenContext.snapshot != nil {
-                        if let image = snapshotImage {
-                            Image(nsImage: image).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 8))
-                                .accessibilityLabel("Selected display snapshot")
-                        }
-                        Text("Frozen snapshot. Desktop annotations expire after five seconds and disappear when context changes.")
-                            .font(.caption).foregroundStyle(.secondary)
-                        Text("Some page changes cannot be detected. Marks refer to the snapshot, not verified live content.")
-                            .font(.caption2).foregroundStyle(.secondary)
-                        Toggle("Include this snapshot in my next request", isOn: $controller.includeSnapshot)
-                            .font(.caption)
-                        Text("When included, these pixels are sent to your configured model. Image support depends on that endpoint.")
-                            .font(.caption2).foregroundStyle(.secondary)
-                        HStack(spacing: 8) {
-                            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the scene send button says") { SceneButtonVoice.speakScene() }
-                            Button("Remove snapshot") { controller.clearSnapshot() }.buttonStyle(.borderless)
-                        }
-                    }
-                    if settingsOpen { inputSettings }
-                    if let history = controller.history, !history.messages.isEmpty {
-                        DisclosureGroup("Conversation") {
-                            VStack(alignment: .leading, spacing: 10) {
-                                ForEach(history.messages) { message in
-                                    VStack(alignment: .leading, spacing: 3) {
-                                        Text(message.role == .user ? "You" : "Zeus").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                                        Text(message.text).font(.callout).textSelection(.enabled)
-                                    }
-                                }
-                            }.frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
-                        }.font(.caption)
-                    }
-                }.padding(14)
-            }
+            ScrollView { column }
             Divider()
             composer.disabled(!controller.canInteract)
         }
-        .task(id: conversationID) { await controller.open(conversationID: conversationID) }
-        .disabled(controller.isClosing)
-        .onAppear { visible = true; controller.reduceMotion = reduceMotion; updateClock(); cacheSnapshot(); UndoButtonVoice.sync(controller); SceneButtonVoice.sync(controller); syncShot(); LoopButtonVoice.sync(controller); publishTalk() }
-        .onDisappear { visible = false; controller.displayClockActive(false); controller.stop(); UndoButtonVoice.closePane(); SceneButtonVoice.close(); ShotButtonVoice.close(); LoopButtonVoice.close(); TalkButtonVoice.close(); OrbitButtonVoice.close() }
-        .onChange(of: controller.microphone.state) { LoopButtonVoice.sync(controller); publishTalk() }
-        .onChange(of: controller.scene?.objects.isEmpty) { LoopButtonVoice.sync(controller) }
-        .onChange(of: controller.scene?.hasModel3D) { LoopButtonVoice.sync(controller) }
-        .onChange(of: settingsOpen) { syncShot() }
-        .onChange(of: measuresOpen) { syncShot() }
-        .onChange(of: selectedDisplay) { syncShot() }
-        .onChange(of: controller.canInteract) { syncShot(); publishTalk() }
-        .onChange(of: controller.screenContext.isCapturing) { syncShot() }
-        .onChange(of: diagnosticsJSON != nil) { syncShot() }
-        .onChange(of: controller.canUndo) { UndoButtonVoice.sync(controller) }
-        .onChange(of: controller.canRedo) { UndoButtonVoice.sync(controller) }
-        .onChange(of: controller.draft) { SceneButtonVoice.sync(controller) }
-        .onChange(of: controller.history != nil) { SceneButtonVoice.sync(controller) }
-        .onChange(of: reduceMotion) { controller.reduceMotion = reduceMotion; updateClock() }
-        .onChange(of: controller.scene?.hasModel3D == true) { _, has in if has { showing3D = true } }
-        .onChange(of: controller.wantsDisplayClock) { updateClock() }
-        .onChange(of: controller.screenContext.snapshot?.geometry.captureID) { cacheSnapshot(); SceneButtonVoice.sync(controller) }
-        .onChange(of: controller.scene?.objects.values.contains(where: { $0.space == .world })) {
-            showing3D = controller.scene?.objects.values.contains(where: { $0.space == .world }) == true
-        }
+    }
+
+    /// The scroll column, kept off the modifier chain so the type checker can finish it.
+    private var column: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if let scene = controller.scene {
+                if scene.objects.isEmpty && !scene.hasModel3D { emptyState }
+                else {
+                    if scene.hasModel3D || hasWorldSpace(scene) {
+                        Picker("View", selection: $showing3D) {
+                            Text("Diagram").tag(false); Text("3D illustration").tag(true)
+                        }.pickerStyle(.segmented)
+                    }
+                    DisplaySynchronizedView(paused: !controller.wantsDisplayClock) { tick in
+                        Group {
+                            if showing3D {
+                                ExplanationSceneView(scene: scene, selection: $controller.selection,
+                                    isActive: visible, isInteractive: controller.canInteract && !controller.isBusy && !controller.isReplaying, onEdit: controller.edit)
+                            } else {
+                                ExplanationCanvas(scene: scene, selection: $controller.selection,
+                                    captureContext: controller.screenContext.snapshot?.frozenCanvasContext,
+                                    isInteractive: controller.canInteract && !controller.isBusy && !controller.isReplaying,
+                                    snapshotImage: snapshotImage,
+                                    onEdit: controller.edit)
+                            }
+                        }
+                        .onChange(of: tick.date) { controller.sampleAudioClock() }
+                    }
+                }
+            } else if controller.phase == .loading { ProgressView("Opening explanation…") }
+            if !controller.caption.isEmpty {
+                Text(controller.caption).font(.system(size: 14, weight: .medium))
+                    .lineSpacing(4).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(12).background(TopBarStyle.tile, in: RoundedRectangle(cornerRadius: 12))
+                    .accessibilityLabel("Narration: \(controller.caption)")
+            }
+            if controller.isBusy || controller.canReplay || controller.isReplaying { playbackControls.disabled(!controller.canInteract) }
+            if let problem = controller.problem { notice(problem, symbol: "exclamationmark.triangle") }
+            if !controller.canInteract, controller.phase != .loading, !controller.isClosing {
+                notice("This conversation is not ready. Any earlier scene shown here is retained for recovery; sending is disabled.", symbol: "lock")
+                HStack(spacing: 8) {
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the explanation retry button says") { RetryButtonVoice.speakRetry() }
+                    Button("Retry opening this conversation") { Task { await controller.open(conversationID: conversationID) } }.buttonStyle(.borderless)
+                }
+            }
+            if let problem = controller.saveProblem {
+                notice(problem, symbol: "externaldrive.badge.exclamationmark")
+                HStack(spacing: 8) {
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the explanation retry button says") { RetryButtonVoice.speakRetry() }
+                    Button("Retry save") {
+                        Task { await controller.flushPendingSaves(); await controller.open(conversationID: conversationID) }
+                    }.buttonStyle(.borderless)
+                }
+            }
+            if controller.screenContext.snapshot != nil {
+                if let image = snapshotImage {
+                    Image(nsImage: image).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 8))
+                        .accessibilityLabel("Selected display snapshot")
+                }
+                Text("Frozen snapshot. Desktop annotations expire after five seconds and disappear when context changes.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Text("Some page changes cannot be detected. Marks refer to the snapshot, not verified live content.")
+                    .font(.caption2).foregroundStyle(.secondary)
+                Toggle("Include this snapshot in my next request", isOn: $controller.includeSnapshot)
+                    .font(.caption)
+                Text("When included, these pixels are sent to your configured model. Image support depends on that endpoint.")
+                    .font(.caption2).foregroundStyle(.secondary)
+                HStack(spacing: 8) {
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the scene send button says") { SceneButtonVoice.speakScene() }
+                    Button("Remove snapshot") { controller.clearSnapshot() }.buttonStyle(.borderless)
+                }
+            }
+            if settingsOpen { inputSettings }
+            if let history = controller.history, !history.messages.isEmpty {
+                DisclosureGroup("Conversation") {
+                    VStack(alignment: .leading, spacing: 10) {
+                        ForEach(history.messages) { message in
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(message.role == .user ? "You" : "Zeus").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                                Text(message.text).font(.callout).textSelection(.enabled)
+                            }
+                        }
+                    }.frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
+                }.font(.caption)
+            }
+        }.padding(14)
+    }
+
+    private func watchVoice<Content: View>(_ content: Content) -> some View {
+        content
+            .onAppear { noteAppear() }
+            .onDisappear { noteDisappear() }
+            .onChange(of: controller.microphone.state) { noteVoice() }
+            .onChange(of: sceneObjectsAreEmpty) { LoopButtonVoice.sync(controller) }
+            .onChange(of: sceneHasModel) { LoopButtonVoice.sync(controller) }
+            .onChange(of: settingsOpen) { syncShot() }
+            .onChange(of: measuresOpen) { syncShot() }
+            .onChange(of: selectedDisplay) { syncShot() }
+    }
+
+    private func watchCapture<Content: View>(_ content: Content) -> some View {
+        content
+            .onChange(of: controller.canInteract) { syncShot(); publishTalk() }
+            .onChange(of: controller.screenContext.isCapturing) { syncShot() }
+            .onChange(of: diagnosticsArePresent) { syncShot() }
+            .onChange(of: controller.canUndo) { UndoButtonVoice.sync(controller) }
+            .onChange(of: controller.canRedo) { UndoButtonVoice.sync(controller) }
+            .onChange(of: controller.draft) { SceneButtonVoice.sync(controller) }
+            .onChange(of: historyIsPresent) { SceneButtonVoice.sync(controller) }
+    }
+
+    private func watchDrawing<Content: View>(_ content: Content) -> some View {
+        content
+            .onChange(of: reduceMotion) { controller.reduceMotion = reduceMotion; updateClock() }
+            .onChange(of: sceneModelTurnedOn) { _, has in if has { showing3D = true } }
+            .onChange(of: controller.wantsDisplayClock) { updateClock() }
+            .onChange(of: snapshotCaptureID) { cacheSnapshot(); SceneButtonVoice.sync(controller) }
+            .onChange(of: sceneHasWorldSpace) { _, hasWorld in showing3D = hasWorld }
+    }
+
+    private var sceneObjectsAreEmpty: Bool? { controller.scene?.objects.isEmpty }
+    private var sceneHasModel: Bool? { controller.scene?.hasModel3D }
+    private var diagnosticsArePresent: Bool { diagnosticsJSON != nil }
+    private var historyIsPresent: Bool { controller.history != nil }
+    private var sceneModelTurnedOn: Bool { controller.scene?.hasModel3D == true }
+    private var snapshotCaptureID: UUID? { controller.screenContext.snapshot?.geometry.captureID }
+    private var sceneHasWorldSpace: Bool {
+        guard let scene = controller.scene else { return false }
+        return hasWorldSpace(scene)
+    }
+
+    private func hasWorldSpace(_ scene: ExplanationScene) -> Bool {
+        scene.objects.values.contains { $0.space == .world }
+    }
+
+    private func noteAppear() {
+        visible = true
+        controller.reduceMotion = reduceMotion
+        updateClock()
+        cacheSnapshot()
+        UndoButtonVoice.sync(controller)
+        SceneButtonVoice.sync(controller)
+        syncShot()
+        LoopButtonVoice.sync(controller)
+        publishTalk()
+    }
+
+    private func noteDisappear() {
+        visible = false
+        controller.displayClockActive(false)
+        controller.stop()
+        UndoButtonVoice.closePane()
+        SceneButtonVoice.close()
+        ShotButtonVoice.close()
+        LoopButtonVoice.close()
+        TalkButtonVoice.close()
+        OrbitButtonVoice.close()
+    }
+
+    private func noteVoice() {
+        LoopButtonVoice.sync(controller)
+        publishTalk()
     }
 
     private var header: some View {

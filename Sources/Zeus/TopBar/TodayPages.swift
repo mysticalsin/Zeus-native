@@ -228,7 +228,7 @@ enum ReminderLineVoice {
 enum ReminderButtonVoice {
     @MainActor static var speakButtons: () -> Void = {}
 
-    static func parts(of reminders: RemindersController) -> (gate: String, flag: String) {
+    @MainActor static func parts(of reminders: RemindersController) -> (gate: String, flag: String) {
         if !reminders.allowed {
             return (reminders.access == .notDetermined ? "Ask" : "Settings", "Hidden")
         }
