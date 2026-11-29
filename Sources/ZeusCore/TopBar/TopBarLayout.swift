@@ -241,9 +241,9 @@ public struct TopBarLayout: Codable, Equatable, Sendable {
     }
 
     /// The titles on the open notch, Home first. The app replaces this with the live row.
-    public static var liveTitles: () -> [String] = { TopBarLayout.standard.trimmedToRow().tabs.map(\.title) }
+    @MainActor public static var liveTitles: () -> [String] = { TopBarLayout.standard.trimmedToRow().tabs.map(\.title) }
     /// The Top bar tabs card speaks that row. It does not switch a tab.
-    public static var speakTabs: () -> Void = {}
+    @MainActor public static var speakTabs: () -> Void = {}
 }
 
 /// Small events that light up the closed notch for a moment ("every move, made visible").

@@ -8976,6 +8976,30 @@
         "file": "Tests/ZeusCoreTests/ExplanationStreamTests.swift",
         "function": "plainStringsMatchTheDecoderAndEscapesStayOnTheDecoder"
       }
+    },
+    {
+      "id": "REG-1015",
+      "failure": "PointingSession admits a PointerGuidePlan, but the HeyClicky feature-proof twin compiled without PointerGuidePlan.swift, so the eight decision rows never ran.",
+      "features": [
+        "F09"
+      ],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_feature_proof.py",
+        "function": "test_heyclicky_twin_compiles_pointer_guide_plan"
+      }
+    },
+    {
+      "id": "REG-1016",
+      "failure": "Home, cue, halo, notch-light, and top-bar speak hooks were nonisolated mutable statics, so Swift 6 bundle.sh stopped on #MutableGlobalVariable before an app existed.",
+      "features": [
+        "F09"
+      ],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_feature_proof.py",
+        "function": "test_speak_hooks_are_main_actor_isolated"
+      }
     }
   ]
 }
