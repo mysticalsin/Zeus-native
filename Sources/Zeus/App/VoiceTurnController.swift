@@ -31687,6 +31687,68 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The learned undo button, or a spoken "what does the learned undo button say", says Undo.
+    func sayLearnUndo() {
+        presentLearnUndo(speak: true)
+    }
+
+    private func answerLearnUndo(speak: Bool) -> TurnResult {
+        presentLearnUndo(speak: speak)
+        return TurnResult(spoken: learnUndoLine())
+    }
+
+    private func presentLearnUndo(speak: Bool) {
+        let parts = learnUndoParts()
+        let line = LearnUndoAsk.line(undo: parts.undo, today: parts.today)
+        let plan = LearnUndoDraw.plan(undo: parts.undo, today: parts.today)
+        buddy.idle()
+        showLearnUndo(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same Undo buttons the learned shortcuts draw. Nothing is undone.
+    private func learnUndoParts() -> (undo: String, today: String) {
+        guard LearnUndoVoice.onPage else { return ("Away", "Away") }
+        return (LearnUndoVoice.undo, LearnUndoVoice.today)
+    }
+
+    private func learnUndoLine() -> String {
+        let parts = learnUndoParts()
+        return LearnUndoAsk.line(undo: parts.undo, today: parts.today)
+    }
+
+    /// Draws Step, then the two facts. The caller speaks the full line.
+    private func showLearnUndo(_ plan: LearnUndoDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyLearnUndo(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyLearnUndo(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyLearnUndo(_ plan: LearnUndoDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -34249,6 +34311,11 @@ final class VoiceTurnController {
         }
         if WordButtonAsk.matches(transcript) {
             let result = answerWordButtons(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if LearnUndoAsk.matches(transcript) {
+            let result = answerLearnUndo(speak: speak)
             remember(transcript, result.spoken)
             return result
         }

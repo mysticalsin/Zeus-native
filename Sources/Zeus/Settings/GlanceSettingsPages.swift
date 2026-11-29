@@ -1356,6 +1356,7 @@ private struct ShortcutsPage: View {
         HStack {
             Spacer(minLength: 0)
             GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how many learned shortcuts") { LearnedBoardVoice.speakBoard() }
+            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the learned undo button says") { LearnUndoVoice.speakUndo() }
         }
         LearnedShortcutsCard()
     }
@@ -1364,6 +1365,26 @@ private struct ShortcutsPage: View {
 /// Learned shortcuts speak how many are saved and whether one was saved today. The phrases stay unspoken.
 enum LearnedBoardVoice {
     static var speakBoard: () -> Void = {}
+}
+
+/// Undo on each saved shortcut. The phrases stay unspoken. Nothing is undone.
+enum LearnUndoVoice {
+    static var speakUndo: () -> Void = {}
+    static var onPage = false
+    static var undo = "Away"
+    static var today = "Away"
+
+    static func sync(undo: String, today: String) {
+        onPage = true
+        self.undo = undo
+        self.today = today
+    }
+
+    static func close() {
+        onPage = false
+        undo = "Away"
+        today = "Away"
+    }
 }
 
 private struct LearnedShortcutsCard: View {
@@ -1386,7 +1407,24 @@ private struct LearnedShortcutsCard: View {
                 }
             }
         }
-        .onAppear { model.reload() }
+        .onAppear { model.reload(); publishLearnUndo() }
+        .onDisappear { LearnUndoVoice.close() }
+        .onChange(of: learnUndoToken) { publishLearnUndo() }
+    }
+
+    /// Undo follows a saved shortcut. Today follows a save from this calendar day. Reading this does not undo one.
+    private var learnUndoToken: String {
+        let today = model.items.contains { ZeusDates.calendar().isDateInToday($0.savedAt) }
+        return "\(model.items.isEmpty)|\(today)"
+    }
+
+    private func publishLearnUndo() {
+        if model.items.isEmpty {
+            LearnUndoVoice.sync(undo: "Hidden", today: "No")
+        } else {
+            let today = model.items.contains { ZeusDates.calendar().isDateInToday($0.savedAt) }
+            LearnUndoVoice.sync(undo: "Shown", today: today ? "Yes" : "No")
+        }
     }
 }
 
