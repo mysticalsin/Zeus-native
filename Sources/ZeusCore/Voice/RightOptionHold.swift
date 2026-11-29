@@ -78,4 +78,63 @@ public struct RightOptionHold: Equatable, Sendable {
     public static func isAlone(deviceKeys: Set<UInt16>, ordinaryKeys: Set<UInt16>) -> Bool {
         deviceKeys == [rightKeyCode] && ordinaryKeys.isEmpty
     }
+
+    /// Words for this hold. The key code is not an argument.
+    /// Idle stays quiet. A shown bar speaks Shown. An open microphone speaks Listening.
+    public static func holdReadout(_ phase: Phase, note: String = "") -> String {
+        RightOptionHoldReadout.title(phase, note: note)
+    }
+}
+
+/// Words for a Right Option hold.
+///
+/// Idle stays quiet. A shown bar speaks first, then an open microphone.
+/// The key code is not an argument. A note is trimmed to space, tab, newline,
+/// carriage return, and U+00A0. U+200B, U+000B, and U+3000 stay.
+public enum RightOptionHoldReadout {
+    /// Space, tab, newline, carriage return, and no-break space.
+    /// A zero-width space, a vertical tab, and an ideographic space stay.
+    /// Linux `CharacterSet.whitespacesAndNewlines` treats U+200B as blank, so a note is not asked of that set.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
+    public static func trimmedNote(_ raw: String) -> String {
+        let scalars = raw.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, blankScalars.contains(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if blankScalars.contains(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
+    }
+
+    /// Empty while the hold is idle. Otherwise the phase, then the trimmed note when it is not empty.
+    public static func title(_ phase: RightOptionHold.Phase, note: String) -> String {
+        let head: String
+        switch phase {
+        case .idle:
+            return ""
+        case .shown:
+            head = "Shown"
+        case .listening:
+            head = "Listening"
+        }
+        let extra = trimmedNote(note)
+        if extra.isEmpty { return head }
+        return "\(head) \(extra)"
+    }
 }
