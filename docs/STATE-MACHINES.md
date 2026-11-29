@@ -24,6 +24,10 @@ reviewed and left, Pointing is explicit (22). Nothing could be compiled in the a
 
 `TopBar/DisplayDesk.swift`: one value holds the panels. A hardware level and a software shade are events. Display writes are effects, and only while the desk is open. A shade does not change the hardware level. Panels are ordered from left to right, and exactly one is main. A missing display, a blank id, and a level that is not a finite 0 to 1 change nothing. Closing the desk writes nothing and keeps the asks.
 
+### 32. Color words. EXPLICIT from the start
+
+`TopBar/ColorWords.swift` turns three channels the caller already has into hex, rgb, hsl and SwiftUI words. A channel outside 0...255 is refused. Nothing here reads the screen.
+
 ### 31. Snippet desk. EXPLICIT from the start
 
 `TopBar/SnippetDesk.swift`: one list of triggers. Save, remove, pin and the search query are events. Expansion is a pure read and still runs while the list is closed. The caller passes clipboard, date and time words. `TopBar/LinkClean.swift` drops tracking query names from an http or https link and returns nil for anything else.

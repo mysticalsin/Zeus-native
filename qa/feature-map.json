@@ -446,6 +446,13 @@
       "scope": "Snippet expansion and tracking-parameter removal. No pasteboard, network, or notch view."
     },
     {
+      "id": "portable-color-words",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "color-words",
+      "scope": "Hex, rgb, hsl and SwiftUI words for a supplied color. No screen sample."
+    },
+    {
       "id": "portable-dictation-insertion",
       "kind": "portable",
       "tier": "contract",
@@ -3001,6 +3008,25 @@
             {
               "file": "Tests/ZeusAppTests/RecordlySnapshotFixtureTests.swift",
               "function": "theCountdownFixtureSurvivesTheRenderEndingThePage"
+            }
+          ]
+        },
+        {
+          "id": "F08.color-words",
+          "check": "portable-color-words",
+          "acceptance": "A supplied red is hex, rgb, hsl and SwiftUI words. White and black stay neutral. A channel outside 0 to 255 is refused. No screen is read.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/ColorWordsTests.swift",
+              "function": "redIsHexRgbHslAndSwiftUI"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ColorWordsTests.swift",
+              "function": "whiteAndBlackStayNeutral"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ColorWordsTests.swift",
+              "function": "aChannelOutsideZeroTo255IsRefused"
             }
           ]
         }
