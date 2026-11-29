@@ -184,7 +184,7 @@ public struct ExplanationHistory: Codable, Equatable, Sendable {
     }
 
     public mutating func appendMessage(role: Message.Role, text: String, at date: Date) throws {
-        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+        guard !ExplanationMessageBox.trimmedText(text).isEmpty,
               text.utf8.count <= 16_384, !text.utf8.contains(0) else { throw HistoryError.limitExceeded }
         var next = self
         next.messages.append(.init(id: UUID(), role: role, text: text, createdAt: date))
@@ -799,4 +799,37 @@ public actor ExplanationHistoryStore {
         return parts
     }
     private static func system(_ operation: String) -> StoreError { .filesystem(operation: operation, code: errno) }
+}
+
+/// The blank check for the message trim.
+/// This type does not read a vault, a file, or a clock.
+public enum ExplanationMessageBox {
+    /// Space, tab, newline, carriage return, and no-break space. U+200B is not a member.
+    /// Linux `CharacterSet.whitespacesAndNewlines` treats U+200B as blank, so a message is not asked of that set.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
+    public static func trimmedText(_ raw: String) -> String {
+        let scalars = raw.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, blankScalars.contains(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if blankScalars.contains(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
+    }
 }
