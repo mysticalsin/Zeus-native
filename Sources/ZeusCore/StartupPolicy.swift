@@ -32,6 +32,8 @@ public enum StartupService: String, CaseIterable, Sendable {
     // menuBarFocus: a short Focus readout on the Zeus icon. QA keeps only the bare icon.
     // The readout reads a supplied state. It never changes Focus.
     case menuBarFocus
+    // menuBarBrightness: display brightness on the Zeus icon. QA keeps only the bare icon.
+    case menuBarBrightness
 }
 
 public enum StartupMode: Equatable, Sendable {
