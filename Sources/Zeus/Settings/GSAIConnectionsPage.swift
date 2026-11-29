@@ -47,6 +47,26 @@ enum HookButtonVoice {
     }
 }
 
+/// ChatGPT and Grok row buttons. Nothing is installed or opened.
+enum DeskButtonVoice {
+    static var speakDesk: () -> Void = {}
+    static var onPage = false
+    static var chat = "Away"
+    static var grok = "Away"
+
+    static func sync(chat: String, grok: String) {
+        onPage = true
+        self.chat = chat
+        self.grok = grok
+    }
+
+    static func close() {
+        onPage = false
+        chat = "Away"
+        grok = "Away"
+    }
+}
+
 /// Settings > Integrations: every AI Zeus can follow or hand work to, each with its own mark,
 /// Connect, Check again, a status and "Offer for new chats". Installed tools are found by looking
 /// for files and local ports only.
@@ -75,10 +95,17 @@ struct AIConnectionsPage: View {
         .onChange(of: installToken) { publishInstallButtons() }
         .onChange(of: hookToken) { publishHookButtons() }
         GSCard("Apps") {
+            HStack {
+                Spacer(minLength: 0)
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the app row button says") { DeskButtonVoice.speakDesk() }
+            }
             connection(.chatgpt)
             GSDivider()
             connection(.grok)
         }
+        .onAppear { publishDeskButtons() }
+        .onDisappear { DeskButtonVoice.close() }
+        .onChange(of: deskToken) { publishDeskButtons() }
         GSCard("On this Mac") {
             connection(.ollama)
             GSDivider()
@@ -154,6 +181,18 @@ struct AIConnectionsPage: View {
 
     private func publishHookButtons() {
         HookButtonVoice.sync(claude: hookFace(.claudeCode), codex: hookFace(.codex))
+    }
+
+    /// ChatGPT and Grok as those rows draw them. Reading this does not open either app.
+    private var deskToken: String { "\(deskFace(.chatgpt))|\(deskFace(.grok))" }
+
+    private func deskFace(_ provider: AIProvider) -> String {
+        if model.busy.contains(provider) { return "Busy" }
+        return model.step(provider, services: services) == .install ? "Install" : "Open"
+    }
+
+    private func publishDeskButtons() {
+        DeskButtonVoice.sync(chat: deskFace(.chatgpt), grok: deskFace(.grok))
     }
 
     private func connection(_ provider: AIProvider) -> some View {

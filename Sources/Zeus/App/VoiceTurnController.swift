@@ -30754,6 +30754,68 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The app row button, or a spoken "what does the app row button say", says Install or Open.
+    func sayDeskButtons() {
+        presentDeskButtons(speak: true)
+    }
+
+    private func answerDeskButtons(speak: Bool) -> TurnResult {
+        presentDeskButtons(speak: speak)
+        return TurnResult(spoken: deskButtonLine())
+    }
+
+    private func presentDeskButtons(speak: Bool) {
+        let parts = deskButtonParts()
+        let line = DeskButtonAsk.line(chat: parts.chat, grok: parts.grok)
+        let plan = DeskButtonDraw.plan(chat: parts.chat, grok: parts.grok)
+        buddy.idle()
+        showDeskButtons(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same ChatGPT and Grok buttons the apps card draws. Nothing is opened.
+    private func deskButtonParts() -> (chat: String, grok: String) {
+        guard DeskButtonVoice.onPage else { return ("Away", "Away") }
+        return (DeskButtonVoice.chat, DeskButtonVoice.grok)
+    }
+
+    private func deskButtonLine() -> String {
+        let parts = deskButtonParts()
+        return DeskButtonAsk.line(chat: parts.chat, grok: parts.grok)
+    }
+
+    /// Draws Desk, then the two facts. The caller speaks the full line.
+    private func showDeskButtons(_ plan: DeskButtonDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyDeskButtons(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyDeskButtons(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyDeskButtons(_ plan: DeskButtonDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -33241,6 +33303,11 @@ final class VoiceTurnController {
         }
         if ExportChipAsk.matches(transcript) {
             let result = answerExportChips(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if DeskButtonAsk.matches(transcript) {
+            let result = answerDeskButtons(speak: speak)
             remember(transcript, result.spoken)
             return result
         }
