@@ -687,6 +687,7 @@ final class WikiController {
         republishForgetButtons()
         republishRelateButtons()
         republishResetButtons()
+        republishWarnButtons()
     }
 
     /// Forget this meeting, and Forget with Cancel, after the Memory window is showing again. Nothing is forgotten.
@@ -721,6 +722,17 @@ final class WikiController {
         ResetButtonVoice.sync(reset: reset, ask: ask)
     }
 
+    /// Page-warning Dismiss and notice Dismiss, after the Memory window is showing again. Nothing is dismissed.
+    func republishWarnButtons() {
+        guard window?.isVisible == true else {
+            WarnButtonVoice.close()
+            return
+        }
+        let issue = loadIssues.isEmpty ? "Hidden" : "Shown"
+        let note = notice == nil ? "Hidden" : "Shown"
+        WarnButtonVoice.sync(issue: issue, note: note)
+    }
+
     /// Graph or List, and more in List, after the Memory window is showing again. Nothing is switched.
     func republishGraphButtons() {
         guard graphOpen, window?.isVisible == true else {
@@ -744,6 +756,7 @@ final class WikiController {
                 ForgetButtonVoice.close()
                 RelateButtonVoice.close()
                 ResetButtonVoice.close()
+                WarnButtonVoice.close()
             },
             onBecomeKey: { [weak self] in self?.refreshFromMeetings() }
         )

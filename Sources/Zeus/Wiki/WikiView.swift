@@ -98,6 +98,26 @@ enum ResetButtonVoice {
     }
 }
 
+/// A page warning and a notice each say Dismiss. Nothing is dismissed.
+enum WarnButtonVoice {
+    static var speakWarn: () -> Void = {}
+    static var onPage = false
+    static var issue = "Away"
+    static var note = "Away"
+
+    static func sync(issue: String, note: String) {
+        onPage = true
+        self.issue = issue
+        self.note = note
+    }
+
+    static func close() {
+        onPage = false
+        issue = "Away"
+        note = "Away"
+    }
+}
+
 /// Forget this meeting, and Forget with Cancel. Nothing is forgotten.
 enum ForgetButtonVoice {
     static var speakForget: () -> Void = {}
@@ -163,7 +183,7 @@ struct WikiView: View {
             WikiGraphView(controller: controller)
         }
         .onAppear { publishWikiButtons(); publishMemoryBar() }
-        .onDisappear { WikiButtonVoice.close(); MemoryBarVoice.close(); ConnButtonVoice.close(); GraphButtonVoice.close(); VaultSendVoice.close(); ForgetButtonVoice.close(); RelateButtonVoice.close(); ResetButtonVoice.close() }
+        .onDisappear { WikiButtonVoice.close(); MemoryBarVoice.close(); ConnButtonVoice.close(); GraphButtonVoice.close(); VaultSendVoice.close(); ForgetButtonVoice.close(); RelateButtonVoice.close(); ResetButtonVoice.close(); WarnButtonVoice.close() }
         .onChange(of: wikiToken) { publishWikiButtons() }
         .onChange(of: barToken) { publishMemoryBar() }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { note in
@@ -175,7 +195,7 @@ struct WikiView: View {
             VaultSendVoice.close()
             ForgetButtonVoice.close()
             RelateButtonVoice.close()
-            ResetButtonVoice.close()
+            ResetButtonVoice.close(); WarnButtonVoice.close()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didMiniaturizeNotification)) { note in
             guard (note.object as? NSWindow)?.title == "Memory" else { return }
@@ -186,7 +206,7 @@ struct WikiView: View {
             VaultSendVoice.close()
             ForgetButtonVoice.close()
             RelateButtonVoice.close()
-            ResetButtonVoice.close()
+            ResetButtonVoice.close(); WarnButtonVoice.close()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didDeminiaturizeNotification)) { note in
             guard (note.object as? NSWindow)?.title == "Memory" else { return }
@@ -196,6 +216,7 @@ struct WikiView: View {
             controller.republishForgetButtons()
             controller.republishRelateButtons()
             controller.republishResetButtons()
+            controller.republishWarnButtons()
         }
     }
 
@@ -284,6 +305,7 @@ private struct WikiBanners: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel("Say whether Memory settings could be read")
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the memory reset button says") { ResetButtonVoice.speakReset() }
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the memory dismiss button says") { WarnButtonVoice.speakWarn() }
             }
             if controller.settingsUnreadable {
                 WikiBanner(
@@ -320,13 +342,17 @@ private struct WikiBanners: View {
         } message: {
             Text("The unreadable settings file is kept beside the new one. Meetings you forgot are still never learned from. Learning turns on again.")
         }
-        .onAppear { controller.republishResetButtons() }
-        .onDisappear { ResetButtonVoice.close() }
+        .onAppear { controller.republishResetButtons(); controller.republishWarnButtons() }
+        .onDisappear { ResetButtonVoice.close(); WarnButtonVoice.close() }
         .onChange(of: resetToken) { controller.republishResetButtons() }
+        .onChange(of: warnToken) { controller.republishWarnButtons() }
     }
 
     /// Reset settings follows unreadable settings. The ask follows the open confirm. Reading this does not reset them.
     private var resetToken: String { "\(controller.settingsUnreadable)|\(controller.confirmingResetSettings)" }
+
+    /// Page-warning Dismiss follows a load issue. Notice Dismiss follows a notice. Reading this does not dismiss them.
+    private var warnToken: String { "\(controller.loadIssues.isEmpty)|\(controller.notice == nil)" }
 }
 
 private struct WikiBanner: View {

@@ -31377,6 +31377,68 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The memory dismiss button, or a spoken "what does the memory dismiss button say", says Dismiss.
+    func sayWarnButtons() {
+        presentWarnButtons(speak: true)
+    }
+
+    private func answerWarnButtons(speak: Bool) -> TurnResult {
+        presentWarnButtons(speak: speak)
+        return TurnResult(spoken: warnButtonLine())
+    }
+
+    private func presentWarnButtons(speak: Bool) {
+        let parts = warnButtonParts()
+        let line = WarnButtonAsk.line(issue: parts.issue, note: parts.note)
+        let plan = WarnButtonDraw.plan(issue: parts.issue, note: parts.note)
+        buddy.idle()
+        showWarnButtons(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same Dismiss buttons the Memory banners draw. Nothing is dismissed.
+    private func warnButtonParts() -> (issue: String, note: String) {
+        guard WarnButtonVoice.onPage else { return ("Away", "Away") }
+        return (WarnButtonVoice.issue, WarnButtonVoice.note)
+    }
+
+    private func warnButtonLine() -> String {
+        let parts = warnButtonParts()
+        return WarnButtonAsk.line(issue: parts.issue, note: parts.note)
+    }
+
+    /// Draws Warn, then the two facts. The caller speaks the full line.
+    private func showWarnButtons(_ plan: WarnButtonDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyWarnButtons(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyWarnButtons(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyWarnButtons(_ plan: WarnButtonDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -33914,6 +33976,11 @@ final class VoiceTurnController {
         }
         if SourceButtonAsk.matches(transcript) {
             let result = answerSourceButtons(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if WarnButtonAsk.matches(transcript) {
+            let result = answerWarnButtons(speak: speak)
             remember(transcript, result.spoken)
             return result
         }
