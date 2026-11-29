@@ -1492,11 +1492,34 @@ private struct MurmurePage: View {
 
 // MARK: Voice
 
+/// Reset the default words. The custom words stay unspoken. Nothing is reset.
+enum WordButtonVoice {
+    static var speakWords: () -> Void = {}
+    static var onPage = false
+    static var see = "Away"
+    static var list = "Away"
+
+    static func sync(list: String) {
+        onPage = true
+        see = "Here"
+        self.list = list
+    }
+
+    static func close() {
+        onPage = false
+        see = "Away"
+        list = "Away"
+    }
+}
+
 private struct VoicePage: View {
     let navigation: GSNavigation
     var body: some View {
         GSPageHeading(section: .voice, subtitle: "")
             .padding(.bottom, -GS.cardGap)
+            .onAppear { publishWordButtons() }
+            .onDisappear { WordButtonVoice.close() }
+            .onChange(of: wordToken) { publishWordButtons() }
         ZeusVoiceCards(navigation: navigation)
         GSCard("Talk to Zeus") {
             HStack {
@@ -1536,7 +1559,11 @@ private struct VoicePage: View {
             words("xmark.circle", "Deny", "voice.denyWords")
             GSDivider()
             words("arrow.up.forward.app", "Open the app", "voice.openWords")
-            Button("Reset the default words") { store.actions["voice.resetWords"]?() }.buttonStyle(GSButtonStyle()).padding(.bottom, 6)
+            HStack(spacing: 8) {
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the keyword reset button says") { WordButtonVoice.speakWords() }
+                Button("Reset the default words") { store.actions["voice.resetWords"]?() }.buttonStyle(GSButtonStyle())
+            }
+            .padding(.bottom, 6)
         }
     }
 
@@ -1551,6 +1578,18 @@ private struct VoicePage: View {
                 .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(GS.buttonStroke, lineWidth: 1))
                 .accessibilityLabel("\(title) keywords")
         }
+    }
+
+    /// Reset the default words follows the voice page. A custom list is one that no longer matches. Reading this does not reset it.
+    private var wordToken: String {
+        let approve = KeywordSetupAsk.wordState(store.string("voice.approveWords"), default: KeywordSetupAsk.approveDefault)
+        let deny = KeywordSetupAsk.wordState(store.string("voice.denyWords"), default: KeywordSetupAsk.denyDefault)
+        let open = KeywordSetupAsk.wordState(store.string("voice.openWords"), default: KeywordSetupAsk.openDefault)
+        return approve == "Custom" || deny == "Custom" || open == "Custom" ? "Custom" : "Default"
+    }
+
+    private func publishWordButtons() {
+        WordButtonVoice.sync(list: wordToken)
     }
 }
 

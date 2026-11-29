@@ -31625,6 +31625,68 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The keyword reset button, or a spoken "what does the keyword reset button say", says Reset the default words.
+    func sayWordButtons() {
+        presentWordButtons(speak: true)
+    }
+
+    private func answerWordButtons(speak: Bool) -> TurnResult {
+        presentWordButtons(speak: speak)
+        return TurnResult(spoken: wordButtonLine())
+    }
+
+    private func presentWordButtons(speak: Bool) {
+        let parts = wordButtonParts()
+        let line = WordButtonAsk.line(see: parts.see, list: parts.list)
+        let plan = WordButtonDraw.plan(see: parts.see, list: parts.list)
+        buddy.idle()
+        showWordButtons(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same Reset the default words button the voice page draws. Nothing is reset.
+    private func wordButtonParts() -> (see: String, list: String) {
+        guard WordButtonVoice.onPage else { return ("Away", "Away") }
+        return (WordButtonVoice.see, WordButtonVoice.list)
+    }
+
+    private func wordButtonLine() -> String {
+        let parts = wordButtonParts()
+        return WordButtonAsk.line(see: parts.see, list: parts.list)
+    }
+
+    /// Draws Phrase, then the two facts. The caller speaks the full line.
+    private func showWordButtons(_ plan: WordButtonDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyWordButtons(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyWordButtons(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyWordButtons(_ plan: WordButtonDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -34182,6 +34244,11 @@ final class VoiceTurnController {
         }
         if GearButtonAsk.matches(transcript) {
             let result = answerGearButtons(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if WordButtonAsk.matches(transcript) {
+            let result = answerWordButtons(speak: speak)
             remember(transcript, result.spoken)
             return result
         }
