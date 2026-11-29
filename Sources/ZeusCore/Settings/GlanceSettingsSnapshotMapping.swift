@@ -10,7 +10,7 @@ public enum GlanceSettingsSnapshotMapping {
 
     /// Case-insensitive match on GSSection raw ids, titles, and legacy aliases (R24 debug open-settings).
     public static func resolveSectionID(_ name: String) -> String? {
-        let key = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let key = GlanceSectionIDBox.trimmedName(name).lowercased()
         guard !key.isEmpty else { return nil }
         let live: Set<String> = [
             "general", "appearance", "sounds", "notifications", "shortcuts", "insomnia",
