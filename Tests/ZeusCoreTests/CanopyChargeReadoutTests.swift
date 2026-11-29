@@ -37,8 +37,8 @@ struct CanopyChargeReadoutTests {
         #expect(CanopyChargeReadout.title(closed: false, raw: 80, age: 0, note: "Secret Buds") == "")
         #expect(CanopyChargeReadout.title(closed: false, raw: 1, age: 0, note: "\u{200B}") == "")
         #expect(CanopyChargeReadout.title(closed: false, raw: 100, age: -1, note: "Secret Buds") == "")
-        #expect(CanopyChargeReadout.title(closed: false, raw: 50, age: BatteryBook.lastKnownLifetime - 0.001, note: "lid") == "")
-        #expect(BatteryReading.canopyChargeReadout(closed: false, raw: 40, age: 0.001, note: "Secret Buds") == "")
+        #expect(CanopyChargeReadout.title(closed: false, raw: 50, age: CanopyChargeReadout.lastKnownLifetime - 0.001, note: "lid") == "")
+        #expect(EarbudsCuePolicyBox.canopyChargeReadout(closed: false, raw: 40, age: 0.001, note: "Secret Buds") == "")
         let closed = CanopyChargeReadout.title(closed: true, raw: 80, age: 0, note: "")
         #expect(closed == "Closed")
         #expect(!closed.contains("Secret"))
@@ -46,11 +46,11 @@ struct CanopyChargeReadoutTests {
     }
 
     @Test func aClosedRouteWinsAndANoteKeepsTheThreeScalars() {
-        #expect(CanopyChargeReadout.title(closed: true, raw: 0, age: BatteryBook.lastKnownLifetime, note: " \t\n\r\u{00A0}") == "Closed")
+        #expect(CanopyChargeReadout.title(closed: true, raw: 0, age: CanopyChargeReadout.lastKnownLifetime, note: " \t\n\r\u{00A0}") == "Closed")
         #expect(CanopyChargeReadout.title(closed: true, raw: 80, age: 0, note: " lid ") == "Closed lid")
         #expect(CanopyChargeReadout.title(closed: true, raw: 80, age: 0, note: "\u{200B}") == "Closed \u{200B}")
         #expect(CanopyChargeReadout.title(closed: true, raw: 1, age: 4, note: " \u{200B} ") == "Closed \u{200B}")
-        #expect(BatteryReading.canopyChargeReadout(closed: true, raw: 80, age: 0, note: "\t\u{200B}\n") == "Closed \u{200B}")
+        #expect(EarbudsCuePolicyBox.canopyChargeReadout(closed: true, raw: 80, age: 0, note: "\t\u{200B}\n") == "Closed \u{200B}")
     }
 
     @Test func anUnreadableNumberStaysQuietAndNeverSaysZero() {
@@ -58,19 +58,20 @@ struct CanopyChargeReadoutTests {
         #expect(CanopyChargeReadout.title(closed: false, raw: 0, age: 0, note: "") == "Quiet")
         #expect(CanopyChargeReadout.title(closed: false, raw: -1, age: 0, note: "") == "Quiet")
         #expect(CanopyChargeReadout.title(closed: false, raw: 101, age: 0, note: "") == "Quiet")
-        #expect(CanopyChargeReadout.title(closed: false, raw: 255, age: BatteryBook.lastKnownLifetime, note: "") == "Quiet")
+        #expect(CanopyChargeReadout.title(closed: false, raw: 255, age: CanopyChargeReadout.lastKnownLifetime, note: "") == "Quiet")
         let zero = CanopyChargeReadout.title(closed: false, raw: 0, age: 0, note: "")
         #expect(!zero.contains("0"))
         #expect(CanopyChargeReadout.title(closed: false, raw: 0, age: 0, note: "\u{000B}") == "Quiet \u{000B}")
         #expect(CanopyChargeReadout.title(closed: false, raw: nil, age: 9, note: "\n\u{200B}\r") == "Quiet \u{200B}")
-        #expect(BatteryReading.canopyChargeReadout(closed: false, raw: 0, age: 0, note: "\u{000B}lid") == "Quiet \u{000B}lid")
+        #expect(EarbudsCuePolicyBox.canopyChargeReadout(closed: false, raw: 0, age: 0, note: "\u{000B}lid") == "Quiet \u{000B}lid")
     }
 
     @Test func anExpiredStampSaysUnknown() {
-        #expect(CanopyChargeReadout.title(closed: false, raw: 50, age: BatteryBook.lastKnownLifetime, note: "") == "Unknown")
-        #expect(CanopyChargeReadout.title(closed: false, raw: 1, age: BatteryBook.lastKnownLifetime + 1, note: "lid") == "Unknown lid")
-        #expect(CanopyChargeReadout.title(closed: false, raw: 100, age: BatteryBook.lastKnownLifetime, note: "\u{3000}") == "Unknown \u{3000}")
+        #expect(CanopyChargeReadout.lastKnownLifetime == BatteryBook.lastKnownLifetime)
+        #expect(CanopyChargeReadout.title(closed: false, raw: 50, age: CanopyChargeReadout.lastKnownLifetime, note: "") == "Unknown")
+        #expect(CanopyChargeReadout.title(closed: false, raw: 1, age: CanopyChargeReadout.lastKnownLifetime + 1, note: "lid") == "Unknown lid")
+        #expect(CanopyChargeReadout.title(closed: false, raw: 100, age: CanopyChargeReadout.lastKnownLifetime, note: "\u{3000}") == "Unknown \u{3000}")
         #expect(CanopyChargeReadout.title(closed: false, raw: 80, age: 1800, note: "\u{00A0}\u{3000}\u{00A0}") == "Unknown \u{3000}")
-        #expect(BatteryReading.canopyChargeReadout(closed: false, raw: 80, age: BatteryBook.lastKnownLifetime, note: "\u{3000}lid") == "Unknown \u{3000}lid")
+        #expect(EarbudsCuePolicyBox.canopyChargeReadout(closed: false, raw: 80, age: CanopyChargeReadout.lastKnownLifetime, note: "\u{3000}lid") == "Unknown \u{3000}lid")
     }
 }
