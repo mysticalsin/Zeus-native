@@ -36,3 +36,74 @@ struct BeamerPlaceDrawTests {
         #expect(!BeamerPlaceAsk.matches("what's playing"))
     }
 }
+
+/// A zero-width space stays on the name trim inside `BeamerPlaceAsk.line` and `BeamerPlaceDraw.plan`.
+/// These tests name the blanks. Linux `CharacterSet.whitespacesAndNewlines` treats U+200B as blank.
+@Suite("Beamer place line box")
+struct BeamerPlaceLineBoxTests {
+    @Test func blankScalarsAreSpaceTabNewlineCarriageReturnAndNoBreakSpace() {
+        #expect(BeamerPlaceLineBox.blankScalars == Set<Unicode.Scalar>([
+            " ", "\t", "\n", "\r", "\u{00A0}",
+        ]))
+        #expect(BeamerPlaceLineBox.blankScalars.count == 5)
+        #expect(BeamerPlaceLineBox.blankScalars.contains(" "))
+        #expect(BeamerPlaceLineBox.blankScalars.contains("\t"))
+        #expect(BeamerPlaceLineBox.blankScalars.contains("\n"))
+        #expect(BeamerPlaceLineBox.blankScalars.contains("\r"))
+        #expect(BeamerPlaceLineBox.blankScalars.contains("\u{00A0}"))
+        #expect(!BeamerPlaceLineBox.blankScalars.contains("\u{200B}"))
+        #expect(!BeamerPlaceLineBox.blankScalars.contains("\u{000B}"))
+        #expect(!BeamerPlaceLineBox.blankScalars.contains("\u{3000}"))
+    }
+
+    @Test func aZeroWidthSpaceStaysOnTheTrimmedLine() {
+        let name = "MacBook"
+        #expect(BeamerPlaceLineBox.trimmedLine("\u{200B}") == "\u{200B}")
+        #expect(BeamerPlaceLineBox.trimmedLine(" \u{200B} ") == "\u{200B}")
+        #expect(BeamerPlaceLineBox.trimmedLine("\t\u{200B}\n") == "\u{200B}")
+        #expect(BeamerPlaceLineBox.trimmedLine("\u{200B}" + name) == "\u{200B}" + name)
+        #expect(BeamerPlaceLineBox.trimmedLine(name + "\u{200B}") == name + "\u{200B}")
+        #expect(BeamerPlaceLineBox.trimmedLine("Mac\u{200B}Book") == "Mac\u{200B}Book")
+        #expect(BeamerPlaceLineBox.trimmedLine(" \t\n\r\u{00A0}") == "")
+        #expect(BeamerPlaceLineBox.trimmedLine("") == "")
+        #expect(BeamerPlaceLineBox.trimmedLine("\u{000B}" + name) == "\u{000B}" + name)
+        #expect(BeamerPlaceLineBox.trimmedLine("\u{3000}" + name) == "\u{3000}" + name)
+        #expect(BeamerPlaceLineBox.trimmedLine(" \t" + name + "\r\n") == name)
+        #expect(BeamerPlaceLineBox.trimmedLine("\u{00A0}" + name + "\u{00A0}") == name)
+        #expect(BeamerPlaceLineBox.trimmedLine(name) == name)
+        #expect(BeamerPlaceLineBox.trimmedLine("\n") == "")
+        #expect(BeamerPlaceLineBox.trimmedLine("\r") == "")
+        #expect(BeamerPlaceLineBox.trimmedLine("\n\u{200B}\r") == "\u{200B}")
+        #expect(BeamerPlaceLineBox.trimmedLine("\n\u{200B}\n") == "\u{200B}")
+        #expect(BeamerPlaceLineBox.trimmedLine("\u{00A0}\u{200B}\u{00A0}") == "\u{200B}")
+        #expect(BeamerPlaceLineBox.trimmedLine("\u{3000}") == "\u{3000}")
+        #expect(BeamerPlaceLineBox.trimmedLine("\u{000B}") == "\u{000B}")
+        #expect(BeamerPlaceLineBox.trimmedLine("a\nb") == "a\nb")
+    }
+
+    @Test func aZeroWidthSpaceStaysOnTheBeamerPlaceName() {
+        let name = "MacBook"
+        let spoken = "Your keyboard and mouse are on \(name)."
+        #expect(BeamerPlaceAsk.line(phase: "Driving", name: " \t" + name + "\r\n") == spoken)
+        #expect(BeamerPlaceAsk.line(phase: "Driving", name: "\u{00A0}" + name + "\u{00A0}") == spoken)
+        #expect(BeamerPlaceAsk.line(phase: "Driving", name: "\u{200B}" + name) == "Your keyboard and mouse are on \u{200B}\(name).")
+        #expect(BeamerPlaceAsk.line(phase: "Driving", name: name + "\u{200B}") == "Your keyboard and mouse are on \(name)\u{200B}.")
+        #expect(BeamerPlaceAsk.line(phase: "Driving", name: "\u{000B}" + name) == "Your keyboard and mouse are on \u{000B}\(name).")
+        #expect(BeamerPlaceAsk.line(phase: "Driven", name: "\u{3000}" + name) == "\u{3000}\(name) is driving this Mac.")
+        #expect(BeamerPlaceAsk.line(phase: "Driving", name: "\u{200B}") == "Your keyboard and mouse are on \u{200B}.")
+        #expect(BeamerPlaceAsk.line(phase: "Driving", name: "\u{000B}") == "Your keyboard and mouse are on \u{000B}.")
+        #expect(BeamerPlaceAsk.line(phase: "Driving", name: "\u{3000}") == "Your keyboard and mouse are on \u{3000}.")
+        #expect(BeamerPlaceAsk.line(phase: "Driving", name: " ") == "I can't see Beamer.")
+        let kept = BeamerPlaceDraw.plan(phase: "Driving", name: " \t" + name + "\r\n")
+        #expect(kept.name == name)
+        #expect(kept.boltCaption(at: 0) == "Beamer")
+        #expect(kept.boltCaption(at: ExplainBeatSchedule.gap) == name)
+        let zero = BeamerPlaceDraw.plan(phase: "Driving", name: "\u{200B}")
+        #expect(zero.name == "\u{200B}")
+        #expect(zero.boltCaption(at: ExplainBeatSchedule.gap) == "\u{200B}")
+        #expect(BeamerPlaceDraw.plan(phase: "Driving", name: "\u{000B}").name == "\u{000B}")
+        #expect(BeamerPlaceDraw.plan(phase: "Driving", name: "\u{3000}").name == "\u{3000}")
+        #expect(BeamerPlaceDraw.plan(phase: "Driving", name: " ").name == "")
+        #expect(BeamerPlaceDraw.plan(phase: "Driving", name: "\u{00A0}").name == "")
+    }
+}
