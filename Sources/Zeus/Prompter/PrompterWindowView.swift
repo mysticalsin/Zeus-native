@@ -44,6 +44,11 @@ enum PrompterSlidesVoice {
     static var speakSlides: () -> Void = {}
 }
 
+/// Import Script, Edit Script, and Reload Speaker Notes. Nothing is imported or reloaded.
+enum ScriptButtonVoice {
+    static var speakScript: () -> Void = {}
+}
+
 /// The empty-notes buttons speak Try again, and whether Open Settings is beside it.
 /// Nothing is reloaded and Settings is not opened.
 enum PrompterNoteVoice {
@@ -238,6 +243,7 @@ struct PrompterWindowView: View {
             GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the prompter button says") { PrompterPlayVoice.speakPlay() }
             GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how the prompter script is set") { PrompterRollVoice.speakRoll() }
             GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the prompter slides menu says") { PrompterSlidesVoice.speakSlides() }
+            GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the prompter script button says") { ScriptButtonVoice.speakScript() }
             GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the prompter notes button says") { PrompterNoteVoice.speakNotes() }
             GlyphButton(symbol: "backward.end.fill", size: 10, label: "Previous cue (Left arrow)") { actions.jumpCue(false) }
             GlyphButton(symbol: "forward.end.fill", size: 10, label: "Next cue (Right arrow)") { actions.jumpCue(true) }
