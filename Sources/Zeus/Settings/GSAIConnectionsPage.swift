@@ -47,6 +47,26 @@ enum HookButtonVoice {
     }
 }
 
+/// Cursor and Gemini connect buttons. Nothing is installed or connected.
+enum TwinButtonVoice {
+    static var speakTwin: () -> Void = {}
+    static var onPage = false
+    static var cursor = "Away"
+    static var gemini = "Away"
+
+    static func sync(cursor: String, gemini: String) {
+        onPage = true
+        self.cursor = cursor
+        self.gemini = gemini
+    }
+
+    static func close() {
+        onPage = false
+        cursor = "Away"
+        gemini = "Away"
+    }
+}
+
 /// ChatGPT and Grok row buttons. Nothing is installed or opened.
 enum DeskButtonVoice {
     static var speakDesk: () -> Void = {}
@@ -101,6 +121,7 @@ struct AIConnectionsPage: View {
         GSCard("Agents") {
             HStack {
                 Spacer(minLength: 0)
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the extra agent button says") { TwinButtonVoice.speakTwin() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the agent connect button says") { HookButtonVoice.speakHook() }
                 GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the install row button says") { InstallButtonVoice.speakInstall() }
             }
@@ -110,10 +131,11 @@ struct AIConnectionsPage: View {
             }
             if let message = services.connectMessage { GSInfo(text: message) }
         }
-        .onAppear { publishInstallButtons(); publishHookButtons() }
-        .onDisappear { InstallButtonVoice.close(); HookButtonVoice.close() }
+        .onAppear { publishInstallButtons(); publishHookButtons(); publishTwinButtons() }
+        .onDisappear { InstallButtonVoice.close(); HookButtonVoice.close(); TwinButtonVoice.close() }
         .onChange(of: installToken) { publishInstallButtons() }
         .onChange(of: hookToken) { publishHookButtons() }
+        .onChange(of: twinToken) { publishTwinButtons() }
         GSCard("Apps") {
             HStack {
                 Spacer(minLength: 0)
@@ -208,6 +230,13 @@ struct AIConnectionsPage: View {
 
     private func publishHookButtons() {
         HookButtonVoice.sync(claude: hookFace(.claudeCode), codex: hookFace(.codex))
+    }
+
+    /// Cursor and Gemini as those rows draw them. Reading this does not connect either one.
+    private var twinToken: String { "\(hookFace(.cursor))|\(hookFace(.gemini))" }
+
+    private func publishTwinButtons() {
+        TwinButtonVoice.sync(cursor: hookFace(.cursor), gemini: hookFace(.gemini))
     }
 
     /// ChatGPT and Grok as those rows draw them. Reading this does not open either app.

@@ -30940,6 +30940,68 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// The extra agent button, or a spoken "what does the extra agent button say", says Install, Sign in, Connect, or Repair.
+    func sayTwinButtons() {
+        presentTwinButtons(speak: true)
+    }
+
+    private func answerTwinButtons(speak: Bool) -> TurnResult {
+        presentTwinButtons(speak: speak)
+        return TurnResult(spoken: twinButtonLine())
+    }
+
+    private func presentTwinButtons(speak: Bool) {
+        let parts = twinButtonParts()
+        let line = TwinButtonAsk.line(cursor: parts.cursor, gemini: parts.gemini)
+        let plan = TwinButtonDraw.plan(cursor: parts.cursor, gemini: parts.gemini)
+        buddy.idle()
+        showTwinButtons(plan, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        buddy.showCaption(plan.boltCaption(at: 0))
+    }
+
+    /// The same Cursor and Gemini buttons the agents card draws. Nothing is connected.
+    private func twinButtonParts() -> (cursor: String, gemini: String) {
+        guard TwinButtonVoice.onPage else { return ("Away", "Away") }
+        return (TwinButtonVoice.cursor, TwinButtonVoice.gemini)
+    }
+
+    private func twinButtonLine() -> String {
+        let parts = twinButtonParts()
+        return TwinButtonAsk.line(cursor: parts.cursor, gemini: parts.gemini)
+    }
+
+    /// Draws Twin, then the two facts. The caller speaks the full line.
+    private func showTwinButtons(_ plan: TwinButtonDraw, speak: Bool) {
+        clearDrawingForNewTurn()
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        let beats = plan.schedule.indexes
+        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        flyTwinButtons(plan, at: 0, shot: shot)
+        explainReveal = Task { @MainActor [weak self] in
+            for (offset, beat) in beats.dropFirst().enumerated() {
+                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                guard let self, !Task.isCancelled else { return }
+                self.presenter.reveal(sentence: beat, token: token)
+                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                self.flyTwinButtons(plan, at: elapsed, shot: shot)
+                self.buddy.showCaption(plan.boltCaption(at: elapsed))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    private func flyTwinButtons(_ plan: TwinButtonDraw, at elapsed: TimeInterval, shot: ScreenShot) {
+        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+        buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
+    }
+
     /// The notch reads the day aloud. The board built for that brief is drawn while Zeus says it.
     func sayTodayBrief(_ text: String) {
         guard let plan = TodayController.shared.board else {
@@ -33442,6 +33504,11 @@ final class VoiceTurnController {
         }
         if MacButtonAsk.matches(transcript) {
             let result = answerMacButtons(speak: speak)
+            remember(transcript, result.spoken)
+            return result
+        }
+        if TwinButtonAsk.matches(transcript) {
+            let result = answerTwinButtons(speak: speak)
             remember(transcript, result.spoken)
             return result
         }
