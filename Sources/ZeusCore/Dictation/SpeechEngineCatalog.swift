@@ -101,7 +101,7 @@ public enum DictationVocabularyPrompt {
     /// prompt, so a capitalised and punctuated one keeps punctuation on, and the names in it are
     /// spelt the way they appear. Whisper reads at most 224 prompt tokens, so it stays short.
     public static func whisperPrompt(terms: [String], maxCharacters: Int = 400) -> String {
-        let cleaned = terms.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        let cleaned = terms.map { WhisperPromptBox.trimmedTerm($0) }.filter { !$0.isEmpty }
         guard !cleaned.isEmpty else { return "" }
         let lead = "Names: "
         var included: [String] = []
@@ -500,6 +500,39 @@ public enum ExplicitMeantClauseBox {
     /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
     public static func trimmedClause(_ clause: String) -> String {
         let scalars = clause.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, blankScalars.contains(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if blankScalars.contains(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
+    }
+}
+
+/// The blank trim for a term inside `DictationVocabularyPrompt.whisperPrompt`.
+/// This type does not call a recognizer, read a key, or send audio.
+public enum WhisperPromptBox {
+    /// Space, tab, newline, carriage return, and no-break space. U+200B is not a member.
+    /// Linux `CharacterSet.whitespacesAndNewlines` treats U+200B as blank, so a term is not asked of that set.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
+    public static func trimmedTerm(_ raw: String) -> String {
+        let scalars = raw.unicodeScalars
         var start = scalars.startIndex
         var end = scalars.endIndex
         while start < end, blankScalars.contains(scalars[start]) {
