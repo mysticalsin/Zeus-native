@@ -21,6 +21,26 @@ enum KokoroSetupVoice {
     static var speakKokoro: () -> Void = {}
 }
 
+/// Set up Kokoro, and the voice menu that replaces it. Nothing is downloaded.
+enum KokoroButtonVoice {
+    static var speakButton: () -> Void = {}
+    static var onPage = false
+    static var row = "Away"
+    static var menu = "Away"
+
+    static func sync(row: String, menu: String) {
+        onPage = true
+        self.row = row
+        self.menu = menu
+    }
+
+    static func close() {
+        onPage = false
+        row = "Away"
+        menu = "Away"
+    }
+}
+
 /// The named OpenAI and Gemini voices. A missing key stays none. Nothing is played or saved.
 enum CloudVoiceVoice {
     static var speakCloud: () -> Void = {}
@@ -319,6 +339,7 @@ struct ZeusVoiceCards: View {
                 HStack {
                     Spacer(minLength: 0)
                     GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say how Kokoro is set") { KokoroSetupVoice.speakKokoro() }
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Kokoro button says") { KokoroButtonVoice.speakButton() }
                 }
                 GSRow(symbol: "waveform.circle", title: "Kokoro on this Mac", text: kokoroText) {
                     if voice.settingUpKokoro { ProgressView().controlSize(.small) }
@@ -354,9 +375,11 @@ struct ZeusVoiceCards: View {
         .onAppear {
             now = Date()
             publishUseButtons()
+            publishKokoroButtons()
         }
-        .onDisappear { UseButtonVoice.close() }
+        .onDisappear { UseButtonVoice.close(); KokoroButtonVoice.close() }
         .onChange(of: useToken) { publishUseButtons() }
+        .onChange(of: kokoroToken) { publishKokoroButtons() }
         .onReceive(Timer.publish(every: 30, on: .main, in: .common).autoconnect()) { now = $0 }
         GSCard("Speech to text") {
             GSRow(symbol: "waveform.and.mic", title: "Hears you with", text: settings.engine.detail) {
@@ -375,6 +398,26 @@ struct ZeusVoiceCards: View {
     private var useToken: String {
         let parts = useParts()
         return "\(parts.use)|\(parts.hear)"
+    }
+
+    /// Set up Kokoro follows a chosen Kokoro that is not ready. The voice menu follows a finished setup. Reading this does not download it.
+    private var kokoroToken: String {
+        "\(voice.ttsProvider == .kokoro)|\(voice.kokoroReady)|\(voice.settingUpKokoro)"
+    }
+
+    private func publishKokoroButtons() {
+        let shown = voice.ttsProvider == .kokoro || voice.kokoroReady || voice.settingUpKokoro
+        guard shown else {
+            KokoroButtonVoice.close()
+            return
+        }
+        if voice.settingUpKokoro {
+            KokoroButtonVoice.sync(row: "Wait", menu: "Hidden")
+        } else if voice.kokoroReady {
+            KokoroButtonVoice.sync(row: "Ready", menu: "Shown")
+        } else {
+            KokoroButtonVoice.sync(row: "Set", menu: "Hidden")
+        }
     }
 
     private func useParts() -> (use: String, hear: String) {
