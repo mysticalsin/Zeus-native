@@ -33,7 +33,7 @@ public enum ScreenAwareness {
     }
 
     public static func isScreenQuestion(_ transcript: String) -> Bool {
-        let t = transcript.lowercased().trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
+        let t = ScreenAwarenessQuestionBox.trimmedQuestion(transcript)
         guard !t.isEmpty else { return false }
         return screenPhrases.contains(where: { t.contains($0) })
     }
