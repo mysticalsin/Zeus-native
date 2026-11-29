@@ -74,7 +74,7 @@ public struct SentenceSplitter: Sendable {
                     count += 1
                     inWord = false
                     if count == Self.firstChunkWords {
-                        let head = buffer[..<index].trimmingCharacters(in: .whitespacesAndNewlines)
+                        let head = LongFirstWordsBox.trimmedHead(String(buffer[..<index]))
                         buffer = String(buffer[index...])
                         return head
                     }
