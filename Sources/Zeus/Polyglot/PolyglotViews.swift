@@ -128,6 +128,22 @@ struct PolyglotBanner: View {
                 banner("info.circle", notice, button: polyglot.permissionPane == nil ? nil : "Open Settings", action: polyglot.openPermissionPane)
             }
         }
+        .onAppear { publishLangButtons() }
+        .onDisappear { LangButtonVoice.close() }
+        .onChange(of: langToken) { publishLangButtons() }
+    }
+
+    /// Download follows a needed pack that is not already downloading. Open Settings follows a permission notice.
+    private var langToken: String {
+        let download = polyglot.packNeeded != nil && !polyglot.isDownloadingPack
+        let pane = polyglot.notice != nil && polyglot.permissionPane != nil
+        return "\(download)|\(pane)"
+    }
+
+    private func publishLangButtons() {
+        let download = polyglot.packNeeded != nil && !polyglot.isDownloadingPack
+        let pane = polyglot.notice != nil && polyglot.permissionPane != nil
+        LangButtonVoice.sync(pack: download ? "Download" : "Hidden", pane: pane ? "Shown" : "Hidden")
     }
 
     private func banner(_ symbol: String, _ text: String, button: String?, action: @escaping () -> Void) -> some View {
@@ -137,6 +153,7 @@ struct PolyglotBanner: View {
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 4)
             if let button {
+                GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Polyglot banner button says") { LangButtonVoice.speakLang() }
                 Button(button, action: action)
                     .buttonStyle(.plain)
                     .font(TopBarStyle.label(11, .semibold)).foregroundStyle(Color.black)
@@ -166,6 +183,26 @@ enum PolyglotButtonVoice {
 /// The words stay unspoken. Nothing is downloaded or started.
 enum PolyglotBannerVoice {
     static var speakBanner: () -> Void = {}
+}
+
+/// Download and Open Settings on the Polyglot banners. Nothing is downloaded or opened.
+enum LangButtonVoice {
+    static var speakLang: () -> Void = {}
+    static var onPage = false
+    static var pack = "Away"
+    static var pane = "Away"
+
+    static func sync(pack: String, pane: String) {
+        onPage = true
+        self.pack = pack
+        self.pane = pane
+    }
+
+    static func close() {
+        onPage = false
+        pack = "Away"
+        pane = "Away"
+    }
 }
 
 /// The Polyglot tab: start and stop, the source and target, and the live captions.
@@ -232,6 +269,7 @@ struct PolyglotPage: View {
                         Circle().fill(polyglot.isListening ? TopBarStyle.rec : Color.white.opacity(0.25)).frame(width: 7, height: 7)
                         Text(languagePair).font(TopBarStyle.label(11, .semibold)).foregroundStyle(Theme.cloudSecondary)
                         GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say whether Polyglot needs a language pack") { PolyglotBannerVoice.speakBanner() }
+                        GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the Polyglot banner button says") { LangButtonVoice.speakLang() }
                         Spacer()
                         if polyglot.isListening { LevelBars(color: Theme.cloudSecondary, active: true, level: polyglot.level, height: 12) }
                     }
