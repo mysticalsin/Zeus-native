@@ -52,14 +52,25 @@ enum MenuBarMeterSampler {
         }
         guard result == KERN_SUCCESS else { return nil }
         // In use: active, wired and compressor pages. The panel also shows the machine's physical total.
+        // The counts are in kernel pages. `host_page_size` writes that size into a local. Reading
+        // `vm_kernel_page_size` is not concurrency-safe: it is a shared mutable Darwin variable.
+        guard let pageSize = kernelPageSize() else { return nil }
         let counts = MenuBarMemoryCounts(
             activePages: UInt64(stats.active_count),
             wiredPages: UInt64(stats.wire_count),
             compressorPages: UInt64(stats.compressor_page_count),
-            pageSize: UInt64(vm_kernel_page_size)
+            pageSize: pageSize
         )
         guard let used = MenuBarMemoryCounts.usedBytes(counts) else { return nil }
         return Memory(usedBytes: used, totalBytes: ProcessInfo.processInfo.physicalMemory)
+    }
+
+    /// Kernel page size for the host statistics, captured into a local by `host_page_size`.
+    /// A failed or zero read stays nil, so the meter shows memory as unavailable.
+    private static func kernelPageSize() -> UInt64? {
+        var size: vm_size_t = 0
+        guard host_page_size(mach_host_self(), &size) == KERN_SUCCESS, size > 0 else { return nil }
+        return UInt64(size)
     }
 
     /// The internal battery. A desktop Mac, or a failed read, has no percent.
