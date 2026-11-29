@@ -366,6 +366,26 @@ enum LlmButtonVoice {
     }
 }
 
+/// The endpoint Test button. Nothing is tested.
+enum ProbeButtonVoice {
+    static var speakProbe: () -> Void = {}
+    static var onPage = false
+    static var press = "Away"
+    static var mark = "Away"
+
+    static func sync(press: String, mark: String) {
+        onPage = true
+        self.press = press
+        self.mark = mark
+    }
+
+    static func close() {
+        onPage = false
+        press = "Away"
+        mark = "Away"
+    }
+}
+
 private struct AnyLLMCard: View {
     let services: OnboardingServices
     private var model: AIConnections { AIConnections.shared }
@@ -419,15 +439,17 @@ private struct AnyLLMCard: View {
             GSDivider()
             GSRow(title: "Test", text: testText) {
                 HStack(spacing: 10) {
+                    GlyphButton(symbol: "speaker.wave.2.fill", size: 11, tint: Theme.bolt, label: "Say what the endpoint test button says") { ProbeButtonVoice.speakProbe() }
                     Button("Test") { Task { await model.testEndpoint() } }
                         .buttonStyle(GSButtonStyle(prominent: true)).disabled(!model.anyLLM.isComplete)
                 }
             }
             if model.anyLLM.isInsecureRemote { GSInfo(text: "Plain http is only allowed for a server on this Mac. Use https.") }
         }
-        .onAppear { publishLlmButtons() }
-        .onDisappear { LlmButtonVoice.close() }
+        .onAppear { publishLlmButtons(); publishProbeButtons() }
+        .onDisappear { LlmButtonVoice.close(); ProbeButtonVoice.close() }
         .onChange(of: llmToken) { publishLlmButtons() }
+        .onChange(of: probeToken) { publishProbeButtons() }
     }
 
     /// Save key follows an empty field. Remove follows a saved key. Reading them does not save or remove it.
@@ -437,6 +459,23 @@ private struct AnyLLMCard: View {
         let save = model.keyDraft.isEmpty ? "Dim" : "Ready"
         let drop = model.anyLLMKeySaved ? "Shown" : "Hidden"
         LlmButtonVoice.sync(save: save, drop: drop)
+    }
+
+    /// Test follows a complete address and model. The mark follows the last check. Reading this does not test it.
+    private var probeToken: String { "\(model.anyLLM.isComplete)|\(probeMark)" }
+
+    private var probeMark: String {
+        switch model.anyLLMTest {
+        case .idle: "Idle"
+        case .testing: "Run"
+        case .passed: "Passed"
+        case .failed: "Failed"
+        }
+    }
+
+    private func publishProbeButtons() {
+        let press = model.anyLLM.isComplete ? "Ready" : "Dim"
+        ProbeButtonVoice.sync(press: press, mark: probeMark)
     }
 
     /// Return in an empty field must not remove the saved key (the Save button is disabled then too).
