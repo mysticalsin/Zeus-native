@@ -126,6 +126,20 @@ public struct PolyglotLanguageTracker: Sendable {
         if believed { current = code }
         return current
     }
+
+    /// Why this guess stayed. Empty when the guess may be used. Does not change `current`.
+    /// The language code is not spoken.
+    public func languageReadout(detection: (code: String, confidence: Double)?, wordCount: Int, note: String = "") -> String {
+        PolyglotLanguageReadout.title(
+            current: current,
+            detection: detection,
+            wordCount: wordCount,
+            expected: expected,
+            minimumConfidence: minimumConfidence,
+            strongConfidence: strongConfidence,
+            note: note
+        )
+    }
 }
 
 /// Groups finished utterances for Apple's translator: one request per source language (a session
@@ -371,5 +385,76 @@ public actor PolyglotPipeline {
             guard revision == targetRevision, content == contentRevision else { return }
             emit(.failed("Translation failed: \(error.localizedDescription)"))
         }
+    }
+}
+
+/// Words for a language guess the tracker did not take.
+///
+/// A missing detection stays quiet when nothing is known, and says Held when a
+/// language is already current. The same code, a long enough expected score, and
+/// a strong unexpected score stay quiet: the guess may be used, and the language
+/// code is not spoken. A phrase under three words says Short, unless nothing is
+/// current and the score is at least `strongConfidence`. An expected code below
+/// `minimumConfidence` says Low. Anything else below the strong score says
+/// Unexpected. A note is trimmed to space, tab, newline, carriage return, and
+/// U+00A0. U+200B, U+000B, and U+3000 stay.
+public enum PolyglotLanguageReadout {
+    /// Space, tab, newline, carriage return, and no-break space.
+    /// A zero-width space, a vertical tab, and an ideographic space stay.
+    /// Linux `CharacterSet.whitespacesAndNewlines` treats U+200B as blank, so a note is not asked of that set.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
+    public static func trimmedNote(_ raw: String) -> String {
+        let scalars = raw.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, blankScalars.contains(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if blankScalars.contains(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
+    }
+
+    /// Empty when the guess may be used, or when nothing is known. Otherwise the reason, then the trimmed note.
+    public static func title(current: String?, detection: (code: String, confidence: Double)?, wordCount: Int,
+                              expected: Set<String>, minimumConfidence: Double, strongConfidence: Double,
+                              note: String) -> String {
+        guard let detection else {
+            guard current != nil else { return "" }
+            return line("Held", note)
+        }
+        let code = PolyglotLanguage.base(detection.code)
+        if code == current { return "" }
+        if wordCount < 3 {
+            if current == nil, detection.confidence >= strongConfidence { return "" }
+            return line("Short", note)
+        }
+        let expectedCodes = Set(expected.map(PolyglotLanguage.base))
+        if expectedCodes.isEmpty || expectedCodes.contains(code) {
+            if detection.confidence >= minimumConfidence { return "" }
+            return line("Low", note)
+        }
+        if detection.confidence >= strongConfidence { return "" }
+        return line("Unexpected", note)
+    }
+
+    private static func line(_ head: String, _ note: String) -> String {
+        let extra = trimmedNote(note)
+        if extra.isEmpty { return head }
+        return "\(head) \(extra)"
     }
 }
