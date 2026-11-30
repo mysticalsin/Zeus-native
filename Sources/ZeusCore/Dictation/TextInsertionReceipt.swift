@@ -22,6 +22,16 @@ public struct TextInsertionReceipt: Equatable, Sendable {
         }
     }
 
+    /// Words for a field the receipt already judged. The field text is not an argument.
+    /// A role that is not a text field, or a field that cannot select and replace, stays quiet,
+    /// the same guard `supportsField` uses.
+    public static func supportReadout(role: String?, subrole: FieldSubrole,
+                                     canSelectRange: Bool, canReplaceSelection: Bool,
+                                     note: String = "") -> String {
+        TextInsertionSupportReadout.title(role: role, subrole: subrole, canSelectRange: canSelectRange,
+                                          canReplaceSelection: canReplaceSelection, note: note)
+    }
+
     public struct Owner: Equatable, Sendable {
         public var pid: Int32
         public var bundleID: String
@@ -179,5 +189,62 @@ public enum CorrectionPayloadBox {
             }
         }
         return String(String.UnicodeScalarView(scalars[start..<end]))
+    }
+}
+
+/// Words for a field the receipt already judged.
+///
+/// A role that is not a text field, or a field that cannot select and replace, stays quiet.
+/// An absent subrole speaks Field. A search field on a text field speaks Search. Any other
+/// subrole speaks Refused, including a search field on a text area. The field text is not an
+/// argument. A note is trimmed to space, tab, newline, carriage return, and U+00A0.
+/// U+200B, U+000B, and U+3000 stay.
+public enum TextInsertionSupportReadout {
+    /// Space, tab, newline, carriage return, and no-break space.
+    /// A zero-width space, a vertical tab, and an ideographic space stay.
+    /// Linux `CharacterSet.whitespacesAndNewlines` treats U+200B as blank, so a note is not asked of that set.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
+    public static func trimmedNote(_ raw: String) -> String {
+        let scalars = raw.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, blankScalars.contains(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if blankScalars.contains(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
+    }
+
+    /// Empty when the field cannot take a receipt. Otherwise the judgment, then the trimmed note when it is not empty.
+    public static func title(role: String?, subrole: TextInsertionReceipt.FieldSubrole,
+                             canSelectRange: Bool, canReplaceSelection: Bool, note: String) -> String {
+        guard role == "AXTextField" || role == "AXTextArea", canSelectRange, canReplaceSelection else { return "" }
+        let head: String
+        switch subrole {
+        case .absent:
+            head = "Field"
+        case .named("AXSearchField"):
+            head = role == "AXTextField" ? "Search" : "Refused"
+        case .named, .unreadable:
+            head = "Refused"
+        }
+        let extra = trimmedNote(note)
+        if extra.isEmpty { return head }
+        return "\(head) \(extra)"
     }
 }
