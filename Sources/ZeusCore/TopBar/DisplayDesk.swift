@@ -277,4 +277,74 @@ public enum DisplayDesk {
     private static func percent(_ unit: Double) -> Int {
         min(100, max(0, Int((unit * 100).rounded())))
     }
+
+    /// Words for a hardware or shade ask the desk already judged.
+    /// A unit that is not a finite 0...1, or a display the desk does not know, stays quiet,
+    /// the same guard `reduce` uses for `setHardware` and `setShade`.
+    /// An ask that matches the stored value speaks Same. A closed desk speaks Held.
+    /// An open desk speaks Write. The display id and name are not arguments.
+    public static func writeReadout(open: Bool, known: Bool, unit: Double?, current: Double?, note: String = "") -> String {
+        DisplayDeskWriteReadout.title(open: open, known: known, unit: unit, current: current, note: note)
+    }
+}
+
+/// Words for a hardware or shade ask the desk already judged.
+///
+/// A unit that is not a finite 0...1, or a display the desk does not know, stays quiet.
+/// An ask that matches the stored value speaks Same before the desk's open state is read.
+/// A closed desk speaks Held. An open desk speaks Write. The display id and name are not
+/// arguments. A note is trimmed to space, tab, newline, carriage return, and U+00A0.
+/// U+200B, U+000B, and U+3000 stay.
+public enum DisplayDeskWriteReadout {
+    /// Space, tab, newline, carriage return, and no-break space.
+    /// A zero-width space, a vertical tab, and an ideographic space stay.
+    /// Linux `CharacterSet.whitespacesAndNewlines` treats U+200B as blank, so a note is not asked of that set.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
+    public static func trimmedNote(_ raw: String) -> String {
+        let scalars = raw.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, blankScalars.contains(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if blankScalars.contains(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
+    }
+
+    /// Empty when the ask is refused. Otherwise the judgment, then the trimmed note when it is not empty.
+    public static func title(open: Bool, known: Bool, unit: Double?, current: Double?, note: String) -> String {
+        guard known, let unit = acceptedUnit(unit) else { return "" }
+        let head: String
+        if current == unit {
+            head = "Same"
+        } else if open {
+            head = "Write"
+        } else {
+            head = "Held"
+        }
+        let extra = trimmedNote(note)
+        if extra.isEmpty { return head }
+        return "\(head) \(extra)"
+    }
+
+    /// Finite 0...1, the same bound `unitLevel` uses before a hardware or shade write.
+    private static func acceptedUnit(_ value: Double?) -> Double? {
+        guard let value, value.isFinite, value >= 0, value <= 1 else { return nil }
+        return value
+    }
 }
