@@ -40,6 +40,11 @@ public struct PolyglotSegmenter: Sendable {
 
     public var isSpeaking: Bool { speaking }
 
+    /// Spoken hearing. Samples are not an argument. A note is trimmed by `SegmentHeardReadout`.
+    public func heard(note: String = "") -> String {
+        SegmentHeardReadout.title(speaking: isSpeaking, note: note)
+    }
+
     public mutating func feed(_ samples: [Float]) -> [Event] {
         pending.append(contentsOf: samples)
         var events: [Event] = []
@@ -120,5 +125,49 @@ public struct PolyglotSegmenter: Sendable {
         silentRun = 0
         speechFrames = 0
         preroll.removeAll()
+    }
+}
+
+/// Spoken hearing for one polyglot segment.
+///
+/// Quiet stays quiet. Hearing speaks `Hearing`. Samples are not spoken. A note is trimmed
+/// to space, tab, newline, carriage return, and U+00A0. U+200B, U+000B, and U+3000 stay.
+public enum SegmentHeardReadout {
+    /// Space, tab, newline, carriage return, and no-break space.
+    /// A zero-width space, a vertical tab, and an ideographic space stay.
+    /// Linux `CharacterSet.whitespacesAndNewlines` treats U+200B as blank, so a note is not asked of that set.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
+    public static func trimmedNote(_ raw: String) -> String {
+        let scalars = raw.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, blankScalars.contains(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if blankScalars.contains(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
+    }
+
+    /// Quiet when nothing is being heard. Otherwise Hearing, then the trimmed note when it is not empty.
+    public static func title(speaking: Bool, note: String) -> String {
+        guard speaking else { return "" }
+        let extra = trimmedNote(note)
+        if extra.isEmpty { return "Hearing" }
+        return "Hearing \(extra)"
     }
 }
