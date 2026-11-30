@@ -85,6 +85,12 @@ public struct ExplanationDiagnostics {
         public fileprivate(set) var peakPhysicalFootprintBytes: UInt64?
     }
 
+    /// Words for one counted failure. A note keeps a zero-width space.
+    /// This does not read a path, a token, or a clock.
+    public static func spokenFailure(_ failure: Failure, note: String = "") -> String {
+        ExplanationFailureReadout.title(failure: failure, note: note)
+    }
+
     private struct ActiveTurn {
         let token: TurnToken
         let began: Double
@@ -192,5 +198,55 @@ public struct ExplanationDiagnostics {
         let now = clock()
         guard now.isFinite, now >= 0, now >= (lastClock ?? 0) else { return nil }
         return now
+    }
+}
+
+/// Words for one counted explanation failure.
+/// Pure: it reads no clock, no path, and no token. A note keeps a zero-width space.
+public enum ExplanationFailureReadout {
+    /// Space, tab, newline, carriage return, and no-break space. U+200B is not a member.
+    /// Linux `CharacterSet.whitespacesAndNewlines` treats U+200B as blank, so a note is not asked of that set.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
+    public static func trimmedNote(_ raw: String) -> String {
+        let scalars = raw.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, blankScalars.contains(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if blankScalars.contains(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
+    }
+
+    /// Input, Provider, Invalid event, Rendering, Audio, Persistence, or Other.
+    /// A note that remains after the five-scalar trim is spoken after that word.
+    public static func title(failure: ExplanationDiagnostics.Failure, note: String = "") -> String {
+        let word: String
+        switch failure {
+        case .input: word = "Input"
+        case .provider: word = "Provider"
+        case .invalidEvent: word = "Invalid event"
+        case .rendering: word = "Rendering"
+        case .audio: word = "Audio"
+        case .persistence: word = "Persistence"
+        case .other: word = "Other"
+        }
+        let trimmed = trimmedNote(note)
+        return trimmed.isEmpty ? word : "\(word) \(trimmed)"
     }
 }
