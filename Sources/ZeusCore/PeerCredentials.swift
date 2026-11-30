@@ -135,6 +135,12 @@ public enum PeerCheck {
         }
     }
 
+    /// Why this credential stayed off the socket. Empty when the peer may connect.
+    /// The uid and the program name are not spoken. This does not change `decide`.
+    public static func credentialReadout(_ policy: PeerPolicy, ownUID: UInt32, peer: PeerIdentity?, note: String = "") -> String {
+        PeerCredentialReadout.title(policy: policy, ownUID: ownUID, peer: peer, note: note)
+    }
+
     /// Reads the connected peer's uid (getpeereid, the LOCAL_PEERCRED data), pid (LOCAL_PEERPID)
     /// and executable path. Nil when the kernel will not say.
     public static func identify(fd: Int32) -> PeerIdentity? {
@@ -212,5 +218,64 @@ public enum ChromeSocketPeers {
     public static func policy(environment: [String: String]) -> PeerPolicy {
         if let override = environment["ZEUS_SUPPORT_DIR"], !override.isEmpty { return .sameUser }
         return .sameUserExecutable(allowedExecutables)
+    }
+}
+
+/// Words for a socket credential the check did not allow.
+///
+/// A missing peer says Unavailable. A different user says Owner. A signed-name
+/// policy with no path says Unknown, and a path whose file name is not in the
+/// allow list says Name. The same user, and a listed program, stay quiet. The
+/// uid and the program name are not spoken. A note is trimmed to space, tab,
+/// newline, carriage return, and U+00A0. U+200B, U+000B, and U+3000 stay.
+public enum PeerCredentialReadout {
+    /// Space, tab, newline, carriage return, and no-break space.
+    /// A zero-width space, a vertical tab, and an ideographic space stay.
+    /// Linux `CharacterSet.whitespacesAndNewlines` treats U+200B as blank, so a note is not asked of that set.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
+    public static func trimmedNote(_ raw: String) -> String {
+        let scalars = raw.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, blankScalars.contains(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if blankScalars.contains(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
+    }
+
+    /// Empty when the peer may connect. Otherwise the reason, then the trimmed note.
+    public static func title(policy: PeerPolicy, ownUID: UInt32, peer: PeerIdentity?, note: String) -> String {
+        guard let peer else { return line("Unavailable", note) }
+        guard peer.uid == ownUID else { return line("Owner", note) }
+        switch policy {
+        case .sameUser:
+            return ""
+        case .sameUserExecutable(let names):
+            guard let path = peer.executablePath, !path.isEmpty else { return line("Unknown", note) }
+            let name = (path as NSString).lastPathComponent
+            return names.contains(name) ? "" : line("Name", note)
+        }
+    }
+
+    private static func line(_ head: String, _ note: String) -> String {
+        let extra = trimmedNote(note)
+        if extra.isEmpty { return head }
+        return "\(head) \(extra)"
     }
 }
