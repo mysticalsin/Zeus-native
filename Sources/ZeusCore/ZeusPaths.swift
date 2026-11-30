@@ -55,4 +55,56 @@ public enum ZeusPaths {
         FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Application Support/Google/Chrome/NativeMessagingHosts/\(nativeHostName).json")
     }
+
+    /// Whether `ZEUS_SUPPORT_DIR` moved the support folder.
+    /// A missing or empty override stays home, the same gate `supportDirectory` uses.
+    /// The override path is not spoken.
+    public static func supportReadout(override: String?, note: String = "") -> String {
+        ZeusPathReadout.title(override: override, note: note)
+    }
+}
+
+/// Words for where Zeus keeps its support folder.
+///
+/// A missing or empty override stays home, the same gate `supportDirectory` uses.
+/// Any other override moved the folder. The path is not spoken. A note is trimmed
+/// to space, tab, newline, carriage return, and U+00A0. U+200B, U+000B, and U+3000 stay.
+public enum ZeusPathReadout {
+    /// Space, tab, newline, carriage return, and no-break space.
+    /// A zero-width space, a vertical tab, and an ideographic space stay.
+    /// Linux `CharacterSet.whitespacesAndNewlines` treats U+200B as blank, so a note is not asked of that set.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
+    public static func trimmedNote(_ raw: String) -> String {
+        let scalars = raw.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, blankScalars.contains(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if blankScalars.contains(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
+    }
+
+    /// `Home` when the override is missing or empty. `Moved` otherwise. The path is not spoken.
+    public static func title(override: String?, note: String) -> String {
+        let head = (override?.isEmpty == false) ? "Moved" : "Home"
+        let extra = trimmedNote(note)
+        if extra.isEmpty { return head }
+        return "\(head) \(extra)"
+    }
 }
