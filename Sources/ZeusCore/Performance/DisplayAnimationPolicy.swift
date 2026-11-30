@@ -10,6 +10,13 @@ public enum DisplayAnimationPolicy {
         return min(screenMaximum, preferred, maximumRequestedFramesPerSecond)
     }
 
+    /// Words for a rate this policy already chose. The display name is not an argument.
+    /// An unknown screen, or a preference that is not positive, stays quiet, the same guard
+    /// `requestedFramesPerSecond` uses.
+    public static func cadenceReadout(screenMaximum: Int, preferred: Int = 240, note: String = "") -> String {
+        DisplayCadenceReadout.title(screenMaximum: screenMaximum, preferred: preferred, note: note)
+    }
+
     public static func mayPublish(appeared: Bool, paused: Bool, reduceMotion: Bool,
                                   attached: Bool, hidden: Bool, windowVisible: Bool,
                                   miniaturized: Bool, windowAlpha: Double) -> Bool {
@@ -97,5 +104,62 @@ public struct DisplayCallbackMetrics: Equatable, Sendable {
     public mutating func recordCallbackWork(_ duration: Double) {
         guard duration.isFinite, duration >= 0 else { return }
         maximumCallbackWork = max(maximumCallbackWork, duration)
+    }
+}
+
+/// Words for a frame rate `requestedFramesPerSecond` already chose.
+///
+/// An unknown screen, or a preference that is not positive, stays quiet. A preference
+/// inside the screen and the packaged ceiling speaks Asked. The packaged ceiling speaks
+/// Ceiling when it is what the minimum kept. A lower screen speaks Screen. The display
+/// name is not an argument. A note is trimmed to space, tab, newline, carriage return,
+/// and U+00A0. U+200B, U+000B, and U+3000 stay.
+public enum DisplayCadenceReadout {
+    /// Space, tab, newline, carriage return, and no-break space.
+    /// A zero-width space, a vertical tab, and an ideographic space stay.
+    /// Linux `CharacterSet.whitespacesAndNewlines` treats U+200B as blank, so a note is not asked of that set.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
+    public static func trimmedNote(_ raw: String) -> String {
+        let scalars = raw.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, blankScalars.contains(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if blankScalars.contains(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
+    }
+
+    /// Empty when the screen or the preference cannot ask for frames.
+    /// Otherwise the limit that won, then the trimmed note when it is not empty.
+    public static func title(screenMaximum: Int, preferred: Int, note: String) -> String {
+        guard screenMaximum > 0, preferred > 0 else { return "" }
+        let rate = min(screenMaximum, preferred, DisplayAnimationPolicy.maximumRequestedFramesPerSecond)
+        let head: String
+        if rate == preferred {
+            head = "Asked"
+        } else if rate == DisplayAnimationPolicy.maximumRequestedFramesPerSecond {
+            head = "Ceiling"
+        } else {
+            head = "Screen"
+        }
+        let extra = trimmedNote(note)
+        if extra.isEmpty { return head }
+        return "\(head) \(extra)"
     }
 }
