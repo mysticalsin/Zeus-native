@@ -110,4 +110,65 @@ public enum PresentTimeline {
         }
         return lines.joined(separator: "\n")
     }
+
+    /// Words for a timeline this report already counted. The path is not an argument.
+    /// No cues and a timeline that was not stopped stay quiet, the same gate an empty schedule uses.
+    public static func timelineReadout(cueCount: Int, cancelled: Bool, usedEstimate: Bool, note: String = "") -> String {
+        SpeechTimelineReadout.title(cueCount: cueCount, cancelled: cancelled, usedEstimate: usedEstimate, note: note)
+    }
+}
+
+/// Words for a drawing timeline the speech already scheduled.
+///
+/// No cues and a timeline that was not stopped stay quiet. A stopped timeline
+/// speaks first, then an estimate, then a locked timeline. The path is not an
+/// argument. A note is trimmed to space, tab, newline, carriage return, and
+/// U+00A0. U+200B, U+000B, and U+3000 stay.
+public enum SpeechTimelineReadout {
+    /// Space, tab, newline, carriage return, and no-break space.
+    /// A zero-width space, a vertical tab, and an ideographic space stay.
+    /// Linux `CharacterSet.whitespacesAndNewlines` treats U+200B as blank, so a note is not asked of that set.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
+    public static func trimmedNote(_ raw: String) -> String {
+        let scalars = raw.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, blankScalars.contains(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if blankScalars.contains(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
+    }
+
+    /// Empty when nothing was scheduled and the timeline was not stopped.
+    /// Otherwise the ending, then the trimmed note when it is not empty.
+    public static func title(cueCount: Int, cancelled: Bool, usedEstimate: Bool, note: String) -> String {
+        guard cueCount > 0 || cancelled else { return "" }
+        let head: String
+        if cancelled {
+            head = "Stopped"
+        } else if usedEstimate {
+            head = "Estimate"
+        } else {
+            head = "Locked"
+        }
+        let extra = trimmedNote(note)
+        if extra.isEmpty { return head }
+        return "\(head) \(extra)"
+    }
 }
