@@ -465,3 +465,58 @@ public final class UnixSocketServer: @unchecked Sendable {
         }
     }
 }
+
+extension UnixSocket {
+    /// A close while this side is leaving is not a peer selection, so it stays quiet.
+    /// A peer close is spoken. The path and the pid are not arguments of these words.
+    public static func nextSelectionReadout(peerClosed: Bool, leaving: Bool, note: String = "") -> String {
+        NextSelectionReadout.title(peerClosed: peerClosed, leaving: leaving, note: note)
+    }
+}
+
+/// Words for a socket close.
+///
+/// A close while this side is leaving is not a peer selection, so it stays quiet.
+/// A peer close is spoken. The path and the pid are not arguments. A note is
+/// trimmed to space, tab, newline, carriage return, and U+00A0. U+200B, U+000B,
+/// and U+3000 stay.
+public enum NextSelectionReadout {
+    /// Space, tab, newline, carriage return, and no-break space.
+    /// A zero-width space, a vertical tab, and an ideographic space stay.
+    /// Linux `CharacterSet.whitespacesAndNewlines` treats U+200B as blank, so a note is not asked of that set.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
+    public static func trimmedNote(_ raw: String) -> String {
+        let scalars = raw.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, blankScalars.contains(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if blankScalars.contains(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
+    }
+
+    /// Empty when this side is leaving, or when the peer did not close.
+    /// Otherwise Peer, then the trimmed note.
+    public static func title(peerClosed: Bool, leaving: Bool, note: String = "") -> String {
+        guard peerClosed, !leaving else { return "" }
+        let extra = trimmedNote(note)
+        if extra.isEmpty { return "Peer" }
+        return "Peer \(extra)"
+    }
+}
