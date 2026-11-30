@@ -91,6 +91,56 @@ public enum ChatHotkey: String, CaseIterable, Codable, Identifiable, Sendable {
     public static func stored(_ raw: String?) -> ChatHotkey {
         raw.flatMap(ChatHotkey.init(rawValue:)) ?? standard
     }
+
+    /// The Shortcuts menu line. The note is trimmed by `ChatHotkeyReadout`.
+    public func menuReadout(note: String = "") -> String {
+        ChatHotkeyReadout.title(choice: self, note: note)
+    }
+}
+
+/// Words for the chat shortcut the Shortcuts menu is showing.
+///
+/// Off stays Off. A chosen chord uses its menu title. A note is trimmed to space,
+/// tab, newline, carriage return, and U+00A0. U+200B, U+000B, and U+3000 stay.
+/// A key code is not an argument.
+public enum ChatHotkeyReadout {
+    /// Space, tab, newline, carriage return, and no-break space.
+    /// A zero-width space, a vertical tab, and an ideographic space stay.
+    /// Linux `CharacterSet.whitespacesAndNewlines` treats U+200B as blank, so a note is not asked of that set.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
+    public static func trimmedNote(_ raw: String) -> String {
+        let scalars = raw.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, blankScalars.contains(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if blankScalars.contains(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
+    }
+
+    /// The menu title, then the trimmed note when it is not empty.
+    public static func title(choice: ChatHotkey, note: String) -> String {
+        let head = choice.menuTitle
+        let extra = trimmedNote(note)
+        if extra.isEmpty { return head }
+        return "\(head) \(extra)"
+    }
 }
 
 /// Which Carbon hot key fired. Every registration owns one signature, and a handler answers
