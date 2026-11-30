@@ -43,4 +43,55 @@ public struct LocalAnswerDraw: Equatable, Sendable {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? "Here" : String(trimmed.prefix(boltLimit))
     }
+
+    /// Words for an answer the card can draw. The answer text is not copied.
+    public static func answerReadout(answer: String, note: String = "") -> String {
+        LocalAnswerReadout.title(answer: answer, note: note)
+    }
+}
+
+/// Words for a local answer the card can draw.
+///
+/// A blank answer stays quiet. A drawn answer speaks Answer, then the trimmed note
+/// when it is not empty. The answer text is not copied into the spoken line. A note
+/// is trimmed to space, tab, newline, carriage return, and U+00A0. U+200B, U+000B,
+/// and U+3000 stay.
+public enum LocalAnswerReadout {
+    /// Space, tab, newline, carriage return, and no-break space.
+    /// A zero-width space, a vertical tab, and an ideographic space stay.
+    /// Linux `CharacterSet.whitespacesAndNewlines` treats U+200B as blank, so a note is not asked of that set.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
+    public static func trimmedNote(_ raw: String) -> String {
+        let scalars = raw.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, blankScalars.contains(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if blankScalars.contains(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
+    }
+
+    /// Empty when the answer is blank. Otherwise Answer, then the trimmed note when it is not empty.
+    public static func title(answer: String, note: String) -> String {
+        guard !trimmedNote(answer).isEmpty else { return "" }
+        let extra = trimmedNote(note)
+        if extra.isEmpty { return "Answer" }
+        return "Answer \(extra)"
+    }
 }
