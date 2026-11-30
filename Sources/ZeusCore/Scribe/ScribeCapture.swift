@@ -63,6 +63,12 @@ public enum ScribeCaptureWindow {
               start.isFinite, acknowledgedAt.isFinite, duration.isFinite, duration > 0 else { return false }
         return start >= acknowledgedAt
     }
+
+    /// Words for a block this window already judged. The session id is not an argument.
+    public static func readout(start: TimeInterval?, duration: TimeInterval,
+                               acknowledgedAt: TimeInterval?, note: String = "") -> String {
+        ScribeCaptureReadout.title(start: start, duration: duration, acknowledgedAt: acknowledgedAt, note: note)
+    }
 }
 
 /// Facts reported by a capture provider. The session machine only moves on these, never on timers.
@@ -96,4 +102,52 @@ public protocol ScribeCaptureProvider: Sendable {
         events: @escaping @Sendable (ScribeCaptureEvent) -> Void
     )
     func stop(session: ScribeSessionID)
+}
+
+/// Words for a block the capture window already judged.
+///
+/// A block that cannot be proved stays quiet. A block that starts before the
+/// acknowledgement is held. A block at or after it is in the meeting. The session
+/// id is not an argument. A note is trimmed to space, tab, newline, carriage return,
+/// and U+00A0. U+200B, U+000B, and U+3000 stay.
+public enum ScribeCaptureReadout {
+    /// Space, tab, newline, carriage return, and no-break space.
+    /// A zero-width space, a vertical tab, and an ideographic space stay.
+    /// Linux `CharacterSet.whitespacesAndNewlines` treats U+200B as blank, so a note is not asked of that set.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
+    public static func trimmedNote(_ raw: String) -> String {
+        let scalars = raw.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, blankScalars.contains(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if blankScalars.contains(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
+    }
+
+    /// Empty when the window cannot prove the block. Otherwise Held or In, then the trimmed note.
+    public static func title(start: TimeInterval?, duration: TimeInterval, acknowledgedAt: TimeInterval?, note: String) -> String {
+        guard let start, let acknowledgedAt,
+              start.isFinite, acknowledgedAt.isFinite, duration.isFinite, duration > 0 else { return "" }
+        let head = start >= acknowledgedAt ? "In" : "Held"
+        let extra = trimmedNote(note)
+        if extra.isEmpty { return head }
+        return "\(head) \(extra)"
+    }
 }
