@@ -9253,6 +9253,18 @@
         "file": "qa/closed-loop/tests/test_source_lint.py",
         "function": "test_wiki_actions_compiles_without_an_orphaned_memory_label"
       }
+    },
+    {
+      "id": "REG-1039",
+      "failure": "A color channel outside 0 to 255 was still written as a hex word.",
+      "features": [
+        "F08"
+      ],
+      "check": "portable-color-words",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ColorWordsTests.swift",
+        "function": "aChannelOutsideZeroTo255IsRefused"
+      }
     }
   ]
 }

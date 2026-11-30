@@ -221,6 +221,11 @@ GROUPS = {
         core("TopBar/DisplayDesk.swift"),
         tests("DisplayDeskTests"),
     ),
+    # Foundation only. Words for a supplied color. No screen read.
+    "color-words": (
+        core("TopBar/ColorWords.swift"),
+        tests("ColorWordsTests"),
+    ),
     "chimes": (
         core("Chime/ChimeSession.swift", "Chime/ChimeSettings.swift", "Chime/ChimeSoundResolver.swift",
              "Chime/ChimeTone.swift", "Chime/ChimeFileAccess.swift"),
