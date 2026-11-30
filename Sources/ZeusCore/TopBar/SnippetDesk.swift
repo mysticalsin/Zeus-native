@@ -145,6 +145,12 @@ public enum SnippetDesk {
         }
         return text
     }
+
+    /// Words for a save the desk already judged. The paste is not an argument.
+    /// A save that lands stays quiet, the same path `reduce` takes when both parts are accepted.
+    public static func saveReadout(trigger: String, body: String, note: String = "") -> String {
+        SnippetSaveReadout.title(trigger: trigger, body: body, note: note)
+    }
 }
 
 /// Rows for the notch list. Expansion does not depend on the list being open.
@@ -183,5 +189,68 @@ public struct SnippetDeskReadout: Equatable, Sendable {
                        accessibilityLabel: "\(snippet.trigger), \(pin)")
         }
         return SnippetDeskReadout(visible: true, title: "Snippets", rows: rows)
+    }
+}
+
+/// Words for a save the desk already judged.
+///
+/// A save that lands stays quiet, the same path `reduce` takes when both parts are accepted.
+/// A name that is empty or only space, tab, newline, carriage return, and U+00A0 speaks first,
+/// then any other refused name, then a refused body. The paste is not an argument.
+/// A note is trimmed to space, tab, newline, carriage return, and U+00A0.
+/// U+200B, U+000B, and U+3000 stay.
+public enum SnippetSaveReadout {
+    /// Space, tab, newline, carriage return, and no-break space.
+    /// A zero-width space, a vertical tab, and an ideographic space stay.
+    /// Linux `CharacterSet.whitespacesAndNewlines` treats U+200B as blank, so a note is not asked of that set.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
+    public static func trimmedNote(_ raw: String) -> String {
+        let scalars = raw.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, blankScalars.contains(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if blankScalars.contains(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
+    }
+
+    /// Empty when the save lands. Otherwise the refusal, then the trimmed note when it is not empty.
+    public static func title(trigger: String, body: String, note: String) -> String {
+        let head: String
+        if SnippetDesk.acceptedTrigger(trigger) == nil {
+            if trigger.unicodeScalars.allSatisfy(nameBlank) {
+                head = "No name"
+            } else {
+                head = "Split"
+            }
+        } else if SnippetDesk.acceptedBody(body) == nil {
+            head = "Empty"
+        } else {
+            return ""
+        }
+        let extra = trimmedNote(note)
+        if extra.isEmpty { return head }
+        return "\(head) \(extra)"
+    }
+
+    /// Space, tab, newline, carriage return, and no-break space. U+200B, U+000B, and U+3000 are not members.
+    private static func nameBlank(_ scalar: Unicode.Scalar) -> Bool {
+        scalar == " " || scalar == "\t" || scalar == "\n" || scalar == "\r" || scalar == "\u{00A0}"
     }
 }
