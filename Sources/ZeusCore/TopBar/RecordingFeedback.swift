@@ -13,6 +13,13 @@ public enum RecordingFeedback {
         return failedFormats == 0 ? .saved : .partial
     }
 
+    /// Words for a phase the producer already set. The clock is not an argument.
+    /// A session that is not the current one stays quiet, the same session check
+    /// `Completion.snapshot` uses.
+    public static func phaseReadout(phase: Phase, sessionKey: String, currentSessionKey: String, note: String = "") -> String {
+        RecordingPhaseReadout.title(phase: phase, sessionKey: sessionKey, currentSessionKey: currentSessionKey, note: note)
+    }
+
     public struct Snapshot: Equatable, Sendable {
         public let producer: Producer
         public let phase: Phase
@@ -217,5 +224,61 @@ public enum RecordingFeedback {
                          beamOpacity: reduceTransparency ? 0 : 0.6 * (1 - reveal), elapsed: time)
         }
         return Frame(visible: true, reveal: 1, blur: 0, beamOpacity: reduceTransparency ? 0 : 0.6, elapsed: time)
+    }
+}
+
+/// Words for a phase the producer already set.
+///
+/// A session that is not the current one stays quiet. A failed phase speaks Failed.
+/// A completed phase speaks Saved. A phase still in progress speaks Working. The clock
+/// is not an argument. A note is trimmed to space, tab, newline, carriage return, and
+/// U+00A0. U+200B, U+000B, and U+3000 stay.
+public enum RecordingPhaseReadout {
+    /// Space, tab, newline, carriage return, and no-break space.
+    /// A zero-width space, a vertical tab, and an ideographic space stay.
+    /// Linux `CharacterSet.whitespacesAndNewlines` treats U+200B as blank, so a note is not asked of that set.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
+    public static func trimmedNote(_ raw: String) -> String {
+        let scalars = raw.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, blankScalars.contains(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if blankScalars.contains(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
+    }
+
+    /// Empty when the session is not the current one.
+    /// Otherwise the phase the producer set, then the trimmed note when it is not empty.
+    public static func title(phase: RecordingFeedback.Phase, sessionKey: String, currentSessionKey: String, note: String) -> String {
+        guard sessionKey == currentSessionKey else { return "" }
+        let head: String
+        switch phase {
+        case .failed:
+            head = "Failed"
+        case .completed:
+            head = "Saved"
+        case .starting, .finishing, .writing, .exporting:
+            head = "Working"
+        }
+        let extra = trimmedNote(note)
+        if extra.isEmpty { return head }
+        return "\(head) \(extra)"
     }
 }
