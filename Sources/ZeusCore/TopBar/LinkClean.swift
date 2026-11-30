@@ -27,6 +27,12 @@ public enum LinkClean {
         let lower = name.lowercased()
         return lower.hasPrefix("utm_") || named.contains(lower)
     }
+
+    /// Words for a link `cleaned` already judged. The site name is not an argument.
+    /// A string that is not an http or https link stays quiet, the same gate `cleaned` uses.
+    public static func cleanReadout(_ raw: String, note: String = "") -> String {
+        LinkCleanReadout.title(raw: raw, note: note)
+    }
 }
 
 /// The ends of a link. Five scalars only.
@@ -61,5 +67,60 @@ public enum LinkCleanBlankBox {
             }
         }
         return String(String.UnicodeScalarView(scalars[start..<end]))
+    }
+}
+
+/// Words for a link `cleaned` already judged.
+///
+/// A string that is not an http or https link stays quiet. A link returned unchanged
+/// speaks Kept. A rewritten link that still has a query speaks Cleaned. A rewritten
+/// link with no query speaks Plain. The site name is not an argument. A note is trimmed
+/// to space, tab, newline, carriage return, and U+00A0. U+200B, U+000B, and U+3000 stay.
+public enum LinkCleanReadout {
+    /// Space, tab, newline, carriage return, and no-break space.
+    /// A zero-width space, a vertical tab, and an ideographic space stay.
+    /// Linux `CharacterSet.whitespacesAndNewlines` treats U+200B as blank, so a note is not asked of that set.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
+    public static func trimmedNote(_ raw: String) -> String {
+        let scalars = raw.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, blankScalars.contains(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if blankScalars.contains(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
+    }
+
+    /// Empty when `cleaned` returns nil. Otherwise the decision, then the trimmed note when it is not empty.
+    public static func title(raw: String, note: String) -> String {
+        guard let cleaned = LinkClean.cleaned(raw) else { return "" }
+        let trimmed = LinkCleanBlankBox.trimmedLine(raw)
+        let head: String
+        if cleaned == trimmed {
+            head = "Kept"
+        } else if URLComponents(string: cleaned)?.queryItems?.isEmpty == false {
+            head = "Cleaned"
+        } else {
+            head = "Plain"
+        }
+        let extra = trimmedNote(note)
+        if extra.isEmpty { return head }
+        return "\(head) \(extra)"
     }
 }
