@@ -90,6 +90,11 @@ public enum SelectionRewrite {
     public static func shorter(_ text: String) -> String {
         SelectionEditBox.shorter(text)
     }
+
+    /// The notch line for an edit that is already planned. The before and after text are not arguments.
+    public static func editReadout(shown: Bool, kind: SelectionKind, accepted: Bool, note: String) -> String {
+        SelectionEditReadout.title(shown: shown, kind: kind, accepted: accepted, note: note)
+    }
 }
 
 public enum SelectionAcceptance {
@@ -116,5 +121,61 @@ public enum SelectionAcceptance {
         }
         let text = problems.isEmpty ? "PASS replace=hello draft=Thursday works clipboard=\(clip) sends=false" : "FAIL \(problems.joined(separator: ", "))"
         return (text, problems.isEmpty)
+    }
+}
+
+/// Words for the selection edit the notch is showing.
+///
+/// Nothing is spoken until an edit is on the notch. Return keeps the new text.
+/// A draft never says it will send. A note is trimmed to space, tab, newline,
+/// carriage return, and U+00A0. U+200B, U+000B, and U+3000 stay.
+/// The before and after text are not arguments.
+public enum SelectionEditReadout {
+    /// Space, tab, newline, carriage return, and no-break space.
+    /// A zero-width space, a vertical tab, and an ideographic space stay.
+    /// Linux `CharacterSet.whitespacesAndNewlines` treats U+200B as blank, so a note is not asked of that set.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
+    public static func trimmedNote(_ raw: String) -> String {
+        let scalars = raw.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, blankScalars.contains(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if blankScalars.contains(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
+    }
+
+    /// Empty when the notch is not showing an edit. Otherwise the step, then the trimmed note.
+    public static func title(shown: Bool, kind: SelectionKind, accepted: Bool, note: String) -> String {
+        guard shown else { return "" }
+        let head: String
+        if accepted {
+            head = "Accepted"
+        } else {
+            switch kind {
+            case .replace: head = "Replace"
+            case .draft: head = "Draft"
+            case .insert: head = "Insert"
+            }
+        }
+        let extra = trimmedNote(note)
+        if extra.isEmpty { return head }
+        return "\(head) \(extra)"
     }
 }
