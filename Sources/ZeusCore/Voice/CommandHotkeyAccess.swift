@@ -36,6 +36,17 @@ public enum CommandHotkeyAccess {
         case .denied: .degradeVoice
         }
     }
+
+    /// Words for a press the access check already decided. The key name is not an argument.
+    /// A press that waits stays quiet, the same wait `recover` returns when the key came up.
+    public static func pressReadout(voice: Voice, note: String = "") -> String {
+        CommandPressReadout.title(step: press(voice: voice), note: note)
+    }
+
+    /// Words after the prompt. A key that came up stays quiet. A denial still speaks.
+    public static func recoverReadout(voice: Voice, keyStillDown: Bool, note: String = "") -> String {
+        CommandPressReadout.title(step: recover(voice: voice, keyStillDown: keyStillDown), note: note)
+    }
 }
 
 /// Arms global key monitors once Accessibility or Input Monitoring is on.
@@ -85,4 +96,60 @@ public struct KeyListenRecovery: Equatable, Sendable {
 /// Zero is unset. `noteDelivered` refuses it, so the lines never appear.
 public enum DictateFileTrace {
     public static func keep(_ noted: Int) -> Int { noted > 0 ? noted : 0 }
+}
+
+/// Words for one Command or talk press.
+///
+/// A press that waits stays quiet. Asking speaks Ask. A ready press speaks Listening.
+/// A denial speaks Voice off and does not ask again. The key name is not an argument.
+/// A note is trimmed to space, tab, newline, carriage return, and U+00A0.
+/// U+200B, U+000B, and U+3000 stay.
+public enum CommandPressReadout {
+    /// Space, tab, newline, carriage return, and no-break space.
+    /// A zero-width space, a vertical tab, and an ideographic space stay.
+    /// Linux `CharacterSet.whitespacesAndNewlines` treats U+200B as blank, so a note is not asked of that set.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
+    public static func trimmedNote(_ raw: String) -> String {
+        let scalars = raw.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, blankScalars.contains(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if blankScalars.contains(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
+    }
+
+    /// Empty when the press waits. Otherwise the step, then the trimmed note when it is not empty.
+    public static func title(step: CommandHotkeyAccess.Step, note: String) -> String {
+        let head: String
+        switch step {
+        case .wait:
+            return ""
+        case .start:
+            head = "Listening"
+        case .ask:
+            head = "Ask"
+        case .degradeVoice:
+            head = "Voice off"
+        }
+        let extra = trimmedNote(note)
+        if extra.isEmpty { return head }
+        return "\(head) \(extra)"
+    }
 }
