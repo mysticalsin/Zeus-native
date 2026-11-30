@@ -86,4 +86,88 @@ public enum SelectionEditBox {
         guard words.count > 1 else { return text }
         return words.prefix(max(words.count / 2, 1)).joined(separator: " ")
     }
+
+    /// Why this edit stayed quiet. The selection and the utterance are not arguments.
+    public static func quietReadout(utterance: String, selection: String, note: String) -> String {
+        SelectionQuietReadout.title(
+            secret: secretRefusal(utterance: utterance, selection: selection),
+            refused: plan(utterance: utterance, selection: selection) == nil,
+            note: note
+        )
+    }
+
+    /// True when the box refuses because the selection or the commanded body is a bare secret.
+    /// An empty insert is not this. A longer note that merely mentions a secret word is not this.
+    private static func secretRefusal(utterance: String, selection: String) -> Bool {
+        if isBareSecret(selection) { return true }
+        let trimmedUtterance = trimmed(utterance)
+        let lower = trimmedUtterance.lowercased()
+        if lower.hasPrefix("reply to this") {
+            let rest = trimmedUtterance.dropFirst("reply to this".count)
+            var body = trimmed(String(rest))
+            if body.hasPrefix(".") {
+                body = trimmed(String(body.dropFirst()))
+            }
+            if body.isEmpty { return false }
+            return isBareSecret(body)
+        }
+        if lower.hasPrefix("insert ") {
+            let body = trimmed(String(trimmedUtterance.dropFirst("insert ".count)))
+            return isBareSecret(body)
+        }
+        return false
+    }
+}
+
+/// Words for a selection edit the box already refused.
+///
+/// A bare secret speaks first. An edit the box would not plan speaks next.
+/// An edit that may proceed stays quiet. The selection is not an argument.
+/// A note is trimmed to space, tab, newline, carriage return, and U+00A0.
+/// U+200B, U+000B, and U+3000 stay.
+public enum SelectionQuietReadout {
+    /// Space, tab, newline, carriage return, and no-break space.
+    /// A zero-width space, a vertical tab, and an ideographic space stay.
+    /// Linux `CharacterSet.whitespacesAndNewlines` treats U+200B as blank, so a note is not asked of that set.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
+    public static func trimmedNote(_ raw: String) -> String {
+        let scalars = raw.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, blankScalars.contains(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if blankScalars.contains(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
+    }
+
+    /// Empty when the edit may proceed. Otherwise the reason, then the trimmed note when it is not empty.
+    public static func title(secret: Bool, refused: Bool, note: String) -> String {
+        let head: String
+        if secret {
+            head = "Secret"
+        } else if refused {
+            head = "Quiet"
+        } else {
+            return ""
+        }
+        let extra = trimmedNote(note)
+        if extra.isEmpty { return head }
+        return "\(head) \(extra)"
+    }
 }
