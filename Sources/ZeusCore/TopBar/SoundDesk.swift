@@ -448,6 +448,12 @@ public enum SoundDesk {
         guard name.count > 80 else { return name }
         return String(name.prefix(79)) + "\u{2026}"
     }
+
+    /// Words when a mute was asked and the switch did not confirm it.
+    /// Any other microphone word stays quiet. The app name is not an argument.
+    public static func micConfirmReadout(word: MicWord, note: String = "") -> String {
+        MicConfirmReadout.title(word: word, note: note)
+    }
 }
 
 private extension String {
@@ -613,4 +619,50 @@ public enum HeadphoneQuiet {
         "airpodsmax",
         "beats.headphones",
     ]
+}
+
+/// Words when a mute was asked and the switch did not confirm it.
+///
+/// Any other microphone word stays quiet. The app name is not an argument.
+/// A note is trimmed to space, tab, newline, carriage return, and U+00A0.
+/// U+200B, U+000B, and U+3000 stay. This type does not open a device.
+public enum MicConfirmReadout {
+    /// Space, tab, newline, carriage return, and no-break space.
+    /// A zero-width space, a vertical tab, and an ideographic space stay.
+    /// Linux `CharacterSet.whitespacesAndNewlines` treats U+200B as blank, so a note is not asked of that set.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
+    public static func trimmedNote(_ raw: String) -> String {
+        let scalars = raw.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, blankScalars.contains(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if blankScalars.contains(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
+    }
+
+    /// Quiet unless the microphone word is unconfirmed.
+    /// The spoken word is Not confirmed. A note that remains after the trim is spoken after that word.
+    public static func title(word: SoundDesk.MicWord, note: String = "") -> String {
+        guard word == .unconfirmed else { return "" }
+        let extra = trimmedNote(note)
+        if extra.isEmpty { return "Not confirmed" }
+        return "Not confirmed \(extra)"
+    }
 }
