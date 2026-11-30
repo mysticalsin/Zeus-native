@@ -99,4 +99,73 @@ public enum ThinkingOrbMath {
         let z2 = p.y * sinT + z1 * cosT
         return (x1, y2, z2)
     }
+
+    /// Words for one drawn instant. The mic level is dropped before the words are chosen.
+    public static func orbReadout(mode: Mode, time: Double, note: String = "") -> String {
+        let phase: ThinkingOrbReadout.Phase
+        switch mode {
+        case .listening:
+            phase = .listening
+        case .working:
+            phase = .working
+        }
+        return ThinkingOrbReadout.title(phase: phase, time: time, note: note)
+    }
+}
+
+/// Words for one drawn instant of the thinking orb.
+///
+/// A time that is not a finite zero or later stays quiet. Listening and working are the two
+/// spoken phases. The mic level is not an argument. A note is trimmed to space, tab, newline,
+/// carriage return, and U+00A0. U+200B, U+000B, and U+3000 stay.
+public enum ThinkingOrbReadout {
+    public enum Phase: Equatable, Sendable {
+        case listening
+        case working
+    }
+
+    /// Space, tab, newline, carriage return, and no-break space.
+    /// A zero-width space, a vertical tab, and an ideographic space stay.
+    /// Linux `CharacterSet.whitespacesAndNewlines` treats U+200B as blank, so a note is not asked of that set.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
+    public static func trimmedNote(_ raw: String) -> String {
+        let scalars = raw.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, blankScalars.contains(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if blankScalars.contains(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
+    }
+
+    /// Empty when this instant was not drawn. Otherwise the phase, then the trimmed note when it is not empty.
+    public static func title(phase: Phase, time: Double, note: String) -> String {
+        guard time.isFinite, time >= 0 else { return "" }
+        let head: String
+        switch phase {
+        case .listening:
+            head = "Listening"
+        case .working:
+            head = "Working"
+        }
+        let extra = trimmedNote(note)
+        if extra.isEmpty { return head }
+        return "\(head) \(extra)"
+    }
 }
