@@ -23,6 +23,12 @@ public enum DictationWingText {
         if current.isEmpty { return String(trimmed.prefix(room)) + "…" }
         return current + "…"
     }
+
+    /// Words for the closed wing. The partial is not spoken.
+    /// Not listening stays quiet, the same gate `line` uses.
+    public static func wingReadout(listening: Bool, partial: String, note: String = "") -> String {
+        DictationWingReadout.title(listening: listening, partial: partial, note: note)
+    }
 }
 
 /// The blank check for the listening partial trim in `DictationWingText.line`.
@@ -55,5 +61,58 @@ public enum DictationWingLineBox {
             }
         }
         return String(String.UnicodeScalarView(scalars[start..<end]))
+    }
+}
+
+/// Words for the closed wing while dictation is listening.
+///
+/// Not listening stays quiet, the same gate `DictationWingText.line` uses. An empty
+/// partial speaks Wave. A partial that fits speaks Words. A partial cut on a word
+/// speaks Cut. The partial is not spoken. A note is trimmed to space, tab, newline,
+/// carriage return, and U+00A0. U+200B, U+000B, and U+3000 stay.
+public enum DictationWingReadout {
+    /// Space, tab, newline, carriage return, and no-break space.
+    /// A zero-width space, a vertical tab, and an ideographic space stay.
+    /// Linux `CharacterSet.whitespacesAndNewlines` treats U+200B as blank, so a note is not asked of that set.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
+    public static func trimmedNote(_ raw: String) -> String {
+        let scalars = raw.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, blankScalars.contains(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if blankScalars.contains(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
+    }
+
+    /// Empty when the wing is not listening. Otherwise the phase, then the trimmed note when it is not empty.
+    public static func title(listening: Bool, partial: String, note: String) -> String {
+        guard listening else { return "" }
+        let shown = DictationWingText.line(listening: true, partial: partial)
+        let head: String
+        if let shown {
+            head = shown.hasSuffix("…") ? "Cut" : "Words"
+        } else {
+            head = "Wave"
+        }
+        let extra = trimmedNote(note)
+        if extra.isEmpty { return head }
+        return "\(head) \(extra)"
     }
 }
