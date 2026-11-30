@@ -185,4 +185,59 @@ public enum PeerSigning {
     /// `expectedPeerIdentifier` is the signing identifier the peer must carry, for a server whose only client is the app.
     public static func verifyApp(auditToken: Data?, expectedPeerIdentifier: String? = nil, trustShippingBundle: Bool = false) -> PeerVerdict { .deny("peer signatures are not available on this platform") }
     #endif
+
+    /// Words for the one descriptor close. The socket path and the pid are not arguments.
+    /// A second close stays quiet. A watch that has not left `poll` speaks `Watch`.
+    /// No watch, or the watch thread after `poll`, speaks `Now`.
+    public static func nextSocketCloseReadout(alreadyClosed: Bool, watched: Bool, onWatchThread: Bool, note: String = "") -> String {
+        NextSocketCloseReadout.title(alreadyClosed: alreadyClosed, watched: watched, onWatchThread: onWatchThread, note: note)
+    }
+}
+
+/// Words for the one descriptor close.
+///
+/// A descriptor that is already closed stays quiet. That second close is not spoken.
+/// A watch that has not left `poll` speaks `Watch`, because the watch queue closes it.
+/// No watch, or the watch thread after `poll`, speaks `Now`. The socket path and the
+/// pid are not arguments. A note is trimmed to space, tab, newline, carriage return,
+/// and U+00A0. U+200B, U+000B, and U+3000 stay.
+public enum NextSocketCloseReadout {
+    /// Space, tab, newline, carriage return, and no-break space.
+    /// A zero-width space, a vertical tab, and an ideographic space stay.
+    /// Linux `CharacterSet.whitespacesAndNewlines` treats U+200B as blank, so a note is not asked of that set.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
+    public static func trimmedNote(_ raw: String) -> String {
+        let scalars = raw.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, blankScalars.contains(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if blankScalars.contains(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
+    }
+
+    /// Empty when the descriptor is already closed. Otherwise the close, then the trimmed note when it is not empty.
+    public static func title(alreadyClosed: Bool, watched: Bool, onWatchThread: Bool, note: String) -> String {
+        guard !alreadyClosed else { return "" }
+        let head = watched && !onWatchThread ? "Watch" : "Now"
+        let extra = trimmedNote(note)
+        if extra.isEmpty { return head }
+        return "\(head) \(extra)"
+    }
 }
