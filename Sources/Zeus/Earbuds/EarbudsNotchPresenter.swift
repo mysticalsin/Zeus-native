@@ -11,12 +11,14 @@ final class EarbudsNotchPresenter {
     private var canopy = CanopyNotchOffer()
 
     func present(_ facts: EarbudsCueFacts, id: String, speak: Bool) {
+        let line = EarbudsNotchCue.make(facts, hideDetails: hideDetails())
+        let notchCue = NotchCue.earbuds(text: line.text, connected: line.connected)
+        guard let topBar, topBar.canShowOnNotch(notchCue) else { return }
         let kind: EarbudsCueShow.Kind = facts.connected ? .connected : .disconnected
         let request = EarbudsCueShow(id: id, name: facts.name, kind: kind)
-        let decision = canopy.offer(request, visible: occupant(topBar?.cue))
+        let decision = canopy.offer(request, visible: occupant(topBar.cue))
         guard decision.shown else { return }
-        let line = EarbudsNotchCue.make(facts, hideDetails: hideDetails())
-        topBar?.show(.earbuds(text: line.text, connected: line.connected))
+        topBar.show(notchCue)
         if speak, !line.spoken.isEmpty { say(line.spoken) }
     }
 

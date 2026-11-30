@@ -65,8 +65,8 @@ struct PointingControllerTests {
     }
 
     /// Runs the AppKit and trace work that `handle` queues for after it returns.
-    private func drain() {
-        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
+    private func drain(_ seconds: TimeInterval = 0.05) {
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: seconds))
     }
 
     private func settle(_ condition: () -> Bool) async {
@@ -240,7 +240,7 @@ struct PointingControllerTests {
         drain()
         #expect(sink.lines.count == 1)
         #expect(sink.states.isEmpty)
-        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.3))
+        drain(0.3)
         #expect(sink.states.allSatisfy { $0 == .idle })
         #expect(controller.state == .idle)
     }
@@ -260,5 +260,39 @@ struct PointingControllerTests {
         ink.duringExport = nil
         #expect(nested.begins == 1)
         #expect(strokes.count == 1 && strokes[0].count >= 2)
+    }
+
+    @Test func escapeWhileHoldingCancelsTheActiveMicrophoneAttempt() async {
+        let (controller, calls) = make()
+        controller.handle(.began)
+        #expect(controller.state == .listening && calls.begins == 1)
+        controller.handle(.escape)
+        drain()
+        #expect(controller.state == .idle)
+        #expect(calls.cancels == 1 && calls.finishes == 0)
+        #expect(calls.traces.count == 1)
+        #expect(calls.traces.first?.contains("outcome=cancelled") == true)
+        await settle { controller.leaks.isEmpty }
+        #expect(controller.leaks.isEmpty)
+    }
+
+    @Test func typedTurnClearsPendingTaskHandles() async {
+        let (controller, calls) = make()
+        controller.submitText("What does this button do?")
+        await settle { calls.providerRequests == 1 && controller.leaks.isEmpty }
+        #expect(calls.providerRequests == 1)
+        #expect(controller.leaks.isEmpty)
+    }
+
+    @Test func stopWhileHoldingCancelsMicrophoneAndSkipsStaleAfterTurn() async {
+        let (controller, calls) = make()
+        controller.handle(.began)
+        #expect(controller.state == .listening && calls.begins == 1)
+        controller.stop()
+        drain()
+        #expect(controller.state == .idle)
+        #expect(calls.cancels == 1 && calls.finishes == 0)
+        await settle { controller.leaks.isEmpty }
+        #expect(controller.leaks.isEmpty)
     }
 }

@@ -595,8 +595,9 @@ private struct SelectionEditBody: View {
                     .foregroundStyle(Theme.cloudSecondary)
                     .frame(maxWidth: .infinity, minHeight: 15, maxHeight: 15, alignment: .topLeading)
             }
-            HStack {
+            HStack(spacing: 8) {
                 Spacer()
+                NotchButton(title: "Cancel", tint: Theme.cloudSecondary, filled: false) { HandsHUD.shared.dismiss() }
                 NotchButton(title: "Accept", tint: Theme.leaf, filled: true) { HandsHUD.shared.accept() }
             }
             .frame(height: 28)

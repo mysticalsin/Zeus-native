@@ -12,7 +12,8 @@ final class ExplanationOverlay {
     private var visibleInShare = false
     /// While an accessibility probe is in progress, a full-screen panel must not be the element
     /// under the pointer, and a present queued by the run loop inside `orderOut` is dropped.
-    private var hitTesting = false
+    private var hitTestDepth = 0
+    private var hitTesting: Bool { hitTestDepth > 0 }
     /// Chat annotations sit at `.floating`. The pointing overlay must stay above open menus.
     var windowLevel: NSWindow.Level = .floating
 
@@ -43,15 +44,15 @@ final class ExplanationOverlay {
         show(scene: scene, capture: capture, registry: .empty, reduceMotion: reduceMotion) { nil }
     }
 
-    /// Hides the drawing and ignores a present until `endHitTestPassThrough`. Call this immediately
-    /// before an accessibility hit test, with no await in between.
+    /// Hides the drawing and ignores a present until the matching `endHitTestPassThrough`.
+    /// Nestable: re-entrant hit tests keep pass-through active until the outermost test finishes.
     func beginHitTestPassThrough() {
-        hitTesting = true
+        hitTestDepth += 1
         hide()
     }
 
     func endHitTestPassThrough() {
-        hitTesting = false
+        hitTestDepth = max(0, hitTestDepth - 1)
     }
 
     private func show(scene: ExplanationScene, capture: ExplanationCaptureContext, registry: ExplanationRegistry,

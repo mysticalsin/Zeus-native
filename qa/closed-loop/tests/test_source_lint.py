@@ -867,6 +867,11 @@ class PointingMainActorLint(unittest.TestCase):
         self.assertNotIn("show(capturingMouse: true)", controller)
         self.assertIn("show(capturingMouse: false)", controller)
 
+    def test_probe_pairs_prepare_and_finish_hit_test(self):
+        probe = (self.POINTING / "PointingTargetProbe.swift").read_text()
+        self.assertEqual(probe.count("prepareHitTest?()"), probe.count("finishHitTest?()"))
+        self.assertGreaterEqual(probe.count("prepareHitTest?()"), 1)
+
 
 class TilingWiringLint(unittest.TestCase):
     """Tiling is off until the owner turns it on, never prompts, never ticks, and its panels are in every hand-kept list."""
@@ -1743,12 +1748,34 @@ def alert_stack_wraps_a_probe_row(text):
     return "VStack(spacing: 4)" in opening[:opening.index("ZStack")]
 
 
+EMPTY_SOME_VIEW = re.compile(r"(?:var|func)\s+\w+[^{]*:\s*some\s+View\s*\{\s*\}", re.S)
+
+
+def empty_some_view_offenders(text, label="sample"):
+    """An empty `some View` body left by probe cleanup fails Swift opaque-return-type inference."""
+    problems = []
+    for match in EMPTY_SOME_VIEW.finditer(text):
+        line = text[:match.start()].count("\n") + 1
+        problems.append(f"{label}:{line}: empty some View body")
+    return problems
+
+
 class SpokenProbeChromeLint(unittest.TestCase):
     def test_spoken_probe_speakers_are_not_painted(self):
         offenders = []
         for path in sorted(APP.rglob("*.swift")):
             offenders.extend(spoken_probe_offenders(path.read_text(encoding="utf-8"), str(path.relative_to(ROOT))))
         self.assertEqual(offenders, [])
+
+    def test_no_empty_some_view_bodies(self):
+        # Gold-probe cleanup emptied `modelSpeak: some View {}` in GSSpeakerRecognitionCard.swift,
+        # which breaks swift build -c release with an opaque return type error.
+        offenders = []
+        for path in sorted(APP.rglob("*.swift")):
+            offenders.extend(empty_some_view_offenders(path.read_text(encoding="utf-8"), str(path.relative_to(ROOT))))
+        self.assertEqual(offenders, [])
+        self.assertTrue(empty_some_view_offenders("private var modelSpeak: some View {\n    }\n"))
+        self.assertEqual(empty_some_view_offenders("private var label: some View { Text(\"Ok\") }\n"), [])
 
     def test_record_and_notifications_fit_without_probe_rows(self):
         offenders = []

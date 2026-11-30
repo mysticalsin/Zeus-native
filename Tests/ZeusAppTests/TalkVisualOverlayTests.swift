@@ -83,4 +83,22 @@ struct TalkVisualOverlayTests {
         #expect(!overlay.present(scene: other, capture: f.capture, reduceMotion: true))
         #expect(overlay.ownedWindows.isEmpty)
     }
+
+    @Test func nestedHitTestPassThroughStaysSuppressedUntilOutermostEnds() throws {
+        let f = try fixture(Self.marks)
+        let overlay = ExplanationOverlay()
+        defer { overlay.hide() }
+        #expect(overlay.present(scene: f.scene, capture: f.capture, reduceMotion: true))
+        #expect(overlay.isVisible)
+
+        overlay.beginHitTestPassThrough()
+        #expect(!overlay.isVisible)
+        overlay.beginHitTestPassThrough()
+        overlay.endHitTestPassThrough()
+        #expect(!overlay.present(scene: f.scene, capture: f.capture, reduceMotion: true))
+
+        overlay.endHitTestPassThrough()
+        #expect(overlay.present(scene: f.scene, capture: f.capture, reduceMotion: true))
+        #expect(overlay.isVisible)
+    }
 }

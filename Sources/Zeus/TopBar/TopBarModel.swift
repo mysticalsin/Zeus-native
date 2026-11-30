@@ -552,14 +552,24 @@ final class TopBarModel {
 
     // MARK: Cues
 
+    /// Whether `show(_:)` will place `newCue` on the closed notch right now.
+    func canShowOnNotch(_ newCue: NotchCue) -> Bool {
+        let lightEnabled = Self.lightOption(for: newCue).map { SettingsStore.shared.bool($0) } ?? true
+        guard lightEnabled else { return false }
+        return cuesEnabled || Self.isEssentialCue(newCue)
+    }
+
+    private static func isEssentialCue(_ newCue: NotchCue) -> Bool {
+        switch newCue {
+        case .dictation, .focusFinished, .usageAlert, .hint, .keepAwake: true
+        case .volume, .brightness, .keyboardBacklight: true
+        default: false
+        }
+    }
+
     func show(_ newCue: NotchCue) {
         FlightRecorder.shared.record("cue", Self.cueName(newCue))
-        let essential: Bool
-        switch newCue {
-        case .dictation, .focusFinished, .usageAlert, .hint, .keepAwake: essential = true
-        case .volume, .brightness, .keyboardBacklight: essential = true
-        default: essential = false
-        }
+        let essential = Self.isEssentialCue(newCue)
         let lightEnabled = Self.lightOption(for: newCue).map { SettingsStore.shared.bool($0) } ?? true
         guard lightEnabled else { return }
         // The macOS banner is a second presentation for an enabled cue, not a way to bypass

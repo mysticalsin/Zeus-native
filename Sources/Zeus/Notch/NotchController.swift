@@ -207,7 +207,10 @@ final class NotchController {
         model.heightPresentation = presentation
         model.presentation = presentation
         if presentation != .panel { model.picker = nil }
-        if presentation != .peek { model.recap = nil }
+        if presentation != .peek {
+            model.recap = nil
+            if model.selectionEdit != nil { HandsHUD.shared.dismiss() }
+        }
         setIgnoresMouse(ignoresMouse(for: presentation))
         // The capsule shows only on the closed notch: while a peek or the panel covers it, alert timers pause.
         model.alerts.setSuspended(presentation != .closed, now: now())

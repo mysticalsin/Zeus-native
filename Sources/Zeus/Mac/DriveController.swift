@@ -101,8 +101,8 @@ final class DriveController {
         cancelled = true
     }
 
-    /// Send, delete and buy show exactly what changes. Every other plan keeps its step list.
-    private static func approvalCard(_ plan: DrivePlan) -> String {
+    /// Send, delete and buy show their change preview first. Multi-step plans keep their full step list beneath it.
+    static func approvalCard(_ plan: DrivePlan) -> String {
         var extras: [String] = []
         for step in plan.steps {
             let label: String?
@@ -115,7 +115,8 @@ final class DriveController {
                 extras.append(preview.card)
             }
         }
-        return extras.isEmpty ? plan.card : extras.joined(separator: "\n")
+        guard !extras.isEmpty else { return plan.card }
+        return plan.steps.count > 1 ? (extras + [plan.card]).joined(separator: "\n") : extras.joined(separator: "\n")
     }
 
     // MARK: Steps
