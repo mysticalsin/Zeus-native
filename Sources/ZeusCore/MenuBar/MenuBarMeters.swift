@@ -175,6 +175,14 @@ public enum MenuBarMeters {
     public static func readout(reading: MenuBarReading, switches: MenuBarMeterSwitches) -> MenuBarReadout {
         MenuBarReadout.make(reading: reading, switches: switches)
     }
+
+    /// Words for the menu `MenuBarReadout.make` already judged.
+    /// Every meter off stays quiet, the same gate `make` uses before the Zeus word.
+    /// No finite sample speaks Unread. Some samples speak Mixed. Every switched meter
+    /// with a sample speaks Shown. The machine name is not an argument.
+    public static func menuReadout(reading: MenuBarReading, switches: MenuBarMeterSwitches, note: String = "") -> String {
+        MenuBarMenuReadout.title(reading: reading, switches: switches, note: note)
+    }
 }
 
 public struct MenuBarReadout: Equatable, Sendable {
@@ -364,5 +372,80 @@ public struct MenuBarReadout: Equatable, Sendable {
         let unit = roundedMebibytes == 1 ? "megabyte" : "megabytes"
         return MemoryWords(compact: "\(roundedMebibytes)M", panel: "\(roundedMebibytes) MB",
                            spoken: "\(roundedMebibytes) \(unit)")
+    }
+}
+
+/// Words for the menu the meters already judged.
+///
+/// Every meter off stays quiet, the same gate `MenuBarReadout.make` uses before it
+/// draws the Zeus word and turns every row off. No finite sample speaks Unread.
+/// Some of the switched meters speak Mixed. Every switched meter with a sample
+/// speaks Shown. The machine name is not an argument. A note is trimmed to space,
+/// tab, newline, carriage return, and U+00A0. U+200B, U+000B, and U+3000 stay.
+public enum MenuBarMenuReadout {
+    /// Space, tab, newline, carriage return, and no-break space.
+    /// A zero-width space, a vertical tab, and an ideographic space stay.
+    /// Linux `CharacterSet.whitespacesAndNewlines` treats U+200B as blank, so a note is not asked of that set.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
+    public static func trimmedNote(_ raw: String) -> String {
+        let scalars = raw.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, blankScalars.contains(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if blankScalars.contains(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
+    }
+
+    /// Empty when no meter is switched on. Otherwise the menu, then the trimmed note when it is not empty.
+    public static func title(enabledCount: Int, readableCount: Int, note: String) -> String {
+        guard enabledCount > 0 else { return "" }
+        let head: String
+        if readableCount <= 0 {
+            head = "Unread"
+        } else if readableCount < enabledCount {
+            head = "Mixed"
+        } else {
+            head = "Shown"
+        }
+        let extra = trimmedNote(note)
+        if extra.isEmpty { return head }
+        return "\(head) \(extra)"
+    }
+
+    /// Counts from the same bounds the meter rows use. CPU uses `wholePercent`,
+    /// memory uses a present byte count, and battery uses `wholeBattery`.
+    public static func title(reading: MenuBarReading, switches: MenuBarMeterSwitches, note: String) -> String {
+        var enabled = 0
+        var readable = 0
+        if switches.cpu {
+            enabled += 1
+            if MenuBarReadout.wholePercent(reading.cpuPercent) != nil { readable += 1 }
+        }
+        if switches.memory {
+            enabled += 1
+            if reading.memoryUsedBytes != nil { readable += 1 }
+        }
+        if switches.battery {
+            enabled += 1
+            if MenuBarReadout.wholeBattery(reading.batteryPercent) != nil { readable += 1 }
+        }
+        return title(enabledCount: enabled, readableCount: readable, note: note)
     }
 }
