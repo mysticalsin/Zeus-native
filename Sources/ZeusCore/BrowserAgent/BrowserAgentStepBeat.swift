@@ -43,6 +43,13 @@ public struct BrowserAgentStepBeat: Equatable, Sendable {
         }
     }
 
+    /// Words for a step `kind` already classified. Looking stays quiet, the same gate `make` uses
+    /// when it does not speak. Waiting speaks Needs you. A real step speaks Step.
+    /// The action text is not spoken.
+    public static func beatReadout(action: String, note: String = "") -> String {
+        BrowserStepReadout.title(action: action, note: note)
+    }
+
     private static func sentence(_ action: String) -> String {
         let trimmed = BrowserAgentStepSentenceBox.trimmedSentence(action)
         guard let last = trimmed.last else { return trimmed }
@@ -229,5 +236,58 @@ public enum BrowserAgentStepBoltRawBox {
             }
         }
         return String(String.UnicodeScalarView(scalars[start..<end]))
+    }
+}
+
+/// Words for a browser step the beat already classified.
+///
+/// Looking stays quiet. Waiting speaks first. A real step speaks Step.
+/// The action text is not spoken. A note is trimmed to space, tab, newline,
+/// carriage return, and U+00A0. U+200B, U+000B, and U+3000 stay.
+public enum BrowserStepReadout {
+    /// Space, tab, newline, carriage return, and no-break space.
+    /// A zero-width space, a vertical tab, and an ideographic space stay.
+    /// Linux `CharacterSet.whitespacesAndNewlines` treats U+200B as blank, so a note is not asked of that set.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
+    public static func trimmedNote(_ raw: String) -> String {
+        let scalars = raw.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, blankScalars.contains(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if blankScalars.contains(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
+    }
+
+    /// Empty when the step is only a look. Otherwise the short word, then the trimmed note when it is not empty.
+    public static func title(action: String, note: String) -> String {
+        let head: String
+        switch BrowserAgentStepBeat.kind(of: action) {
+        case .look:
+            return ""
+        case .waiting:
+            head = "Needs you"
+        case .step:
+            head = "Step"
+        }
+        let extra = trimmedNote(note)
+        if extra.isEmpty { return head }
+        return "\(head) \(extra)"
     }
 }
