@@ -57,6 +57,16 @@ public enum SoundDeskWriter {
         return nil
     }
 
+    /// Words for a refused level or route. Quiet when the carry refused neither.
+    /// The app name stays on the effect and is not an argument of these words.
+    public static func refusalReadout(for report: SoundDeskWriteReport, note: String = "") -> String {
+        SoundDeskRefusalReadout.title(
+            refusedLevel: report.refused.contains(where: isGain),
+            refusedRoute: report.refused.contains(where: isRoute),
+            note: note
+        )
+    }
+
     private static func isInput(_ effect: SoundDesk.Effect) -> Bool {
         switch effect {
         case .writeInputMute, .writeInputGain: true
@@ -175,5 +185,58 @@ public enum SoundDeskRows {
         case .requestMicMute: .requestMicMute
         case .requestMicLive: .requestMicLive
         }
+    }
+}
+
+/// Words for a write the desk already refused.
+///
+/// A carry that refused nothing stays quiet. A refused level speaks first, then a
+/// refused route. The app name is not an argument. A note is trimmed to space, tab,
+/// newline, carriage return, and U+00A0. U+200B, U+000B, and U+3000 stay.
+public enum SoundDeskRefusalReadout {
+    /// Space, tab, newline, carriage return, and no-break space.
+    /// A zero-width space, a vertical tab, and an ideographic space stay.
+    /// Linux `CharacterSet.whitespacesAndNewlines` treats U+200B as blank, so a note is not asked of that set.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
+    public static func trimmedNote(_ raw: String) -> String {
+        let scalars = raw.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, blankScalars.contains(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if blankScalars.contains(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
+    }
+
+    /// Empty when neither a level nor a route was refused.
+    /// Otherwise that sentence, then the trimmed note when it is not empty.
+    public static func title(refusedLevel: Bool, refusedRoute: Bool, note: String) -> String {
+        let head: String
+        if refusedLevel {
+            head = SoundDeskWriter.levelNotApplied
+        } else if refusedRoute {
+            head = SoundDeskWriter.routeNotApplied
+        } else {
+            return ""
+        }
+        let extra = trimmedNote(note)
+        if extra.isEmpty { return head }
+        return "\(head) \(extra)"
     }
 }
