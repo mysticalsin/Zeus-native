@@ -49,6 +49,13 @@ public enum EngineStatusMapping {
             return EngineStatusLine(label: "Not available", ok: false, action: .none, reason: reason)
         }
     }
+
+    /// Spoken status for the same row. A missing key stays quiet.
+    /// The key account is not an argument. A note is trimmed by `EngineStatusReadout`.
+    public static func statusReadout(for kind: TranscriptionEngineKind, availability: EngineAvailability,
+                                     selected: Bool, note: String = "") -> String {
+        EngineStatusReadout.title(kind: kind, availability: availability, selected: selected, note: note)
+    }
 }
 
 /// The two engines worth recommending to Tony: Parakeet v3 for speed in English, French and
@@ -715,5 +722,70 @@ public enum WhisperKitCleanBox {
             }
         }
         return String(String.UnicodeScalarView(scalars[start..<end]))
+    }
+}
+
+/// Words for one engine row.
+///
+/// A missing key stays quiet, and the key account is not spoken. A ready row that is
+/// selected says "In use". A ready row that is waiting says "Ready". One that is not on
+/// this Mac yet says "Not here yet". A download in progress says "Downloading". A newer
+/// macOS says "Needs a newer Mac". Anything else says "Not available". The download size,
+/// the percent, and the unavailable reason are not spoken. A note is trimmed to space,
+/// tab, newline, carriage return, and U+00A0. U+200B, U+000B, and U+3000 stay.
+public enum EngineStatusReadout {
+    /// Space, tab, newline, carriage return, and no-break space.
+    /// A zero-width space, a vertical tab, and an ideographic space stay.
+    /// Linux `CharacterSet.whitespacesAndNewlines` treats U+200B as blank, so a note is not asked of that set.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
+    public static func trimmedNote(_ raw: String) -> String {
+        let scalars = raw.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, blankScalars.contains(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if blankScalars.contains(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
+    }
+
+    /// Empty when the row needs a key. Otherwise the status, then the trimmed note.
+    public static func title(kind: TranscriptionEngineKind, availability: EngineAvailability,
+                             selected: Bool, note: String = "") -> String {
+        let head: String
+        switch (availability, kind) {
+        case (.needsKey, _):
+            return ""
+        case (.ready, _) where selected:
+            head = "In use"
+        case (.ready, _):
+            head = "Ready"
+        case (.notDownloaded, _):
+            head = "Not here yet"
+        case (.downloading, _):
+            head = "Downloading"
+        case (.needsNewerMacOS, _):
+            head = "Needs a newer Mac"
+        case (.unavailable, _):
+            head = "Not available"
+        }
+        let extra = trimmedNote(note)
+        if extra.isEmpty { return head }
+        return "\(head) \(extra)"
     }
 }
