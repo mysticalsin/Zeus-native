@@ -122,4 +122,72 @@ public enum RecordingMotion {
         if secs == 0 { return unit(minutes, "minute") }
         return "\(unit(minutes, "minute")), \(unit(secs, "second"))"
     }
+
+    /// The pulse that was chosen. A session that is not recording stays quiet.
+    /// A recording without a finite clock speaks Unavailable. Reduce Motion speaks Steady.
+    /// A finite clock with motion speaks Breathing. The producer name and the clock
+    /// stay on the presentation and are not arguments of these words.
+    public static func pulseReadout(_ input: Input, reduceMotion: Bool, note: String = "") -> String {
+        guard input.isRecording else {
+            return RecordingPulseReadout.title(recording: false, clocked: false, breathing: false, note: note)
+        }
+        let clockOK = input.elapsed.map { $0.isFinite } ?? false
+        return RecordingPulseReadout.title(
+            recording: true, clocked: clockOK, breathing: clockOK && !reduceMotion, note: note)
+    }
+}
+
+/// Words for the closed-notch recording wing.
+///
+/// A session that is not recording stays quiet, the same guard `present` uses before it
+/// builds a recording phase. A recording without a finite clock speaks Unavailable.
+/// Reduce Motion speaks Steady. A finite clock with motion speaks Breathing. A note is
+/// trimmed to space, tab, newline, carriage return, and U+00A0. U+200B, U+000B, and
+/// U+3000 stay. The producer name and the clock are not arguments.
+public enum RecordingPulseReadout {
+    /// Space, tab, newline, carriage return, and no-break space.
+    /// A zero-width space, a vertical tab, and an ideographic space stay.
+    /// Linux `CharacterSet.whitespacesAndNewlines` treats U+200B as blank, so a note is not asked of that set.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
+    public static func trimmedNote(_ raw: String) -> String {
+        let scalars = raw.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, blankScalars.contains(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if blankScalars.contains(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
+    }
+
+    /// Empty when nothing is recording. Otherwise the pulse that was chosen, then the trimmed note.
+    public static func title(recording: Bool, clocked: Bool, breathing: Bool, note: String = "") -> String {
+        guard recording else { return "" }
+        let head: String
+        if !clocked {
+            head = "Unavailable"
+        } else if breathing {
+            head = "Breathing"
+        } else {
+            head = "Steady"
+        }
+        let extra = trimmedNote(note)
+        if extra.isEmpty { return head }
+        return "\(head) \(extra)"
+    }
 }
