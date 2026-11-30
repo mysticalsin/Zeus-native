@@ -73,4 +73,68 @@ public enum MiddleBarTone {
         let delta = abs(hueTurns(first) - hueTurns(second))
         return min(delta, 1 - delta)
     }
+
+    /// Words for one shade in `shades`. An index outside that row stays quiet.
+    /// The colour value is not an argument. A note is trimmed to space, tab, newline,
+    /// carriage return, and U+00A0. U+200B, U+000B, and U+3000 stay.
+    public static func shadeReadout(index: Int, note: String = "") -> String {
+        MiddleBarShadeReadout.title(index: index, note: note)
+    }
+}
+
+/// Words for one of the seven middle-bar shades.
+///
+/// Index 2 is the bar itself. Indices 0, 1, 4, and 6 lift toward white.
+/// Indexes 3 and 5 darken. Any other index stays quiet. The colour value is not
+/// an argument. A note is trimmed to space, tab, newline, carriage return, and
+/// U+00A0. U+200B, U+000B, and U+3000 stay.
+public enum MiddleBarShadeReadout {
+    /// Space, tab, newline, carriage return, and no-break space.
+    /// A zero-width space, a vertical tab, and an ideographic space stay.
+    /// Linux `CharacterSet.whitespacesAndNewlines` treats U+200B as blank, so a note is not asked of that set.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
+    public static func trimmedNote(_ raw: String) -> String {
+        let scalars = raw.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, blankScalars.contains(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if blankScalars.contains(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
+    }
+
+    /// Empty when the index is outside `MiddleBarTone.shades`. Otherwise the shade, then the trimmed note.
+    public static func title(index: Int, note: String) -> String {
+        guard MiddleBarTone.shades.indices.contains(index) else { return "" }
+        let head: String
+        switch index {
+        case 2:
+            head = "Bar"
+        case 3, 5:
+            head = "Shade"
+        case 0, 1, 4, 6:
+            head = "Lift"
+        default:
+            return ""
+        }
+        let extra = trimmedNote(note)
+        if extra.isEmpty { return head }
+        return "\(head) \(extra)"
+    }
 }
