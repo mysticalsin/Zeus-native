@@ -26,6 +26,12 @@ public struct ScribeMicGate: Sendable, Equatable {
             }
         }
     }
+
+    /// Words for a microphone frame. A system frame stays quiet, the same branch
+    /// `route` takes without reading mute. The app name is not an argument.
+    public static func routeReadout(source: ScribeAudioSource, mute: ScribeMuteState, note: String = "") -> String {
+        ScribeMicGateReadout.title(source: source, mute: mute, note: note)
+    }
 }
 
 public enum ScribeRouteOutcome: Equatable, Sendable {
@@ -134,5 +140,60 @@ public final class ScribeFrameRouter: @unchecked Sendable {
         guard !admissionClosed, let active = activeSession else { return }
         admissionClosed = true
         transcriber.finish(session: active)
+    }
+}
+
+/// Words for a microphone frame the gate already classified.
+///
+/// A system frame stays quiet. An unmuted microphone speaks first, then a muted
+/// microphone, then a mute that could not be read. The app name is not an argument.
+/// A note is trimmed to space, tab, newline, carriage return, and U+00A0.
+/// U+200B, U+000B, and U+3000 stay.
+public enum ScribeMicGateReadout {
+    /// Space, tab, newline, carriage return, and no-break space.
+    /// A zero-width space, a vertical tab, and an ideographic space stay.
+    /// Linux `CharacterSet.whitespacesAndNewlines` treats U+200B as blank, so a note is not asked of that set.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
+    public static func trimmedNote(_ raw: String) -> String {
+        let scalars = raw.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, blankScalars.contains(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if blankScalars.contains(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
+    }
+
+    /// Empty when the frame is not a microphone. Otherwise the mute word, then the trimmed note when it is not empty.
+    public static func title(source: ScribeAudioSource, mute: ScribeMuteState, note: String) -> String {
+        guard source == .microphone else { return "" }
+        let head: String
+        switch mute {
+        case .unmuted:
+            head = "Open"
+        case .muted:
+            head = "Muted"
+        case .unknown:
+            head = "Unknown"
+        }
+        let extra = trimmedNote(note)
+        if extra.isEmpty { return head }
+        return "\(head) \(extra)"
     }
 }
