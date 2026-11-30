@@ -53,6 +53,13 @@ public enum SpokenDictationMarkup {
         return result.replacingOccurrences(of: keepMarker, with: "")
     }
 
+    /// Words for a markup pass that already ran. The dictated text is not returned.
+    public static func markupReadout(before: String, after: String, note: String = "") -> String {
+        SpokenMarkupReadout.title(changed: before != after,
+                                  mark: SpokenMarkupReadout.landedMark(before: before, after: after),
+                                  note: note)
+    }
+
     /// "literal period" -> "peri<marker>od": the word is written, the cue word is dropped.
     private static func protectLiteral(_ text: String) -> String {
         let ns = text as NSString
@@ -105,5 +112,85 @@ public enum SpokenDictationMarkup {
         let range = NSRange(text.startIndex..., in: text)
         let replaced = expression.stringByReplacingMatches(in: text, options: [], range: range, withTemplate: value == "," ? ", " : value)
         return replaced.replacingOccurrences(of: #" {2,}"#, with: " ", options: .regularExpression)
+    }
+}
+
+/// Words for a markup pass that already ran.
+///
+/// An utterance that did not change stays quiet. A new paragraph speaks first, then a new line,
+/// a question mark, a full stop, and a comma. A change that adds none of those speaks Kept.
+/// The dictated words are not returned. A note is trimmed to space, tab, newline, carriage return,
+/// and U+00A0. U+200B, U+000B, and U+3000 stay.
+public enum SpokenMarkupReadout {
+    public enum Mark: Equatable, Sendable {
+        case paragraph
+        case line
+        case question
+        case stop
+        case comma
+        case kept
+    }
+
+    /// Space, tab, newline, carriage return, and no-break space.
+    /// A zero-width space, a vertical tab, and an ideographic space stay.
+    /// Linux `CharacterSet.whitespacesAndNewlines` treats U+200B as blank, so a note is not asked of that set.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
+    public static func trimmedNote(_ raw: String) -> String {
+        let scalars = raw.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, blankScalars.contains(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if blankScalars.contains(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
+    }
+
+    /// The mark that landed, if the two texts differ in those scalars. A paragraph wins.
+    public static func landedMark(before: String, after: String) -> Mark {
+        func count(_ text: String, _ scalar: Unicode.Scalar) -> Int {
+            text.unicodeScalars.reduce(into: 0) { total, item in
+                if item == scalar { total += 1 }
+            }
+        }
+        let addedNewlines = count(after, "\n") - count(before, "\n")
+        if addedNewlines >= 2 { return .paragraph }
+        if addedNewlines >= 1 { return .line }
+        if count(after, "?") > count(before, "?") { return .question }
+        if count(after, ".") > count(before, ".") { return .stop }
+        if count(after, ",") > count(before, ",") { return .comma }
+        return .kept
+    }
+
+    /// Empty when the utterance did not change. Otherwise the mark, then the trimmed note.
+    public static func title(changed: Bool, mark: Mark, note: String) -> String {
+        guard changed else { return "" }
+        let head: String
+        switch mark {
+        case .paragraph: head = "Paragraph"
+        case .line: head = "Line"
+        case .question: head = "Question"
+        case .stop: head = "Stop"
+        case .comma: head = "Comma"
+        case .kept: head = "Kept"
+        }
+        let extra = trimmedNote(note)
+        if extra.isEmpty { return head }
+        return "\(head) \(extra)"
     }
 }
