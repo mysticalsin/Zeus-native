@@ -54,6 +54,11 @@ public struct Shortcut: Codable, Hashable, Sendable {
         return !modifiers.isEmpty
     }
 
+    /// Why this chord stayed off the recorder. A kept chord stays quiet, and the key code is not spoken.
+    public func chordReadout(note: String) -> String {
+        ShortcutChordReadout.title(keyCode: keyCode, modifiers: modifiers, note: note)
+    }
+
     static let standaloneKeys: Set<UInt16> = [122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111, 105, 107, 113, 106, 64, 79, 80, 90]
 
     // MARK: Words
@@ -458,5 +463,54 @@ public struct ShortcutRecorderState: Sendable {
         case .keyUp:
             return nil
         }
+    }
+}
+
+/// Why a chord stayed off the recorder.
+///
+/// A chord `Shortcut.isValid` keeps stays quiet, so the menu can show it and this
+/// line does not speak the key code. A key with no modifier that is not a function
+/// key speaks Letter. No key and no modifiers speaks Empty. A note is trimmed to
+/// space, tab, newline, carriage return, and U+00A0. U+200B, U+000B, and U+3000 stay.
+/// The key code is not an argument of the spoken line.
+public enum ShortcutChordReadout {
+    /// Space, tab, newline, carriage return, and no-break space.
+    /// A zero-width space, a vertical tab, and an ideographic space stay.
+    /// Linux `CharacterSet.whitespacesAndNewlines` treats U+200B as blank, so a note is not asked of that set.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
+    public static func trimmedNote(_ raw: String) -> String {
+        let scalars = raw.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, blankScalars.contains(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if blankScalars.contains(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
+    }
+
+    /// Empty when the chord may be kept. Otherwise Letter or Empty, then the trimmed note when it is not empty.
+    public static func title(keyCode: UInt16?, modifiers: ShortcutModifiers, note: String) -> String {
+        let chord = Shortcut(keyCode: keyCode, modifiers: modifiers)
+        guard !chord.isValid else { return "" }
+        let head = keyCode == nil ? "Empty" : "Letter"
+        let extra = trimmedNote(note)
+        if extra.isEmpty { return head }
+        return "\(head) \(extra)"
     }
 }
