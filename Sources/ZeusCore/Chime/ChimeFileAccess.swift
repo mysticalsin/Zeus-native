@@ -100,3 +100,61 @@ public enum ChimeFileAccess {
         return .success(OpenFile(descriptor: descriptor, bytes: Int(info.st_size)))
     }
 }
+
+extension ChimeFileAccess {
+    /// Words for a check. The path is not spoken.
+    public static func readout(problem: Problem?, note: String = "") -> String {
+        ChimeFileReadout.title(problem: problem, note: note)
+    }
+}
+
+/// Words for a chime-file check.
+///
+/// The words name the problem that was read. A measured file says Measured.
+/// The path is not an argument. A note is trimmed to space, tab, newline,
+/// carriage return, and U+00A0. U+200B, U+000B, and U+3000 stay.
+public enum ChimeFileReadout {
+    /// Space, tab, newline, carriage return, and no-break space.
+    /// A zero-width space, a vertical tab, and an ideographic space stay.
+    /// Linux `CharacterSet.whitespacesAndNewlines` treats U+200B as blank, so a note is not asked of that set.
+    public static let blankScalars: Set<Unicode.Scalar> = [
+        " ",
+        "\t",
+        "\n",
+        "\r",
+        "\u{00A0}",
+    ]
+
+    /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
+    public static func trimmedNote(_ raw: String) -> String {
+        let scalars = raw.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, blankScalars.contains(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if blankScalars.contains(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
+    }
+
+    /// The problem that was read, then the trimmed note. Nil means the file was measured.
+    public static func title(problem: ChimeFileAccess.Problem?, note: String = "") -> String {
+        let head: String
+        switch problem {
+        case nil: head = "Measured"
+        case .unreadable: head = "Unreadable"
+        case .notRegular: head = "Not a file"
+        case .tooLarge: head = "Too large"
+        }
+        let extra = trimmedNote(note)
+        if extra.isEmpty { return head }
+        return "\(head) \(extra)"
+    }
+}
