@@ -312,6 +312,12 @@ final class SettingsStore {
         "tiling.enabled",
         // It listens on the local network and advertises this Mac.
         "fling.enabled",
+        // Mac utilities: always opt-in on this Mac, never turned on by an imported file.
+        "clipboard.autoClear", "clipboard.cleanLinks", "audio.headphoneQuiet",
+        "music.blockAutoLaunch", "bluetooth.offDuringSleep", "display.cursorKeys",
+        "dock.preview", "dock.clickActions",
+        "mouse.reverseWheel", "mouse.smoothScroll", "mouse.linearAccel", "mouse.sideButtons", "mouse.debounce",
+        "finder.cutPaste", "finder.dmgInstall", "machine.alerts",
     ]
     /// Text/URL options an imported file may never set, because they direct outbound network requests.
     static let neverImportedOptionIDs: Set<String> = ["about.updateFeedURL"]

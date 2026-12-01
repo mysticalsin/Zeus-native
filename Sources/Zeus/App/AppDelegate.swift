@@ -157,6 +157,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menuBarBrightness?.stop()
         // menuBarTrueTone: the True Tone watch ends with the process. The icon stays the status item.
         menuBarTrueTone?.stop()
+        MusicLaunchBlockerController.shared.stop()
+        SleepBluetoothController.shared.stop()
+        DockUtilityController.shared.stop()
+        MouseUtilityController.shared.stop()
+        FinderUtilityController.shared.stop()
+        CameraPreviewController.shared.close()
+        QuickUtilitiesController.shared.stopCleaningLock()
+        QuickUtilitiesController.shared.closeRadialMenu()
+        QuickUtilitiesController.shared.closeScratchpad()
+        CommandBarController.shared.close()
+        ScreenUtilitiesController.shared.cancelOCRSelection()
+        DisplayDeskController.shared.stop()
     }
 
     /// A voice saved outside the app (a script, another ZEUS) is picked up when the app comes forward.
@@ -371,7 +383,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if on(.voiceTurn) { FastActions.shared.topBar = topBar }
         if on(.appIndex) { AppIndex.shared.start() }
         if on(.projectScanner) { ProjectScanner.shared.start() }
-        if on(.topBarServices) { topBarServices.onTimerFinished = { [weak self] in self?.voice?.timerFinished() } }
+        if on(.topBarServices) {
+            topBarServices.onTimerFinished = { [weak self] in self?.voice?.timerFinished() }
+            // Each opt-in utility defaults to off and installs zero hooks or permission prompts while off.
+            SleepBluetoothController.shared.launch()
+            MusicLaunchBlockerController.shared.sync()
+            DockUtilityController.shared.sync()
+            MouseUtilityController.shared.sync()
+            FinderUtilityController.shared.sync()
+        }
         if on(.macControl) { startMacControl() }
         if on(.avatarFeed) { startAvatarFeed() }
         if on(.shortcuts) { registerShortcuts() }
@@ -1869,6 +1889,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             observesSystem: true)
         controller.launch(switchOn: SettingsStore.shared.bool("audio.equaliser"))
         equaliser = controller
+        SoundDeskModel.shared.bindEqualiser(controller)
     }
 
     /// Actions and live facts behind catalog rows (Settings, generated from the Glance inventory).
@@ -1893,6 +1914,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 LockChimeController.shared.reload()
             case AudioSpectrumService.sensitivityKey: AudioSpectrumService.shared.sensitivityChanged()
             case "screen.roundBottomCorners", "screen.cornerRadius": ScreenCornerOverlay.shared.settingsChanged()
+            case MusicLaunchBlockerPolicy.settingID: MusicLaunchBlockerController.shared.sync()
+            case SleepBluetoothPolicy.settingID: SleepBluetoothController.shared.sync()
+            case DockUtilityPolicy.previewSettingID, DockUtilityPolicy.clickActionsSettingID:
+                DockUtilityController.shared.sync()
+            case MouseUtilityTransform.reverseWheelSettingID,
+                 MouseUtilityTransform.smoothScrollSettingID,
+                 MouseUtilityTransform.linearAccelSettingID,
+                 MouseUtilityTransform.sideButtonsSettingID,
+                 MouseUtilityTransform.debounceSettingID:
+                MouseUtilityController.shared.sync()
+            case FinderCutPastePolicy.settingID:
+                FinderUtilityController.shared.sync()
             default: break
             }
         }

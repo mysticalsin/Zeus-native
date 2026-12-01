@@ -460,6 +460,49 @@ enum MoreMenu {
         parent.submenu = sub
         menu.addItem(parent)
         menu.addItem(.separator())
+        let search = NSMenuItem(title: "Search Zeus...", action: #selector(MoreMenuTarget.openCommandBar), keyEquivalent: "")
+        search.target = MoreMenuTarget.shared
+        menu.addItem(search)
+        let ocr = NSMenuItem(title: "Capture text (OCR)", action: #selector(MoreMenuTarget.captureOCR), keyEquivalent: "")
+        ocr.target = MoreMenuTarget.shared
+        menu.addItem(ocr)
+        let color = NSMenuItem(title: "Pick color", action: #selector(MoreMenuTarget.pickColor), keyEquivalent: "")
+        color.target = MoreMenuTarget.shared
+        menu.addItem(color)
+        let pastePlain = NSMenuItem(title: "Paste without formatting", action: #selector(MoreMenuTarget.pasteWithoutFormatting), keyEquivalent: "")
+        pastePlain.target = MoreMenuTarget.shared
+        menu.addItem(pastePlain)
+        let fillWindow = NSMenuItem(title: "Fill window (no Space)", action: #selector(MoreMenuTarget.fillWindowWithoutSpace), keyEquivalent: "")
+        fillWindow.target = MoreMenuTarget.shared
+        menu.addItem(fillWindow)
+        let scratch = NSMenuItem(title: "Scratchpad", action: #selector(MoreMenuTarget.toggleScratchpad), keyEquivalent: "")
+        scratch.target = MoreMenuTarget.shared
+        menu.addItem(scratch)
+        let radial = NSMenuItem(title: "Radial menu", action: #selector(MoreMenuTarget.toggleRadialMenu), keyEquivalent: "")
+        radial.target = MoreMenuTarget.shared
+        menu.addItem(radial)
+        let camera = NSMenuItem(title: "Camera preview", action: #selector(MoreMenuTarget.toggleCameraPreview), keyEquivalent: "")
+        camera.target = MoreMenuTarget.shared
+        menu.addItem(camera)
+        let cleanLock = NSMenuItem(title: "Cleaning lock", action: #selector(MoreMenuTarget.startCleaningLock), keyEquivalent: "")
+        cleanLock.target = MoreMenuTarget.shared
+        menu.addItem(cleanLock)
+        let quitAll = NSMenuItem(title: "Quit all apps", action: #selector(MoreMenuTarget.quitAllApps), keyEquivalent: "")
+        quitAll.target = MoreMenuTarget.shared
+        menu.addItem(quitAll)
+        let micMute = NSMenuItem(
+            title: SoundDeskModel.shared.state.micWord == .muted ? "Unmute microphone" : "Mute microphone",
+            action: #selector(MoreMenuTarget.toggleMicrophoneMute),
+            keyEquivalent: ""
+        )
+        micMute.target = MoreMenuTarget.shared
+        menu.addItem(micMute)
+        if MusicLaunchBlockerController.shared.isEnabled {
+            let allowMusic = NSMenuItem(title: "Open Apple Music anyway (60 s)", action: #selector(MoreMenuTarget.allowAppleMusicTemporarily), keyEquivalent: "")
+            allowMusic.target = MoreMenuTarget.shared
+            menu.addItem(allowMusic)
+        }
+        menu.addItem(.separator())
         menu.addItem(ScreenShareQuickToggle.menuItem(target: MoreMenuTarget.shared, action: #selector(MoreMenuTarget.toggleScreenShareVisibility)))
         ScreenShareQuickToggle.installCatcher(on: menu)
         MoreMenuTarget.shared.topBar = topBar
@@ -477,6 +520,52 @@ final class MoreMenuTarget: NSObject {
     @objc func openSettings() { topBar?.openSettings() }
     @objc func editTabs() { topBar?.beginTabEditing() }
     @objc func customizeHome() { topBar?.beginHomeCustomize() }
+    @objc func openCommandBar() {
+        guard let topBar else { return }
+        CommandBarController.shared.toggle(topBar: topBar)
+    }
+    @objc func captureOCR() {
+        guard let topBar else { return }
+        ScreenUtilitiesController.shared.startRegionOCR(topBar: topBar)
+    }
+    @objc func pickColor() {
+        guard let topBar else { return }
+        ScreenUtilitiesController.shared.pickColor(topBar: topBar)
+    }
+    @objc func pasteWithoutFormatting() {
+        guard let topBar else { return }
+        ScreenUtilitiesController.pasteWithoutFormatting(topBar: topBar)
+    }
+    @objc func fillWindowWithoutSpace() {
+        _ = MenuBarSnapWindow.fillWithoutSpace()
+    }
+    @objc func toggleScratchpad() {
+        guard let topBar else { return }
+        QuickUtilitiesController.shared.toggleScratchpad(topBar: topBar)
+    }
+    @objc func toggleRadialMenu() {
+        guard let topBar else { return }
+        QuickUtilitiesController.shared.toggleRadialMenu(topBar: topBar)
+    }
+    @objc func toggleCameraPreview() {
+        CameraPreviewController.shared.toggle()
+    }
+    @objc func startCleaningLock() {
+        QuickUtilitiesController.shared.startCleaningLock()
+    }
+    @objc func quitAllApps() {
+        let count = QuickUtilitiesController.shared.quitAllApps()
+        topBar?.show(.hint(count == 0 ? "No other apps to quit." : "Asked \(count) apps to quit."))
+    }
+    @objc func toggleMicrophoneMute() {
+        SoundDeskModel.shared.toggleMicrophoneMute()
+    }
+    @objc func allowAppleMusicTemporarily() {
+        MusicLaunchBlockerController.shared.allowTemporarily(seconds: 60)
+        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: MusicLaunchBlockerPolicy.appleMusicBundleID) {
+            NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+        }
+    }
     @objc func toggleScreenShareVisibility() {
         guard ScreenShareQuickToggle.allowMenuAction() else { return }
         ScreenShareQuickToggle.toggle()
@@ -537,7 +626,7 @@ struct TopBarPage: View {
             case .tiling: TilingPage(topBar: topBar, tiling: topBar.tilingForSnapshot ?? .shared)
             case .chat: ChatPage(chat: .shared)
             case .usage: UsagePage(usage: .shared)
-            case .machine: MachinePage()
+            case .machine: MachinePage(topBar: topBar)
             case .today: TodayPage(topBar: topBar, today: .shared)
             case .reminders: RemindersPage(topBar: topBar, reminders: .shared)
             case .notifications: NotificationsPage(topBar: topBar, notifications: .shared)
@@ -1272,6 +1361,12 @@ struct ClipboardPage: View {
                                        placeholder: "Search", onSubmit: {})
                             .frame(width: 130, height: 22)
                             .accessibilityLabel("Search the clipboard")
+                        GlyphButton(symbol: "text.viewfinder", size: 10, tint: Theme.cloudSecondary, label: "Capture text (OCR)") {
+                            ScreenUtilitiesController.shared.startRegionOCR(topBar: topBar)
+                        }
+                        GlyphButton(symbol: "eyedropper", size: 10, tint: Theme.cloudSecondary, label: "Pick color") {
+                            ScreenUtilitiesController.shared.pickColor(topBar: topBar)
+                        }
                     }
                     GlyphButton(symbol: "trash", size: 10, tint: Theme.cloudSecondary, label: "Clear clipboard") {
                         topBar.clipboard.clear()
@@ -1311,8 +1406,28 @@ private struct ClipboardRow: View {
 
     /// A click, and the default accessibility action: copy this entry again.
     private func copyBack() {
-        if entry.kind == .text || entry.kind == .link { topBar.copyText(entry.text) } else { ClipboardMedia.copyBack(entry) }
+        if entry.kind == .text || entry.kind == .link {
+            let text = ClipboardAutoClearPolicy.plainText(
+                from: entry.text,
+                cleanLinks: SettingsStore.shared.bool(ClipboardAutoClearPolicy.cleanLinksSettingID)
+            )
+            topBar.copyText(text)
+        } else {
+            ClipboardMedia.copyBack(entry)
+        }
         topBar.show(.copied(entry.preview))
+    }
+
+    private func copyCleanLink() {
+        guard let cleaned = LinkClean.cleaned(entry.text) else { return }
+        ScreenUtilitiesController.copyPlainString(cleaned, topBar: topBar)
+    }
+
+    private func pastePlain() {
+        if entry.kind == .text || entry.kind == .link {
+            topBar.copyText(entry.text)
+            ScreenUtilitiesController.pasteWithoutFormatting(topBar: topBar)
+        }
     }
 
     var body: some View {
@@ -1362,6 +1477,14 @@ private struct ClipboardRow: View {
         .accessibilityAction(named: entry.pinned ? "Unpin" : "Pin") { topBar.clipboard.togglePin(entry.id) }
         .accessibilityAction(named: "Remove") { removeEntry() }
         .contextMenu {
+            if entry.kind == .text || entry.kind == .link {
+                Button("Copy plain text") { ScreenUtilitiesController.copyPlainString(entry.text, topBar: topBar) }
+                Button("Paste without formatting") { pastePlain() }
+                if entry.isLink, let cleaned = LinkClean.cleaned(entry.text), cleaned != entry.text {
+                    Button("Copy clean link") { copyCleanLink() }
+                }
+                Divider()
+            }
             Button(entry.pinned ? "Unpin" : "Pin") { topBar.clipboard.togglePin(entry.id) }
             Button("Remove", role: .destructive) { removeEntry() }
         }

@@ -20,6 +20,12 @@ struct ShelfBrainMenu: View {
             }
             Divider()
         }
+        if url.pathExtension.lowercased() == "dmg", SettingsStore.shared.bool(DMGInstallPolicy.settingID) {
+            Button("Install app from DMG...") {
+                FinderUtilityController.shared.installDMG(at: url) { _ in }
+            }
+            Divider()
+        }
         Button("Save to Brain…") {
             BrainCaptureWindow.shared.show(title: url.deletingPathExtension().lastPathComponent, body: Self.body(for: url), source: "shelf")
         }

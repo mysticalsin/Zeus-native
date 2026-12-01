@@ -104,6 +104,8 @@ final class MenuBarSnapController: NSObject {
 enum MenuBarSnapWindow {
     private static let messagingTimeout: Float = 0.25
 
+    private static var savedFramesBeforeFill: [String: TileRect] = [:]
+
     static func apply(_ place: MenuBarSnapPlace, preset: MenuBarSnapPreset) -> Bool {
         guard AccessibilityGate.trusted else { return false }
         guard let app = NSWorkspace.shared.frontmostApplication, !app.isTerminated, !app.isHidden else { return false }
@@ -127,6 +129,50 @@ enum MenuBarSnapWindow {
         let asked = TileRect(x: target.x, y: target.y, width: target.width, height: target.height)
         write(asked, on: element)
         return TileReadBack.landed(intended: asked, actual: readFrame(of: element))
+    }
+
+    /// Fills the display's visible frame without entering macOS fullscreen or creating a new Space,
+    /// toggling back to the window's prior frame on a second invocation.
+    @discardableResult
+    static func fillWithoutSpace() -> Bool {
+        guard AccessibilityGate.trusted else { return false }
+        guard let app = NSWorkspace.shared.frontmostApplication, !app.isTerminated, !app.isHidden else { return false }
+        guard app.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return false }
+        guard let element = focusedWindow(of: app.processIdentifier) else { return false }
+        guard isStandardWindow(element), sizeIsSettable(element), let current = readFrame(of: element) else { return false }
+        let displays = AXTilingWindowDriver().displays().map { display in
+            MenuBarSnapDisplay(
+                id: String(display.id),
+                visible: MenuBarSnapRect(
+                    x: display.visibleFrame.x,
+                    y: display.visibleFrame.y,
+                    width: display.visibleFrame.width,
+                    height: display.visibleFrame.height
+                )
+            )
+        }
+        let window = MenuBarSnapRect(x: current.x, y: current.y, width: current.width, height: current.height)
+        guard let display = MenuBarSnapFrames.display(holding: window, among: displays) else { return false }
+        let visible = TileRect(x: display.visible.x, y: display.visible.y, width: display.visible.width, height: display.visible.height)
+        let title = stringAttribute(kAXTitleAttribute, of: element) ?? ""
+        let key = "\(app.processIdentifier):\(title)"
+        guard let decision = WindowFillToggle.nextFrame(
+            current: current,
+            visibleFrame: visible,
+            remembered: savedFramesBeforeFill[key]
+        ) else { return false }
+        switch decision {
+        case .fill(let target, let saving):
+            write(target, on: element)
+            let landed = TileReadBack.landed(intended: target, actual: readFrame(of: element))
+            if landed { savedFramesBeforeFill[key] = saving }
+            return landed
+        case .restore(let target):
+            write(target, on: element)
+            let landed = TileReadBack.landed(intended: target, actual: readFrame(of: element))
+            if landed { savedFramesBeforeFill.removeValue(forKey: key) }
+            return landed
+        }
     }
 
     private static func focusedWindow(of pid: pid_t) -> AXUIElement? {

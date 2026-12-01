@@ -5,10 +5,12 @@ import ZeusCore
 @MainActor
 final class SoundDeskModel: ObservableObject {
     static let shared = SoundDeskModel()
+    private static let pinsKey = "soundDesk.pinnedApps.v1"
 
     @Published private(set) var state: SoundDesk.State
     @Published private(set) var note: String?
-    private let port = SoundDeskMacPort()
+    private var port = SoundDeskMacPort()
+    private weak var equaliser: EqualiserController?
     private var timer: Timer?
 
     init() {
@@ -18,6 +20,17 @@ final class SoundDeskModel: ObservableObject {
         }
         hiding.insert("pid:\(ProcessInfo.processInfo.processIdentifier)")
         state = .closed(hiding: hiding)
+        restorePinnedApps()
+    }
+
+    func bindEqualiser(_ controller: EqualiserController) {
+        equaliser = controller
+        port = SoundDeskMacPort { [weak self, weak controller] id, unit in
+            guard let controller else { return false }
+            let name = self?.state.lanes.first(where: { $0.id == id })?.name ?? id
+            return controller.applyDeskGain(bundleID: id, displayName: name, unit: unit)
+        }
+        syncSavedLevelsFromEqualiser()
     }
 
     var notch: SoundDeskNotch { SoundDeskNotch.make(state) }
@@ -31,6 +44,13 @@ final class SoundDeskModel: ObservableObject {
             step(.opened)
             arm()
         }
+    }
+
+    /// Toggles default input microphone mute from closed-notch shortcuts or menus.
+    func toggleMicrophoneMute() {
+        step(.mic(port.readMicrophone()))
+        let action: SoundDeskRowAction = state.micWord == .muted ? .requestMicLive : .requestMicMute
+        perform(action)
     }
 
     /// Refresh while the Music page is showing and the section is open.
@@ -47,13 +67,58 @@ final class SoundDeskModel: ObservableObject {
 
     func perform(_ action: SoundDeskRowAction) {
         step(ZeusCore.SoundDeskRows.event(for: action))
+        switch action {
+        case .pin, .unpin: persistPinnedApps()
+        default: break
+        }
     }
 
     private func refresh() {
         let shot = port.snapshot(hiding: state.hiding)
         step(.apps(shot.apps))
+        syncSavedLevelsFromEqualiser()
         step(.routes(shot.routes))
         step(.mic(shot.mic))
+    }
+
+    private func syncSavedLevelsFromEqualiser() {
+        guard let equaliser else { return }
+        var updated = state
+        var changed = false
+        for index in updated.lanes.indices {
+            let lane = updated.lanes[index]
+            if lane.volume == SoundDesk.unity, !lane.muted,
+               let saved = equaliser.savedDeskUnit(for: lane.id), saved != SoundDesk.unity {
+                updated.lanes[index].volume = saved
+                changed = true
+            }
+        }
+        if changed { state = updated }
+    }
+
+    private func restorePinnedApps() {
+        guard !TopBarStyle.isSnapshot,
+              let data = UserDefaults.standard.data(forKey: Self.pinsKey),
+              let saved = try? JSONDecoder().decode([PinnedApp].self, from: data) else { return }
+        let facts = saved.map { SoundDesk.AppFact(id: $0.id, name: $0.name, playing: false) }
+        var next = SoundDesk.reduce(state, .apps(facts)).0
+        for item in saved {
+            next = SoundDesk.reduce(next, .pin(id: item.id)).0
+        }
+        state = next
+    }
+
+    private func persistPinnedApps() {
+        guard !TopBarStyle.isSnapshot else { return }
+        let pinned = state.lanes.filter(\.pinned).map { PinnedApp(id: $0.id, name: $0.name) }
+        if let data = try? JSONEncoder().encode(pinned) {
+            UserDefaults.standard.set(data, forKey: Self.pinsKey)
+        }
+    }
+
+    private struct PinnedApp: Codable {
+        var id: String
+        var name: String
     }
 
     private func arm() {

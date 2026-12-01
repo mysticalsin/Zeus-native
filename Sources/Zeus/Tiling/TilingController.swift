@@ -319,6 +319,13 @@ final class TilingController {
         refreshPhase()
     }
 
+    /// Fills the front standard window to its display's visible frame without creating a new Space.
+    @discardableResult
+    func fillFocusedWindow() -> Bool {
+        guard !isFixture else { return false }
+        return MenuBarSnapWindow.fillWithoutSpace()
+    }
+
     // MARK: Keys
 
     /// A bound chord. Runs on the main actor after the tap callback has returned. `times` is more than one only for a
@@ -327,13 +334,16 @@ final class TilingController {
         guard !isFixture, running, active, !sleeping else { return }
         if isPaused, action != .togglePause { return }
         if action != .showKeys { hideSheet() }
-        // These two read no window and move none, so they need neither Accessibility nor a window in front.
+        // These read no tiled tree and need no relayout pass.
         switch action {
         case .togglePause:
             togglePause()
             return
         case .showKeys:
             presentSheet()
+            return
+        case .maximizeToggle:
+            _ = fillFocusedWindow()
             return
         default:
             break

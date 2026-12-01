@@ -190,6 +190,44 @@ final class EqualiserController: EqualiserControlling {
         send(.switchedOn(personAsked: true, makeSnapshot()))
     }
 
+    /// Applies a SoundDesk per-app level (0 to 2.0) by shaping that bundle through the equaliser tap.
+    /// Returns false when the id is not a shapeable bundle id (for example an excluded app or a bare pid).
+    func applyDeskGain(bundleID: String, displayName: String, unit: Double) -> Bool {
+        let id = bundleID.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !id.isEmpty, !id.hasPrefix("pid:"), id != ownBundleID, unit.isFinite else { return false }
+        let exclusions = EqualiserPolicy.exclusions(
+            lastGroups, ownBundleID: ownBundleID, defaultOutputUID: lastReading.output?.uid ?? "")
+        if exclusions[id] != nil { return false }
+        let clamped = min(SoundDesk.boostCeiling, max(0, unit))
+        let volume = clamped <= 1 ? clamped : 1
+        let boost = clamped > 1 ? clamped : 1
+        var entry = book.settings(for: id) ?? AppSoundSettings(bundleID: id, displayName: displayName)
+        entry.displayName = displayName.isEmpty ? entry.displayName : displayName
+        entry.volume = volume
+        entry.boost = boost
+        entry.shapes = true
+        entry.lastUsed = now()
+        if book.add(entry) == .full {
+            message = AppSoundBook.fullMessage
+            return false
+        }
+        message = nil
+        persist()
+        if state == .off {
+            SettingsStore.shared.set("audio.equaliser", "true")
+            if state == .off { switchOn(personRetry: true) }
+        } else {
+            bookChanged()
+        }
+        return true
+    }
+
+    /// The stored SoundDesk level (0 to 2.0) for a shaped bundle, if one was saved.
+    func savedDeskUnit(for bundleID: String) -> Double? {
+        guard let saved = book.settings(for: bundleID), saved.shapes else { return nil }
+        return saved.volume < 1 ? saved.volume : saved.boost
+    }
+
     // MARK: Launch and quit
 
     /// At launch: destroys aggregates a crashed run left behind and notes whether the last run stopped while shaping.

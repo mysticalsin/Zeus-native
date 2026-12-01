@@ -15,22 +15,28 @@ public enum BiquadKind: String, Sendable, Codable, CaseIterable {
 public struct EqualiserParameters: Sendable, Equatable {
     /// Ten octave bands, 31.5 Hz to 16 kHz.
     public static let bandCount = 10
+    /// Maximum post-unity volume boost (200%).
+    public static let boostCeiling: Double = 2
 
     public var gainsDB: [Double]
     /// 0 is silent, 1 is unchanged.
     public var volume: Double
     public var bypass: Bool
+    /// Post-unity multiplier from 1 to 2, soft-limited in the render kernel.
+    public var boost: Double
 
     public static let flat = EqualiserParameters()
 
     public init(
         gainsDB: [Double] = [Double](repeating: 0, count: EqualiserParameters.bandCount),
         volume: Double = 1,
-        bypass: Bool = false
+        bypass: Bool = false,
+        boost: Double = 1
     ) {
         self.gainsDB = gainsDB
         self.volume = volume
         self.bypass = bypass
+        self.boost = boost
     }
 }
 
@@ -44,6 +50,8 @@ public struct AppSoundSettings: Sendable, Codable, Equatable, Hashable {
     /// The "Shape this app" switch. Off means the app is never tapped.
     public var shapes: Bool
     public var lastUsed: Date
+    /// Post-unity volume boost from 1 (100%) to 2 (200%), soft-limited in the kernel.
+    public var boost: Double
 
     public init(
         bundleID: String,
@@ -51,7 +59,8 @@ public struct AppSoundSettings: Sendable, Codable, Equatable, Hashable {
         gainsDB: [Double] = [Double](repeating: 0, count: EqualiserParameters.bandCount),
         volume: Double = 1,
         shapes: Bool = false,
-        lastUsed: Date = Date(timeIntervalSince1970: 0)
+        lastUsed: Date = Date(timeIntervalSince1970: 0),
+        boost: Double = 1
     ) {
         self.bundleID = bundleID
         self.displayName = displayName
@@ -59,6 +68,35 @@ public struct AppSoundSettings: Sendable, Codable, Equatable, Hashable {
         self.volume = volume
         self.shapes = shapes
         self.lastUsed = lastUsed
+        self.boost = boost
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case bundleID, displayName, gainsDB, volume, shapes, lastUsed, boost
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        bundleID = try container.decode(String.self, forKey: .bundleID)
+        displayName = try container.decode(String.self, forKey: .displayName)
+        gainsDB = try container.decode([Double].self, forKey: .gainsDB)
+        volume = try container.decode(Double.self, forKey: .volume)
+        shapes = try container.decode(Bool.self, forKey: .shapes)
+        lastUsed = try container.decode(Date.self, forKey: .lastUsed)
+        boost = try container.decodeIfPresent(Double.self, forKey: .boost) ?? 1
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(bundleID, forKey: .bundleID)
+        try container.encode(displayName, forKey: .displayName)
+        try container.encode(gainsDB, forKey: .gainsDB)
+        try container.encode(volume, forKey: .volume)
+        try container.encode(shapes, forKey: .shapes)
+        try container.encode(lastUsed, forKey: .lastUsed)
+        if boost != 1 {
+            try container.encode(boost, forKey: .boost)
+        }
     }
 }
 

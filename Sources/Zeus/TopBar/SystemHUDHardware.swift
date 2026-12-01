@@ -20,15 +20,24 @@ enum DisplayBrightness {
     }()
 
     static func main() -> Double? {
+        level(of: CGMainDisplayID())
+    }
+
+    static func level(of displayID: CGDirectDisplayID) -> Double? {
         guard let getter else { return nil }
         var value: Float = 0
-        guard getter(CGMainDisplayID(), &value) == 0 else { return nil }
+        guard getter(displayID, &value) == 0 else { return nil }
         return Double(value)
     }
 
     static func set(_ value: Double) {
-        guard let setter else { return }
-        _ = setter(CGMainDisplayID(), Float(max(0, min(1, value))))
+        _ = set(value, on: CGMainDisplayID())
+    }
+
+    @discardableResult
+    static func set(_ value: Double, on displayID: CGDirectDisplayID) -> Bool {
+        guard let setter else { return false }
+        return setter(displayID, Float(max(0, min(1, value)))) == 0
     }
 
     static func step(direction: Int, fine: Bool) {

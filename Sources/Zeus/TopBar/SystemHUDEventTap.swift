@@ -8,15 +8,27 @@ final class SystemHUDEventTap: @unchecked Sendable {
     private var source: CFRunLoopSource?
     private let volumeDevice: () -> AudioObjectID
     private let currentVolume: () -> Float32?
+    private let stepBrightness: (Int, Bool) -> Void
+    private let shouldSwallowPlaybackKey: (Int) -> Bool
     private var onChange: () -> Void
 
-    init(volumeDevice: @escaping () -> AudioObjectID, currentVolume: @escaping () -> Float32?, onChange: @escaping () -> Void) {
+    init(
+        volumeDevice: @escaping () -> AudioObjectID,
+        currentVolume: @escaping () -> Float32?,
+        stepBrightness: @escaping (Int, Bool) -> Void = { DisplayBrightness.step(direction: $0, fine: $1) },
+        shouldSwallowPlaybackKey: @escaping (Int) -> Bool = { _ in false },
+        onChange: @escaping () -> Void
+    ) {
         self.volumeDevice = volumeDevice
         self.currentVolume = currentVolume
+        self.stepBrightness = stepBrightness
+        self.shouldSwallowPlaybackKey = shouldSwallowPlaybackKey
         self.onChange = onChange
     }
 
     func update(enabled: Bool) {
+        if enabled, tap != nil { return }
+        if !enabled, tap == nil { return }
         stop()
         guard enabled else { return }
         let systemDefined = CGEventType(rawValue: 14)!
@@ -49,6 +61,9 @@ final class SystemHUDEventTap: @unchecked Sendable {
         let key = (data & 0xFFFF0000) >> 16
         let down = ((data & 0xFF00) >> 8) == 0xA
         guard down else { return Unmanaged.passUnretained(event) }
+        if shouldSwallowPlaybackKey(Int(key)) {
+            return nil
+        }
         let flags = ns.modifierFlags
         let fine = flags.contains(.shift) && flags.contains(.option)
         switch SystemHUDKeys.action(for: Int(key), fine: fine) {
@@ -65,11 +80,11 @@ final class SystemHUDEventTap: @unchecked Sendable {
             onChange()
             return nil
         case .brightnessUp(let fine): // H5: was backwards (key 2 is up)
-            DisplayBrightness.step(direction: 1, fine: fine)
+            stepBrightness(1, fine)
             onChange()
             return nil
         case .brightnessDown(let fine):
-            DisplayBrightness.step(direction: -1, fine: fine)
+            stepBrightness(-1, fine)
             onChange()
             return nil
         case .illuminationUp(let fine): // H6: real NX_KEYTYPE_ILLUMINATION_UP is 21, not 4

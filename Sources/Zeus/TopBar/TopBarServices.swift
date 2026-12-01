@@ -23,8 +23,10 @@ final class TopBarServices {
     private var lastChangeCount = NSPasteboard.general.changeCount
     /// The clipboard text Undo writes back. Paths and image bytes are not kept here.
     private var clipboardBaseline = ""
+    private var clipboardAutoClearArm: ClipboardAutoClearPolicy.ArmState?
     private let eventStore = EKEventStore()
     private var volumeDevice = AudioObjectID(kAudioObjectUnknown)
+    private var previousOutputMeta: (symbol: String, name: String)?
     private var defaultOutputListener: (AudioObjectPropertyAddress, AudioObjectPropertyListenerBlock)?
     private var volumeListeners: [(AudioObjectID, AudioObjectPropertyAddress, AudioObjectPropertyListenerBlock)] = []
     private var lastVolume: Float32 = -1
@@ -72,8 +74,16 @@ final class TopBarServices {
         updateIntakeWatcher()
         updateFlingService()
         BannerAutoDismisser.shared.update()
+        MusicLaunchBlockerController.shared.sync()
+        SleepBluetoothController.shared.launch()
+        DockUtilityController.shared.sync()
+        MouseUtilityController.shared.sync()
+        FinderUtilityController.shared.sync()
 
-        every(1) { [weak self] in self?.tickFocus() }
+        every(1) { [weak self] in
+            self?.tickFocus()
+            self?.checkClipboardAutoClear()
+        }
         every(60) { [weak self] in
             guard let self else { return }
             self.pollBattery()
@@ -115,6 +125,18 @@ final class TopBarServices {
         flingPrompts?.stop(); flingPrompts = nil
         flingPapers?.closeAll(); flingPapers = nil
         flingService?.stop(); flingService = nil
+        MusicLaunchBlockerController.shared.stop()
+        SleepBluetoothController.shared.stop()
+        DisplayDeskController.shared.stop()
+        ScreenUtilitiesController.shared.cancelOCRSelection()
+        DockUtilityController.shared.stop()
+        MouseUtilityController.shared.stop()
+        FinderUtilityController.shared.stop()
+        CameraPreviewController.shared.close()
+        CommandBarController.shared.close()
+        QuickUtilitiesController.shared.stopCleaningLock()
+        QuickUtilitiesController.shared.closeRadialMenu()
+        QuickUtilitiesController.shared.closeScratchpad()
     }
 
     private func every(_ seconds: TimeInterval, _ body: @escaping @MainActor () -> Void) {
@@ -182,7 +204,42 @@ final class TopBarServices {
             model.recordPrivateAction(kind: .clipboard, withheld: withheld, restore: restore, token: token)
             model.flash(.copySweep)
         }
+        if SettingsStore.shared.bool(ClipboardAutoClearPolicy.enabledSettingID) {
+            let seconds = ClipboardAutoClearPolicy.seconds(
+                forChoice: SettingsStore.shared.string(ClipboardAutoClearPolicy.durationSettingID)
+            )
+            clipboardAutoClearArm = ClipboardAutoClearPolicy.ArmState(
+                changeCount: board.changeCount,
+                armedAt: Date(),
+                durationSeconds: seconds
+            )
+        } else {
+            clipboardAutoClearArm = nil
+        }
         if let text = board.string(forType: .string) { clipboardBaseline = text }
+    }
+
+    private func checkClipboardAutoClear() {
+        let enabled = SettingsStore.shared.bool(ClipboardAutoClearPolicy.enabledSettingID)
+        guard enabled, let arm = clipboardAutoClearArm else {
+            if !enabled { clipboardAutoClearArm = nil }
+            return
+        }
+        let board = NSPasteboard.general
+        guard ClipboardAutoClearPolicy.shouldClear(
+            enabled: enabled,
+            arm: arm,
+            currentChangeCount: board.changeCount,
+            now: Date()
+        ) else {
+            if board.changeCount != arm.changeCount { clipboardAutoClearArm = nil }
+            return
+        }
+        clipboardAutoClearArm = nil
+        model.suppressClipboardReceipt = true
+        board.clearContents()
+        lastChangeCount = board.changeCount
+        clipboardBaseline = ""
     }
 
     // MARK: Caps Lock
@@ -283,8 +340,16 @@ final class TopBarServices {
                                                  mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
         guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &device) == noErr,
               device != volumeDevice else { return }
+        let priorMeta = previousOutputMeta
         removeVolumeListeners()
         volumeDevice = device
+        let currentMeta = Self.outputDeviceMeta(for: device)
+        previousOutputMeta = currentMeta
+        if let priorMeta, SettingsStore.shared.bool("audio.headphoneQuiet"),
+           let current = currentVolume(),
+           let drop = HeadphoneQuiet.drop(symbol: priorMeta.symbol, name: priorMeta.name, current: String(current)) {
+            SystemVolumeControl.setScalar(Float(drop.unit), device: device)
+        }
         lastVolume = currentVolume() ?? -1
         VoiceLog.log("cue", "volume listener on output device \(device), volume \(lastVolume)")
         // The virtual main volume is synthesized by AudioHardwareService and often never notifies;
@@ -331,6 +396,39 @@ final class TopBarServices {
         defer { lastVolume = volume }
         guard abs(volume - lastVolume) > 0.001 || muted else { return }
         hudMonitor?.volumeChanged(volume: volume, muted: muted)
+    }
+
+    private static func outputDeviceMeta(for device: AudioObjectID) -> (symbol: String, name: String)? {
+        guard device != AudioObjectID(kAudioObjectUnknown) else { return nil }
+        let name = OutputDevices.all().first(where: { $0.id == device })?.name ?? ""
+        let lower = name.lowercased()
+        let symbol: String
+        if lower.contains("airpods max") {
+            symbol = "airpodsmax"
+        } else if lower.contains("airpods pro") {
+            symbol = "airpodspro"
+        } else if lower.contains("airpods") {
+            symbol = "airpods"
+        } else if lower.contains("beats") {
+            symbol = "beats.headphones"
+        } else if lower.contains("headphone") || lower.contains("earbud") || lower.contains("headset") {
+            symbol = "headphones"
+        } else {
+            var source: UInt32 = 0
+            var size = UInt32(MemoryLayout<UInt32>.size)
+            var address = AudioObjectPropertyAddress(
+                mSelector: kAudioDevicePropertyDataSource,
+                mScope: kAudioDevicePropertyScopeOutput,
+                mElement: kAudioObjectPropertyElementMain
+            )
+            // 'hdpn' (0x6864706E) is macOS Core Audio's wired headphone jack data source.
+            if AudioObjectGetPropertyData(device, &address, 0, nil, &size, &source) == noErr, source == 0x6864706E {
+                symbol = "headphones"
+            } else {
+                symbol = "speaker.wave.2"
+            }
+        }
+        return (symbol, name)
     }
 
     // MARK: Battery
