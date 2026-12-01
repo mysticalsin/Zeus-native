@@ -2,9 +2,9 @@ import AppKit
 import Foundation
 import ZeusCore
 
-/// Plays the talk start and end cues. The files named by `TalkCueFiles` are read from disk at
-/// runtime and cached on preload. They are not copied into Zeus. A missing or unreadable file
-/// falls back to the neutral system sound and is logged once per cue.
+/// Plays the talk / Murmur Cmd-hold start and end cues. Prefers the Superwhisper Classic
+/// files bundled under Sounds/ (copied from Superwhisper StartClassic/StopClassic); falls
+/// back to the Superwhisper.app install path, then the neutral system sound.
 @MainActor
 protocol TalkCuePlaying: AnyObject {
     func preload()
@@ -36,16 +36,26 @@ final class InstalledTalkCuePlayer: TalkCuePlaying {
     }
 
     private func load(_ kind: TalkCueKind) -> NSSound? {
-        let path = TalkCueFiles.path(kind)
-        let source = TalkCueFiles.resolve(kind) { FileManager.default.isReadableFile(atPath: $0) }
-        if case .file = source, let sound = NSSound(contentsOfFile: path, byReference: true) {
-            return sound
+        var paths = TalkCueFiles.candidates(kind)
+        // ZeusResources.bundle is the SPM resource bundle used by ZeusSound.
+        let file = TalkCueFiles.fileName(kind)
+        if let url = ZeusResources.bundle?.resourceURL?.appendingPathComponent("Sounds/\(file)") {
+            paths.insert(url.path, at: 0)
         }
+        var seen = Set<String>()
+        paths = paths.filter { seen.insert($0).inserted }
+        for path in paths where FileManager.default.isReadableFile(atPath: path) {
+            if let sound = NSSound(contentsOfFile: path, byReference: true) {
+                return sound
+            }
+        }
+        let fallbackPath = TalkCueFiles.path(kind)
         if !logged.contains(kind) {
             logged.insert(kind)
-            NSLog("[ZEUS] talk cue %@ unreadable at %@; using %@",
-                  kind.rawValue, path, TalkCueFiles.fallbackSystemSound)
+            NSLog("[ZEUS] talk cue %@ unreadable (tried %@); using %@",
+                  kind.rawValue, paths.joined(separator: ", "), TalkCueFiles.fallbackSystemSound)
         }
+        _ = fallbackPath
         return NSSound(named: NSSound.Name(TalkCueFiles.fallbackSystemSound))
     }
 }

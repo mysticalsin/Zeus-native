@@ -107,29 +107,56 @@ public enum TalkCueKind: String, Equatable, Sendable {
 }
 
 public enum TalkCueSource: Equatable, Sendable {
-    /// An absolute file read at runtime. Never bundled.
+    /// An absolute file read at runtime (bundled copy preferred, Superwhisper install as fallback).
     case file(String)
     case system(String)
 }
 
-/// The two talk cues, in one place. These are Tony's installed Superwhisper classic files.
-/// Read them only at runtime. Do not copy, embed, or bundle them.
+/// The two talk / Murmur Cmd-hold cues. Prefer the Superwhisper Classic files bundled under
+/// Sounds/ (StartClassic.m4a / StopClassic.m4a) so Zeus works without a Superwhisper path;
+/// fall back to the installed Superwhisper.app resources when the bundle copy is missing.
 public enum TalkCueFiles {
+    public static let startFileName = "StartClassic.m4a"
+    public static let endFileName = "StopClassic.m4a"
+    /// External Superwhisper install (fallback when the bundled copy is absent).
     public static let startPath = "/Applications/superwhisper.app/Contents/Resources/StartClassic.m4a"
     public static let endPath = "/Applications/superwhisper.app/Contents/Resources/StopClassic.m4a"
     /// Neutral macOS sound used when a file is missing or unreadable. Logged by the player.
     public static let fallbackSystemSound = "Tink"
 
-    public static func path(_ kind: TalkCueKind) -> String {
+    public static func fileName(_ kind: TalkCueKind) -> String {
         switch kind {
-        case .start: startPath
-        case .end: endPath
+        case .start: startFileName
+        case .end: endFileName
         }
     }
 
+    /// Candidate absolute paths: Zeus Sounds bundle layouts first, then Superwhisper.app.
+    public static func candidates(_ kind: TalkCueKind) -> [String] {
+        let file = fileName(kind)
+        var out: [String] = []
+        if let resource = Bundle.main.resourceURL {
+            out.append(resource.appendingPathComponent("Sounds/\(file)").path)
+            out.append(resource.appendingPathComponent("Zeus_Zeus.bundle/Contents/Resources/Sounds/\(file)").path)
+        }
+        out.append(Bundle.main.bundleURL
+            .appendingPathComponent("Contents/Resources/Zeus_Zeus.bundle/Contents/Resources/Sounds/\(file)").path)
+        out.append(kind == .start ? startPath : endPath)
+        var seen = Set<String>()
+        return out.filter { seen.insert($0).inserted }
+    }
+
+    public static func path(_ kind: TalkCueKind) -> String {
+        for candidate in candidates(kind) where FileManager.default.isReadableFile(atPath: candidate) {
+            return candidate
+        }
+        return kind == .start ? startPath : endPath
+    }
+
     public static func resolve(_ kind: TalkCueKind, readable: (String) -> Bool) -> TalkCueSource {
-        let path = path(kind)
-        if readable(path) { return .file(path) }
+        for candidate in candidates(kind) where readable(candidate) {
+            return .file(candidate)
+        }
         return .system(fallbackSystemSound)
     }
 }

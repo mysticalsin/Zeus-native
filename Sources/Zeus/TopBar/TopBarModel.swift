@@ -620,6 +620,8 @@ final class TopBarModel {
     /// H2/H3: continues the same light (springs from where the arm already was, not from zero)
     /// and adds a limit echo when the same direction hits 0 or 1 again.
     func presentSystemHUD(_ kind: SystemHUDKind, value: Double, muted: Bool, ignoreSettings: Bool = false) {
+        // Volume yellow HUD stays off via lights.hud.volume (prefs + catalog default false).
+        // Do not clear volumeSteady here — that churned Observation while volume keys repeated.
         let cue: NotchCue = switch kind {
         case .volume: .volume(value, muted: muted)
         case .brightness: .brightness(value)
