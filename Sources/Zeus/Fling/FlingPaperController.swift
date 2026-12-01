@@ -103,6 +103,12 @@ final class FlingPaperController {
             panel.contentView = host
             panel.setContentSize(Self.paperSize)
             panel.setFrameOrigin(FlingGeometry.paperOrigin(index: placed, paper: Self.paperSize, in: area()))
+            let visibleInShare = ZeusWindowSharing.policy(
+                showInScreenSharing: SettingsStore.shared.bool(ZeusScreenSharePolicy.showInSharingKey),
+                meetingActive: MeetingState.active,
+                teleprompterSessionHidden: false
+            )
+            ZeusWindowSharing.apply(to: panel, visibleInShare: visibleInShare, surface: .zeusStandard)
             placed += 1
             papers.append(Paper(id: id, url: url, peer: peer, panel: panel))
             if present { panel.orderFrontRegardless() }

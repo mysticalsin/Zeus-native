@@ -218,7 +218,7 @@ final class PointingController {
             turnMemory.pointer.pointee.session = newValue
             if newValue.state != before {
                 turnMemory.pointer.pointee.states.append(newValue.state)
-                ExplanationScreenContext.ignoreMouseClicksForGuide = (newValue.state == .guiding)
+                ExplanationScreenServices.ignoreMouseClicksForGuide = (newValue.state == .guiding)
             }
         }
     }

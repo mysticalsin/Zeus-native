@@ -6,6 +6,27 @@ import Foundation
 /// a model cannot change a display, crop, backing scale or capture rectangle.
 public enum ExplanationSpace: String, Codable, CaseIterable, Sendable { case canvas, world, capture }
 
+/// A proposal as the model wrote it, before the allowlist in `PointingProposalGate`.
+public struct PointingProposalDraft: Codable, Equatable, Sendable {
+    public static let maxPerEvent = 2
+
+    public var id: String
+    public var kind: String
+    public var tool: String
+    public var targetID: String?
+    public var arguments: [String: String]
+    public var summary: String
+
+    public init(id: String, kind: String, tool: String, targetID: String?, arguments: [String: String], summary: String) {
+        self.id = id
+        self.kind = kind
+        self.tool = tool
+        self.targetID = targetID
+        self.arguments = arguments
+        self.summary = summary
+    }
+}
+
 public struct ExplanationVector3: Codable, Equatable, Sendable {
     public var x: Double
     public var y: Double

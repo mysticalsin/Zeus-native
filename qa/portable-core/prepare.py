@@ -167,7 +167,8 @@ GROUPS = {
               "ExplanationProtocolV2Tests", "ExplanationProtocolV3Tests", "PointingCardAnchorsTests", "PointingProviderTests", "PointingStrokeTargetingTests", "PointingDeixisTests",
               "PointingStaleTargetTests", "ShortcutConflictsPointingTests", "PointingInkTrailTests", "PointingInkVariantTests",
               "PointingTraceSpansTests", "PointingRobustnessTests", "PointingOverlayGeometryTests", "ShowMeKeyTests",
-              "MarkLayoutTests", "PlayDemoScriptTests", "PresentCardShownTests", "SpokenPointingAskTests"),
+              "MarkLayoutTests", "PlayDemoScriptTests", "PresentCardShownTests", "SpokenPointingAskTests",
+              "PointingWave3Tests"),
     ),
     "right-option-hold": (
         core("Shortcut.swift", "ChatHotkey.swift", "VoiceKey.swift", "Voice/RightOptionHold.swift"),
@@ -228,13 +229,23 @@ GROUPS = {
     ),
     "chimes": (
         core("Chime/ChimeSession.swift", "Chime/ChimeSettings.swift", "Chime/ChimeSoundResolver.swift",
-             "Chime/ChimeTone.swift", "Chime/ChimeFileAccess.swift"),
-        tests("ChimeTests"),
+             "Chime/ChimeTone.swift", "Chime/ChimeFileAccess.swift", "Chime/FinishChimeGate.swift"),
+        tests("ChimeTests", "FinishChimeGateTests"),
     ),
     # Foundation only. Snippets and link cleaning. No pasteboard and no network.
     "text-tools": (
         core("TopBar/SnippetDesk.swift", "TopBar/LinkClean.swift"),
         tests("SnippetDeskTests", "LinkCleanTests"),
+    ),
+    # Foundation only. Pure utility policies (telemetry alerts, command bar, dock, mouse, finder, maintenance).
+    "mac-utilities": (
+        core("TopBar/DisplayDesk.swift", "TopBar/DisplayDeskShadePolicy.swift", "TopBar/LinkClean.swift",
+             "TopBar/ClipboardAutoClear.swift", "TopBar/MusicLaunchBlocker.swift",
+             "Insomnia/SleepBluetoothPolicy.swift", "TopBar/SystemTelemetryAlerts.swift",
+             "TopBar/CommandBarEngine.swift", "TopBar/QuickUtilitiesCore.swift",
+             "TopBar/DockUtilityPolicy.swift", "TopBar/MouseUtilityTransform.swift",
+             "TopBar/FinderUtility.swift", "TopBar/MaintenanceModels.swift"),
+        tests("Wave5UtilitiesTests"),
     ),
     # Optional: the Linux Foundation replaceItemAt limitation affects persistence tests here.
     "wiki": (

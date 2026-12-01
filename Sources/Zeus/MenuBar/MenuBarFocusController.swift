@@ -186,6 +186,22 @@ enum MenuBarFocusReader {
         }
     }
 
+    /// Stateless one-shot read that does not touch `stamps`, safe for callers outside the menu bar poller.
+    static func currentState() -> MenuBarFocusState {
+        guard let folder = SystemFocusStoreReader.liveFolder() else { return .unknown }
+        switch SystemFocusStoreReader.read(folder: folder, ifChangedFrom: nil) {
+        case .unchanged:
+            return .unknown
+        case .folder(let fault):
+            switch fault {
+            case .missing: return .off
+            case .denied, .notAFile, .other: return .unknown
+            }
+        case .opened(let assertions, let configurations, _):
+            return state(assertions: assertions, configurations: configurations)
+        }
+    }
+
     private static func state(
         assertions: SystemFocusStoreReader.FileBody,
         configurations: SystemFocusStoreReader.FileBody

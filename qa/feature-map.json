@@ -453,6 +453,13 @@
       "scope": "Hex, rgb, hsl and SwiftUI words for a supplied color. No screen sample."
     },
     {
+      "id": "portable-mac-utilities",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "mac-utilities",
+      "scope": "Pure policies for telemetry alerts, unified command search, Quit All, radial geometry, cleaning lock, Dock preview/click, mouse wheel/side-buttons/debounce, Finder cut/paste and DMG rollback plan, and Maintenance parsers. No AppKit, network, or subprocess."
+    },
+    {
       "id": "portable-dictation-insertion",
       "kind": "portable",
       "tier": "contract",
@@ -3087,6 +3094,41 @@
             {
               "file": "Tests/ZeusCoreTests/DisplayDeskTests.swift",
               "function": "theSmallerDisplayOwnsASharedPoint"
+            }
+          ]
+        },
+        {
+          "id": "F09.mac-utilities",
+          "check": "portable-mac-utilities",
+          "acceptance": "Pure utility policies guard GPU/fan/network/load alerts with cooldown, unified command search with :port narrowing, Quit All exclusions, radial geometry, cleaning lock fail-safes, Dock preview/click clamping, external mouse transforms with trackpad passthrough, Finder text-field safe cut/paste and DMG rollback planning, and Maintenance port/Homebrew/Trash-only/Sparkle HTTPS parsing.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/Wave5UtilitiesTests.swift",
+              "function": "systemTelemetryAlertsRespectThresholdsCooldownAndOfflineTransition"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/Wave5UtilitiesTests.swift",
+              "function": "commandBarEngineRanksUnifiedResultsAndFiltersPortsWithLeadingColon"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/Wave5UtilitiesTests.swift",
+              "function": "quitAllRadialGeometryAndCleaningLockBehaveSafely"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/Wave5UtilitiesTests.swift",
+              "function": "dockUtilityPolicyMapsInteractionsAndClampsPreviewOrigin"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/Wave5UtilitiesTests.swift",
+              "function": "mouseUtilityTransformLeavesTrackpadNativeAndTransformsMouse"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/Wave5UtilitiesTests.swift",
+              "function": "finderCutPasteProtectsTextFieldsAndDMGPlanKeepsRollbackCopy"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/Wave5UtilitiesTests.swift",
+              "function": "maintenanceModelsParsePortsBrewLeftoversAndSparkleAppcast"
             }
           ]
         },

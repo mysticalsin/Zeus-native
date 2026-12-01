@@ -182,7 +182,17 @@ private struct PointingConfirmationCardView: View {
 final class LivePointingActionSink: PointingActionSink {
     private(set) var previousClipboard: String?
 
-    func writeClipboard(_ text: String) {
+    nonisolated func writeClipboard(_ text: String) {
+        if Thread.isMainThread {
+            MainActor.assumeIsolated { self.writeClipboardOnMain(text) }
+        } else {
+            DispatchQueue.main.async { [weak self] in
+                MainActor.assumeIsolated { self?.writeClipboardOnMain(text) }
+            }
+        }
+    }
+
+    private func writeClipboardOnMain(_ text: String) {
         let board = NSPasteboard.general
         previousClipboard = board.string(forType: .string)
         board.clearContents()
@@ -197,7 +207,17 @@ final class LivePointingActionSink: PointingActionSink {
         previousClipboard = nil
     }
 
-    func insertText(_ text: String) {
+    nonisolated func insertText(_ text: String) {
+        if Thread.isMainThread {
+            MainActor.assumeIsolated { Self.insertTextOnMain(text) }
+        } else {
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { Self.insertTextOnMain(text) }
+            }
+        }
+    }
+
+    private static func insertTextOnMain(_ text: String) {
         guard AXIsProcessTrusted() else { return }
         let system = AXUIElementCreateSystemWide()
         var focused: CFTypeRef?

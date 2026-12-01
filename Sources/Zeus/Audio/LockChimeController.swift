@@ -207,14 +207,11 @@ final class LockChimeController {
         if INFocusStatusCenter.default.authorizationStatus == .authorized {
             return (true, INFocusStatusCenter.default.focusStatus.isFocused == true)
         }
-        if let local = MenuBarFocusReader.sample() {
-            switch local {
-            case .on: return (true, true)
-            case .off: return (true, false)
-            case .unknown: break
-            }
+        switch MenuBarFocusReader.currentState() {
+        case .on: return (true, true)
+        case .off: return (true, false)
+        case .unknown: return (true, false)
         }
-        return (true, false)
     }
 
     private func storeBuiltIn() {

@@ -64,7 +64,7 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
     private(set) var lastElevenModel: String?
     private var lastElevenStatus: Int?
     private var systemVoices: [String: AVSpeechSynthesisVoice?] = [:]
-    private var talkKeyObserver: NSObjectProtocol?
+    nonisolated(unsafe) private var talkKeyObserver: NSObjectProtocol?
 
     /// Apple's own default speaking rate: the premium voices are tuned for it.
     nonisolated static let systemRate = AVSpeechUtteranceDefaultSpeechRate
@@ -79,6 +79,12 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
         }
         let fallback = voice.map { "\($0.name) \(Self.qualityName($0.quality))" } ?? "none found"
         NSLog("[ZEUS] voice: ready engines=%@ fallback=system %@", VoiceSettings.shared.routeDecisions().map(\.engine.logName).joined(separator: ","), fallback)
+    }
+
+    deinit {
+        if let talkKeyObserver {
+            NotificationCenter.default.removeObserver(talkKeyObserver)
+        }
     }
 
     nonisolated static func qualityName(_ quality: AVSpeechSynthesisVoiceQuality) -> String {
@@ -480,20 +486,24 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
         }
     }
 
+    private nonisolated static func fetchOpenAIAudio(session: URLSession, request: URLRequest) async -> Data? {
+        guard let (data, response) = try? await session.data(for: request),
+              (response as? HTTPURLResponse)?.statusCode == 200, !data.isEmpty else { return nil }
+        return data
+    }
+
     /// One ElevenLabs route. Nil when it produced no audio: refused, unreachable, cancelled or past the deadline.
     private func streamElevenLabs(_ route: ElevenLabsVoice, text: String, began: Date, model: String, feeder: PCMStreamFeeder) async -> String? {
         let request = route.request(for: text, model: model)
         let session = Self.elevenLabsSession
         let chunkBytes = Self.pcmChunkBytes
-        let result = await Task.detached(priority: .userInitiated) {
-            await Self.collectPCMStream(session: session, request: request, chunkBytes: chunkBytes, began: began, deadline: nil) { chunk in
-                await MainActor.run {
-                    guard !Task.isCancelled else { feeder.discard(); return false }
-                    feeder.push(chunk)
-                    return true
-                }
+        let result = await Self.collectPCMStream(session: session, request: request, chunkBytes: chunkBytes, began: began, deadline: nil) { chunk in
+            await MainActor.run {
+                guard !Task.isCancelled else { feeder.discard(); return false }
+                feeder.push(chunk)
+                return true
             }
-        }.value
+        }
         if result.status != 0, result.status != 200 {
             lastElevenStatus = result.status
             if ElevenLabsVoice.isKeyRejection(result.status) {
@@ -533,15 +543,13 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
         let chunkBytes = Self.pcmChunkBytes
         let attempt = Task { () -> String? in
             if prepared.rawPCM {
-                let result = await Task.detached(priority: .userInitiated) {
-                    await Self.collectPCMStream(session: session, request: prepared.request, chunkBytes: chunkBytes, began: nil, deadline: deadline) { chunk in
-                        await MainActor.run {
-                            guard !Task.isCancelled else { feeder.discard(); return false }
-                            feeder.push(chunk)
-                            return true
-                        }
+                let result = await Self.collectPCMStream(session: session, request: prepared.request, chunkBytes: chunkBytes, began: nil, deadline: deadline) { chunk in
+                    await MainActor.run {
+                        guard !Task.isCancelled else { feeder.discard(); return false }
+                        feeder.push(chunk)
+                        return true
                     }
-                }.value
+                }
                 guard result.status == 200, !result.timedOutBeforeFirstAudio, !result.threw else {
                     feeder.discard()
                     return nil
@@ -553,12 +561,7 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
                 }
                 return feeder.scheduledAny ? prepared.voice : nil
             }
-            let fetched: Data? = await Task.detached(priority: .userInitiated) {
-                guard let (data, response) = try? await session.data(for: prepared.request),
-                      (response as? HTTPURLResponse)?.statusCode == 200, !data.isEmpty else { return nil }
-                return data
-            }.value
-            guard let body = fetched else { return nil }
+            guard let body = await Self.fetchOpenAIAudio(session: session, request: prepared.request) else { return nil }
             let url = FileManager.default.temporaryDirectory.appendingPathComponent("zeus-openai-tts-\(UUID().uuidString).wav")
             guard (try? body.write(to: url)) != nil else { return nil }
             guard SpeechAttemptPolicy.mayPlay(cancelled: Task.isCancelled) else { try? FileManager.default.removeItem(at: url); return nil }

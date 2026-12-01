@@ -220,6 +220,12 @@ final class FlingPromptPanelController {
         panel.setContentSize(size)
         let screen = (NSScreen.main ?? NSScreen.screens.first)?.frame ?? CGRect(x: 0, y: 0, width: 1440, height: 900)
         panel.setFrameOrigin(NSPoint(x: screen.midX - size.width / 2, y: screen.maxY - size.height - 48))
+        let visibleInShare = ZeusWindowSharing.policy(
+            showInScreenSharing: SettingsStore.shared.bool(ZeusScreenSharePolicy.showInSharingKey),
+            meetingActive: MeetingState.active,
+            teleprompterSessionHidden: false
+        )
+        ZeusWindowSharing.apply(to: panel, visibleInShare: visibleInShare, surface: .zeusStandard)
         window = panel
         panel.orderFrontRegardless()
     }

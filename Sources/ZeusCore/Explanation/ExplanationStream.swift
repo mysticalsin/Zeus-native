@@ -113,7 +113,7 @@ public enum ExplanationWire {
             for operation in try array(c["operations"]!, maximum: ExplanationLimits.operationsPerEvent) { try operationSchema(operation, allowTarget: allowTarget, allowAxis: allowAxis) }
         }
         if let rawProposals = root["proposals"] {
-            for proposal in try array(rawProposals, maximum: PointingProposalGate.maxPerEvent) {
+            for proposal in try array(rawProposals, maximum: PointingProposalDraft.maxPerEvent) {
                 let p = try object(proposal, required: ["id", "kind", "tool", "arguments", "summary"], optional: ["targetID"])
                 guard case .object(let args) = p["arguments"]!, args.count <= 4 else {
                     throw ExplanationFailure.invalid("invalid proposal arguments")
