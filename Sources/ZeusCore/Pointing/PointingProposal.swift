@@ -14,7 +14,7 @@ public struct PointingProposalCandidate: Equatable, Sendable {
 }
 
 /// A proposal as the model wrote it, before the allowlist.
-public struct PointingProposalDraft: Equatable, Sendable {
+public struct PointingProposalDraft: Codable, Equatable, Sendable {
     public var id: String
     public var kind: String
     public var tool: String

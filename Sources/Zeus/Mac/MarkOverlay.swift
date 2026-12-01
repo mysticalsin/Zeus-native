@@ -15,6 +15,7 @@ final class MarkModel {
         var trail: [CGPoint] = []
         var caption = ""
         var inkColor: Color?
+        var pointerMarker: CGPoint?
         var pins: [MarkPin] = []
     }
 
@@ -60,6 +61,18 @@ final class MarkModel {
         set {
             _$observationRegistrar.withMutation(of: self, keyPath: \.inkColor) {
                 memory.pointer.pointee.inkColor = newValue
+            }
+        }
+    }
+    /// Active pointer ring in global AppKit points while pointing keys are held.
+    var pointerMarker: CGPoint? {
+        get {
+            _$observationRegistrar.access(self, keyPath: \.pointerMarker)
+            return memory.pointer.pointee.pointerMarker
+        }
+        set {
+            _$observationRegistrar.withMutation(of: self, keyPath: \.pointerMarker) {
+                memory.pointer.pointee.pointerMarker = newValue
             }
         }
     }
@@ -232,6 +245,7 @@ final class MarkOverlay {
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false
+        panel.animationBehavior = .none
         panel.level = .screenSaver
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         panel.setAccessibilityElement(false)
@@ -308,10 +322,29 @@ private struct MarkCanvas: View {
         let strokes = model.strokes
         let trail = model.trail
         let ink = model.inkColor ?? Theme.bolt
+        let pointer = model.pointerMarker
         let pins = model.pins
-        let stroke = PointingInkVariant.resolve(reduceMotion: Motion.reduced, reduceTransparency: reduceTransparency).stroke
+        let reduced = Motion.reduced
+        let variant = PointingInkVariant.resolve(reduceMotion: reduced, reduceTransparency: reduceTransparency)
+        let stroke = variant.stroke
+        let markerStyle = variant.marker
         Canvas { context, _ in
             func local(_ p: CGPoint) -> CGPoint { MarkLayout.local(p, on: screen) }
+            if let pointer, screen.frame.contains(pointer) {
+                let p = local(pointer)
+                let radius: CGFloat = 10
+                let ringRect = CGRect(x: p.x - radius, y: p.y - radius, width: radius * 2, height: radius * 2)
+                if !reduced, markerStyle.glowRadius > 0 {
+                    context.stroke(Path(ellipseIn: ringRect.insetBy(dx: -2, dy: -2)),
+                                   with: .color(ink.opacity(0.28)),
+                                   style: StrokeStyle(lineWidth: CGFloat(markerStyle.ringWidth) + 2))
+                }
+                context.stroke(Path(ellipseIn: ringRect),
+                               with: .color(ink.opacity(markerStyle.ringOpacity)),
+                               style: StrokeStyle(lineWidth: CGFloat(markerStyle.ringWidth)))
+                context.fill(Path(ellipseIn: CGRect(x: p.x - 2.5, y: p.y - 2.5, width: 5, height: 5)),
+                             with: .color(ink.opacity(markerStyle.ringOpacity)))
+            }
             for drawn in strokes where drawn.count > 1 {
                 var path = Path()
                 path.addLines(drawn.map(local))
@@ -328,7 +361,7 @@ private struct MarkCanvas: View {
                     segment.move(to: local(trail[i - 1]))
                     segment.addLine(to: local(trail[i]))
                     let fade = Double(i) / Double(trail.count)
-                    let sample = PointingInkVariant.trail(place: fade, reduceMotion: reduceMotion, reduceTransparency: reduceTransparency)
+                    let sample = PointingInkVariant.trail(place: fade, reduceMotion: reduced, reduceTransparency: reduceTransparency)
                     context.stroke(segment, with: .color(Theme.bolt.opacity(sample.opacity)),
                                    style: StrokeStyle(lineWidth: CGFloat(sample.width), lineCap: .round))
                 }

@@ -70,6 +70,8 @@ final class ExplanationController {
     @ObservationIgnored var onFirstValidBeat: (() -> Void)?
     /// Listening produced no usable text, or the microphone failed.
     @ObservationIgnored var onEmptyInput: (() -> Void)?
+    /// Pointing turns only: bounded model proposals admitted with the beat that names them.
+    @ObservationIgnored var onProposals: (([PointingProposalDraft]) -> Void)?
     /// Marks the model asked for that were not grounded and were dropped before render.
     private(set) var droppedUngroundedMarks = 0
     private var activePointing: PointingTurn?
@@ -207,15 +209,21 @@ final class ExplanationController {
 
     /// A desktop turn has no open Chat conversation, so it owns a session-scoped, in-memory history
     /// (never written to disk). A session is reused for follow-ups and replaced after `maxAge`.
-    func prepareDesktopSession(maxAge: TimeInterval = 600) {
+    func prepareDesktopSession(maxAge: TimeInterval = 600, preserveFrozenOverlay: Bool = false) {
         guard !isClosing else { return }
-        desktopCard.end() // A new hold starts a new turn: the last card goes.
-        // A reused session used to return here and leave the previous turn's full-screen
-        // drawing up. Accessibility then hit that panel (an AXGroup) instead of the control.
-        overlay.hide()
+        if !preserveFrozenOverlay {
+            desktopCard.end() // A new hold starts a new turn: the last card goes.
+            // A reused session used to return here and leave the previous turn's full-screen
+            // drawing up. Accessibility then hit that panel (an AXGroup) instead of the control.
+            overlay.hide()
+        }
         if let history, let started = desktopSessionStart, Date().timeIntervalSince(started) < maxAge,
            history.canonicalScene.sessionID == requestedConversationID { return }
-        stop(); screenContext.clear(); overlay.hide()
+        if preserveFrozenOverlay {
+            freezeSpeechAndKeepDrawing()
+        } else {
+            stop(); screenContext.clear(); overlay.hide()
+        }
         let id = UUID()
         do {
             let value = try ExplanationHistory(scene: .init(sessionID: id, sceneID: UUID()), title: "Desktop help", at: Date())
@@ -357,6 +365,9 @@ final class ExplanationController {
                 if activePointing != nil, !isReplaying, !pointingFirstBeatSeen {
                     pointingFirstBeatSeen = true; onSpeechStart?()
                 }
+                if activePointing != nil, !isReplaying, let proposals = event.proposals, !proposals.isEmpty {
+                    onProposals?(proposals)
+                }
                 if !isReplaying, !muted, let diagnosticTurn {
                     diagnostics.recordFirstAudioStart(for: diagnosticTurn)
                 }
@@ -441,6 +452,33 @@ final class ExplanationController {
             inputArea: pointing.inputArea.map { ExplanationRect(x: $0.minX, y: $0.minY, width: $0.width, height: $0.height) })
         desktopCard.update(.init(token: generation, scene: scene, caption: caption, beatIDs: beatObjectIDs,
                                  anchors: anchors, displayID: pointing.displayID, pointer: pointing.pointer))
+    }
+
+    /// Barge-in during speech: stops audio/stream immediately and keeps the current overlay frame frozen in place.
+    func freezeSpeechAndKeepDrawing() {
+        let frozen: ExplanationScene?
+        if let presentation {
+            frozen = (try? presentation.sample(at: playback?.presentationTime ?? 0, reduceMotion: true)) ?? scene
+        } else {
+            frozen = scene
+        }
+        generation = UUID(); turnID = nil
+        work?.cancel(); work = nil
+        speech.cancelAll(); player.stopAll(); prepared.removeAll()
+        releaseCapacity(throwing: CancellationError())
+        if let (id, key) = admission { try? history?.cancelModelEvent(admissionID: id, key: key) }
+        admission = nil
+        if playback != nil { _ = playback!.cancel() }
+        playback = nil; presentation = nil; replayPresentation = nil; projected = nil
+        activePointing = nil
+        isReceiving = false; isReplaying = false; phase = .idle
+        if ownsAudio { ownsAudio = false; releaseAudio() }
+        if let frozen {
+            scene = frozen
+            if screenContext.annotationContext != nil {
+                _ = overlay.present(scene: frozen, context: screenContext, reduceMotion: true)
+            }
+        }
     }
 
     /// Stop freezes the sampled pose, invalidates every asynchronous generation,

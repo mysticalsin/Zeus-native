@@ -141,11 +141,17 @@ final class TalkVisualPresenter: TalkVisualPresenting {
         }
     }
 
+    private var scrollMonitor: Any?
+
     func clear() {
         hideTask?.cancel()
         hideTask = nil
         for observer in observers { observer.center.removeObserver(observer.token) }
         observers = []
+        if let scrollMonitor {
+            NSEvent.removeMonitor(scrollMonitor)
+            self.scrollMonitor = nil
+        }
         overlay.hide()
         capture = nil
         shot = nil
@@ -157,14 +163,24 @@ final class TalkVisualPresenter: TalkVisualPresenting {
     }
 
     private func watchForStaleScreen() {
+        let workspace = NSWorkspace.shared.notificationCenter
         let names: [(NotificationCenter, Notification.Name)] = [
             (.default, NSApplication.didChangeScreenParametersNotification),
-            (NSWorkspace.shared.notificationCenter, NSWorkspace.didActivateApplicationNotification),
+            (workspace, NSWorkspace.didActivateApplicationNotification),
+            (workspace, NSWorkspace.activeSpaceDidChangeNotification),
+            (workspace, NSWorkspace.willSleepNotification),
+            (workspace, NSWorkspace.didWakeNotification),
+            (workspace, NSWorkspace.screensDidSleepNotification),
         ]
         observers = names.map { center, name in
             (center, center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.clear() }
             })
+        }
+        if scrollMonitor == nil {
+            scrollMonitor = NSEvent.addGlobalMonitorForEvents(matching: .scrollWheel) { [weak self] _ in
+                MainActor.assumeIsolated { self?.clear() }
+            }
         }
     }
 

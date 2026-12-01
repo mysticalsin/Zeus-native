@@ -1427,7 +1427,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func pointingController() -> PointingController {
         if let pointing { return pointing }
-        let acquire: () throws -> Void = { [weak self] in
+        let acquireMic: () throws -> Void = { [weak self] in
             guard let self, !self.topBar.isDictating, self.voice?.isListening != true,
                   !ScribeController.shared.phase.isActive,
                   ![RecordlyController.Phase.starting, .recording, .stopping].contains(RecordlyController.shared.phase) else {
@@ -1437,9 +1437,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             WakeWordController.shared.talkKeyHeld = true
             ExplanationAudioArbitration.onTakeover = { [weak self] in self?.pointing?.interrupt() }
         }
-        let release = {
+        let releaseMic = {
             ExplanationAudioArbitration.onTakeover = nil
             WakeWordController.shared.talkKeyHeld = false
+        }
+        // TTS playback takes audio arbitration without lighting the push-to-talk hold indicator.
+        let acquireAudio: () throws -> Void = { [weak self] in
+            guard let self, !self.topBar.isDictating, self.voice?.isListening != true,
+                  !ScribeController.shared.phase.isActive,
+                  ![RecordlyController.Phase.starting, .recording, .stopping].contains(RecordlyController.shared.phase) else {
+                throw ExplanationMicrophoneError.busy
+            }
+            self.voice?.stopSpeaking()
+            ExplanationAudioArbitration.onTakeover = { [weak self] in self?.pointing?.interrupt() }
+        }
+        let releaseAudio = {
+            ExplanationAudioArbitration.onTakeover = nil
         }
         let providers = PointingProviders(
             anyLLM: { (AIConnections.shared.anyLLM, AIConnections.shared.anyLLMCredential()) },
@@ -1447,7 +1460,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             anyLLMComplete: { AIConnections.shared.anyLLM.isComplete })
         // In memory only: a desktop session is never written to disk.
         let controller = ExplanationController(provider: providers.model, speechProvider: providers.speech,
-            microphone: ExplanationMicrophone(acquire: acquire, release: release), acquireAudio: acquire, releaseAudio: release)
+            microphone: ExplanationMicrophone(acquire: acquireMic, release: releaseMic), acquireAudio: acquireAudio, releaseAudio: releaseAudio)
+        controller.reduceMotion = Motion.reduced
         controller.localInput = dictation?.whisperKit
         let marker = PointingController.Marker(
             listen: { [weak self] in self?.buddy.listen() },
@@ -1457,6 +1471,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let pointing = PointingController(explanation: controller, marker: marker,
             prepare: { await providers.prepareTurn() },
             recordAudio: { providers.recordFirstAudio(secondsSinceRelease: $0) })
+        pointing.say = { [weak self] text in self?.voice?.say(text) }
+        pointing.onPTTStateChanged = { [weak self] held, listening in
+            guard let self else { return }
+            if self.topBar.talkHeld != held { self.topBar.talkHeld = held }
+            if self.topBar.micListening != listening { self.topBar.micListening = listening }
+        }
         pointing.onNotice = { [weak self] notice in
             switch notice {
             case .hint(let text): self?.topBar.show(.hint(text))
@@ -2107,11 +2127,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 avatar.set(\.prompting, phase == .countdown || phase == .rolling || phase == .paused)
                 self.feedExtras()
                 // Assign only on change: an equal write still wakes every observing view.
-                let listening = self.voice?.isListening ?? false
+                let pointingHeld = self.pointing?.state == .listening || self.pointing?.state == .drawing
+                let pointingListening = self.pointing?.explanation.microphone.state == .listening
+                if let pointingController = self.pointing?.explanation {
+                    let reduced = Motion.reduced
+                    if pointingController.reduceMotion != reduced { pointingController.reduceMotion = reduced }
+                }
+                let listening = (self.voice?.isListening ?? false) || pointingListening
                 if self.topBar.micListening != listening { self.topBar.micListening = listening }
                 let level = Double(self.buddy.model.audioLevel ?? 0)
                 if self.topBar.micLevel != level { self.topBar.micLevel = level }
-                let held = WakeWordController.shared.talkKeyHeld
+                let held = WakeWordController.shared.talkKeyHeld || pointingHeld
                 if self.topBar.talkHeld != held { self.topBar.talkHeld = held }
             }
         }
@@ -2121,6 +2147,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private var feedIsLive: Bool {
         (voice?.isSpeaking ?? false) || (voice?.isListening ?? false) || WakeWordController.shared.talkKeyHeld
+            || pointing?.state == .listening || pointing?.state == .drawing
+            || (pointing?.explanation.isBusy ?? false)
             || topBar.isDictating || notch.model.approval != nil
             || [.countdown, .rolling, .paused].contains(topBar.roll.phase)
     }

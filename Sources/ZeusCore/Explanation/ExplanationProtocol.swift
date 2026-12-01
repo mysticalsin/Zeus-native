@@ -331,12 +331,15 @@ public struct ExplanationEvent: Codable, Equatable, Sendable {
     public var speech: ExplanationSpeech
     public var cues: [ExplanationCue]
     public var isFinal: Bool
+    /// Pointing turns (v2/v3) only: bounded action or guidance proposals checked by `PointingProposalGate`.
+    public var proposals: [PointingProposalDraft]?
     public init(version: Int = 1, sessionID: UUID, turnID: UUID, sceneID: UUID, sequence: Int,
                 baseRevision: Int, revision: Int, beatID: String, speech: ExplanationSpeech,
-                cues: [ExplanationCue], isFinal: Bool = false) {
+                cues: [ExplanationCue], isFinal: Bool = false, proposals: [PointingProposalDraft]? = nil) {
         self.version = version; self.sessionID = sessionID; self.turnID = turnID; self.sceneID = sceneID
         self.sequence = sequence; self.baseRevision = baseRevision; self.revision = revision
         self.beatID = beatID; self.speech = speech; self.cues = cues; self.isFinal = isFinal
+        self.proposals = proposals
     }
 }
 

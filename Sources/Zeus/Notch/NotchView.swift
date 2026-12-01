@@ -441,8 +441,8 @@ struct NotchView: View {
             }
         }
         .overlay(alignment: .top) {
-            // Beside the existing lights. The round mark stays in this panel.
-            if let topBar {
+            // Beside the existing lights on the closed top bar. The round mark stays in this panel.
+            if let topBar, model.presentation == .closed {
                 PTTIndicatorOverlay(
                     held: topBar.talkHeld,
                     listening: topBar.micListening,
