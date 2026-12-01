@@ -586,6 +586,7 @@ final class TopBarModel {
             try? await Task.sleep(for: .seconds(newCue.duration))
             guard !Task.isCancelled else { return }
             self?.cue = nil
+            self?.volumeSteady = nil
         }
     }
 

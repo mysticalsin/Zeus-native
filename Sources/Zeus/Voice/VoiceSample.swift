@@ -14,10 +14,11 @@ enum VoiceSample {
         guard let i = args.firstIndex(of: "--tts-sample"), i + 1 < args.count else { return }
         let out = URL(fileURLWithPath: args[i + 1])
         let text = args.firstIndex(of: "--text").flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil } ?? defaultText
-        let forceSystem = args.firstIndex(of: "--engine").map { $0 + 1 < args.count && args[$0 + 1] == "system" } ?? false
-        // The system engine needs no Keychain, so an unsigned debug build can render it without a prompt.
-        if !forceSystem { Keychain.store.load() }
-        if !forceSystem {
+        let requestedEngine = args.firstIndex(of: "--engine").flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil }
+        let useCloud = requestedEngine == "elevenlabs"
+        // Default voice route is local first; cloud rendering runs only when explicitly asked.
+        if useCloud {
+            Keychain.store.load()
             for route in ElevenLabsVoice.loadRoutes() where renderEleven(text, route, out) { exit(0) }
         }
         exit(system(text, out) ? 0 : 1)

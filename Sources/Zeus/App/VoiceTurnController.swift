@@ -80,6 +80,10 @@ final class VoiceTurnController {
     private var tabTask: Task<TabContext?, Never>?
     private var turnTask: Task<TurnResult, Never>?
     private var currentTurn: UUID?
+    /// Guarantees one reply plays at most one finish chime; a second finish event stays silent.
+    private var finishChimeGate = FinishChimeGate()
+    private var activeFinishReplyID: UUID?
+    private var finishChimeTask: Task<Void, Never>?
     /// The spoken answer in flight: fast tiers racing and the deep follow-up behind them.
     private var fastRace: FastRaceRun?
     /// When the talk key was released, for the per-stage timing log.
@@ -361,6 +365,7 @@ final class VoiceTurnController {
 
     /// Menu › Stop Speaking (pressing the talk key also interrupts).
     func stopSpeaking() {
+        cancelFinishChime()
         clearDrawingForNewTurn()
         fastRace?.cancel()
         PersistentClaudeSession.shared.abortBusy()
@@ -373,6 +378,55 @@ final class VoiceTurnController {
         wakeConversationActive = false
         buddy.model.captionVisible = false
         buddy.idle()
+    }
+
+    private func beginFinishChimeReply(_ id: UUID) {
+        if activeFinishReplyID == id { return }
+        finishChimeTask?.cancel()
+        finishChimeTask = nil
+        activeFinishReplyID = id
+        finishChimeGate.beginReply(id)
+    }
+
+    private func cancelFinishChime() {
+        finishChimeTask?.cancel()
+        finishChimeTask = nil
+        activeFinishReplyID = nil
+        finishChimeGate.cancelReply()
+    }
+
+    /// Plays at most one finish chime per reply once speech finishes. A second finish event stays silent.
+    private func scheduleFinishChime(for replyID: UUID?, speak: Bool) {
+        let targetID: UUID
+        if let replyID {
+            if activeFinishReplyID != replyID { beginFinishChimeReply(replyID) }
+            targetID = replyID
+        } else if let existing = activeFinishReplyID {
+            targetID = existing
+        } else {
+            let fresh = UUID()
+            beginFinishChimeReply(fresh)
+            targetID = fresh
+        }
+        guard !finishChimeGate.playedForActiveReply else { return }
+        if !speak || !speaker.isSpeaking {
+            if finishChimeGate.consumeFinish(for: targetID) {
+                ZeusSound.play(.voiceDone)
+            }
+            return
+        }
+        guard finishChimeTask == nil else { return }
+        finishChimeTask = Task { @MainActor [weak self] in
+            let deadline = ContinuousClock.now.advanced(by: .seconds(60))
+            while let self, !Task.isCancelled, self.speaker.isSpeaking, ContinuousClock.now < deadline {
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+            guard let self, !Task.isCancelled else { return }
+            self.finishChimeTask = nil
+            if self.finishChimeGate.consumeFinish(for: targetID) {
+                ZeusSound.play(.voiceDone)
+            }
+        }
     }
 
     /// Talk turns listen on the microphone chosen for talk (Settings > Voice), resolved now: Automatic is no device, This Mac's
@@ -651,6 +705,7 @@ final class VoiceTurnController {
     func annotationTurn(_ prompt: String, screenshots: [ScreenShot]) async -> TurnResult {
         let turn = UUID()
         currentTurn = turn
+        beginFinishChimeReply(turn)
         let result = await runTurn(transcript: prompt, screenshots: screenshots, activeTab: nil, turn: turn,
                                    deep: false, speak: true, awaitActions: false)
         if currentTurn == turn { currentTurn = nil }
@@ -776,6 +831,7 @@ final class VoiceTurnController {
     private func deliver(transcript: String, finalAt: ContinuousClock.Instant, screenshots: [ScreenShot],
                          activeTab: TabContext?, turn: UUID, deep: Bool, speak: Bool, awaitActions: Bool,
                          loadCaptures: Bool) async -> TurnResult {
+        beginFinishChimeReply(turn)
         let route = InstantTable.route(transcript)
         if case .files(let query) = route {
             return await openFound(query, transcript: transcript, speak: speak)
@@ -38609,7 +38665,7 @@ final class VoiceTurnController {
             }
         }
         remember(transcript, plan.ack ?? plan.summary)
-        if problem == nil { ZeusSound.play(.voiceDone) }
+        if problem == nil { scheduleFinishChime(for: currentTurn, speak: speak) }
         return result
     }
 
@@ -38738,7 +38794,7 @@ final class VoiceTurnController {
         buddy.showCaption(Self.captionTail(spoken))
         buddy.hideCaption()
         remember(transcript, spoken)
-        ZeusSound.play(.voiceDone)
+        scheduleFinishChime(for: currentTurn, speak: speak)
         return TurnResult(spoken: spoken)
     }
 
@@ -39708,7 +39764,7 @@ final class VoiceTurnController {
             let personality = ZeusPersonality.current()
             let answer = PersonaReplyClamp.clamp(ResponseSanitizer.sanitize(spoken), transcript: transcript, personality: personality)
             if answer.isEmpty { VoiceLog.log("spoken", "(nothing)") } else { VoiceLog.logContent("spoken", answer) }
-            ZeusSound.play(.voiceDone)
+            scheduleFinishChime(for: turn, speak: speak)
             lastAnswerAt = Date()
             if let route, !answer.isEmpty {
                 var memory = agentStore.memory(for: route.agent)

@@ -209,17 +209,34 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
         let personaVoice = PersonaSpeakRoute.resolvedVoiceID(for: PersonaCatalog.current())
         let steps = Self.personaSteps(settings)
         VoiceLog.log("speak", PersonaSpeakRoute.logLine(voiceID: personaVoice, steps: steps))
+        var attemptedKokoroVoices: Set<String> = []
         for step in steps {
             if Task.isCancelled { return nil }
             audioReadyAt = nil
             switch step {
             case .synthetic:
-                guard settings.kokoroReady, !settings.isProviderPaused(.kokoro) else { continue }
-                guard await speakKokoro(text, voice: settings.kokoroVoice, speed: settings.kokoroSpeed, began: began) else { continue }
-                return played(.kokoro, voice: personaVoice, reason: "zeus.synthetic local voice", began: began, settings: settings)
+                if settings.kokoroReady, !settings.isProviderPaused(.kokoro) {
+                    let voice = UltronCloudVoice.kokoroVoice
+                    attemptedKokoroVoices.insert(voice)
+                    if await speakKokoro(text, voice: voice, speed: UltronCloudVoice.kokoroSpeed, began: began) {
+                        settings.clearProviderPause(.kokoro)
+                        return played(.kokoro, voice: personaVoice, reason: "zeus.synthetic local voice", began: began, settings: settings)
+                    }
+                    if Self.countsAsFailure() { settings.noteProviderFailure(.kokoro, reason: .missingModel) }
+                } else if !steps.contains(.kokoro), let voiceName = await speakSystem(text) {
+                    return played(.system, voice: personaVoice, reason: "zeus.synthetic local voice (\(voiceName))", began: began, settings: settings)
+                }
             case .kokoro:
-                guard await speakKokoro(text, voice: settings.kokoroVoice, speed: settings.kokoroSpeed, began: began) else { continue }
-                return played(.kokoro, voice: settings.kokoroVoice, reason: "Kokoro", began: began, settings: settings)
+                let voice = settings.kokoroVoice
+                guard settings.kokoroReady, !settings.isProviderPaused(.kokoro),
+                      !attemptedKokoroVoices.contains(voice) else { continue }
+                attemptedKokoroVoices.insert(voice)
+                guard await speakKokoro(text, voice: voice, speed: settings.kokoroSpeed, began: began) else {
+                    if Self.countsAsFailure() { settings.noteProviderFailure(.kokoro, reason: .missingModel) }
+                    continue
+                }
+                settings.clearProviderPause(.kokoro)
+                return played(.kokoro, voice: voice, reason: "Kokoro", began: began, settings: settings)
             case .mac:
                 guard let voiceName = await speakSystem(text) else { continue }
                 return played(.system, voice: voiceName, reason: "Mac voice offline fallback", began: began, settings: settings)
@@ -412,43 +429,89 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
         return nil
     }
 
-    /// One ElevenLabs route. Nil when it produced no audio: refused, unreachable, cancelled or past the deadline.
-    private func streamElevenLabs(_ route: ElevenLabsVoice, text: String, began: Date, model: String, feeder: PCMStreamFeeder) async -> String? {
+    /// Reads HTTP response bytes completely off the main actor, coalescing 50 ms PCM chunks before hopping back.
+    private nonisolated static func collectPCMStream(
+        session: URLSession,
+        request: URLRequest,
+        chunkBytes: Int,
+        began: Date?,
+        deadline: Date?,
+        onChunk: @escaping @Sendable (Data) async -> Bool
+    ) async -> (status: Int, errorBody: Data, timedOutBeforeFirstAudio: Bool, threw: Bool) {
         do {
-            let (bytes, response) = try await Self.elevenLabsSession.bytes(for: route.request(for: text, model: model))
-            if let http = response as? HTTPURLResponse, http.statusCode != 200 {
-                lastElevenStatus = http.statusCode
+            let (bytes, response) = try await session.bytes(for: request)
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 200
+            if status != 200 {
                 var body = Data()
-                for try await byte in bytes { body.append(byte); if body.count > 8_192 { break } }
-                if ElevenLabsVoice.isKeyRejection(http.statusCode) {
-                    VoiceSettings.shared.noteElevenLabsKeyRejected(status: http.statusCode, body: body)
+                for try await byte in bytes {
+                    body.append(byte)
+                    if body.count > 8_192 { break }
                 }
-                return nil
+                return (status, body, false, false)
             }
             var chunk = Data()
-            chunk.reserveCapacity(Self.pcmChunkBytes)
+            chunk.reserveCapacity(chunkBytes)
+            var deliveredAny = false
             for try await byte in bytes {
-                if Task.isCancelled { feeder.discard(); return feeder.scheduledAny ? Self.routeVoice(route) : nil }
-                if !feeder.receivedAny,
-                   !ElevenLabsFailsafe.shouldPushPartialChunk(remaining: ElevenLabsFailsafe.firstAudioRemaining(began: began, now: Date())) {
-                    // Too late: a fragment is not a reply. Drop it so Kokoro speaks the whole sentence.
-                    feeder.discard()
-                    return nil
+                if Task.isCancelled { return (status, Data(), false, false) }
+                if !deliveredAny {
+                    if let began, !ElevenLabsFailsafe.shouldPushPartialChunk(remaining: ElevenLabsFailsafe.firstAudioRemaining(began: began, now: Date())) {
+                        return (status, Data(), true, false)
+                    }
+                    if let deadline, Date() > deadline {
+                        return (status, Data(), true, false)
+                    }
                 }
                 chunk.append(byte)
-                if chunk.count >= Self.pcmChunkBytes {
-                    feeder.push(chunk)
+                if chunk.count >= chunkBytes {
+                    let payload = chunk
                     chunk.removeAll(keepingCapacity: true)
+                    deliveredAny = true
+                    if !(await onChunk(payload)) { return (status, Data(), false, false) }
                 }
             }
-            if SpeechAttemptPolicy.mayPlay(cancelled: Task.isCancelled) {
-                feeder.push(chunk)
-                feeder.finish()
-            } else {
-                feeder.discard()
+            if !chunk.isEmpty, !Task.isCancelled {
+                deliveredAny = true
+                _ = await onChunk(chunk)
             }
+            return (status, Data(), false, false)
         } catch {
+            return (0, Data(), false, true)
+        }
+    }
+
+    /// One ElevenLabs route. Nil when it produced no audio: refused, unreachable, cancelled or past the deadline.
+    private func streamElevenLabs(_ route: ElevenLabsVoice, text: String, began: Date, model: String, feeder: PCMStreamFeeder) async -> String? {
+        let request = route.request(for: text, model: model)
+        let session = Self.elevenLabsSession
+        let chunkBytes = Self.pcmChunkBytes
+        let result = await Task.detached(priority: .userInitiated) {
+            await Self.collectPCMStream(session: session, request: request, chunkBytes: chunkBytes, began: began, deadline: nil) { chunk in
+                await MainActor.run {
+                    guard !Task.isCancelled else { feeder.discard(); return false }
+                    feeder.push(chunk)
+                    return true
+                }
+            }
+        }.value
+        if result.status != 0, result.status != 200 {
+            lastElevenStatus = result.status
+            if ElevenLabsVoice.isKeyRejection(result.status) {
+                VoiceSettings.shared.noteElevenLabsKeyRejected(status: result.status, body: result.errorBody)
+            }
+            return nil
+        }
+        if result.timedOutBeforeFirstAudio {
+            // Too late: a fragment is not a reply. Drop it so Kokoro speaks the whole sentence.
+            feeder.discard()
+            return nil
+        }
+        if result.threw {
             if Task.isCancelled { feeder.discard() } else { feeder.finish() }
+        } else if SpeechAttemptPolicy.mayPlay(cancelled: Task.isCancelled) {
+            feeder.finish()
+        } else {
+            feeder.discard()
         }
         return feeder.scheduledAny ? Self.routeVoice(route) : nil
     }
@@ -466,41 +529,42 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
         let deadline = began.addingTimeInterval(VoiceTTSChain.firstAudioTimeout)
         let feeder = PCMStreamFeeder(chain: chain) { [weak self] in self?.markAudioReady() }
         feeder.process = { [weak self] samples, rate in self?.speechOutput.process(samples, sampleRate: rate) ?? samples }
+        let session = Self.openAISession
+        let chunkBytes = Self.pcmChunkBytes
         let attempt = Task { () -> String? in
-            do {
-                let (bytes, response) = try await Self.openAISession.bytes(for: prepared.request)
-                guard (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
-                if prepared.rawPCM {
-                    var chunk = Data()
-                    for try await byte in bytes {
-                        if Task.isCancelled { feeder.discard(); break }
-                        if !feeder.receivedAny, Date() > deadline { break }
-                        chunk.append(byte)
-                        if chunk.count >= Self.pcmChunkBytes {
+            if prepared.rawPCM {
+                let result = await Task.detached(priority: .userInitiated) {
+                    await Self.collectPCMStream(session: session, request: prepared.request, chunkBytes: chunkBytes, began: nil, deadline: deadline) { chunk in
+                        await MainActor.run {
+                            guard !Task.isCancelled else { feeder.discard(); return false }
                             feeder.push(chunk)
-                            chunk.removeAll(keepingCapacity: true)
+                            return true
                         }
                     }
-                    if SpeechAttemptPolicy.mayPlay(cancelled: Task.isCancelled) {
-                        feeder.push(chunk)
-                        feeder.finish()
-                    } else {
-                        feeder.discard()
-                    }
-                    return feeder.scheduledAny ? prepared.voice : nil
+                }.value
+                guard result.status == 200, !result.timedOutBeforeFirstAudio, !result.threw else {
+                    feeder.discard()
+                    return nil
                 }
-                var body = Data()
-                for try await byte in bytes { body.append(byte) }
-                let url = FileManager.default.temporaryDirectory.appendingPathComponent("zeus-openai-tts-\(UUID().uuidString).wav")
-                try body.write(to: url)
-                guard SpeechAttemptPolicy.mayPlay(cancelled: Task.isCancelled) else { try? FileManager.default.removeItem(at: url); return nil }
-                guard chain.scheduleFile(url) else { return nil }
-                markAudioReady()
-                return prepared.voice
-            } catch {
-                feeder.discard()
-                return nil
+                if SpeechAttemptPolicy.mayPlay(cancelled: Task.isCancelled) {
+                    feeder.finish()
+                } else {
+                    feeder.discard()
+                }
+                return feeder.scheduledAny ? prepared.voice : nil
             }
+            let fetched: Data? = await Task.detached(priority: .userInitiated) {
+                guard let (data, response) = try? await session.data(for: prepared.request),
+                      (response as? HTTPURLResponse)?.statusCode == 200, !data.isEmpty else { return nil }
+                return data
+            }.value
+            guard let body = fetched else { return nil }
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("zeus-openai-tts-\(UUID().uuidString).wav")
+            guard (try? body.write(to: url)) != nil else { return nil }
+            guard SpeechAttemptPolicy.mayPlay(cancelled: Task.isCancelled) else { try? FileManager.default.removeItem(at: url); return nil }
+            guard chain.scheduleFile(url) else { return nil }
+            markAudioReady()
+            return prepared.voice
         }
         let timer = Task {
             try? await Task.sleep(for: .seconds(VoiceTTSChain.firstAudioTimeout))
