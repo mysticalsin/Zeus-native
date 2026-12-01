@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import Observation
+import SystemConfiguration
 import ZeusCore
 import ZeusFling
 
@@ -156,17 +157,33 @@ final class FlingService: FlingSending {
         let was = applied
         applied = next
         if enabled {
+            if was?.enabled != true { localNetworkDenied = false }
             transport.updateSettings(next.settings)
             if !started || was?.enabled != true { transport.start(); started = true }
             isEnabled = true
         } else {
             if started { transport.stop(); started = false }
+            localNetworkDenied = false
             activity = []
             isEnabled = false
             nearby = []
             pairingPrompt = nil
             pendingOffer = nil
         }
+    }
+
+    /// Stops listeners, event stream loop, and settings observation (used on app quit).
+    func stop() {
+        observing = false
+        loop?.cancel()
+        loop = nil
+        if started { transport.stop(); started = false }
+        isEnabled = false
+        nearby = []
+        activity = []
+        pairingPrompt = nil
+        pendingOffer = nil
+        if FlingService.current === self { FlingService.current = nil }
     }
 
     /// Re-applies the Settings whenever one changes (the Observation framework re-arms itself).
@@ -177,6 +194,7 @@ final class FlingService: FlingSending {
     }
 
     private func track() {
+        guard observing else { return }
         withObservationTracking {
             reconfigure()
         } onChange: { [weak self] in
@@ -313,8 +331,10 @@ final class FlingService: FlingSending {
 
     func handle(_ event: FlingEvent) {
         switch event {
-        case .listening: break
+        case .listening:
+            localNetworkDenied = false
         case .peersChanged(let list):
+            if !list.isEmpty { localNetworkDenied = false }
             nearby = list.map { FlingNearbyPeer(id: $0.id, name: $0.name, model: $0.model, paired: $0.paired) }
         case .localNetworkDenied:
             localNetworkDenied = true
@@ -416,7 +436,8 @@ extension FlingService {
     static func liveEndpoint() -> FlingEndpoint {
         let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
             ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Downloads")
-        let name = Host.current().localizedName ?? "Mac"
+        let computerName = (SCDynamicStoreCopyComputerName(nil, nil) as String?)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = (computerName?.isEmpty == false ? computerName : nil) ?? ProcessInfo.processInfo.hostName
         return FlingEndpoint(
             identity: FlingIdentity(id: installID, name: name, model: hardwareModel()),
             keys: Keychain.store,

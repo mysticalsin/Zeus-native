@@ -64,6 +64,7 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
     private(set) var lastElevenModel: String?
     private var lastElevenStatus: Int?
     private var systemVoices: [String: AVSpeechSynthesisVoice?] = [:]
+    private var talkKeyObserver: NSObjectProtocol?
 
     /// Apple's own default speaking rate: the premium voices are tuned for it.
     nonisolated static let systemRate = AVSpeechUtteranceDefaultSpeechRate
@@ -73,7 +74,7 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
 
     init(languageCode: String) {
         voice = Self.bestVoice(for: languageCode)
-        NotificationCenter.default.addObserver(forName: Self.talkKeyPressed, object: nil, queue: .main) { [weak self] _ in
+        talkKeyObserver = NotificationCenter.default.addObserver(forName: Self.talkKeyPressed, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.prewarm() }
         }
         let fallback = voice.map { "\($0.name) \(Self.qualityName($0.quality))" } ?? "none found"

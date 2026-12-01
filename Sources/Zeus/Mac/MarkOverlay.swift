@@ -299,7 +299,6 @@ private final class MarkCaptureView: NSView {
 
 private struct MarkCanvas: View {
     let screen: MarkScreen
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     private var model: MarkModel { .shared }
 
@@ -310,7 +309,7 @@ private struct MarkCanvas: View {
         let trail = model.trail
         let ink = model.inkColor ?? Theme.bolt
         let pins = model.pins
-        let stroke = PointingInkVariant.resolve(reduceMotion: reduceMotion, reduceTransparency: reduceTransparency).stroke
+        let stroke = PointingInkVariant.resolve(reduceMotion: Motion.reduced, reduceTransparency: reduceTransparency).stroke
         Canvas { context, _ in
             func local(_ p: CGPoint) -> CGPoint { MarkLayout.local(p, on: screen) }
             for drawn in strokes where drawn.count > 1 {

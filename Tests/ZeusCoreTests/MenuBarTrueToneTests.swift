@@ -3,10 +3,10 @@ import Testing
 
 @Suite("Menu bar True Tone")
 struct MenuBarTrueToneTests {
-    @Test func aMissingChoiceStaysOn() {
+    @Test func aMissingChoiceStaysOff() {
         #expect(MenuBarTrueTone.storageKey == "trueTone.menuBar")
-        #expect(MenuBarTrueToneChoice.resolved(stored: nil) == .on)
-        #expect(MenuBarTrueToneChoice.resolved(stored: nil).enabled)
+        #expect(MenuBarTrueToneChoice.resolved(stored: nil) == .off)
+        #expect(!MenuBarTrueToneChoice.resolved(stored: nil).enabled)
         #expect(MenuBarTrueToneChoice.resolved(stored: true).enabled)
         #expect(!MenuBarTrueToneChoice.resolved(stored: false).enabled)
         #expect(MenuBarTrueTone.showTitle == "Show True Tone")

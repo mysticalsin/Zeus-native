@@ -197,6 +197,7 @@ final class HandsHUD {
 
     func dismiss() {
         edit = nil
+        covered = nil
         notch?.model.selectionEdit = nil
         notch?.model.workBehind = nil
         disarm()

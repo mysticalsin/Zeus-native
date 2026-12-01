@@ -14,6 +14,7 @@ final class MenuBarAppSwitcherController: NSObject {
     private var choice: MenuBarAppSwitcherChoice
     private var readout = MenuBarAppSwitcherReadout.make(apps: [], enabled: false)
     private var observers: [NSObjectProtocol] = []
+    private var claimed = false
     private var running = false
 
     init(item: NSStatusItem, button: NSStatusBarButton) {
@@ -28,7 +29,6 @@ final class MenuBarAppSwitcherController: NSObject {
         guard !running else { return }
         running = true
         choice = Self.storedChoice()
-        button.font = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)
         if choice.enabled { beginWatching() }
         publish()
     }
@@ -103,12 +103,16 @@ final class MenuBarAppSwitcherController: NSObject {
 
     private func applyIcon() {
         if readout.iconOnly {
+            guard claimed else { return }
+            claimed = false
             button.title = ""
             item.length = NSStatusItem.squareLength
             button.imagePosition = quietImagePosition
             button.setAccessibilityLabel(MenuBarAppSwitcher.iconLabel)
             button.toolTip = MenuBarAppSwitcher.iconLabel
         } else {
+            claimed = true
+            button.font = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)
             button.title = readout.title
             item.length = NSStatusItem.variableLength
             button.imagePosition = .imageLeading

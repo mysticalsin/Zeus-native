@@ -98,11 +98,11 @@ final class PointingEventTap: @unchecked Sendable {
 
     private nonisolated func installFallbackLocked() -> Bool {
         // NSEvent global monitors deliver on the main thread and need Accessibility or Input Monitoring.
-        let global = NSEvent.addGlobalMonitorForEvents(matching: [.flagsChanged, .keyDown, .keyUp]) { [self] event in
-            if let converted = Self.convert(event) { deliver(converted) }
+        let global = NSEvent.addGlobalMonitorForEvents(matching: [.flagsChanged, .keyDown, .keyUp]) { [weak self] event in
+            if let converted = Self.convert(event) { self?.deliver(converted) }
         }
-        let local = NSEvent.addLocalMonitorForEvents(matching: [.flagsChanged, .keyDown, .keyUp]) { [self] event in
-            if let converted = Self.convert(event) { deliver(converted) }
+        let local = NSEvent.addLocalMonitorForEvents(matching: [.flagsChanged, .keyDown, .keyUp]) { [weak self] event in
+            if let converted = Self.convert(event) { self?.deliver(converted) }
             return event
         }
         monitors = [global, local].compactMap { $0 }

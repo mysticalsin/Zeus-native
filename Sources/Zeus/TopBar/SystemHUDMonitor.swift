@@ -50,6 +50,19 @@ final class SystemHUDMonitor {
         AccessibilityGate.whenTrusted { [weak self] in self?.refreshEventTap() }
     }
 
+    func stop() {
+        pollTimer?.invalidate()
+        pollTimer = nil
+        eventTap?.update(enabled: false)
+        eventTap = nil
+        let workspace = NSWorkspace.shared.notificationCenter
+        for observer in observers {
+            workspace.removeObserver(observer)
+            NotificationCenter.default.removeObserver(observer)
+        }
+        observers.removeAll()
+    }
+
     func refreshEventTap() {
         let replace = SystemHUDSettings.replaceSystemEnabled { SettingsStore.shared.bool($0) }
         eventTap?.update(enabled: replace && AccessibilityGate.trusted)

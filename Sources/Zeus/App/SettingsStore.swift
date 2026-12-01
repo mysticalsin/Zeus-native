@@ -297,21 +297,28 @@ final class SettingsStore {
 
     static var appKeys: [String] { appRules.keys.sorted() }
 
-    /// Switches an imported file may leave alone or turn off, never on: they open the microphone, send data or
-    /// loosen what Zeus may do. A person turns these on, on the Mac they are using.
+    /// Switches an imported file may leave alone or turn off, never on: they open the camera, microphone,
+    /// system audio tap, local network, screen capture, or loosen what Zeus may do. A person turns these on locally.
     static let neverEnabledByImport: Set<String> = [
         "voice.answers", "privacy.lyrics", "music.browserMedia", "lights.liveSpectrum", "lights.shortcutPeeks", "present.physicalPointer",
-        "notify.system", "notify.replaceBanners", "general.showInScreenSharing", "lights.airDrop", "lights.screenshot", "about.autoUpdate",
-        "face.presence",
+        "notify.system", "notify.replaceBanners", "notify.mirror", "general.showInScreenSharing", "general.launchAtLogin",
+        "lights.airDrop", "lights.screenshot", "lights.earbuds", "earbuds.listeningMode", "about.autoUpdate",
+        "face.presence", "audio.equaliser",
+        "talk.seeScreen", "talk.drawOnScreen", "pointing.enabled", "pointing.sendScreenshot", "pointing.textEntry", "pointing.dictationFnControl",
+        "dictation.enabled", "prompter.followPresentation", "prompter.followAdvances",
+        "browserAgent.enabled", "explanation.enabled", "insomnia.lidClosed", "beamer.autoStart",
+        "lockScreen.enabled", "lockScreen.showTrackDetails", "lockScreen.lyrics",
         // It reads other apps' window frames and moves their windows.
         "tiling.enabled",
         // It listens on the local network and advertises this Mac.
         "fling.enabled",
     ]
+    /// Text/URL options an imported file may never set, because they direct outbound network requests.
+    static let neverImportedOptionIDs: Set<String> = ["about.updateFeedURL"]
     /// Choices an imported file may never make, whatever it says, by option id. A person picks these on this Mac.
     static let neverChosenByImport: [String: Set<String>] = [ScribeAutoStartMode.settingID: [ScribeAutoStartMode.automatic.title]]
     private static var neverEnabledAppKeys: Set<String> {
-        [WakeWordController.defaultsKey, "dictation.engineForVoice"]
+        [WakeWordController.defaultsKey, "dictation.engineForVoice", "dictation.enabled", "dictation.autoSwitch", "prompter.voice"]
     }
     /// A cloud transcription engine or a non-local voice provider is only ever chosen on this Mac, by hand.
     static func importWouldSelectCloud(key: String, value: Any) -> Bool {
@@ -377,6 +384,7 @@ final class SettingsStore {
         }
         var optionChanges: [(id: String, value: String)] = []
         for (id, raw) in root["options"] as? [String: Any] ?? [:] {
+            guard !Self.neverImportedOptionIDs.contains(id) else { continue }
             guard let option = SettingsCatalog.option(id), option.state != .stub, let value = raw as? String,
                   Self.accepts(value, for: option) else { continue }
             if option.kind == .toggle, value == "true", Self.neverEnabledByImport.contains(id) { continue }
@@ -409,20 +417,33 @@ final class SettingsStore {
 @MainActor
 enum MeetingState {
     private(set) static var active = false
+    private static var refreshInFlight = false
 
     static func refresh(ownMicInUse: Bool) {
         guard SettingsStore.shared.bool("general.meetingMode"), !TopBarStyle.isSnapshot else { active = false; return }
-        // Zeus's own microphone (wake word, Scribe, a dictation still closing) is not a meeting: ask Core
-        // Audio which process is recording. Only when that list is unavailable, fall back to the device
-        // view, which cannot tell Zeus from a call app and so is skipped while Zeus knows it records.
-        let otherApp = micInUseByAnotherProcess() ?? (!ownMicInUse && micInUseSomewhere())
-        active = otherApp || displayMirrored()
+        let mirrored = displayMirrored()
+        if mirrored { active = true; return }
+        // Run Core Audio process/device IPC off MainActor so the 2 s check never stalls UI animations.
+        guard !refreshInFlight else { return }
+        refreshInFlight = true
+        let ownPID = ProcessInfo.processInfo.processIdentifier
+        Task.detached(priority: .utility) {
+            let otherApp = Self.micInUseByAnotherProcess(ownPID: ownPID) ?? (!ownMicInUse && Self.micInUseSomewhere())
+            await MainActor.run {
+                refreshInFlight = false
+                guard SettingsStore.shared.bool("general.meetingMode"), !TopBarStyle.isSnapshot else {
+                    active = false
+                    return
+                }
+                active = otherApp || displayMirrored()
+            }
+        }
     }
 
     /// Hide commands and project names on cards when asked, or while a meeting is on.
     static var hideDetails: Bool { !SettingsStore.shared.bool("privacy.details") || active }
 
-    private static func micInUseSomewhere() -> Bool {
+    private nonisolated static func micInUseSomewhere() -> Bool {
         var device = AudioDeviceID(0)
         var size = UInt32(MemoryLayout<AudioDeviceID>.size)
         var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultInputDevice,
@@ -436,7 +457,7 @@ enum MeetingState {
     }
 
     /// Whether a process other than Zeus is recording from any input; nil when Core Audio cannot say.
-    private static func micInUseByAnotherProcess() -> Bool? {
+    private nonisolated static func micInUseByAnotherProcess(ownPID: pid_t) -> Bool? {
         let system = AudioObjectID(kAudioObjectSystemObject)
         var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyProcessObjectList,
                                                  mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
@@ -457,7 +478,7 @@ enum MeetingState {
             guard AudioObjectGetPropertyData(object, &runningAddress, 0, nil, &runningSize, &running) == noErr else { return nil }
             return MeetingMicPolicy.InputProcess(pid: pid, recording: running != 0)
         }
-        return MeetingMicPolicy.anotherProcessRecords(processes, ownPID: ProcessInfo.processInfo.processIdentifier)
+        return MeetingMicPolicy.anotherProcessRecords(processes, ownPID: ownPID)
     }
 
     private static func displayMirrored() -> Bool {

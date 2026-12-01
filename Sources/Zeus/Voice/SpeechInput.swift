@@ -198,7 +198,12 @@ final class SpeechInput: @unchecked Sendable {
 
     init(locale: Locale = .current) {
         recognizer = SFSpeechRecognizer(locale: locale) ?? SFSpeechRecognizer(locale: Locale(identifier: "en-US"))
-        // One on-device load for the process. Later utterances reuse this recognizer.
+    }
+
+    /// Loads the on-device speech model once after the person has already granted Speech permission.
+    /// Never called at launch, so startup never touches TCC.
+    func prewarmIfAuthorized() {
+        guard SFSpeechRecognizer.authorizationStatus() == .authorized else { return }
         if modelGate.prewarm(policy: .production) { warmOnDeviceRecognizer() }
     }
 
@@ -1022,6 +1027,7 @@ final class SpeechInput: @unchecked Sendable {
     /// Loads the on-device model once, on silence, so the first real utterance does not pay for it.
     /// Nothing here asks for permission and nothing is sent off the Mac.
     private func warmOnDeviceRecognizer() {
+        guard SFSpeechRecognizer.authorizationStatus() == .authorized else { return }
         guard let recognizer, recognizer.supportsOnDeviceRecognition else { return }
         let request = SFSpeechAudioBufferRecognitionRequest()
         request.requiresOnDeviceRecognition = true

@@ -12,11 +12,11 @@ struct MenuBarSnapTests {
         return MenuBarSnapFrames.frame(place, on: display.visible, preset: preset)
     }
 
-    @Test func aMissingChoiceStaysOn() {
+    @Test func aMissingChoiceStaysOff() {
         #expect(MenuBarSnap.storageKey == "snap.menuBar")
         #expect(MenuBarSnap.presetNameKey == "snap.menuBar.preset")
-        #expect(MenuBarSnapChoice.resolved(stored: nil) == .on)
-        #expect(MenuBarSnapChoice.resolved(stored: nil).enabled)
+        #expect(MenuBarSnapChoice.resolved(stored: nil) == .off)
+        #expect(!MenuBarSnapChoice.resolved(stored: nil).enabled)
         #expect(MenuBarSnapChoice.resolved(stored: true).enabled)
         #expect(!MenuBarSnapChoice.resolved(stored: false).enabled)
         #expect(MenuBarSnap.toggleTitle == "Window snap")

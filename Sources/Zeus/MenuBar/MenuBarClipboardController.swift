@@ -15,6 +15,7 @@ final class MenuBarClipboardController: NSObject {
     private var watch = MenuBarClipboardWatch()
     private var readout = MenuBarClipboardReadout.make(items: [], enabled: false)
     private var timer: Timer?
+    private var claimed = false
     private var running = false
 
     init(item: NSStatusItem, button: NSStatusBarButton) {
@@ -29,7 +30,6 @@ final class MenuBarClipboardController: NSObject {
         guard !running else { return }
         running = true
         choice = Self.storedChoice()
-        button.font = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)
         if choice.enabled { beginWatching() }
         publish()
     }
@@ -98,12 +98,16 @@ final class MenuBarClipboardController: NSObject {
 
     private func applyIcon() {
         if readout.iconOnly {
+            guard claimed else { return }
+            claimed = false
             item.length = NSStatusItem.squareLength
             button.title = ""
             button.imagePosition = quietImagePosition
             button.setAccessibilityLabel(MenuBarClipboard.iconLabel)
             button.toolTip = MenuBarClipboard.iconLabel
         } else {
+            claimed = true
+            button.font = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)
             item.length = NSStatusItem.variableLength
             button.title = readout.title
             button.imagePosition = .imageLeading

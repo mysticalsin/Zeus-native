@@ -19,6 +19,7 @@ final class MenuBarSoundController: NSObject {
         switches: .allOn
     )
     private var timer: Timer?
+    private var claimed = false
     private var running = false
 
     init(item: NSStatusItem, button: NSStatusBarButton) {
@@ -35,10 +36,11 @@ final class MenuBarSoundController: NSObject {
     func start() {
         guard !running else { return }
         running = true
-        button.font = NSFont.monospacedDigitSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .medium)
-        sampleNow()
-        timer = PointingTimers.repeating(every: MenuBarSound.refreshInterval) { [weak self] in
-            self?.sampleNow()
+        switches = Self.storedSwitches()
+        if switches.anyOn {
+            beginWatching()
+        } else {
+            publish()
         }
     }
 
@@ -48,14 +50,14 @@ final class MenuBarSoundController: NSObject {
         timer = nil
         readout = MenuBarSoundReadout.make(
             sample: MenuBarSoundSample(microphone: .unreadable),
-            switches: MenuBarSoundSwitches(microphone: false, apps: false)
+            switches: .allOff
         )
         applyIcon()
     }
 
     /// The right-click section: the current rows, then the two switches.
     func menuItems() -> [NSMenuItem] {
-        sampleNow()
+        if running, switches.anyOn { sampleNow() }
         var items: [NSMenuItem] = []
         for row in readout.rows {
             let item = NSMenuItem(title: "\(row.name): \(row.value)", action: nil, keyEquivalent: "")
@@ -75,11 +77,26 @@ final class MenuBarSoundController: NSObject {
         if !TopBarStyle.isSnapshot {
             UserDefaults.standard.set(on, forKey: lane.storageKey)
         }
-        publish()
+        if running, switches.anyOn {
+            beginWatching()
+        } else {
+            timer?.invalidate()
+            timer = nil
+            publish()
+        }
+    }
+
+    private func beginWatching() {
+        timer?.invalidate()
+        button.font = NSFont.monospacedDigitSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .medium)
+        sampleNow()
+        timer = PointingTimers.repeating(every: MenuBarSound.refreshInterval) { [weak self] in
+            self?.sampleNow()
+        }
     }
 
     private func sampleNow() {
-        guard running else { return }
+        guard running, switches.anyOn else { return }
         sample = MenuBarSoundSampler.sample(hiding: hiding)
         publish()
     }
@@ -91,12 +108,15 @@ final class MenuBarSoundController: NSObject {
 
     private func applyIcon() {
         if readout.iconOnly {
+            guard claimed else { return }
+            claimed = false
             item.length = NSStatusItem.squareLength
             button.title = ""
             button.imagePosition = quietImagePosition
             button.setAccessibilityLabel(MenuBarSound.iconLabel)
             button.toolTip = MenuBarSound.iconLabel
         } else {
+            claimed = true
             item.length = NSStatusItem.variableLength
             button.title = readout.title
             button.imagePosition = .imageLeading

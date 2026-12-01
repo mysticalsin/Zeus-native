@@ -107,6 +107,20 @@ final class BuddyController: NSObject {
         applyVisibility(animated: false)
     }
 
+    func stop() {
+        NotificationCenter.default.removeObserver(self)
+        displayLink?.invalidate()
+        displayLink = nil
+        linkedWindowIndex = nil
+        captionHide?.cancel(); captionHide = nil
+        recheck?.cancel(); recheck = nil
+        callExpiry?.cancel(); callExpiry = nil
+        for monitor in mouseMonitors { NSEvent.removeMonitor(monitor) }
+        mouseMonitors.removeAll()
+        for window in windows { window.orderOut(nil); window.close() }
+        windows.removeAll()
+    }
+
     /// The window fade, with explicit timing from the motion table: in eases out, out eases in.
     static func fadeTiming(showing: Bool) -> (duration: TimeInterval, curve: CAMediaTimingFunctionName) {
         showing ? (MotionTokens.windowFadeInDuration, .easeOut) : (MotionTokens.windowFadeOutDuration, .easeIn)

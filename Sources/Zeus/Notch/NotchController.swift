@@ -73,6 +73,8 @@ final class NotchController {
     private var hoverMonitor: Any?
     private var localHoverMonitor: Any?
     private var dragMonitors: [Any] = []
+    private var systemObservers: [(NotificationCenter, NSObjectProtocol)] = []
+    private var started = false
     private var dragChangeCount = 0
     private var hoverTask: Task<Void, Never>?
     /// An agent card asked to peek while a dwell was running or the panel was open.
@@ -97,6 +99,8 @@ final class NotchController {
     }
 
     func start() {
+        guard !started else { return }
+        started = true
         NotchControllerBridge.controller = self
         build()
         hoverMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved]) { [weak self] _ in
@@ -125,22 +129,23 @@ final class NotchController {
         dragMonitors.append(NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDragged]) { [weak self] _ in
             MainActor.assumeIsolated { self?.mouseDragged() }
         } as Any)
-        NotificationCenter.default.addObserver(
+        systemObservers.append((NotificationCenter.default, NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.refreshDisplays(force: true) }
-        }
+        }))
         // Lock, unlock, wake and Space changes can leave the windows behind or on the wrong display.
         let workspace = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.activeSpaceDidChangeNotification, NSWorkspace.didWakeNotification, NSWorkspace.screensDidWakeNotification] {
-            workspace.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+            systemObservers.append((workspace, workspace.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.refreshDisplays(force: false) }
-            }
+            }))
         }
+        let distributed = DistributedNotificationCenter.default()
         for name in ["com.apple.screenIsUnlocked", "com.apple.screenIsLocked"] {
-            DistributedNotificationCenter.default().addObserver(forName: Notification.Name(name), object: nil, queue: .main) { [weak self] _ in
+            systemObservers.append((distributed, distributed.addObserver(forName: Notification.Name(name), object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.refreshDisplays(force: false) }
-            }
+            }))
         }
         // Stalled agents: a quiet check every 20 seconds, nothing while no session works.
         let timer = Timer(timeInterval: 20, repeats: true) { [weak self] _ in
@@ -149,6 +154,25 @@ final class NotchController {
         timer.tolerance = 5
         RunLoop.main.add(timer, forMode: .common)
         stallTimer = timer
+    }
+
+    func stop() {
+        started = false
+        hoverTask?.cancel(); hoverTask = nil
+        alertWake?.cancel(); alertWake = nil
+        for task in snoozeTasks.values { task.cancel() }
+        snoozeTasks.removeAll()
+        stallTimer?.invalidate(); stallTimer = nil
+        panelWatch?.invalidate(); panelWatch = nil
+        if let hoverMonitor { NSEvent.removeMonitor(hoverMonitor) }
+        if let localHoverMonitor { NSEvent.removeMonitor(localHoverMonitor) }
+        hoverMonitor = nil; localHoverMonitor = nil
+        for monitor in dragMonitors { NSEvent.removeMonitor(monitor) }
+        dragMonitors.removeAll()
+        for (center, token) in systemObservers { center.removeObserver(token) }
+        systemObservers.removeAll()
+        for entry in panels { entry.panel.orderOut(nil); entry.panel.close() }
+        panels.removeAll()
     }
 
     /// QA screencapture: `.none` excludes the notch from local capture; briefly use `.readOnly` instead.
@@ -284,6 +308,7 @@ final class NotchController {
                 if self.model.presentation == .peek { self.refreshClickThrough() } else { self.mouseMoved() }
             }
         }
+        timer.tolerance = 0.05
         RunLoop.main.add(timer, forMode: .common)
         panelWatch = timer
     }

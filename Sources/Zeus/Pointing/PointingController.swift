@@ -327,7 +327,7 @@ final class PointingController {
         var found: [String] = []
         if sampler != nil { found.append("sampler timer") }
         if inkOwner || MarkOverlay.shared.capturesMouse { found.append("ink overlay") }
-        if prepareTask != nil || captureTask != nil || work != nil { found.append("pending task") }
+        if prepareTask != nil || captureTask != nil || work != nil || staleWork != nil { found.append("pending task") }
         if !dwellProbes.isEmpty { found.append("dwell probe") }
         if explanation.screenContext.isCapturing { found.append("capture in flight") }
         if explanation.overlayVisible { found.append("annotation overlay") }
@@ -341,6 +341,8 @@ final class PointingController {
         hotkey.stop()
         removeSystemObservers()
         textEntry.hide()
+        PointingTargetProbe.prepareHitTest = nil
+        PointingTargetProbe.finishHitTest = nil
         let cancelID = attempt
         attempt = nil
         if let cancelID { inputs.cancel(cancelID) }
@@ -453,8 +455,14 @@ final class PointingController {
         attempt = nil
         let line = sealedCancelLine(.cancelled)
         _ = session.send(.cleanedUp)
+        let generation = session.generation
         afterTurn { [weak self] in
-            self?.releaseHold(line: line, cancelID: cancelID, clearScreen: true, stopExplanation: false, cancelScreen: false)
+            guard let self else { return }
+            guard self.session.isCurrent(generation) else {
+                if let cancelID { self.inputs.cancel(cancelID) }
+                return
+            }
+            self.releaseHold(line: line, cancelID: cancelID, clearScreen: true, stopExplanation: false, cancelScreen: false)
         }
     }
 
@@ -470,8 +478,14 @@ final class PointingController {
         let outcome: PointingTraceSpans.Outcome = transition.to == .cancelled ? .cancelled : .interrupted
         let line = sealedCancelLine(outcome)
         _ = session.send(.cleanedUp)
+        let generation = session.generation
         afterTurn { [weak self] in
-            self?.releaseHold(line: line, cancelID: cancelID, clearScreen: false, stopExplanation: true, cancelScreen: true)
+            guard let self else { return }
+            guard self.session.isCurrent(generation) else {
+                if let cancelID { self.inputs.cancel(cancelID) }
+                return
+            }
+            self.releaseHold(line: line, cancelID: cancelID, clearScreen: false, stopExplanation: true, cancelScreen: true)
         }
     }
 
@@ -488,11 +502,17 @@ final class PointingController {
             attempt = nil
             _ = session.send(.cleanedUp)
         }
+        let generation = session.generation
         let changed = transition.changed
         let unchangedDisplay = !changed && event == .displaysChanged
         afterTurn { [weak self] in
-            self?.releaseSystem(line: line, cancelID: cancelID, stopExplanation: stopExplanation,
-                                changed: changed, unchangedDisplay: unchangedDisplay)
+            guard let self else { return }
+            guard self.session.isCurrent(generation) else {
+                if let cancelID { self.inputs.cancel(cancelID) }
+                return
+            }
+            self.releaseSystem(line: line, cancelID: cancelID, stopExplanation: stopExplanation,
+                               changed: changed, unchangedDisplay: unchangedDisplay)
         }
     }
 
@@ -603,13 +623,29 @@ final class PointingController {
         attempt = nil
         guard !traceEmitted, !metrics.spans.isEmpty else {
             _ = session.send(.cleanedUp)
-            afterTurn { [weak self] in self?.finishFailure(message: message, line: nil, cancelID: cancelID) }
+            let generation = session.generation
+            afterTurn { [weak self] in
+                guard let self else { return }
+                guard self.session.isCurrent(generation) else {
+                    if let cancelID { self.inputs.cancel(cancelID) }
+                    return
+                }
+                self.finishFailure(message: message, line: nil, cancelID: cancelID)
+            }
             return
         }
         traceEmitted = true
         let line = metrics.spans.line(outcome: .failed)
         _ = session.send(.cleanedUp)
-        afterTurn { [weak self] in self?.finishFailure(message: message, line: line, cancelID: cancelID) }
+        let generation = session.generation
+        afterTurn { [weak self] in
+            guard let self else { return }
+            guard self.session.isCurrent(generation) else {
+                if let cancelID { self.inputs.cancel(cancelID) }
+                return
+            }
+            self.finishFailure(message: message, line: line, cancelID: cancelID)
+        }
     }
 
     private func finishFailure(message: String, line: String?, cancelID: UUID?) {
@@ -636,6 +672,7 @@ final class PointingController {
         prepareTask?.cancel(); prepareTask = nil
         captureTask?.cancel(); captureTask = nil
         work?.cancel(); work = nil
+        staleWork?.cancel(); staleWork = nil
         for probe in dwellProbes { probe.cancel() }
         dwellProbes = []
     }

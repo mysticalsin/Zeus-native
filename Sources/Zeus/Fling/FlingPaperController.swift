@@ -60,6 +60,7 @@ struct FlingPaperView: View {
 @MainActor
 final class FlingPaperController {
     static let paperSize = CGSize(width: 180, height: 120)
+    static let maxOpenPapers = 12
 
     struct Paper {
         let id: UUID
@@ -82,11 +83,15 @@ final class FlingPaperController {
     }
 
     func show(urls: [URL], from peer: String) {
-        for url in urls {
+        for url in urls.prefix(Self.maxOpenPapers) {
+            while papers.count >= Self.maxOpenPapers, let oldest = papers.first {
+                close(oldest.id)
+            }
             let id = UUID()
             let panel = FlingPaperPanel(contentRect: CGRect(origin: .zero, size: Self.paperSize), styleMask: FlingPaperFlags.styleMask, backing: .buffered, defer: false)
             panel.level = FlingPaperFlags.level
             panel.collectionBehavior = FlingPaperFlags.collectionBehavior
+            panel.animationBehavior = .none
             panel.isOpaque = false
             panel.backgroundColor = .clear
             panel.hasShadow = true
@@ -107,11 +112,15 @@ final class FlingPaperController {
     func close(_ id: UUID) {
         guard let index = papers.firstIndex(where: { $0.id == id }) else { return }
         papers[index].panel.orderOut(nil)
+        papers[index].panel.close()
         papers.remove(at: index)
     }
 
     func closeAll() {
-        for paper in papers { paper.panel.orderOut(nil) }
+        for paper in papers {
+            paper.panel.orderOut(nil)
+            paper.panel.close()
+        }
         papers.removeAll()
         placed = 0
     }

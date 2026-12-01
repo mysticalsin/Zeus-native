@@ -112,6 +112,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        avatarFeedTimer?.invalidate()
+        avatarFeedTimer = nil
+        sensitiveCueTask?.cancel()
+        sensitiveCueTask = nil
+        if let observer = talkChordDefaultsObserver { NotificationCenter.default.removeObserver(observer); talkChordDefaultsObserver = nil }
+        if let observer = pointingSettingsObserver { NotificationCenter.default.removeObserver(observer); pointingSettingsObserver = nil }
+        if let observer = tilingSettingsObserver { NotificationCenter.default.removeObserver(observer); tilingSettingsObserver = nil }
+        cancelTalkChordVoiceOverWatch?()
+        cancelTalkChordVoiceOverWatch = nil
         // The sound readout's timer goes with the process. The icon itself is the status item.
         menuBarSound?.stop()
         // Quitting while Zeus listens or speaks must not leave the Mac's output at the lowered volume.
@@ -122,6 +131,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         equaliser?.shutdown()
         // The copy readout's timer goes with the process. The icon itself is the status item.
         menuBarClipboard?.stop()
+        topBarServices?.stop()
+        if on(.facePresence) { FacePresenceController.shared.stop() }
+        if on(.notchUI) { notch.stop() }
+        if on(.buddy) { buddy.stop() }
         if on(.lockChimes) { LockChimeController.shared.stop() }
         // Tiling removes its key tap, observers and overlays. It never moves a window on the way out. The controller
         // is not even made when the service is denied.
@@ -274,7 +287,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Teleprompter under the camera, hidden from screen shares while it runs.
         if on(.teleprompter) {
             teleprompter = TeleprompterController(topBar: topBar)
-            teleprompter.setPrivate = { [weak self] hidden in self?.teleprompterPrivate = hidden }
+            teleprompter.setPrivate = { [weak self] hidden in
+                self?.teleprompterPrivate = hidden
+                ZeusWindowSharing.refreshFromAppState(teleprompterSessionHidden: hidden)
+            }
             teleprompter.start()
         }
         if on(.prompterWatcher) {
@@ -1606,12 +1622,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         let stop = menu.addItem(withTitle: "Stop Speaking", action: #selector(stopSpeakingFromMenu), keyEquivalent: "")
         stop.target = self
-        stop.isEnabled = voice?.isSpeaking == true || explanation?.isBusy == true
+        stop.isEnabled = voice?.isSpeaking == true || explanation?.isBusy == true || pointing?.explanation.isBusy == true
         menu.autoenablesItems = false
         menu.addItem(.separator())
         menu.addItem(ScreenShareQuickToggle.menuItem(target: self, action: #selector(toggleScreenShareFromMenu)))
         ScreenShareQuickToggle.installCatcher(on: menu)
         menu.addItem(.separator())
+        if let menuBarMeters {
+            for item in menuBarMeters.menuItems() { menu.addItem(item) }
+            menu.addItem(.separator())
+        }
         if let menuBarSound {
             for item in menuBarSound.menuItems() { menu.addItem(item) }
             menu.addItem(.separator())
@@ -1653,7 +1673,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard on(.teleprompter) else { return }
         PrompterHub.shared.toggle()
     }
-    @objc private func stopSpeakingFromMenu() { explanation?.stop(); voice?.stopSpeaking() }
+    @objc private func stopSpeakingFromMenu() { pointing?.interrupt(); explanation?.stop(); voice?.stopSpeaking() }
     @objc private func openSettingsFromMenu() { showSettings() }
     @objc private func toggleScreenShareFromMenu() {
         guard ScreenShareQuickToggle.allowMenuAction() else { return }
@@ -1803,6 +1823,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let agentsAwake = KeepAwake(kind: .system)
     private let notificationPeeker = NotificationPeeker()
     private var menuBarBadgeHost: NSHostingView<MenuBarUpdateBadge>?
+    private var avatarFeedTimer: Timer?
 
     /// Builds the equaliser with its live ports and runs the launch housekeeping. Only the owner's own stored switch
     /// starts it, so a switch left on carries over and one left off leaves no listener, no tap and no prompt.
@@ -1960,7 +1981,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             MeetingState.refresh(ownMicInUse: topBar.isDictating || AvatarStatus.shared.current == .listening)
             earbudsWatch.poll()
             let agents = Dictionary(grouping: notch.model.sessions, by: \.agent).map { "\($0.key) · \($0.value.count)" }.sorted()
-            options.statusOverrides["diag.agents"] = agents.isEmpty ? (false, "None yet") : (true, agents.joined(separator: ", "))
+            let nextAgents: (Bool, String) = agents.isEmpty ? (false, "None yet") : (true, agents.joined(separator: ", "))
+            let currentAgents = options.statusOverrides["diag.agents"]
+            if currentAgents?.0 != nextAgents.0 || currentAgents?.1 != nextAgents.1 {
+                options.statusOverrides["diag.agents"] = nextAgents
+            }
         }
         let show = SettingsStore.shared.bool(ZeusScreenSharePolicy.showInSharingKey)
         let policyHidden = !ZeusScreenSharePolicy.zeusSurfacesVisible(
@@ -1970,8 +1995,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
         if policyHidden != lastHidden {
             lastHidden = policyHidden
+            ZeusWindowSharing.refreshFromAppState(teleprompterSessionHidden: teleprompterPrivate)
         }
-        ZeusWindowSharing.refreshFromAppState(teleprompterSessionHidden: teleprompterPrivate)
     }
 
     /// Puts the Carbon registration that takes Control-Option-Space in step with the chord the clash rule allows right now, and
@@ -2063,6 +2088,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// One feed tick, then the next one: 4 Hz while something is live (voice, approval,
     /// prompter), 1 Hz when ZEUS is idle, so an idle Mac wakes it a quarter as often.
     private func scheduleAvatarFeed(after interval: TimeInterval) {
+        avatarFeedTimer?.invalidate()
         let feed = Timer.scheduledTimer(withTimeInterval: interval, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
@@ -2084,6 +2110,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         feed.tolerance = interval * 0.4
+        avatarFeedTimer = feed
     }
 
     private var feedIsLive: Bool {

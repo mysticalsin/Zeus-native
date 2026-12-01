@@ -25,6 +25,8 @@ final class TopBarServices {
     private var clipboardBaseline = ""
     private let eventStore = EKEventStore()
     private var volumeDevice = AudioObjectID(kAudioObjectUnknown)
+    private var defaultOutputListener: (AudioObjectPropertyAddress, AudioObjectPropertyListenerBlock)?
+    private var volumeListeners: [(AudioObjectID, AudioObjectPropertyAddress, AudioObjectPropertyListenerBlock)] = []
     private var lastVolume: Float32 = -1
     private var lastWeatherFetch = Date.distantPast
     private var lastBatteryCue: Int?
@@ -34,6 +36,7 @@ final class TopBarServices {
     private var rainGate = RainAlertGate()
     private var hudMonitor: SystemHUDMonitor?
     private var intakeWatcher: AirDropScreenshotWatcher?
+    private var intakeConfig: (airDrop: Bool, screenshot: Bool)?
     private(set) var flingService: FlingService?
     private var flingPrompts: FlingPromptPanelController?
     private var flingPapers: FlingPaperController?
@@ -66,17 +69,19 @@ final class TopBarServices {
                       currentVolume: { [weak self] in self?.currentVolume() })
         pollBattery()
         refreshCalendarIfAllowed()
-        fetchWeather(force: false)
         updateIntakeWatcher()
         updateFlingService()
         BannerAutoDismisser.shared.update()
 
         every(1) { [weak self] in self?.tickFocus() }
         every(60) { [weak self] in
-            self?.pollBattery()
-            self?.refreshCalendarIfAllowed()
-            self?.fetchWeather(force: false)
-            self?.updateIntakeWatcher()
+            guard let self else { return }
+            self.pollBattery()
+            self.refreshCalendarIfAllowed()
+            if self.model.weather != nil || !self.model.weatherCity.isEmpty {
+                self.fetchWeather(force: false)
+            }
+            self.updateIntakeWatcher()
             BannerAutoDismisser.shared.update()
         }
         let center = NotificationCenter.default
@@ -85,14 +90,36 @@ final class TopBarServices {
         })
     }
 
-    /// Removes the music observers, stops pending music reads and takes the players and tabs off the notch.
+    /// Tears down all timers, monitors, observers, CoreAudio listeners, intake watcher, HUD monitor, and Fling.
     func stop() {
         browserFeed.stop()
         musicFeed.stop()
+        for timer in timers { timer.invalidate() }
+        timers.removeAll()
+        let center = NotificationCenter.default
+        for observer in observers { center.removeObserver(observer) }
+        observers.removeAll()
+        if let flagsMonitor { NSEvent.removeMonitor(flagsMonitor) }
+        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
+        if let systemKeyMonitor { NSEvent.removeMonitor(systemKeyMonitor) }
+        flagsMonitor = nil; keyMonitor = nil; systemKeyMonitor = nil
+        removeVolumeListeners()
+        if let (addr, block) = defaultOutputListener {
+            var mutable = addr
+            AudioObjectRemovePropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &mutable, .main, block)
+            defaultOutputListener = nil
+        }
+        volumeDevice = AudioObjectID(kAudioObjectUnknown)
+        hudMonitor?.stop(); hudMonitor = nil
+        intakeWatcher = nil; intakeConfig = nil
+        flingPrompts?.stop(); flingPrompts = nil
+        flingPapers?.closeAll(); flingPapers = nil
+        flingService?.stop(); flingService = nil
     }
 
     private func every(_ seconds: TimeInterval, _ body: @escaping @MainActor () -> Void) {
         let timer = Timer(timeInterval: seconds, repeats: true) { _ in MainActor.assumeIsolated { body() } }
+        timer.tolerance = min(seconds * 0.25, 10)
         RunLoop.main.add(timer, forMode: .common)
         timers.append(timer)
     }
@@ -232,10 +259,21 @@ final class TopBarServices {
     private func observeVolume() {
         var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice,
                                                  mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
-        AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, .main) { [weak self] _, _ in
+        let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
             MainActor.assumeIsolated { self?.attachVolumeListener() }
         }
+        if AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, .main, block) == noErr {
+            defaultOutputListener = (address, block)
+        }
         attachVolumeListener()
+    }
+
+    private func removeVolumeListeners() {
+        for (device, address, block) in volumeListeners {
+            var mutable = address
+            AudioObjectRemovePropertyListenerBlock(device, &mutable, .main, block)
+        }
+        volumeListeners.removeAll()
     }
 
     private func attachVolumeListener() {
@@ -245,6 +283,7 @@ final class TopBarServices {
                                                  mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
         guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &device) == noErr,
               device != volumeDevice else { return }
+        removeVolumeListeners()
         volumeDevice = device
         lastVolume = currentVolume() ?? -1
         VoiceLog.log("cue", "volume listener on output device \(device), volume \(lastVolume)")
@@ -259,8 +298,11 @@ final class TopBarServices {
         for (selector, element) in listens {
             var volumeAddress = AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioDevicePropertyScopeOutput, mElement: element)
             guard AudioObjectHasProperty(device, &volumeAddress) else { continue }
-            AudioObjectAddPropertyListenerBlock(device, &volumeAddress, .main) { [weak self] _, _ in
+            let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
                 MainActor.assumeIsolated { self?.volumeChanged() }
+            }
+            if AudioObjectAddPropertyListenerBlock(device, &volumeAddress, .main, block) == noErr {
+                volumeListeners.append((device, volumeAddress, block))
             }
         }
     }
@@ -499,8 +541,13 @@ final class TopBarServices {
 
         guard airDropEnabled || screenshotEnabled else {
             intakeWatcher = nil
+            intakeConfig = nil
             return
         }
+        if let current = intakeConfig, current.airDrop == airDropEnabled, current.screenshot == screenshotEnabled, intakeWatcher != nil {
+            return
+        }
+        intakeConfig = (airDropEnabled, screenshotEnabled)
 
         intakeWatcher = AirDropScreenshotWatcher(
             watchDownloads: airDropEnabled,
@@ -522,6 +569,7 @@ final class TopBarServices {
     // MARK: Focus
 
     private func tickFocus() {
+        guard model.focus.phase != .idle else { return }
         let plainTimer = model.focus.isPlainTimer
         guard let finished = model.focus.tick() else { return }
         if plainTimer {

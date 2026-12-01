@@ -37,6 +37,7 @@ public struct MenuBarMeterSwitches: Equatable, Sendable {
     public var battery: Bool
 
     public static let allOn = MenuBarMeterSwitches(cpu: true, memory: true, battery: true)
+    public static let allOff = MenuBarMeterSwitches(cpu: false, memory: false, battery: false)
 
     public init(cpu: Bool, memory: Bool, battery: Bool) {
         self.cpu = cpu
@@ -44,9 +45,9 @@ public struct MenuBarMeterSwitches: Equatable, Sendable {
         self.battery = battery
     }
 
-    /// A missing stored value keeps that meter on.
+    /// A missing stored value leaves that meter off until turned on.
     public static func resolved(cpu: Bool?, memory: Bool?, battery: Bool?) -> MenuBarMeterSwitches {
-        MenuBarMeterSwitches(cpu: cpu ?? true, memory: memory ?? true, battery: battery ?? true)
+        MenuBarMeterSwitches(cpu: cpu ?? false, memory: memory ?? false, battery: battery ?? false)
     }
 
     public func isOn(_ meter: MenuBarMeter) -> Bool {

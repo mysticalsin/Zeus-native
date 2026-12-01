@@ -392,10 +392,31 @@ final class FacePresenceController {
 
     // MARK: System observers
 
+    /// Stops camera, timers, pending tasks, and removes system observers (used on app quit).
+    func stop() {
+        for (center, token) in observers { center.removeObserver(token) }
+        observers.removeAll()
+        timer?.invalidate()
+        timer = nil
+        enrollmentWatchdog?.cancel()
+        enrollmentWatchdog = nil
+        consentTask?.cancel()
+        consentTask = nil
+        if cameraRunning {
+            cameraRun &+= 1
+            environment.source.stop()
+            cameraRunning = false
+        }
+        started = false
+    }
+
     private func installObservers() {
         func add(_ center: NotificationCenter, _ name: Notification.Name, _ action: @escaping @MainActor (FacePresenceController) -> Void) {
-            let token = center.addObserver(forName: name, object: nil, queue: .main) { _ in
-                MainActor.assumeIsolated { action(FacePresenceController.shared) }
+            let token = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    action(self)
+                }
             }
             observers.append((center, token))
         }
