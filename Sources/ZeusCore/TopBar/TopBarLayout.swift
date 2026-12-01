@@ -285,8 +285,14 @@ public enum NotchCue: Equatable, Sendable {
     case flingSent(count: Int, to: String)
     /// A Fling send or receive did not work; the text says what to do.
     case flingProblem(String)
-    /// Earbuds connected or disconnected. The text is the short notch line.
+    /// Earbuds connected or disconnected. The text is the short notch line (battery levels when available).
     case earbuds(text: String, connected: Bool)
+
+    /// Builds the closed-notch cue for earbuds facts, carrying formatted battery levels when present.
+    public static func earbuds(_ facts: EarbudsCueFacts, hideDetails: Bool = false) -> NotchCue {
+        let cue = EarbudsNotchCue.make(facts, hideDetails: hideDetails)
+        return .earbuds(text: cue.text, connected: cue.connected)
+    }
 
     /// How long the cue stays before the notch settles again.
     public var duration: TimeInterval {
@@ -307,5 +313,53 @@ public enum NotchCue: Equatable, Sendable {
         case .earbuds(_, let connected): connected ? EarbudsCuePolicy.connectedDuration : EarbudsCuePolicy.disconnectedDuration
         default: 2.2
         }
+    }
+}
+
+/// Top-bar presentation summary for connected earbuds and their battery levels.
+/// Keeps all level formatting in ZeusCore so the closed notch, Music page, and snapshots stay in step.
+public struct TopBarEarbudsStatus: Equatable, Sendable {
+    public var name: String
+    public var parts: [EarbudsPartReading]
+    public var hideDetails: Bool
+
+    public init(name: String, parts: [EarbudsPartReading] = [], hideDetails: Bool = false) {
+        self.name = name
+        self.parts = parts
+        self.hideDetails = hideDetails
+    }
+
+    public init?(facts: EarbudsCueFacts, hideDetails: Bool = false) {
+        guard facts.connected else { return nil }
+        self.name = facts.name
+        self.parts = facts.parts
+        self.hideDetails = hideDetails
+    }
+
+    public var displayName: String {
+        EarbudsName.display(name, hideDetails: hideDetails)
+    }
+
+    /// Compact monospaced level readout for the top bar (for example "L 85% · R 80% · Case 60%"),
+    /// or nil when details are hidden or no battery part has a valid reading.
+    public var compactLevels: String? {
+        guard !hideDetails else { return nil }
+        let lines = EarbudsWords.cueStatus(EarbudsCueFacts(name: name, connected: true, parts: parts), hideDetails: false)
+            .map(\.text)
+            .filter { !$0.isEmpty && $0 != "Connected" }
+        return lines.isEmpty ? nil : lines.joined(separator: " · ")
+    }
+
+    /// Expanded per-part readings for the Music page, empty when details are hidden.
+    public var panelParts: [EarbudsPanelPart] {
+        guard !hideDetails else { return [] }
+        return EarbudsWords.panelParts(parts)
+    }
+
+    public var accessibilityLabel: String {
+        if let levels = compactLevels {
+            return "\(displayName), \(levels)"
+        }
+        return "\(displayName), connected"
     }
 }

@@ -58,6 +58,7 @@ protocol FlingSending: AnyObject {
     var flickSensitivity: FlickSensitivity { get }
     func turnOn()
     func send(_ items: [TopBarModel.ShelfItem], to target: FlingTarget, gesture: FlingGesture)
+    func sendLink(_ urlString: String, to target: FlingTarget, gesture: FlingGesture)
     func pair(with peerID: String)
     func answerPairing(accept: Bool)
     func answerOffer(accept: Bool)
@@ -66,6 +67,7 @@ protocol FlingSending: AnyObject {
 
 extension FlingSending {
     var flickSensitivity: FlickSensitivity { .normal }
+    func sendLink(_ urlString: String, to target: FlingTarget, gesture: FlingGesture) {}
 }
 
 /// The app's side of Fling: it turns the endpoint on and off from Settings, shows what it reports on the Shelf and
@@ -137,7 +139,12 @@ final class FlingService: FlingSending {
         case "Off": s.visibility = .off
         default: s.visibility = .everyone
         }
-        if !flag("fling.receiveInBackground") && !notchIsOpen() { s.visibility = .off }
+        if !flag("fling.receiveInBackground") && !notchIsOpen() {
+            s.visibility = .off
+            s.browseNearby = false
+        } else {
+            s.browseNearby = true
+        }
         s.autoAcceptPaired = flag("fling.autoAcceptPaired")
         switch setting("fling.saveMode") {
         case "Clipboard": s.saveMode = .clipboard
@@ -237,6 +244,27 @@ final class FlingService: FlingSending {
             if FlingLimits.shouldWarn(totalBytes: total) { model.show(.flingProblem(Self.largeSendWarning(total))) }
             let stack = transport.send(items.map { .file($0.url) }, to: address)
             sends[stack] = (items.count, name, id)
+            lastProblem = nil
+        }
+    }
+
+    func sendLink(_ urlString: String, to target: FlingTarget, gesture: FlingGesture) {
+        let trimmed = urlString.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let url = FlingLinkPolicy.urlToOpen(trimmed) else {
+            problem("Only http and https links can be sent.")
+            return
+        }
+        switch target {
+        case .airDrop:
+            NSSharingService(named: .sendViaAirDrop)?.perform(withItems: [url])
+        case .peer(let id):
+            guard let address = transport.address(of: id) else {
+                problem("That Mac is not in range. Try again when it shows in Nearby.")
+                return
+            }
+            let name = nearby.first { $0.id == id }?.name ?? address.name
+            let stack = transport.send([.link(url.absoluteString)], to: address)
+            sends[stack] = (1, name, id)
             lastProblem = nil
         }
     }

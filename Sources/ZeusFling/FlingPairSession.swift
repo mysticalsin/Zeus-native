@@ -177,7 +177,16 @@ final class FlingPairSession {
 
     private func closed() {
         guard !finished else { return }
-        if var m = machine { let out = m.handle(.connectionLost); machine = m; apply(out) } else { finish() }
+        if var m = machine {
+            let out = m.handle(.connectionLost)
+            machine = m
+            apply(out)
+        } else {
+            if role == .responder, !helloReceived {
+                endpoint.mute.recordAddressFailure(address, now: Date())
+            }
+            finish()
+        }
     }
 
     func answer(accept: Bool, peerID: String?) {
@@ -193,6 +202,7 @@ final class FlingPairSession {
         guard !finished else { return }
         // A connection that never says hello is closed after the handshake time, whatever else is going on.
         if !channel.handshaken, FlingTimeoutPolicy(connectedAt: channel.connectedAt, lastActivity: channel.lastActivity).shouldClose(now: now, handshaken: false) {
+            if role == .responder { endpoint.mute.recordAddressFailure(address, now: now) }
             return abort()
         }
         guard var m = machine else { return }
@@ -208,10 +218,6 @@ final class FlingPairSession {
                 return abort()
             default: break
             }
-        }
-        // The code has its own 60 s deadline in the machine; only the handshake needs a cap here.
-        if !channel.handshaken, FlingTimeoutPolicy(connectedAt: channel.connectedAt, lastActivity: channel.lastActivity).shouldClose(now: now, handshaken: false) {
-            abort()
         }
     }
 

@@ -41,6 +41,8 @@ public struct FlingEndpointSettings: Sendable, Equatable {
     public var downloadsGranted = true
     /// The name shown to nearby Macs. Empty uses the Mac's own name.
     public var deviceName = ""
+    /// Whether Bonjour discovery browses for nearby Macs (false when notch is closed and background receive is off).
+    public var browseNearby = true
     public init() {}
 }
 
@@ -142,6 +144,8 @@ public final class FlingEndpoint: FlingTransporting, @unchecked Sendable {
     private var transferPort: UInt16?
     private var pairingPort: UInt16?
     private var browsed: [String: BrowseEntry] = [:]
+    private let browsedLock = NSLock()
+    private var browsedSnapshot: [String: BrowseEntry] = [:]
     private var lastPeerIDs: [FlingPeerEntry] = []
     private var started = false
 
@@ -177,12 +181,7 @@ public final class FlingEndpoint: FlingTransporting, @unchecked Sendable {
             FlingFileSink.sweep(directories: [saveRoot.appendingPathComponent("Fling"), inbox])
             peers.setPaired(store.pairedNames())
             applyListeners()
-            if discovery == .bonjour { startBrowser() }
-            let t = DispatchSource.makeTimerSource(queue: queue)
-            t.schedule(deadline: .now() + 1, repeating: 1)
-            t.setEventHandler { [weak self] in self?.tick() }
-            t.resume()
-            timer = t
+            reconcileBrowserAndTimer()
         }
     }
 
@@ -193,6 +192,8 @@ public final class FlingEndpoint: FlingTransporting, @unchecked Sendable {
             transferListener?.cancel(); transferListener = nil
             pairingListener?.cancel(); pairingListener = nil
             browser?.cancel(); browser = nil
+            browsed.removeAll()
+            updateBrowsedSnapshot([:])
             // Every transfer ends with an event, so nothing is left hanging on a progress ring.
             for s in pairSessions.values { s.abort() }
             for s in receiveSessions.values { s.abort() }
@@ -209,6 +210,7 @@ public final class FlingEndpoint: FlingTransporting, @unchecked Sendable {
             let trimmed = new.deviceName.trimmingCharacters(in: .whitespacesAndNewlines)
             let name = trimmed.isEmpty ? defaultName : String(trimmed.prefix(60))
             let visibilityChanged = new.visibility != settings.visibility
+            let browseChanged = new.browseNearby != settings.browseNearby
             let nameChanged = name != identity.name
             identity.name = name
             settings = new
@@ -225,6 +227,9 @@ public final class FlingEndpoint: FlingTransporting, @unchecked Sendable {
                     self.applyListeners()
                 }
             }
+            if visibilityChanged || browseChanged {
+                reconcileBrowserAndTimer()
+            }
         }
     }
 
@@ -233,6 +238,7 @@ public final class FlingEndpoint: FlingTransporting, @unchecked Sendable {
             guard let endpoint = address.pairing else { emit(.pairEnded(.failed(.connectionLost))); return }
             let session = FlingPairSession(endpoint: self, initiatorTo: endpoint, expectedID: address.id.isEmpty ? nil : address.id)
             pairSessions[ObjectIdentifier(session)] = session
+            reconcileBrowserAndTimer()
             session.start()
         }
     }
@@ -252,6 +258,7 @@ public final class FlingEndpoint: FlingTransporting, @unchecked Sendable {
         queue.async { [self] in
             let session = FlingSendSession(endpoint: self, stackID: stackID, address: address, items: items)
             sendSessions[stackID] = session
+            reconcileBrowserAndTimer()
             session.start()
         }
         return stackID
@@ -281,12 +288,19 @@ public final class FlingEndpoint: FlingTransporting, @unchecked Sendable {
         }
     }
 
-    /// The Bonjour address of a nearby Mac, by id.
+    /// The Bonjour address of a nearby Mac, by id. Lock-protected snapshot so `@MainActor` callers never block on `queue`.
     public func address(of id: String) -> FlingPeerAddress? {
-        queue.sync {
-            guard let entry = browsed[id] else { return nil }
-            return FlingPeerAddress(id: id, name: entry.name, transfer: entry.transfer, pairing: entry.pairing)
-        }
+        browsedLock.lock()
+        let entry = browsedSnapshot[id]
+        browsedLock.unlock()
+        guard let entry else { return nil }
+        return FlingPeerAddress(id: id, name: entry.name, transfer: entry.transfer, pairing: entry.pairing)
+    }
+
+    private func updateBrowsedSnapshot(_ next: [String: BrowseEntry]) {
+        browsedLock.lock()
+        browsedSnapshot = next
+        browsedLock.unlock()
     }
 
     // MARK: Listeners
@@ -419,6 +433,7 @@ public final class FlingEndpoint: FlingTransporting, @unchecked Sendable {
         let channel = FlingChannel(connection: connection, queue: queue)
         let session = FlingReceiveSession(endpoint: self, channel: channel, number: number)
         receiveSessions[ObjectIdentifier(session)] = session
+        reconcileBrowserAndTimer()
         session.start()
     }
 
@@ -428,10 +443,41 @@ public final class FlingEndpoint: FlingTransporting, @unchecked Sendable {
         guard pairGate.admit(connection: number) else { connection.cancel(); return }
         let session = FlingPairSession(endpoint: self, inbound: connection, number: number)
         pairSessions[ObjectIdentifier(session)] = session
+        reconcileBrowserAndTimer()
         session.start()
     }
 
     // MARK: Discovery
+
+    private func reconcileBrowserAndTimer() {
+        guard started else { return }
+        let wantBrowser = discovery == .bonjour && settings.browseNearby
+        if wantBrowser && browser == nil {
+            startBrowser()
+        } else if !wantBrowser, let existing = browser {
+            existing.cancel()
+            browser = nil
+            for id in browsed.keys { peers.lost(id: id) }
+            browsed.removeAll()
+            updateBrowsedSnapshot([:])
+            if !lastPeerIDs.isEmpty {
+                lastPeerIDs = []
+                emit(.peersChanged([]))
+            }
+        }
+        let hasSessions = !pairSessions.isEmpty || !receiveSessions.isEmpty || !sendSessions.isEmpty
+        let wantTimer = wantBrowser || hasSessions || !lastPeerIDs.isEmpty
+        if wantTimer && timer == nil {
+            let t = DispatchSource.makeTimerSource(queue: queue)
+            t.schedule(deadline: .now() + 1, repeating: 1, leeway: .milliseconds(250))
+            t.setEventHandler { [weak self] in self?.tick() }
+            t.resume()
+            timer = t
+        } else if !wantTimer, let existing = timer {
+            existing.cancel()
+            timer = nil
+        }
+    }
 
     private func startBrowser() {
         let params = NWParameters()
@@ -460,6 +506,7 @@ public final class FlingEndpoint: FlingTransporting, @unchecked Sendable {
         }
         for id in browsed.keys where next[id] == nil { peers.lost(id: id) }
         browsed = next
+        updateBrowsedSnapshot(next)
         markSeen()
     }
 
@@ -478,11 +525,21 @@ public final class FlingEndpoint: FlingTransporting, @unchecked Sendable {
         for s in pairSessions.values { s.tick(now) }
         for s in receiveSessions.values { s.tick(now) }
         for s in sendSessions.values { s.tick(now) }
+        reconcileBrowserAndTimer()
     }
 
-    func forget(_ session: FlingPairSession) { pairSessions[ObjectIdentifier(session)] = nil }
-    func forget(_ session: FlingReceiveSession) { receiveSessions[ObjectIdentifier(session)] = nil }
-    func forget(sendStack id: UUID) { sendSessions[id] = nil }
+    func forget(_ session: FlingPairSession) {
+        pairSessions[ObjectIdentifier(session)] = nil
+        reconcileBrowserAndTimer()
+    }
+    func forget(_ session: FlingReceiveSession) {
+        receiveSessions[ObjectIdentifier(session)] = nil
+        reconcileBrowserAndTimer()
+    }
+    func forget(sendStack id: UUID) {
+        sendSessions[id] = nil
+        reconcileBrowserAndTimer()
+    }
 
     /// Room on the volume that holds `folder`, less what stacks already arriving have promised.
     func freeBytes(at folder: URL) -> Int64 {

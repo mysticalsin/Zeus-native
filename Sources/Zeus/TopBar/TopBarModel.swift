@@ -167,7 +167,14 @@ final class TopBarModel {
     var weatherPlace = ""
     var weatherError: String?
     var battery: Battery?
+    /// Connected Bluetooth earbuds and their battery levels for the top bar and Music page.
+    var earbudsStatus: TopBarEarbudsStatus?
     var clipboard = ClipboardHistory()
+
+    func updateEarbuds(_ facts: EarbudsCueFacts?, hideDetails: Bool = false) {
+        let next = facts.flatMap { TopBarEarbudsStatus(facts: $0, hideDetails: hideDetails) }
+        if earbudsStatus != next { earbudsStatus = next }
+    }
     var shelf: [ShelfItem] = []
     /// Where Fling items are saved (`shelf.json`). Nil in tests and snapshots that do not persist.
     @ObservationIgnored var shelfPersistence: FlingShelfPersistence?

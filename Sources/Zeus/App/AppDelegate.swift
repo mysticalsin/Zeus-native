@@ -2071,6 +2071,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         earbudsWatch.present = { [weak self] facts, id, speak in
             self?.earbudsNotch.present(facts, id: id, speak: speak)
         }
+        earbudsWatch.presentLevels = { [weak self] facts, id in
+            self?.earbudsNotch.present(facts, id: id, speak: false, kind: .levels)
+        }
+        earbudsWatch.onStatus = { [weak self] facts in
+            self?.earbudsNotch.updateStatus(facts)
+        }
         WalkthroughController.shared.buddy = buddy
         WalkthroughController.shared.say = { [weak self] text in self?.voice.walkthroughSaid(text) }
         AnnotationController.shared.onMark = { [weak self] prompt, shots in

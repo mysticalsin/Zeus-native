@@ -39,9 +39,9 @@ enum NotchDebugAnimator {
             topBar.flashForDebug(.landed(airDrop: true))
             replay(.landed(airDrop: true), on: topBar)
         case "capslock", "caps-lock", "caps":
-            let spring = Animation.spring(
+            let spring = Motion.reducible(Animation.spring(
                 response: NotchClosedBodyLayout.wingsSpringResponse,
-                dampingFraction: NotchClosedBodyLayout.wingsSpringDamping)
+                dampingFraction: NotchClosedBodyLayout.wingsSpringDamping))
             withAnimation(spring) {
                 topBar.show(.capsLock(true))
                 topBar.flashForDebug(.capsLock(true))

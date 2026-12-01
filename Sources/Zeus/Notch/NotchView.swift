@@ -315,8 +315,11 @@ struct NotchView: View {
             // changes the open panel's height.
             .animation(TopBarStyle.pageSpring, value: panelHeightKey)
             .modifier(AnimatedNotchWidth(width: size(for: model.presentation).width))
-            .animation(Self.wingsSpring, value: closedWidthKey)
+            // Inner modifier wins when presentation and closedWidthKey change together, so closing
+            // always uses Canopy's close motion (or snaps under Reduce Motion), while staying closed
+            // still eases wing changes with wingsSpring.
             .animation(open ? TopBarStyle.openSpring : TopBarStyle.closeMotion, value: model.presentation)
+            .animation(Self.wingsSpring, value: closedWidthKey)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .padding(.top, topOffset)
             // The drop changes with the presentation (the open panel is flush with the top), so it moves with
@@ -476,7 +479,7 @@ struct NotchView: View {
                 peekBar
                 if let approval = model.approval {
                     ApprovalBody(approval: approval, compact: true)
-                        .transition(.opacity.animation(.easeOut(duration: 0.2).delay(0.12)))
+                        .transition(Motion.reduced ? .identity : .opacity.animation(.easeOut(duration: 0.2).delay(0.12)))
                 } else if let completion = model.completion {
                     CompletionCardView(completion: completion) { model.completion = nil }
                         .transition(.opacity.combined(with: .offset(y: -4)).animation(Motion.reducible(Motion.peekContent)))

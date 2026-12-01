@@ -295,6 +295,24 @@ struct TopBarHeader: View {
             .background(Capsule().fill(GlanceTint.capsule))
             .overlay(Capsule().strokeBorder(GlanceTint.capsuleRim, lineWidth: 1))
             Spacer(minLength: 0)
+            if let earbuds = topBar.earbudsStatus, let levels = earbuds.compactLevels {
+                HStack(spacing: 4) {
+                    Image(systemName: "headphones")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(Theme.leaf)
+                    Text(levels)
+                        .font(TopBarStyle.label(10, .semibold).monospacedDigit())
+                        .foregroundStyle(Theme.cloudSecondary)
+                        .lineLimit(1)
+                }
+                .padding(.horizontal, 8)
+                .frame(height: 24)
+                .background(Capsule().fill(Color.white.opacity(0.08)))
+                .overlay(Capsule().strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
+                .padding(.trailing, 8)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(earbuds.accessibilityLabel)
+            }
             Button { MoreMenu.show(topBar: topBar) } label: {
                 Image(systemName: "ellipsis")
                     .font(.system(size: 12, weight: .bold))
@@ -668,6 +686,26 @@ struct MusicPage: View {
                                 .lineLimit(1).truncationMode(.middle)
                         }
                         Spacer(minLength: 4)
+                        if let earbuds = topBar.earbudsStatus {
+                            HStack(spacing: 5) {
+                                Image(systemName: "headphones")
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundStyle(Theme.leaf)
+                                if let levels = earbuds.compactLevels {
+                                    Text("\(earbuds.displayName) · \(levels)")
+                                        .font(TopBarStyle.label(10, .semibold).monospacedDigit())
+                                        .foregroundStyle(Theme.cloudSecondary)
+                                        .lineLimit(1)
+                                } else {
+                                    Text(earbuds.displayName)
+                                        .font(TopBarStyle.label(10, .semibold))
+                                        .foregroundStyle(Theme.cloudSecondary)
+                                        .lineLimit(1)
+                                }
+                            }
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel(earbuds.accessibilityLabel)
+                        }
                     }
                     VStack(alignment: .leading, spacing: 8) {
                         if showLyrics {
@@ -2034,8 +2072,13 @@ struct ClosedWings: View {
             Text("Sent \(count) to \(to)").font(TopBarStyle.label(11, .medium)).foregroundStyle(Theme.cloudPrimary).lineLimit(1).frame(width: 190, alignment: .trailing)
         case .flingProblem(let text):
             Text(text).font(TopBarStyle.label(11, .medium)).foregroundStyle(Theme.cloudPrimary).lineLimit(1).frame(width: 190, alignment: .trailing)
-        case .earbuds(let text, _):
-            Text(text).font(TopBarStyle.label(11, .medium)).foregroundStyle(Theme.cloudPrimary).lineLimit(1).frame(width: 190, alignment: .trailing)
+        case .earbuds(let text, let connected):
+            Text(text)
+                .font(TopBarStyle.label(11, .medium).monospacedDigit())
+                .foregroundStyle(Theme.cloudPrimary)
+                .lineLimit(1)
+                .frame(width: 190, alignment: .trailing)
+                .accessibilityLabel(connected ? "Earbuds, \(text)" : "Earbuds, \(text)")
         case .copied(let text), .dictation(let text), .focusFinished(let text), .usageAlert(let text), .hint(let text), .keepAwake(let text):
             Text(text).font(TopBarStyle.label(11, .medium)).foregroundStyle(Theme.cloudPrimary).lineLimit(1).frame(width: 190, alignment: .trailing)
         case .permission(let text, let pane):

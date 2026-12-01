@@ -128,9 +128,16 @@ public enum FaceMatch {
     /// Among the faces that match, the one whose centroid is nearest. Nil when none matches.
     public static func matchingFace(for observation: FaceObservation, in faces: [EnrolledFace]) -> EnrolledFace? {
         var best: (face: EnrolledFace, distance: Float)?
-        for face in faces where matches(observation, face: face) {
-            guard let distance = score(observation, against: face)?.centroidDistance else { continue }
-            if best == nil || distance < best!.distance { best = (face, distance) }
+        for face in faces {
+            guard face.isEnabled, face.revision == observation.revision,
+                  face.threshold.isFinite, face.threshold >= 0,
+                  let candidate = score(observation, against: face)
+            else { continue }
+            let limit = min(face.threshold, thresholdCeiling)
+            guard candidate.centroidDistance <= limit && candidate.nearestSampleDistance <= limit else { continue }
+            if best == nil || candidate.centroidDistance < best!.distance {
+                best = (face, candidate.centroidDistance)
+            }
         }
         return best?.face
     }

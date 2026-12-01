@@ -1,5 +1,6 @@
 // Adapted from Glance (MIT, Copyright (c) 2026 Jonathan Zhou): LockMonitor.swift, SessionAutoLocker.swift.
 import AppKit
+@preconcurrency import AVFoundation
 import CoreGraphics
 import Foundation
 import Observation
@@ -52,12 +53,14 @@ final class FacePresenceController {
         var presence: @MainActor (FaceTemplateProof.Operation) -> FaceTemplateProof = { operation in
             FaceTemplateProof(operation: operation, userPresent: false)
         }
+        /// Enrollment analyzer (includes face capture quality). Nil falls back to `analyze`.
+        var analyzeForEnrollment: (@Sendable (CGImage, CGRect?) throws -> FaceVision.FrameAnalysis)? = nil
 
         @MainActor
         static func live() -> Environment {
             Environment(
                 source: FaceCamera(), vault: FaceVaultStore(),
-                analyze: { try FaceVision.analyze($0, previousFace: $1) },
+                analyze: { try FaceVision.analyze($0, previousFace: $1, includeQuality: false) },
                 featurePrintRevision: FaceVision.featurePrintRevision,
                 lock: { ScreenLock.lockWithoutEvents() },
                 canLock: { ScreenLock.canLockWithoutEvents },
@@ -65,7 +68,8 @@ final class FacePresenceController {
                 uptime: { ProcessInfo.processInfo.systemUptime },
                 settings: Settings(switchIsOn: { SettingsStore.shared.bool(FacePresenceController.switchID) },
                                    lockAfterLabel: { SettingsStore.shared.string(FacePresenceController.lockAfterID) }),
-                presence: { FaceSystemPresence.proof(for: $0) })
+                presence: { FaceSystemPresence.proof(for: $0) },
+                analyzeForEnrollment: { try FaceVision.analyze($0, previousFace: $1, includeQuality: true) })
         }
     }
 
@@ -80,7 +84,10 @@ final class FacePresenceController {
     /// The Privacy card speaks the status word it shows. A face name stays off that line.
     var speakFace: () -> Void = {}
     /// The faces in the vault, enabled or not. Embeddings never leave this type except as `EnrolledFace` for matching.
-    private(set) var faces: [FaceRecord] = []
+    private(set) var faces: [FaceRecord] = [] {
+        didSet { cachedEnrolledFaces = faces.map(\.enrolledFace) }
+    }
+    @ObservationIgnored private var cachedEnrolledFaces: [EnrolledFace] = []
     private(set) var vaultReadable = true
 
     @ObservationIgnored var environment: Environment
@@ -145,7 +152,13 @@ final class FacePresenceController {
         case Self.switchID:
             let on = environment.settings.switchIsOn()
             guard on != machine.switchOn else { return }
-            if on { switchOn() } else { send(.switchOff) }
+            if on {
+                switchOn()
+            } else {
+                consentTask?.cancel()
+                consentTask = nil
+                send(.switchOff)
+            }
         case Self.lockAfterID:
             send(.setLockAfter(seconds: FaceLockAfter.seconds(forLabel: environment.settings.lockAfterLabel())))
         default:
@@ -267,9 +280,11 @@ final class FacePresenceController {
 
     private func setTicking(_ on: Bool) {
         if on, timer == nil {
-            timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            let scheduled = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
                 MainActor.assumeIsolated { self?.tick() }
             }
+            scheduled.tolerance = 0.2
+            timer = scheduled
         } else if !on, let timer {
             timer.invalidate()
             self.timer = nil
@@ -285,7 +300,8 @@ final class FacePresenceController {
             environment.source.analysisFinished()
             return
         }
-        let analyze = environment.analyze
+        let isEnrolling: Bool = if case .enrolling = machine.state { true } else { false }
+        let analyze = (isEnrolling ? environment.analyzeForEnrollment : nil) ?? environment.analyze
         let previous = previousFace
         let result = await Task.detached(priority: .utility) { Result { try analyze(frame.image, previous) } }.value
         environment.source.analysisFinished()
@@ -303,7 +319,7 @@ final class FacePresenceController {
             case .enrolling(let token):
                 offerToEnrollment(token: token, analysis: analysis, spoofCues: latched, uptime: frame.uptime)
             case .watching, .present, .away:
-                let verdict = FacePresenceVerdict.decide(observation: analysis.observation, faces: faces.map(\.enrolledFace),
+                let verdict = FacePresenceVerdict.decide(observation: analysis.observation, faces: cachedEnrolledFaces,
                                                          spoofCues: latched)
                 send(.observed(verdict, uptime: frame.uptime))
             default:
@@ -410,6 +426,12 @@ final class FacePresenceController {
         started = false
     }
 
+    func cameraAvailabilityReturned() {
+        if machine.state == .unavailable(.camera) {
+            send(.cameraReturned(uptime: environment.uptime()))
+        }
+    }
+
     private func installObservers() {
         func add(_ center: NotificationCenter, _ name: Notification.Name, _ action: @escaping @MainActor (FacePresenceController) -> Void) {
             let token = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
@@ -422,6 +444,7 @@ final class FacePresenceController {
         }
         let distributed = DistributedNotificationCenter.default()
         let workspace = NSWorkspace.shared.notificationCenter
+        let local = NotificationCenter.default
         add(distributed, .init("com.apple.screenIsLocked")) { $0.screenLockedNotice() }
         add(distributed, .init("com.apple.screenIsUnlocked")) { $0.screenUnlockedNotice() }
         add(workspace, NSWorkspace.sessionDidResignActiveNotification) { $0.screenLockedNotice() }
@@ -430,6 +453,8 @@ final class FacePresenceController {
         add(workspace, NSWorkspace.screensDidWakeNotification) { $0.didWakeNotice() }
         add(workspace, NSWorkspace.willSleepNotification) { $0.willSleepNotice() }
         add(workspace, NSWorkspace.didWakeNotification) { $0.didWakeNotice() }
+        add(local, AVCaptureSession.interruptionEndedNotification) { $0.cameraAvailabilityReturned() }
+        add(local, AVCaptureDevice.wasConnectedNotification) { $0.cameraAvailabilityReturned() }
     }
 
     /// The session dictionary is the authority on whether the Mac is locked. A session that cannot be read is treated
