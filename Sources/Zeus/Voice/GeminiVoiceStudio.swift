@@ -242,6 +242,129 @@ final class GeminiVoiceStudio {
         }
     }
 
+    // MARK: Awaitable API for CLI & MCP
+
+    func listCustomVoicesAsync() async -> Result<[GeminiVoicesAPI.VoiceRecord], ZeusMessageError> {
+        guard !busy else { return .failure(ZeusMessageError("Gemini Voice Studio is busy.")) }
+        guard let key = GeminiTTSVoice.apiKey() else { return .failure(ZeusMessageError("Save a Gemini API key first.")) }
+        guard let request = GeminiVoicesAPI.listRequest(apiKey: key, filter: .init(types: [.prompted, .replicated], pageSize: 100)) else {
+            return .failure(ZeusMessageError("Could not build Gemini Voices list request."))
+        }
+        busy = true
+        defer { busy = false }
+        switch await Self.performRequest(request) {
+        case .success(let data):
+            let voices = GeminiVoicesAPI.parseList(data: data)?.voices ?? []
+            customVoices = voices
+            statusMessage = voices.isEmpty ? "No saved custom Gemini voices yet." : "Loaded \(voices.count) saved Gemini voices."
+            return .success(voices)
+        case .failure(let message):
+            statusMessage = message
+            return .failure(ZeusMessageError(message))
+        }
+    }
+
+    func searchLibraryAsync(query: String?, gender: String?, pitch: String?) async -> Result<[GeminiVoicesAPI.VoiceRecord], ZeusMessageError> {
+        guard !busy else { return .failure(ZeusMessageError("Gemini Voice Studio is busy.")) }
+        guard let key = GeminiTTSVoice.apiKey() else { return .failure(ZeusMessageError("Save a Gemini API key first.")) }
+        let filter = GeminiVoicesAPI.ListFilter(search: query, gender: gender, pitch: pitch, types: [.prebuilt], pageSize: 40)
+        guard let request = GeminiVoicesAPI.listRequest(apiKey: key, filter: filter) else {
+            return .failure(ZeusMessageError("Could not build Gemini Voices search request."))
+        }
+        busy = true
+        defer { busy = false }
+        switch await Self.performRequest(request) {
+        case .success(let data):
+            let voices = GeminiVoicesAPI.parseList(data: data)?.voices ?? []
+            libraryVoices = voices
+            statusMessage = voices.isEmpty ? "No voices matched those filters." : "Found \(voices.count) voices."
+            return .success(voices)
+        case .failure(let message):
+            statusMessage = message
+            return .failure(ZeusMessageError(message))
+        }
+    }
+
+    func designVoiceAsync(name: String?, prompt: String) async -> Result<GeminiVoicesAPI.VoiceRecord, ZeusMessageError> {
+        guard !busy else { return .failure(ZeusMessageError("Gemini Voice Studio is busy.")) }
+        guard let key = GeminiTTSVoice.apiKey() else { return .failure(ZeusMessageError("Save a Gemini API key first.")) }
+        let cleanPrompt = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanPrompt.isEmpty else { return .failure(ZeusMessageError("Describe the voice traits first (age, timbre, accent).")) }
+        guard let request = GeminiVoicesAPI.designRequest(apiKey: key, prompt: cleanPrompt, displayName: name) else {
+            return .failure(ZeusMessageError("Could not build Voice Design request."))
+        }
+        busy = true
+        defer { busy = false }
+        switch await Self.performRequest(request) {
+        case .success(let data):
+            guard let created = GeminiVoicesAPI.parseVoice(data: data) else {
+                return .failure(ZeusMessageError("Gemini returned an unexpected voice response."))
+            }
+            latestCreated = created
+            customVoices.removeAll { $0.id == created.id }
+            customVoices.insert(created, at: 0)
+            statusMessage = "Created \(created.displayName)."
+            return .success(created)
+        case .failure(let message):
+            statusMessage = message
+            return .failure(ZeusMessageError(message))
+        }
+    }
+
+    func remixVoiceAsync(name: String?, instruction: String) async -> Result<GeminiVoicesAPI.VoiceRecord, ZeusMessageError> {
+        guard !busy else { return .failure(ZeusMessageError("Gemini Voice Studio is busy.")) }
+        guard let key = GeminiTTSVoice.apiKey() else { return .failure(ZeusMessageError("Save a Gemini API key first.")) }
+        let cleanInstruction = instruction.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanInstruction.isEmpty else { return .failure(ZeusMessageError("Describe how to shift the current voice.")) }
+        let base = VoiceSettings.shared.geminiVoice
+        let finalName = (name?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false)
+            ? name!.trimmingCharacters(in: .whitespacesAndNewlines)
+            : "\(VoiceSettings.shared.geminiVoiceDisplayName) remix"
+        guard let request = GeminiVoicesAPI.remixRequest(apiKey: key, baseVoice: base, instruction: cleanInstruction, displayName: finalName) else {
+            return .failure(ZeusMessageError("Could not build Voice Remix request."))
+        }
+        busy = true
+        defer { busy = false }
+        switch await Self.performRequest(request) {
+        case .success(let data):
+            guard let created = GeminiVoicesAPI.parseVoice(data: data) else {
+                return .failure(ZeusMessageError("Gemini returned an unexpected remix response."))
+            }
+            latestCreated = created
+            customVoices.removeAll { $0.id == created.id }
+            customVoices.insert(created, at: 0)
+            statusMessage = "Remixed into \(created.displayName)."
+            return .success(created)
+        case .failure(let message):
+            statusMessage = message
+            return .failure(ZeusMessageError(message))
+        }
+    }
+
+    func deleteVoiceAsync(voiceID: String) async -> Result<String, ZeusMessageError> {
+        guard !busy else { return .failure(ZeusMessageError("Gemini Voice Studio is busy.")) }
+        guard let key = GeminiTTSVoice.apiKey(),
+              let request = GeminiVoicesAPI.deleteRequest(apiKey: key, voiceID: voiceID) else {
+            return .failure(ZeusMessageError("Only stored custom voices (voice_...) can be deleted."))
+        }
+        busy = true
+        defer { busy = false }
+        switch await Self.performRequest(request) {
+        case .success:
+            if playingID == voiceID { stopAudio() }
+            customVoices.removeAll { $0.id == voiceID }
+            if latestCreated?.id == voiceID { latestCreated = nil }
+            if VoiceSettings.shared.geminiVoice == voiceID {
+                VoiceSettings.shared.selectGeminiVoice(id: GeminiVoiceCatalog.defaultVoice, displayName: nil)
+            }
+            statusMessage = "Deleted \(voiceID)."
+            return .success("Deleted \(voiceID).")
+        case .failure(let message):
+            statusMessage = message
+            return .failure(ZeusMessageError(message))
+        }
+    }
+
     private func playSample(_ wav: Data, id: String) {
         VoicePreviewModel.shared.stop()
         stopAudio()

@@ -15,8 +15,17 @@ public enum CLIGate {
     static let capturingDebug: Set<String> = ["dictate-file", "wake-file", "record", "on-device-speech"]
 
     public static func isSensitive(op: ZeusCommand.Op, debugSubcommand: String, argument: String) -> Bool {
+        let sub = debugSubcommand.lowercased()
         switch op {
-        case .listen, .browse, .code, .term: return true
+        case .listen, .browse, .code, .term, .settings: return true
+        case .voice:
+            // Reading voice status is safe; mutating settings, calling Voices API, rendering files, or Live needs control enabled.
+            return sub != "status"
+        case .stt:
+            // Reading STT status is safe; mic capture, file transcription, or changing engines needs control enabled.
+            return sub != "status"
+        case .utility:
+            return sub != "list"
         case .debug:
             if debugSubcommand == "screen-share" { return argument.lowercased() != "state" }
             return sensitiveDebug.contains(debugSubcommand)
@@ -25,7 +34,15 @@ public enum CLIGate {
     }
 
     public static func startsCapture(op: ZeusCommand.Op, debugSubcommand: String) -> Bool {
-        op == .listen || (op == .debug && capturingDebug.contains(debugSubcommand))
+        let sub = debugSubcommand.lowercased()
+        switch op {
+        case .listen: return true
+        case .stt: return sub == "listen" || sub == "file"
+        case .voice: return sub == "live"
+        case .utility: return sub == "ocr" || sub == "camera-preview"
+        case .debug: return capturingDebug.contains(debugSubcommand)
+        default: return false
+        }
     }
 
     public enum Verdict: Equatable, Sendable {

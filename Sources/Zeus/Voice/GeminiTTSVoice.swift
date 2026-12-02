@@ -40,15 +40,46 @@ enum GeminiTTSVoice {
         return GeminiVoiceCatalog.resolve(stored: raw)
     }
 
+    static var geminiDotEnvURL: URL {
+        FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".gemini/.env")
+    }
+
+    /// True when `~/.gemini/.env` exists as a readable file so Settings can offer the explicit import button.
+    /// Never reads or parses file contents until the user explicitly clicks the button.
+    static func dotEnvFileExists() -> Bool {
+        guard !TopBarStyle.isSnapshotSafe else { return false }
+        return FileManager.default.isReadableFile(atPath: geminiDotEnvURL.path)
+    }
+
+    /// Explicitly imports `GEMINI_API_KEY` / `GOOGLE_API_KEY` from `~/.gemini/.env` into Zeus's Keychain.
+    /// Called only on explicit user click; never logs the key and never modifies `~/.gemini/.env`.
+    @MainActor
+    static func importKeyFromGeminiDotEnv() -> Bool {
+        guard !TopBarStyle.isSnapshotSafe,
+              let key = AIConnectFlow.geminiDotEnvAPIKey(from: try? Data(contentsOf: geminiDotEnvURL)),
+              !key.isEmpty else {
+            VoiceSettings.shared.keyMessage = "No GEMINI_API_KEY or GOOGLE_API_KEY found in ~/.gemini/.env."
+            return false
+        }
+        VoiceSettings.shared.geminiKeyDraft = key
+        VoiceSettings.shared.saveGeminiKey()
+        return VoiceSettings.shared.geminiKeySaved
+    }
+
     static func config(
         defaults: UserDefaults = .standard,
         situation: GeminiVoiceFactors.Situation = .standard,
-        stream: Bool = false
+        stream: Bool = false,
+        voiceOverride: String? = nil,
+        modelOverride: GeminiTTSModel? = nil,
+        factorsOverride: GeminiVoiceFactors? = nil
     ) -> GeminiTTSRequest.Config? {
         guard let key = apiKey() else { return nil }
-        let model = GeminiTTSModel.resolve(stored: defaults.string(forKey: modelKey)).rawValue
-        let voice = resolvedVoice(defaults: defaults)
-        let factors = loadFactors(defaults: defaults)
+        let model = (modelOverride ?? GeminiTTSModel.resolve(stored: defaults.string(forKey: modelKey))).rawValue
+        let voice = voiceOverride?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+            ? voiceOverride!.trimmingCharacters(in: .whitespacesAndNewlines)
+            : resolvedVoice(defaults: defaults)
+        let factors = factorsOverride ?? loadFactors(defaults: defaults)
         let style = factors.composedStyle(
             personalityIsWry: ZeusPersonality.current(defaults) == .ultron,
             situation: situation
@@ -56,22 +87,29 @@ enum GeminiTTSVoice {
         return GeminiTTSRequest.Config(model: model, voice: voice, apiKey: key, style: style, stream: stream)
     }
 
-    static func preparedText(_ text: String, defaults: UserDefaults = .standard) -> String {
-        loadFactors(defaults: defaults).preparedTranscript(text)
+    static func preparedText(_ text: String, defaults: UserDefaults = .standard, factorsOverride: GeminiVoiceFactors? = nil) -> String {
+        (factorsOverride ?? loadFactors(defaults: defaults)).preparedTranscript(text)
     }
 
     static var isConfigured: Bool { apiKey() != nil }
 
-    /// Raw 24 kHz 16-bit mono PCM for `text`, or nil on any failure. `voice` overrides the saved one (previews).
+    /// Raw 24 kHz 16-bit mono PCM for `text`, or nil on any failure. Optional overrides apply per call.
     static func renderPCM(
         _ text: String,
         voice: String? = nil,
+        model: GeminiTTSModel? = nil,
+        factors: GeminiVoiceFactors? = nil,
         situation: GeminiVoiceFactors.Situation = .standard,
         session: URLSession = .shared
     ) async -> Data? {
-        guard var config = config(situation: situation, stream: false) else { return nil }
-        if let voice, !voice.isEmpty { config.voice = voice }
-        let script = preparedText(text)
+        guard let config = config(
+            situation: situation,
+            stream: false,
+            voiceOverride: voice,
+            modelOverride: model,
+            factorsOverride: factors
+        ) else { return nil }
+        let script = preparedText(text, factorsOverride: factors)
         guard let request = GeminiTTSRequest.makeRequest(text: script, config: config) else { return nil }
         do {
             let (data, response) = try await session.data(for: request)
@@ -83,8 +121,14 @@ enum GeminiTTSVoice {
     }
 
     /// Writes a WAV file in the temporary folder and returns its URL, or nil on failure.
-    static func render(_ text: String, session: URLSession = .shared) async -> URL? {
-        guard let pcm = await renderPCM(text, session: session) else { return nil }
+    static func render(
+        _ text: String,
+        voice: String? = nil,
+        model: GeminiTTSModel? = nil,
+        factors: GeminiVoiceFactors? = nil,
+        session: URLSession = .shared
+    ) async -> URL? {
+        guard let pcm = await renderPCM(text, voice: voice, model: model, factors: factors, session: session) else { return nil }
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("zeus-gemini-tts-\(UUID().uuidString).wav")
         do {
             try GeminiTTSRequest.wav(fromPCM: pcm).write(to: url)

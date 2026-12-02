@@ -111,10 +111,12 @@ struct ZeusVoiceCards: View {
     private var testModel: VoiceTestModel { VoiceTestModel.shared }
     private var preview: VoicePreviewModel { VoicePreviewModel.shared }
     private var geminiStudio: GeminiVoiceStudio { GeminiVoiceStudio.shared }
+    private var geminiLive: GeminiLiveController { GeminiLiveController.shared }
     static let automaticTitle = VoiceChoiceAsk.automatic
     /// Re-read every 30 seconds and on appear, so the OpenAI note and picker flip at the shutdown instant with the window open.
     @State private var now = Date()
     @State private var geminiStudioExpanded = false
+    @State private var hasGeminiDotEnv = false
     private var openAINote: String? { OpenAISpeechRetirement.settingsNote(model: voice.openAIModel, baseURL: voice.openAIBaseURL, at: now) }
 
     var body: some View {
@@ -276,6 +278,10 @@ struct ZeusVoiceCards: View {
                         .accessibilityLabel("Gemini Audio key")
                         .onSubmit { voice.saveGeminiKey() }
                     Button("Save key") { voice.saveGeminiKey() }.buttonStyle(GSButtonStyle()).disabled(voice.geminiKeyDraft.isEmpty)
+                    if !voice.geminiKeySaved && hasGeminiDotEnv {
+                        Button("Use ~/.gemini/.env") { _ = GeminiTTSVoice.importKeyFromGeminiDotEnv() }
+                            .buttonStyle(GSButtonStyle())
+                    }
                     if voice.geminiKeySaved { Button("Clear") { voice.removeGeminiKey() }.buttonStyle(GSButtonStyle()) }
                 }
             }
@@ -342,6 +348,7 @@ struct ZeusVoiceCards: View {
         }
         .onAppear {
             now = Date()
+            hasGeminiDotEnv = GeminiTTSVoice.dotEnvFileExists()
             publishUseButtons()
             publishKokoroButtons()
         }
@@ -513,19 +520,34 @@ struct ZeusVoiceCards: View {
             )
         )
         GSDivider()
-        GSRow(symbol: "bolt.horizontal.circle", title: "Live model") {
-            GSPopup(
-                selection: Binding(
-                    get: { voice.geminiLiveModel.title },
-                    set: { title in
-                        if let pick = GeminiLiveProtocol.Model.allCases.first(where: { $0.title == title }) {
-                            voice.geminiLiveModel = pick
+        GSRow(symbol: "bolt.horizontal.circle", title: "Live model", text: geminiLive.state == .idle ? "" : geminiLive.statusMessage) {
+            HStack(spacing: 8) {
+                GSPopup(
+                    selection: Binding(
+                        get: { voice.geminiLiveModel.title },
+                        set: { title in
+                            if let pick = GeminiLiveProtocol.Model.allCases.first(where: { $0.title == title }) {
+                                voice.geminiLiveModel = pick
+                            }
+                        }
+                    ),
+                    options: GeminiLiveProtocol.Model.allCases.map(\.title),
+                    label: "Gemini Live model"
+                )
+                Button(geminiLive.isRunning ? "Stop Live" : "Start Live") {
+                    if geminiLive.isRunning {
+                        geminiLive.stop()
+                    } else {
+                        Task { @MainActor in
+                            _ = await VoicePermissions.ensure(explicit: true)
+                            guard VoicePermissions.mic == .authorized else { return }
+                            _ = geminiLive.start(model: voice.geminiLiveModel, voice: voice.geminiVoice)
                         }
                     }
-                ),
-                options: GeminiLiveProtocol.Model.allCases.map(\.title),
-                label: "Gemini Live model"
-            )
+                }
+                .buttonStyle(GSButtonStyle(prominent: !geminiLive.isRunning))
+                .disabled(!voice.geminiKeySaved && !geminiLive.isRunning)
+            }
         }
         GSDivider()
         GSRow(symbol: "wand.and.stars", title: "Voice Studio") {
@@ -538,6 +560,9 @@ struct ZeusVoiceCards: View {
             geminiStudioRows
         }
     }
+
+    private static let studioGenderOptions = ["Any", "Female", "Male", "Neutral"]
+    private static let studioPitchOptions = ["Any", "Low", "Medium", "High"]
 
     @ViewBuilder private var geminiStudioRows: some View {
         GSDivider()
@@ -598,6 +623,35 @@ struct ZeusVoiceCards: View {
                 Button("Saved") { geminiStudio.loadCustomVoices() }
                     .buttonStyle(GSButtonStyle())
                     .disabled(geminiStudio.busy)
+            }
+        }
+        GSDivider()
+        GSRow(symbol: "line.3.horizontal.decrease.circle", title: "Filters") {
+            HStack(spacing: 8) {
+                GSPopup(
+                    selection: Binding(
+                        get: {
+                            Self.studioGenderOptions.first { $0.lowercased() == geminiStudio.libraryGender.lowercased() } ?? "Any"
+                        },
+                        set: { pick in
+                            geminiStudio.libraryGender = pick == "Any" ? "" : pick.lowercased()
+                        }
+                    ),
+                    options: Self.studioGenderOptions,
+                    label: "Voice gender filter"
+                )
+                GSPopup(
+                    selection: Binding(
+                        get: {
+                            Self.studioPitchOptions.first { $0.lowercased() == geminiStudio.libraryPitch.lowercased() } ?? "Any"
+                        },
+                        set: { pick in
+                            geminiStudio.libraryPitch = pick == "Any" ? "" : pick.lowercased()
+                        }
+                    ),
+                    options: Self.studioPitchOptions,
+                    label: "Voice pitch filter"
+                )
             }
         }
         if let message = geminiStudio.statusMessage {

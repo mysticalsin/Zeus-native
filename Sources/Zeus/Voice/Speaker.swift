@@ -28,6 +28,7 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
     /// first sentence reuses.
     nonisolated(unsafe) static var elevenLabsSession: URLSession = TTSHTTP.makeSession()
     nonisolated(unsafe) static var openAISession: URLSession = TTSHTTP.makeSession()
+    nonisolated(unsafe) static var geminiSession: URLSession = TTSHTTP.makeSession()
 
     struct Played: Equatable {
         var engine: UltronEngine
@@ -52,6 +53,7 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
     var attemptOverride: (@MainActor (String) async -> String?)?
     private var pump: Task<Void, Never>?
     private var pumpToken: UUID?
+    private var directGeminiTask: Task<String?, Never>?
     private var systemRendering = false
     private var prewarmed: UltronEngine?
     /// When the audio for the line now playing was first ready. Speech-start is measured to this.
@@ -98,7 +100,7 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
     var systemVoiceName: String { voice?.name ?? "default" }
 
     var isSpeaking: Bool {
-        ProviderSentencePump.isSpeaking(synthesizer: synthesizer.isSpeaking, pump: pump != nil, chainPlaying: chain.isPlaying, systemRendering: systemRendering, providerPlaying: ProviderPlaybackGate.shared.isPlaying)
+        ProviderSentencePump.isSpeaking(synthesizer: synthesizer.isSpeaking, pump: pump != nil || directGeminiTask != nil, chainPlaying: chain.isPlaying, systemRendering: systemRendering, providerPlaying: ProviderPlaybackGate.shared.isPlaying)
     }
 
     var engineDescription: String {
@@ -174,6 +176,8 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
             Task.detached { await TTSHTTP.warmElevenLabs() }
         case .openAI:
             Task.detached { await TTSHTTP.warmOpenAI() }
+        case .gemini:
+            Task.detached { await TTSHTTP.warmGemini() }
         case .kokoro:
             guard prewarmed != decision.engine else { return }
             let (name, speed) = (settings.kokoroVoice, settings.kokoroSpeed)
@@ -197,6 +201,8 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
         pump?.cancel()
         pump = nil
         pumpToken = nil
+        directGeminiTask?.cancel()
+        directGeminiTask = nil
         chain.stop()
         synthesizer.stopSpeaking(at: .immediate)
         PluginAudioPlay.stop()
@@ -684,14 +690,44 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
     }
 
     /// Streams Gemini 3.8 Flash / Flash-Lite TTS with `speech_metadata.style` factors off the main actor.
-    private func speakGemini(_ text: String, began: Date) async -> String? {
-        let prepared = GeminiTTSVoice.preparedText(text)
-        guard let config = GeminiTTSVoice.config(stream: true),
+    func speakGeminiDirect(
+        _ text: String,
+        voice: String? = nil,
+        model: GeminiTTSModel? = nil,
+        factors: GeminiVoiceFactors? = nil
+    ) async -> String? {
+        directGeminiTask?.cancel()
+        ExplanationAudioArbitration.yieldToNewCapture()
+        chain.muted = false
+        let task = Task<String?, Never> { @MainActor [weak self] in
+            guard let self else { return nil }
+            return await self.speakGemini(text, began: Date(), voiceOverride: voice, modelOverride: model, factorsOverride: factors)
+        }
+        directGeminiTask = task
+        let result = await task.value
+        if directGeminiTask == task { directGeminiTask = nil }
+        return result
+    }
+
+    private func speakGemini(
+        _ text: String,
+        began: Date,
+        voiceOverride: String? = nil,
+        modelOverride: GeminiTTSModel? = nil,
+        factorsOverride: GeminiVoiceFactors? = nil
+    ) async -> String? {
+        let prepared = GeminiTTSVoice.preparedText(text, factorsOverride: factorsOverride)
+        guard let config = GeminiTTSVoice.config(
+            stream: true,
+            voiceOverride: voiceOverride,
+            modelOverride: modelOverride,
+            factorsOverride: factorsOverride
+        ),
               let request = GeminiTTSRequest.makeRequest(text: prepared, config: config, timeout: 25) else { return nil }
         let deadline = began.addingTimeInterval(VoiceTTSChain.firstAudioTimeout + 4)
         let feeder = PCMStreamFeeder(chain: chain) { [weak self] in self?.markAudioReady() }
         feeder.process = { [weak self] samples, rate in self?.speechOutput.process(samples, sampleRate: rate) ?? samples }
-        let session = Self.urlSession
+        let session = Self.urlSession === URLSession.shared ? Self.geminiSession : Self.urlSession
         let attempt = Task { () -> String? in
             let result = await Self.collectGeminiAudioStream(session: session, request: request, deadline: deadline) { chunk in
                 await MainActor.run {

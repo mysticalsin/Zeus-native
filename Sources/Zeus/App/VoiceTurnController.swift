@@ -462,6 +462,7 @@ final class VoiceTurnController {
         turnTask?.cancel()
         if let turn = currentTurn { Task { await brain.cancel(turn: turn) } }
         ahead.cancel()
+        cancelFinishChime()
         speaker.stop()
         buddy.model.captionVisible = false
         liveWords.clear()
@@ -948,6 +949,46 @@ final class VoiceTurnController {
         showLocalAnswer(plan, speak: true)
         say(text)
         buddy.showCaption(plan.bolt)
+    }
+
+    func speakWithGeminiOverride(
+        _ text: String,
+        voice: String?,
+        model: GeminiTTSModel?,
+        factors: GeminiVoiceFactors?
+    ) async -> String? {
+        guard let concrete = speaker as? Speaker else {
+            sayAloud(text)
+            return voice ?? VoiceSettings.shared.geminiVoice
+        }
+        return await concrete.speakGeminiDirect(text, voice: voice, model: model, factors: factors)
+    }
+
+    func speakWithProvider(_ text: String, provider: VoiceTTSProvider) async -> Bool {
+        let settings = VoiceSettings.shared
+        let prevAuto = settings.engineAuto
+        let prevProvider = settings.ttsProvider
+        settings.engineAuto = false
+        settings.ttsProvider = provider
+        defer {
+            settings.ttsProvider = prevProvider
+            settings.engineAuto = prevAuto
+        }
+        guard let concrete = speaker as? Speaker else {
+            sayAloud(text)
+            return true
+        }
+        let stream = AsyncStream<String> { continuation in
+            continuation.yield(text)
+            continuation.finish()
+        }
+        let outcome = await concrete.speak(sentenceStream: stream)
+        return outcome.sentences > 0 && outcome.engine != "none"
+    }
+
+    func renderSpeechWAV(_ text: String, to destination: URL) async -> Bool {
+        guard let concrete = speaker as? Speaker else { return false }
+        return await concrete.renderTestLine(text, to: destination)
     }
 
     /// The notch Music page, or a spoken "what's playing", says the track and draws it.
@@ -40149,6 +40190,7 @@ final class VoiceTurnController {
         case "anthropic-api": ModelCap.httpModel(.anthropic, tier: .fast) ?? "-"
         case "openai": ModelCap.httpModel(.openAI, tier: .fast) ?? "-"
         case "claude": (ModelCap.model(for: .claude, tier: .fast) ?? "default") + " cli"
+        case "gemini": (ModelCap.model(for: .gemini, tier: .fast) ?? "default") + " cli"
         case "ollama": ModelCap.httpModel(.ollama, tier: .fast) ?? "-"
         default: "-"
         }

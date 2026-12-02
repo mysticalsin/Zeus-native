@@ -193,6 +193,44 @@ public enum AgentHookConfig {
             }
         }
     }
+
+    // MARK: Gemini CLI MCP Server (`~/.gemini/settings.json` -> `mcpServers.zeus`)
+
+    public static let geminiMCPServerName = "zeus"
+
+    /// Registers Zeus's signed `zeus mcp` stdio server inside `~/.gemini/settings.json`
+    /// under `mcpServers.zeus`, leaving all other servers, hooks, and settings intact.
+    public static func installGeminiMCP(into config: JSONValue?, zeusBinary: String) -> JSONValue {
+        var root: [String: JSONValue] = if case .object(let value)? = config { value } else { [:] }
+        var servers: [String: JSONValue] = if case .object(let value)? = root["mcpServers"] { value } else { [:] }
+        servers[geminiMCPServerName] = .object([
+            "command": .string(zeusBinary),
+            "args": .array([.string("mcp")]),
+            "timeout": .number(120_000),
+        ])
+        root["mcpServers"] = .object(servers)
+        return .object(root)
+    }
+
+    /// Removes only `mcpServers.zeus` from `~/.gemini/settings.json`, preserving all other MCP servers.
+    public static func uninstallGeminiMCP(from config: JSONValue?) -> JSONValue {
+        guard case .object(var root)? = config else { return config ?? .object([:]) }
+        guard case .object(var servers)? = root["mcpServers"] else { return .object(root) }
+        servers.removeValue(forKey: geminiMCPServerName)
+        if servers.isEmpty {
+            root.removeValue(forKey: "mcpServers")
+        } else {
+            root["mcpServers"] = .object(servers)
+        }
+        return .object(root)
+    }
+
+    public static func isGeminiMCPInstalled(in config: JSONValue?) -> Bool {
+        guard let entry = config?["mcpServers"]?[geminiMCPServerName],
+              let command = entry["command"]?.stringValue,
+              let args = entry["args"]?.arrayValue else { return false }
+        return command.contains("zeus") && args.first?.stringValue == "mcp"
+    }
 }
 
 /// Follows Codex sessions from their rollout logs when ZEUS's Codex hooks are not installed:

@@ -95,6 +95,16 @@ final class GeminiTranscribeEngine: TranscriptionEngine, @unchecked Sendable {
     func prepare(progress: (@Sendable (Double) -> Void)?) async throws {}
 
     func transcribe(samples: [Float], hints: [String], language: String?) async throws -> String {
+        try await transcribe(samples: samples, hints: hints, language: language, smartOverride: nil, diarize: false)
+    }
+
+    func transcribe(
+        samples: [Float],
+        hints: [String],
+        language: String?,
+        smartOverride: Bool?,
+        diarize: Bool
+    ) async throws -> String {
         guard !samples.isEmpty else { throw TranscriptionError.noSpeech }
         guard let key = CloudKeys.key(for: kind) else {
             throw CloudTranscriptionError.missingKey(GeminiTranscription.provider)
@@ -103,8 +113,10 @@ final class GeminiTranscribeEngine: TranscriptionEngine, @unchecked Sendable {
         guard wav.count < 14_500_000 else {
             throw CloudTranscriptionError.server(GeminiTranscription.provider, "The recording is too long for inline upload (over 14.5 MB).")
         }
-        let smartMode = UserDefaults.standard.object(forKey: "dictation.gemini.smartMode") as? Bool ?? true
-        let mode: GeminiTranscription.Mode = smartMode ? .smart(sourceText: nil) : .verbatim()
+        let smartMode = smartOverride ?? (UserDefaults.standard.object(forKey: "dictation.gemini.smartMode") as? Bool ?? true)
+        let mode: GeminiTranscription.Mode = diarize
+            ? .verbatim(diarize: true, wordTimestamps: true)
+            : (smartMode ? .smart(sourceText: nil) : .verbatim())
         let vocab = DictationVocabularyPrompt.cloudKeywords(hints)
         guard let request = GeminiTranscription.makeRequest(
             wav: wav,
@@ -123,7 +135,16 @@ final class GeminiTranscribeEngine: TranscriptionEngine, @unchecked Sendable {
         } catch {
             throw CloudTranscriptionError.network(GeminiTranscription.provider)
         }
-        return try GeminiTranscription.parseText(data: data, status: (response as? HTTPURLResponse)?.statusCode ?? 0)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        if diarize, (200..<300).contains(status) {
+            let segments = GeminiTranscription.parseDiarizedSegments(data: data)
+            if !segments.isEmpty {
+                return segments.map { seg in
+                    seg.speaker.isEmpty ? seg.text : "\(seg.speaker): \(seg.text)"
+                }.joined(separator: "\n")
+            }
+        }
+        return try GeminiTranscription.parseText(data: data, status: status)
     }
 }
 

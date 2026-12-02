@@ -171,6 +171,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ScreenUtilitiesController.shared.cancelOCRSelection()
         DisplayDeskController.shared.stop()
         GeminiVoiceStudio.shared.stopAudio()
+        GeminiLiveController.shared.stop()
     }
 
     /// A voice saved outside the app (a script, another ZEUS) is picked up when the app comes forward.
@@ -1177,6 +1178,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.topBar.selectedTab = tab
             self.notch.show(.panel)
             return true
+        }
+        commands.onTopBar = { [weak self] in
+            self?.topBar
+        }
+        commands.onNotchVisibility = { [weak self] open in
+            self?.notch.show(open ? .panel : .closed)
         }
         commands.onDebugHUDState = { [weak self] in
             self?.topBar.hudStateJSON() ?? "{}"

@@ -10,14 +10,14 @@ struct Wave4UtilitiesTests {
         // Quiet 0.2 DC input settles at ~0.4 (2x boost).
         var quiet = [Float](repeating: 0.2, count: 512 * 10)
         quiet.withUnsafeMutableBufferPointer {
-            kernel.process($0.baseAddress!, frames: quiet.count, channels: 1, interleaved: true, sampleRate: 48_000)
+            kernel.process($0.baseAddress!, frames: $0.count, channels: 1, interleaved: true, sampleRate: 48_000)
         }
         #expect(abs(Double(quiet.last!) - 0.4) < 0.01)
 
         // Loud 0.8 DC input boosted 2x (1.6) must stay strictly bounded by SoftLimiter <= 1.0.
         var loud = [Float](repeating: 0.8, count: 512 * 4)
         loud.withUnsafeMutableBufferPointer {
-            kernel.process($0.baseAddress!, frames: loud.count, channels: 1, interleaved: true, sampleRate: 48_000)
+            kernel.process($0.baseAddress!, frames: $0.count, channels: 1, interleaved: true, sampleRate: 48_000)
         }
         #expect(loud.allSatisfy { $0.isFinite && abs($0) <= 1.0 })
     }
@@ -26,7 +26,8 @@ struct Wave4UtilitiesTests {
         var book = AppSoundBook()
         let entry = AppSoundSettings(bundleID: "com.example.player", displayName: "Player", volume: 1, shapes: true, boost: 1.75)
         #expect(!entry.isNeutral)
-        #expect(book.add(entry) == .added)
+        let addResult = book.add(entry)
+        #expect(addResult == .added)
         let data = try book.encode()
         let decoded = AppSoundBook.decode(data)
         #expect(!decoded.failed)

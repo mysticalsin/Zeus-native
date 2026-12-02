@@ -460,6 +460,13 @@
       "scope": "Pure policies for telemetry alerts, unified command search, Quit All, radial geometry, cleaning lock, Dock preview/click, mouse wheel/side-buttons/debounce, Finder cut/paste and DMG rollback plan, and Maintenance parsers. No AppKit, network, or subprocess."
     },
     {
+      "id": "portable-pocket-jarvis",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "pocket-jarvis",
+      "scope": "Pure ZeusCLI parsing, CLIGate access policy, ZeusControlMCPServer JSON-RPC 2.0 tool mapping and recursion guard, Gemini CLI MCP settings.json registration, and ~/.gemini/.env key parsing. No AppKit, real microphone, or network."
+    },
+    {
       "id": "portable-dictation-insertion",
       "kind": "portable",
       "tier": "contract",
@@ -5399,6 +5406,57 @@
             }
           ],
           "id": "F11.1"
+        },
+        {
+          "id": "F11.pocket-jarvis",
+          "check": "portable-pocket-jarvis",
+          "acceptance": "Zeus CLI subcommands (stop, voice, stt, utility, settings), CLIGate sensitivity and capture rules, ZeusControlMCPServer 15-tool JSON-RPC 2.0 mapping and ZEUS_INTERNAL recursion guard, Gemini CLI ~/.gemini/settings.json MCP registration, and ~/.gemini/.env key parsing hold across synthetic fixtures.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/GeminiPocketJarvisTests.swift",
+              "function": "payloadRoundTripPreservesSpacesAndSpecialCharacters"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GeminiPocketJarvisTests.swift",
+              "function": "payloadDecodeFallsBackToPlainArgument"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GeminiPocketJarvisTests.swift",
+              "function": "payloadFromCLITokensPreservesMultiWordFlagsAndPositionals"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GeminiPocketJarvisTests.swift",
+              "function": "cliParsesStopVoiceSTTUtilityAndSettings"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GeminiPocketJarvisTests.swift",
+              "function": "cliRejectsMalformedPocketJarvisInvocations"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GeminiPocketJarvisTests.swift",
+              "function": "cliGateProtectsSensitiveVoiceSTTUtilityAndSettingsOps"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GeminiPocketJarvisTests.swift",
+              "function": "mcpServerEnforcesHandshakeAndListsAll15PocketJarvisTools"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GeminiPocketJarvisTests.swift",
+              "function": "mcpServerMapsVoiceSTTAndUtilityToolCallsAccurately"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GeminiPocketJarvisTests.swift",
+              "function": "mcpServerBlocksRecursionDuringInternalZeusTurns"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GeminiPocketJarvisTests.swift",
+              "function": "agentHookConfigInstallsAndUninstallsGeminiMCPPreservingSiblings"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GeminiPocketJarvisTests.swift",
+              "function": "aiConnectFlowParsesGeminiDotEnvAndRecognizesSignIn"
+            }
+          ]
         },
         {
           "check": "native-UltronVoiceEffectTests",

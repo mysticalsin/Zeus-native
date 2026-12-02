@@ -118,6 +118,11 @@ struct SpeechEngineCard: View {
                 if index > 0 { GSDivider() }
                 row(kind)
                 if kind == .whisper, showsWhisperModel, WhisperCppEngine.binary != nil { whisperModelRow }
+                if kind == .gemini, settings.engine == .gemini {
+                    GSToggleRow(symbol: "wand.and.stars", title: "Smart cleanup",
+                                isOn: Binding(get: { VoiceSettings.shared.geminiSmartTranscribe },
+                                              set: { VoiceSettings.shared.geminiSmartTranscribe = $0 }))
+                }
                 if board.editingKey == kind { keyEditor(kind) }
             }
         }

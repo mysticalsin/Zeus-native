@@ -198,11 +198,54 @@ public enum AIConnectFlow {
         return exitCode == 0 ? nil : false
     }
 
+    /// Extracts `GEMINI_API_KEY` or `GOOGLE_API_KEY` from a `.env` file (such as `~/.gemini/.env`),
+    /// supporting optional `export ` prefix and single/double quotes. Pure parser; never logs or mutates.
+    public static func geminiDotEnvAPIKey(from data: Data?) -> String? {
+        guard let data, let text = String(data: data, encoding: .utf8) else { return nil }
+        var fallbackGoogleKey: String?
+        for rawLine in text.split(whereSeparator: \.isNewline) {
+            var line = rawLine.trimmingCharacters(in: .whitespaces)
+            if line.isEmpty || line.hasPrefix("#") { continue }
+            if line.hasPrefix("export ") {
+                line = String(line.dropFirst("export ".count)).trimmingCharacters(in: .whitespaces)
+            }
+            guard let eq = line.firstIndex(of: "=") else { continue }
+            let name = line[..<eq].trimmingCharacters(in: .whitespaces)
+            guard name == "GEMINI_API_KEY" || name == "GOOGLE_API_KEY" else { continue }
+            var value = String(line[line.index(after: eq)...]).trimmingCharacters(in: .whitespaces)
+            if let quote = value.first, quote == "\"" || quote == "'" {
+                let rest = value.dropFirst()
+                if let close = rest.firstIndex(of: quote) {
+                    let trailing = rest[rest.index(after: close)...].trimmingCharacters(in: .whitespaces)
+                    if trailing.isEmpty || trailing.hasPrefix("#") {
+                        value = String(rest[..<close])
+                    } else {
+                        continue
+                    }
+                } else {
+                    continue
+                }
+            } else if let comment = value.range(of: " #") {
+                value = String(value[..<comment.lowerBound]).trimmingCharacters(in: .whitespaces)
+            }
+            guard !value.isEmpty, !value.utf8.contains(where: { $0 < 32 || $0 == 127 }) else { continue }
+            if name == "GEMINI_API_KEY" { return value }
+            if fallbackGoogleKey == nil { fallbackGoogleKey = value }
+        }
+        return fallbackGoogleKey
+    }
+
     /// Gemini CLI keeps its Google login in ~/.gemini/oauth_creds.json, or uses a key from the
-    /// environment, or Vertex / Cloud Shell credentials named in settings.json.
-    public static func geminiSignedIn(oauthCredentialsExist: Bool, settings: Data?, environment: [String: String]) -> Bool {
+    /// environment or ~/.gemini/.env, or Vertex / Cloud Shell credentials named in settings.json.
+    public static func geminiSignedIn(
+        oauthCredentialsExist: Bool,
+        settings: Data?,
+        environment: [String: String],
+        dotEnv: Data? = nil
+    ) -> Bool {
         if oauthCredentialsExist { return true }
         for key in ["GEMINI_API_KEY", "GOOGLE_API_KEY"] where environment[key]?.isEmpty == false { return true }
+        if geminiDotEnvAPIKey(from: dotEnv) != nil { return true }
         if environment["GOOGLE_GENAI_USE_VERTEXAI"]?.lowercased() == "true" { return true }
         guard let settings, let json = try? JSONSerialization.jsonObject(with: settings) as? [String: Any] else { return false }
         let selected = ((json["security"] as? [String: Any])?["auth"] as? [String: Any])?["selectedType"] as? String

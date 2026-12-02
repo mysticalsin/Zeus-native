@@ -257,6 +257,21 @@ GROUPS = {
              "TopBar/FinderUtility.swift", "TopBar/MaintenanceModels.swift"),
         tests("Wave5UtilitiesTests"),
     ),
+    # Foundation + POSIX socket/MCP framing. Pure CLI parsing, CLIGate rules, MCP JSON-RPC 2.0 server,
+    # Gemini CLI settings.json MCP registration, and ~/.gemini/.env key parsing.
+    "pocket-jarvis": (
+        core("ZeusCommand.swift", "ZeusCommandBox.swift", "DebugAudioPath.swift", "DebugAudioPathBox.swift",
+             "DebugSubcommandCatalog.swift", "CLIGate.swift", "PeerBinaryRule.swift", "PeerCredentials.swift",
+             "PeerSigning.swift", "UnixSocket.swift", "ZeusPaths.swift", "Keychain/KeychainStore.swift",
+             "JSONValue.swift", "BrowserAgent/BrowserUseProtocol.swift", "MCP/ZeusControlMCP.swift",
+             "HookEnvelope.swift", "AgentHooks.swift", "AgentHealth.swift", "AgentHealthBox.swift",
+             "AgentCards.swift", "AgentCardsBox.swift", "CompletionSummaryBox.swift", "ClientInputPolicy.swift",
+             "Terminal/TerminalLaunch.swift", "Terminal/TerminalLaunchBox.swift", "Terminal/ShellQuote.swift",
+             "Intent/AppMatcher.swift", "UsageLimits.swift", "ModelRouter.swift", "ModelCap.swift",
+             "Connections/AnyLLMEndpointPolicy.swift", "Brain/OpenAICompat.swift", "Brain/OpenAICompatLineBox.swift",
+             "Connections/AIProviders.swift", "Connections/AIConnectFlow.swift"),
+        tests("CLIGateTests", "GeminiPocketJarvisTests"),
+    ),
     # Optional: the Linux Foundation replaceItemAt limitation affects persistence tests here.
     "wiki": (
         core("MeetingCopilot.swift", "ZeusPaths.swift", "Scribe/ScribeCapture.swift", "Scribe/ScribeNotes.swift", "Scribe/ScribeNotesLineBox.swift",

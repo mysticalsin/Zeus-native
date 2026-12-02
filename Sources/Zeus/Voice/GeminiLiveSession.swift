@@ -1,4 +1,6 @@
+import AVFoundation
 import Foundation
+import Observation
 import ZeusCore
 
 /// Opt-in real-time bidirectional WebSocket client for Google's Gemini 3.8 Live API
@@ -173,5 +175,247 @@ final class GeminiLiveSession: @unchecked Sendable {
     private func emitError(_ message: String) {
         let onError: (@Sendable (String) -> Void)? = lock.withLock { closed ? nil : callbacks.onError }
         onError?(message)
+    }
+}
+
+/// Manages one opt-in bidirectional Gemini 3.8 Live voice session:
+/// captures 16 kHz PCM via `SpeechInput` (reusing the audited audio tap) and plays
+/// 24 kHz PCM16 responses through a dedicated `AVAudioPlayerNode` with instant barge-in.
+/// Never opens a socket or microphone at launch.
+@MainActor
+@Observable
+final class GeminiLiveController {
+    static let shared = GeminiLiveController()
+
+    enum State: String, Equatable {
+        case idle, connecting, live, error
+    }
+
+    private(set) var state: State = .idle
+    private(set) var lastInputTranscript = ""
+    private(set) var lastOutputTranscript = ""
+    private(set) var statusMessage = "Idle"
+    private(set) var activeModel: GeminiLiveProtocol.Model = .live
+    private(set) var activeVoice: String = GeminiVoiceCatalog.defaultVoice
+
+    @ObservationIgnored private let liveSession = GeminiLiveSession()
+    @ObservationIgnored private var speechInput: SpeechInput?
+    @ObservationIgnored private var audioEngine: AVAudioEngine?
+    @ObservationIgnored private var playerNode: AVAudioPlayerNode?
+    @ObservationIgnored private var outputFormat: AVAudioFormat?
+    @ObservationIgnored private var pendingPCMByte: UInt8?
+    @ObservationIgnored private var controllerGeneration: UInt64 = 0
+
+    var isRunning: Bool { state == .connecting || state == .live }
+
+    func start(
+        model: GeminiLiveProtocol.Model? = nil,
+        voice: String? = nil,
+        systemInstruction: String? = nil,
+        withMicrophone: Bool = true
+    ) -> Result<String, ZeusMessageError> {
+        guard let apiKey = GeminiTTSVoice.apiKey(), !apiKey.isEmpty else {
+            state = .error
+            statusMessage = "Save a Gemini API key in Settings > Voice first."
+            return .failure(ZeusMessageError(statusMessage))
+        }
+        if withMicrophone, VoicePermissions.mic != .authorized {
+            state = .error
+            statusMessage = "Microphone access is not granted. Enable microphone permission in System Settings first."
+            return .failure(ZeusMessageError(statusMessage))
+        }
+        stop()
+        controllerGeneration &+= 1
+        let gen = controllerGeneration
+
+        let chosenModel = model ?? VoiceSettings.shared.geminiLiveModel
+        let chosenVoice = (voice?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false)
+            ? voice!.trimmingCharacters(in: .whitespacesAndNewlines)
+            : VoiceSettings.shared.geminiVoice
+        activeModel = chosenModel
+        activeVoice = chosenVoice
+        state = .connecting
+        statusMessage = "Connecting to \(chosenModel.title)..."
+        lastInputTranscript = ""
+        lastOutputTranscript = ""
+
+        if withMicrophone {
+            let input = SpeechInput()
+            input.recordsSamples = true
+            input.recognizes = false
+            VoiceTurnController.applyChosenMicrophone(to: input)
+            let sessionRef = liveSession
+            input.onSamples = { samples in
+                sessionRef.sendAudio(samples16k: samples)
+            }
+            speechInput = input
+        }
+
+        let callbacks = GeminiLiveSession.Callbacks(
+            onReady: { [weak self] in
+                Task { @MainActor [weak self] in
+                    guard let self, self.controllerGeneration == gen, self.state == .connecting else { return }
+                    self.state = .live
+                    self.statusMessage = "Live (\(chosenModel.title), \(chosenVoice))"
+                    if let input = self.speechInput {
+                        guard VoicePermissions.mic == .authorized else {
+                            self.statusMessage = "Live connected (mic not authorized; use text turns)."
+                            return
+                        }
+                        do {
+                            _ = try input.start()
+                        } catch {
+                            self.statusMessage = "Live connected (mic unavailable; use text turns)."
+                        }
+                    }
+                }
+            },
+            onAudioPCM24k: { [weak self] data in
+                Task { @MainActor [weak self] in
+                    guard let self, self.controllerGeneration == gen else { return }
+                    self.schedulePCM24k(data)
+                }
+            },
+            onInputTranscript: { [weak self] text in
+                Task { @MainActor [weak self] in
+                    guard let self, self.controllerGeneration == gen else { return }
+                    self.lastInputTranscript += text
+                }
+            },
+            onOutputTranscript: { [weak self] text in
+                Task { @MainActor [weak self] in
+                    guard let self, self.controllerGeneration == gen else { return }
+                    self.lastOutputTranscript += text
+                }
+            },
+            onInterrupted: { [weak self] in
+                Task { @MainActor [weak self] in
+                    guard let self, self.controllerGeneration == gen else { return }
+                    self.flushPlayback()
+                }
+            },
+            onTurnComplete: { [weak self] in
+                Task { @MainActor [weak self] in
+                    guard let self, self.controllerGeneration == gen else { return }
+                    self.pendingPCMByte = nil
+                }
+            },
+            onError: { [weak self] message in
+                Task { @MainActor [weak self] in
+                    guard let self, self.controllerGeneration == gen else { return }
+                    self.state = .error
+                    self.statusMessage = message
+                }
+            },
+            onClose: { [weak self] in
+                Task { @MainActor [weak self] in
+                    guard let self, self.controllerGeneration == gen else { return }
+                    self.teardownIO()
+                    if self.state != .error {
+                        self.state = .idle
+                        self.statusMessage = "Idle"
+                    }
+                }
+            }
+        )
+
+        let started = liveSession.connect(
+            apiKey: apiKey,
+            model: chosenModel,
+            voiceName: chosenVoice,
+            systemInstruction: systemInstruction,
+            callbacks: callbacks
+        )
+        if !started {
+            teardownIO()
+            state = .error
+            statusMessage = "Could not connect to Gemini Live."
+            return .failure(ZeusMessageError(statusMessage))
+        }
+        return .success("Gemini Live started (\(chosenModel.title), voice \(chosenVoice)).")
+    }
+
+    func sendText(_ text: String) -> Result<String, ZeusMessageError> {
+        let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return .failure(ZeusMessageError("Nothing to send.")) }
+        guard isRunning else { return .failure(ZeusMessageError("Gemini Live is not running. Start it first.")) }
+        lastOutputTranscript = ""
+        liveSession.sendTextTurn(clean, endOfTurn: true)
+        return .success("Sent to Gemini Live.")
+    }
+
+    func stop() {
+        controllerGeneration &+= 1
+        liveSession.disconnect()
+        teardownIO()
+        state = .idle
+        statusMessage = "Idle"
+    }
+
+    private func teardownIO() {
+        speechInput?.cancel()
+        speechInput = nil
+        pendingPCMByte = nil
+        playerNode?.stop()
+        audioEngine?.stop()
+        playerNode = nil
+        audioEngine = nil
+        outputFormat = nil
+    }
+
+    private func flushPlayback() {
+        pendingPCMByte = nil
+        playerNode?.stop()
+        if audioEngine?.isRunning == true {
+            playerNode?.play()
+        }
+    }
+
+    private func schedulePCM24k(_ incoming: Data) {
+        let env = ProcessInfo.processInfo.environment
+        let audibleOK = (env["AUDIBLE-OK"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if env["ZEUS_SILENT_TESTS"] == "1" || audibleOK == "0" || audibleOK == "false" { return }
+
+        var raw = Data()
+        if let carry = pendingPCMByte {
+            raw.append(carry)
+            pendingPCMByte = nil
+        }
+        raw.append(incoming)
+        if raw.count % 2 == 1 {
+            pendingPCMByte = raw.removeLast()
+        }
+        let sampleCount = raw.count / 2
+        guard sampleCount > 0 else { return }
+
+        if audioEngine == nil {
+            let engine = AVAudioEngine()
+            let player = AVAudioPlayerNode()
+            guard let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 24_000, channels: 1, interleaved: false) else {
+                return
+            }
+            engine.attach(player)
+            engine.connect(player, to: engine.mainMixerNode, format: format)
+            do {
+                try engine.start()
+                player.play()
+                audioEngine = engine
+                playerNode = player
+                outputFormat = format
+            } catch {
+                return
+            }
+        }
+        guard let format = outputFormat, let player = playerNode,
+              let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(sampleCount)),
+              let dst = buffer.floatChannelData?[0] else { return }
+        buffer.frameLength = AVAudioFrameCount(sampleCount)
+        raw.withUnsafeBytes { bytes in
+            let ints = bytes.bindMemory(to: Int16.self)
+            for i in 0..<sampleCount {
+                dst[i] = Float(Int16(littleEndian: ints[i])) / 32_768.0
+            }
+        }
+        player.scheduleBuffer(buffer)
     }
 }

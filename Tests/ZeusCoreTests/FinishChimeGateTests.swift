@@ -9,9 +9,12 @@ struct FinishChimeGateTests {
         let reply = UUID()
         gate.beginReply(reply)
 
-        #expect(gate.consumeFinish(for: reply))
-        #expect(!gate.consumeFinish(for: reply))
-        #expect(!gate.consumeFinish(for: reply))
+        let firstHit = gate.consumeFinish(for: reply)
+        let secondHit = gate.consumeFinish(for: reply)
+        let thirdHit = gate.consumeFinish(for: reply)
+        #expect(firstHit)
+        #expect(!secondHit)
+        #expect(!thirdHit)
     }
 
     @Test func aNewReplyAllowsOneFreshFinishChimeAndSilencesOlderOnes() {
@@ -22,9 +25,12 @@ struct FinishChimeGateTests {
         gate.beginReply(first)
         gate.beginReply(second)
 
-        #expect(!gate.consumeFinish(for: first))
-        #expect(gate.consumeFinish(for: second))
-        #expect(!gate.consumeFinish(for: second))
+        let staleHit = gate.consumeFinish(for: first)
+        let freshHit = gate.consumeFinish(for: second)
+        let dupHit = gate.consumeFinish(for: second)
+        #expect(!staleHit)
+        #expect(freshHit)
+        #expect(!dupHit)
     }
 
     @Test func cancellingAReplySilencesLateFinishEvents() {
@@ -33,11 +39,13 @@ struct FinishChimeGateTests {
         gate.beginReply(reply)
         gate.cancelReply(reply)
 
-        #expect(!gate.consumeFinish(for: reply))
+        let lateHit = gate.consumeFinish(for: reply)
+        #expect(!lateHit)
     }
 
     @Test func unknownReplyBeforeBeginStaysSilent() {
         var gate = FinishChimeGate()
-        #expect(!gate.consumeFinish(for: UUID()))
+        let unknownHit = gate.consumeFinish(for: UUID())
+        #expect(!unknownHit)
     }
 }

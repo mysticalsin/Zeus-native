@@ -100,24 +100,34 @@ struct Gemini38AudioTests {
         let wavWrapped = GeminiTTSRequest.wav(fromPCM: firstSamples).base64EncodedString()
         let rawChunk = secondSamples.base64EncodedString()
 
-        #expect(parser.feedLine("event: step.delta") == nil)
-        #expect(parser.feedLine(#"data: {"index":0,"event_type":"step.delta","delta":{"type":"audio","data":"\#(wavWrapped)"}}"#) == nil)
-        let ev1 = try #require(parser.feedLine(""))
+        let l1 = parser.feedLine("event: step.delta")
+        #expect(l1 == nil)
+        let l2 = parser.feedLine(#"data: {"index":0,"event_type":"step.delta","delta":{"type":"audio","data":"\#(wavWrapped)"}}"#)
+        #expect(l2 == nil)
+        let rawEv1 = parser.feedLine("")
+        let ev1 = try #require(rawEv1)
         #expect(ev1 == .audio(firstSamples))
 
-        #expect(parser.feedLine("event: step.delta") == nil)
-        #expect(parser.feedLine(#"data: {"index":0,"event_type":"step.delta","delta":{"type":"audio","data":"\#(rawChunk)"}}"#) == nil)
-        let ev2 = try #require(parser.feedLine(""))
+        let l3 = parser.feedLine("event: step.delta")
+        #expect(l3 == nil)
+        let l4 = parser.feedLine(#"data: {"index":0,"event_type":"step.delta","delta":{"type":"audio","data":"\#(rawChunk)"}}"#)
+        #expect(l4 == nil)
+        let rawEv2 = parser.feedLine("")
+        let ev2 = try #require(rawEv2)
         #expect(ev2 == .audio(secondSamples))
 
-        #expect(parser.feedLine(#"data: {"event_type":"interaction.completed"}"#) == nil)
-        #expect(parser.feedLine("") == .completed)
+        let l5 = parser.feedLine(#"data: {"event_type":"interaction.completed"}"#)
+        #expect(l5 == nil)
+        let ev3 = parser.feedLine("")
+        #expect(ev3 == .completed)
     }
 
     @Test func sseParserSurfacesAPIError() throws {
         var parser = GeminiTTSStreamParser()
-        #expect(parser.feedLine(#"data: {"error":{"code":429,"message":"quota exceeded"}}"#) == nil)
-        let ev = try #require(parser.feedLine(""))
+        let l1 = parser.feedLine(#"data: {"error":{"code":429,"message":"quota exceeded"}}"#)
+        #expect(l1 == nil)
+        let rawEv = parser.feedLine("")
+        let ev = try #require(rawEv)
         #expect(ev == .error("quota exceeded"))
     }
 

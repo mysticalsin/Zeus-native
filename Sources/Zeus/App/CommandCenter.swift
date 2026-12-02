@@ -132,7 +132,7 @@ final class CommandCenter {
         var task: Task<TurnResult, Never>?
     }
 
-    private let voice: VoiceTurnController
+    let voice: VoiceTurnController
     private var entries: [Entry] = []
     /// Tokens of in-flight capture commands (the cue lifetime is the lifetime of this set).
     private var activeCaptures: Set<UUID> = []
@@ -162,6 +162,9 @@ final class CommandCenter {
     var onDebugPermissions: (() -> String)?
     /// Recordly silent capture check. Argument is the raw `record` flags; returns `ok=true ...` or an error line.
     var onDebugRecord: ((String) async -> String)?
+    /// Optional UI hooks for Pocket Jarvis `utility` commands.
+    var onTopBar: (() -> TopBarModel?)?
+    var onNotchVisibility: ((Bool) -> Void)?
 
     /// Shows a visible notch cue while a command-line request is capturing.
     /// Non-nil text shows the cue; nil clears it. It stays up until the capture has fully ended.
@@ -188,8 +191,9 @@ final class CommandCenter {
     private func reply(to command: ZeusCommand, peer: PeerContext?) async -> ZeusCommandReply {
         let text = command.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let gateParts = text.split(separator: " ", maxSplits: 1).map(String.init)
-        let gateSub = command.op == .debug ? (gateParts.first ?? "") : ""
-        let gateArg = gateParts.count > 1 ? gateParts[1].trimmingCharacters(in: .whitespacesAndNewlines) : ""
+        let hasSubcommandGate = [.debug, .voice, .stt, .utility, .settings].contains(command.op)
+        let gateSub = hasSubcommandGate ? (gateParts.first ?? "") : ""
+        let gateArg = hasSubcommandGate && gateParts.count > 1 ? gateParts[1].trimmingCharacters(in: .whitespacesAndNewlines) : ""
         // The switch, then (only when it is on) the peer's signature. Asked only by commands that need it,
         // so `status` and the like never read a signature.
         let switchOn = gateEnabled
@@ -210,6 +214,16 @@ final class CommandCenter {
         switch command.op {
         case .status:
             return ZeusCommandReply(id: command.id, ok: true, text: "Zeus is running.", status: await status())
+        case .stop:
+            return handleStop(id: command.id)
+        case .voice:
+            return await handleVoice(id: command.id, rawText: text)
+        case .stt:
+            return await handleSTT(id: command.id, rawText: text, seconds: command.seconds)
+        case .utility:
+            return await handleUtility(id: command.id, rawText: text)
+        case .settings:
+            return handleSettings(id: command.id, rawText: text)
         case .tasks:
             return ZeusCommandReply(id: command.id, ok: true,
                                     text: entries.isEmpty ? "No tasks yet." : "\(entries.count) recent task(s):",
@@ -541,19 +555,22 @@ final class CommandCenter {
     private func status() async -> [String: String] {
         let health = await voice.brain.healthCheck()
         let running = entries.filter { $0.info.state == "running" }.count
-        let brainLine: String = {
-            if AnthropicAPIProvider.hasKey { return "anthropic API (Keychain), ready" }
-            return "claude CLI, \(Self.describe(health))"
-        }()
+        let brainLine = activeBrainStatusLine(claudeHealth: health)
+        let voiceSettings = VoiceSettings.shared
+        let dictationSettings = DictationSettings.shared
         return [
             "app": "running (pid \(ProcessInfo.processInfo.processIdentifier))",
             "version": Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev",
             "socket": ZeusPaths.socket.path,
             "brain": brainLine,
             "voice": voice.voiceDescription,
+            "stt": "\(dictationSettings.engine.rawValue) (lang: \(dictationSettings.language.rawValue))",
+            "gemini voice": "\(voiceSettings.geminiVoiceDisplayName) / \(voiceSettings.geminiModel.rawValue) (key: \(voiceSettings.geminiKeySaved ? "saved" : "none"))",
+            "gemini live": "\(GeminiLiveController.shared.state.rawValue) (\(voiceSettings.geminiLiveModel.rawValue))",
+            "gemini mcp": AgentHookInstaller.isGeminiMCPInstalled() ? "installed" : "off",
             "talk key": Preferences.shared.talkKeyHint,
             "talk shortcut": Preferences.shared.pushToTalk.title,
-            "dictation shortcut": DictationSettings.shared.key?.title ?? "off",
+            "dictation shortcut": dictationSettings.key?.title ?? "off",
             "key access": KeyListenAccess.granted ? "ok (\(KeyListenAccess.accessibility ? "Accessibility" : "Input Monitoring"))" : "none: allow Accessibility or Input Monitoring",
             "wake word": WakeWordController.shared.cliStatus,
             "voice access": "mic \(VoicePermissions.mic), speech \(VoicePermissions.speech)",

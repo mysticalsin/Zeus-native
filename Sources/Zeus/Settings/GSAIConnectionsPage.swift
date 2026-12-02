@@ -123,9 +123,19 @@ struct AIConnectionsPage: View {
                 if index > 0 { GSDivider() }
                 connection(provider)
             }
+            GSDivider()
+            GSToggleRow(
+                symbol: "terminal",
+                title: "Manage Zeus from Gemini CLI (MCP)",
+                isOn: Binding(
+                    get: { OtherAgentsState.shared.geminiMCPInstalled },
+                    set: { OtherAgentsState.shared.setGeminiMCP($0) }
+                )
+            )
+            if let problem = OtherAgentsState.shared.problem { GSInfo(text: problem) }
             if let message = services.connectMessage { GSInfo(text: message) }
         }
-        .onAppear { publishInstallButtons(); publishHookButtons(); publishTwinButtons() }
+        .onAppear { OtherAgentsState.shared.refresh(); publishInstallButtons(); publishHookButtons(); publishTwinButtons() }
         .onDisappear { InstallButtonVoice.close(); HookButtonVoice.close(); TwinButtonVoice.close() }
         .onChange(of: installToken) { publishInstallButtons() }
         .onChange(of: hookToken) { publishHookButtons() }

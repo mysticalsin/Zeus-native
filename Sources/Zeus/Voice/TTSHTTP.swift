@@ -51,4 +51,12 @@ enum TTSHTTP {
         let reached = (try? await Speaker.openAISession.data(for: request)) != nil
         VoiceLog.log("voice", "tts prewarm engine=openai ok=\(reached)")
     }
+
+    static func warmGemini() async {
+        guard due("gemini"),
+              let key = GeminiTTSVoice.apiKey(),
+              let request = GeminiVoicesAPI.listRequest(apiKey: key, filter: .init(pageSize: 1), timeout: 6) else { return }
+        let reached = (try? await Speaker.geminiSession.data(for: request)) != nil
+        VoiceLog.log("voice", "tts prewarm engine=gemini ok=\(reached)")
+    }
 }

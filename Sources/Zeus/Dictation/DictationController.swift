@@ -1395,4 +1395,117 @@ final class DictationController {
             self.topBar.show(.dictation(saved ? "File transcribed and copied" : "File transcribed and copied. Couldn't save to history."))
         }
     }
+
+    // MARK: Pure STT for `zeus stt` CLI & MCP (returns transcript only, never pastes or mutates clipboard)
+
+    func transcribeSamplesForCLI(
+        _ samples: [Float],
+        requestedEngine: TranscriptionEngineKind? = nil,
+        language: String? = nil,
+        smartOverride: Bool? = nil,
+        diarize: Bool = false
+    ) async -> Result<(text: String, engine: String), ZeusMessageError> {
+        guard !samples.isEmpty else { return .failure(ZeusMessageError("No audio samples captured.")) }
+        let kind = requestedEngine ?? settings.engine
+        let resolvedLang = language ?? settings.language.localeIdentifier
+        let chosenHints = hints
+        let vocab = fullVocabulary
+
+        if kind == .gemini {
+            guard CloudKeys.has(.gemini) else {
+                return .failure(ZeusMessageError("Gemini 3.5 Transcribe needs a Gemini API key saved in Settings > Voice."))
+            }
+            do {
+                let raw = try await gemini.transcribe(
+                    samples: samples,
+                    hints: chosenHints,
+                    language: resolvedLang,
+                    smartOverride: smartOverride,
+                    diarize: diarize
+                )
+                let cleaned = vocab.apply(to: TranscriptPolish.tidy(raw)).trimmingCharacters(in: .whitespacesAndNewlines)
+                return cleaned.isEmpty ? .failure(ZeusMessageError("No speech detected.")) : .success((cleaned, kind.rawValue))
+            } catch {
+                return .failure(ZeusMessageError(error.localizedDescription))
+            }
+        }
+
+        if kind != .apple {
+            guard isReadyNow(kind) else {
+                return .failure(ZeusMessageError("\(kind.title) is not ready. Download it or add its API key in Settings first."))
+            }
+            do {
+                let raw = try await engine(kind).transcribe(samples: samples, hints: chosenHints, language: resolvedLang)
+                let cleaned = vocab.apply(to: TranscriptPolish.tidy(raw)).trimmingCharacters(in: .whitespacesAndNewlines)
+                return cleaned.isEmpty ? .failure(ZeusMessageError("No speech detected.")) : .success((cleaned, kind.rawValue))
+            } catch {
+                return .failure(ZeusMessageError(error.localizedDescription))
+            }
+        }
+
+        // Apple on-device recognizer via a temporary WAV file (avoids clipboard/auto-paste side effects).
+        let tempURL = FileManager.default.temporaryDirectory.appendingPathComponent("zeus-stt-\(UUID().uuidString).wav")
+        defer { try? FileManager.default.removeItem(at: tempURL) }
+        do {
+            try PCM16.wav(samples).write(to: tempURL)
+        } catch {
+            return .failure(ZeusMessageError("Could not stage temporary WAV for Apple on-device STT: \(error.localizedDescription)"))
+        }
+        return await transcribeFileWithAppleForCLI(url: tempURL, language: resolvedLang)
+    }
+
+    func transcribeFileForCLI(
+        url: URL,
+        requestedEngine: TranscriptionEngineKind? = nil,
+        language: String? = nil,
+        smartOverride: Bool? = nil,
+        diarize: Bool = false
+    ) async -> Result<(text: String, engine: String), ZeusMessageError> {
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            return .failure(ZeusMessageError("Audio file not found: \(url.path)"))
+        }
+        let kind = requestedEngine ?? settings.engine
+        let resolvedLang = language ?? settings.language.localeIdentifier
+        if kind == .apple {
+            return await transcribeFileWithAppleForCLI(url: url, language: resolvedLang)
+        }
+        let loaded = await Task.detached { Result { try AudioSamples.load(url) } }.value
+        switch loaded {
+        case .success(let samples):
+            return await transcribeSamplesForCLI(
+                samples,
+                requestedEngine: kind,
+                language: resolvedLang,
+                smartOverride: smartOverride,
+                diarize: diarize
+            )
+        case .failure(let error):
+            return .failure(ZeusMessageError("Could not decode audio file: \(error.localizedDescription)"))
+        }
+    }
+
+    private func transcribeFileWithAppleForCLI(url: URL, language: String?) async -> Result<(text: String, engine: String), ZeusMessageError> {
+        let locale = language.map(Locale.init(identifier:)) ?? .current
+        guard let recognizer = SFSpeechRecognizer(locale: locale), recognizer.isAvailable else {
+            return .failure(ZeusMessageError("Apple speech recognition is unavailable for \(locale.identifier)."))
+        }
+        guard recognizer.supportsOnDeviceRecognition else {
+            return .failure(ZeusMessageError("Apple on-device speech recognition is unavailable for \(locale.identifier)."))
+        }
+        let request = SFSpeechURLRecognitionRequest(url: url)
+        request.addsPunctuation = true
+        request.contextualStrings = hints
+        request.requiresOnDeviceRecognition = true
+        let vocab = fullVocabulary
+        return await withCheckedContinuation { continuation in
+            OffMainAudioCallbacks.recognizeFinal(recognizer, request: request) { text, message in
+                let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                if trimmed.isEmpty {
+                    continuation.resume(returning: .failure(ZeusMessageError(message ?? "No speech found in the audio.")))
+                } else {
+                    continuation.resume(returning: .success((vocab.apply(to: trimmed), TranscriptionEngineKind.apple.rawValue)))
+                }
+            }
+        }
+    }
 }
