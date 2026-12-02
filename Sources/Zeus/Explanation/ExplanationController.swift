@@ -72,6 +72,8 @@ final class ExplanationController {
     @ObservationIgnored var onEmptyInput: (() -> Void)?
     /// Pointing turns only: bounded model proposals admitted with the beat that names them.
     @ObservationIgnored var onProposals: (([PointingProposalDraft]) -> Void)?
+    /// When true, the next `beginListening()` freezes speech and preserves the drawn overlay instead of hiding it.
+    @ObservationIgnored var preserveFrozenOverlayOnNextListen = false
     /// Marks the model asked for that were not grounded and were dropped before render.
     private(set) var droppedUngroundedMarks = 0
     private var activePointing: PointingTurn?
@@ -207,6 +209,30 @@ final class ExplanationController {
         }
     }
 
+    /// Pure-state initialization so a first desktop pointing hold has a valid in-memory session
+    /// before `beginListening()` runs, without ordering AppKit windows or cancelling active mic input.
+    func ensureDesktopHistory(maxAge: TimeInterval = 600) {
+        guard !isClosing else { return }
+        if let history, let started = desktopSessionStart, Date().timeIntervalSince(started) < maxAge,
+           history.canonicalScene.sessionID == requestedConversationID { return }
+        let id = UUID()
+        do {
+            let value = try ExplanationHistory(scene: .init(sessionID: id, sceneID: UUID()), title: "Desktop help", at: Date())
+            generation = UUID(); conversationID = id; requestedConversationID = id
+            history = value; scene = value.canonicalScene; phase = .idle; problem = nil; caption = ""
+            replayEvents = []; baseline = nil; desktopSessionStart = Date()
+            saveProblem = nil
+        } catch { problem = "Zeus could not start a pointing session." }
+    }
+
+    /// Clears prior desktop overlay and screen context for a new pointing hold without disturbing active mic capture.
+    func hideDesktopOverlayForNewHold() {
+        desktopCard.end()
+        overlay.hide()
+        desktopTurn = nil
+        screenContext.clear()
+    }
+
     /// A desktop turn has no open Chat conversation, so it owns a session-scoped, in-memory history
     /// (never written to disk). A session is reused for follow-ups and replaced after `maxAge`.
     func prepareDesktopSession(maxAge: TimeInterval = 600, preserveFrozenOverlay: Bool = false) {
@@ -224,14 +250,7 @@ final class ExplanationController {
         } else {
             stop(); screenContext.clear(); overlay.hide()
         }
-        let id = UUID()
-        do {
-            let value = try ExplanationHistory(scene: .init(sessionID: id, sceneID: UUID()), title: "Desktop help", at: Date())
-            generation = UUID(); conversationID = id; requestedConversationID = id
-            history = value; scene = value.canonicalScene; phase = .idle; problem = nil; caption = ""
-            replayEvents = []; baseline = nil; desktopSessionStart = Date()
-            saveProblem = nil
-        } catch { problem = "Zeus could not start a pointing session." }
+        ensureDesktopHistory(maxAge: maxAge)
     }
 
     func submit() {
@@ -630,8 +649,15 @@ final class ExplanationController {
 
     @discardableResult
     func beginListening() -> UUID? {
+        let preserveOverlay = preserveFrozenOverlayOnNextListen
+        preserveFrozenOverlayOnNextListen = false
         guard canInteract else { return nil }
-        stop(); problem = nil
+        if preserveOverlay {
+            freezeSpeechAndKeepDrawing()
+        } else {
+            stop()
+        }
+        problem = nil
         let token = generation
         inputAttemptID = token
         inputWork = Task { [weak self] in

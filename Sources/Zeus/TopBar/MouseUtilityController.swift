@@ -144,6 +144,7 @@ private final class MouseTapState: @unchecked Sendable {
     struct Storage {
         var config = MouseUtilityTransform.Config()
         var lastClickTime: TimeInterval?
+        var suppressNextLeftMouseUp = false
     }
 
     func update(_ config: MouseUtilityTransform.Config) {
@@ -161,8 +162,21 @@ private final class MouseTapState: @unchecked Sendable {
                 nowTimestamp: now,
                 debounceMilliseconds: windowMs
             )
-            if !bounce { storage.lastClickTime = now }
+            if bounce {
+                storage.suppressNextLeftMouseUp = true
+            } else {
+                storage.lastClickTime = now
+                storage.suppressNextLeftMouseUp = false
+            }
             return bounce
+        }
+    }
+
+    func consumeSuppressedMouseUp() -> Bool {
+        lock.withLock { storage in
+            guard storage.suppressNextLeftMouseUp else { return false }
+            storage.suppressNextLeftMouseUp = false
+            return true
         }
     }
 }
@@ -223,7 +237,8 @@ private final class MouseTapRunner: @unchecked Sendable {
         let mask: CGEventMask =
             (1 << CGEventType.scrollWheel.rawValue) |
             (1 << CGEventType.otherMouseDown.rawValue) |
-            (1 << CGEventType.leftMouseDown.rawValue)
+            (1 << CGEventType.leftMouseDown.rawValue) |
+            (1 << CGEventType.leftMouseUp.rawValue)
         let refcon = Unmanaged.passUnretained(self).toOpaque()
         guard let createdTap = CGEvent.tapCreate(
             tap: .cgSessionEventTap,
@@ -270,13 +285,17 @@ private final class MouseTapRunner: @unchecked Sendable {
         case .scrollWheel:
             let continuous = event.getIntegerValueField(.scrollWheelEventIsContinuous) != 0
             if !continuous && (config.reverseWheel || config.smoothScroll) {
-                let raw = event.getDoubleValueField(.scrollWheelEventPointDeltaAxis1)
-                let adjusted = MouseUtilityTransform.scrollDelta(rawDeltaY: raw, isContinuous: false, config: config)
-                event.setDoubleValueField(.scrollWheelEventPointDeltaAxis1, value: adjusted)
+                let rawPoint = event.getDoubleValueField(.scrollWheelEventPointDeltaAxis1)
+                let rawFixed = event.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1)
                 let rawLines = event.getIntegerValueField(.scrollWheelEventDeltaAxis1)
+                let adjustedPoint = MouseUtilityTransform.scrollDelta(rawDeltaY: rawPoint, isContinuous: false, config: config)
+                let adjustedFixed = MouseUtilityTransform.scrollDelta(rawDeltaY: rawFixed, isContinuous: false, config: config)
+                // Write integer line delta FIRST: CoreGraphics recalculates point/fixed deltas when DeltaAxis1 changes.
                 if config.reverseWheel {
                     event.setIntegerValueField(.scrollWheelEventDeltaAxis1, value: -rawLines)
                 }
+                event.setDoubleValueField(.scrollWheelEventPointDeltaAxis1, value: adjustedPoint)
+                event.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1, value: adjustedFixed)
             }
             return Unmanaged.passUnretained(event)
 
@@ -299,6 +318,12 @@ private final class MouseTapRunner: @unchecked Sendable {
                 if state.shouldDebounce(now: now, windowMs: config.debounceMilliseconds) {
                     return nil
                 }
+            }
+            return Unmanaged.passUnretained(event)
+
+        case .leftMouseUp:
+            if state.consumeSuppressedMouseUp() {
+                return nil
             }
             return Unmanaged.passUnretained(event)
 

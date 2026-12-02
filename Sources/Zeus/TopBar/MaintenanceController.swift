@@ -35,33 +35,46 @@ final class MaintenanceController {
         }
     }
 
-    func stopPort(pid: Int32) {
-        guard let item = ports.first(where: { $0.pid == pid }), item.canSafelyStop else { return }
-        _ = Darwin.kill(pid, SIGTERM)
+    @discardableResult
+    func stopPort(pid: Int32) -> Bool {
+        guard let item = ports.first(where: { $0.pid == pid }), item.canSafelyStop else {
+            lastStatus = "Cannot safely stop PID \(pid)."
+            return false
+        }
+        if Darwin.kill(pid, SIGTERM) != 0 {
+            let reason = String(cString: strerror(errno))
+            lastStatus = "Could not stop \(item.processName) (PID \(pid)): \(reason)."
+            return false
+        }
         lastStatus = "Sent stop signal to \(item.processName) (PID \(pid))."
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
             self?.refreshPorts()
         }
+        return true
     }
 
     // MARK: Homebrew
 
-    func checkHomebrew() {
+    func checkHomebrew(preservingStatus: String? = nil) {
         busyMessage = "Checking Homebrew..."
         Task.detached(priority: .userInitiated) {
             guard let brew = Self.locateBrew() else {
                 await MainActor.run {
                     self.busyMessage = nil
-                    self.lastStatus = "Homebrew is not installed on this Mac."
+                    self.lastStatus = preservingStatus ?? "Homebrew is not installed on this Mac."
                 }
                 return
             }
-            let data = await Self.runCommandData(brew, ["outdated", "--json=v2"]) ?? Data()
-            let parsed = MaintenanceModels.parseBrewOutdated(data)
+            let result = await Self.runCommandResult(brew, ["outdated", "--json=v2"])
+            let parsed = MaintenanceModels.parseBrewOutdated(result?.data ?? Data())
             await MainActor.run {
                 self.brewOutdated = parsed
                 self.busyMessage = nil
-                self.lastStatus = parsed.isEmpty ? "Homebrew packages are up to date." : "\(parsed.count) Homebrew updates available."
+                if let preservingStatus {
+                    self.lastStatus = preservingStatus
+                } else {
+                    self.lastStatus = parsed.isEmpty ? "Homebrew packages are up to date." : "\(parsed.count) Homebrew updates available."
+                }
             }
         }
     }
@@ -70,15 +83,22 @@ final class MaintenanceController {
         busyMessage = "Upgrading \(item.name)..."
         Task.detached(priority: .userInitiated) {
             guard let brew = Self.locateBrew() else {
-                await MainActor.run { self.busyMessage = nil }
+                await MainActor.run {
+                    self.busyMessage = nil
+                    self.lastStatus = "Homebrew is not installed on this Mac."
+                }
                 return
             }
             let args = item.kind == .cask ? ["upgrade", "--cask", item.name] : ["upgrade", item.name]
-            _ = await Self.runCommand(brew, args)
+            let result = await Self.runCommandResult(brew, args)
+            let ok = result?.status == 0
+            let statusMessage = ok
+                ? "Upgraded \(item.name)."
+                : "Upgrade failed for \(item.name)."
             await MainActor.run {
                 self.busyMessage = nil
-                self.lastStatus = "Upgraded \(item.name)."
-                self.checkHomebrew()
+                self.lastStatus = statusMessage
+                self.checkHomebrew(preservingStatus: statusMessage)
             }
         }
     }
@@ -121,27 +141,37 @@ final class MaintenanceController {
     /// Moves stale user caches inside `~/Library/Caches` (skipping Apple system caches) to Trash.
     func cleanOldUserCaches(olderThanDays days: Int = 30) {
         let cutoff = Date().addingTimeInterval(-TimeInterval(max(1, days)) * 86_400)
-        let cachesDir = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Caches")
-        let fm = FileManager.default
-        guard let items = try? fm.contentsOfDirectory(
-            at: cachesDir,
-            includingPropertiesForKeys: [.contentModificationDateKey],
-            options: [.skipsHiddenFiles]
-        ) else {
-            lastStatus = "Could not read user caches."
-            return
-        }
-        var count = 0
-        for item in items {
-            let name = item.lastPathComponent
-            if name.hasPrefix("com.apple.") || name.hasPrefix("CloudKit") { continue }
-            guard let modified = try? item.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
-                  modified < cutoff else { continue }
-            if (try? fm.trashItem(at: item, resultingItemURL: nil)) != nil {
-                count += 1
+        busyMessage = "Cleaning old caches..."
+        Task.detached(priority: .utility) {
+            let cachesDir = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Caches")
+            let fm = FileManager.default
+            guard let items = try? fm.contentsOfDirectory(
+                at: cachesDir,
+                includingPropertiesForKeys: [.contentModificationDateKey],
+                options: [.skipsHiddenFiles]
+            ) else {
+                await MainActor.run {
+                    self.busyMessage = nil
+                    self.lastStatus = "Could not read user caches."
+                }
+                return
+            }
+            var count = 0
+            for item in items {
+                let name = item.lastPathComponent
+                if name.hasPrefix("com.apple.") || name.hasPrefix("CloudKit") { continue }
+                guard let modified = try? item.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
+                      modified < cutoff else { continue }
+                if (try? fm.trashItem(at: item, resultingItemURL: nil)) != nil {
+                    count += 1
+                }
+            }
+            let message = count == 0 ? "No old user caches found." : "Moved \(count) old cache folders to Trash."
+            await MainActor.run {
+                self.busyMessage = nil
+                self.lastStatus = message
             }
         }
-        lastStatus = count == 0 ? "No old user caches found." : "Moved \(count) old cache folders to Trash."
     }
 
     // MARK: On-demand Third-Party Sparkle App Updates
@@ -262,12 +292,17 @@ final class MaintenanceController {
         return nil
     }
 
-    private nonisolated static func runCommand(_ executable: String, _ arguments: [String]) async -> String? {
-        guard let data = await runCommandData(executable, arguments) else { return nil }
-        return String(data: data, encoding: .utf8)
+    private struct CommandResult: Sendable {
+        let data: Data
+        let status: Int32
     }
 
-    private nonisolated static func runCommandData(_ executable: String, _ arguments: [String]) async -> Data? {
+    private nonisolated static func runCommand(_ executable: String, _ arguments: [String]) async -> String? {
+        guard let result = await runCommandResult(executable, arguments) else { return nil }
+        return String(data: result.data, encoding: .utf8)
+    }
+
+    private nonisolated static func runCommandResult(_ executable: String, _ arguments: [String]) async -> CommandResult? {
         guard FileManager.default.isExecutableFile(atPath: executable) else { return nil }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executable)
@@ -278,8 +313,8 @@ final class MaintenanceController {
         process.standardError = FileHandle.nullDevice
         collector.start()
         return await withCheckedContinuation { continuation in
-            process.terminationHandler = { _ in
-                continuation.resume(returning: collector.finish())
+            process.terminationHandler = { finished in
+                continuation.resume(returning: CommandResult(data: collector.finish(), status: finished.terminationStatus))
             }
             do {
                 try process.run()

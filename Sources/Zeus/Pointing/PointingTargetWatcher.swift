@@ -50,19 +50,22 @@ private final class PointingAXCleanup: @unchecked Sendable {
         let observer = self.observer
         let source = self.source
         let registered = self.registered
+        let box = self.box
         self.observer = nil
         self.source = nil
         self.registered = []
         self.box = nil
         lock.unlock()
-        if let observer {
-            for item in registered {
-                for name in PointingStaleTarget.Event.observedNotifications {
-                    _ = AXObserverRemoveNotification(observer, item, name as CFString)
+        withExtendedLifetime(box) {
+            if let observer {
+                for item in registered {
+                    for name in PointingStaleTarget.Event.observedNotifications {
+                        _ = AXObserverRemoveNotification(observer, item, name as CFString)
+                    }
                 }
             }
+            if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
         }
-        if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
     }
 
     deinit { tearDown() }

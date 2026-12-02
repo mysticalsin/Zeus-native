@@ -422,7 +422,7 @@ final class PolyglotCaptionPanel: NSPanel {
         hidesOnDeactivate = false
         isReleasedWhenClosed = false
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
-        let host = NSHostingView(rootView: PolyglotStripView(polyglot: polyglot) { [weak self] in self?.close() })
+        let host = FirstMouseHostingView(rootView: PolyglotStripView(polyglot: polyglot) { [weak self] in self?.close() })
         host.sizingOptions = [.intrinsicContentSize]
         contentView = host
         setFrameAutosaveName("zeus.polyglot.strip")

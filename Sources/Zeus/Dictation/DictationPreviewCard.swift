@@ -60,6 +60,8 @@ final class DictationPreviewCard {
         let panel = PreviewPanel(contentRect: CGRect(x: 0, y: 0, width: 440, height: 168),
                                  styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.level = .floating
+        panel.hidesOnDeactivate = false
+        panel.isReleasedWhenClosed = false
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = true
@@ -72,9 +74,9 @@ final class DictationPreviewCard {
             case .edit: return false
             }
         }
-        panel.contentView = NSHostingView(rootView: DictationPreviewView(state: state,
-                                                                          insert: { [weak self] in self?.finish(DictationPreviewResult.finalText(self?.state.text ?? "")) },
-                                                                          cancel: { [weak self] in self?.finish(nil) }))
+        panel.contentView = FirstMouseHostingView(rootView: DictationPreviewView(state: state,
+                                                                                 insert: { [weak self] in self?.finish(DictationPreviewResult.finalText(self?.state.text ?? "")) },
+                                                                                 cancel: { [weak self] in self?.finish(nil) }))
         return panel
     }
 

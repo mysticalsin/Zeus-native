@@ -448,11 +448,18 @@ final class PointingController {
         metrics.flightUsedFallback = false; metrics.lastFailure = nil
         flightLaunched = false
         beginSpans()
-        guard let id = inputs.begin() else {
+        if !freezeDrawing || !explanation.canInteract {
+            explanation.ensureDesktopHistory()
+        }
+        explanation.preserveFrozenOverlayOnNextListen = freezeDrawing
+        let beganID = inputs.begin()
+        explanation.preserveFrozenOverlayOnNextListen = false
+        guard let id = beganID else {
             fail("The microphone is busy. Try again in a moment.")
             return
         }
         attempt = id
+        let explanationOwnsListen = (explanation.inputAttemptID == id)
         onPTTStateChanged?(true, true)
         let draw = services.drawWhileHeld()
         afterTurn { [weak self] in
@@ -462,19 +469,20 @@ final class PointingController {
             ExplanationAudioArbitration.yieldToNewCapture()
             if freezeDrawing {
                 // Pressing the keys again during speech stops speech and freezes the drawing on that frame.
-                self.halt(clearScreen: false)
-                self.explanation.freezeSpeechAndKeepDrawing()
-                self.explanation.prepareDesktopSession(preserveFrozenOverlay: true)
+                self.halt(clearScreen: false, resetPTT: false)
+                if !explanationOwnsListen {
+                    self.explanation.freezeSpeechAndKeepDrawing()
+                }
                 self.explanation.desktopTurn = nil
             } else {
                 if barge {
-                    self.halt(clearScreen: true)
-                    self.explanation.stop()
+                    self.halt(clearScreen: true, resetPTT: false)
+                    if !explanationOwnsListen {
+                        self.explanation.stop()
+                    }
                     self.marker.idle()
                 }
-                self.explanation.prepareDesktopSession()
-                self.explanation.desktopTurn = nil
-                self.explanation.screenContext.clear()
+                self.explanation.hideDesktopOverlayForNewHold()
             }
             self.textEntry.hide()
             self.stopWatching()
@@ -735,7 +743,7 @@ final class PointingController {
         if let line { services.log(line) }
     }
 
-    private func halt(clearScreen: Bool) {
+    private func halt(clearScreen: Bool, resetPTT: Bool = true) {
         // Drop the sampler and the capture task before any window call. Ordering a panel can
         // spin the run loop, and that must not start a capture while this turn is still tearing down.
         stopSampling()
@@ -746,7 +754,7 @@ final class PointingController {
             _ = actionTools.decline(pendingID)
         }
         confirmationCard.hide()
-        onPTTStateChanged?(false, false)
+        if resetPTT { onPTTStateChanged?(false, false) }
         explanation.desktopTurn = nil
         if clearScreen { explanation.screenContext.cancel(); explanation.screenContext.clear() }
     }

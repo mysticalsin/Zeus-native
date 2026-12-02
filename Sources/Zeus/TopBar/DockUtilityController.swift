@@ -18,10 +18,13 @@ final class DockUtilityController {
 
     @ObservationIgnored private var windowElements: [String: AXUIElement] = [:]
     @ObservationIgnored private var hoverMonitor: Any?
+    @ObservationIgnored private var localHoverMonitor: Any?
     @ObservationIgnored private var clickMonitor: Any?
     @ObservationIgnored private var panel: NSPanel?
-    @ObservationIgnored private var host: NSHostingView<DockPreviewStripView>?
+    @ObservationIgnored private var host: FirstMouseHostingView<DockPreviewStripView>?
     @ObservationIgnored private var lastProbeAt: TimeInterval = 0
+    @ObservationIgnored private var lastScrollPID: pid_t = 0
+    @ObservationIgnored private var lastScrollAt: TimeInterval = 0
 
     var previewEnabled: Bool { SettingsStore.shared.bool(DockUtilityPolicy.previewSettingID) }
     var clickActionsEnabled: Bool { SettingsStore.shared.bool(DockUtilityPolicy.clickActionsSettingID) }
@@ -54,8 +57,10 @@ final class DockUtilityController {
 
     private func stopMonitorsOnly() {
         if let hoverMonitor { NSEvent.removeMonitor(hoverMonitor) }
+        if let localHoverMonitor { NSEvent.removeMonitor(localHoverMonitor) }
         if let clickMonitor { NSEvent.removeMonitor(clickMonitor) }
         hoverMonitor = nil
+        localHoverMonitor = nil
         clickMonitor = nil
         hidePreview()
     }
@@ -74,13 +79,22 @@ final class DockUtilityController {
     }
 
     private func installMonitors() {
-        if previewEnabled, hoverMonitor == nil {
-            hoverMonitor = Self.installHoverMonitor { [weak self] point in
-                self?.handlePointerMove(at: point)
+        if previewEnabled {
+            if hoverMonitor == nil {
+                hoverMonitor = Self.installHoverMonitor { [weak self] point in
+                    self?.handlePointerMove(at: point)
+                }
             }
-        } else if !previewEnabled, let hoverMonitor {
-            NSEvent.removeMonitor(hoverMonitor)
+            if localHoverMonitor == nil {
+                localHoverMonitor = Self.installLocalHoverMonitor { [weak self] point in
+                    self?.handlePointerMove(at: point)
+                }
+            }
+        } else {
+            if let hoverMonitor { NSEvent.removeMonitor(hoverMonitor) }
+            if let localHoverMonitor { NSEvent.removeMonitor(localHoverMonitor) }
             self.hoverMonitor = nil
+            self.localHoverMonitor = nil
             hidePreview()
         }
 
@@ -126,6 +140,12 @@ final class DockUtilityController {
         guard clickActionsEnabled, AccessibilityGate.trusted else { return }
         guard let target = dockAppUnder(screenPoint: screenPoint),
               let app = NSRunningApplication(processIdentifier: target.pid) else { return }
+        if !isMiddle {
+            let now = ProcessInfo.processInfo.systemUptime
+            if target.pid == lastScrollPID, now - lastScrollAt < 0.35 { return }
+            lastScrollPID = target.pid
+            lastScrollAt = now
+        }
         let front = NSWorkspace.shared.frontmostApplication?.processIdentifier == target.pid
         let action = DockUtilityPolicy.actionForDockInteraction(
             enabled: clickActionsEnabled,
@@ -234,7 +254,7 @@ final class DockUtilityController {
         panel = target
         target.setFrame(rect, display: false)
         if host == nil {
-            let hosting = NSHostingView(rootView: DockPreviewStripView(controller: self))
+            let hosting = FirstMouseHostingView(rootView: DockPreviewStripView(controller: self))
             host = hosting
             target.contentView = hosting
         }
@@ -259,7 +279,8 @@ final class DockUtilityController {
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = true
-        panel.level = .floating
+        panel.hidesOnDeactivate = false
+        panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.dockWindow)) + 2)
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
         panel.isReleasedWhenClosed = false
         return panel
@@ -272,10 +293,19 @@ final class DockUtilityController {
         }
     }
 
+    private nonisolated static func installLocalHoverMonitor(onMove: @escaping @MainActor @Sendable (NSPoint) -> Void) -> Any? {
+        NSEvent.addLocalMonitorForEvents(matching: .mouseMoved) { event in
+            let point = NSEvent.mouseLocation
+            Task { @MainActor in onMove(point) }
+            return event
+        }
+    }
+
     private nonisolated static func installClickMonitor(
         onInteract: @escaping @MainActor @Sendable (NSPoint, Bool, Double) -> Void
     ) -> Any? {
         NSEvent.addGlobalMonitorForEvents(matching: [.otherMouseDown, .scrollWheel]) { event in
+            if event.type == .scrollWheel, !event.momentumPhase.isEmpty { return }
             let point = NSEvent.mouseLocation
             let isMiddle = event.type == .otherMouseDown && event.buttonNumber == 2
             let scrollY = event.type == .scrollWheel ? Double(event.scrollingDeltaY) : 0

@@ -29,15 +29,18 @@ final class CommandBarController {
     private(set) var openToken = UUID()
 
     @ObservationIgnored private weak var topBar: TopBarModel?
-    @ObservationIgnored private var panel: NSPanel?
-    @ObservationIgnored private var host: NSHostingView<CommandBarView>?
+    @ObservationIgnored private var panel: BorderlessKeyPanel?
+    @ObservationIgnored private var host: FirstMouseHostingView<CommandBarView>?
     @ObservationIgnored private var keyMonitor: Any?
+    @ObservationIgnored private var resignObserver: NSObjectProtocol?
     @ObservationIgnored private var baseItems: [CommandBarEngine.Item] = []
     @ObservationIgnored private var spotlightItems: [CommandBarEngine.Item] = []
     @ObservationIgnored private var metadataQuery: NSMetadataQuery?
     @ObservationIgnored private var metadataObserver: NSObjectProtocol?
     @ObservationIgnored private var frontAppPID: pid_t = 0
     @ObservationIgnored private var menuElementsByID: [String: AXUIElement] = [:]
+    @ObservationIgnored private var cachedApps: [CommandBarEngine.Item]?
+    @ObservationIgnored private var loadingApps = false
 
     func toggle(topBar: TopBarModel) {
         if isVisible {
@@ -69,6 +72,8 @@ final class CommandBarController {
         stopSpotlightSearch()
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         keyMonitor = nil
+        if let resignObserver { NotificationCenter.default.removeObserver(resignObserver) }
+        resignObserver = nil
         panel?.orderOut(nil)
         menuElementsByID.removeAll()
     }
@@ -105,8 +110,8 @@ final class CommandBarController {
             if let topBar { ScreenUtilitiesController.copyPlainString(expanded, topBar: topBar) }
         case .port:
             if let pid = Int32(item.payload) {
-                MaintenanceController.shared.stopPort(pid: pid)
-                topBar?.show(.hint("Sent stop signal to \(item.title)."))
+                let stopped = MaintenanceController.shared.stopPort(pid: pid)
+                topBar?.show(.hint(stopped ? "Sent stop signal to \(item.title)." : (MaintenanceController.shared.lastStatus ?? "Could not stop \(item.title).")))
             }
         case .setting:
             if let section = SettingsCatalog.all.first(where: { $0.id == item.payload })?.section.rawValue.lowercased(),
@@ -179,7 +184,24 @@ final class CommandBarController {
 
     private func rebuildIndex(topBar: TopBarModel) {
         var items: [CommandBarEngine.Item] = Self.builtInActions()
-        items.append(contentsOf: Self.installedApplications())
+        if let cachedApps {
+            items.append(contentsOf: cachedApps)
+        } else if !loadingApps {
+            loadingApps = true
+            Task.detached(priority: .userInitiated) { [weak self] in
+                let apps = Self.installedApplications()
+                await MainActor.run {
+                    guard let self else { return }
+                    self.cachedApps = apps
+                    self.loadingApps = false
+                    if self.isVisible {
+                        self.baseItems.removeAll { $0.category == .application }
+                        self.baseItems.append(contentsOf: apps)
+                        self.refreshResults()
+                    }
+                }
+            }
+        }
         items.append(contentsOf: SnippetStore.shared.snippets.map { snippet in
             CommandBarEngine.Item(
                 id: "snippet:\(snippet.trigger)",
@@ -359,7 +381,7 @@ final class CommandBarController {
         panel = targetPanel
         targetPanel.setFrame(NSRect(origin: origin, size: size), display: false)
         if host == nil {
-            let hosting = NSHostingView(rootView: CommandBarView(controller: self))
+            let hosting = FirstMouseHostingView(rootView: CommandBarView(controller: self))
             host = hosting
             targetPanel.contentView = hosting
         }
@@ -369,32 +391,34 @@ final class CommandBarController {
             teleprompterSessionHidden: false
         )
         ZeusWindowSharing.apply(to: targetPanel, visibleInShare: visibleInShare, surface: .zeusStandard)
-        targetPanel.makeKeyAndOrderFront(nil)
+        if let resignObserver { NotificationCenter.default.removeObserver(resignObserver) }
+        resignObserver = nil
         NSApp.activate(ignoringOtherApps: true)
+        targetPanel.makeKeyAndOrderFront(nil)
+        resignObserver = NotificationCenter.default.addObserver(
+            forName: NSWindow.didResignKeyNotification,
+            object: targetPanel,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.close() }
+        }
     }
 
-    private func makePanel(frame: NSRect) -> NSPanel {
-        let panel = NSPanel(
+    private func makePanel(frame: NSRect) -> BorderlessKeyPanel {
+        let panel = BorderlessKeyPanel(
             contentRect: frame,
-            styleMask: [.borderless, .titled, .fullSizeContentView],
-            backing: .buffered,
-            defer: false
+            nonActivating: false,
+            level: NSWindow.Level(rawValue: GlanceTopBar.windowLayer + 1)
         )
-        panel.animationBehavior = .none
-        panel.titleVisibility = .hidden
-        panel.titlebarAppearsTransparent = true
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = true
-        panel.level = .floating
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        panel.isReleasedWhenClosed = false
+        panel.onCancel = { [weak self] in self?.close() }
         return panel
     }
 
     private func installKeyboardMonitor() {
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
+        guard let targetPanel = panel else { return }
         keyMonitor = Self.installLocalKeys(
+            target: targetPanel,
             onMove: { [weak self] delta in self?.moveSelection(delta: delta) },
             onReturn: { [weak self] in self?.executeSelected() },
             onEscape: { [weak self] in self?.close() }
@@ -402,11 +426,14 @@ final class CommandBarController {
     }
 
     private nonisolated static func installLocalKeys(
+        target: BorderlessKeyPanel,
         onMove: @escaping @MainActor @Sendable (Int) -> Void,
         onReturn: @escaping @MainActor @Sendable () -> Void,
         onEscape: @escaping @MainActor @Sendable () -> Void
     ) -> Any? {
-        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak target] event in
+            let matches = MainActor.assumeIsolated { target != nil && event.window === target }
+            guard matches else { return event }
             switch event.keyCode {
             case 125: // Down arrow
                 Task { @MainActor in onMove(1) }
@@ -446,7 +473,7 @@ final class CommandBarController {
         ]
     }
 
-    private static func installedApplications() -> [CommandBarEngine.Item] {
+    private nonisolated static func installedApplications() -> [CommandBarEngine.Item] {
         let roots = ["/Applications", "/System/Applications", NSHomeDirectory() + "/Applications"]
         let fm = FileManager.default
         var items: [CommandBarEngine.Item] = []
@@ -495,8 +522,10 @@ private struct CommandBarView: View {
                     controller.close()
                 } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 13))
+                        .font(.system(size: 14))
                         .foregroundStyle(Theme.cloudQuiet)
+                        .frame(width: 24, height: 24)
+                        .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Close search")

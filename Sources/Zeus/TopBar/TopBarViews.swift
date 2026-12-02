@@ -565,6 +565,10 @@ enum MoreMenu {
         menu.addItem(ScreenShareQuickToggle.menuItem(target: MoreMenuTarget.shared, action: #selector(MoreMenuTarget.toggleScreenShareVisibility)))
         ScreenShareQuickToggle.installCatcher(on: menu)
         MoreMenuTarget.shared.topBar = topBar
+        let currentPID = NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0
+        if currentPID > 0, currentPID != ProcessInfo.processInfo.processIdentifier {
+            MoreMenuTarget.shared.priorPID = currentPID
+        }
         topBar.menuOpen = true
         menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
         topBar.menuOpen = false
@@ -575,6 +579,7 @@ enum MoreMenu {
 final class MoreMenuTarget: NSObject {
     static let shared = MoreMenuTarget()
     weak var topBar: TopBarModel?
+    var priorPID: pid_t = 0
 
     @objc func openSettings() { topBar?.openSettings() }
     @objc func selectTab(_ item: NSMenuItem) {
@@ -585,35 +590,53 @@ final class MoreMenuTarget: NSObject {
     @objc func customizeHome() { topBar?.beginHomeCustomize() }
     @objc func openCommandBar() {
         guard let topBar else { return }
+        NotchControllerBridge.controller?.dismissExplicitly()
         CommandBarController.shared.toggle(topBar: topBar)
     }
     @objc func captureOCR() {
         guard let topBar else { return }
+        NotchControllerBridge.controller?.dismissExplicitly()
         ScreenUtilitiesController.shared.startRegionOCR(topBar: topBar)
     }
     @objc func pickColor() {
         guard let topBar else { return }
+        NotchControllerBridge.controller?.dismissExplicitly()
         ScreenUtilitiesController.shared.pickColor(topBar: topBar)
     }
     @objc func pasteWithoutFormatting() {
         guard let topBar else { return }
-        ScreenUtilitiesController.pasteWithoutFormatting(topBar: topBar)
+        NotchControllerBridge.controller?.dismissExplicitly()
+        ScreenUtilitiesController.pasteWithoutFormatting(topBar: topBar, targetPID: priorPID)
     }
     @objc func fillWindowWithoutSpace() {
-        _ = TilingController.shared.fillFocusedWindow()
+        NotchControllerBridge.controller?.dismissExplicitly()
+        let pid = priorPID
+        if pid > 0, pid != ProcessInfo.processInfo.processIdentifier {
+            NSRunningApplication(processIdentifier: pid)?.activate()
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(60))
+                _ = TilingController.shared.fillFocusedWindow()
+            }
+        } else {
+            _ = TilingController.shared.fillFocusedWindow()
+        }
     }
     @objc func toggleScratchpad() {
         guard let topBar else { return }
+        NotchControllerBridge.controller?.dismissExplicitly()
         QuickUtilitiesController.shared.toggleScratchpad(topBar: topBar)
     }
     @objc func toggleRadialMenu() {
         guard let topBar else { return }
+        NotchControllerBridge.controller?.dismissExplicitly()
         QuickUtilitiesController.shared.toggleRadialMenu(topBar: topBar)
     }
     @objc func toggleCameraPreview() {
+        NotchControllerBridge.controller?.dismissExplicitly()
         CameraPreviewController.shared.toggle()
     }
     @objc func startCleaningLock() {
+        NotchControllerBridge.controller?.dismissExplicitly()
         QuickUtilitiesController.shared.startCleaningLock()
     }
     @objc func quitAllApps() {
@@ -2785,6 +2808,7 @@ struct TabEditorRow: View {
             .accessibilityIdentifier("notch.tabs.done")
         }
         .frame(height: GlanceTopBar.tabRowHeight)
+        .onDisappear { topBar.draggedTab = nil }
     }
 
     private func chip(_ tab: TopBarTab) -> some View {
@@ -2796,27 +2820,33 @@ struct TabEditorRow: View {
                 .frame(width: 30, height: 26)
                 .background(Capsule().fill(topBar.draggedTab == tab ? Theme.glow.opacity(0.5) : GlanceTint.pill))
                 .contentShape(Capsule())
+                .live { view in
+                    view.onDrag {
+                        topBar.draggedTab = tab
+                        return NSItemProvider(object: tab.rawValue as NSString)
+                    }
+                }
             if !isHome {
                 Button { withAnimation(TopBarStyle.pageSpring) { topBar.removeTab(tab) } } label: {
                     Image(systemName: "xmark").font(.system(size: 6.5, weight: .heavy)).foregroundStyle(Color.black)
-                        .frame(width: 12, height: 12).background(Circle().fill(Color.white))
+                        .frame(width: 14, height: 14).background(Circle().fill(Color.white))
+                        .frame(width: 18, height: 18, alignment: .topTrailing)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .offset(x: 4, y: -3)
+                .offset(x: 4, y: -4)
                 .accessibilityLabel("Remove \(tab.title)")
             }
         }
+        .padding(.top, 2)
+        .padding(.trailing, 2)
         .help(isHome ? "Home stays first" : "\(tab.title): drag to reorder")
         .accessibilityElement(children: .contain)
         .accessibilityLabel(tab.title)
         .accessibilityAction(named: "Move left") { if let index = topBar.layout.tabs.firstIndex(of: tab), index > 1 { topBar.moveTab(tab, onto: topBar.layout.tabs[index - 1]) } }
         .accessibilityAction(named: "Move right") { if let index = topBar.layout.tabs.firstIndex(of: tab), index + 1 < topBar.layout.tabs.count { topBar.moveTab(tab, onto: topBar.layout.tabs[index + 1]) } }
         .live { view in
-            view.onDrag {
-                topBar.draggedTab = tab
-                return NSItemProvider(object: tab.rawValue as NSString)
-            }
-            .onDrop(of: [.text], delegate: TabDropDelegate(target: tab, topBar: topBar))
+            view.onDrop(of: [.text], delegate: TabDropDelegate(target: tab, topBar: topBar))
         }
     }
 

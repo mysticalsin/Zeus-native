@@ -246,6 +246,8 @@ final class MarkOverlay {
         panel.backgroundColor = .clear
         panel.hasShadow = false
         panel.animationBehavior = .none
+        panel.hidesOnDeactivate = false
+        panel.isReleasedWhenClosed = false
         panel.level = .screenSaver
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         panel.setAccessibilityElement(false)
@@ -305,6 +307,9 @@ private final class MarkPanel: NSPanel {
 
 private final class MarkCaptureView: NSView {
     weak var owner: MarkOverlay?
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        bounds.contains(convert(point, from: superview)) ? self : nil
+    }
     override func mouseDown(with event: NSEvent) { owner?.mouse(.leftMouseDown) }
     override func mouseDragged(with event: NSEvent) { owner?.mouse(.leftMouseDragged) }
     override func mouseUp(with event: NSEvent) { owner?.mouse(.leftMouseUp) }

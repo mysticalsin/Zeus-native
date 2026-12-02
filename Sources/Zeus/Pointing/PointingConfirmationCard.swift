@@ -56,7 +56,7 @@ final class PointingConfirmationCardController {
                 self?.onDecline?(id)
             }
         )
-        let host = NSHostingView(rootView: view)
+        let host = FirstMouseHostingView(rootView: view)
         host.sizingOptions = []
         created.contentView = host
         created.setFrame(rect, display: true)

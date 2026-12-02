@@ -416,8 +416,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             IntelligenceCenter.shared.onDecided = { [weak self] engine, intent in self?.topBar.show(.decided(engine: engine, summary: intent)) }
         }
         notch.allowKeyboard { [weak self] in
-            guard let tab = self?.notch.topBar?.selectedTab else { return false }
-            return (tab == .todo || tab == .reminders || tab == .chat || tab == .clipboard) && self?.notch.model.presentation == .panel
+            guard self?.notch.model.presentation == .panel,
+                  let tab = self?.notch.topBar?.selectedTab else { return false }
+            if tab == .recordly { return RecordlyController.shared.isCountingDown }
+            return tab == .todo || tab == .reminders || tab == .chat || tab == .clipboard
+                || tab == .home || tab == .calendar || tab == .scribe
         }
         AgentHub.shared.notch = notch
         if on(.notificationPeeker) {

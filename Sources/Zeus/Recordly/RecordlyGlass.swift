@@ -402,6 +402,12 @@ struct RecordlyClipCard: View {
                     showsEditing.toggle()
                 }
             }
+        } else if recordly.project != nil {
+            HStack(spacing: 6) {
+                clipButton(showsEditing ? "Done" : "Edit", symbol: "slider.horizontal.3", prominent: true) {
+                    showsEditing.toggle()
+                }
+            }
         }
     }
 

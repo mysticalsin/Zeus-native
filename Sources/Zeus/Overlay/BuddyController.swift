@@ -389,19 +389,22 @@ final class BuddyController: NSObject {
     /// The next click or key removes the ring/bubble and sends the companion home.
     private func clearRing() {
         let hadRing = ring.clearOnUserInput()
-        guard hadRing || model.mode == .flying || model.mode == .pointing else { return }
+        let wasPointing = model.mode == .flying || model.mode == .pointing
+        guard hadRing || wasPointing else { return }
         model.ringFrame = nil
         model.bubbleVisible = false
         pointing = nil
-        guard model.mode == .flying || model.mode == .pointing else { return }
+        guard wasPointing else { return }
         let now = CACurrentMediaTime()
         if model.mode == .flying, let current = flight {
             let curve = current.curve.retarget(to: followTarget(), at: now - current.start)
             flight = ActiveFlight(curve: curve, start: now, returning: true, mouseAtStart: NSEvent.mouseLocation)
             model.mode = .returning
+            onPointingReturnedHome?()
             return
         }
         startReturn(now: now)
+        onPointingReturnedHome?()
     }
 
     // MARK: Frame loop

@@ -15,6 +15,7 @@ final class CameraPreviewController {
 
     private(set) var isOpen = false
     private(set) var statusMessage: String?
+    private(set) var sessionRunningGeneration = 0
     var mirrored = true
 
     private struct SessionBox: @unchecked Sendable {
@@ -23,8 +24,9 @@ final class CameraPreviewController {
 
     @ObservationIgnored private let captureQueue = DispatchQueue(label: "app.zeus.cameraPreview")
     @ObservationIgnored private var session: AVCaptureSession?
-    @ObservationIgnored private var panel: NSPanel?
+    @ObservationIgnored private var panel: BorderlessKeyPanel?
     @ObservationIgnored private var sleepObserver: NSObjectProtocol?
+    @ObservationIgnored private var runningObserver: NSObjectProtocol?
     @ObservationIgnored private var escapeMonitor: Any?
     @ObservationIgnored private var pausedFacePresence = false
 
@@ -66,6 +68,8 @@ final class CameraPreviewController {
         escapeMonitor = nil
         if let sleepObserver { NSWorkspace.shared.notificationCenter.removeObserver(sleepObserver) }
         sleepObserver = nil
+        if let runningObserver { NotificationCenter.default.removeObserver(runningObserver) }
+        runningObserver = nil
         if let active = session {
             session = nil
             let box = SessionBox(session: active)
@@ -105,12 +109,13 @@ final class CameraPreviewController {
         let origin = screen.map { NSPoint(x: $0.visibleFrame.midX - size.width / 2, y: $0.visibleFrame.maxY - size.height - 84) }
             ?? NSPoint(x: 320, y: 420)
         let created = makePanel(frame: NSRect(origin: origin, size: size))
-        created.contentView = NSHostingView(rootView: CameraPreviewView(controller: self, session: capture, message: nil))
+        created.contentView = FirstMouseHostingView(rootView: CameraPreviewView(controller: self, session: capture, message: nil))
         ZeusWindowSharing.apply(to: created, visibleInShare: false, surface: .zeusStandard)
         panel = created
+        NSApp.activate(ignoringOtherApps: true)
         created.makeKeyAndOrderFront(nil)
         isOpen = true
-        installEscapeMonitor()
+        installEscapeMonitor(for: created)
 
         sleepObserver = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.willSleepNotification,
@@ -118,6 +123,15 @@ final class CameraPreviewController {
             queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.close() }
+        }
+        runningObserver = NotificationCenter.default.addObserver(
+            forName: AVCaptureSession.didStartRunningNotification,
+            object: capture,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.sessionRunningGeneration &+= 1
+            }
         }
         let box = SessionBox(session: capture)
         captureQueue.async { box.session.startRunning() }
@@ -129,43 +143,40 @@ final class CameraPreviewController {
         let origin = screen.map { NSPoint(x: $0.visibleFrame.midX - size.width / 2, y: $0.visibleFrame.maxY - size.height - 84) }
             ?? NSPoint(x: 320, y: 420)
         let created = makePanel(frame: NSRect(origin: origin, size: size))
-        created.contentView = NSHostingView(rootView: CameraPreviewView(controller: self, session: nil, message: statusMessage))
+        created.contentView = FirstMouseHostingView(rootView: CameraPreviewView(controller: self, session: nil, message: statusMessage))
         ZeusWindowSharing.apply(to: created, visibleInShare: false, surface: .zeusStandard)
         panel = created
+        NSApp.activate(ignoringOtherApps: true)
         created.makeKeyAndOrderFront(nil)
         isOpen = true
-        installEscapeMonitor()
+        installEscapeMonitor(for: created)
     }
 
-    private func installEscapeMonitor() {
+    private func installEscapeMonitor(for target: BorderlessKeyPanel) {
         if let escapeMonitor { NSEvent.removeMonitor(escapeMonitor) }
-        escapeMonitor = Self.installLocalEscape { [weak self] in self?.close() }
+        escapeMonitor = Self.installLocalEscape(target: target) { [weak self] in self?.close() }
     }
 
-    private nonisolated static func installLocalEscape(_ onEscape: @escaping @MainActor @Sendable () -> Void) -> Any? {
-        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+    private nonisolated static func installLocalEscape(
+        target: BorderlessKeyPanel,
+        _ onEscape: @escaping @MainActor @Sendable () -> Void
+    ) -> Any? {
+        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak target] event in
             guard event.keyCode == 53 else { return event }
+            let matches = MainActor.assumeIsolated { target != nil && event.window === target }
+            guard matches else { return event }
             Task { @MainActor in onEscape() }
             return nil
         }
     }
 
-    private func makePanel(frame: NSRect) -> NSPanel {
-        let panel = NSPanel(
+    private func makePanel(frame: NSRect) -> BorderlessKeyPanel {
+        let panel = BorderlessKeyPanel(
             contentRect: frame,
-            styleMask: [.borderless, .titled, .fullSizeContentView],
-            backing: .buffered,
-            defer: false
+            nonActivating: true,
+            level: NSWindow.Level(rawValue: GlanceTopBar.windowLayer + 1)
         )
-        panel.animationBehavior = .none
-        panel.titleVisibility = .hidden
-        panel.titlebarAppearsTransparent = true
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = true
-        panel.level = .floating
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        panel.isReleasedWhenClosed = false
+        panel.onCancel = { [weak self] in self?.close() }
         return panel
     }
 }
@@ -178,8 +189,13 @@ private struct CameraPreviewView: View {
     var body: some View {
         ZStack(alignment: .topTrailing) {
             if let session {
-                CameraLayerView(session: session, mirrored: controller.mirrored)
+                CameraLayerView(
+                    session: session,
+                    mirrored: controller.mirrored,
+                    runningGeneration: controller.sessionRunningGeneration
+                )
                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .allowsHitTesting(false)
             } else {
                 VStack(spacing: 8) {
                     Image(systemName: "video.slash")
@@ -200,9 +216,10 @@ private struct CameraPreviewView: View {
                     } label: {
                         Image(systemName: "arrow.left.and.right.righttriangle.left.righttriangle.right.fill")
                             .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(controller.mirrored ? Theme.accent : .white.opacity(0.8))
-                            .padding(6)
-                            .background(Circle().fill(Color.black.opacity(0.55)))
+                            .foregroundStyle(controller.mirrored ? Theme.accent : .white.opacity(0.85))
+                            .frame(width: 28, height: 28)
+                            .background(Circle().fill(Color.black.opacity(0.6)))
+                            .contentShape(Circle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(controller.mirrored ? "Disable mirror" : "Enable mirror")
@@ -211,8 +228,11 @@ private struct CameraPreviewView: View {
                     controller.close()
                 } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 16))
-                        .foregroundStyle(.white.opacity(0.85))
+                        .font(.system(size: 18))
+                        .foregroundStyle(.white.opacity(0.9))
+                        .frame(width: 28, height: 28)
+                        .background(Circle().fill(Color.black.opacity(0.5)))
+                        .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Close camera preview")
@@ -227,12 +247,17 @@ private struct CameraPreviewView: View {
     }
 }
 
+private final class CameraPreviewPassThroughView: NSView {
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
 private struct CameraLayerView: NSViewRepresentable {
     let session: AVCaptureSession
     let mirrored: Bool
+    let runningGeneration: Int
 
     func makeNSView(context: Context) -> NSView {
-        let view = NSView()
+        let view = CameraPreviewPassThroughView()
         view.wantsLayer = true
         let preview = AVCaptureVideoPreviewLayer(session: session)
         preview.videoGravity = .resizeAspectFill

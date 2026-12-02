@@ -772,7 +772,9 @@ final class RecordlyController {
             cursorSpace = nil
             setMediaAuthority(media, reason: nil)
             checkpointWarning = nil
-            lastMediaURL = nil
+            lastMediaURL = FileManager.default.fileExists(atPath: restored.rawMediaPath)
+                ? URL(fileURLWithPath: restored.rawMediaPath)
+                : nil
             phase = .editor
             startedAt = nil
             return true

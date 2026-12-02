@@ -219,6 +219,7 @@ private final class OCRRegionOverlay {
             panel.isOpaque = false
             panel.backgroundColor = NSColor.black.withAlphaComponent(0.08)
             panel.hasShadow = false
+            panel.hidesOnDeactivate = false
             panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.screenSaverWindow)))
             panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
             panel.isReleasedWhenClosed = false
@@ -288,6 +289,14 @@ private final class OCRDragView: NSView {
     var onFinish: ((NSRect?) -> Void)?
     private var startPoint: NSPoint?
     private var currentRect: NSRect?
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func rightMouseDown(with event: NSEvent) {
+        startPoint = nil
+        currentRect = nil
+        onFinish?(nil)
+    }
 
     override func mouseDown(with event: NSEvent) {
         startPoint = convert(event.locationInWindow, from: nil)

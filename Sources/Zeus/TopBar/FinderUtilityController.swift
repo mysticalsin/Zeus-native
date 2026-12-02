@@ -17,6 +17,7 @@ final class FinderUtilityController {
 
     private let state = FinderCutTapState()
     private var runner: FinderCutTapRunner?
+    private var activationObserver: NSObjectProtocol?
 
     func sync() {
         guard !TopBarStyle.isSnapshot, !StartupPolicy.current.isQA else {
@@ -28,6 +29,22 @@ final class FinderUtilityController {
         guard enabled else {
             stop()
             return
+        }
+        let front = NSWorkspace.shared.frontmostApplication
+        state.setFrontApp(bundleID: front?.bundleIdentifier, pid: front?.processIdentifier ?? 0)
+        if activationObserver == nil {
+            activationObserver = NSWorkspace.shared.notificationCenter.addObserver(
+                forName: NSWorkspace.didActivateApplicationNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] notification in
+                let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+                let bundleID = app?.bundleIdentifier
+                let pid = app?.processIdentifier ?? 0
+                MainActor.assumeIsolated {
+                    self?.state.setFrontApp(bundleID: bundleID, pid: pid)
+                }
+            }
         }
         guard AccessibilityGate.trusted else {
             stopTapOnly()
@@ -45,6 +62,10 @@ final class FinderUtilityController {
 
     func stop() {
         stopTapOnly()
+        if let activationObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(activationObserver)
+            self.activationObserver = nil
+        }
         AccessibilityGate.cancelWaiting(key: Self.accessibilityKey)
         state.clear()
     }
@@ -213,6 +234,8 @@ private final class FinderCutTapState: @unchecked Sendable {
 
     struct Storage {
         var enabled = false
+        var frontBundleID: String?
+        var frontPID: pid_t = 0
         var policy = FinderCutPastePolicy.State()
     }
 
@@ -221,6 +244,17 @@ private final class FinderCutTapState: @unchecked Sendable {
             $0.enabled = on
             if !on { $0.policy.clear() }
         }
+    }
+
+    func setFrontApp(bundleID: String?, pid: pid_t) {
+        lock.withLock {
+            $0.frontBundleID = bundleID
+            $0.frontPID = pid
+        }
+    }
+
+    func frontApp() -> (bundleID: String?, pid: pid_t) {
+        lock.withLock { ($0.frontBundleID, $0.frontPID) }
     }
 
     func clear() {
@@ -355,11 +389,11 @@ private final class FinderCutTapRunner: @unchecked Sendable {
         }
 
         let state = runner.state
-        let front = NSWorkspace.shared.frontmostApplication
-        let bundleID = front?.bundleIdentifier
+        let front = state.frontApp()
+        let bundleID = front.bundleID
         guard bundleID == FinderCutPastePolicy.finderBundleID else { return Unmanaged.passUnretained(event) }
 
-        let role = FinderCutTapRunner.focusedAXRole(pid: front?.processIdentifier ?? 0)
+        let role = FinderCutTapRunner.focusedAXRole(pid: front.pid)
         let action = state.decide(
             frontBundleID: bundleID,
             focusedRole: role,

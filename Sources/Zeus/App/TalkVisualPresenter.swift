@@ -47,6 +47,7 @@ final class TalkVisualPresenter: TalkVisualPresenting {
     private var token: UUID?
     /// The token `clear` just removed, until a newer drawing replaces it.
     private var abandoned: UUID?
+    private var lastFrameFailed = false
     private var identity: (session: UUID, scene: UUID, revision: Int)?
     private var observers: [(center: NotificationCenter, token: NSObjectProtocol)] = []
     private var shot: ScreenShot?
@@ -88,6 +89,7 @@ final class TalkVisualPresenter: TalkVisualPresenting {
         capture = ExplanationCaptureContext(geometry: geometry, currentDisplay: geometry.display)
         self.token = token
         abandoned = nil
+        lastFrameFailed = false
         self.shot = shot
         identity = (UUID(), UUID(), 0)
         pending = TalkDrawScene.objects(draw, shot: shot, captureID: geometry.captureID)
@@ -110,14 +112,16 @@ final class TalkVisualPresenter: TalkVisualPresenting {
                                      captureID: capture.geometry.captureID,
                                      objects: Dictionary(shown.map { ($0.id, $0) }, uniquingKeysWith: { $1 }))
         guard overlay.present(scene: scene, capture: capture, reduceMotion: reduceMotion()) else {
+            lastFrameFailed = true
             VoiceLog.log("draw", "pen frame could not be drawn")
             return false
         }
+        lastFrameFailed = false
         return true
     }
 
     func penShouldStop(_ token: UUID) -> Bool {
-        self.token == token || (self.token == nil && abandoned == token)
+        (self.token == token && lastFrameFailed) || (self.token == nil && abandoned == token)
     }
 
     func reveal(sentence: Int, token: UUID) {
@@ -161,6 +165,7 @@ final class TalkVisualPresenter: TalkVisualPresenting {
         capture = nil
         shot = nil
         abandoned = token
+        lastFrameFailed = false
         token = nil
         identity = nil
         pending = [:]

@@ -286,6 +286,7 @@ final class DictationController {
     private let hotkey = HotkeyMonitor()
     private let store: DictationStore
     private var escapeMonitor: Any?
+    private var localEscapeMonitor: Any?
     private var startedAt = Date()
     private var targetApp: NSRunningApplication?
     private var selection: String?
@@ -656,6 +657,14 @@ final class DictationController {
         apply(.micOpened(turn: turnGeneration))
         if let pause = seams.pauseMedia { pausedMedia = pause(topBar) }
         else if settings.pauseMedia { pausedMedia = topBar.pauseForDictation() }
+        removeEscape()
+        localEscapeMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard event.keyCode == 53 else { return event }
+            let active = MainActor.assumeIsolated { self?.topBar.isDictating == true }
+            guard active else { return event }
+            MainActor.assumeIsolated { self?.cancel() }
+            return nil
+        }
         guard AccessibilityGate.trusted else { return }
         escapeMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard event.keyCode == 53 else { return }
@@ -1199,6 +1208,8 @@ final class DictationController {
     private func removeEscape() {
         if let escapeMonitor { NSEvent.removeMonitor(escapeMonitor) }
         escapeMonitor = nil
+        if let localEscapeMonitor { NSEvent.removeMonitor(localEscapeMonitor) }
+        localEscapeMonitor = nil
     }
 
     private func resumeMedia() {

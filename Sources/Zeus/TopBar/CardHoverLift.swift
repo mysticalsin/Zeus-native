@@ -39,6 +39,10 @@ private struct CardHoverLift: ViewModifier {
                     }
                     .onEnded { _ in hover.pressed = false }
             )
+            .onDisappear {
+                hover.on = false
+                hover.pressed = false
+            }
     }
 }
 

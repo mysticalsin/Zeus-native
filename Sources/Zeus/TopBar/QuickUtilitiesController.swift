@@ -12,6 +12,7 @@ final class QuickUtilitiesController {
     static let shared = QuickUtilitiesController()
 
     private(set) var cleaningLocked = false
+    private(set) var cleaningTapActive = false
     private(set) var cleaningSecondsLeft = 0
     private(set) var cleaningEscapeProgress: Double = 0
     private(set) var radialVisible = false
@@ -25,13 +26,14 @@ final class QuickUtilitiesController {
     @ObservationIgnored private var lockTapRunner: CleaningLockTapRunner?
     @ObservationIgnored private var lockSleepObserver: NSObjectProtocol?
 
-    @ObservationIgnored private var radialPanel: NSPanel?
+    @ObservationIgnored private var radialPanel: BorderlessKeyPanel?
     @ObservationIgnored private var radialMonitors: [Any] = []
+    @ObservationIgnored private var radialResignObserver: NSObjectProtocol?
     @ObservationIgnored private var radialCenter: NSPoint = .zero
     @ObservationIgnored private var radialPriorPID: pid_t = 0
     @ObservationIgnored private weak var radialTopBar: TopBarModel?
 
-    @ObservationIgnored private var scratchpadPanel: NSPanel?
+    @ObservationIgnored private var scratchpadPanel: BorderlessKeyPanel?
 
     // MARK: Quick Toggles
 
@@ -127,9 +129,10 @@ final class QuickUtilitiesController {
         let origin = screen.map { NSPoint(x: $0.visibleFrame.midX - size.width / 2, y: $0.visibleFrame.maxY - size.height - 90) }
             ?? NSPoint(x: 300, y: 400)
         let panel = scratchpadPanel ?? makeFloatingPanel(frame: NSRect(origin: origin, size: size))
+        panel.onCancel = { [weak self] in self?.closeScratchpad() }
         scratchpadPanel = panel
         panel.setFrame(NSRect(origin: origin, size: size), display: false)
-        panel.contentView = NSHostingView(rootView: ScratchpadView(topBar: topBar) { [weak self] in
+        panel.contentView = FirstMouseHostingView(rootView: ScratchpadView(topBar: topBar) { [weak self] in
             self?.closeScratchpad()
         })
         let visibleInShare = ZeusWindowSharing.policy(
@@ -138,8 +141,8 @@ final class QuickUtilitiesController {
             teleprompterSessionHidden: false
         )
         ZeusWindowSharing.apply(to: panel, visibleInShare: visibleInShare, surface: .zeusStandard)
-        panel.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+        panel.makeKeyAndOrderFront(nil)
         scratchpadVisible = true
     }
 
@@ -181,22 +184,40 @@ final class QuickUtilitiesController {
             radialPriorPID = currentPID
         }
         let mouse = NSEvent.mouseLocation
-        radialCenter = mouse
-        let size: NSSize = Motion.reduced ? NSSize(width: 210, height: 220) : NSSize(width: 240, height: 240)
-        let rect = NSRect(x: mouse.x - size.width / 2, y: mouse.y - size.height / 2, width: size.width, height: size.height)
+        let size: NSSize = Motion.reduced ? NSSize(width: 216, height: 282) : NSSize(width: 240, height: 240)
+        var x = mouse.x - size.width / 2
+        var y = mouse.y - size.height / 2
+        if let visible = (NSScreen.screens.first { $0.frame.contains(mouse) } ?? NSScreen.main)?.visibleFrame {
+            x = min(max(x, visible.minX + 8), visible.maxX - size.width - 8)
+            y = min(max(y, visible.minY + 8), visible.maxY - size.height - 8)
+        }
+        let rect = NSRect(x: x.rounded(), y: y.rounded(), width: size.width, height: size.height)
+        radialCenter = NSPoint(x: rect.midX, y: rect.midY)
         let panel = radialPanel ?? makeFloatingPanel(frame: rect)
+        panel.onCancel = { [weak self] in self?.closeRadialMenu() }
         radialPanel = panel
         panel.setFrame(rect, display: false)
-        panel.contentView = NSHostingView(rootView: RadialMenuView(controller: self))
+        panel.contentView = FirstMouseHostingView(rootView: RadialMenuView(controller: self))
         ZeusWindowSharing.apply(to: panel, visibleInShare: false, surface: .zeusStandard)
-        panel.makeKeyAndOrderFront(nil)
+        if let radialResignObserver { NotificationCenter.default.removeObserver(radialResignObserver) }
+        radialResignObserver = nil
         NSApp.activate(ignoringOtherApps: true)
+        panel.makeKeyAndOrderFront(nil)
         radialVisible = true
         for monitor in radialMonitors { NSEvent.removeMonitor(monitor) }
         radialMonitors = Self.installRadialMonitors(
+            panelFrame: { [weak panel] in panel?.frame ?? .zero },
             onMove: { [weak self] point in self?.updateRadialHover(at: point) },
-            onEscape: { [weak self] in self?.closeRadialMenu() }
+            onEscape: { [weak self] in self?.closeRadialMenu() },
+            onClickOutside: { [weak self] in self?.closeRadialMenu() }
         )
+        radialResignObserver = NotificationCenter.default.addObserver(
+            forName: NSWindow.didResignKeyNotification,
+            object: panel,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.closeRadialMenu() }
+        }
     }
 
     func closeRadialMenu() {
@@ -204,6 +225,8 @@ final class QuickUtilitiesController {
         radialHoveredIndex = nil
         for monitor in radialMonitors { NSEvent.removeMonitor(monitor) }
         radialMonitors.removeAll()
+        if let radialResignObserver { NotificationCenter.default.removeObserver(radialResignObserver) }
+        radialResignObserver = nil
         radialPanel?.orderOut(nil)
     }
 
@@ -245,6 +268,7 @@ final class QuickUtilitiesController {
         lockMachine = CleaningLockMachine(maxDuration: duration)
         lockMachine.lock(at: Date())
         cleaningLocked = true
+        cleaningTapActive = false
         cleaningSecondsLeft = lockMachine.remainingSeconds(at: Date())
         cleaningEscapeProgress = 0
 
@@ -259,10 +283,11 @@ final class QuickUtilitiesController {
             panel.isOpaque = false
             panel.backgroundColor = NSColor.black.withAlphaComponent(0.32)
             panel.hasShadow = false
+            panel.hidesOnDeactivate = false
             panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.screenSaverWindow)))
             panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
             panel.isReleasedWhenClosed = false
-            panel.contentView = NSHostingView(rootView: CleaningLockOverlayView(controller: self))
+            panel.contentView = FirstMouseHostingView(rootView: CleaningLockOverlayView(controller: self))
             ZeusWindowSharing.apply(to: panel, visibleInShare: false, surface: .zeusStandard)
             panel.makeKeyAndOrderFront(nil)
             lockPanels.append(panel)
@@ -272,7 +297,11 @@ final class QuickUtilitiesController {
         if AccessibilityGate.trusted {
             let runner = CleaningLockTapRunner(
                 onEscapeDown: { [weak self] in self?.lockMachine.escapeDown(at: Date()) },
-                onEscapeUp: { [weak self] in self?.lockMachine.escapeUp() }
+                onEscapeUp: { [weak self] in self?.lockMachine.escapeUp() },
+                onTapStarted: { [weak self] active in
+                    guard let self, self.cleaningLocked else { return }
+                    self.cleaningTapActive = active
+                }
             )
             runner.start()
             lockTapRunner = runner
@@ -298,6 +327,7 @@ final class QuickUtilitiesController {
     func stopCleaningLock() {
         lockMachine.unlock()
         cleaningLocked = false
+        cleaningTapActive = false
         cleaningSecondsLeft = 0
         cleaningEscapeProgress = 0
         lockTimer?.invalidate()
@@ -325,31 +355,22 @@ final class QuickUtilitiesController {
         cleaningEscapeProgress = lockMachine.escapeProgress(at: now)
     }
 
-    private func makeFloatingPanel(frame: NSRect) -> NSPanel {
-        let panel = NSPanel(
+    private func makeFloatingPanel(frame: NSRect) -> BorderlessKeyPanel {
+        BorderlessKeyPanel(
             contentRect: frame,
-            styleMask: [.borderless, .titled, .fullSizeContentView],
-            backing: .buffered,
-            defer: false
+            nonActivating: false,
+            level: NSWindow.Level(rawValue: GlanceTopBar.windowLayer + 1)
         )
-        panel.animationBehavior = .none
-        panel.titleVisibility = .hidden
-        panel.titlebarAppearsTransparent = true
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = true
-        panel.level = .floating
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        panel.isReleasedWhenClosed = false
-        return panel
     }
 
     private nonisolated static func installRadialMonitors(
+        panelFrame: @escaping @MainActor @Sendable () -> NSRect,
         onMove: @escaping @MainActor @Sendable (NSPoint) -> Void,
-        onEscape: @escaping @MainActor @Sendable () -> Void
+        onEscape: @escaping @MainActor @Sendable () -> Void,
+        onClickOutside: @escaping @MainActor @Sendable () -> Void
     ) -> [Any] {
         var monitors: [Any] = []
-        if let local = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .keyDown], handler: { event in
+        if let local = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .keyDown, .leftMouseDown], handler: { event in
             if event.type == .keyDown, event.keyCode == 53 {
                 Task { @MainActor in onEscape() }
                 return nil
@@ -358,11 +379,18 @@ final class QuickUtilitiesController {
                 let loc = NSEvent.mouseLocation
                 Task { @MainActor in onMove(loc) }
             }
+            if event.type == .leftMouseDown {
+                let loc = NSEvent.mouseLocation
+                let outside = MainActor.assumeIsolated { !panelFrame().contains(loc) }
+                if outside {
+                    Task { @MainActor in onClickOutside() }
+                }
+            }
             return event
         }) {
             monitors.append(local)
         }
-        if let global = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .keyDown], handler: { event in
+        if let global = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .keyDown, .leftMouseDown], handler: { event in
             if event.type == .keyDown, event.keyCode == 53 {
                 Task { @MainActor in onEscape() }
                 return
@@ -370,6 +398,12 @@ final class QuickUtilitiesController {
             if event.type == .mouseMoved {
                 let loc = NSEvent.mouseLocation
                 Task { @MainActor in onMove(loc) }
+            }
+            if event.type == .leftMouseDown {
+                let loc = NSEvent.mouseLocation
+                Task { @MainActor in
+                    if !panelFrame().contains(loc) { onClickOutside() }
+                }
             }
         }) {
             monitors.append(global)
@@ -399,6 +433,7 @@ final class QuickUtilitiesController {
 private final class CleaningLockTapRunner: @unchecked Sendable {
     private let onEscapeDown: @MainActor @Sendable () -> Void
     private let onEscapeUp: @MainActor @Sendable () -> Void
+    private let onTapStarted: @MainActor @Sendable (Bool) -> Void
     private let lock = NSLock()
     private var thread: Thread?
     private var tap: CFMachPort?
@@ -407,10 +442,12 @@ private final class CleaningLockTapRunner: @unchecked Sendable {
 
     init(
         onEscapeDown: @escaping @MainActor @Sendable () -> Void,
-        onEscapeUp: @escaping @MainActor @Sendable () -> Void
+        onEscapeUp: @escaping @MainActor @Sendable () -> Void,
+        onTapStarted: @escaping @MainActor @Sendable (Bool) -> Void
     ) {
         self.onEscapeDown = onEscapeDown
         self.onEscapeUp = onEscapeUp
+        self.onTapStarted = onTapStarted
     }
 
     func start() {
@@ -464,7 +501,11 @@ private final class CleaningLockTapRunner: @unchecked Sendable {
             eventsOfInterest: mask,
             callback: Self.callback,
             userInfo: refcon
-        ) else { return }
+        ) else {
+            let report = onTapStarted
+            Task { @MainActor in report(false) }
+            return
+        }
 
         let loop = CFRunLoopGetCurrent()
         let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, created, 0)
@@ -483,6 +524,8 @@ private final class CleaningLockTapRunner: @unchecked Sendable {
             CFMachPortInvalidate(created)
             return
         }
+        let report = onTapStarted
+        Task { @MainActor in report(true) }
 
         CFRunLoopRun()
         CGEvent.tapEnable(tap: created, enable: false)
@@ -538,8 +581,10 @@ private struct ScratchpadView: View {
                     onClose()
                 } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 13))
+                        .font(.system(size: 14))
                         .foregroundStyle(Theme.cloudQuiet)
+                        .frame(width: 24, height: 24)
+                        .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Close scratchpad")
@@ -573,6 +618,26 @@ private struct RadialMenuView: View {
 
     private var reducedList: some View {
         VStack(spacing: 4) {
+            HStack {
+                Text("Quick actions")
+                    .font(TopBarStyle.label(11, .semibold))
+                    .foregroundStyle(Theme.cloudQuiet)
+                Spacer()
+                Button {
+                    controller.closeRadialMenu()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(Theme.cloudSecondary)
+                        .frame(width: 22, height: 22)
+                        .background(Circle().fill(Color.white.opacity(0.1)))
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Cancel radial menu")
+            }
+            .padding(.horizontal, 4)
+            .padding(.bottom, 2)
             ForEach(QuickUtilitiesController.radialActions) { action in
                 Button {
                     controller.triggerRadialAction(action)
@@ -586,6 +651,7 @@ private struct RadialMenuView: View {
                     .padding(.horizontal, 12)
                     .padding(.vertical, 7)
                     .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.08)))
+                    .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 }
                 .buttonStyle(.plain)
             }
@@ -612,6 +678,7 @@ private struct RadialMenuView: View {
                     .foregroundStyle(Theme.cloudSecondary)
                     .frame(width: 34, height: 34)
                     .background(Circle().fill(Color.white.opacity(0.1)))
+                    .contentShape(Circle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Cancel radial menu")
@@ -639,6 +706,7 @@ private struct RadialMenuView: View {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .fill(active ? Theme.accent : Color.white.opacity(0.08))
             )
+            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         .buttonStyle(.plain)
         .offset(x: xOffset, y: yOffset)
@@ -664,11 +732,13 @@ private struct CleaningLockOverlayView: View {
                     .frame(width: 180)
                     .tint(Theme.accent)
             }
-            Button("Unlock now") {
-                controller.stopCleaningLock()
+            if !controller.cleaningTapActive {
+                Button("Unlock now") {
+                    controller.stopCleaningLock()
+                }
+                .buttonStyle(.borderedProminent)
+                .padding(.top, 4)
             }
-            .buttonStyle(.borderedProminent)
-            .padding(.top, 4)
         }
         .padding(24)
         .background(

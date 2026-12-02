@@ -10,7 +10,7 @@ import ZeusCore
 final class MusicLaunchBlockerController {
     static let shared = MusicLaunchBlockerController()
 
-    private var observer: NSObjectProtocol?
+    private var observers: [NSObjectProtocol] = []
     private var allowUntil: Date?
 
     var isEnabled: Bool {
@@ -30,10 +30,10 @@ final class MusicLaunchBlockerController {
     }
 
     func stop() {
-        if let observer {
-            NSWorkspace.shared.notificationCenter.removeObserver(observer)
-            self.observer = nil
+        for token in observers {
+            NSWorkspace.shared.notificationCenter.removeObserver(token)
         }
+        observers.removeAll()
         allowUntil = nil
     }
 
@@ -55,22 +55,22 @@ final class MusicLaunchBlockerController {
     }
 
     private func start() {
-        guard observer == nil else { return }
-        observer = NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.willLaunchApplicationNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] notification in
-            let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
-            let pid = app?.processIdentifier ?? 0
-            let bundleID = app?.bundleIdentifier
-            MainActor.assumeIsolated {
-                self?.handleWillLaunch(pid: pid, bundleID: bundleID)
+        guard observers.isEmpty else { return }
+        let center = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.willLaunchApplicationNotification, NSWorkspace.didLaunchApplicationNotification] {
+            let token = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] notification in
+                let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+                let pid = app?.processIdentifier ?? 0
+                let bundleID = app?.bundleIdentifier
+                MainActor.assumeIsolated {
+                    self?.handleLaunch(pid: pid, bundleID: bundleID)
+                }
             }
+            observers.append(token)
         }
     }
 
-    private func handleWillLaunch(pid: pid_t, bundleID: String?) {
+    private func handleLaunch(pid: pid_t, bundleID: String?) {
         guard pid > 0, let bundleID else { return }
         guard MusicLaunchBlockerPolicy.shouldBlockLaunch(
             enabled: isEnabled,
