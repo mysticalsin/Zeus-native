@@ -741,6 +741,7 @@ final class VoiceTurnController {
             spokenApprovalCardID = nil
             VoiceLog.log("transcript", "(\(speech.diagnostics.nothingHeardSummary))")
             buddy.idle()
+            buddy.hideCaptionNow()
             return .nothingHeard
         }
         VoiceLog.logContent("transcript", transcript)
@@ -756,6 +757,7 @@ final class VoiceTurnController {
                                                  deny: options.words("voice.denyWords"), open: options.words("voice.openWords")) {
             guard SpokenApprovalCapture.applies(capturedCardID: capturedCardID, displayedCardID: approval.id) else {
                 buddy.idle()
+                buddy.hideCaptionNow()
                 return TurnResult(spoken: "")
             }
             approval.resolve(verdict)
@@ -792,12 +794,14 @@ final class VoiceTurnController {
         // "stop" ends a running browser agent, no model call.
         if BrowserAgentRunner.shared.handle(transcript: transcript) {
             buddy.idle()
+            buddy.hideCaptionNow()
             return TurnResult(spoken: "")
         }
 
         // "next", "back", "stop" steer a running walkthrough, no model call.
         if WalkthroughController.shared.handle(transcript: transcript) {
             buddy.idle()
+            buddy.hideCaptionNow()
             return TurnResult(spoken: "")
         }
 
@@ -816,6 +820,7 @@ final class VoiceTurnController {
            let edit = SelectionRewrite.plan(utterance: transcript, selection: selected) {
             HandsHUD.shared.present(edit, notch: notch)
             buddy.idle()
+            buddy.hideCaptionNow()
             return TurnResult(spoken: "")
         }
 
@@ -38849,6 +38854,7 @@ final class VoiceTurnController {
             }
         }
         presenter.answerFinished(token: token)
+        buddy.hideCaption()
     }
 
     private func flyGuide(_ plan: ExplainShowcase, at elapsed: TimeInterval, shot: ScreenShot, label: String) {
@@ -39579,11 +39585,17 @@ final class VoiceTurnController {
                         let ring = CGRect(x: anchor.x - 28, y: anchor.y - 18, width: 56, height: 36)
                         self.buddy.point(to: anchor, label: first.bolt, ring: ring)
                         if speak {
-                            for beat in beats {
+                            for (index, beat) in beats.enumerated() {
+                                let isLast = index == beats.count - 1
                                 self.speaker.speak(Self.voiced(beat.spoken), onStart: { [weak self] in
                                     self?.buddy.showCaption(beat.bolt)
+                                    if isLast {
+                                        self?.buddy.hideCaption(after: 4.5)
+                                    }
                                 })
                             }
+                        } else {
+                            self.buddy.hideCaption(after: 4.5)
                         }
                         return nil
                     }
@@ -39641,7 +39653,7 @@ final class VoiceTurnController {
                     }
                     if speak {
                         let index = spokenSentenceCount - 1
-                        let reveal = revealCallback(index, token: drawToken)
+                        let reveal = revealCallback(index, token: drawBegun ? drawToken : nil)
                         speaker.speak(Self.voiced(sentence), onStart: reveal)
                     } else if let index = TalkDrawReveal.sentenceReady(index: spokenSentenceCount - 1, speak: false, drawingReady: drawBegun) {
                         presenter.reveal(sentence: index, token: drawToken)
@@ -39690,6 +39702,8 @@ final class VoiceTurnController {
                 let fastSet = Set(FastTier.fastRace(order: engines, ollamaWarm: RouterSettings.shared.ollamaHTTPReachable))
                 var raced = ordered.filter { fastSet.contains($0.engine) }
                 if raced.isEmpty { raced = Array(ordered.prefix(2)) } // only slow engines installed: still race, never sequential
+                let racedIDs = Set(raced.map(\.id))
+                let extraFallback = ordered.filter { !racedIDs.contains($0.id) }
                 // `zeus --deep` keeps its long first-text allowance; a spoken turn gets 8 s.
                 let budget: TimeInterval = deep ? 45 : Double(FastTier.firstTextBudgetMs) / 1000
                 let deepReason = deep ? nil : DeepTrigger.reason(for: transcript, task: taskKind)
@@ -39704,10 +39718,10 @@ final class VoiceTurnController {
                 let fallback = raced.filter { groups.fallback.contains($0.id) }
                 let keepsDeep = TalkSightPolicy.keepsDeepTier(deepID: deepTier?.id, carriesImages: request.carriesDrawImage)
                 func makeRace(_ tiers: [(engine: BrainEngineID, id: String, provider: BrainProvider)], _ turnRequest: BrainRequest,
-                              deepTier: FastRaceRun.Tier?, deepReason: DeepTrigger.Reason?) -> FastRaceRun {
+                              deepTier: FastRaceRun.Tier?, deepReason: DeepTrigger.Reason?, firstTextBudget: TimeInterval? = nil) -> FastRaceRun {
                     FastRaceRun(
                     tiers: tiers.map { FastRaceRun.Tier(id: $0.id, provider: $0.provider) },
-                    request: turnRequest.with(deep: deep, firstTextBudget: budget),
+                    request: turnRequest.with(deep: deep, firstTextBudget: firstTextBudget ?? budget),
                     deepTier: deepTier, deepReason: deepReason,
                     callbacks: FastRaceRun.Callbacks(
                         filler: { [weak self] in
@@ -39764,6 +39778,34 @@ final class VoiceTurnController {
                     parser = ZeusTagStreamParser()
                     race = makeRace(fallback, blind, deepTier: nil, deepReason: nil)
                     fastRace = race
+                    do {
+                        try await race.run { delta in parser.feed(delta).forEach(handle) }
+                    } catch where !extraFallback.isEmpty && !Task.isCancelled
+                        && TalkSightPolicy.fallbackAllowed(spokeAnything: !spoken.isEmpty, actionStarted: actionStarted) {
+                        VoiceLog.log("route", "fast engines failed; falling back to \(extraFallback.map(\.id).joined(separator: " + "))")
+                        parser = ZeusTagStreamParser()
+                        race = makeRace(extraFallback, blind, deepTier: nil, deepReason: nil, firstTextBudget: max(budget, 20))
+                        fastRace = race
+                        try await race.run { delta in parser.feed(delta).forEach(handle) }
+                    }
+                } catch where !extraFallback.isEmpty && !Task.isCancelled
+                    && TalkSightPolicy.fallbackAllowed(spokeAnything: !spoken.isEmpty, actionStarted: actionStarted) {
+                    // All fast-tier engines failed before saying anything: try remaining installed CLIs/local models.
+                    VoiceLog.log("route", "fast engines failed; falling back to \(extraFallback.map(\.id).joined(separator: " + "))")
+                    let fallbackRequest: BrainRequest
+                    if request.carriesDrawImage {
+                        let blindPrompt = TalkSightPolicy.withoutDrawInstructions(request.systemPrompt,
+                                                                                  drawInstructions: ZeusPrompt.drawInstructions())
+                        fallbackRequest = request.with(screenshots: [], systemPrompt: blindPrompt, screenReason: .imageEngineFailed,
+                                                       carriesDrawImage: false)
+                    } else {
+                        fallbackRequest = request
+                    }
+                    if drawBegun { presenter.clear(); drawBegun = false; drawActive = false }
+                    if pointed { buddy.idle(); pointed = false }
+                    parser = ZeusTagStreamParser()
+                    race = makeRace(extraFallback, fallbackRequest, deepTier: nil, deepReason: nil, firstTextBudget: max(budget, 20))
+                    fastRace = race
                     try await race.run { delta in parser.feed(delta).forEach(handle) }
                 }
                 VoiceLog.log("brain", "engine=\(race.winnerID ?? "?") done_ms=\(max(0, Int(Date().timeIntervalSince(started) * 1000)))")
@@ -39773,7 +39815,7 @@ final class VoiceTurnController {
                 let index = spokenSentenceCount
                 spokenSentenceCount += 1
                 if speak {
-                    let reveal = revealCallback(index, token: drawToken)
+                    let reveal = revealCallback(index, token: drawBegun ? drawToken : nil)
                     speaker.speak(Self.voiced(rest), onStart: reveal)
                 } else if let ready = TalkDrawReveal.sentenceReady(index: index, speak: false, drawingReady: drawBegun) {
                     presenter.reveal(sentence: ready, token: drawToken)
@@ -40176,12 +40218,27 @@ final class VoiceTurnController {
         VoiceLog.log("brain", "engine=\(engine()) done_ms=\(done)")
     }
 
-    /// One line for when every engine failed: quota if that's what they all said.
+    /// One line for when every engine failed: quota if that's what they all said, otherwise the most actionable reason.
     nonisolated static func allEnginesFailed(_ errors: [String]) -> String {
         if !errors.isEmpty, errors.allSatisfy({ RouterSettings.isQuotaError($0) || RouterSettings.isSignInError($0) }) {
             return "usage limit: every AI I can reach is out of quota or signed out"
         }
-        return errors.last ?? "no AI answered"
+        if let timeout = errors.first(where: {
+            let low = $0.lowercased()
+            return low.contains("in time") || low.contains("timed out") || low.contains("timeout")
+        }) {
+            return timeout
+        }
+        if let auth = errors.first(where: { RouterSettings.isSignInError($0) }) {
+            return auth
+        }
+        if let network = errors.first(where: {
+            let low = $0.lowercased()
+            return low.contains("network") || low.contains("offline") || low.contains("connect")
+        }) {
+            return network
+        }
+        return errors.last(where: { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) ?? "no AI answered"
     }
 
     /// The model behind an engine id, for the latency line.
@@ -40233,6 +40290,10 @@ final class VoiceTurnController {
     /// "can't find the claude" case, whose own text is already a short, clear instruction and is
     /// still passed through `AckLines.clamp` as a safety net.
     static func spokenError(_ error: Error) -> String {
+        let nsError = error as NSError
+        if nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorTimedOut {
+            return "No AI answered in time; try again."
+        }
         let text = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         let lowered = text.lowercased()
         if RouterSettings.isQuotaError(text) {
@@ -40241,7 +40302,16 @@ final class VoiceTurnController {
         if lowered.contains("login") || lowered.contains("auth") || lowered.contains("401") {
             return "That AI isn't signed in; check Settings."
         }
-        if lowered.contains("in time") { return "No AI answered in time; try again." }
+        if lowered.contains("in time") || lowered.contains("timed out") || lowered.contains("timeout") {
+            return "No AI answered in time; try again."
+        }
+        if lowered.contains("no local ai") {
+            return "No local AI is ready; check Settings."
+        }
+        if lowered.contains("overloaded") || lowered.contains("http 500") || lowered.contains("http 502")
+            || lowered.contains("http 503") || lowered.contains("http 504") || lowered.contains("http 529") {
+            return "The AI service is busy; try again in a moment."
+        }
         if lowered.contains("can't find the claude") { return AckLines.clamp(text) ?? text }
         if lowered.contains("network") || lowered.contains("offline") || lowered.contains("connect") {
             return "I couldn't reach Claude; check your connection."

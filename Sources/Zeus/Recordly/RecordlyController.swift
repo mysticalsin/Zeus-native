@@ -274,6 +274,7 @@ final class RecordlyController {
 
     func loadSourceCatalog() async {
         if case .failed = phase { retry() }
+        if displays.isEmpty { displays = displayLister.displays() }
         if restoreCheckpointIfNeeded() { return }
         guard phase == .idle, sourceKind != .region else { return }
         actionNotice = nil
@@ -293,6 +294,11 @@ final class RecordlyController {
         let result = await catalogProvider.loadCatalog()
         timeout.cancel()
         sourcePicker.finishLoading(result, generation: generation)
+        if !sourcePicker.canStart,
+           case .loaded(let snapshot, _) = sourcePicker.state,
+           let first = snapshot.windows.first(where: { $0.number > 0 && $0.isPresent }) {
+            _ = sourcePicker.selectSource(.window(number: first.number, identityToken: first.identityToken))
+        }
     }
 
     /// Abandons a pending catalog load. The late result is ignored because the picker generation moves on.
@@ -442,6 +448,9 @@ final class RecordlyController {
             guard screenRecordingGranted else {
                 actionNotice = "Screen Recording is off for Zeus. Open Screen Recording settings to turn it on."
                 return
+            }
+            if sourceKind == .display && !canStart {
+                refreshDisplays()
             }
             actionNotice = nil
             displayNotice = nil
@@ -958,6 +967,9 @@ final class RecordlyController {
         source = nil
         sourceKind = .display
         sourcePicker.reset()
+        if !holdsSeededStateForSnapshot {
+            refreshDisplays()
+        }
         offerQueuedRecovery()
     }
 
@@ -981,6 +993,28 @@ final class RecordlyController {
             directory = URL(fileURLWithPath: (out as NSString).expandingTildeInPath, isDirectory: true)
         } else {
             directory = Self.qaDirectory()
+        }
+        if let requested = plan.windowName?.trimmingCharacters(in: .whitespacesAndNewlines), !requested.isEmpty {
+            sourceKind = .window
+            sourcePicker.clearSelection()
+            let generation = sourcePicker.beginLoading()
+            let result = await catalogProvider.loadCatalog()
+            sourcePicker.finishLoading(result, generation: generation)
+            if case .loaded(let snapshot, _) = sourcePicker.state {
+                let needle = requested.lowercased()
+                let match = snapshot.windows.first { window in
+                    window.number > 0 && window.isPresent && (
+                        (window.title?.lowercased().contains(needle) ?? false) ||
+                        (window.ownerName?.lowercased().contains(needle) ?? false)
+                    )
+                } ?? snapshot.windows.first(where: { $0.number > 0 && $0.isPresent })
+                if let match {
+                    _ = sourcePicker.selectSource(.window(number: match.number, identityToken: match.identityToken))
+                }
+            }
+        } else if !canStart || sourcePicker.selectionIntent == nil {
+            sourceKind = .display
+            refreshDisplays()
         }
         guard canStart, let selectionIntent = sourcePicker.selectionIntent else {
             return "ok=false error=Explicit current source selection required."

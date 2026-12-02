@@ -1150,6 +1150,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         commands.onDebugOpenSettings = { [weak self] sectionName -> Bool in
             guard let self else { return false }
             self.panel?.close()
+            if self.notch.model.presentation == .panel { self.notch.show(.closed) }
             if let sectionName, !sectionName.isEmpty {
                 guard let section = GSSection.matching(sectionName) else {
                     return false
@@ -1239,8 +1240,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         commands.onDebugHandsLive = { [weak self] in
             guard let self else { return "FAIL no app" }
+            defer {
+                self.buddy.idle()
+                self.buddy.hideCaptionNow()
+                AvatarStatus.shared.set(\.turn, .idle)
+            }
             return HandsLive.run { cue in
-                let point = CGPoint(x: cue.x, y: cue.y)
+                let screenHeight = NSScreen.screens.first?.frame.maxY ?? 0
+                let point = CGPoint(x: cue.x, y: screenHeight > 0 ? screenHeight - cue.y : cue.y)
                 self.buddy.point(to: point, label: cue.label)
             } onPreview: { preview in
                 self.notch.model.workBehind = preview
@@ -1847,6 +1854,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func showSettings(_ section: GSSection? = nil) {
         guard on(.settingsWindow) else { return }
         panel.close()
+        if notch.model.presentation == .panel { notch.show(.closed) }
         glanceSettings.show(section)
     }
 
@@ -1869,6 +1877,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func showPermissions() {
         guard on(.settingsWindow) else { return }
         panel.close()
+        if notch.model.presentation == .panel { notch.show(.closed) }
         permissions.refresh()
         glanceSettings.show(.permissions)
     }
@@ -2054,7 +2063,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         feedTicks += 1
         if now.timeIntervalSince(lastMeetingCheck) >= 2 {
             lastMeetingCheck = now
-            MeetingState.refresh(ownMicInUse: topBar.isDictating || AvatarStatus.shared.current == .listening)
+            let ownMic = topBar.isDictating
+                || AvatarStatus.shared.current == .listening
+                || WakeWordController.shared.listening
+                || ScribeController.shared.isRecording
+                || GeminiLiveController.shared.isRunning
+                || ((PolyglotController.shared.isListening || PolyglotController.shared.isStarting)
+                    && PolyglotController.shared.activeSource != .system)
+            MeetingState.refresh(ownMicInUse: ownMic)
             earbudsWatch.poll()
             let agents = Dictionary(grouping: notch.model.sessions, by: \.agent).map { "\($0.key) · \($0.value.count)" }.sorted()
             let nextAgents: (Bool, String) = agents.isEmpty ? (false, "None yet") : (true, agents.joined(separator: ", "))

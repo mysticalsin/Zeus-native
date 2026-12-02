@@ -743,7 +743,7 @@ private struct ApprovalBody: View {
                 }
                 HStack(spacing: 8) {
                     if !preview {
-                        Text(MeetingState.hideDetails ? "Details hidden (Settings > Privacy)" : CommandDisplay.plain(approval.command))
+                        Text(MeetingState.hideDetails ? (MeetingState.active ? "Details hidden (Meeting mode)" : "Details hidden (Settings > Privacy)") : CommandDisplay.plain(approval.command))
                             .accessibilityLabel(MeetingState.hideDetails ? "Details hidden" : approval.command)
                             .font(.system(size: 12, weight: .medium, design: .monospaced))
                             .foregroundStyle(Theme.cloudPrimary)

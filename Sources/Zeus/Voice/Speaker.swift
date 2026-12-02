@@ -218,6 +218,10 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
         lineOnStart = onStart
         lineBase = chain.ledger.scheduled
         defer { lineOnStart = nil }
+        if let attemptOverride {
+            guard let voiceName = await attemptOverride(text) else { return nil }
+            return played(.system, voice: voiceName, reason: "test override", began: began, settings: settings)
+        }
         let personaVoice = PersonaSpeakRoute.resolvedVoiceID(for: PersonaCatalog.current())
         let steps = Self.personaSteps(settings)
         VoiceLog.log("speak", PersonaSpeakRoute.logLine(voiceID: personaVoice, steps: steps))

@@ -154,10 +154,10 @@ struct SoundDeskToggle: View {
     var body: some View {
         let open = model.notch.visible
         GlyphButton(symbol: "slider.horizontal.3", size: 12, tint: Theme.cloudSecondary,
-                    label: open ? "Hide sound" : "Sound", active: open) {
+                    label: open ? "Hide sound" : "Sound", active: open,
+                    value: open ? "on" : "off", identifier: "music.soundDesk") {
             model.toggleSection()
         }
-        .accessibilityLabel(open ? "Hide sound" : "Sound")
     }
 }
 
@@ -221,9 +221,12 @@ struct SoundDeskRows: View {
             }
             .buttonStyle(PressableStyle())
             .font(TopBarStyle.label(10, .semibold))
+            .padding(.horizontal, 6)
+            .padding(.vertical, 3)
+            .contentShape(Rectangle())
+            .accessibilityIdentifier("music.soundDesk.micMute")
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(row.accessibilityLabel)
+        .accessibilityElement(children: .contain)
     }
 
     private func laneRow(_ lane: SoundDeskNotch.Lane, routes: [SoundDesk.RouteFact]) -> some View {
@@ -242,11 +245,17 @@ struct SoundDeskRows: View {
                 }
                 .buttonStyle(PressableStyle())
                 .font(TopBarStyle.label(10, .semibold))
+                .padding(.horizontal, 6)
+                .padding(.vertical, 3)
+                .contentShape(Rectangle())
                 Button(lane.pinned ? "Unpin" : "Pin") {
                     model.perform(lane.pinned ? .unpin(id: lane.id) : .pin(id: lane.id))
                 }
                 .buttonStyle(PressableStyle())
                 .font(TopBarStyle.label(10, .semibold))
+                .padding(.horizontal, 6)
+                .padding(.vertical, 3)
+                .contentShape(Rectangle())
                 Menu {
                     Button("Default") { model.perform(.chooseOutput(id: lane.id, uid: nil)) }
                     ForEach(routes) { route in
@@ -256,6 +265,8 @@ struct SoundDeskRows: View {
                     Text(lane.outputName)
                         .font(TopBarStyle.label(10))
                         .lineLimit(1)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 3)
                 }
                 .accessibilityLabel("Output for \(lane.title), \(lane.outputName)")
             }

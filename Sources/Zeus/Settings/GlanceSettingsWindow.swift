@@ -162,13 +162,33 @@ final class GlanceSettingsWindowController: NSObject, NSWindowDelegate {
             hosting.sizingOptions = []
             window.contentView = hosting
             window.setFrame(NSRect(origin: .zero, size: GS.size), display: false)
-            window.center()
+            Self.positionBelowNotch(window)
             self.window = window
+        } else if let window {
+            Self.positionBelowNotch(window)
         }
         context.refresh()
         NSApp.activate()
         window?.makeKeyAndOrderFront(nil)
         MarkButtonVoice.settingsUp = true
+    }
+
+    /// Places Settings centered horizontally and below the closed notch band + user offset so the
+    /// status-layer notch never overlaps the window header.
+    private static func positionBelowNotch(_ window: NSWindow) {
+        let screen = window.screen ?? NSScreen.main ?? NSScreen.screens.first
+        guard let visible = screen?.visibleFrame else {
+            window.center()
+            return
+        }
+        let notchClearance: CGFloat = max(18, CGFloat(TopBarPositionModel.shared.offset) + NotchClosedBodyLayout.belowNotch + 12)
+        let safeTop = visible.maxY - notchClearance
+        let size = window.frame.size
+        let x = (visible.minX + (visible.width - size.width) / 2).rounded()
+        let centeredY = (visible.minY + (max(0, safeTop - visible.minY) - size.height) / 2).rounded()
+        let maxYOrigin = safeTop - size.height
+        let y = max(visible.minY, min(centeredY, maxYOrigin))
+        window.setFrameOrigin(NSPoint(x: x, y: y))
     }
 
     /// Command-W and the red button end calibration without saving, whether or not the page's `onDisappear` fires.

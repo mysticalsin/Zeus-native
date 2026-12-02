@@ -74,24 +74,25 @@ struct GlyphButton: View {
     var active = false
     /// Spoken state for a toggle ("on", "all"); none for a plain button.
     var value: String?
+    var identifier: String?
     let action: () -> Void
-
 
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: size, weight: .semibold))
                 .foregroundStyle(active ? Theme.cloudPrimary : tint)
-                .frame(width: size + 15, height: size + 15)
+                .frame(width: max(28, size + 16), height: max(28, size + 16))
                 .background(Capsule().fill(Color.white.opacity(ToggleOnLook.fill(active: active))))
                 .overlay(Capsule().strokeBorder(Color.white.opacity(ToggleOnLook.stroke(active: active)), lineWidth: 1))
-                .contentShape(Circle())
+                .contentShape(Circle().inset(by: -2))
         }
         .buttonStyle(PressableStyle())
-
         .help(label)
         .accessibilityLabel(label)
+        .accessibilityAddTraits(active ? .isSelected : [])
         .accessibilityValue(value ?? "")
+        .accessibilityIdentifier(identifier ?? "")
     }
 }
 
@@ -235,11 +236,12 @@ struct ProgressLine: View {
                     onSeek?(end)
                 })
         }
-        .frame(height: onSeek == nil ? 3 : 16)
+        .frame(height: onSeek == nil ? 3 : 22)
         .animation(Motion.reduced ? nil : .easeOut(duration: 0.12), value: dragging == nil)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(onSeek == nil ? "Progress" : "Playback position")
         .accessibilityValue("\(Int(shown * 100)) percent")
+        .accessibilityIdentifier(onSeek == nil ? "progress.line" : "music.scrub")
         .accessibilityAdjustableAction { direction in
             guard let onSeek else { return }
             onSeek(min(max(fraction + (direction == .increment ? 0.05 : -0.05), 0), 1))
@@ -285,15 +287,32 @@ struct TopBarHeader: View {
         if topBar.tabEditing {
             TabEditorRow(topBar: topBar)
         } else {
-        HStack(spacing: 0) {
-            HStack(spacing: GlanceTopBar.tabSpacing) {
-                ForEach(rowTabs) { tab in item(tab) }
+        let quickTabs = dailyQuickTabs
+        let hasEarbuds = topBar.earbudsStatus != nil
+        let mainSpacing: CGFloat = quickTabs.isEmpty ? GlanceTopBar.tabSpacing : (hasEarbuds ? 4 : 6)
+        let compactPadding: CGFloat = quickTabs.isEmpty ? GlanceTopBar.tabPadding : (hasEarbuds ? 6 : 7)
+        let quickWidth: CGFloat = hasEarbuds ? 22 : 24
+        HStack(spacing: 6) {
+            HStack(spacing: mainSpacing) {
+                ForEach(rowTabs) { tab in item(tab, unselectedPadding: compactPadding) }
             }
             .padding(.horizontal, GlanceTopBar.capsuleInset.width)
             .padding(.vertical, GlanceTopBar.capsuleInset.height)
             .frame(height: GlanceTopBar.tabRowHeight)
             .background(Capsule().fill(GlanceTint.capsule))
             .overlay(Capsule().strokeBorder(GlanceTint.capsuleRim, lineWidth: 1))
+            if !quickTabs.isEmpty {
+                HStack(spacing: hasEarbuds ? 1 : 2) {
+                    ForEach(quickTabs) { tab in quickItem(tab, width: quickWidth) }
+                }
+                .padding(.horizontal, hasEarbuds ? 4 : 5)
+                .padding(.vertical, GlanceTopBar.capsuleInset.height)
+                .frame(height: GlanceTopBar.tabRowHeight)
+                .background(Capsule().fill(GlanceTint.capsule))
+                .overlay(Capsule().strokeBorder(GlanceTint.capsuleRim, lineWidth: 1))
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("Daily tabs")
+            }
             Spacer(minLength: 0)
             if let earbuds = topBar.earbudsStatus {
                 HStack(spacing: 4) {
@@ -305,11 +324,12 @@ struct TopBarHeader: View {
                         .foregroundStyle(Theme.cloudSecondary)
                         .lineLimit(1)
                 }
-                .padding(.horizontal, 8)
+                .padding(.horizontal, 7)
                 .frame(height: 24)
+                .frame(maxWidth: quickTabs.isEmpty ? nil : 76)
                 .background(Capsule().fill(Color.white.opacity(0.08)))
                 .overlay(Capsule().strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
-                .padding(.trailing, 8)
+                .padding(.trailing, 2)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(earbuds.accessibilityLabel)
             }
@@ -337,12 +357,40 @@ struct TopBarHeader: View {
         }
     }
 
-    /// At most ten tabs, in your order; the selected one always shows.
+    /// At most fourteen tabs, in your order; the selected one always shows.
     private var rowTabs: [TopBarTab] {
         GlanceTabRow.visible(topBar.layout.tabs, selected: topBar.selectedTab)
     }
 
-    private func item(_ tab: TopBarTab) -> some View {
+    /// Daily-driver tabs kept one click away beside the primary capsule when omitted from the 14-tab default row.
+    private var dailyQuickTabs: [TopBarTab] {
+        guard !TopBarStyle.isSnapshot else { return [] }
+        let wanted: [TopBarTab] = [.today, .music, .calendar, .reminders, .weather]
+        return wanted.filter { !rowTabs.contains($0) }
+    }
+
+    private func quickItem(_ tab: TopBarTab, width: CGFloat = 24) -> some View {
+        Button {
+            topBar.selectedTab = tab
+        } label: {
+            Image(systemName: tab.symbol)
+                .font(.system(size: 12, weight: .semibold))
+                .symbolRenderingMode(.monochrome)
+                .foregroundStyle(Color.white.opacity(0.78))
+                .frame(width: width, height: GlanceTopBar.selectedPill.height)
+                .contentShape(Capsule())
+        }
+        .buttonStyle(PressableStyle())
+        .help(tab.help)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(tab.help)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityHint("Shows \(tab.title).")
+        .accessibilityIdentifier("notch.tab.\(tab.rawValue)")
+        .accessibilityAction { topBar.selectedTab = tab }
+    }
+
+    private func item(_ tab: TopBarTab, unselectedPadding: CGFloat = GlanceTopBar.tabPadding) -> some View {
         let selected = topBar.selectedTab == tab
         return Button {
             topBar.selectedTab = tab
@@ -378,7 +426,7 @@ struct TopBarHeader: View {
                         .accessibilityHidden(true)
                 }
             }
-            .padding(.horizontal, selected ? 12 : GlanceTopBar.tabPadding)
+            .padding(.horizontal, selected ? 12 : unselectedPadding)
             .frame(minWidth: selected ? GlanceTopBar.selectedPill.width : nil)
             .frame(height: GlanceTopBar.selectedPill.height)
             .background {
@@ -439,6 +487,17 @@ enum MoreMenu {
         settings.target = MoreMenuTarget.shared
         menu.addItem(settings)
         menu.addItem(.separator())
+        let tabsParent = NSMenuItem(title: "Open tab", action: nil, keyEquivalent: "")
+        let tabsSub = NSMenu(title: "Open tab")
+        for tab in TopBarTab.allCases {
+            let item = NSMenuItem(title: tab.title, action: #selector(MoreMenuTarget.selectTab(_:)), keyEquivalent: "")
+            item.target = MoreMenuTarget.shared
+            item.representedObject = tab.rawValue
+            item.state = topBar.selectedTab == tab ? .on : .off
+            tabsSub.addItem(item)
+        }
+        tabsParent.submenu = tabsSub
+        menu.addItem(tabsParent)
         let editTabs = NSMenuItem(title: "Edit tabs\u{2026}", action: #selector(MoreMenuTarget.editTabs), keyEquivalent: "")
         editTabs.target = MoreMenuTarget.shared
         menu.addItem(editTabs)
@@ -518,6 +577,10 @@ final class MoreMenuTarget: NSObject {
     weak var topBar: TopBarModel?
 
     @objc func openSettings() { topBar?.openSettings() }
+    @objc func selectTab(_ item: NSMenuItem) {
+        guard let raw = item.representedObject as? String, let tab = TopBarTab(rawValue: raw) else { return }
+        topBar?.selectedTab = tab
+    }
     @objc func editTabs() { topBar?.beginTabEditing() }
     @objc func customizeHome() { topBar?.beginHomeCustomize() }
     @objc func openCommandBar() {
@@ -537,7 +600,7 @@ final class MoreMenuTarget: NSObject {
         ScreenUtilitiesController.pasteWithoutFormatting(topBar: topBar)
     }
     @objc func fillWindowWithoutSpace() {
-        _ = MenuBarSnapWindow.fillWithoutSpace()
+        _ = TilingController.shared.fillFocusedWindow()
     }
     @objc func toggleScratchpad() {
         guard let topBar else { return }
@@ -706,27 +769,34 @@ struct MusicControls: View {
         // Until the player has answered, a mode control is drawn subdued; it still takes a press.
         let known = Theme.cloudPrimary
         let unknown = Theme.cloudSecondary.opacity(0.5)
-        HStack(spacing: 4) {
+        let isPlaying = topBar.nowPlaying?.isPlaying == true
+        HStack(spacing: 8) {
             Spacer(minLength: 0)
             if shown.contains(.shuffle) {
                 GlyphButton(symbol: "shuffle", size: size, tint: modes.shuffle == nil ? unknown : known, label: "Shuffle",
-                            active: modes.shuffle == true, value: MusicModeRules.spokenShuffle(modes.shuffle)) { topBar.musicCommand(.toggleShuffle) }
+                            active: modes.shuffle == true, value: MusicModeRules.spokenShuffle(modes.shuffle),
+                            identifier: "music.shuffle") { topBar.musicCommand(.toggleShuffle) }
             }
             if shown.contains(.previous) {
-                GlyphButton(symbol: "backward.fill", size: size, label: "Previous") { topBar.musicCommand(.previous) }
+                GlyphButton(symbol: "backward.fill", size: size, label: "Previous",
+                            identifier: "music.previous") { topBar.musicCommand(.previous) }
             }
             if shown.contains(.playPause) {
-                GlyphButton(symbol: topBar.nowPlaying?.isPlaying == true ? "pause.fill" : "play.fill", size: size + 3, label: "Play or pause") {
+                GlyphButton(symbol: isPlaying ? "pause.fill" : "play.fill", size: size + 3,
+                            label: isPlaying ? "Pause" : "Play",
+                            identifier: "music.playPause") {
                     topBar.musicCommand(.playPause)
                 }
             }
             if shown.contains(.next) {
-                GlyphButton(symbol: "forward.fill", size: size, label: "Next") { topBar.musicCommand(.next) }
+                GlyphButton(symbol: "forward.fill", size: size, label: "Next",
+                            identifier: "music.next") { topBar.musicCommand(.next) }
             }
             if shown.contains(.repeatMode) {
                 GlyphButton(symbol: modes.repeatMode == .one ? "repeat.1" : "repeat", size: size,
                             tint: modes.repeatMode == nil ? unknown : known, label: "Repeat",
-                            active: modes.repeatMode.map { $0 != .off } ?? false, value: MusicModeRules.spokenRepeat(modes.repeatMode)) { topBar.musicCommand(.cycleRepeat) }
+                            active: modes.repeatMode.map { $0 != .off } ?? false, value: MusicModeRules.spokenRepeat(modes.repeatMode),
+                            identifier: "music.repeat") { topBar.musicCommand(.cycleRepeat) }
             }
             Spacer(minLength: 0)
         }
@@ -755,8 +825,8 @@ struct MusicPage: View {
     @StateObject private var lyricsToggle = LyricsToggle()
     @ObservedObject private var soundDesk = SoundDeskModel.shared
     private static let buttonGap: CGFloat = 8
-    /// Output, Sound, Lyrics and Open: four 27 pt buttons and the gaps between them.
-    private static let trailingWidth: CGFloat = 4 * 27 + 3 * buttonGap
+    /// Output, Sound, Lyrics and Open: four 30 pt buttons and the gaps between them.
+    private static let trailingWidth: CGFloat = 4 * 30 + 3 * buttonGap
 
     var body: some View {
         let scrub = ScrubState.shared
@@ -766,6 +836,7 @@ struct MusicPage: View {
         let _ = LyricsToggle.remember(showLyrics)
         HStack(spacing: 14) {
             AlbumTile(playing: topBar.nowPlaying, size: 132)
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 8) {
@@ -836,10 +907,12 @@ struct MusicPage: View {
                         SoundDeskToggle(model: soundDesk)
                         if shown.contains(.lyrics) {
                             GlyphButton(symbol: "quote.bubble", size: 12, tint: Theme.cloudSecondary, label: "Lyrics",
-                                        active: showLyrics, value: ToggleOnLook.spoken(showLyrics)) { withAnimation(TopBarStyle.pageSpring) { lyricsToggle.show.toggle() } }
+                                        active: showLyrics, value: ToggleOnLook.spoken(showLyrics),
+                                        identifier: "music.lyrics") { withAnimation(TopBarStyle.pageSpring) { lyricsToggle.show.toggle() } }
                         }
                         GlyphButton(symbol: "arrow.up.forward.app", size: 12, tint: Theme.cloudSecondary,
-                                    label: NowPlayingDisplay.openLabel(for: topBar.commandTarget)) { topBar.musicCommand(.open) }
+                                    label: NowPlayingDisplay.openLabel(for: topBar.commandTarget),
+                                    identifier: "music.openPlayer") { topBar.musicCommand(.open) }
                     }
                     // The trailing buttons keep the width of the full set, so the transport stays where it is when
                     // the Lyrics button is not drawn.
@@ -886,12 +959,13 @@ struct OutputDeviceMenu: View {
             Image(systemName: "hifispeaker.and.homepod.fill")
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(Theme.cloudSecondary)
-                .frame(width: 27, height: 27)
+                .frame(width: 30, height: 30)
                 .contentShape(Rectangle())
         }
         .buttonStyle(PressableStyle())
         .help("Output device")
         .accessibilityLabel("Choose the output device")
+        .accessibilityIdentifier("music.output")
     }
 }
 
@@ -1083,8 +1157,33 @@ private struct CalendarDayList: View {
                 Spacer(minLength: 0)
             }
             if events.isEmpty {
-                Text(topBar.calendarAccess == .granted ? "Nothing on this day" : "Add your first event above. Zeus asks for Calendar access then.")
-                    .font(TopBarStyle.label(11)).foregroundStyle(Theme.cloudQuiet)
+                if topBar.calendarAccess == .granted {
+                    Text("Nothing on this day")
+                        .font(TopBarStyle.label(11)).foregroundStyle(Theme.cloudQuiet)
+                } else {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(topBar.calendarAccess == .denied
+                             ? "Calendar access is off in System Settings."
+                             : "Allow Calendar to see your events here.")
+                            .font(TopBarStyle.label(11)).foregroundStyle(Theme.cloudQuiet)
+                        Button {
+                            if topBar.calendarAccess == .denied {
+                                topBar.openPermissions()
+                            } else {
+                                topBar.requestCalendarAccess()
+                            }
+                        } label: {
+                            Text(topBar.calendarAccess == .denied ? "Open Permissions" : "Allow Calendar")
+                                .font(TopBarStyle.label(10.5, .semibold))
+                                .foregroundStyle(Theme.storm)
+                                .padding(.horizontal, 10)
+                                .frame(height: 24)
+                                .background(Capsule().fill(Color.white))
+                        }
+                        .buttonStyle(PressableStyle())
+                        .accessibilityIdentifier("calendar.allowAccess")
+                    }
+                }
             }
             PageScroll(.vertical) {
                 VStack(alignment: .leading, spacing: 6) {

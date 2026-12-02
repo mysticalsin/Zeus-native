@@ -571,8 +571,9 @@ final class NotchController {
                 }
             }
         case .panel:
-            // The teleprompter stays up while you read, wherever the pointer goes; so does the picker.
-            if topBar?.prompterActive == true || model.picker != nil { return }
+            // The teleprompter stays up while you read, wherever the pointer goes; so do the picker and Record countdown.
+            if topBar?.prompterActive == true || model.picker != nil
+                || RecordlyController.shared.isCountingDown || RecordlyController.shared.phase == .starting { return }
             // A menu from the ... button is open: keep the panel up until it closes.
             if topBar?.menuOpen == true { return }
             let mouse = NSEvent.mouseLocation

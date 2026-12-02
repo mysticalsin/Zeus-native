@@ -82,10 +82,16 @@ final class AIConnections {
             return services.isConnected(.claude) ? .connected("Hooks installed. Approvals reach the notch.") : (installed(provider) ? .ready : .notInstalled)
         case .codex:
             return services.isConnected(.codex) ? .connected("Hooks installed. Approvals reach the notch.") : (installed(provider) ? .ready : .notInstalled)
-        case .cursor, .gemini:
+        case .cursor:
             guard let agent = provider.hookAgent else { return .notInstalled }
             if hookInstalled[agent] == true { return .connected("Hooks installed. Runs show in the notch.") }
             return installed(provider) || hookAvailable[agent] == true ? .ready : .notInstalled
+        case .gemini:
+            guard let agent = provider.hookAgent else { return .notInstalled }
+            let hasCLI = detections[.gemini]?.cliPath != nil
+            guard hasCLI else { return .notInstalled }
+            if hookInstalled[agent] == true { return .connected("Hooks installed. Runs show in the notch.") }
+            return .ready
         case .grok, .chatgpt:
             guard installed(provider) else { return .notInstalled }
             return defaults.bool(forKey: enabledKey(provider)) ? .connected("Opens the app. Prompt handoff is not supported.") : .ready
@@ -101,12 +107,18 @@ final class AIConnections {
         }
     }
 
-    func installed(_ provider: AIProvider) -> Bool { detections[provider]?.isInstalled == true }
+    func installed(_ provider: AIProvider) -> Bool {
+        if provider == .gemini { return detections[.gemini]?.cliPath != nil }
+        return detections[provider]?.isInstalled == true
+    }
 
     /// What the row says under the name.
     func detail(_ provider: AIProvider, services: OnboardingServices) -> String {
         if let message = messages[provider] { return message }
         if !detected, provider.kind != .endpoint { return "Checking this Mac\u{2026}" }
+        if provider == .gemini, detections[.gemini]?.cliPath == nil, detections[.gemini]?.appPath != nil {
+            return "Gemini.app runs separately from Zeus Chat. Install Gemini CLI to connect it to Agent Hub and MCP."
+        }
         if provider.kind == .hooked, installed(provider), signedIn[provider] == false {
             return "Found on this Mac, not signed in. Sign in opens Terminal with its own login."
         }
@@ -193,13 +205,16 @@ final class AIConnections {
     /// Looks for the CLIs, apps and hook files on a background thread, then publishes the answer once.
     func detect() async {
         let read = hookReads.begin()
+        var seenDirs = Set<String>()
+        let searchDirs = (AIProviderDetector.defaultSearchDirectories + CLILocator.searchDirectories)
+            .filter { seenDirs.insert($0).inserted }
         let snapshot = await Task.detached(priority: .userInitiated) { () -> ([AIProvider: AIProviderDetection], [AgentHookConfig.Agent: Bool], [AgentHookConfig.Agent: Bool]) in
             var installed: [AgentHookConfig.Agent: Bool] = [:], available: [AgentHookConfig.Agent: Bool] = [:]
             for agent in AgentHookConfig.Agent.allCases {
                 installed[agent] = AgentHookInstaller.isInstalled(agent)
                 available[agent] = AgentHookInstaller.isAvailable(agent)
             }
-            return (AIProviderDetector.detectAll(), installed, available)
+            return (AIProviderDetector.detectAll(searchDirectories: searchDirs), installed, available)
         }.value
         detections = snapshot.0
         hookAvailable = snapshot.2

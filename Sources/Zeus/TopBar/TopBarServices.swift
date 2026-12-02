@@ -457,16 +457,13 @@ final class TopBarServices {
         }
     }
 
-    // MARK: Calendar and reminders (EventKit). Full calendar access is not asked here.
+    // MARK: Calendar and reminders (EventKit). Prompted only from an explicit user Agenda/Calendar button.
 
     private func requestCalendar() {
         Task { @MainActor in
             let already = EKEventStore.authorizationStatus(for: .event) == .fullAccess
-            let events: Bool
-            if already || !CalendarAccessPolicy.mayRequestFullAccess(.topBar) {
-                events = already
-            } else {
-                events = (try? await eventStore.requestFullAccessToEvents()) ?? false
+            let events = await CalendarAccessPolicy.requestFullAccess(from: .agendaToggle, alreadyGranted: already) {
+                (try? await self.eventStore.requestFullAccessToEvents()) ?? false
             }
             _ = try? await eventStore.requestFullAccessToReminders()
             model.calendarAccess = events ? .granted : .denied

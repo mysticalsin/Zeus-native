@@ -16,14 +16,12 @@ final class TodayController {
     private(set) var scanning = false
     private var scannedAt = Date.distantPast
 
-    /// The connected brain's folder, else `~/Documents/brain` when it exists.
+    /// The connected brain's folder, else the first standard local vault folder (`brain`, `Brain`, `Second Brain`, `Obsidian`).
     var vault: URL? {
         if let source = TodoController.shared.connection?.source, source.kind.isFileBased {
             return URL(fileURLWithPath: source.path, isDirectory: true)
         }
-        let fallback = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Documents/brain", isDirectory: true)
-        var isDir: ObjCBool = false
-        return FileManager.default.fileExists(atPath: fallback.path, isDirectory: &isDir) && isDir.boolValue ? fallback : nil
+        return BrainToday.defaultRoot(home: FileManager.default.homeDirectoryForCurrentUser)
     }
 
     /// Scans at most once a minute unless forced; the walk runs off the main thread.

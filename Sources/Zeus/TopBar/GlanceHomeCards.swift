@@ -38,13 +38,10 @@ struct GlanceCard<Content: View>: View {
                     }
                     .clipShape(shape)
             case .glass?, .liquidGlass?:
-                // The look measured from Glance's Home cards.
+                // Pure pitch-black card interior per owner preference, with a crisp edge rim so quiet cards still frame cleanly.
                 padded
-                    .background {
-                        // Absolute black, like the body: the card reads by its edge alone.
-                        shape.fill(Color.black)
-                    }
-                    .overlay(shape.strokeBorder(LinearGradient(colors: [Color.white.opacity(home.finish == .liquidGlass ? 0.2 : 0.15), Color.white.opacity(0.06)],
+                    .background(shape.fill(Color.black))
+                    .overlay(shape.strokeBorder(LinearGradient(colors: [Color.white.opacity(home.finish == .liquidGlass ? 0.24 : 0.18), Color.white.opacity(0.08)],
                                                                startPoint: .top, endPoint: .bottom), lineWidth: 1))
                     .clipShape(shape)
             case let finish?:
@@ -92,6 +89,7 @@ struct GlanceRoundButton: View {
     var size: CGFloat = 30
     var filled = false
     let label: String
+    var identifier: String?
     let action: () -> Void
 
     var body: some View {
@@ -100,12 +98,13 @@ struct GlanceRoundButton: View {
                 .font(.system(size: size * 0.4, weight: .semibold))
                 .foregroundStyle(filled ? Color.black : Color.white)
                 .frame(width: size, height: size)
-                .background(Circle().fill(filled ? Color.white : Color.white.opacity(0.06)))
-                .overlay(Circle().strokeBorder(Color.white.opacity(filled ? 0 : 0.15), lineWidth: 1))
-                .contentShape(Circle())
+                .background(Circle().fill(filled ? Color.white : Color.white.opacity(0.08)))
+                .overlay(Circle().strokeBorder(Color.white.opacity(filled ? 0 : 0.16), lineWidth: 1))
+                .contentShape(Circle().inset(by: -3))
         }
         .buttonStyle(PressableStyle())
         .accessibilityLabel(label)
+        .accessibilityIdentifier(identifier ?? "")
         .help(label)
     }
 }

@@ -312,15 +312,31 @@ enum ClaudeFlags {
     private static let lock = NSLock()
     nonisolated(unsafe) private static var cached: Bool?
     nonisolated(unsafe) private static var cachedSafeMode: Bool?
+    nonisolated(unsafe) private static var lastFailedProbe: Date?
+    private static let retryCooldown: TimeInterval = 45
 
     static func warm() {
         Task.detached { _ = enabled }
     }
 
     static var enabled: Bool {
-        if let cached = lock.withLock({ cached }) { return cached }
-        let value = probe()
-        return lock.withLock { cached = value.strictMCP; cachedSafeMode = value.safeMode; return value.strictMCP }
+        let state: (cached: Bool?, coolingDown: Bool) = lock.withLock {
+            if let cached { return (cached, false) }
+            let cooling = lastFailedProbe.map { Date().timeIntervalSince($0) < retryCooldown } ?? false
+            return (nil, cooling)
+        }
+        if let cached = state.cached { return cached }
+        if state.coolingDown { return false }
+        guard let value = probe() else {
+            lock.withLock { lastFailedProbe = Date() }
+            return false
+        }
+        return lock.withLock {
+            lastFailedProbe = nil
+            cached = value.strictMCP
+            cachedSafeMode = value.safeMode
+            return value.strictMCP
+        }
     }
 
     /// `claude --help` lists `--safe-mode` (Claude Code 2.1.x). Read off the same cached probe.
@@ -329,7 +345,7 @@ enum ClaudeFlags {
         return lock.withLock { cachedSafeMode ?? false }
     }
 
-    private static func probe() -> (strictMCP: Bool, safeMode: Bool) {
+    private static func probe() -> (strictMCP: Bool, safeMode: Bool)? {
         let process = Process()
         // A GUI app's PATH has no ~/.local/bin, so `env claude` failed here and the probe wrongly said
         // "no --strict-mcp-config": every claude.ai connector then loaded on each voice turn.
@@ -342,16 +358,17 @@ enum ClaudeFlags {
         let pipe = Pipe()
         process.standardOutput = pipe
         process.standardError = pipe
-        do { try process.run() } catch { return (false, false) }
-        let deadline = Date().addingTimeInterval(2)
+        do { try process.run() } catch { return nil }
+        let deadline = Date().addingTimeInterval(5)
         while process.isRunning, Date() < deadline {
             Thread.sleep(forTimeInterval: 0.05)
         }
         if process.isRunning {
             process.terminate()
-            return (false, false)
+            return nil
         }
         let text = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        guard !text.isEmpty else { return nil }
         return (ClaudeLaunch.supportsStrictMCP(text), ClaudeLaunch.supportsSafeMode(text))
     }
 }
