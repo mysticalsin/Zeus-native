@@ -1,4 +1,11 @@
 import Foundation
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#elseif canImport(Musl)
+import Musl
+#endif
 
 /// Ensures tool actions never commit from a partial that later changes (O2).
 public enum PartialActionAnswer: Equatable, Sendable {
@@ -54,13 +61,17 @@ public struct PartialActionGate: Sendable, Equatable {
         armedText = text
     }
 
+    /// ASCII whitespace matched by ICU `\s` and `PartialActionGateBox.blankScalars` (0x09...0x0D, 0x20).
+    private static let asciiSpaceBytes: [CChar] = [32, 9, 10, 11, 12, 13, 0]
+
     /// Lowercased text with each whitespace run collapsed to one space, ends trimmed.
-    /// ASCII, which is the live partial, stays on a byte scan. Other text uses the same
-    /// whitespace class as a `\s+` expression, without compiling one per partial.
-    /// A zero-width space stays. The blank check is read from `PartialActionGateBox`.
+    /// ASCII, which is the live partial, uses native C span/copy scans after stdlib lowercasing.
+    /// Other text uses the same whitespace class as a `\s+` expression, without compiling one per
+    /// partial. A zero-width space stays. The blank check is read from `PartialActionGateBox`.
     public static func key(_ text: String) -> String {
-        if let ascii = asciiKey(text) { return ascii }
+        if text.isEmpty { return "" }
         let lowered = text.lowercased()
+        if let ascii = asciiKey(lowered) { return ascii }
         var out = ""
         out.reserveCapacity(lowered.utf8.count)
         var pendingSpace = false
@@ -80,62 +91,67 @@ public struct PartialActionGate: Sendable, Equatable {
         return PartialActionGateBox.trimmedKey(out)
     }
 
-    /// A-Z fold and ASCII whitespace only. Nil when any byte is outside ASCII, so the Unicode
-    /// path keeps the same result as `\s`. Every ASCII member of `PartialActionGateBox.blankScalars`
-    /// (0x09...0x0D and 0x20) is skipped at both ends, so the result is already trimmed.
-    private static func asciiKey(_ text: String) -> String? {
-        let utf8 = text.utf8
-        let count = utf8.count
+    /// True iff every byte in `0..<count` is strictly in `1...127` (pure ASCII, no embedded NUL).
+    private static func isNonNullASCII(_ ptr: UnsafeRawPointer, count: Int) -> Bool {
+        let hi: UInt64 = 0x8080_8080_8080_8080
+        let lo: UInt64 = 0x0101_0101_0101_0101
+        var i = 0
+        let limit32 = count - 32
+        while i <= limit32 {
+            let w0 = ptr.loadUnaligned(fromByteOffset: i, as: UInt64.self)
+            let w1 = ptr.loadUnaligned(fromByteOffset: i &+ 8, as: UInt64.self)
+            let w2 = ptr.loadUnaligned(fromByteOffset: i &+ 16, as: UInt64.self)
+            let w3 = ptr.loadUnaligned(fromByteOffset: i &+ 24, as: UInt64.self)
+            let bad = (w0 | ((w0 &- lo) & ~w0))
+                    | (w1 | ((w1 &- lo) & ~w1))
+                    | (w2 | ((w2 &- lo) & ~w2))
+                    | (w3 | ((w3 &- lo) & ~w3))
+            if (bad & hi) != 0 { return false }
+            i &+= 32
+        }
+        let limit8 = count - 8
+        while i <= limit8 {
+            let w = ptr.loadUnaligned(fromByteOffset: i, as: UInt64.self)
+            if ((w | ((w &- lo) & ~w)) & hi) != 0 { return false }
+            i &+= 8
+        }
+        while i < count {
+            let b = ptr.load(fromByteOffset: i, as: UInt8.self)
+            if b == 0 || b >= 128 { return false }
+            i &+= 1
+        }
+        return true
+    }
+
+    /// Collapses ASCII whitespace runs and trims ends on an already-lowercased string using C
+    /// `strspn`/`strcspn`/`memcpy`. Returns nil when any byte is NUL or non-ASCII, so the Unicode
+    /// path keeps the exact same result as `\s`.
+    private static func asciiKey(_ lowered: String) -> String? {
+        let count = lowered.utf8.count
         if count == 0 { return "" }
-        if let fast = utf8.withContiguousStorageIfAvailable({ src -> String? in
-            guard let base = src.baseAddress else { return "" }
-            for index in 0..<src.count where base[index] >= 128 {
-                return nil
-            }
-            let result = String(unsafeUninitializedCapacity: src.count) { dst in
-                guard let out = dst.baseAddress else { return 0 }
-                var written = 0
-                var pendingSpace = false
-                var started = false
-                for index in 0..<src.count {
-                    let byte = base[index]
-                    if byte == 32 || (byte >= 9 && byte <= 13) {
-                        if started { pendingSpace = true }
-                        continue
+        return lowered.withCString { base -> String? in
+            guard isNonNullASCII(UnsafeRawPointer(base), count: count) else { return nil }
+            return Self.asciiSpaceBytes.withUnsafeBufferPointer { spaceBuf -> String? in
+                guard let space = spaceBuf.baseAddress else { return nil }
+                var cur = base.advanced(by: strspn(base, space))
+                if cur.pointee == 0 { return "" }
+                return String(unsafeUninitializedCapacity: count) { dst in
+                    guard let start = dst.baseAddress else { return 0 }
+                    var out = start
+                    while true {
+                        let len = strcspn(cur, space)
+                        _ = memcpy(out, cur, len)
+                        out = out.advanced(by: len)
+                        cur = cur.advanced(by: len)
+                        cur = cur.advanced(by: strspn(cur, space))
+                        if cur.pointee == 0 { break }
+                        out.pointee = 32
+                        out = out.advanced(by: 1)
                     }
-                    if pendingSpace {
-                        out[written] = 32
-                        written += 1
-                        pendingSpace = false
-                    }
-                    started = true
-                    out[written] = (byte >= 65 && byte <= 90) ? byte &+ 32 : byte
-                    written += 1
+                    return start.distance(to: out)
                 }
-                return written
             }
-            return result
-        }) {
-            return fast
         }
-        var bytes: [UInt8] = []
-        bytes.reserveCapacity(count)
-        var pendingSpace = false
-        var started = false
-        for byte in utf8 {
-            if byte >= 128 { return nil }
-            if byte == 32 || (byte >= 9 && byte <= 13) {
-                if started { pendingSpace = true }
-                continue
-            }
-            if pendingSpace {
-                bytes.append(32)
-                pendingSpace = false
-            }
-            started = true
-            bytes.append((byte >= 65 && byte <= 90) ? byte &+ 32 : byte)
-        }
-        return String(decoding: bytes, as: UTF8.self)
     }
 }
 
