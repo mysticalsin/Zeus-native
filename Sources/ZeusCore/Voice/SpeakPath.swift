@@ -71,8 +71,25 @@ public enum SyntheticFallbackOrder {
     public static let engines = ["kokoro", "system"]
 }
 
-/// Shared by the speak watchdog and the audio thread. Not a lock: one writer flips each flag.
+/// Shared by the speak watchdog and the audio stream task.
 final class AbortFlag: @unchecked Sendable {
-    var value = false
-    var fired = false
+    private let lock = NSLock()
+    private var _value = false
+    private var _fired = false
+    var value: Bool {
+        get { lock.withLock { _value } }
+        set { lock.withLock { _value = newValue } }
+    }
+    var fired: Bool {
+        get { lock.withLock { _fired } }
+        set { lock.withLock { _fired = newValue } }
+    }
+    /// Marks the timeout fired only if audio has not arrived yet. Returns true when it fired.
+    func tryFire() -> Bool {
+        lock.withLock {
+            guard !_value else { return false }
+            _fired = true
+            return true
+        }
+    }
 }

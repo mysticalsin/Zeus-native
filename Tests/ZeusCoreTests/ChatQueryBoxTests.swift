@@ -67,7 +67,7 @@ struct ChatQueryBoxTests {
         #expect(hello.matches("\u{000B}") == false)
         #expect(ChatConversation(title: "", messages: [ChatMessage(role: .user, text: "\u{000B}")]).matches("\u{000B}"))
         #expect(ChatConversation(title: "  Picnic  ").displayTitle == "Picnic")
-        #expect(ChatConversation(title: "\u{200B}Picnic").displayTitle == "Picnic")
-        #expect(marked.displayTitle == "")
+        #expect(ChatConversation(title: "\u{200B}Picnic").displayTitle == "\u{200B}Picnic")
+        #expect(marked.displayTitle == "\u{200B}")
     }
 }

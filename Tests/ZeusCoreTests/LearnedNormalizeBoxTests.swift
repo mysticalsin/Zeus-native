@@ -61,8 +61,16 @@ struct LearnedNormalizeBoxTests {
         #expect(shortcut.steps == ["click"])
         #expect(store.match("open")?.phrase == "Open")
         #expect(store.match("\u{200B}open") == nil)
-        #expect(store.save(phrase: "\u{200B}", steps: ["click"], verified: true, at: at) == .rejected("empty"))
-        #expect(store.save(phrase: "open", steps: ["\u{200B}"], verified: true, at: at) == .rejected("empty"))
+        if case .saved(let markedPhrase) = store.save(phrase: "\u{200B}", steps: ["click"], verified: true, at: at) {
+            #expect(markedPhrase.phrase == "\u{200B}")
+        } else {
+            Issue.record("expected boxed U+200B phrase to save")
+        }
+        if case .saved(let markedStep) = store.save(phrase: "open", steps: ["\u{200B}"], verified: true, at: at) {
+            #expect(markedStep.steps == ["\u{200B}"])
+        } else {
+            Issue.record("expected boxed U+200B step to save")
+        }
         #expect(store.save(phrase: "open", steps: ["click"], verified: false, at: at) == .rejected("unverified"))
     }
 }

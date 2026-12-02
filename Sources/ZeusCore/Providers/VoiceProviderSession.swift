@@ -359,8 +359,8 @@ public actor VoiceProviderSession {
                 let heard = AbortFlag()
                 let watchdog = Task {
                     try? await Task.sleep(for: .milliseconds(budget))
-                    if !heard.value {
-                        heard.fired = true
+                    guard !Task.isCancelled else { return }
+                    if heard.tryFire() {
                         synthesis.cancel()
                     }
                 }

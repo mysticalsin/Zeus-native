@@ -51,12 +51,12 @@ private enum ControllerTurn {
     }
 }
 
-/// Runs after the turn function has returned, so AppKit can service the main queue without
-/// overlapping an exclusive borrow that function still holds. `async` on the main queue does not
-/// run the block before the caller returns.
-@MainActor
-private func afterTurn(_ work: @escaping @MainActor () -> Void) {
-    DispatchQueue.main.async {
+/// Runs after the turn function has returned, so AppKit can service the main run loop without
+/// overlapping an exclusive borrow that function still holds. Scheduling on `RunLoop.main` in
+/// `.common` modes never executes synchronously before the caller returns and also drains cleanly
+/// under both AppKit event tracking and test `RunLoop.current.run(until:)` loops.
+private nonisolated func afterTurn(_ work: @escaping @MainActor @Sendable () -> Void) {
+    RunLoop.main.perform(inModes: [.common]) {
         MainActor.assumeIsolated(work)
     }
 }

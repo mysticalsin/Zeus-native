@@ -59,7 +59,7 @@ public struct PartialActionGate: Sendable, Equatable {
     /// whitespace class as a `\s+` expression, without compiling one per partial.
     /// A zero-width space stays. The blank check is read from `PartialActionGateBox`.
     public static func key(_ text: String) -> String {
-        if let ascii = asciiKey(text) { return PartialActionGateBox.trimmedKey(ascii) }
+        if let ascii = asciiKey(text) { return ascii }
         let lowered = text.lowercased()
         var out = ""
         out.reserveCapacity(lowered.utf8.count)
@@ -81,16 +81,50 @@ public struct PartialActionGate: Sendable, Equatable {
     }
 
     /// A-Z fold and ASCII whitespace only. Nil when any byte is outside ASCII, so the Unicode
-    /// path keeps the same result as `\s`.
+    /// path keeps the same result as `\s`. Every ASCII member of `PartialActionGateBox.blankScalars`
+    /// (0x09...0x0D and 0x20) is skipped at both ends, so the result is already trimmed.
     private static func asciiKey(_ text: String) -> String? {
+        let utf8 = text.utf8
+        let count = utf8.count
+        if count == 0 { return "" }
+        if let fast = utf8.withContiguousStorageIfAvailable({ src -> String? in
+            guard let base = src.baseAddress else { return "" }
+            for index in 0..<src.count where base[index] >= 128 {
+                return nil
+            }
+            let result = String(unsafeUninitializedCapacity: src.count) { dst in
+                guard let out = dst.baseAddress else { return 0 }
+                var written = 0
+                var pendingSpace = false
+                var started = false
+                for index in 0..<src.count {
+                    let byte = base[index]
+                    if byte == 32 || (byte >= 9 && byte <= 13) {
+                        if started { pendingSpace = true }
+                        continue
+                    }
+                    if pendingSpace {
+                        out[written] = 32
+                        written += 1
+                        pendingSpace = false
+                    }
+                    started = true
+                    out[written] = (byte >= 65 && byte <= 90) ? byte &+ 32 : byte
+                    written += 1
+                }
+                return written
+            }
+            return result
+        }) {
+            return fast
+        }
         var bytes: [UInt8] = []
-        bytes.reserveCapacity(text.utf8.count)
+        bytes.reserveCapacity(count)
         var pendingSpace = false
         var started = false
-        for byte in text.utf8 {
+        for byte in utf8 {
             if byte >= 128 { return nil }
-            let folded: UInt8 = (byte >= 65 && byte <= 90) ? byte + 32 : byte
-            if folded == 9 || folded == 10 || folded == 11 || folded == 12 || folded == 13 || folded == 32 {
+            if byte == 32 || (byte >= 9 && byte <= 13) {
                 if started { pendingSpace = true }
                 continue
             }
@@ -99,9 +133,9 @@ public struct PartialActionGate: Sendable, Equatable {
                 pendingSpace = false
             }
             started = true
-            bytes.append(folded)
+            bytes.append((byte >= 65 && byte <= 90) ? byte &+ 32 : byte)
         }
-        return String(bytes: bytes, encoding: .utf8)
+        return String(decoding: bytes, as: UTF8.self)
     }
 }
 

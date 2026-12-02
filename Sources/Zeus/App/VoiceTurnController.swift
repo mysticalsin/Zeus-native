@@ -39728,7 +39728,7 @@ final class VoiceTurnController {
                             guard speak, let self, fillerGate.take() else { return }
                             let line = AckLines.filler(personality: ZeusPersonality.current())
                             VoiceLog.log("timing", "filler at \(msSinceRelease()) ms, nothing streamed yet")
-                            if let visual = ThinkingDraw.plan(line: line) {
+                            if drawing, let visual = ThinkingDraw.plan(line: line) {
                                 self.showThinking(visual, speak: true)
                                 self.say(line)
                                 self.buddy.showCaption(visual.boltCaption(at: 0))

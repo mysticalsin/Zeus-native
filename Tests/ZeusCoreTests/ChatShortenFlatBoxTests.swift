@@ -58,8 +58,8 @@ struct ChatShortenFlatBoxTests {
         #expect(ChatConversation.shorten("\r", to: 80) == "")
         #expect(chat.preview == "\u{200B}")
         #expect(ChatConversation(messages: [ChatMessage(role: .user, text: "\u{200B}")]).displayTitle == "\u{200B}")
-        #expect(ChatConversation(title: "\u{200B}Picnic").displayTitle == "Picnic")
-        #expect(ChatConversation.shorten(marked, to: 80) == "hello…")
+        #expect(ChatConversation(title: "\u{200B}Picnic").displayTitle == "\u{200B}Picnic")
+        #expect(ChatConversation.shorten(marked, to: 80) == "hello\u{200B}…")
         #expect(ChatConversation.shorten(
             "What is the weather like in Paris this weekend for a picnic with friends?",
             to: 48

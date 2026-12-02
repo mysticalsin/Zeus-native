@@ -30,11 +30,12 @@ import Testing
         let payload = Data(repeating: 0x62, count: 1_000_000)
         let stdout = Pipe()
         let stderr = Pipe()
+        let stderrWrite = stderr.fileHandleForWriting
         let collected = try RewriterStream.collect(stdout: stdout, stderr: stderr) {
             try stdout.fileHandleForWriting.close()
-            DispatchQueue.global().async {
-                stderr.fileHandleForWriting.write(payload)
-                try? stderr.fileHandleForWriting.close()
+            Thread.detachNewThread {
+                stderrWrite.write(payload)
+                try? stderrWrite.close()
             }
         }
         #expect(collected.stderr.count == 1_000_000)
@@ -44,13 +45,14 @@ import Testing
     @Test func aSlowStderrWriterFinishesInsideTheDrainBound() throws {
         let stdout = Pipe()
         let stderr = Pipe()
+        let stderrWrite = stderr.fileHandleForWriting
         let started = Date()
         let collected = try RewriterStream.collect(stdout: stdout, stderr: stderr) {
             try stdout.fileHandleForWriting.close()
-            DispatchQueue.global().async {
+            Thread.detachNewThread {
                 Thread.sleep(forTimeInterval: 0.3)
-                stderr.fileHandleForWriting.write(Data("late-error".utf8))
-                try? stderr.fileHandleForWriting.close()
+                stderrWrite.write(Data("late-error".utf8))
+                try? stderrWrite.close()
             }
         }
         #expect(String(decoding: collected.stderr, as: UTF8.self) == "late-error")

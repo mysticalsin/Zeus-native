@@ -391,9 +391,10 @@ raise SystemExit(1)
         copied = built.root / "Sources/CZeusVisual/lib/libzeus_visual.a"
         self.assertTrue(copied.is_file())
         copied_nm = subprocess.check_output(["nm", "-g", str(copied)], text=True)
-        self.assertNotIn(" T rust_eh_personality", copied_nm)
+        sym = self._c_sym("rust_eh_personality")
+        self.assertNotIn(f" T {sym}", copied_nm)
         self.assertNotIn("zeus_visual_eh_personality", copied_nm)
-        self.assertIn(" U rust_eh_personality", copied_nm)
+        self.assertIn(f" U {sym}", copied_nm)
 
         missing = self._run_visual_lib(None, with_rustup=False)
         self.assertEqual(missing.returncode, 1, missing.stderr)
@@ -474,9 +475,10 @@ raise SystemExit(1)
         self.assertFalse(built.rustup_called)
         copied = built.root / "Sources/CZeusVisual/lib/libzeus_visual.a"
         copied_nm = subprocess.check_output(["nm", "-g", str(copied)], text=True)
-        self.assertNotIn(" T rust_eh_personality", copied_nm)
+        sym = self._c_sym("rust_eh_personality")
+        self.assertNotIn(f" T {sym}", copied_nm)
         self.assertNotIn("zeus_visual_eh_personality", copied_nm)
-        self.assertIn(" U rust_eh_personality", copied_nm)
+        self.assertIn(f" U {sym}", copied_nm)
 
     def test_build_visual_lib_skips_unchanged_inputs_and_rebuilds_on_edit(self):
         keg = self._llvm_choice("cache-guard")
@@ -585,7 +587,7 @@ raise SystemExit(1)
                     self.assertEqual(self._symbol_lines(text, "T", "keeper"), 1)
                 if external is not None:
                     self.assertEqual(external.read_bytes(), external_before)
-                    self.assertIn(" T rust_eh_personality", subprocess.check_output(["nm", "-g", str(external)], text=True))
+                    self.assertIn(f" T {self._c_sym('rust_eh_personality')}", subprocess.check_output(["nm", "-g", str(external)], text=True))
 
     def test_defining_personality_object_actually_changes(self):
         # REG-1022. Toto on b4f1a72e: per-member llvm-objcopy exited 0 and
@@ -594,6 +596,7 @@ raise SystemExit(1)
         # object's own symbol table has to change, including when llvm-objcopy
         # copies the member unchanged. The defined symbol becomes an undefined
         # reference of the same name.
+        sym = self._c_sym("rust_eh_personality")
         archive, original = self._defining_archive(bitcode=False)
         noop = self._hide_personality(archive, objcopy=self._OBJCOPY_NOOP)
         self.assertEqual(noop.returncode, 0, noop.stderr)
@@ -608,39 +611,42 @@ raise SystemExit(1)
         self.assertEqual(self._symbol_lines(text, "t", "rust_eh_personality"), 0)
         self.assertEqual(self._symbol_lines(text, "U", "rust_eh_personality"), 2)
         defined_text = subprocess.check_output(["nm", str(defined)], text=True)
-        self.assertIn(" U rust_eh_personality", defined_text)
+        self.assertIn(f" U {sym}", defined_text)
         self.assertEqual(self._symbol_lines(defined_text, "T", "rust_eh_personality"), 0)
         self.assertEqual(self._symbol_lines(defined_text, "t", "rust_eh_personality"), 0)
 
-        # rustc stores the defining st_name as a suffix of a longer string
-        # (.rela.rodata.rust_eh_personality). A pass that only walks
-        # NUL-terminated string starts leaves that T symbol unchanged.
-        shared = self._defining_archive(bitcode=False, suffix=True)
-        shared_archive, shared_original = shared
-        shared_nm = subprocess.check_output(["nm", "-g", str(shared_archive)], text=True)
-        self.assertEqual(self._symbol_lines(shared_nm, "T", "rust_eh_personality"), 1)
-        shared_result = self._hide_personality(shared_archive, objcopy=self._OBJCOPY_NOOP)
-        self.assertEqual(shared_result.returncode, 0, shared_result.stderr)
-        shared_defined = self._shared_definition_member(shared_archive)
-        self.assertNotEqual(shared_defined.read_bytes(), shared_original)
-        shared_text = subprocess.check_output(["nm", str(shared_defined)], text=True)
-        self.assertIn(" U rust_eh_personality", shared_text)
-        self.assertEqual(self._symbol_lines(shared_text, "T", "rust_eh_personality"), 0)
-        self.assertEqual(self._symbol_lines(shared_text, "t", "rust_eh_personality"), 0)
-        self.assertNotIn("zeus_visual_eh_personality", shared_text)
+        # ELF-only string-table suffix and GNU objcopy/readelf bitcode coverage
+        # runs on Linux; Mach-O coverage runs below on every platform.
+        if original[:4] == b"\x7fELF":
+            # rustc stores the defining st_name as a suffix of a longer string
+            # (.rela.rodata.rust_eh_personality). A pass that only walks
+            # NUL-terminated string starts leaves that T symbol unchanged.
+            shared = self._defining_archive(bitcode=False, suffix=True)
+            shared_archive, shared_original = shared
+            shared_nm = subprocess.check_output(["nm", "-g", str(shared_archive)], text=True)
+            self.assertEqual(self._symbol_lines(shared_nm, "T", "rust_eh_personality"), 1)
+            shared_result = self._hide_personality(shared_archive, objcopy=self._OBJCOPY_NOOP)
+            self.assertEqual(shared_result.returncode, 0, shared_result.stderr)
+            shared_defined = self._shared_definition_member(shared_archive)
+            self.assertNotEqual(shared_defined.read_bytes(), shared_original)
+            shared_text = subprocess.check_output(["nm", str(shared_defined)], text=True)
+            self.assertIn(f" U {sym}", shared_text)
+            self.assertEqual(self._symbol_lines(shared_text, "T", "rust_eh_personality"), 0)
+            self.assertEqual(self._symbol_lines(shared_text, "t", "rust_eh_personality"), 0)
+            self.assertNotIn("zeus_visual_eh_personality", shared_text)
 
-        bitcode_archive, bitcode_original = self._defining_archive(bitcode=True)
-        kept = self._hide_personality(bitcode_archive, objcopy=self._OBJCOPY_KEEP_BITCODE)
-        self.assertEqual(kept.returncode, 0, kept.stderr)
-        bitcode_defined = self._shared_definition_member(bitcode_archive)
-        self.assertNotEqual(bitcode_defined.read_bytes(), bitcode_original)
-        sections = subprocess.check_output(["readelf", "-S", str(bitcode_defined)], text=True)
-        self.assertNotIn(".llvm.lto", sections)
-        self.assertNotIn(".llvmbc", sections)
-        bitcode_text = subprocess.check_output(["nm", str(bitcode_defined)], text=True)
-        self.assertIn(" U rust_eh_personality", bitcode_text)
-        self.assertEqual(self._symbol_lines(bitcode_text, "T", "rust_eh_personality"), 0)
-        self.assertNotIn("zeus_visual_eh_personality", bitcode_text)
+            bitcode_archive, bitcode_original = self._defining_archive(bitcode=True)
+            kept = self._hide_personality(bitcode_archive, objcopy=self._OBJCOPY_KEEP_BITCODE)
+            self.assertEqual(kept.returncode, 0, kept.stderr)
+            bitcode_defined = self._shared_definition_member(bitcode_archive)
+            self.assertNotEqual(bitcode_defined.read_bytes(), bitcode_original)
+            sections = subprocess.check_output(["readelf", "-S", str(bitcode_defined)], text=True)
+            self.assertNotIn(".llvm.lto", sections)
+            self.assertNotIn(".llvmbc", sections)
+            bitcode_text = subprocess.check_output(["nm", str(bitcode_defined)], text=True)
+            self.assertIn(f" U {sym}", bitcode_text)
+            self.assertEqual(self._symbol_lines(bitcode_text, "T", "rust_eh_personality"), 0)
+            self.assertNotIn("zeus_visual_eh_personality", bitcode_text)
 
         macho = self._macho_personality_object()
         rewritten = macho.parent / "rewritten.o"
@@ -679,14 +685,14 @@ raise SystemExit(1)
         self.assertIn("shared rust_eh_personality", result.stdout)
         self.assertEqual(result.objcopy_log.count("--remove-section=.llvmbc "), 3)
         text = subprocess.check_output(["nm", str(archive)], text=True)
-        self.assertIn(" U rust_eh_personality", text)
+        self.assertIn(f" U {self._c_sym('rust_eh_personality')}", text)
         self.assertEqual(self._symbol_lines(text, "T", "rust_eh_personality"), 0)
         self.assertNotIn("zeus_visual_eh_personality", text)
         self.assertEqual(self._symbol_lines(text, "T", "keeper"), 1)
         dest = archive.parent / "rebuilt-members"
         dest.mkdir()
         subprocess.check_call(["ar", "x", str(archive)], cwd=dest)
-        members = [path for path in dest.iterdir() if path.is_file()]
+        members = [path for path in dest.iterdir() if path.is_file() and not path.name.startswith("__.SYMDEF")]
         self.assertEqual(len(members), 3, dest)
         for member in members:
             listed = subprocess.run(["nm", "-g", str(member)], text=True, capture_output=True)
@@ -861,7 +867,7 @@ raise SystemExit(1)
         subprocess.check_call(["ar", "x", str(archive)], cwd=dest)
         found = []
         for member in dest.iterdir():
-            if not member.is_file():
+            if not member.is_file() or member.name.startswith("__.SYMDEF"):
                 continue
             text = subprocess.check_output(["nm", str(member)], text=True)
             if self._symbol_lines(text, "U", "rust_eh_personality") == 0:
@@ -871,7 +877,11 @@ raise SystemExit(1)
             if "keeper_long" in text:
                 continue
             found.append(member)
-        self.assertEqual(len(found), 1, [(path.name, subprocess.check_output(["nm", str(path)], text=True)) for path in dest.iterdir()])
+        self.assertEqual(
+            len(found), 1,
+            [(path.name, subprocess.check_output(["nm", str(path)], text=True))
+             for path in dest.iterdir() if path.is_file() and not path.name.startswith("__.SYMDEF")],
+        )
         return found[0]
 
     def _object_bytes(self, source):
@@ -1026,8 +1036,11 @@ raise SystemExit(1)
             entries.append((name, n_type, n_sect, n_value))
         return entries
 
+    def _c_sym(self, name):
+        return f"_{name}" if sys.platform == "darwin" else name
+
     def _symbol_lines(self, text, kind, name):
-        suffix = f" {kind} {name}"
+        suffix = f" {kind} {self._c_sym(name)}"
         return sum(1 for line in text.splitlines() if line.endswith(suffix))
 
     def _hide_personality(self, archive, objcopy=None):
@@ -1248,6 +1261,8 @@ raise SystemExit(1)
         template.write_text(f"#!{sys.executable}\n" + self._OBJCOPY)
         template.chmod(0o755)
         self._py(bin_dir, "cargo", self._CARGO)
+        self._py(bin_dir, "xcrun", "raise SystemExit(1)\n")
+        self._py(bin_dir, "brew", "raise SystemExit(1)\n")
         prefix = brew_tool.parent.parent if brew_tool is not None else self._empty_prefix()
         if brew_tool is not None:
             # The formula binary is the fake that rewrites the archive.

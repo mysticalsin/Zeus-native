@@ -182,9 +182,6 @@ final class FlingPairSession {
             machine = m
             apply(out)
         } else {
-            if role == .responder, !helloReceived {
-                endpoint.mute.recordAddressFailure(address, now: Date())
-            }
             finish()
         }
     }
@@ -202,7 +199,6 @@ final class FlingPairSession {
         guard !finished else { return }
         // A connection that never says hello is closed after the handshake time, whatever else is going on.
         if !channel.handshaken, FlingTimeoutPolicy(connectedAt: channel.connectedAt, lastActivity: channel.lastActivity).shouldClose(now: now, handshaken: false) {
-            if role == .responder { endpoint.mute.recordAddressFailure(address, now: now) }
             return abort()
         }
         guard var m = machine else { return }

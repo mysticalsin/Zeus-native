@@ -1242,6 +1242,54 @@
       "suite": "CLIEngineProviderPromptTests",
       "file": "Tests/ZeusAppTests/CLIEngineProviderPromptTests.swift",
       "scope": "The stdin prompt text a CLI engine receives, built in this process. No process launch, network or model."
+    },
+    {
+      "id": "native-InteractiveUICloseButtonProofTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "InteractiveUICloseButtonProofTests",
+      "file": "Tests/ZeusAppTests/InteractiveUICloseButtonProofTests.swift",
+      "scope": "Own-process AppKit and SwiftUI proof for BorderlessKeyPanel, FirstMouseHostingView, MenuBarPanel, Fling DragView X-corner hit-testing, CommandBarController, QuickUtilitiesController Scratchpad and Radial Menu, NotchController edit/completion lifecycle, PointingController first-hold desktop history, and TalkVisualPresenter pen stop. No TCC prompts, real hardware capture, or network."
+    },
+    {
+      "id": "native-EndToEndFeatureProofTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "EndToEndFeatureProofTests",
+      "file": "Tests/ZeusAppTests/EndToEndFeatureProofTests.swift",
+      "scope": "Native end-to-end feature contracts covering Wave 4 and Wave 5 utility default-off and import guards, lid-sound default-on exception, TopBar quick tabs, Face Presence MIT attribution and non-unlock posture, NotificationMirror WAL database reads, Recordly source selection and even dimensions, NowPlaying Spotify trackID probe, Gemini 3.8 Audio plus Pocket Jarvis MCP/CLI control, and FastRaceRun whitespace delta resilience. No TCC prompts, real hardware capture, or network."
+    },
+    {
+      "id": "native-ActCanopyGuardsTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "ActCanopyGuardsTests",
+      "file": "Tests/ZeusAppTests/ActCanopyGuardsTests.swift",
+      "scope": "Own-process Canopy earbuds presenter/output watch guards, HandsHUD key and empty-peek lifecycle, and DriveController multi-step approval card previews. No CoreAudio hardware mutation or TCC prompts."
+    },
+    {
+      "id": "native-NotchDebugAnimatorTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "NotchDebugAnimatorTests",
+      "file": "Tests/ZeusAppTests/NotchDebugAnimatorTests.swift",
+      "scope": "Own-process NotchDebugAnimator effect dispatch, mascot states, cues, and wings spring timing against isolated TopBarModel and AvatarStatus instances."
+    },
+    {
+      "id": "native-HomeAppTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "HomeAppTests",
+      "file": "Tests/ZeusAppTests/HomeAppTests.swift",
+      "scope": "Own-process Home widget slot customization, tab editor persistence and cap enforcement, and event-glow ribbon behavior with synthetic event creators."
+    },
+    {
+      "id": "native-AboutPageTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "AboutPageTests",
+      "file": "Tests/ZeusAppTests/AboutPageTests.swift",
+      "scope": "Own-process About page version formatting, Settings section registration, and public GitHub repository link."
     }
   ],
   "features": [
@@ -5124,6 +5172,45 @@
               "function": "replaceIdentifierIsStableAndOpaque"
             }
           ]
+        },
+        {
+          "id": "F09.act-canopy-guards",
+          "check": "native-ActCanopyGuardsTests",
+          "acceptance": "Canopy earbuds presenter respects closed-notch cue settings and protected cues, ignores transient device id 0, HandsHUD matches bare Return/Escape and closes empty peeks, and DriveController preserves full multi-step plans alongside change previews.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/ActCanopyGuardsTests.swift",
+              "function": "earbudsPresenterStaysQuietWhenClosedNotchCuesAreOff"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ActCanopyGuardsTests.swift",
+              "function": "earbudsPresenterRespectsProtectedNotchCueAndSpeaksOnlyWhenShown"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ActCanopyGuardsTests.swift",
+              "function": "earbudsOutputWatchIgnoresTransientZeroDeviceID"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ActCanopyGuardsTests.swift",
+              "function": "handsHUDKeyActionOnlyMatchesBareReturnAndEscape"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ActCanopyGuardsTests.swift",
+              "function": "leavingPeekClearsSelectionEditAndDismissesHandsHUD"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ActCanopyGuardsTests.swift",
+              "function": "handsHUDDismissClosesEmptyPeek"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ActCanopyGuardsTests.swift",
+              "function": "handsHUDOpenCoveredWindowClosesEmptyPeek"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ActCanopyGuardsTests.swift",
+              "function": "driveApprovalCardKeepsFullStepsAlongsideChangePreview"
+            }
+          ]
         }
       ]
     },
@@ -8878,6 +8965,177 @@
             {
               "file": "Tests/ZeusCoreTests/ChimeTests.swift",
               "function": "aLinkedOversizedOrLongFileIsNotStored"
+            }
+          ]
+        },
+        {
+          "id": "F13.interactive-ui-close-buttons",
+          "check": "native-InteractiveUICloseButtonProofTests",
+          "acceptance": "Floating panels use borderless first-mouse views with working Escape and top-trailing close button hit-testing, CommandBar and QuickUtilities open and dismiss cleanly, Notch clears editing and completion peek state on close, Pointing ensures desktop history on first hold, and TalkVisualPresenter stops its pen only when cleared.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/InteractiveUICloseButtonProofTests.swift",
+              "function": "borderlessKeyPanelHasNoTitlebarOverlayAndHandlesEscape"
+            },
+            {
+              "file": "Tests/ZeusAppTests/InteractiveUICloseButtonProofTests.swift",
+              "function": "firstMouseHostingViewAcceptsFirstClickAndHitTestsCloseButton"
+            },
+            {
+              "file": "Tests/ZeusAppTests/InteractiveUICloseButtonProofTests.swift",
+              "function": "menuBarPanelUsesFirstMouseClampsAndClosesOnEscape"
+            },
+            {
+              "file": "Tests/ZeusAppTests/InteractiveUICloseButtonProofTests.swift",
+              "function": "flingDragViewExcludesTopTrailingCloseCornerAndAcceptsFirstMouse"
+            },
+            {
+              "file": "Tests/ZeusAppTests/InteractiveUICloseButtonProofTests.swift",
+              "function": "commandBarOpensFiltersStepsAndClosesCleanly"
+            },
+            {
+              "file": "Tests/ZeusAppTests/InteractiveUICloseButtonProofTests.swift",
+              "function": "quickUtilitiesScratchpadAndRadialMenuOpenAndDismissCleanly"
+            },
+            {
+              "file": "Tests/ZeusAppTests/InteractiveUICloseButtonProofTests.swift",
+              "function": "notchControllerEndsEditingOnCloseAndDismissesCompletionPeek"
+            },
+            {
+              "file": "Tests/ZeusAppTests/InteractiveUICloseButtonProofTests.swift",
+              "function": "pointingFirstHoldEnsuresDesktopHistoryAndTalkVisualPenStopsOnlyWhenCleared"
+            }
+          ]
+        },
+        {
+          "id": "F13.end-to-end-feature-contracts",
+          "check": "native-EndToEndFeatureProofTests",
+          "acceptance": "All Wave 4 and Wave 5 utility switches launch off except lid sounds and cannot be enabled by import, TopBar exposes quick tabs, Face Presence keeps MIT credit without unlock/keystroke injection, Alerts WAL reads succeed in special-character paths, Recordly selects valid windows with even dimensions, NowPlaying parses Spotify trackID, Gemini 3.8 Audio and Pocket Jarvis MCP/CLI control work end-to-end, and FastRaceRun ignores whitespace-only deltas.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/EndToEndFeatureProofTests.swift",
+              "function": "utilitySwitchesLaunchOffExceptLidSoundsAndImportNeverEnablesCapture"
+            },
+            {
+              "file": "Tests/ZeusAppTests/EndToEndFeatureProofTests.swift",
+              "function": "topBarIncludesQuickTabsAndRoomForAllFourteenPrimaryTabs"
+            },
+            {
+              "file": "Tests/ZeusAppTests/EndToEndFeatureProofTests.swift",
+              "function": "facePresenceKeepsMitAttributionAndContainsNoFaceUnlockOrPasswordInjection"
+            },
+            {
+              "file": "Tests/ZeusAppTests/EndToEndFeatureProofTests.swift",
+              "function": "alertsNotificationMirrorReadsWalDatabaseInSpecialCharacterPath"
+            },
+            {
+              "file": "Tests/ZeusAppTests/EndToEndFeatureProofTests.swift",
+              "function": "recordlySourcePickerSelectsValidWindowAndEvenDimensionsRoundCleanly"
+            },
+            {
+              "file": "Tests/ZeusAppTests/EndToEndFeatureProofTests.swift",
+              "function": "nowPlayingProbeParsesSpotifyTrackIDAndMusicFieldsSafely"
+            },
+            {
+              "file": "Tests/ZeusAppTests/EndToEndFeatureProofTests.swift",
+              "function": "gemini38AudioAndPocketJarvisMcpVoiceControlWorkEndToEnd"
+            },
+            {
+              "file": "Tests/ZeusAppTests/EndToEndFeatureProofTests.swift",
+              "function": "fastRaceRunIgnoresWhitespaceOnlyDeltasUntilRealTextArrives"
+            }
+          ]
+        },
+        {
+          "id": "F13.notch-debug-animator",
+          "check": "native-NotchDebugAnimatorTests",
+          "acceptance": "Every advertised Notch debug light, cue, edge, and mascot animation drives TopBarModel and AvatarStatus with wings spring timing.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/NotchDebugAnimatorTests.swift",
+              "function": "pulseAirdropAndBatteryLightTheNotch"
+            },
+            {
+              "file": "Tests/ZeusAppTests/NotchDebugAnimatorTests.swift",
+              "function": "eachKindShowsALightAndItsCue"
+            },
+            {
+              "file": "Tests/ZeusAppTests/NotchDebugAnimatorTests.swift",
+              "function": "thinkingDrivesTheMascotAndALight"
+            },
+            {
+              "file": "Tests/ZeusAppTests/NotchDebugAnimatorTests.swift",
+              "function": "unknownNamesAreRefusedAndMascotNamesStillWork"
+            },
+            {
+              "file": "Tests/ZeusAppTests/NotchDebugAnimatorTests.swift",
+              "function": "everyAdvertisedLightNameIsHandled"
+            },
+            {
+              "file": "Tests/ZeusAppTests/NotchDebugAnimatorTests.swift",
+              "function": "edgeDebugNameIsHandled"
+            },
+            {
+              "file": "Tests/ZeusAppTests/NotchDebugAnimatorTests.swift",
+              "function": "volumeHudUsesWingsSpringTiming"
+            }
+          ]
+        },
+        {
+          "id": "F13.home-app-customizer",
+          "check": "native-HomeAppTests",
+          "acceptance": "Home widget slots, backdrop choices, tab editor persistence and tab limit, and event-glow ribbons work through TopBarModel and SettingsStore.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/HomeAppTests.swift",
+              "function": "catalogDefaultsMatchTodaysHome"
+            },
+            {
+              "file": "Tests/ZeusAppTests/HomeAppTests.swift",
+              "function": "pickingASlotAndBackdropPersistsThroughSettings"
+            },
+            {
+              "file": "Tests/ZeusAppTests/HomeAppTests.swift",
+              "function": "customizeModeOnlyOnHomeAndAddsBarHeight"
+            },
+            {
+              "file": "Tests/ZeusAppTests/HomeAppTests.swift",
+              "function": "tabEditorPersistsToTheLayoutStore"
+            },
+            {
+              "file": "Tests/ZeusAppTests/HomeAppTests.swift",
+              "function": "tabEditorRefusesAnEleventhTab"
+            },
+            {
+              "file": "Tests/ZeusAppTests/HomeAppTests.swift",
+              "function": "creatingAnEventFiresTheRibbonWhenTheLightIsOn"
+            },
+            {
+              "file": "Tests/ZeusAppTests/HomeAppTests.swift",
+              "function": "noRibbonWhenTheEventIsNotSaved"
+            },
+            {
+              "file": "Tests/ZeusAppTests/HomeAppTests.swift",
+              "function": "eventGlowRowIsShownNow"
+            }
+          ]
+        },
+        {
+          "id": "F13.about-page",
+          "check": "native-AboutPageTests",
+          "acceptance": "About page version formatting, Settings section registration, and public repository link stay valid.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/AboutPageTests.swift",
+              "function": "versionLineUsesPlistValues"
+            },
+            {
+              "file": "Tests/ZeusAppTests/AboutPageTests.swift",
+              "function": "sectionIsRegisteredInTheAppGroup"
+            },
+            {
+              "file": "Tests/ZeusAppTests/AboutPageTests.swift",
+              "function": "githubLinkIsThePublicRepo"
             }
           ]
         }

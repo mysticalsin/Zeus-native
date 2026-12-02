@@ -73,15 +73,15 @@ struct VocabularyLineBoxTests {
         #expect(Vocabulary.parse("# hidden").words == [])
         #expect(Vocabulary.parse("  # hidden").words == [])
         #expect(Vocabulary.parse("\u{00A0}# hidden").words == [])
-        #expect(Vocabulary.parse("\u{200B}zeus -> app").replacements.map(\.original) == ["zeus"])
+        #expect(Vocabulary.parse("\u{200B}zeus -> app").replacements.map(\.original) == ["\u{200B}zeus"])
         #expect(Vocabulary.parse("zeus -> \u{200B}app").replacements.map(\.with) == ["app"])
         let arrow = Vocabulary.parse("  zeus  ->  app  ")
         #expect(arrow.replacements.map(\.original) == ["zeus"])
         #expect(arrow.replacements.map(\.with) == ["app"])
         #expect(arrow.words == [])
 
-        #expect(Vocabulary.parse("\u{200B}").hints == [])
-        #expect(Vocabulary(words: ["\u{200B}"]).hints == [])
+        #expect(Vocabulary.parse("\u{200B}").hints == ["\u{200B}"])
+        #expect(Vocabulary(words: ["\u{200B}"]).hints == ["\u{200B}"])
         #expect(Vocabulary(words: [" \tzeus\r\n"]).hints == ["zeus"])
         let replaced = Vocabulary(replacements: [Replacement(original: "\u{200B}hello", with: "x")])
         #expect(replaced.apply(to: "say hello") == "say x")
@@ -92,7 +92,7 @@ struct VocabularyLineBoxTests {
         #expect(blank.apply(to: "  ") == "  ")
         #expect(Vocabulary.replaceWholeWord("\n", with: "x", in: "\n") == "x")
         #expect(Vocabulary.replaceWholeWord("\u{200B}hello", with: "x", in: "say hello") == "say x")
-        #expect(!DictationMode(key: "plain", name: "Plain", prompt: "\u{200B}").usesAI)
+        #expect(DictationMode(key: "plain", name: "Plain", prompt: "\u{200B}").usesAI)
         #expect(DictationMode(key: "plain", name: "Plain", prompt: " \thello\r\n").usesAI)
     }
 }

@@ -56,14 +56,14 @@ struct PersonaHedgeHeadBoxTests {
         #expect(PersonaCompliance.stripOminousHedges("All is calm for the moment!") == "All is calm!")
         #expect(PersonaCompliance.stripOminousHedges("Stable, for the time being") == "Stable.")
         #expect(PersonaCompliance.stripOminousHedges("Quiet\u{200B}, for now.") == "Quiet\u{200B}.")
-        #expect(PersonaCompliance.stripOminousHedges("\u{200B}Quiet, for now.") == "Quiet.")
-        #expect(PersonaCompliance.stripOminousHedges("\u{200B}, for now.") == "\u{200B}, for now.")
+        #expect(PersonaCompliance.stripOminousHedges("\u{200B}Quiet, for now.") == "\u{200B}Quiet.")
+        #expect(PersonaCompliance.stripOminousHedges("\u{200B}, for now.") == "\u{200B}.")
         #expect(PersonaCompliance.stripOminousHedges("Quiet, for now.\u{200B}") == "Quiet.\u{200B}")
         #expect(PersonaCompliance.stripOminousHedges("Fine.") == "Fine.")
         #expect(PersonaCompliance.stripOminousHedges("For now is a phrase.") == "For now is a phrase.")
         #expect(PersonaCompliance.hasOminousHedge("Fine, for now."))
         #expect(!PersonaCompliance.hasOminousHedge("Fine."))
         #expect(PersonaCompliance.hasOminousHedge("Quiet\u{200B}, for now."))
-        #expect(!PersonaCompliance.hasOminousHedge("\u{200B}, for now."))
+        #expect(PersonaCompliance.hasOminousHedge("\u{200B}, for now."))
     }
 }

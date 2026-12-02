@@ -25,12 +25,14 @@ public enum RewriterStream {
         let err = Box()
         let stdoutDone = Gate()
         let stderrDone = Gate()
-        DispatchQueue.global(qos: .userInitiated).async {
-            drain(stdout.fileHandleForReading, into: out)
+        let stdoutRead = stdout.fileHandleForReading
+        let stderrRead = stderr.fileHandleForReading
+        Thread.detachNewThread {
+            drain(stdoutRead, into: out)
             stdoutDone.mark()
         }
-        DispatchQueue.global(qos: .userInitiated).async {
-            drain(stderr.fileHandleForReading, into: err)
+        Thread.detachNewThread {
+            drain(stderrRead, into: err)
             stderrDone.mark()
         }
         do {

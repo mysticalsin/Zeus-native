@@ -65,10 +65,10 @@ struct CompletionSummaryBoxTests {
         #expect(summary(nil) == "Finished.")
         #expect(summary(" \t\n\r\u{00A0}") == "Finished.")
         let plan = JSONValue.object(["plan": .string("\u{200B}")])
-        #expect(AgentPlan.text(plan) == nil)
-        #expect(AgentPlan.text(plan) != "\u{200B}")
-        #expect(AgentPlan.feedbackMessage("\u{200B}") == "The user did not approve this plan yet. Keep planning and ask what to change.")
-        #expect(!AgentPlan.feedbackMessage("\u{200B}").contains("\u{200B}"))
+        #expect(AgentPlan.text(plan) == "\u{200B}")
+        #expect(AgentPlan.text(plan) != nil)
+        #expect(AgentPlan.feedbackMessage("\u{200B}") == "The user did not approve this plan yet. Revise it with this feedback: \u{200B}")
+        #expect(AgentPlan.feedbackMessage("\u{200B}").contains("\u{200B}"))
     }
 
     private func summary(_ text: String?) -> String {

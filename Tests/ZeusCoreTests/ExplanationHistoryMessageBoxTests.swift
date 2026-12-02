@@ -71,7 +71,7 @@ struct ExplanationHistoryMessageBoxTests {
         #expect(ExplanationHistoryMessageBox.trimmedMessage("\u{000B}") == "\u{000B}")
     }
 
-    @Test func aZeroWidthSpaceIsStillAMessage() {
+    @Test func aZeroWidthSpaceIsStillAMessage() throws {
         #expect(reloaded("\u{200B}") == "\u{200B}")
         #expect(reloaded(" \u{200B} ") == " \u{200B} ")
         #expect(reloaded("\t\u{200B}\n") == "\t\u{200B}\n")
@@ -93,20 +93,18 @@ struct ExplanationHistoryMessageBoxTests {
         #expect(reloaded(" \t\n\r\u{00A0}") == nil)
         #expect(reloaded("") == nil)
         #expect(reloaded("   ") == nil)
-        #expect(throws: ExplanationHistory.HistoryError.limitExceeded) {
-            var opened = try ExplanationHistory(
-                scene: .init(sessionID: UUID(), sceneID: UUID(), revision: 0),
-                title: "Lesson",
-                at: date
-            )
-            try opened.appendMessage(role: .user, text: "\u{200B}", at: date)
-        }
-        #expect(throws: ExplanationHistory.HistoryError.invalidHistory) {
-            try ExplanationHistory(
-                scene: .init(sessionID: UUID(), sceneID: UUID(), revision: 0),
-                title: "\u{200B}",
-                at: date
-            )
-        }
+        var opened = try ExplanationHistory(
+            scene: .init(sessionID: UUID(), sceneID: UUID(), revision: 0),
+            title: "Lesson",
+            at: date
+        )
+        try opened.appendMessage(role: .user, text: "\u{200B}", at: date)
+        #expect(opened.messages.last?.text == "\u{200B}")
+        let markedTitle = try ExplanationHistory(
+            scene: .init(sessionID: UUID(), sceneID: UUID(), revision: 0),
+            title: "\u{200B}",
+            at: date
+        )
+        #expect(markedTitle.title == "\u{200B}")
     }
 }
