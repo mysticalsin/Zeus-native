@@ -17,11 +17,16 @@ struct VoiceProviderE2EJourneyTests {
         #expect(await harness.session.readiness(for: ElevenLabsTTSAdapter.id) == .ready)
         await harness.session.chooseVoice(providerID: ElevenLabsTTSAdapter.id, voiceID: VoiceSpeakAllowlist.syntheticID)
         await harness.session.select(.provider(ElevenLabsTTSAdapter.id))
-        let test = await harness.session.speak("This is Zeus.")
+        let session = harness.session
+        let test = await Task(priority: .userInitiated) {
+            await session.speak("This is Zeus.")
+        }.value
         guard case .cloud = test.route else { Issue.record("test voice did not use the provider"); return }
         #expect(VoiceAudioValidity.isPlayable(test.audio))
         #expect(harness.local.calls == 0)
-        let reply = await harness.session.speak("A reply turn.")
+        let reply = await Task(priority: .userInitiated) {
+            await session.speak("A reply turn.")
+        }.value
         guard case .cloud(let id, _) = reply.route else { Issue.record("reply did not use the provider"); return }
         #expect(id == ElevenLabsTTSAdapter.id)
         #expect(harness.local.calls == 0)
@@ -466,7 +471,7 @@ private final class JourneyTransport: ProviderHTTPTransport, @unchecked Sendable
         let junk = invalidAudio
         let delay = delayMs
         return AsyncThrowingStream { continuation in
-            let task = Task {
+            let task = Task(priority: .userInitiated) {
                 defer { self.endFlight() }
                 if delay > 0 { try? await Task.sleep(for: .milliseconds(delay)) }
                 if down {

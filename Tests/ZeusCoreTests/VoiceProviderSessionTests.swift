@@ -15,7 +15,11 @@ struct VoiceProviderSessionTests {
         #expect(harness.store.read(service: VoiceProviderAccounts.service, account: VoiceProviderAccounts.keyAccount(for: ElevenLabsTTSAdapter.id)) == secret)
         await harness.session.select(.provider(ElevenLabsTTSAdapter.id))
         #expect(harness.defaults.string(forKey: "voice.ttsProvider") == VoiceTTSProvider.elevenLabs.rawValue)
-        let outcome = await harness.session.speak(sentence)
+        let session = harness.session
+        let line = sentence
+        let outcome = await Task(priority: .userInitiated) {
+            await session.speak(line)
+        }.value
         guard case .cloud(let id, let voice) = outcome.route else {
             Issue.record("expected the cloud route, got \(outcome.route)")
             return

@@ -113,7 +113,7 @@ enum ProviderSynthesis {
     static func stream(request: ProviderHTTPRequest, using transport: any ProviderHTTPTransport, make: @escaping @Sendable (Data, Int) -> AudioChunk) -> Synthesis {
         let task = SynthesisTask()
         let chunks = AsyncThrowingStream<AudioChunk, Error> { continuation in
-            let work = Task {
+            let work = Task(priority: .userInitiated) {
                 do {
                     var status = 0
                     var index = 0
