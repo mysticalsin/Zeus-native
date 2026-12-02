@@ -188,17 +188,17 @@ final class CommandBarController {
             items.append(contentsOf: cachedApps)
         } else if !loadingApps {
             loadingApps = true
-            Task.detached(priority: .userInitiated) { [weak self] in
-                let apps = Self.installedApplications()
-                await MainActor.run {
-                    guard let self else { return }
-                    self.cachedApps = apps
-                    self.loadingApps = false
-                    if self.isVisible {
-                        self.baseItems.removeAll { $0.category == .application }
-                        self.baseItems.append(contentsOf: apps)
-                        self.refreshResults()
-                    }
+            Task { @MainActor [weak self] in
+                let apps = await Task.detached(priority: .userInitiated) {
+                    Self.installedApplications()
+                }.value
+                guard let self else { return }
+                self.cachedApps = apps
+                self.loadingApps = false
+                if self.isVisible {
+                    self.baseItems.removeAll { $0.category == .application }
+                    self.baseItems.append(contentsOf: apps)
+                    self.refreshResults()
                 }
             }
         }
@@ -417,8 +417,9 @@ final class CommandBarController {
     private func installKeyboardMonitor() {
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         guard let targetPanel = panel else { return }
+        let targetWindowNumber = targetPanel.windowNumber
         keyMonitor = Self.installLocalKeys(
-            target: targetPanel,
+            targetWindowNumber: targetWindowNumber,
             onMove: { [weak self] delta in self?.moveSelection(delta: delta) },
             onReturn: { [weak self] in self?.executeSelected() },
             onEscape: { [weak self] in self?.close() }
@@ -426,14 +427,13 @@ final class CommandBarController {
     }
 
     private nonisolated static func installLocalKeys(
-        target: BorderlessKeyPanel,
+        targetWindowNumber: Int,
         onMove: @escaping @MainActor @Sendable (Int) -> Void,
         onReturn: @escaping @MainActor @Sendable () -> Void,
         onEscape: @escaping @MainActor @Sendable () -> Void
     ) -> Any? {
-        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak target] event in
-            let matches = MainActor.assumeIsolated { target != nil && event.window === target }
-            guard matches else { return event }
+        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            guard targetWindowNumber > 0, event.windowNumber == targetWindowNumber else { return event }
             switch event.keyCode {
             case 125: // Down arrow
                 Task { @MainActor in onMove(1) }

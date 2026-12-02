@@ -154,17 +154,16 @@ final class CameraPreviewController {
 
     private func installEscapeMonitor(for target: BorderlessKeyPanel) {
         if let escapeMonitor { NSEvent.removeMonitor(escapeMonitor) }
-        escapeMonitor = Self.installLocalEscape(target: target) { [weak self] in self?.close() }
+        let targetWindowNumber = target.windowNumber
+        escapeMonitor = Self.installLocalEscape(targetWindowNumber: targetWindowNumber) { [weak self] in self?.close() }
     }
 
     private nonisolated static func installLocalEscape(
-        target: BorderlessKeyPanel,
+        targetWindowNumber: Int,
         _ onEscape: @escaping @MainActor @Sendable () -> Void
     ) -> Any? {
-        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak target] event in
-            guard event.keyCode == 53 else { return event }
-            let matches = MainActor.assumeIsolated { target != nil && event.window === target }
-            guard matches else { return event }
+        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            guard event.keyCode == 53, targetWindowNumber > 0, event.windowNumber == targetWindowNumber else { return event }
             Task { @MainActor in onEscape() }
             return nil
         }
