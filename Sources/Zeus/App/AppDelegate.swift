@@ -1247,7 +1247,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             return HandsLive.run { cue in
                 let screenHeight = NSScreen.screens.first?.frame.maxY ?? 0
-                let point = CGPoint(x: cue.x, y: screenHeight > 0 ? screenHeight - cue.y : cue.y)
+                let point = CGPoint(x: CGFloat(cue.x), y: screenHeight > 0 ? screenHeight - CGFloat(cue.y) : CGFloat(cue.y))
                 self.buddy.point(to: point, label: cue.label)
             } onPreview: { preview in
                 self.notch.model.workBehind = preview

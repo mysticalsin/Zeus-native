@@ -462,8 +462,13 @@ final class TopBarServices {
     private func requestCalendar() {
         Task { @MainActor in
             let already = EKEventStore.authorizationStatus(for: .event) == .fullAccess
-            let events = await CalendarAccessPolicy.requestFullAccess(from: .agendaToggle, alreadyGranted: already) {
-                (try? await self.eventStore.requestFullAccessToEvents()) ?? false
+            let events: Bool
+            if already {
+                events = true
+            } else if CalendarAccessPolicy.mayRequestFullAccess(.agendaToggle) {
+                events = (try? await eventStore.requestFullAccessToEvents()) ?? false
+            } else {
+                events = false
             }
             _ = try? await eventStore.requestFullAccessToReminders()
             model.calendarAccess = events ? .granted : .denied
