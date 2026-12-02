@@ -318,6 +318,7 @@ final class DictationController {
     let fasterWhisper = FasterWhisperEngine()
     let elevenLabs = ElevenLabsScribeEngine()
     let openAI = OpenAITranscribeEngine()
+    let gemini = GeminiTranscribeEngine()
     private lazy var router = TranscriptionRouter(engines: TranscriptionEngineKind.allCases.map { engine($0) })
     /// The chosen engine for this turn, when it is ready.
     private var turnEngine: (any TranscriptionEngine)?
@@ -337,6 +338,7 @@ final class DictationController {
         case .fasterWhisper: fasterWhisper
         case .elevenLabs: elevenLabs
         case .openAI: openAI
+        case .gemini: gemini
         }
     }
 
@@ -350,7 +352,7 @@ final class DictationController {
         case .whisper: whisper.isDownloaded
         case .appleAnalyzer: SpeechEngineBoard.shared.states[.appleAnalyzer] == .ready
         case .fasterWhisper: fasterWhisper.isDownloaded
-        case .elevenLabs, .openAI: CloudKeys.has(kind)
+        case .elevenLabs, .openAI, .gemini: CloudKeys.has(kind)
         case .apple: false
         }
     }

@@ -85,7 +85,41 @@ final class VoiceSettings {
     private(set) var geminiKeySaved: Bool
     /// The voice names the OpenAI and Gemini pickers write (`voice.openai.voice`, `voice.gemini.voice`).
     var openAIVoice: String { didSet { defaults.set(openAIVoice, forKey: "voice.openai.voice") } }
-    var geminiVoice: String { didSet { defaults.set(geminiVoice, forKey: "voice.gemini.voice") } }
+    var geminiVoice: String { didSet { defaults.set(geminiVoice, forKey: GeminiTTSVoice.voiceKey) } }
+    /// Human-readable label for a selected Extended Voice Library or custom `voice_...` persona.
+    var geminiVoiceLabel: String? {
+        didSet {
+            if let label = geminiVoiceLabel, !label.isEmpty {
+                defaults.set(label, forKey: GeminiTTSVoice.voiceLabelKey)
+            } else {
+                defaults.removeObject(forKey: GeminiTTSVoice.voiceLabelKey)
+            }
+        }
+    }
+    var geminiModel: GeminiTTSModel {
+        didSet { defaults.set(geminiModel.rawValue, forKey: GeminiTTSVoice.modelKey) }
+    }
+    var geminiFactors: GeminiVoiceFactors {
+        didSet { GeminiTTSVoice.saveFactors(geminiFactors, defaults: defaults) }
+    }
+    /// Smart cleanup and spoken voice editing when Gemini 3.5 Transcribe is chosen for Speech to text.
+    var geminiSmartTranscribe: Bool {
+        didSet { defaults.set(geminiSmartTranscribe, forKey: "dictation.gemini.smartMode") }
+    }
+    var geminiLiveModel: GeminiLiveProtocol.Model {
+        didSet { defaults.set(geminiLiveModel.rawValue, forKey: "voice.gemini.liveModel") }
+    }
+    var geminiVoiceDisplayName: String {
+        if let label = geminiVoiceLabel, !label.isEmpty { return label }
+        if let prebuilt = GeminiVoiceCatalog.voices.first(where: { $0.id == geminiVoice }) {
+            return "\(prebuilt.title), \(prebuilt.detail)"
+        }
+        return geminiVoice
+    }
+    func selectGeminiVoice(id: String, displayName: String?) {
+        geminiVoiceLabel = displayName
+        geminiVoice = id
+    }
     var openAIBaseURL: String? { UserDefaults.standard.string(forKey: "voice.openai.baseURL") }
     var openAIModel: String { UserDefaults.standard.string(forKey: "voice.openai.model") ?? UltronCloudVoice.openAIModel }
     private var fallbackMessage: String?
@@ -139,7 +173,13 @@ final class VoiceSettings {
         openAIKeySaved = Keychain.get("openai-tts.api-key") != nil
         geminiKeySaved = Keychain.get("gemini-tts.api-key") != nil
         openAIVoice = UserDefaults.standard.string(forKey: "voice.openai.voice") ?? UltronCloudVoice.openAIVoice
-        geminiVoice = GeminiVoiceCatalog.resolve(stored: UserDefaults.standard.string(forKey: "voice.gemini.voice"))
+        geminiVoiceLabel = UserDefaults.standard.string(forKey: GeminiTTSVoice.voiceLabelKey)
+        geminiVoice = GeminiTTSVoice.resolvedVoice(defaults: .standard)
+        geminiModel = GeminiTTSModel.resolve(stored: UserDefaults.standard.string(forKey: GeminiTTSVoice.modelKey))
+        geminiFactors = GeminiTTSVoice.loadFactors(defaults: .standard)
+        geminiSmartTranscribe = UserDefaults.standard.object(forKey: "dictation.gemini.smartMode") as? Bool ?? true
+        geminiLiveModel = UserDefaults.standard.string(forKey: "voice.gemini.liveModel")
+            .flatMap(GeminiLiveProtocol.Model.init(rawValue:)) ?? .live
         kokoroReady = kokoroSetUp
         elevenLabsPause = ElevenLabsPause(persistedUntil: pausedUntil)
         if kokoroSetUp { verifyKokoro() }

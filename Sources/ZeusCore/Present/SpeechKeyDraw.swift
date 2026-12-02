@@ -6,7 +6,7 @@ import Foundation
 /// while the field is empty, and Cancel sits beside it. The key stays unspoken. Nothing is saved.
 public enum SpeechKeyAsk {
     public static let unread = "I can't read the speech key button."
-    public static let engines = ["Hidden", "Eleven", "Open"]
+    public static let engines = ["Hidden", "Eleven", "Open", "Gemini"]
     public static let saves = ["Hidden", "Dim", "Ready"]
 
     /// True for a direct ask about that button. The saved voice keys and dictation switches stay their own asks.
@@ -25,7 +25,12 @@ public enum SpeechKeyAsk {
     public static func line(engine: String, save: String) -> String {
         guard known(engine: engine, save: save) else { return unread }
         if engine == "Hidden" { return "The speech key button is hidden." }
-        let name = engine == "Eleven" ? "ElevenLabs" : "OpenAI speech"
+        let name: String
+        switch engine {
+        case "Eleven": name = "ElevenLabs"
+        case "Gemini": name = "Gemini speech"
+        default: name = "OpenAI speech"
+        }
         if save == "Dim" { return "The \(name) key button says Save key, and it is dim. Cancel is beside it." }
         return "The \(name) key button says Save key. Cancel is beside it."
     }

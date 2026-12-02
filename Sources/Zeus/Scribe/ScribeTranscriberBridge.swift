@@ -675,6 +675,7 @@ actor ScribeEngineHub {
             FasterWhisperEngine(),
             ElevenLabsScribeEngine(),
             OpenAITranscribeEngine(),
+            GeminiTranscribeEngine(),
         ]
         return TranscriptionRouter(engines: engines)
     }

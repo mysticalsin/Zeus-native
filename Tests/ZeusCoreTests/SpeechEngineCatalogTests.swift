@@ -16,7 +16,7 @@ struct SpeechEngineCatalogTests {
     }
 
     @Test func groupsSplitLocalFromCloud() {
-        #expect(TranscriptionEngineKind.engines(in: .cloud) == [.elevenLabs, .openAI])
+        #expect(TranscriptionEngineKind.engines(in: .cloud) == [.elevenLabs, .openAI, .gemini])
         #expect(TranscriptionEngineKind.engines(in: .onThisMac) == [.parakeet, .parakeetUltra, .whisperKit, .whisper, .appleAnalyzer, .apple, .fasterWhisper])
         #expect(TranscriptionEngineKind.Group.allCases.map(\.rawValue) == ["On this Mac", "Cloud"])
     }
@@ -28,6 +28,7 @@ struct SpeechEngineCatalogTests {
         }
         #expect(TranscriptionEngineKind.elevenLabs.keyAccount == "elevenlabs.api-key")
         #expect(TranscriptionEngineKind.openAI.keyAccount == "assistant.key.openAI")
+        #expect(TranscriptionEngineKind.gemini.keyAccount == "gemini-tts.api-key")
         #expect(TranscriptionEngineKind.engines(in: .onThisMac).allSatisfy { $0.keyAccount == nil })
     }
 

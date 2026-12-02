@@ -169,6 +169,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         CommandBarController.shared.close()
         ScreenUtilitiesController.shared.cancelOCRSelection()
         DisplayDeskController.shared.stop()
+        GeminiVoiceStudio.shared.stopAudio()
     }
 
     /// A voice saved outside the app (a script, another ZEUS) is picked up when the app comes forward.

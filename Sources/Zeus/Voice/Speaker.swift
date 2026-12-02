@@ -329,7 +329,7 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
                 settings.clearProviderPause(.gemini)
                 return voice
             }
-            if Self.countsAsFailure() { settings.noteProviderFailure(.gemini, reason: .offline) }
+            if Self.countsAsFailure(), !settings.isProviderPaused(.gemini) { settings.noteProviderFailure(.gemini, reason: .offline) }
             return nil
         case .kokoro:
             if await speakKokoro(text, voice: settings.kokoroVoice, speed: settings.kokoroSpeed, began: began) {
@@ -578,23 +578,170 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
         return voice
     }
 
-    /// Gemini returns the whole sentence as base64 PCM, so it is decoded and scheduled in one piece.
+    /// Reads Gemini 3.8 TTS Interactions API SSE (`stream: true`) completely off the main actor,
+    /// pushing decoded 24 kHz PCM chunks as they arrive and falling back to unary JSON if the server responds non-SSE.
+    private nonisolated static func collectGeminiAudioStream(
+        session: URLSession,
+        request: URLRequest,
+        deadline: Date,
+        onChunk: @escaping @Sendable (Data) async -> Bool
+    ) async -> (status: Int, deliveredAny: Bool, timedOutBeforeFirstAudio: Bool, threw: Bool) {
+        var deliveredAny = false
+        var pendingByte: UInt8?
+        let maxSSELineBytes = 4 * 1024 * 1024
+        let maxUnaryBytes = 16 * 1024 * 1024
+        func emitAligned(_ raw: Data) async -> Bool {
+            var aligned = Data()
+            if let carry = pendingByte {
+                aligned.reserveCapacity(raw.count + 1)
+                aligned.append(carry)
+                aligned.append(raw)
+                pendingByte = nil
+            } else {
+                aligned = raw
+            }
+            if aligned.count % 2 == 1 {
+                pendingByte = aligned.removeLast()
+            }
+            guard !aligned.isEmpty else { return true }
+            deliveredAny = true
+            return await onChunk(aligned)
+        }
+        do {
+            let (bytes, response) = try await session.bytes(for: request)
+            let http = response as? HTTPURLResponse
+            let status = http?.statusCode ?? 200
+            guard status == 200 else {
+                return (status, false, false, false)
+            }
+            let contentType = http?.value(forHTTPHeaderField: "Content-Type")?.lowercased() ?? ""
+            if contentType.contains("text/event-stream") {
+                var parser = GeminiTTSStreamParser()
+                var lineBuffer = Data()
+                lineBuffer.reserveCapacity(4_096)
+                for try await byte in bytes {
+                    if Task.isCancelled { return (status, deliveredAny, false, false) }
+                    if !deliveredAny, Date() > deadline {
+                        return (status, false, true, false)
+                    }
+                    if byte == 0x0A {
+                        let line = String(decoding: lineBuffer, as: UTF8.self)
+                        lineBuffer.removeAll(keepingCapacity: true)
+                        if let event = parser.feedLine(line) {
+                            switch event {
+                            case .audio(let pcm):
+                                if !(await emitAligned(pcm)) { return (status, deliveredAny, false, false) }
+                            case .completed:
+                                return (status, deliveredAny, false, false)
+                            case .error:
+                                return (500, deliveredAny, false, false)
+                            }
+                        }
+                    } else {
+                        if lineBuffer.count >= maxSSELineBytes {
+                            return (500, deliveredAny, false, false)
+                        }
+                        lineBuffer.append(byte)
+                    }
+                }
+                if !lineBuffer.isEmpty, let event = parser.feedLine(String(decoding: lineBuffer, as: UTF8.self)) {
+                    switch event {
+                    case .audio(let pcm):
+                        _ = await emitAligned(pcm)
+                    case .completed:
+                        return (status, deliveredAny, false, false)
+                    case .error:
+                        return (500, deliveredAny, false, false)
+                    }
+                }
+                if let event = parser.finish() {
+                    switch event {
+                    case .audio(let pcm):
+                        _ = await emitAligned(pcm)
+                    case .completed:
+                        break
+                    case .error:
+                        return (500, deliveredAny, false, false)
+                    }
+                }
+                return (status, deliveredAny, false, false)
+            } else {
+                // Proxy or server returned a unary JSON envelope: decode once off-main.
+                var full = Data()
+                for try await byte in bytes {
+                    if Task.isCancelled { return (status, false, false, false) }
+                    if full.count >= maxUnaryBytes { return (500, false, false, false) }
+                    full.append(byte)
+                }
+                if let pcm = GeminiTTSRequest.pcm(fromResponse: full), !pcm.isEmpty {
+                    _ = await emitAligned(pcm)
+                }
+                return (status, deliveredAny, false, false)
+            }
+        } catch {
+            return (0, deliveredAny, false, true)
+        }
+    }
+
+    /// Streams Gemini 3.8 Flash / Flash-Lite TTS with `speech_metadata.style` factors off the main actor.
     private func speakGemini(_ text: String, began: Date) async -> String? {
-        guard let config = GeminiTTSVoice.config(),
-              let request = GeminiTTSRequest.makeRequest(text: text, config: config, timeout: 20) else { return nil }
+        let prepared = GeminiTTSVoice.preparedText(text)
+        guard let config = GeminiTTSVoice.config(stream: true),
+              let request = GeminiTTSRequest.makeRequest(text: prepared, config: config, timeout: 25) else { return nil }
+        let deadline = began.addingTimeInterval(VoiceTTSChain.firstAudioTimeout + 4)
         let feeder = PCMStreamFeeder(chain: chain) { [weak self] in self?.markAudioReady() }
         feeder.process = { [weak self] samples, rate in self?.speechOutput.process(samples, sampleRate: rate) ?? samples }
-        do {
-            let (data, response) = try await Self.urlSession.data(for: request)
-            guard (response as? HTTPURLResponse)?.statusCode == 200, let pcm = GeminiTTSRequest.pcm(fromResponse: data) else { return nil }
-            guard SpeechAttemptPolicy.mayPlay(cancelled: Task.isCancelled) else { return nil }
-            feeder.push(pcm)
-            feeder.finish()
+        let session = Self.urlSession
+        let attempt = Task { () -> String? in
+            let result = await Self.collectGeminiAudioStream(session: session, request: request, deadline: deadline) { chunk in
+                await MainActor.run {
+                    guard !Task.isCancelled else { feeder.discard(); return false }
+                    feeder.push(chunk)
+                    return true
+                }
+            }
+            if result.status == 401 || result.status == 403 {
+                if Self.countsAsFailure() { VoiceSettings.shared.noteProviderFailure(.gemini, reason: .http401) }
+                feeder.discard()
+                return nil
+            }
+            if result.status == 429 {
+                if Self.countsAsFailure() { VoiceSettings.shared.noteProviderFailure(.gemini, reason: .quota) }
+                feeder.discard()
+                return nil
+            }
+            if result.timedOutBeforeFirstAudio {
+                feeder.discard()
+                return nil
+            }
+            if result.threw || result.status != 200 {
+                if Task.isCancelled || !result.deliveredAny {
+                    feeder.discard()
+                    return nil
+                }
+                feeder.finish()
+                return feeder.scheduledAny ? config.voice : nil
+            }
+            if SpeechAttemptPolicy.mayPlay(cancelled: Task.isCancelled) {
+                feeder.finish()
+            } else {
+                feeder.discard()
+            }
             return feeder.scheduledAny ? config.voice : nil
-        } catch {
-            feeder.discard()
-            return nil
         }
+        let timer = Task {
+            try? await Task.sleep(for: .seconds(VoiceTTSChain.firstAudioTimeout + 4))
+            guard !Task.isCancelled else { return }
+            if !feeder.receivedAny { attempt.cancel() }
+        }
+        let voice = await withTaskCancellationHandler {
+            await attempt.value
+        } onCancel: {
+            attempt.cancel()
+            timer.cancel()
+        }
+        timer.cancel()
+        return voice
     }
 
     private func speakKokoro(_ text: String, voice: String, speed: Double, began: Date) async -> Bool {
@@ -802,6 +949,7 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
         switch engine {
         case "elevenlabs": lastElevenModel ?? ElevenLabsQuality.fastModel
         case "openai": OpenAITTSVoice.config()?.model ?? "-"
+        case "gemini": VoiceSettings.shared.geminiModel.rawValue
         default: "-"
         }
     }

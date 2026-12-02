@@ -24940,6 +24940,7 @@ final class VoiceTurnController {
         case nil: engine = "Hidden"
         case .elevenLabs: engine = "Eleven"
         case .openAI: engine = "Open"
+        case .gemini: engine = "Gemini"
         default: engine = "Other"
         }
         let save: String
