@@ -144,7 +144,8 @@ struct EndToEndFeatureProofTests {
                 .init(number: 101, identityToken: "tok-101", isPresent: true, title: "Zeus Settings", ownerName: "Zeus"),
             ]
         )
-        #expect(picker.finishLoading(.loaded(snapshot), generation: generation))
+        let loaded = picker.finishLoading(.loaded(snapshot), generation: generation)
+        #expect(loaded)
         let outcome = picker.selectSource(.window(number: 101, identityToken: "tok-101"))
         if case .selected = outcome { } else {
             Issue.record("expected window selection to succeed, got \(outcome)")
@@ -218,7 +219,8 @@ struct EndToEndFeatureProofTests {
         let initReply = mcp.handle(Data(#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26"}}"#.utf8))
         #expect(initReply != nil)
         _ = mcp.handle(Data(#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#.utf8))
-        let toolsData = try #require(mcp.handle(Data(#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#.utf8)))
+        let toolsReply = mcp.handle(Data(#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#.utf8))
+        let toolsData = try #require(toolsReply)
         let toolsJSON = String(decoding: toolsData, as: UTF8.self)
         #expect(toolsJSON.contains("zeus_speak"))
         #expect(toolsJSON.contains("zeus_voice_config"))
