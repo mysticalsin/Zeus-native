@@ -104,6 +104,7 @@ final class FacePresenceController {
     @ObservationIgnored private var enrollmentWatchdog: Task<Void, Never>?
     @ObservationIgnored private(set) var consentTask: Task<Void, Never>?
     @ObservationIgnored private var observers: [(center: NotificationCenter, token: NSObjectProtocol)] = []
+    @ObservationIgnored private var activeCaptureOwners: Set<String> = []
 
     private struct EnrollmentSession {
         let token: Int
@@ -206,9 +207,23 @@ final class FacePresenceController {
     func willSleepNotice() { send(.willSleep) }
     func didWakeNotice() { send(.didWake(uptime: environment.uptime(), session: environment.sessionState())) }
 
+    /// Ref-counted pause while another Zeus surface (teleprompter, camera preview) holds the camera.
+    func setZeusCapture(owner: String, active: Bool) {
+        let wasActive = !activeCaptureOwners.isEmpty
+        if active {
+            activeCaptureOwners.insert(owner)
+        } else {
+            activeCaptureOwners.remove(owner)
+        }
+        let nowActive = !activeCaptureOwners.isEmpty
+        if nowActive != wasActive {
+            send(.zeusCapture(active: nowActive, uptime: environment.uptime()))
+        }
+    }
+
     /// The teleprompter holds the camera while it records: face presence pauses, then resumes.
     func teleprompterCapture(active: Bool) {
-        send(.zeusCapture(active: active, uptime: environment.uptime()))
+        setZeusCapture(owner: "teleprompter", active: active)
     }
 
     func tick() { send(.tick(uptime: environment.uptime())) }

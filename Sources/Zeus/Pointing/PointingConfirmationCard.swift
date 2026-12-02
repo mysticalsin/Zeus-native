@@ -8,13 +8,14 @@ import ZeusCore
 @MainActor
 final class PointingConfirmationCardController {
     private var panel: PointingConfirmationPanel?
-    private var escapeMonitor: Any?
+    private var escapeMonitors: [Any] = []
     private var activeID: String?
     var visibleInShare = false
     var onAccept: ((String) -> Void)?
     var onDecline: ((String) -> Void)?
 
     var isVisible: Bool { panel?.isVisible == true }
+    var activeCardID: String? { activeID }
     var ownedWindows: [NSWindow] { panel.map { [$0] } ?? [] }
 
     isolated deinit {
@@ -77,7 +78,7 @@ final class PointingConfirmationCardController {
 
     private func installEscapeMonitor() {
         removeEscapeMonitor()
-        escapeMonitor = PointingConfirmationMonitors.installEscape { [weak self] in
+        escapeMonitors = PointingConfirmationMonitors.installEscape { [weak self] in
             guard let self, let id = self.activeID else { return }
             self.hide()
             self.onDecline?(id)
@@ -85,10 +86,10 @@ final class PointingConfirmationCardController {
     }
 
     private func removeEscapeMonitor() {
-        if let escapeMonitor {
-            NSEvent.removeMonitor(escapeMonitor)
-            self.escapeMonitor = nil
+        for monitor in escapeMonitors {
+            NSEvent.removeMonitor(monitor)
         }
+        escapeMonitors.removeAll()
     }
 
     private static func frameOrigin(near point: CGPoint, size: CGSize) -> CGPoint {
@@ -103,11 +104,22 @@ final class PointingConfirmationCardController {
 }
 
 private enum PointingConfirmationMonitors {
-    nonisolated static func installEscape(_ onEscape: @escaping @MainActor @Sendable () -> Void) -> Any? {
-        NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { event in
+    nonisolated static func installEscape(_ onEscape: @escaping @MainActor @Sendable () -> Void) -> [Any] {
+        var installed: [Any] = []
+        if let global = NSEvent.addGlobalMonitorForEvents(matching: .keyDown, handler: { event in
             guard event.keyCode == 53 else { return }
             MainActor.assumeIsolated { onEscape() }
+        }) {
+            installed.append(global)
         }
+        if let local = NSEvent.addLocalMonitorForEvents(matching: .keyDown, handler: { event in
+            guard event.keyCode == 53 else { return event }
+            MainActor.assumeIsolated { onEscape() }
+            return nil
+        }) {
+            installed.append(local)
+        }
+        return installed
     }
 }
 

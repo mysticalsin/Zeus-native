@@ -42,6 +42,16 @@ final class SystemHUDMonitor {
                     MusicLaunchBlockerController.shared.shouldSwallowMediaKey(key)
                 }
             },
+            shouldInterceptHUD: {
+                MainActor.assumeIsolated {
+                    SystemHUDSettings.replaceSystemEnabled { SettingsStore.shared.bool($0) }
+                }
+            },
+            shouldInterceptCursorBrightness: {
+                MainActor.assumeIsolated {
+                    SettingsStore.shared.bool(DisplayDeskHardwarePolicy.cursorKeysSettingID)
+                }
+            },
             onChange: { [weak self] in self?.noteExternalChange() }
         )
         refreshEventTap()

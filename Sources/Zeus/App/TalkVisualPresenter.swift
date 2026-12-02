@@ -60,6 +60,11 @@ final class TalkVisualPresenter: TalkVisualPresenting {
          reduceMotion: @escaping @MainActor () -> Bool = { Motion.reduced }) {
         self.screens = screens
         self.reduceMotion = reduceMotion
+        TalkVisualPresenterBridge.shared = self
+    }
+
+    func applyScreenSharePolicy(visibleInShare: Bool) {
+        overlay.applyScreenSharePolicy(visibleInShare: visibleInShare)
     }
 
     static func currentScreens() -> [Screen] {

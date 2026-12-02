@@ -107,7 +107,16 @@ struct EqualiserCardActions {
 
     func setVolume(of row: EqualiserRow, percent: Double) {
         var settings = row.settings
-        settings.volume = percent.isNaN ? 1 : min(max(percent, 0), 100) / 100
+        if percent.isNaN {
+            settings.volume = 1
+            settings.boost = 1
+        } else if percent <= 100 {
+            settings.volume = min(max(percent, 0), 100) / 100
+            settings.boost = 1
+        } else {
+            settings.volume = 1
+            settings.boost = min(SoundDesk.boostCeiling, percent / 100)
+        }
         controller.update(settings.clamped())
     }
 

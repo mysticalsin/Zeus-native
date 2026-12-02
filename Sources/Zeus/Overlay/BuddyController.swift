@@ -345,6 +345,7 @@ final class BuddyController: NSObject {
 
     /// A click while the companion is pointing. Return true when a guide consumed it.
     var onPointingClick: (@MainActor (CGPoint) -> Bool)?
+    var onPointingReturnedHome: (@MainActor () -> Void)?
 
     /// The next click or key removes the ring and sends the companion home.
     private func clearRing() {
@@ -482,12 +483,14 @@ final class BuddyController: NSObject {
         } else if let returnAt = state.returnAt, now >= returnAt {
             pointing = nil
             startReturn(now: now)
+            onPointingReturnedHome?()
             return
         }
         pointing = state
     }
 
     private func startReturn(now: CFTimeInterval) {
+        stopPointingClickMonitor()
         let home = followTarget()
         let curve = VisualFlight.plan(from: model.position, to: home, departureTangent: landingTangent, reducedMotion: Motion.reduced)
         flight = ActiveFlight(curve: curve, start: now, returning: true, mouseAtStart: NSEvent.mouseLocation)

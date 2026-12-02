@@ -17,9 +17,14 @@ struct SoundDeskSnapshot: Equatable {
 /// A route is attempted on the process output list and reported refused when the device does not take it.
 struct SoundDeskMacPort: SoundDeskPort {
     var applyAppGain: (@MainActor @Sendable (String, Double) -> Bool)?
+    var applyAppRoute: (@MainActor @Sendable (String, String?) -> Bool)?
 
-    init(applyAppGain: (@MainActor @Sendable (String, Double) -> Bool)? = nil) {
+    init(
+        applyAppGain: (@MainActor @Sendable (String, Double) -> Bool)? = nil,
+        applyAppRoute: (@MainActor @Sendable (String, String?) -> Bool)? = nil
+    ) {
         self.applyAppGain = applyAppGain
+        self.applyAppRoute = applyAppRoute
     }
 
     func perform(_ effect: SoundDesk.Effect) -> SoundDeskPortAnswer {
@@ -31,6 +36,10 @@ struct SoundDeskMacPort: SoundDeskPort {
             let accepted = MainActor.assumeIsolated { applyAppGain(id, unit) }
             return SoundDeskPortAnswer(accepted: accepted)
         case .routeApp(let id, let uid):
+            if let applyAppRoute, Thread.isMainThread {
+                let accepted = MainActor.assumeIsolated { applyAppRoute(id, uid) }
+                if accepted { return SoundDeskPortAnswer(accepted: true) }
+            }
             return SoundDeskPortAnswer(accepted: route(id: id, uid: uid))
         case .writeInputMute(let muted):
             return SoundDeskPortAnswer(accepted: writeMute(muted))

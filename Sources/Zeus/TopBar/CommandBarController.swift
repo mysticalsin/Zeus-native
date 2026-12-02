@@ -26,6 +26,7 @@ final class CommandBarController {
     private(set) var results: [CommandBarEngine.Item] = []
     private(set) var selectedIndex = 0
     private(set) var isVisible = false
+    private(set) var openToken = UUID()
 
     @ObservationIgnored private weak var topBar: TopBarModel?
     @ObservationIgnored private var panel: NSPanel?
@@ -48,12 +49,16 @@ final class CommandBarController {
 
     func open(topBar: TopBarModel) {
         self.topBar = topBar
-        frontAppPID = NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0
+        let currentPID = NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0
+        if currentPID != ProcessInfo.processInfo.processIdentifier {
+            frontAppPID = currentPID
+        }
         query = ""
         selectedIndex = 0
         spotlightItems = []
         rebuildIndex(topBar: topBar)
         refreshResults()
+        openToken = UUID()
         showPanel()
         installKeyboardMonitor()
         isVisible = true
@@ -77,9 +82,15 @@ final class CommandBarController {
         execute(results[selectedIndex])
     }
 
+    private func reactivatePriorApp(_ pid: pid_t) {
+        guard pid > 0, pid != ProcessInfo.processInfo.processIdentifier else { return }
+        NSRunningApplication(processIdentifier: pid)?.activate()
+    }
+
     func execute(_ item: CommandBarEngine.Item) {
         let topBar = self.topBar
         let menuElement = menuElementsByID[item.id]
+        let priorPID = frontAppPID
         close()
         switch item.category {
         case .application:
@@ -90,33 +101,47 @@ final class CommandBarController {
         case .clipboard:
             if let topBar { ScreenUtilitiesController.copyPlainString(item.payload, topBar: topBar) }
         case .snippet:
-            if let topBar { ScreenUtilitiesController.copyPlainString(item.payload, topBar: topBar) }
+            let expanded = SnippetStore.shared.expand(trigger: item.payload) ?? item.subtitle
+            if let topBar { ScreenUtilitiesController.copyPlainString(expanded, topBar: topBar) }
         case .port:
             if let pid = Int32(item.payload) {
                 MaintenanceController.shared.stopPort(pid: pid)
                 topBar?.show(.hint("Sent stop signal to \(item.title)."))
             }
         case .setting:
-            topBar?.openSettings()
+            if let section = SettingsCatalog.all.first(where: { $0.id == item.payload })?.section.rawValue.lowercased(),
+               let openSection = DeepLinks.openSettings {
+                openSection(section)
+            } else {
+                topBar?.openSettings()
+            }
         case .menuItem:
+            reactivatePriorApp(priorPID)
             if let element = menuElement {
-                _ = AXUIElementPerformAction(element, kAXPressAction as CFString)
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(60))
+                    _ = AXUIElementPerformAction(element, kAXPressAction as CFString)
+                }
             }
         case .action:
-            runQuickAction(id: item.payload, topBar: topBar)
+            runQuickAction(id: item.payload, topBar: topBar, priorPID: priorPID)
         }
     }
 
-    private func runQuickAction(id: String, topBar: TopBarModel?) {
+    private func runQuickAction(id: String, topBar: TopBarModel?, priorPID: pid_t) {
         switch id {
         case "ocr":
             if let topBar { ScreenUtilitiesController.shared.startRegionOCR(topBar: topBar) }
         case "color":
             if let topBar { ScreenUtilitiesController.shared.pickColor(topBar: topBar) }
         case "pastePlain":
-            if let topBar { ScreenUtilitiesController.pasteWithoutFormatting(topBar: topBar) }
+            if let topBar { ScreenUtilitiesController.pasteWithoutFormatting(topBar: topBar, targetPID: priorPID) }
         case "fillWindow":
-            _ = MenuBarSnapWindow.fillWithoutSpace()
+            reactivatePriorApp(priorPID)
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(60))
+                _ = TilingController.shared.fillFocusedWindow()
+            }
         case "micMute":
             SoundDeskModel.shared.toggleMicrophoneMute()
         case "quitAll":
@@ -142,7 +167,11 @@ final class CommandBarController {
             QuickUtilitiesController.shared.toggleSystemOutputMute()
         case "portsRefresh":
             MaintenanceController.shared.refreshPorts()
-            topBar?.openSettings()
+            if let openSection = DeepLinks.openSettings {
+                openSection("features")
+            } else {
+                topBar?.openSettings()
+            }
         default:
             break
         }
@@ -151,6 +180,17 @@ final class CommandBarController {
     private func rebuildIndex(topBar: TopBarModel) {
         var items: [CommandBarEngine.Item] = Self.builtInActions()
         items.append(contentsOf: Self.installedApplications())
+        items.append(contentsOf: SnippetStore.shared.snippets.map { snippet in
+            CommandBarEngine.Item(
+                id: "snippet:\(snippet.trigger)",
+                category: .snippet,
+                title: snippet.trigger,
+                subtitle: snippet.body,
+                keywords: "\(snippet.trigger) \(snippet.body) snippet expand",
+                symbol: snippet.pinned ? "pin.fill" : "text.insert",
+                payload: snippet.trigger
+            )
+        })
         items.append(contentsOf: topBar.clipboard.entries.prefix(20).map { entry in
             CommandBarEngine.Item(
                 id: "clip:\(entry.id.uuidString)",
@@ -434,6 +474,7 @@ final class CommandBarController {
 
 private struct CommandBarView: View {
     let controller: CommandBarController
+    @FocusState private var queryFocused: Bool
 
     var body: some View {
         VStack(spacing: 0) {
@@ -441,13 +482,14 @@ private struct CommandBarView: View {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(Theme.cloudSecondary)
-                TextField("Search apps, menus, files, clipboard, :ports, actions...", text: Binding(
+                TextField("Search apps, menus, files, snippets, clipboard, :ports, actions...", text: Binding(
                     get: { controller.query },
                     set: { controller.query = $0 }
                 ))
                 .textFieldStyle(.plain)
                 .font(.system(size: 15, weight: .medium))
                 .foregroundStyle(Theme.cloudPrimary)
+                .focused($queryFocused)
                 .accessibilityLabel("Zeus command search")
                 Button {
                     controller.close()
@@ -461,6 +503,8 @@ private struct CommandBarView: View {
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 13)
+            .onAppear { queryFocused = true }
+            .onChange(of: controller.openToken) { _, _ in queryFocused = true }
 
             Divider().overlay(Color.white.opacity(0.1))
 

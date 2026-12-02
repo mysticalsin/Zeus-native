@@ -118,6 +118,7 @@ final class FinderUtilityController {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = arguments
+        process.standardInput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
         let collector: PipeCollector?
         if captureStdout {
@@ -179,11 +180,13 @@ final class FinderUtilityController {
         }
 
         let outcome: String
+        let destURL = URL(fileURLWithPath: plan.destinationAppPath)
+        var movedToRollback = false
         do {
-            let destURL = URL(fileURLWithPath: plan.destinationAppPath)
             if let rollback = plan.rollbackPath {
                 // Keep a rollback copy before replacing an existing installed app.
                 try fm.moveItem(at: destURL, to: URL(fileURLWithPath: rollback))
+                movedToRollback = true
             }
             try fm.copyItem(at: URL(fileURLWithPath: plan.sourceAppPath), to: destURL)
             if trashDMG {
@@ -191,6 +194,13 @@ final class FinderUtilityController {
             }
             outcome = "Installed \(plan.appName) to Applications."
         } catch {
+            if movedToRollback, let rollback = plan.rollbackPath {
+                let rollbackURL = URL(fileURLWithPath: rollback)
+                if fm.fileExists(atPath: destURL.path) {
+                    try? fm.removeItem(at: destURL)
+                }
+                try? fm.moveItem(at: rollbackURL, to: destURL)
+            }
             outcome = "Install failed: \(error.localizedDescription)"
         }
         await detach()

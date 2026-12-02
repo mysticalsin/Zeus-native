@@ -55,12 +55,7 @@ final class LockChimeController {
             MainActor.assumeIsolated { self?.handleEngineConfigurationChange() }
         }
         tokens.append((NotificationCenter.default, configToken))
-        let lid = LidMonitor()
-        lid.onChange = { [weak self] closed in
-            self?.handle(closed ? .willSleep : .didWake)
-        }
-        lid.start()
-        lidMonitor = lid
+        syncLidMonitor()
     }
 
     func stop() {
@@ -76,11 +71,27 @@ final class LockChimeController {
         started = false
     }
 
+    private func syncLidMonitor() {
+        if settings.enabled {
+            guard lidMonitor == nil else { return }
+            let lid = LidMonitor()
+            lid.onChange = { [weak self] closed in
+                self?.handle(closed ? .willSleep : .didWake)
+            }
+            lid.start()
+            lidMonitor = lid
+        } else {
+            lidMonitor?.stop()
+            lidMonitor = nil
+        }
+    }
+
     /// Settings changed. A new file is read here, not while the Mac is going to sleep.
     func reload() {
         let next = ChimeSettingsPersistence.load(defaults: .standard)
         let sameFiles = next.close == settings.close && next.open == settings.open
         settings = next
+        if started { syncLidMonitor() }
         if !sameFiles { installChosenFiles() }
     }
 
@@ -94,7 +105,8 @@ final class LockChimeController {
         startPlayback(event, obeySettings: false)
     }
 
-    func chooseFile(for event: ChimeEvent) {
+    @discardableResult
+    func chooseFile(for event: ChimeEvent) -> String? {
         let panel = NSOpenPanel()
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
@@ -102,22 +114,23 @@ final class LockChimeController {
         panel.allowedContentTypes = [.audio]
         panel.prompt = "Choose sound"
         panel.message = "Zeus reads this file when it plays. The file stays where it is."
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard panel.runModal() == .OK, let url = panel.url else { return nil }
         guard case .success = ChimeFileAccess.measureRegularFile(at: url.path) else {
             log.error("chosen chime file is not a regular audio file. Keeping the built-in chime.")
-            return
+            return "Choose a local audio file on this Mac."
         }
         let seconds = Self.duration(of: url)
         let stored = ChimeSettingsImport.storedPath(path: url.path, readable: true, seconds: seconds)
         guard !stored.isEmpty else {
             log.error("chosen chime file is not a short regular audio file. Keeping the built-in chime.")
-            return
+            return "Choose a short readable audio file (under \(Int(ChimeAudioLimits.maxSeconds)) seconds)."
         }
         let bookmark = (try? url.bookmarkData(options: [.withSecurityScope, .securityScopeAllowOnlyReadAccess]))
             ?? (try? url.bookmarkData())
         ChimeSettingsPersistence.saveBookmark(bookmark, event: event, defaults: .standard)
         SettingsStore.shared.set(ChimeSettingsKey.pathID(event), stored)
         reload()
+        return nil
     }
 
     /// Header length only. Zero when the file cannot be read as audio, so it is not stored.

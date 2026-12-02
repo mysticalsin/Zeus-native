@@ -320,9 +320,19 @@ final class TilingController {
     }
 
     /// Fills the front standard window to its display's visible frame without creating a new Space.
+    /// When auto-tiling is active, floats the window first so the next layout pass does not snap it back.
     @discardableResult
     func fillFocusedWindow() -> Bool {
         guard !isFixture else { return false }
+        if running, active, !isPaused, services.driver.isTrusted {
+            let front = services.driver.frontmost()
+            syncFocus(front)
+            if focusIsFront, let focused = layout.focused, !layout.floating.contains(focused) {
+                let displays = services.driver.displays()
+                let outcome = TileResolver.resolve(.toggleFloat, times: 1, in: layout, displays: displays, config: engineConfig)
+                layout = outcome.state
+            }
+        }
         return MenuBarSnapWindow.fillWithoutSpace()
     }
 

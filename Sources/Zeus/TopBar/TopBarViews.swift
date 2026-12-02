@@ -295,12 +295,12 @@ struct TopBarHeader: View {
             .background(Capsule().fill(GlanceTint.capsule))
             .overlay(Capsule().strokeBorder(GlanceTint.capsuleRim, lineWidth: 1))
             Spacer(minLength: 0)
-            if let earbuds = topBar.earbudsStatus, let levels = earbuds.compactLevels {
+            if let earbuds = topBar.earbudsStatus {
                 HStack(spacing: 4) {
                     Image(systemName: "headphones")
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(Theme.leaf)
-                    Text(levels)
+                    Text(earbuds.compactLevels ?? earbuds.displayName)
                         .font(TopBarStyle.label(10, .semibold).monospacedDigit())
                         .foregroundStyle(Theme.cloudSecondary)
                         .lineLimit(1)
@@ -1324,6 +1324,10 @@ enum ClipboardPinVoice {
 
 struct ClipboardPage: View {
     let topBar: TopBarModel
+    @State private var showSnippets = false
+    @State private var newTrigger = ""
+    @State private var newBody = ""
+    @State private var snippetError = ""
 
     private var filtered: [ClipboardEntry] {
         let found = Set(topBar.clipboard.search(ClipboardSearchState.shared.query).map(\.id))
@@ -1331,11 +1335,13 @@ struct ClipboardPage: View {
     }
 
     var body: some View {
-        if topBar.clipboard.entries.isEmpty {
+        if topBar.clipboard.entries.isEmpty && !showSnippets {
             VStack(spacing: 8) {
                 AccessPrompt(symbol: "doc.on.clipboard", title: "Clipboard empty",
                              detail: "Copy anything. Click an item to copy it again. Passwords that password managers mark as concealed are never kept.",
-                             button: nil) {}
+                             button: TopBarStyle.isSnapshot ? nil : "Snippets") {
+                    showSnippets = true
+                }
             }
         } else {
             VStack(spacing: 6) {
@@ -1359,8 +1365,12 @@ struct ClipboardPage: View {
                     if !TopBarStyle.isSnapshot {
                         NotchTextField(text: Binding(get: { ClipboardSearchState.shared.query }, set: { ClipboardSearchState.shared.query = $0 }),
                                        placeholder: "Search", onSubmit: {})
-                            .frame(width: 130, height: 22)
+                            .frame(width: 118, height: 22)
                             .accessibilityLabel("Search the clipboard")
+                        GlyphButton(symbol: "text.insert", size: 10, tint: Theme.cloudSecondary, label: "Snippets",
+                                    active: showSnippets, value: showSnippets ? "on" : "off") {
+                            showSnippets.toggle()
+                        }
                         GlyphButton(symbol: "text.viewfinder", size: 10, tint: Theme.cloudSecondary, label: "Capture text (OCR)") {
                             ScreenUtilitiesController.shared.startRegionOCR(topBar: topBar)
                         }
@@ -1371,6 +1381,88 @@ struct ClipboardPage: View {
                     GlyphButton(symbol: "trash", size: 10, tint: Theme.cloudSecondary, label: "Clear clipboard") {
                         topBar.clipboard.clear()
                     }
+                }
+                if showSnippets && !TopBarStyle.isSnapshot {
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack(spacing: 6) {
+                            NotchTextField(text: $newTrigger, placeholder: ";trigger", onSubmit: saveSnippet)
+                                .frame(width: 96, height: 22)
+                                .accessibilityLabel("Snippet trigger")
+                            NotchTextField(text: $newBody, placeholder: "Text ({{date}}, {{time}}, {{clipboard}})", onSubmit: saveSnippet)
+                                .frame(maxWidth: .infinity, minHeight: 22, maxHeight: 22)
+                                .accessibilityLabel("Snippet text")
+                            Button("Save", action: saveSnippet)
+                                .buttonStyle(PressableStyle())
+                                .font(TopBarStyle.label(10, .semibold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 3)
+                                .background(Capsule().fill(Theme.accent))
+                        }
+                        if !snippetError.isEmpty {
+                            Text(snippetError)
+                                .font(TopBarStyle.label(10))
+                                .foregroundStyle(Theme.ember)
+                        }
+                        if !SnippetStore.shared.snippets.isEmpty {
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 6) {
+                                    ForEach(SnippetStore.shared.snippets) { snippet in
+                                        HStack(spacing: 4) {
+                                            Button(snippet.trigger) {
+                                                let expanded = SnippetStore.shared.expand(trigger: snippet.trigger) ?? snippet.body
+                                                ScreenUtilitiesController.copyPlainString(expanded, topBar: topBar)
+                                            }
+                                            .buttonStyle(PressableStyle())
+                                            .font(TopBarStyle.label(10, .semibold))
+                                            .foregroundStyle(Theme.cloudPrimary)
+                                            Button {
+                                                SnippetStore.shared.remove(trigger: snippet.trigger)
+                                            } label: {
+                                                Image(systemName: "xmark")
+                                                    .font(.system(size: 8, weight: .bold))
+                                                    .foregroundStyle(Theme.cloudQuiet)
+                                            }
+                                            .buttonStyle(.plain)
+                                            .accessibilityLabel("Delete snippet \(snippet.trigger)")
+                                        }
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 3)
+                                        .background(Capsule().fill(Color.white.opacity(0.08)))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 6)
+                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.05)))
+                }
+                if let color = ScreenUtilitiesController.shared.lastColor {
+                    HStack(spacing: 6) {
+                        Text(color.hex)
+                            .font(TopBarStyle.label(10.5, .bold))
+                            .foregroundStyle(Theme.cloudPrimary)
+                        ForEach([("HEX", color.hex), ("RGB", color.rgb), ("HSL", color.hsl), ("SwiftUI", color.swiftUI)], id: \.0) { label, value in
+                            Button(label) {
+                                ScreenUtilitiesController.shared.copyLastColorFormat(value, topBar: topBar)
+                            }
+                            .buttonStyle(PressableStyle())
+                            .font(TopBarStyle.label(10, .semibold))
+                            .foregroundStyle(Theme.cloudPrimary)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(Capsule().fill(Color.white.opacity(0.1)))
+                            .accessibilityLabel("Copy \(label) color \(value)")
+                        }
+                        Spacer(minLength: 0)
+                        GlyphButton(symbol: "xmark", size: 9, tint: Theme.cloudQuiet, label: "Dismiss color readout") {
+                            ScreenUtilitiesController.shared.clearLastColor()
+                        }
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.06)))
                 }
                 PageScroll(.vertical) {
                     VStack(spacing: 4) {
@@ -1385,6 +1477,15 @@ struct ClipboardPage: View {
                     Spacer()
                 }
             }
+        }
+    }
+
+    private func saveSnippet() {
+        let readout = SnippetStore.shared.save(trigger: newTrigger, body: newBody)
+        snippetError = readout
+        if readout.isEmpty {
+            newTrigger = ""
+            newBody = ""
         }
     }
 }
@@ -1426,7 +1527,8 @@ private struct ClipboardRow: View {
     private func pastePlain() {
         if entry.kind == .text || entry.kind == .link {
             topBar.copyText(entry.text)
-            ScreenUtilitiesController.pasteWithoutFormatting(topBar: topBar)
+            let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier
+            ScreenUtilitiesController.pasteWithoutFormatting(topBar: topBar, targetPID: pid)
         }
     }
 
@@ -1574,7 +1676,11 @@ struct ShelfPage: View {
                             ForEach(ShelfStacks.cells(topBar.shelf)) { cell in
                                 switch cell {
                                 case .item(let item):
-                                    ShelfCell(item: item, topBar: topBar).contextMenu { ShelfBrainMenu(url: item.url, item: item, fling: topBar.fling) }
+                                    ShelfCell(item: item, topBar: topBar).contextMenu {
+                                        ShelfBrainMenu(url: item.url, item: item, fling: topBar.fling) { message in
+                                            topBar.show(.hint(message))
+                                        }
+                                    }
                                 case .stack(let id, let items):
                                     FlingStackCell(stack: id, items: items, topBar: topBar) { openStack = id }
                                 }

@@ -186,13 +186,12 @@ struct SpinnerView: View {
 }
 
 extension BuddyOverlayView {
-    /// BuddyMode has no speaking case. Flight and pointing stand in for a spoken turn until S1's phase exists.
     func buddyOrbPhase(_ mode: BuddyModel.Mode) -> String {
         switch mode {
         case .listening: "listening"
         case .thinking: "thinking"
         case .flying, .pointing: "speaking"
-        case .following, .returning: "idle"
+        case .following, .returning: AvatarStatus.shared.current == .speaking ? "speaking" : "idle"
         }
     }
 

@@ -42,6 +42,10 @@ final class ScreenUtilitiesController {
         Self.copyPlainString(value, topBar: topBar)
     }
 
+    func clearLastColor() {
+        lastColor = nil
+    }
+
     /// Starts click-drag region selection for OCR. Requires Screen Recording; never prompts at launch.
     func startRegionOCR(topBar: TopBarModel) {
         guard CGPreflightScreenCaptureAccess() else {
@@ -88,8 +92,8 @@ final class ScreenUtilitiesController {
         topBar.show(.copied(cleaned))
     }
 
-    /// Strips formatting from whatever text is currently on the pasteboard, and pastes if Accessibility is trusted.
-    static func pasteWithoutFormatting(topBar: TopBarModel) {
+    /// Strips formatting from whatever text is currently on the pasteboard, and pastes into the target app if Accessibility is trusted.
+    static func pasteWithoutFormatting(topBar: TopBarModel, targetPID: pid_t? = nil) {
         let board = NSPasteboard.general
         guard let raw = board.string(forType: .string), !raw.isEmpty else {
             topBar.show(.hint("No text on the clipboard."))
@@ -106,7 +110,19 @@ final class ScreenUtilitiesController {
             topBar.show(.copied("Plain text ready"))
             return
         }
-        // Synthesize Cmd+V cleanly into the frontmost app.
+        let myPID = ProcessInfo.processInfo.processIdentifier
+        if let pid = targetPID, pid > 0, pid != myPID {
+            NSRunningApplication(processIdentifier: pid)?.activate()
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(70))
+                Self.postCmdV()
+            }
+        } else {
+            Self.postCmdV()
+        }
+    }
+
+    private static func postCmdV() {
         let source = CGEventSource(stateID: .hidSystemState)
         if let down = CGEvent(keyboardEventSource: source, virtualKey: 9, keyDown: true),
            let up = CGEvent(keyboardEventSource: source, virtualKey: 9, keyDown: false) {
@@ -178,7 +194,7 @@ final class ScreenUtilitiesController {
 @MainActor
 private final class OCRRegionOverlay {
     private var panels: [NSPanel] = []
-    private var keyMonitor: Any?
+    private var keyMonitors: [Any] = []
     private var active = false
 
     func begin(
@@ -188,7 +204,7 @@ private final class OCRRegionOverlay {
         teardown()
         active = true
         NSCursor.crosshair.push()
-        keyMonitor = Self.installEscapeMonitor { [weak self] in
+        keyMonitors = Self.installEscapeMonitors { [weak self] in
             self?.teardown()
             onCancel()
         }
@@ -237,8 +253,8 @@ private final class OCRRegionOverlay {
         guard active else { return }
         active = false
         NSCursor.pop()
-        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
-        keyMonitor = nil
+        for monitor in keyMonitors { NSEvent.removeMonitor(monitor) }
+        keyMonitors.removeAll()
         for panel in panels {
             panel.orderOut(nil)
             panel.close()
@@ -246,14 +262,25 @@ private final class OCRRegionOverlay {
         panels.removeAll()
     }
 
-    private nonisolated static func installEscapeMonitor(onEscape: @escaping @MainActor @Sendable () -> Void) -> Any? {
-        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+    private nonisolated static func installEscapeMonitors(onEscape: @escaping @MainActor @Sendable () -> Void) -> [Any] {
+        var monitors: [Any] = []
+        if let local = NSEvent.addLocalMonitorForEvents(matching: .keyDown, handler: { event in
             if event.keyCode == 53 {
                 Task { @MainActor in onEscape() }
                 return nil
             }
             return event
+        }) {
+            monitors.append(local)
         }
+        if let global = NSEvent.addGlobalMonitorForEvents(matching: .keyDown, handler: { event in
+            if event.keyCode == 53 {
+                Task { @MainActor in onEscape() }
+            }
+        }) {
+            monitors.append(global)
+        }
+        return monitors
     }
 }
 

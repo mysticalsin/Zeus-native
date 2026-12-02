@@ -207,6 +207,7 @@ final class PointingController {
         var systemObservers: [NSObjectProtocol] = []
         /// A stroke publish can spin the run loop back into `sample` while this call still holds the ink.
         var insideSample = false
+        var hitTestHidInk = false
         /// Every state the session has entered, including ones that last only for the admitting call.
         var states: [PointingSession.State] = [.idle]
     }
@@ -359,12 +360,21 @@ final class PointingController {
         explanation.onFirstValidBeat = { [weak self] in self?.mark(.firstValidBeat) }
         // A full-screen drawing panel is an AXGroup. Hide it for the hit test itself, or the
         // probe lands on the panel instead of the control underneath.
-        PointingTargetProbe.prepareHitTest = { [weak explanation] in
+        PointingTargetProbe.prepareHitTest = { [weak self, weak explanation] in
             explanation?.beginHitTestPassThrough()
+            if let self {
+                self.turnMemory.pointer.pointee.hitTestHidInk = self.inkOwner
+            }
             MarkOverlay.shared.hide()
         }
-        PointingTargetProbe.finishHitTest = { [weak explanation] in
+        PointingTargetProbe.finishHitTest = { [weak self, weak explanation] in
             explanation?.endHitTestPassThrough()
+            if let self, self.turnMemory.pointer.pointee.hitTestHidInk {
+                self.turnMemory.pointer.pointee.hitTestHidInk = false
+                if self.inkOwner {
+                    MarkOverlay.shared.show(capturingMouse: false)
+                }
+            }
         }
     }
 
@@ -732,6 +742,9 @@ final class PointingController {
         cancelTasks()
         stopInk()
         stopWatching()
+        if let pendingID = confirmationCard.activeCardID {
+            _ = actionTools.decline(pendingID)
+        }
         confirmationCard.hide()
         onPTTStateChanged?(false, false)
         explanation.desktopTurn = nil
@@ -787,10 +800,10 @@ final class PointingController {
         }
     }
 
-    /// True when the primary control under the pointer is a password field. Refuses out loud without drawing or sending.
+    /// True when any probed control under the pointer is a password field. Refuses out loud without drawing or sending.
     private func refuseSecureTargetIfNeeded(candidates: [PointingTargetCandidate], cancelID: UUID?) -> Bool {
         let axCandidates = candidates.filter { $0.source != .pointerOnly && $0.source != .strokeBounds }
-        guard !axCandidates.isEmpty, axCandidates.allSatisfy(\.isSecure) else { return false }
+        guard !axCandidates.isEmpty, axCandidates.contains(where: \.isSecure) else { return false }
         let message = "That is a password field, so I won't look at it or act on it."
         prepareTask = nil
         captureTask = nil
@@ -1299,6 +1312,13 @@ final class PointingController {
             marker.idle()
         }
         return true
+    }
+
+    /// Called when the companion finishes holding a guide target and begins its return flight, so `.guiding`
+    /// never remains latched and `ExplanationScreenServices.ignoreMouseClicksForGuide` resets.
+    func guideReturnedHome() {
+        guard session.state == .guiding else { return }
+        _ = session.send(.turnCompleted)
     }
 
     private func admitLiveGuide(id: String, bolt: CGPoint, caption: String, imageCenter: ExplanationVector3,

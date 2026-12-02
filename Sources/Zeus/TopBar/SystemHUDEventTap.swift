@@ -10,6 +10,8 @@ final class SystemHUDEventTap: @unchecked Sendable {
     private let currentVolume: () -> Float32?
     private let stepBrightness: (Int, Bool) -> Void
     private let shouldSwallowPlaybackKey: (Int) -> Bool
+    private let shouldInterceptHUD: () -> Bool
+    private let shouldInterceptCursorBrightness: () -> Bool
     private var onChange: () -> Void
 
     init(
@@ -17,12 +19,16 @@ final class SystemHUDEventTap: @unchecked Sendable {
         currentVolume: @escaping () -> Float32?,
         stepBrightness: @escaping (Int, Bool) -> Void = { DisplayBrightness.step(direction: $0, fine: $1) },
         shouldSwallowPlaybackKey: @escaping (Int) -> Bool = { _ in false },
+        shouldInterceptHUD: @escaping () -> Bool = { true },
+        shouldInterceptCursorBrightness: @escaping () -> Bool = { false },
         onChange: @escaping () -> Void
     ) {
         self.volumeDevice = volumeDevice
         self.currentVolume = currentVolume
         self.stepBrightness = stepBrightness
         self.shouldSwallowPlaybackKey = shouldSwallowPlaybackKey
+        self.shouldInterceptHUD = shouldInterceptHUD
+        self.shouldInterceptCursorBrightness = shouldInterceptCursorBrightness
         self.onChange = onChange
     }
 
@@ -50,8 +56,13 @@ final class SystemHUDEventTap: @unchecked Sendable {
     }
 
     private static let callback: CGEventTapCallBack = { _, type, event, refcon in
-        guard type.rawValue == 14, let refcon else { return nil }
+        guard let refcon else { return Unmanaged.passUnretained(event) }
         let monitor = Unmanaged<SystemHUDEventTap>.fromOpaque(refcon).takeUnretainedValue()
+        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+            if let tap = monitor.tap { CGEvent.tapEnable(tap: tap, enable: true) }
+            return Unmanaged.passUnretained(event)
+        }
+        guard type.rawValue == 14 else { return Unmanaged.passUnretained(event) }
         return monitor.handle(event)
     }
 
@@ -64,38 +75,48 @@ final class SystemHUDEventTap: @unchecked Sendable {
         if shouldSwallowPlaybackKey(Int(key)) {
             return nil
         }
+        let interceptHUD = shouldInterceptHUD()
+        let interceptBrightness = interceptHUD || shouldInterceptCursorBrightness()
         let flags = ns.modifierFlags
         let fine = flags.contains(.shift) && flags.contains(.option)
         switch SystemHUDKeys.action(for: Int(key), fine: fine) {
         case .volumeUp(let fine):
+            guard interceptHUD else { return Unmanaged.passUnretained(event) }
             if let vol = currentVolume() { SystemVolumeControl.step(device: volumeDevice(), direction: 1, fine: fine, current: vol) }
             onChange()
             return nil
         case .volumeDown(let fine):
+            guard interceptHUD else { return Unmanaged.passUnretained(event) }
             if let vol = currentVolume() { SystemVolumeControl.step(device: volumeDevice(), direction: -1, fine: fine, current: vol) }
             onChange()
             return nil
         case .toggleMute: // H4: actually toggle it, not just note the change
+            guard interceptHUD else { return Unmanaged.passUnretained(event) }
             SystemVolumeControl.toggleMute(device: volumeDevice())
             onChange()
             return nil
         case .brightnessUp(let fine): // H5: was backwards (key 2 is up)
+            guard interceptBrightness else { return Unmanaged.passUnretained(event) }
             stepBrightness(1, fine)
             onChange()
             return nil
         case .brightnessDown(let fine):
+            guard interceptBrightness else { return Unmanaged.passUnretained(event) }
             stepBrightness(-1, fine)
             onChange()
             return nil
         case .illuminationUp(let fine): // H6: real NX_KEYTYPE_ILLUMINATION_UP is 21, not 4
+            guard interceptHUD else { return Unmanaged.passUnretained(event) }
             KeyboardBacklight.step(direction: 1, fine: fine)
             onChange()
             return nil
         case .illuminationDown(let fine): // H6: real NX_KEYTYPE_ILLUMINATION_DOWN is 22, not 5
+            guard interceptHUD else { return Unmanaged.passUnretained(event) }
             KeyboardBacklight.step(direction: -1, fine: fine)
             onChange()
             return nil
         case .illuminationToggle:
+            guard interceptHUD else { return Unmanaged.passUnretained(event) }
             KeyboardBacklight.toggle()
             onChange()
             return nil

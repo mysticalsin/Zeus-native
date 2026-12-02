@@ -13,6 +13,7 @@ final class EarbudsOutputWatch {
     var onStatus: (EarbudsCueFacts?) -> Void = { _ in }
 
     private var primed = false
+    private var polling = false
     private var last = Snapshot(id: 0, name: "Earbuds", bluetooth: false)
     private var batteryBook = BatteryBook()
     private var batteryDeviceToken = ""
@@ -29,7 +30,7 @@ final class EarbudsOutputWatch {
         var name: String
     }
 
-    struct Snapshot: Equatable {
+    struct Snapshot: Equatable, Sendable {
         var id: AudioDeviceID
         var name: String
         var bluetooth: Bool
@@ -38,7 +39,16 @@ final class EarbudsOutputWatch {
     }
 
     func poll() {
-        poll(Self.read())
+        guard !polling else { return }
+        polling = true
+        Task.detached(priority: .utility) { [weak self] in
+            let snap = Self.read()
+            await MainActor.run { [weak self] in
+                guard let self else { return }
+                self.polling = false
+                self.poll(snap)
+            }
+        }
     }
 
     func poll(_ snap: Snapshot) {
@@ -107,7 +117,7 @@ final class EarbudsOutputWatch {
         return updated
     }
 
-    private static func read() -> Snapshot {
+    private nonisolated static func read() -> Snapshot {
         let id = defaultOutput()
         let name = deviceName(id) ?? "Earbuds"
         let bluetooth = id != 0 && isBluetooth(id)
@@ -116,7 +126,7 @@ final class EarbudsOutputWatch {
     }
 
     /// Reads Bluetooth headset/earbuds battery levels exposed by macOS in IORegistry without triggering Bluetooth consent.
-    private static func readIORegistryBattery(deviceUID: String, deviceName: String) -> [EarbudsPartReading] {
+    private nonisolated static func readIORegistryBattery(deviceUID: String, deviceName: String) -> [EarbudsPartReading] {
         var iterator: io_iterator_t = 0
         guard let matching = IOServiceMatching("AppleDeviceManagementHIDEventService") else { return [] }
         guard IOServiceGetMatchingServices(kIOMainPortDefault, matching, &iterator) == KERN_SUCCESS else { return [] }
@@ -142,7 +152,7 @@ final class EarbudsOutputWatch {
         return fallback
     }
 
-    private static func extractParts(from dict: [String: Any]) -> [EarbudsPartReading] {
+    private nonisolated static func extractParts(from dict: [String: Any]) -> [EarbudsPartReading] {
         let left = BatteryReading.valid(dict["BatteryPercentLeft"] as? Int)
         let right = BatteryReading.valid(dict["BatteryPercentRight"] as? Int)
         let budCase = BatteryReading.valid(dict["BatteryPercentCase"] as? Int)
@@ -161,7 +171,7 @@ final class EarbudsOutputWatch {
         return out
     }
 
-    private static func isAudioBatteryCandidate(_ dict: [String: Any]) -> Bool {
+    private nonisolated static func isAudioBatteryCandidate(_ dict: [String: Any]) -> Bool {
         if dict["BatteryPercentLeft"] != nil || dict["BatteryPercentRight"] != nil || dict["BatteryPercentCase"] != nil {
             return true
         }
@@ -169,7 +179,7 @@ final class EarbudsOutputWatch {
         return product.contains("airpod") || product.contains("beats") || product.contains("earbud") || product.contains("headphone")
     }
 
-    private static func defaultOutput() -> AudioDeviceID {
+    private nonisolated static func defaultOutput() -> AudioDeviceID {
         var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice,
                                                  mScope: kAudioObjectPropertyScopeGlobal,
                                                  mElement: kAudioObjectPropertyElementMain)
@@ -179,20 +189,20 @@ final class EarbudsOutputWatch {
         return id
     }
 
-    private static func isBluetooth(_ id: AudioDeviceID) -> Bool {
+    private nonisolated static func isBluetooth(_ id: AudioDeviceID) -> Bool {
         let transport = integer(id, kAudioDevicePropertyTransportType)
         return transport == kAudioDeviceTransportTypeBluetooth || transport == kAudioDeviceTransportTypeBluetoothLE
     }
 
-    private static func deviceName(_ id: AudioDeviceID) -> String? {
+    private nonisolated static func deviceName(_ id: AudioDeviceID) -> String? {
         stringProperty(id, kAudioObjectPropertyName)
     }
 
-    private static func deviceUID(_ id: AudioDeviceID) -> String? {
+    private nonisolated static func deviceUID(_ id: AudioDeviceID) -> String? {
         stringProperty(id, kAudioDevicePropertyDeviceUID)
     }
 
-    private static func stringProperty(_ id: AudioDeviceID, _ selector: AudioObjectPropertySelector) -> String? {
+    private nonisolated static func stringProperty(_ id: AudioDeviceID, _ selector: AudioObjectPropertySelector) -> String? {
         guard id != 0 else { return nil }
         var address = AudioObjectPropertyAddress(mSelector: selector,
                                                  mScope: kAudioObjectPropertyScopeGlobal,
@@ -205,7 +215,7 @@ final class EarbudsOutputWatch {
         return trimmed.isEmpty ? nil : trimmed
     }
 
-    private static func integer(_ id: AudioDeviceID, _ selector: AudioObjectPropertySelector) -> UInt32 {
+    private nonisolated static func integer(_ id: AudioDeviceID, _ selector: AudioObjectPropertySelector) -> UInt32 {
         var address = AudioObjectPropertyAddress(mSelector: selector,
                                                  mScope: kAudioObjectPropertyScopeGlobal,
                                                  mElement: kAudioObjectPropertyElementMain)

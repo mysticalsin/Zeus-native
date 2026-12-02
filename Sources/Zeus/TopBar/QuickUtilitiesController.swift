@@ -22,11 +22,13 @@ final class QuickUtilitiesController {
     @ObservationIgnored private var lockPanels: [NSPanel] = []
     @ObservationIgnored private var lockTimer: Timer?
     @ObservationIgnored private var lockKeyMonitor: Any?
+    @ObservationIgnored private var lockTapRunner: CleaningLockTapRunner?
     @ObservationIgnored private var lockSleepObserver: NSObjectProtocol?
 
     @ObservationIgnored private var radialPanel: NSPanel?
-    @ObservationIgnored private var radialMonitor: Any?
+    @ObservationIgnored private var radialMonitors: [Any] = []
     @ObservationIgnored private var radialCenter: NSPoint = .zero
+    @ObservationIgnored private var radialPriorPID: pid_t = 0
     @ObservationIgnored private weak var radialTopBar: TopBarModel?
 
     @ObservationIgnored private var scratchpadPanel: NSPanel?
@@ -174,6 +176,10 @@ final class QuickUtilitiesController {
     func openRadialMenu(topBar: TopBarModel) {
         radialTopBar = topBar
         radialHoveredIndex = nil
+        let currentPID = NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0
+        if currentPID != ProcessInfo.processInfo.processIdentifier {
+            radialPriorPID = currentPID
+        }
         let mouse = NSEvent.mouseLocation
         radialCenter = mouse
         let size: NSSize = Motion.reduced ? NSSize(width: 210, height: 220) : NSSize(width: 240, height: 240)
@@ -184,9 +190,10 @@ final class QuickUtilitiesController {
         panel.contentView = NSHostingView(rootView: RadialMenuView(controller: self))
         ZeusWindowSharing.apply(to: panel, visibleInShare: false, surface: .zeusStandard)
         panel.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
         radialVisible = true
-        if let radialMonitor { NSEvent.removeMonitor(radialMonitor) }
-        radialMonitor = Self.installRadialMonitor(
+        for monitor in radialMonitors { NSEvent.removeMonitor(monitor) }
+        radialMonitors = Self.installRadialMonitors(
             onMove: { [weak self] point in self?.updateRadialHover(at: point) },
             onEscape: { [weak self] in self?.closeRadialMenu() }
         )
@@ -195,21 +202,31 @@ final class QuickUtilitiesController {
     func closeRadialMenu() {
         radialVisible = false
         radialHoveredIndex = nil
-        if let radialMonitor { NSEvent.removeMonitor(radialMonitor) }
-        radialMonitor = nil
+        for monitor in radialMonitors { NSEvent.removeMonitor(monitor) }
+        radialMonitors.removeAll()
         radialPanel?.orderOut(nil)
     }
 
     func triggerRadialAction(_ action: RadialAction) {
         let topBar = radialTopBar
+        let priorPID = radialPriorPID
         closeRadialMenu()
         guard let topBar else { return }
         switch action.id {
         case "search": CommandBarController.shared.open(topBar: topBar)
         case "ocr": ScreenUtilitiesController.shared.startRegionOCR(topBar: topBar)
         case "color": ScreenUtilitiesController.shared.pickColor(topBar: topBar)
-        case "pastePlain": ScreenUtilitiesController.pasteWithoutFormatting(topBar: topBar)
-        case "fill": _ = MenuBarSnapWindow.fillWithoutSpace()
+        case "pastePlain": ScreenUtilitiesController.pasteWithoutFormatting(topBar: topBar, targetPID: priorPID)
+        case "fill":
+            if priorPID > 0, priorPID != ProcessInfo.processInfo.processIdentifier {
+                NSRunningApplication(processIdentifier: priorPID)?.activate()
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(60))
+                    _ = TilingController.shared.fillFocusedWindow()
+                }
+            } else {
+                _ = TilingController.shared.fillFocusedWindow()
+            }
         case "scratchpad": openScratchpad(topBar: topBar)
         default: break
         }
@@ -252,6 +269,14 @@ final class QuickUtilitiesController {
         }
         NSApp.activate(ignoringOtherApps: true)
 
+        if AccessibilityGate.trusted {
+            let runner = CleaningLockTapRunner(
+                onEscapeDown: { [weak self] in self?.lockMachine.escapeDown(at: Date()) },
+                onEscapeUp: { [weak self] in self?.lockMachine.escapeUp() }
+            )
+            runner.start()
+            lockTapRunner = runner
+        }
         lockKeyMonitor = Self.installCleaningKeyMonitor(
             onEscapeDown: { [weak self] in self?.lockMachine.escapeDown(at: Date()) },
             onEscapeUp: { [weak self] in self?.lockMachine.escapeUp() }
@@ -277,6 +302,8 @@ final class QuickUtilitiesController {
         cleaningEscapeProgress = 0
         lockTimer?.invalidate()
         lockTimer = nil
+        lockTapRunner?.stop()
+        lockTapRunner = nil
         if let lockKeyMonitor { NSEvent.removeMonitor(lockKeyMonitor) }
         lockKeyMonitor = nil
         if let lockSleepObserver { NSWorkspace.shared.notificationCenter.removeObserver(lockSleepObserver) }
@@ -317,11 +344,12 @@ final class QuickUtilitiesController {
         return panel
     }
 
-    private nonisolated static func installRadialMonitor(
+    private nonisolated static func installRadialMonitors(
         onMove: @escaping @MainActor @Sendable (NSPoint) -> Void,
         onEscape: @escaping @MainActor @Sendable () -> Void
-    ) -> Any? {
-        NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .keyDown]) { event in
+    ) -> [Any] {
+        var monitors: [Any] = []
+        if let local = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .keyDown], handler: { event in
             if event.type == .keyDown, event.keyCode == 53 {
                 Task { @MainActor in onEscape() }
                 return nil
@@ -331,7 +359,22 @@ final class QuickUtilitiesController {
                 Task { @MainActor in onMove(loc) }
             }
             return event
+        }) {
+            monitors.append(local)
         }
+        if let global = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .keyDown], handler: { event in
+            if event.type == .keyDown, event.keyCode == 53 {
+                Task { @MainActor in onEscape() }
+                return
+            }
+            if event.type == .mouseMoved {
+                let loc = NSEvent.mouseLocation
+                Task { @MainActor in onMove(loc) }
+            }
+        }) {
+            monitors.append(global)
+        }
+        return monitors
     }
 
     private nonisolated static func installCleaningKeyMonitor(
@@ -348,6 +391,130 @@ final class QuickUtilitiesController {
             }
             return nil
         }
+    }
+}
+
+/// Dedicated background-thread `CGEventTap` that swallows keyboard and pointer input globally while
+/// Cleaning Lock is active, forwarding only physical Escape down/up transitions to `CleaningLockMachine`.
+private final class CleaningLockTapRunner: @unchecked Sendable {
+    private let onEscapeDown: @MainActor @Sendable () -> Void
+    private let onEscapeUp: @MainActor @Sendable () -> Void
+    private let lock = NSLock()
+    private var thread: Thread?
+    private var tap: CFMachPort?
+    private var runLoop: CFRunLoop?
+    private var stopped = false
+
+    init(
+        onEscapeDown: @escaping @MainActor @Sendable () -> Void,
+        onEscapeUp: @escaping @MainActor @Sendable () -> Void
+    ) {
+        self.onEscapeDown = onEscapeDown
+        self.onEscapeUp = onEscapeUp
+    }
+
+    func start() {
+        let worker = Thread { [self] in self.run() }
+        worker.name = "zeus.cleaning-lock-tap"
+        worker.qualityOfService = .userInteractive
+        lock.withLock { thread = worker }
+        worker.start()
+    }
+
+    func stop() {
+        let state: (CFMachPort?, CFRunLoop?, Thread?) = lock.withLock {
+            stopped = true
+            let current = (tap, runLoop, thread)
+            tap = nil
+            runLoop = nil
+            thread = nil
+            return current
+        }
+        if let existingTap = state.0 {
+            CGEvent.tapEnable(tap: existingTap, enable: false)
+        }
+        if let existingLoop = state.1 {
+            CFRunLoopPerformBlock(existingLoop, CFRunLoopMode.commonModes.rawValue) {
+                CFRunLoopStop(CFRunLoopGetCurrent())
+            }
+            CFRunLoopWakeUp(existingLoop)
+        }
+        state.2?.cancel()
+    }
+
+    fileprivate func reenableIfActive() {
+        let currentTap: CFMachPort? = lock.withLock { stopped ? nil : tap }
+        if let currentTap { CGEvent.tapEnable(tap: currentTap, enable: true) }
+    }
+
+    private func run() {
+        let mask: CGEventMask =
+            (1 << CGEventType.keyDown.rawValue) |
+            (1 << CGEventType.keyUp.rawValue) |
+            (1 << CGEventType.flagsChanged.rawValue) |
+            (1 << CGEventType.leftMouseDown.rawValue) |
+            (1 << CGEventType.leftMouseUp.rawValue) |
+            (1 << CGEventType.rightMouseDown.rawValue) |
+            (1 << CGEventType.rightMouseUp.rawValue) |
+            (1 << CGEventType.otherMouseDown.rawValue) |
+            (1 << CGEventType.otherMouseUp.rawValue) |
+            (1 << CGEventType.scrollWheel.rawValue)
+        let refcon = Unmanaged.passUnretained(self).toOpaque()
+        guard let created = CGEvent.tapCreate(
+            tap: .cgSessionEventTap,
+            place: .headInsertEventTap,
+            options: .defaultTap,
+            eventsOfInterest: mask,
+            callback: Self.callback,
+            userInfo: refcon
+        ) else { return }
+
+        let loop = CFRunLoopGetCurrent()
+        let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, created, 0)
+        if let source { CFRunLoopAddSource(loop, source, .commonModes) }
+
+        let alreadyStopped: Bool = lock.withLock {
+            if stopped { return true }
+            tap = created
+            runLoop = loop
+            CGEvent.tapEnable(tap: created, enable: true)
+            return false
+        }
+        if alreadyStopped {
+            CGEvent.tapEnable(tap: created, enable: false)
+            if let source { CFRunLoopRemoveSource(loop, source, .commonModes) }
+            CFMachPortInvalidate(created)
+            return
+        }
+
+        CFRunLoopRun()
+        CGEvent.tapEnable(tap: created, enable: false)
+        if let source { CFRunLoopRemoveSource(loop, source, .commonModes) }
+        CFMachPortInvalidate(created)
+        lock.withLock {
+            tap = nil
+            runLoop = nil
+            thread = nil
+        }
+    }
+
+    private static let callback: CGEventTapCallBack = { _, type, event, refcon in
+        guard let refcon else { return Unmanaged.passUnretained(event) }
+        let runner = Unmanaged<CleaningLockTapRunner>.fromOpaque(refcon).takeUnretainedValue()
+        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+            runner.reenableIfActive()
+            return Unmanaged.passUnretained(event)
+        }
+        if type == .keyDown || type == .keyUp {
+            let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
+            if keyCode == 53 {
+                let isDown = (type == .keyDown)
+                Task { @MainActor in
+                    if isDown { runner.onEscapeDown() } else { runner.onEscapeUp() }
+                }
+            }
+        }
+        return nil
     }
 }
 

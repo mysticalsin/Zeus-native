@@ -35,7 +35,7 @@ final class CLIEngineProvider: BrainProvider, @unchecked Sendable {
                 environment: ProcessInfo.processInfo.environment,
                 dotEnv: try? Data(contentsOf: home.appendingPathComponent(".env"))
             )
-            return signedIn ? .ready(version: nil) : .notLoggedIn("Run `gemini` once to sign in with Google or set GEMINI_API_KEY.")
+            return signedIn ? .ready(version: nil) : .notLoggedIn(hint: "Run `gemini` once to sign in with Google or set GEMINI_API_KEY.")
         }
         return .ready(version: nil)
     }

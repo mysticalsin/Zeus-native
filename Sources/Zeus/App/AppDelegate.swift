@@ -172,6 +172,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DisplayDeskController.shared.stop()
         GeminiVoiceStudio.shared.stopAudio()
         GeminiLiveController.shared.stop()
+        MachineGlanceModel.shared.stopAll()
     }
 
     /// A voice saved outside the app (a script, another ZEUS) is picked up when the app comes forward.
@@ -327,6 +328,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Insomnia: undo a lid-closed session a crash left behind, and read whether the admin rule is set up.
         if on(.insomniaLaunch), !TopBarStyle.isSnapshot { InsomniaController.shared.launch() }
         topBar.openSettings = { [weak self] in self?.showSettings() }
+        DeepLinks.openSettings = { [weak self] section in
+            let key = section?.lowercased()
+            self?.showSettings(GSSection.allCases.first { $0.rawValue.lowercased() == key && $0.isShown }
+                ?? section.flatMap(GSSection.matching).flatMap { $0.isShown ? $0 : nil })
+        }
         topBar.openPermissions = { [weak self] in self?.showPermissions() }
         // Typed chat: one store behind the notch Chat tab and the floating window.
         if on(.chatBrain) {
@@ -394,6 +400,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             DockUtilityController.shared.sync()
             MouseUtilityController.shared.sync()
             FinderUtilityController.shared.sync()
+            MachineGlanceModel.shared.syncBackgroundAlerts(topBar: topBar)
         }
         if on(.macControl) { startMacControl() }
         if on(.avatarFeed) { startAvatarFeed() }
@@ -410,7 +417,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         notch.allowKeyboard { [weak self] in
             guard let tab = self?.notch.topBar?.selectedTab else { return false }
-            return (tab == .todo || tab == .reminders || tab == .chat) && self?.notch.model.presentation == .panel
+            return (tab == .todo || tab == .reminders || tab == .chat || tab == .clipboard) && self?.notch.model.presentation == .panel
         }
         AgentHub.shared.notch = notch
         if on(.notificationPeeker) {
@@ -1342,7 +1349,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.topBar.show(.hint("A link asked Zeus to start dictation. Press the dictation key or mic here to begin."))
         }
         DeepLinks.openSettings = { [weak self] section in
-            self?.showSettings(GSSection.allCases.first { $0.rawValue.lowercased() == section && $0.isShown })
+            let key = section?.lowercased()
+            self?.showSettings(GSSection.allCases.first { $0.rawValue.lowercased() == key && $0.isShown }
+                ?? section.flatMap(GSSection.matching).flatMap { $0.isShown ? $0 : nil })
         }
         DeepLinks.handle(urls)
     }
@@ -1519,6 +1528,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         buddy.onPointingClick = { [weak pointing] point in
             if WalkthroughController.shared.isRunning { return true }
             return pointing?.guideClick(at: point) ?? false
+        }
+        buddy.onPointingReturnedHome = { [weak pointing] in
+            pointing?.guideReturnedHome()
         }
         return pointing
     }
@@ -1935,6 +1947,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 MouseUtilityController.shared.sync()
             case FinderCutPastePolicy.settingID:
                 FinderUtilityController.shared.sync()
+            case SystemTelemetryAlerts.alertsSettingID:
+                MachineGlanceModel.shared.syncBackgroundAlerts(topBar: self?.topBar)
             default: break
             }
         }

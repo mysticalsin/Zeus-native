@@ -25,11 +25,18 @@ final class SoundDeskModel: ObservableObject {
 
     func bindEqualiser(_ controller: EqualiserController) {
         equaliser = controller
-        port = SoundDeskMacPort { [weak self, weak controller] id, unit in
-            guard let controller else { return false }
-            let name = self?.state.lanes.first(where: { $0.id == id })?.name ?? id
-            return controller.applyDeskGain(bundleID: id, displayName: name, unit: unit)
-        }
+        port = SoundDeskMacPort(
+            applyAppGain: { [weak self, weak controller] id, unit in
+                guard let controller else { return false }
+                let name = self?.state.lanes.first(where: { $0.id == id })?.name ?? id
+                return controller.applyDeskGain(bundleID: id, displayName: name, unit: unit)
+            },
+            applyAppRoute: { [weak self, weak controller] id, uid in
+                guard let controller else { return false }
+                let name = self?.state.lanes.first(where: { $0.id == id })?.name ?? id
+                return controller.applyDeskRoute(bundleID: id, displayName: name, outputUID: uid)
+            }
+        )
         syncSavedLevelsFromEqualiser()
     }
 
@@ -51,6 +58,7 @@ final class SoundDeskModel: ObservableObject {
         step(.mic(port.readMicrophone()))
         let action: SoundDeskRowAction = state.micWord == .muted ? .requestMicLive : .requestMicMute
         perform(action)
+        step(.mic(port.readMicrophone()))
     }
 
     /// Refresh while the Music page is showing and the section is open.

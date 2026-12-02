@@ -5,6 +5,8 @@ import ZeusCore
 /// and raises opt-in load/thermal/network alerts through `SystemTelemetryAlerts` when `machine.alerts` is enabled.
 @MainActor
 final class MachineGlanceModel: ObservableObject {
+    static let shared = MachineGlanceModel()
+
     @Published private(set) var glance = MachineGlance.make(MenuBarReading())
     @Published private(set) var telemetry = SystemTelemetryAlerts.Sample()
     @Published private(set) var cpuHistory: [Double] = []
@@ -15,10 +17,30 @@ final class MachineGlanceModel: ObservableObject {
     private var alertEvaluator = SystemTelemetryAlerts.Evaluator()
     private var timer: Timer?
     private var sampling = false
+    private var uiSubscribers = 0
+    private var backgroundAlertsActive = false
     private weak var alertTarget: TopBarModel?
 
     func attach(topBar: TopBarModel?) {
-        alertTarget = topBar
+        if let topBar { alertTarget = topBar }
+    }
+
+    func acquireUI(topBar: TopBarModel?) {
+        attach(topBar: topBar)
+        uiSubscribers += 1
+        reconcileTimer()
+    }
+
+    func releaseUI() {
+        uiSubscribers = max(0, uiSubscribers - 1)
+        reconcileTimer()
+    }
+
+    func syncBackgroundAlerts(topBar: TopBarModel?) {
+        attach(topBar: topBar)
+        backgroundAlertsActive = !TopBarStyle.isSnapshot
+            && SettingsStore.shared.bool(SystemTelemetryAlerts.alertsSettingID)
+        reconcileTimer()
     }
 
     func start() {
@@ -34,6 +56,20 @@ final class MachineGlanceModel: ObservableObject {
         timer = nil
         previousCPU = nil
         previousNetwork = nil
+    }
+
+    func stopAll() {
+        uiSubscribers = 0
+        backgroundAlertsActive = false
+        stop()
+    }
+
+    private func reconcileTimer() {
+        if uiSubscribers > 0 || backgroundAlertsActive {
+            start()
+        } else {
+            stop()
+        }
     }
 
     func sample() {
@@ -117,7 +153,7 @@ final class MachineGlanceModel: ObservableObject {
 /// battery, and top processes with lightweight Canvas sparklines (static bars under Reduce Motion).
 struct MachinePage: View {
     var topBar: TopBarModel?
-    @StateObject private var model = MachineGlanceModel()
+    @ObservedObject private var model = MachineGlanceModel.shared
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
@@ -162,7 +198,12 @@ struct MachinePage: View {
                 }
                 if !model.cpuHistory.isEmpty {
                     TelemetrySparkline(values: model.cpuHistory, tint: Theme.accent)
-                        .frame(height: 22)
+                        .frame(height: 18)
+                        .accessibilityHidden(true)
+                }
+                if !model.gpuHistory.isEmpty {
+                    TelemetrySparkline(values: model.gpuHistory, tint: Theme.sky)
+                        .frame(height: 16)
                         .accessibilityHidden(true)
                 }
                 if !model.telemetry.topProcesses.isEmpty {
@@ -189,10 +230,11 @@ struct MachinePage: View {
         .padding(12)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .onAppear {
-            model.attach(topBar: topBar)
-            if !TopBarStyle.isSnapshot { model.start() }
+            if !TopBarStyle.isSnapshot { model.acquireUI(topBar: topBar) }
         }
-        .onDisappear { model.stop() }
+        .onDisappear {
+            if !TopBarStyle.isSnapshot { model.releaseUI() }
+        }
     }
 
     private func metricRow(title: String, value: String, detail: String, label: String) -> some View {
