@@ -237,9 +237,16 @@ def execution(path, compiled, definitions, repo=ROOT, recorded_root=None):
             "passed_cases": [declared[ident] for ident in sorted(expected)]}
 
 
-def case_passed(case, passed_cases):
-    matches = [row for row in passed_cases if row["file"] == case["file"] and row["function"] == case["function"]]
-    require(len(matches) == 1, "required native file/function has no unique qualified executed identity")
+def case_index(passed_cases):
+    return Counter((row["file"], row["function"]) for row in passed_cases)
+
+
+def case_passed(case, passed_cases, _index=None):
+    if _index is not None:
+        count = _index[(case["file"], case["function"])]
+    else:
+        count = sum(1 for row in passed_cases if row["file"] == case["file"] and row["function"] == case["function"])
+    require(count == 1, "required native file/function has no unique qualified executed identity")
 
 
 def artifact(root, evidence):

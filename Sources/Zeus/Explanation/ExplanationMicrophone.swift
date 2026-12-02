@@ -3,6 +3,7 @@ import Foundation
 import Observation
 import Speech
 import ZeusCore
+import ZeusWhisperKit
 
 enum ExplanationMicrophoneError: Error, Equatable {
     case busy, microphoneDenied, speechDenied, engineNotReady, cacheOnlyEngineRequired, noSpeech

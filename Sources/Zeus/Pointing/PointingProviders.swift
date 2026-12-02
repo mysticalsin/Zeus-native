@@ -119,7 +119,7 @@ enum PointingHTTP {
 /// (`"stream": true`, SSE, `x-api-key` header).
 @MainActor
 final class PointingAnthropicProvider: ExplanationModelProviding {
-    static let endpoint = URL(string: "https://api.anthropic.com/v1/messages")!
+    nonisolated static let endpoint = URL(string: "https://api.anthropic.com/v1/messages")!
     // Verify: the streaming docs now show `anthropic-version: 2026-10-21`. This uses 2023-06-01 like
     // AnthropicAPIProvider, which the API still accepts. Re-check before shipping.
     nonisolated static let version = "2023-06-01"

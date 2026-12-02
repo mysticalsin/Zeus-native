@@ -3,6 +3,7 @@ import AVFoundation
 import Observation
 import Speech
 import ZeusCore
+import ZeusWhisperKit
 
 /// Dictation settings, kept apart from the voice assistant's so each has its own key.
 @MainActor

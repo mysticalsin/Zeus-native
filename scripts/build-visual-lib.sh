@@ -34,12 +34,66 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+STAMP_FILE="Sources/CZeusVisual/lib/.zeus-visual.stamp"
+ARCHIVE="Sources/CZeusVisual/lib/libzeus_visual.a"
+
+zeus_visual_hash_stream() {
+  if command -v shasum >/dev/null 2>&1; then
+    shasum -a 256 | awk '{print $1}'
+  elif command -v sha256sum >/dev/null 2>&1; then
+    sha256sum | awk '{print $1}'
+  else
+    return 1
+  fi
+}
+
+zeus_visual_stamp() {
+  [ -f crates/zeus-visual/Cargo.toml ] || return 1
+  {
+    uname -sm
+    if command -v rustc >/dev/null 2>&1; then
+      rustc -vV 2>/dev/null || true
+    fi
+    while IFS= read -r file; do
+      [ -f "$file" ] || continue
+      printf '%s\0' "$file"
+      cat "$file"
+      printf '\0'
+    done < <(
+      {
+        printf '%s\n' \
+          crates/zeus-visual/Cargo.toml \
+          crates/zeus-visual/Cargo.lock \
+          scripts/build-visual-lib.sh \
+          tools/hide-visual-personality.sh \
+          tools/rename-personality-object.py
+        if [ -d crates/zeus-visual/src ]; then
+          find crates/zeus-visual/src -type f -name '*.rs'
+        fi
+      } | LC_ALL=C sort -u
+    )
+  } | zeus_visual_hash_stream
+}
+
+CURRENT_STAMP=""
+if [ "${ZEUS_VISUAL_FORCE_REBUILD:-0}" != 1 ]; then
+  if CURRENT_STAMP="$(zeus_visual_stamp 2>/dev/null)" && [ -n "$CURRENT_STAMP" ] && [ -f "$ARCHIVE" ] && [ -f "$STAMP_FILE" ]; then
+    if [ "$(cat "$STAMP_FILE")" = "$CURRENT_STAMP" ]; then
+      printf 'build-visual-lib: up to date (%s)\n' "${CURRENT_STAMP:0:12}"
+      exit 0
+    fi
+  fi
+fi
+
+rm -f "$STAMP_FILE"
+
 if ! command -v cargo >/dev/null 2>&1; then
   curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
   # shellcheck disable=SC1091
   . "$HOME/.cargo/env"
 fi
 
+BUILD_STAMP="$(zeus_visual_stamp 2>/dev/null || true)"
 echo "build-visual-lib: cargo build --release crates/zeus-visual"
 cargo build --release --manifest-path crates/zeus-visual/Cargo.toml
 mkdir -p Sources/CZeusVisual/lib
@@ -63,3 +117,6 @@ fi
 printf 'build-visual-lib: nm %s\n' "$nm_tool"
 export ZEUS_LLVM_NM="$nm_tool"
 sh tools/hide-visual-personality.sh Sources/CZeusVisual/lib/libzeus_visual.a
+if [ -n "$BUILD_STAMP" ]; then
+  printf '%s\n' "$BUILD_STAMP" > "$STAMP_FILE"
+fi

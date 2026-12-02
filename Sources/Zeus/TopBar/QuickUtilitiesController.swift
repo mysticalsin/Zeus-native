@@ -401,69 +401,83 @@ private struct RadialMenuView: View {
 
     var body: some View {
         if Motion.reduced {
-            VStack(spacing: 4) {
-                ForEach(QuickUtilitiesController.radialActions) { action in
-                    Button {
-                        controller.triggerRadialAction(action)
-                    } label: {
-                        HStack(spacing: 8) {
-                            Image(systemName: action.symbol).frame(width: 18)
-                            Text(action.title).font(TopBarStyle.label(12, .semibold))
-                            Spacer()
-                        }
-                        .foregroundStyle(Theme.cloudPrimary)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 7)
-                        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.08)))
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(10)
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.black.opacity(0.94)))
+            reducedList
         } else {
-            ZStack {
-                Circle()
-                    .fill(Color.black.opacity(0.88))
-                    .overlay(Circle().strokeBorder(Color.white.opacity(0.16), lineWidth: 1))
-                    .frame(width: 224, height: 224)
-                let actions = QuickUtilitiesController.radialActions
-                ForEach(Array(actions.enumerated()), id: \.element.id) { index, action in
-                    let angle = (Double(index) / Double(actions.count)) * 2 * .pi - .pi / 2
-                    let radius = 74.0
-                    let active = controller.radialHoveredIndex == index
-                    Button {
-                        controller.triggerRadialAction(action)
-                    } label: {
-                        VStack(spacing: 3) {
-                            Image(systemName: action.symbol)
-                                .font(.system(size: 14, weight: .semibold))
-                            Text(action.title)
-                                .font(TopBarStyle.label(9.5, .semibold))
-                        }
-                        .foregroundStyle(active ? Color.black : Theme.cloudPrimary)
-                        .frame(width: 58, height: 50)
-                        .background(
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .fill(active ? Theme.accent : Color.white.opacity(0.08))
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .offset(x: CGFloat(cos(angle) * radius), y: CGFloat(sin(angle) * radius))
-                }
+            radialRing
+        }
+    }
+
+    private var reducedList: some View {
+        VStack(spacing: 4) {
+            ForEach(QuickUtilitiesController.radialActions) { action in
                 Button {
-                    controller.closeRadialMenu()
+                    controller.triggerRadialAction(action)
                 } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(Theme.cloudSecondary)
-                        .frame(width: 34, height: 34)
-                        .background(Circle().fill(Color.white.opacity(0.1)))
+                    HStack(spacing: 8) {
+                        Image(systemName: action.symbol).frame(width: 18)
+                        Text(action.title).font(TopBarStyle.label(12, .semibold))
+                        Spacer()
+                    }
+                    .foregroundStyle(Theme.cloudPrimary)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.08)))
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Cancel radial menu")
             }
         }
+        .padding(10)
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.black.opacity(0.94)))
+    }
+
+    private var radialRing: some View {
+        let actions = QuickUtilitiesController.radialActions
+        return ZStack {
+            Circle()
+                .fill(Color.black.opacity(0.88))
+                .overlay(Circle().strokeBorder(Color.white.opacity(0.16), lineWidth: 1))
+                .frame(width: 224, height: 224)
+            ForEach(Array(actions.enumerated()), id: \.element.id) { index, action in
+                radialButton(index: index, total: actions.count, action: action)
+            }
+            Button {
+                controller.closeRadialMenu()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(Theme.cloudSecondary)
+                    .frame(width: 34, height: 34)
+                    .background(Circle().fill(Color.white.opacity(0.1)))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Cancel radial menu")
+        }
+    }
+
+    private func radialButton(index: Int, total: Int, action: QuickUtilitiesController.RadialAction) -> some View {
+        let angle = (Double(index) / Double(max(1, total))) * 2 * .pi - .pi / 2
+        let radius = 74.0
+        let active = controller.radialHoveredIndex == index
+        let xOffset = CGFloat(cos(angle) * radius)
+        let yOffset = CGFloat(sin(angle) * radius)
+        return Button {
+            controller.triggerRadialAction(action)
+        } label: {
+            VStack(spacing: 3) {
+                Image(systemName: action.symbol)
+                    .font(.system(size: 14, weight: .semibold))
+                Text(action.title)
+                    .font(TopBarStyle.label(9.5, .semibold))
+            }
+            .foregroundStyle(active ? Color.black : Theme.cloudPrimary)
+            .frame(width: 58, height: 50)
+            .background(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(active ? Theme.accent : Color.white.opacity(0.08))
+            )
+        }
+        .buttonStyle(.plain)
+        .offset(x: xOffset, y: yOffset)
     }
 }
 

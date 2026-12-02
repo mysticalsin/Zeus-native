@@ -76,7 +76,7 @@ enum SystemTelemetrySampler {
                             var buffer = [CChar](repeating: 0, count: Int(NI_MAXHOST))
                             if getnameinfo(sa, socklen_t(sa.pointee.sa_len), &buffer, socklen_t(buffer.count), nil, 0, NI_NUMERICHOST) == 0 {
                                 let name = addr.ifa_name.map { String(cString: $0) } ?? ""
-                                let ip = String(cString: buffer)
+                                let ip = String(decoding: buffer.prefix(while: { $0 != 0 }).map(UInt8.init(bitPattern:)), as: UTF8.self)
                                 if name.hasPrefix("en") {
                                     enIP = ip
                                 } else if fallbackIP == nil {

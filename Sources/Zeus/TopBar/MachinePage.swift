@@ -76,7 +76,7 @@ final class MachineGlanceModel: ObservableObject {
                 onBattery: battery.onBattery
             )
             let sample = SystemTelemetryAlerts.Sample(
-                cpuPercent: cpu,
+                cpuPercent: cpu.map { Int($0.rounded()) },
                 gpuPercent: gpu,
                 fanRPM: fan,
                 temperatureCelsius: temp,

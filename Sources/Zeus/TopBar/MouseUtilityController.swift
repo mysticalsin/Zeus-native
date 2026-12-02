@@ -97,14 +97,14 @@ private enum MouseAccelerationBridge {
 
     private static let key = "HIDMouseAcceleration"
 
-    private struct Symbols {
+    private struct Symbols: Sendable {
         let open: OpenFn
         let close: CloseFn
         let get: GetAccelFn
         let set: SetAccelFn
     }
 
-    private nonisolated(unsafe) static let symbols: Symbols? = {
+    private static let symbols: Symbols? = {
         guard let handle = dlopen("/System/Library/Frameworks/IOKit.framework/IOKit", RTLD_LAZY),
               let openSym = dlsym(handle, "NXOpenEventStatus"),
               let closeSym = dlsym(handle, "NXCloseEventStatus"),
@@ -284,10 +284,10 @@ private final class MouseTapRunner: @unchecked Sendable {
             let button = Int(event.getIntegerValueField(.mouseEventButtonNumber))
             switch MouseUtilityTransform.sideButtonAction(buttonNumber: button, enabled: config.sideButtons) {
             case .back:
-                Self.postBracketShortcut(keyCode: 33) // Cmd+[
+                MouseTapRunner.postBracketShortcut(keyCode: 33) // Cmd+[
                 return nil
             case .forward:
-                Self.postBracketShortcut(keyCode: 30) // Cmd+]
+                MouseTapRunner.postBracketShortcut(keyCode: 30) // Cmd+]
                 return nil
             case .passThrough:
                 return Unmanaged.passUnretained(event)

@@ -69,12 +69,15 @@ struct Wave5UtilitiesTests {
         lock.lock(at: start)
         #expect(lock.isLocked)
         lock.escapeDown(at: start.addingTimeInterval(2))
-        #expect(!lock.tick(at: start.addingTimeInterval(3.5)))
-        #expect(lock.tick(at: start.addingTimeInterval(4.0)))
+        let tickBeforeHold = lock.tick(at: start.addingTimeInterval(3.5))
+        #expect(!tickBeforeHold)
+        let tickAtHold = lock.tick(at: start.addingTimeInterval(4.0))
+        #expect(tickAtHold)
         #expect(!lock.isLocked)
 
         lock.lock(at: start)
-        #expect(lock.tick(at: start.addingTimeInterval(31)))
+        let tickAtTimeout = lock.tick(at: start.addingTimeInterval(31))
+        #expect(tickAtTimeout)
         #expect(!lock.isLocked)
     }
 

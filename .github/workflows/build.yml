@@ -67,6 +67,33 @@ jobs:
       - run: mkdir -p "$RUNNER_TEMP/zeus-results/app"
       - name: Select Xcode 26.3
         run: sudo xcode-select --switch /Applications/Xcode_26.3.app/Contents/Developer
+      - name: Cache Rust visual staticlib layer
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            crates/zeus-visual/target
+            Sources/CZeusVisual/lib
+          key: zeus-visual-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('crates/zeus-visual/Cargo.lock') }}-${{ hashFiles('crates/zeus-visual/Cargo.toml', 'crates/zeus-visual/src/**', 'tools/hide-visual-personality.sh', 'tools/rename-personality-object.py', 'scripts/build-visual-lib.sh') }}
+          restore-keys: |
+            zeus-visual-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('crates/zeus-visual/Cargo.lock') }}-
+            zeus-visual-${{ runner.os }}-${{ runner.arch }}-
+      - name: Cache SwiftPM package downloads
+        uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/org.swift.swiftpm
+          key: zeus-spm-pkgs-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Package.resolved') }}
+          restore-keys: |
+            zeus-spm-pkgs-${{ runner.os }}-${{ runner.arch }}-
+      - name: Cache SwiftPM incremental build layer
+        uses: actions/cache@v4
+        with:
+          path: .build
+          key: zeus-spm-build-xcode26.3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Package.swift', 'Package.resolved') }}-${{ github.sha }}
+          restore-keys: |
+            zeus-spm-build-xcode26.3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Package.swift', 'Package.resolved') }}-
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -233,11 +260,20 @@ jobs:
           ref: ${{ github.sha }}
       - name: Select Xcode 26.3
         run: sudo xcode-select --switch /Applications/Xcode_26.3.app/Contents/Developer
+      - name: Cache portable-core SwiftPM scratch layers
+        uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/zeus-portable-scratch
+          key: zeus-portable-xcode26.3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('qa/portable-core/prepare.py') }}-${{ github.sha }}
+          restore-keys: |
+            zeus-portable-xcode26.3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('qa/portable-core/prepare.py') }}-
+            zeus-portable-xcode26.3-${{ runner.os }}-${{ runner.arch }}-
       - name: Run current-source feature map
         id: map
         env:
           # Full mode uses the same explicit synthetic-fixture interpreter.
           ZEUS_TEST_PYTHON_EXECUTABLE: /Applications/Xcode_26.3.app/Contents/Developer/usr/bin/python3
+          ZEUS_PORTABLE_SCRATCH_ROOT: ~/Library/Caches/zeus-portable-scratch
         run: |
           printf 'Synthetic voice fixture interpreter: %s\n' "$ZEUS_TEST_PYTHON_EXECUTABLE" | tee "$RUNNER_TEMP/zeus-fixture-python.log"
           python3 qa/closed-loop/run.py --mode "$ZEUS_FEATURE_MODE" --output "$RUNNER_TEMP/zeus-results/feature-map" 2>&1 | tee "$RUNNER_TEMP/zeus-feature-map.log"

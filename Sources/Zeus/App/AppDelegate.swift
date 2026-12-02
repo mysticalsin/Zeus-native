@@ -2,6 +2,7 @@ import AppKit
 import Carbon.HIToolbox
 import SwiftUI
 import ZeusCore
+import ZeusWhisperKit
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {

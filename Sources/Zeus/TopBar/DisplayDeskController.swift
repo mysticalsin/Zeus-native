@@ -10,13 +10,13 @@ enum ExternalDisplayDDC {
     private typealias CreateWithService = @convention(c) (CFAllocator?, io_service_t) -> Unmanaged<CFTypeRef>?
     private typealias WriteI2C = @convention(c) (CFTypeRef, UInt32, UInt32, UnsafeMutableRawPointer, UInt32) -> IOReturn
 
-    private nonisolated(unsafe) static let createWithService: CreateWithService? = {
+    private static let createWithService: CreateWithService? = {
         guard let handle = dlopen("/System/Library/Frameworks/IOKit.framework/IOKit", RTLD_LAZY),
               let symbol = dlsym(handle, "IOAVServiceCreateWithService") else { return nil }
         return unsafeBitCast(symbol, to: CreateWithService.self)
     }()
 
-    private nonisolated(unsafe) static let writeI2C: WriteI2C? = {
+    private static let writeI2C: WriteI2C? = {
         guard let handle = dlopen("/System/Library/Frameworks/IOKit.framework/IOKit", RTLD_LAZY),
               let symbol = dlsym(handle, "IOAVServiceWriteI2C") else { return nil }
         return unsafeBitCast(symbol, to: WriteI2C.self)

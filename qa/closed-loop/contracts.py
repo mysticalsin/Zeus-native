@@ -3,6 +3,8 @@
 This validates our versioned schema and semantic cross-references, not arbitrary
 JSON Schema. The adjacent *.schema.json files document the wire format.
 """
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 import functools
 import hashlib
 import json
@@ -13,6 +15,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parents[2]
+_ROOT_REAL = os.path.realpath(ROOT)
 FEATURE_IDS = {f"F{i:02}" for i in range(1, 16)} | {f"S{i:02}" for i in range(1, 7)}
 TIERS = {"contract", "native-integration", "device-proof"}
 STATUSES = {"passed", "failed", "blocked", "not-run", "unimplemented"}
@@ -37,12 +40,18 @@ def nonempty(value):
     require(type(value) is str and bool(value.strip()), "expected nonempty string")
 
 
-def relative_file(path, root=ROOT):
+def relative_file(path, root=ROOT, _root_real=None, _cache=None):
+    if _cache is not None and type(path) is str and path in _cache:
+        return _cache[path]
     nonempty(path)
-    value = PurePosixPath(path)
-    require(not value.is_absolute() and ".." not in value.parts and "\\" not in path, "unsafe path")
-    target = (root / path).resolve()
-    require(target.is_relative_to(root.resolve()) and target.is_file(), f"missing or escaping file: {path}")
+    require(not path.startswith("/") and "\\" not in path and ".." not in PurePosixPath(path).parts, "unsafe path")
+    root_real = _root_real if _root_real is not None else (_ROOT_REAL if root == ROOT else os.path.realpath(root))
+    target_str = os.path.realpath(os.path.join(root_real, path))
+    prefix = root_real if root_real.endswith(os.sep) else root_real + os.sep
+    require(target_str.startswith(prefix) and os.path.isfile(target_str), f"missing or escaping file: {path}")
+    target = Path(target_str)
+    if _cache is not None:
+        _cache[path] = target
     return target
 
 
@@ -60,24 +69,59 @@ def digest(data):
 def source_snapshot(root, output):
     # macOS temporary paths may enter through /var and resolve under /private/var.
     # Normalize the owned output root, not arbitrary child symlinks in inputs.
-    output = output.resolve()
+    root = Path(root)
+    root_resolved = root.resolve()
+    output_resolved = Path(output).resolve()
+    output_inside_root = output_resolved.is_relative_to(root_resolved)
     paths = subprocess.check_output(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], cwd=root).decode().split("\0")
-    files = []
+    candidates = []
+    parent_needs_resolve = {}
     for name in sorted(set(paths) - {""}):
-        path = root / name
-        if path.resolve().is_relative_to(output) or "__pycache__" in path.parts or path.suffix == ".pyc":
-            continue
         relative = PurePosixPath(name)
+        parts = relative.parts
+        if "__pycache__" in parts or relative.suffix == ".pyc":
+            continue
         # Build/check inputs, not handoff prose or prior evidence. Excluding
         # receipts avoids a self-referential hash when a result is archived.
         # All Sources/resources and Tests remain included regardless of suffix.
-        if relative.parts[0] == "docs" or name.startswith("qa/receipts/"):
+        if parts[0] == "docs" or name.startswith("qa/receipts/"):
             continue
-        if (len(relative.parts) == 1 and path.suffix == ".md") or (name.startswith("qa/") and path.suffix == ".md"):
+        if (len(parts) == 1 and relative.suffix == ".md") or (name.startswith("qa/") and relative.suffix == ".md"):
             continue
+        path = root / name
+        is_link = path.is_symlink()
+        check_resolve = output_inside_root or is_link
+        if not check_resolve:
+            parent = relative.parent
+            check_resolve = parent_needs_resolve.get(parent)
+            if check_resolve is None:
+                parent_resolved = (root / parent).resolve()
+                check_resolve = (
+                    parent_resolved.is_relative_to(output_resolved)
+                    or output_resolved.is_relative_to(parent_resolved)
+                )
+                parent_needs_resolve[parent] = check_resolve
+        if check_resolve and path.resolve().is_relative_to(output_resolved):
+            continue
+        candidates.append((name, path, is_link))
+
+    def hash_entry(item):
+        name, path, is_link = item
         # Hash symlink identity rather than dereferencing unrelated data.
-        value = digest(os.readlink(path).encode()) if path.is_symlink() else digest(path.read_bytes()) if path.is_file() else "missing"
-        files.append({"path": name, "sha256": value})
+        if is_link:
+            value = digest(os.readlink(path).encode())
+        elif path.is_file():
+            value = digest(path.read_bytes())
+        else:
+            value = "missing"
+        return {"path": name, "sha256": value}
+
+    if len(candidates) >= 64:
+        workers = min(8, os.cpu_count() or 4)
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            files = list(pool.map(hash_entry, candidates))
+    else:
+        files = [hash_entry(item) for item in candidates]
     return {"sha256": digest(json.dumps(files, sort_keys=True, separators=(",", ":")).encode()), "files": files}
 
 
@@ -143,21 +187,39 @@ def runnable_functions(text, python=False):
     return re.findall(r"(?m)^[ \t]*(?:@MainActor[ \t]+)?@Test\b(?:(?!\bfunc\b)[\s\S])*?\bfunc\s+([A-Za-z_][A-Za-z_0-9]*)\s*\(", text)
 
 
-@functools.lru_cache(maxsize=None)
-def _declared_in_version(path, python, version):
-    return tuple(runnable_functions(Path(path).read_text(), python))
+@functools.lru_cache(maxsize=4096)
+def _declared_in_version(path_str, python, version):
+    return tuple(runnable_functions(Path(path_str).read_text(), python))
+
+
+_IMMUTABLE_DECLARED = {}
 
 
 def declared_tests(path):
-    """Runnable test names in one file, scanned once per file version (path, size, mtime, inode)."""
+    """Runnable test names in one file, scanned once per file version.
+
+    Writable files keep path in the bounded LRU key (matching DeclaredTestCacheTests); strictly
+    read-only files (no write bits, e.g. hardlinked fixture snapshots) also share by inode version.
+    """
     path = Path(path)
     status = path.stat()
-    return _declared_in_version(str(path), path.suffix == ".py", (status.st_size, status.st_mtime_ns, status.st_ino))
+    python = path.suffix == ".py"
+    version = (status.st_dev, status.st_ino, status.st_size, status.st_mtime_ns, status.st_ctime_ns)
+    if (status.st_mode & 0o222) == 0:
+        key = (python, version)
+        cached = _IMMUTABLE_DECLARED.get(key)
+        if cached is None:
+            cached = tuple(runnable_functions(path.read_text(), python))
+            if len(_IMMUTABLE_DECLARED) >= 4096:
+                _IMMUTABLE_DECLARED.clear()
+            _IMMUTABLE_DECLARED[key] = cached
+        return cached
+    return _declared_in_version(str(path), python, version)
 
 
-def validate_case(case, root=ROOT):
+def validate_case(case, root=ROOT, _root_real=None, _path_cache=None, _decl_cache=None):
     fields(case, {"file", "function"})
-    file = relative_file(case["file"], root)
+    file = relative_file(case["file"], root, _root_real=_root_real, _cache=_path_cache)
     require(case["file"].startswith(("Tests/ZeusCoreTests/", "Tests/ZeusAppTests/")) or case["file"] in {
         "qa/release-scripts/test_release_scripts.py", "qa/closed-loop/tests/test_gate.py", "qa/closed-loop/tests/test_contracts.py",
         "qa/closed-loop/tests/test_native_evidence.py", "qa/closed-loop/tests/test_native_processes.py",
@@ -166,7 +228,15 @@ def validate_case(case, root=ROOT):
         "qa/closed-loop/tests/test_settings_catalog.py", "qa/closed-loop/tests/test_source_lint.py",
         "qa/closed-loop/tests/test_feature_proof.py"}, "case must be a repository test")
     require(type(case["function"]) is str and re.fullmatch(r"[A-Za-z_][A-Za-z_0-9]*", case["function"]), "invalid test function")
-    require(declared_tests(file).count(case["function"]) == 1, f"runnable test removed or ambiguous: {case}")
+    if _decl_cache is not None:
+        counts = _decl_cache.get(file)
+        if counts is None:
+            counts = Counter(declared_tests(file))
+            _decl_cache[file] = counts
+        count = counts[case["function"]]
+    else:
+        count = declared_tests(file).count(case["function"])
+    require(count == 1, f"runnable test removed or ambiguous: {case}")
 
 
 
@@ -181,6 +251,10 @@ def native_suite_declared(suite, text):
     return not parent or re.search(r"\b(?:extension|enum|struct|class)\s+" + parent + r"\b", text) is not None
 
 def validate_map(data, portable, root=ROOT):
+    root_real = _ROOT_REAL if root == ROOT else os.path.realpath(root)
+    path_cache = {}
+    decl_cache = {}
+    text_cache = {}
     fields(data, {"schema_version", "scope", "checks", "features"})
     require(type(data["schema_version"]) is int and data["schema_version"] == 1, "unsupported map version")
     nonempty(data["scope"])
@@ -199,19 +273,27 @@ def validate_map(data, portable, root=ROOT):
         elif check["kind"] == "native-fixture":
             require(set(check) == {"id", "kind", "tier", "scope", "suite", "file"}, "invalid native fields")
             require(check["tier"] == "native-integration", "native fixtures cannot establish device proof")
-            file = relative_file(check["file"], root)
+            file = relative_file(check["file"], root, _root_real=root_real, _cache=path_cache)
             require(check["file"].startswith(("Tests/ZeusAppTests/", "Tests/ZeusCoreTests/")), "native fixture must be a test")
             nonempty(check["suite"])
-            require(native_suite_declared(check["suite"], file.read_text()), "missing native suite")
+            text = text_cache.get(file)
+            if text is None:
+                text = file.read_text()
+                text_cache[file] = text
+            require(native_suite_declared(check["suite"], text), "missing native suite")
         elif check["kind"] == "trusted-native-fixture":
             # Same shape as a native fixture, but only a trusted Mac can execute it: SwiftUI exposes no
             # in-process accessibility tree, so the CI app job never selects it.
             require(set(check) == {"id", "kind", "tier", "scope", "suite", "file"}, "invalid trusted native fields")
             require(check["tier"] == "device-proof", "trusted native fixtures are device proof only")
-            file = relative_file(check["file"], root)
+            file = relative_file(check["file"], root, _root_real=root_real, _cache=path_cache)
             require(check["file"].startswith("Tests/ZeusAppTests/"), "trusted native fixture must be an app test")
             nonempty(check["suite"])
-            require(native_suite_declared(check["suite"], file.read_text()), "missing trusted native suite")
+            text = text_cache.get(file)
+            if text is None:
+                text = file.read_text()
+                text_cache[file] = text
+            require(native_suite_declared(check["suite"], text), "missing trusted native suite")
         elif check["kind"] == "native-module":
             require(set(check) == {"id", "kind", "tier", "scope", "module"}, "invalid native module fields")
             require(check["tier"] == "native-integration" and check["module"] == "ZeusCoreTests",
@@ -247,7 +329,7 @@ def validate_map(data, portable, root=ROOT):
             require(type(obligation["cases"]) is list, "cases must be array")
             require(bool(obligation["cases"]) == (check["kind"] != "unimplemented"), "implemented obligations need actual cases; unimplemented cannot claim them")
             for case in obligation["cases"]:
-                validate_case(case, root)
+                validate_case(case, root, _root_real=root_real, _path_cache=path_cache, _decl_cache=decl_cache)
                 if check["kind"] in {"native-fixture", "trusted-native-fixture"}:
                     require(case["file"] == check["file"], "case not in native fixture")
                 elif check["kind"] == "native-module":
@@ -267,6 +349,9 @@ def validate_map(data, portable, root=ROOT):
 
 
 def validate_registry(data, checks, root=ROOT):
+    root_real = _ROOT_REAL if root == ROOT else os.path.realpath(root)
+    path_cache = {}
+    decl_cache = {}
     fields(data, {"schema_version", "policy", "regressions"})
     require(type(data["schema_version"]) is int and data["schema_version"] == 1, "unsupported registry version")
     nonempty(data["policy"])
@@ -276,7 +361,7 @@ def validate_registry(data, checks, root=ROOT):
         nonempty(row["failure"])
         require(type(row["features"]) is list and bool(row["features"]) and set(row["features"]) <= FEATURE_IDS, "invalid regression feature reference")
         require(row["check"] == "closed-loop-selftests" or (row["check"] in checks and checks[row["check"]]["kind"] != "unimplemented"), "regression needs an executable guard")
-        validate_case(row["guard"], root)
+        validate_case(row["guard"], root, _root_real=root_real, _path_cache=path_cache, _decl_cache=decl_cache)
         if row["check"] == "closed-loop-selftests":
             require(row["guard"]["file"].startswith("qa/closed-loop/tests/"), "selftest guard not in runner test suite")
         elif checks[row["check"]]["kind"] in {"native-fixture", "trusted-native-fixture"}:
@@ -418,27 +503,74 @@ def manifest_matches(actual_root, expected_root):
     Comparing only listed hashes lets a forged/omitted manifest or edited generated
     excerpt pass. Ignore only SwiftPM's generated build/cache files and test.log.
     """
-    def files(root):
+    def tree(root):
+        root_str = os.fspath(root)
         result = {}
-        for p in root.rglob("*"):
-            name = str(p.relative_to(root))
-            if not p.is_file() or p.relative_to(root).parts[0] in {".build", ".swiftpm"} or name == "test.log":
-                continue
-            data = p.read_bytes()
-            if name == "validation-manifest.json":
-                manifest = load(p)
-                require(type(manifest.get("repository")) is str, "invalid manifest repository metadata")
-                # The checkout location differs across CI OS/jobs. Normalize only
-                # this non-input metadata; hashes, platform and every byte of all
-                # compiled/package files still compare exactly.
-                manifest["repository"] = "<checkout>"
-                data = json.dumps(manifest, sort_keys=True, separators=(",", ":")).encode()
-            result[name] = digest(data)
+        for dirpath, dirnames, filenames in os.walk(root_str):
+            if dirpath == root_str:
+                dirnames[:] = [d for d in dirnames if d not in {".build", ".swiftpm"}]
+                rel_dir = ""
+            else:
+                rel_dir = os.path.relpath(dirpath, root_str)
+            for fname in filenames:
+                name = fname if not rel_dir else f"{rel_dir}/{fname}"
+                if name == "test.log":
+                    continue
+                full = os.path.join(dirpath, fname)
+                if os.path.isfile(full):
+                    result[name] = full
         return result
-    require(files(actual_root) == files(expected_root), "portable manifest or compiled source differs from current exact-source recipe")
+
+    def file_digest(name, full):
+        if name == "validation-manifest.json":
+            manifest = load(full)
+            require(type(manifest.get("repository")) is str, "invalid manifest repository metadata")
+            # The checkout location differs across CI OS/jobs. Normalize only
+            # this non-input metadata; hashes, platform and every byte of all
+            # compiled/package files still compare exactly.
+            manifest["repository"] = "<checkout>"
+            return digest(json.dumps(manifest, sort_keys=True, separators=(",", ":")).encode())
+        with open(full, "rb") as stream:
+            return digest(stream.read())
+
+    actual_files = tree(actual_root)
+    expected_files = tree(expected_root)
+    require(actual_files.keys() == expected_files.keys(),
+            "portable manifest or compiled source differs from current exact-source recipe")
+    for name, actual_path in actual_files.items():
+        expected_path = expected_files[name]
+        if name != "validation-manifest.json":
+            sa = os.lstat(actual_path)
+            se = os.lstat(expected_path)
+            if sa.st_dev == se.st_dev and sa.st_ino == se.st_ino and sa.st_size == se.st_size:
+                continue
+        require(file_digest(name, actual_path) == file_digest(name, expected_path),
+                "portable manifest or compiled source differs from current exact-source recipe")
 
 
-def case_passed(case, check, output, root=ROOT):
+def _package_manifest(package, cache):
+    key = ("manifest", str(package))
+    if cache is not None and key in cache:
+        return cache[key]
+    manifest = load(package / "validation-manifest.json")
+    entry = (manifest, {f["source"] for f in manifest["files"]}, manifest["excerpts"])
+    if cache is not None:
+        cache[key] = entry
+    return entry
+
+
+def _declared_counts(cache_key, paths_factory, cache):
+    if cache is not None and cache_key in cache:
+        return cache[cache_key]
+    counts = Counter()
+    for p in paths_factory():
+        counts.update(declared_tests(p))
+    if cache is not None:
+        cache[cache_key] = counts
+    return counts
+
+
+def case_passed(case, check, output, root=ROOT, _cache=None):
     require(check["status"] == "passed", "checker did not pass")
     if check.get("kind") in {"native-fixture", "native-module"}:
         from native_evidence import case_passed as qualified_case_passed
@@ -448,26 +580,35 @@ def case_passed(case, check, output, root=ROOT):
     if "package" in check:
         # Test definitions must be among the exact copied/selected excerpt bytes.
         package = output / check["package"]
-        manifest = load(package / "validation-manifest.json")
-        full = {f["source"] for f in manifest["files"]}
-        excerpts = [e for e in manifest["excerpts"] if e["source"] == case["file"]]
+        _, full, all_excerpts = _package_manifest(package, _cache)
+        excerpts = [e for e in all_excerpts if e["source"] == case["file"]]
         present = case["file"] in full
         for excerpt in excerpts:
-            source = (root / case["file"]).read_text()
+            src_path = root / case["file"]
+            if _cache is not None:
+                text_key = ("src-text", str(src_path))
+                source = _cache.get(text_key)
+                if source is None:
+                    source = src_path.read_text()
+                    _cache[text_key] = source
+            else:
+                source = src_path.read_text()
             start = source.index(excerpt["start"])
             end = len(source) if excerpt["end_exclusive"] == "EOF" else source.index(excerpt["end_exclusive"], start)
             present |= bool(re.search(r"\bfunc\s+" + re.escape(case["function"]) + r"\s*\(", source[start:end]))
         require(present, f"test not included in compiled snapshot: {case['file']}")
-        selected = list((package / "Tests").rglob("*.swift"))
+        counts = _declared_counts(("pkg-tests", str(package)), lambda: (package / "Tests").rglob("*.swift"), _cache)
+        count = counts[case["function"]]
     elif check.get("kind") == "selftests":
-        selected = list((root / "qa/closed-loop/tests").glob("test_*.py"))
+        counts = _declared_counts(("selftests", str(root)), lambda: (root / "qa/closed-loop/tests").glob("test_*.py"), _cache)
+        count = counts[case["function"]]
     else:
-        selected = [root / case["file"]]
-    count = sum(declared_tests(p).count(case["function"]) for p in selected)
+        count = declared_tests(root / case["file"]).count(case["function"])
     require(count == 1, f"passed log identity is ambiguous or not runnable in selected sources: {case['function']}")
 
 
-def evaluate_features(feature_map, checks, output):
+def evaluate_features(feature_map, checks, output, _cache=None):
+    cache = {} if _cache is None else _cache
     rows = []
     for feature in feature_map["features"]:
         obligations = []
@@ -477,7 +618,7 @@ def evaluate_features(feature_map, checks, output):
             if status == "passed":
                 try:
                     for case in obligation["cases"]:
-                        case_passed(case, check, output)
+                        case_passed(case, check, output, _cache=cache)
                 except (Invalid, OSError, ValueError) as error:
                     status, reason = "failed", str(error)
             obligations.append({"id": obligation["id"], "check": obligation["check"], "status": status, "reason": reason})

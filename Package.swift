@@ -34,13 +34,18 @@ let package = Package(
         .target(name: "ZeusFling", dependencies: ["ZeusCore"], swiftSettings: [.swiftLanguageMode(.v5)]),
         // Catches Objective-C exceptions from Apple frameworks that Swift cannot catch (see header).
         .target(name: "ZeusObjCGuard"),
+        // Isolates Argmax WhisperKit behind a tiny cached module so edits to Zeus UI never re-import WhisperKit.
+        .target(name: "ZeusWhisperKit", dependencies: [
+            "ZeusCore",
+            .product(name: "WhisperKit", package: "argmax-oss-swift"),
+        ]),
         .executableTarget(name: "Zeus", dependencies: [
             "ZeusCore",
             "ZeusFling",
             "ZeusObjCGuard",
+            "ZeusWhisperKit",
             "CZeusVisual",
             .product(name: "FluidAudio", package: "FluidAudio"),
-            .product(name: "WhisperKit", package: "argmax-oss-swift"),
         ], resources: [
             .copy("Avatar/Poses"), .copy("Avatar/Anim"), .copy("Fonts"),
             .copy("Onboarding/Media"), .copy("Integrations/Brands"), .copy("Sounds"), .copy("Personality"),
@@ -57,7 +62,7 @@ let package = Package(
         .testTarget(name: "ZeusCoreTests", dependencies: ["ZeusCore"], resources: [
             .copy("Fixtures"),
         ]),
-        .testTarget(name: "ZeusAppTests", dependencies: ["Zeus", "ZeusCore", "ZeusFling", "CZeusVisual"],
+        .testTarget(name: "ZeusAppTests", dependencies: ["Zeus", "ZeusCore", "ZeusFling", "ZeusWhisperKit", "CZeusVisual"],
                     linkerSettings: visualLink),
     ]
 )

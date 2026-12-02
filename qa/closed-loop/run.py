@@ -333,6 +333,20 @@ def run_check(definition, args, output, portable, native_build=None, discovery_r
             xunit = folder / "results.xml"
             command = ["swift", "test", "--package-path", str(package), "--jobs", str(args.jobs),
                        "--xunit-output", str(xunit)]
+            scratch_root = os.environ.get("ZEUS_PORTABLE_SCRATCH_ROOT", "").strip()
+            if scratch_root:
+                root_resolved = ROOT.resolve()
+                output_resolved = output.resolve()
+                group_scratch = (Path(scratch_root).expanduser() / definition["group"]).resolve()
+                overlaps = (
+                    group_scratch.is_relative_to(root_resolved)
+                    or root_resolved.is_relative_to(group_scratch)
+                    or group_scratch.is_relative_to(output_resolved)
+                    or output_resolved.is_relative_to(group_scratch)
+                )
+                if not overlaps:
+                    group_scratch.mkdir(parents=True, exist_ok=True)
+                    command.extend(["--scratch-path", str(group_scratch)])
         elif kind == "release-mocks":
             command = [sys.executable, "qa/release-scripts/test_release_scripts.py"]
         elif kind == "selftests":

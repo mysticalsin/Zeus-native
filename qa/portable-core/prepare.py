@@ -61,7 +61,9 @@ GROUPS = {
         tests("KeychainStoreTests", "AIConnectionRegistryTests"),
     ),
     "wiki-export": (
-        core("MeetingCopilot.swift", "Scribe/ScribeCapture.swift", "Scribe/ScribeNotes.swift", "Scribe/ScribeTranscript.swift", "Scribe/ScribeSpeakerBookModel.swift",
+        core("MeetingCopilot.swift", "Scribe/ScribeCapture.swift", "Scribe/ScribeNotes.swift", "Scribe/ScribeNotesLineBox.swift",
+             "Scribe/ScribeTranscript.swift", "Scribe/ScribeSourceLabelBox.swift", "Scribe/ScribeSpeakerBookModel.swift",
+             "Scribe/ScribeBindNameBox.swift", "Scribe/ScribeConfirmedNameBox.swift",
              "Wiki/WikiPage.swift", "Wiki/WikiCompiler.swift", "Wiki/WikiCompilerBox.swift", "Wiki/SensitiveInfoScanner.swift",
              "Wiki/WikiExportModels.swift", "Wiki/WikiExportVault.swift", "Wiki/WikiExportMCP.swift",
              "Wiki/WikiExportJournal.swift", "Wiki/WikiExportTransaction.swift",
@@ -76,12 +78,14 @@ GROUPS = {
         tests("TextInsertionReceiptTests", "WarmFieldInsertTests", "SelectionEditBoxTests", "DictationWingTextTests"),
     ),
     "polyglot": (
-        core("Polyglot/PolyglotModels.swift", "Polyglot/PolyglotPinPolicy.swift", "Polyglot/PolyglotPipeline.swift", "Polyglot/PolyglotSegmenter.swift"),
+        core("Polyglot/PolyglotModels.swift", "Polyglot/PolyglotPinPolicy.swift", "Polyglot/PolyglotPipeline.swift",
+             "Polyglot/PolyglotHeardBox.swift", "Polyglot/PolyglotAnswerBox.swift", "Polyglot/PolyglotSegmenter.swift"),
         tests("PolyglotTests", "PolyglotPinPolicyTests", "PolyglotTargetChangeTests", "W7PolyglotTests"),
     ),
     "regressions": (
         core("Dictation/DictationCore.swift", "Dictation/SpeechEngineCatalog.swift",
-             "Voice/PartialActionGate.swift", "Voice/OnDeviceSpeechAcceptance.swift",
+             "Voice/PartialActionGate.swift", "Voice/PartialActionGateBox.swift",
+             "Voice/OnDeviceSpeechAcceptance.swift", "Voice/LiveWordsPartialBox.swift",
              "Earbuds/ListeningMode.swift", "Earbuds/EarbudsCuePolicy.swift", "Earbuds/EarbudsCuePolicyBox.swift",
              "Dictation/SpokenDictationMarkup.swift", "Dictation/TranscriptionEngine.swift", "Dictation/WhisperPromptRecovery.swift",
              "Dictation/ThinkingOrbMath.swift", "Dictation/FocusedFieldWrite.swift",
@@ -98,9 +102,11 @@ GROUPS = {
     ),
     "scribe": (
         core("MeetingCopilot.swift", "TopBar/RecordingMotion.swift", "TopBar/RecordingFeedback.swift",
-             "Scribe/ScribeCapture.swift", "Scribe/ScribeMicGate.swift", "Scribe/ScribeNotes.swift",
+             "Scribe/ScribeCapture.swift", "Scribe/ScribeMicGate.swift", "Scribe/ScribeNotes.swift", "Scribe/ScribeNotesLineBox.swift",
              "Scribe/ScribePresentation.swift", "Scribe/ScribeSession.swift", "Scribe/ScribeSpeakerStats.swift",
-             "Scribe/ScribeTranscript.swift", "Scribe/ScribeMicrophoneIngress.swift", "Scribe/ScribeEndWorkflow.swift",
+             "Scribe/ScribeStatsTextBox.swift", "Scribe/ScribeTickerTextBox.swift",
+             "Scribe/ScribeTranscript.swift", "Scribe/ScribeSourceLabelBox.swift", "Scribe/ScribeMicrophoneIngress.swift",
+             "Scribe/ScribeEndWorkflow.swift", "Scribe/ScribeBundleIDBox.swift",
              "Scribe/ScribeMuteReadScheduler.swift", "Scribe/ScribeIncomingWordLayout.swift", "Scribe/MicInputOwnership.swift",
              "Scribe/ScribeMeetingCard.swift", "Scribe/ScribeAutoStart.swift",
              "Scribe/ScribeMeetingSignals.swift", "Scribe/ScribeMeetingLedger.swift", "Scribe/ScribeMeetingContext.swift",
@@ -138,7 +144,7 @@ GROUPS = {
     "recordly-geometry": (
         core("BuddyVisibility.swift", "Present/CompanionMotionBox.swift", "Recordly/RecordlyCursorFollowPath.swift", "Recordly/RecordlyCursorSmoother.swift",
              "Recordly/RecordlyCursorLog.swift", "Recordly/RecordlyZoomRegions.swift", "Recordly/RecordlyExportPlan.swift",
-             "Recordly/RecordlyExportSettings.swift"),
+             "Recordly/RecordlyExportSettings.swift", "Recordly/RecordlyExportFormatBox.swift"),
         tests("RecordlyCursorFollowTests", "RecordlyExportPlanTests"),
     ),
     "pointing": (
@@ -155,7 +161,7 @@ GROUPS = {
              "Pointing/PointerGuidePlan.swift", "Pointing/PointerGuideCaption.swift",
              "Pointing/PointingProposal.swift", "Pointing/PointingActionTools.swift",
              "Pointing/PointingActionToolsBox.swift", "Mac/DrivePlan.swift", "Mac/MacActionNumbers.swift",
-             "Mac/AXSnapshot.swift", "Mac/AXSnapshotBox.swift", "JSONValue.swift", "Pointing/PointingTrace.swift",
+             "Mac/AXSnapshot.swift", "Mac/AXSnapshotBox.swift", "Mac/AXSnapshotRefBox.swift", "JSONValue.swift", "Pointing/PointingTrace.swift",
              "Pointing/PointingContext.swift", "Pointing/PointingSceneResolver.swift",
              "Pointing/PointingProviderSelection.swift", "Pointing/PointingSpeechAlignment.swift",
              "ChatHotkey.swift", "Pointing/PointingStrokeTargeting.swift", "Pointing/PointingDeixis.swift",
@@ -181,7 +187,7 @@ GROUPS = {
         tests("CompanionPointingTests", "CompanionMotionTests"),
     ),
     "agent-choice-dismiss": (
-        core("AgentChoiceDismiss.swift", "JSONValue.swift", "FacePresence/FaceTemplateProof.swift",
+        core("AgentChoiceDismiss.swift", "PeerQuestionAnswerBox.swift", "JSONValue.swift", "FacePresence/FaceTemplateProof.swift",
              "Earbuds/EarbudsCuePolicy.swift", "Earbuds/EarbudsCuePolicyBox.swift",
              "Earbuds/EarbudsBattery.swift", "Earbuds/EarbudsDisplay.swift", "Earbuds/EarbudsNotchCue.swift",
              "BrowserAgent/WebAddress.swift", "BrowserAgent/BrowserAgentStepBeat.swift",
@@ -192,8 +198,9 @@ GROUPS = {
               "EnrollmentCoachTests"),
     ),
     "wiki-relationships": (
-        core("MeetingCopilot.swift", "Scribe/ScribeCapture.swift", "Scribe/ScribeNotes.swift",
-             "Scribe/ScribeTranscript.swift", "Scribe/ScribeSpeakerBookModel.swift", "Scribe/ScribeSession.swift", "Scribe/ScribeRecapNavigation.swift",
+        core("MeetingCopilot.swift", "Scribe/ScribeCapture.swift", "Scribe/ScribeNotes.swift", "Scribe/ScribeNotesLineBox.swift",
+             "Scribe/ScribeTranscript.swift", "Scribe/ScribeSourceLabelBox.swift", "Scribe/ScribeSpeakerBookModel.swift",
+             "Scribe/ScribeBindNameBox.swift", "Scribe/ScribeConfirmedNameBox.swift", "Scribe/ScribeSession.swift", "Scribe/ScribeRecapNavigation.swift",
              "Wiki/WikiPage.swift", "Wiki/WikiCompiler.swift", "Wiki/WikiCompilerBox.swift", "Wiki/SensitiveInfoScanner.swift", "Wiki/WikiRelationships.swift", "Wiki/WikiGraph.swift"),
         tests("WikiRelationshipsTests", "ScribeRecapNavigationTests", "WikiGraphTests"),
     ),
@@ -201,8 +208,9 @@ GROUPS = {
     "equaliser": (
         core("Audio/EqualiserTypes.swift", "Audio/EqualiserModel.swift", "Audio/EqualiserDSP.swift",
              "Audio/EqualiserCardRules.swift", "Audio/EqualiserPolicy.swift", "Audio/EqualiserLifecycle.swift", "Audio/Spectrum.swift",
-             "MeetingCopilot.swift", "Scribe/ScribeCapture.swift", "Scribe/ScribeNotes.swift",
-             "Scribe/ScribeTranscript.swift", "Scribe/ScribeSpeakerBookModel.swift", "Scribe/ScribeSession.swift",
+             "MeetingCopilot.swift", "Scribe/ScribeCapture.swift", "Scribe/ScribeNotes.swift", "Scribe/ScribeNotesLineBox.swift",
+             "Scribe/ScribeTranscript.swift", "Scribe/ScribeSourceLabelBox.swift", "Scribe/ScribeSpeakerBookModel.swift",
+             "Scribe/ScribeBindNameBox.swift", "Scribe/ScribeConfirmedNameBox.swift", "Scribe/ScribeSession.swift",
              "Scribe/ScribeLiveLogic.swift", "Intent/WakePhrase.swift",
              "Intent/Utterance.swift", "Dictation/TranscriptionEngine.swift", "ZeusPaths.swift"),
         tests("EqualiserTypesTests", "EqualiserModelTests", "EqualiserDSPTests", "EqualiserCardRulesTests",
@@ -230,8 +238,8 @@ GROUPS = {
         tests("ColorWordsTests"),
     ),
     "chimes": (
-        core("Chime/ChimeSession.swift", "Chime/ChimeSettings.swift", "Chime/ChimeSoundResolver.swift",
-             "Chime/ChimeTone.swift", "Chime/ChimeFileAccess.swift", "Chime/FinishChimeGate.swift"),
+        core("Chime/ChimeSession.swift", "Chime/ChimeSettings.swift", "Chime/ChimeFilePathBox.swift",
+             "Chime/ChimeSoundResolver.swift", "Chime/ChimeTone.swift", "Chime/ChimeFileAccess.swift", "Chime/FinishChimeGate.swift"),
         tests("ChimeTests", "FinishChimeGateTests"),
     ),
     # Foundation only. Snippets and link cleaning. No pasteboard and no network.
@@ -251,8 +259,9 @@ GROUPS = {
     ),
     # Optional: the Linux Foundation replaceItemAt limitation affects persistence tests here.
     "wiki": (
-        core("MeetingCopilot.swift", "ZeusPaths.swift", "Scribe/ScribeCapture.swift", "Scribe/ScribeNotes.swift",
-             "Scribe/ScribeTranscript.swift", "Scribe/ScribeSpeakerBookModel.swift", "Wiki/WikiPage.swift", "Wiki/WikiCompiler.swift", "Wiki/WikiCompilerBox.swift",
+        core("MeetingCopilot.swift", "ZeusPaths.swift", "Scribe/ScribeCapture.swift", "Scribe/ScribeNotes.swift", "Scribe/ScribeNotesLineBox.swift",
+             "Scribe/ScribeTranscript.swift", "Scribe/ScribeSourceLabelBox.swift", "Scribe/ScribeSpeakerBookModel.swift",
+             "Scribe/ScribeBindNameBox.swift", "Scribe/ScribeConfirmedNameBox.swift", "Wiki/WikiPage.swift", "Wiki/WikiCompiler.swift", "Wiki/WikiCompilerBox.swift",
              "Wiki/WikiStore.swift", "Wiki/SensitiveInfoScanner.swift"),
         tests("WikiTests"),
     ),
@@ -263,7 +272,9 @@ GROUPS = {
 # face presence rules in a small package of their own, without the app, a camera or the Keychain.
 DARWIN_GROUPS = {
     "face-presence": (
-        core("FacePresence/LandmarkMath.swift", "FacePresence/FaceSelection.swift", "FacePresence/SpoofCues.swift",
+        core("FacePresence/LandmarkMath.swift", "FacePresence/LandmarkMathBox.swift",
+             "FacePresence/FaceSelection.swift", "FacePresence/FaceSelectionBox.swift",
+             "FacePresence/SpoofCues.swift", "FacePresence/SpoofCuesBox.swift",
              "FacePresence/FaceMatch.swift", "FacePresence/EnrollmentPlan.swift", "FacePresence/PresenceSampler.swift",
              "FacePresence/FaceVault.swift", "FacePresence/FacePresenceMachine.swift", "FacePresence/FacePresenceStatus.swift"),
         tests("LandmarkMathTests", "FaceSelectionTests", "SpoofCuesTests", "FaceMatchTests", "EnrollmentPlanTests",

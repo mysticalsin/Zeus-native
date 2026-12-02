@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 import ZeusCore
+import ZeusWhisperKit
 @testable import Zeus
 
 @MainActor

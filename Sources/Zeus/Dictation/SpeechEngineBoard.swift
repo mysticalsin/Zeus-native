@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import ZeusCore
+import ZeusWhisperKit
 
 /// Every engine's state on this Mac, for the Engine picker in Settings › Murmure and Dictation,
 /// and the one-click actions behind it. Downloads go through each engine's existing path

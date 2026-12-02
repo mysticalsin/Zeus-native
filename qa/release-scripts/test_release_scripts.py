@@ -478,6 +478,78 @@ raise SystemExit(1)
         self.assertNotIn("zeus_visual_eh_personality", copied_nm)
         self.assertIn(" U rust_eh_personality", copied_nm)
 
+    def test_build_visual_lib_skips_unchanged_inputs_and_rebuilds_on_edit(self):
+        keg = self._llvm_choice("cache-guard")
+        built = self._run_visual_lib(keg, with_rustup=False, sibling_nm=True)
+        self.assertEqual(built.returncode, 0, built.stderr)
+        crate = built.root / "crates/zeus-visual"
+        (crate / "src").mkdir(parents=True, exist_ok=True)
+        (crate / "Cargo.toml").write_text('[package]\nname = "zeus-visual"\nversion = "0.1.0"\n')
+        (crate / "Cargo.lock").write_text("version = 3\n")
+        src = crate / "src/lib.rs"
+        src.write_text("pub fn v() -> u32 { 1 }\n")
+        env = {
+            "PATH": f"{built.root / 'bin'}:/usr/bin:/bin",
+            "HOME": str(built.root),
+            "LANG": "C",
+            "ZEUS_LLVM_PREFIXES": str(keg.parent.parent),
+            "LLVM_OBJCOPY_LOG": str(built.root / "objcopy.log"),
+            "RUSTUP_LOG": str(built.root / "rustup.log"),
+            "CARGO_LOG": str(built.root / "cargo.log"),
+            "OBJCOPY_TEMPLATE": str(built.root / "objcopy.py"),
+            "SIBLING_NM_LOG": str(built.root / "sibling-nm.log"),
+            "PATH_LLVM_NM_LOG": str(built.root / "path-llvm-nm.log"),
+            "APPLE_NM_LOG": str(built.root / "apple-nm.log"),
+        }
+        # First stamped build populates .zeus-visual.stamp.
+        first = subprocess.run(["bash", str(built.root / "scripts/build-visual-lib.sh")], cwd=built.root, env=env, text=True, capture_output=True)
+        self.assertEqual(first.returncode, 0, first.stderr)
+        archive = built.root / "Sources/CZeusVisual/lib/libzeus_visual.a"
+        mtime_before = archive.stat().st_mtime_ns
+        (built.root / "cargo.log").unlink()
+        (built.root / "objcopy.log").unlink()
+        # Second build with identical inputs skips cargo + objcopy and leaves mtime untouched.
+        second = subprocess.run(["bash", str(built.root / "scripts/build-visual-lib.sh")], cwd=built.root, env=env, text=True, capture_output=True)
+        self.assertEqual(second.returncode, 0, second.stderr)
+        self.assertIn("build-visual-lib: up to date", second.stdout)
+        self.assertFalse((built.root / "cargo.log").exists())
+        self.assertFalse((built.root / "objcopy.log").exists())
+        self.assertEqual(archive.stat().st_mtime_ns, mtime_before)
+        # Editing a Rust source file invalidates the stamp and triggers a rebuild.
+        src.write_text("pub fn v() -> u32 { 2 }\n")
+        third = subprocess.run(["bash", str(built.root / "scripts/build-visual-lib.sh")], cwd=built.root, env=env, text=True, capture_output=True)
+        self.assertEqual(third.returncode, 0, third.stderr)
+        self.assertTrue((built.root / "cargo.log").exists())
+        self.assertTrue((built.root / "objcopy.log").exists())
+        # ZEUS_VISUAL_FORCE_REBUILD=1 bypasses a matching stamp.
+        (built.root / "cargo.log").unlink()
+        (built.root / "objcopy.log").unlink()
+        forced = subprocess.run(
+            ["bash", str(built.root / "scripts/build-visual-lib.sh")],
+            cwd=built.root, env={**env, "ZEUS_VISUAL_FORCE_REBUILD": "1"}, text=True, capture_output=True,
+        )
+        self.assertEqual(forced.returncode, 0, forced.stderr)
+        self.assertTrue((built.root / "cargo.log").exists())
+        self.assertTrue((built.root / "objcopy.log").exists())
+        # A failed forced rebuild clears the old stamp so the next normal run rebuilds.
+        stamp_file = built.root / "Sources/CZeusVisual/lib/.zeus-visual.stamp"
+        self.assertTrue(stamp_file.exists())
+        failed_env = {**env, "ZEUS_VISUAL_FORCE_REBUILD": "1", "ZEUS_LLVM_PREFIXES": str(built.root / "no-llvm")}
+        failed = subprocess.run(
+            ["bash", str(built.root / "scripts/build-visual-lib.sh")],
+            cwd=built.root, env=failed_env, text=True, capture_output=True,
+        )
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertFalse(stamp_file.exists())
+        (built.root / "cargo.log").unlink(missing_ok=True)
+        recovered = subprocess.run(
+            ["bash", str(built.root / "scripts/build-visual-lib.sh")],
+            cwd=built.root, env=env, text=True, capture_output=True,
+        )
+        self.assertEqual(recovered.returncode, 0, recovered.stderr)
+        self.assertTrue((built.root / "cargo.log").exists())
+        self.assertTrue(stamp_file.exists())
+
     def test_redefine_clears_public_personality_in_every_member(self):
         # REG-1021. Toto: llvm-objcopy on the .a exited 0 and left
         # T rust_eh_personality in place. Objcopy runs on each member, not on

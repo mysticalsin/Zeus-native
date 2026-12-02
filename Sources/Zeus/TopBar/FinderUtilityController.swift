@@ -349,7 +349,7 @@ private final class FinderCutTapRunner: @unchecked Sendable {
         let bundleID = front?.bundleIdentifier
         guard bundleID == FinderCutPastePolicy.finderBundleID else { return Unmanaged.passUnretained(event) }
 
-        let role = Self.focusedAXRole(pid: front?.processIdentifier ?? 0)
+        let role = FinderCutTapRunner.focusedAXRole(pid: front?.processIdentifier ?? 0)
         let action = state.decide(
             frontBundleID: bundleID,
             focusedRole: role,

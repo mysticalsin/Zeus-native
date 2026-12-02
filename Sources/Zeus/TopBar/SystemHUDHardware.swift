@@ -7,13 +7,13 @@ enum DisplayBrightness {
     private typealias Getter = @convention(c) (UInt32, UnsafeMutablePointer<Float>) -> Int32
     private typealias Setter = @convention(c) (UInt32, Float) -> Int32
 
-    private nonisolated(unsafe) static let getter: Getter? = {
+    private static let getter: Getter? = {
         guard let handle = dlopen("/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices", RTLD_LAZY),
               let symbol = dlsym(handle, "DisplayServicesGetBrightness") else { return nil }
         return unsafeBitCast(symbol, to: Getter.self)
     }()
 
-    private nonisolated(unsafe) static let setter: Setter? = {
+    private static let setter: Setter? = {
         guard let handle = dlopen("/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices", RTLD_LAZY),
               let symbol = dlsym(handle, "DisplayServicesSetBrightness") else { return nil }
         return unsafeBitCast(symbol, to: Setter.self)
@@ -57,13 +57,13 @@ enum KeyboardBacklight {
         return create()
     }()
 
-    private nonisolated(unsafe) static let getter: Getter? = {
+    private static let getter: Getter? = {
         guard let handle = dlopen("/System/Library/PrivateFrameworks/CoreBrightness.framework/CoreBrightness", RTLD_LAZY),
               let symbol = dlsym(handle, "KeyboardBrightnessClientGetBrightness") else { return nil }
         return unsafeBitCast(symbol, to: Getter.self)
     }()
 
-    private nonisolated(unsafe) static let setter: Setter? = {
+    private static let setter: Setter? = {
         guard let handle = dlopen("/System/Library/PrivateFrameworks/CoreBrightness.framework/CoreBrightness", RTLD_LAZY),
               let symbol = dlsym(handle, "KeyboardBrightnessClientSetBrightness") else { return nil }
         return unsafeBitCast(symbol, to: Setter.self)
