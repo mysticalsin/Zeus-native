@@ -1928,7 +1928,7 @@ private actor WalkGate {
         if let existing = warmupTask {
             task = existing
         } else {
-            task = Task.detached { try? await Task.sleep(for: .seconds(25)) }
+            task = Task.detached { try? await Task.sleep(for: .seconds(35)) }
             warmupTask = task
         }
         await task.value

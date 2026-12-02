@@ -11,22 +11,21 @@ struct VoiceProviderE2EJourneyTests {
     private let key = "zeus-e2e-fake-key"
     private let other = "zeus-e2e-other-key"
 
+    private func speakAtUserPriority(_ session: VoiceProviderSession, _ text: String) async -> ProviderSpeakOutcome {
+        await Task(priority: .userInitiated) { await session.speak(text) }.value
+    }
+
     @Test func firstAddValidatePickTestAndReply() async throws {
         let harness = try JourneyHarness()
         await harness.session.saveKey(providerID: ElevenLabsTTSAdapter.id, key: key)
         #expect(await harness.session.readiness(for: ElevenLabsTTSAdapter.id) == .ready)
         await harness.session.chooseVoice(providerID: ElevenLabsTTSAdapter.id, voiceID: VoiceSpeakAllowlist.syntheticID)
         await harness.session.select(.provider(ElevenLabsTTSAdapter.id))
-        let session = harness.session
-        let test = await Task(priority: .userInitiated) {
-            await session.speak("This is Zeus.")
-        }.value
+        let test = await speakAtUserPriority(harness.session, "This is Zeus.")
         guard case .cloud = test.route else { Issue.record("test voice did not use the provider"); return }
         #expect(VoiceAudioValidity.isPlayable(test.audio))
         #expect(harness.local.calls == 0)
-        let reply = await Task(priority: .userInitiated) {
-            await session.speak("A reply turn.")
-        }.value
+        let reply = await speakAtUserPriority(harness.session, "A reply turn.")
         guard case .cloud(let id, _) = reply.route else { Issue.record("reply did not use the provider"); return }
         #expect(id == ElevenLabsTTSAdapter.id)
         #expect(harness.local.calls == 0)
@@ -53,7 +52,7 @@ struct VoiceProviderE2EJourneyTests {
         await ready(harness, ElevenLabsTTSAdapter.id, key)
         await ready(harness, GoogleCloudTTSAdapter.id, other)
         await harness.session.select(.provider(GoogleCloudTTSAdapter.id))
-        let spoken = await harness.session.speak("Switch.")
+        let spoken = await speakAtUserPriority(harness.session, "Switch.")
         guard case .cloud(let id, _) = spoken.route else { Issue.record("switch did not speak"); return }
         #expect(id == GoogleCloudTTSAdapter.id)
         #expect(harness.transport.hosts.contains { $0.contains("googleapis") })
@@ -67,7 +66,7 @@ struct VoiceProviderE2EJourneyTests {
         await harness.session.select(.provider(ElevenLabsTTSAdapter.id))
         harness.transport.holdStreams = true
         let session = harness.session
-        let task = Task { await session.speak("Hold this.") }
+        let task = Task(priority: .userInitiated) { await session.speak("Hold this.") }
         for _ in 0..<50 {
             if harness.transport.inFlight > 0 { break }
             try await Task.sleep(for: .milliseconds(10))
@@ -83,7 +82,7 @@ struct VoiceProviderE2EJourneyTests {
         }
         #expect(harness.transport.inFlight == 0)
         await session.select(.provider(GoogleCloudTTSAdapter.id))
-        let next = await session.speak("Next provider.")
+        let next = await speakAtUserPriority(session, "Next provider.")
         guard case .cloud(let id, _) = next.route else { Issue.record("next utterance did not start"); return }
         #expect(id == GoogleCloudTTSAdapter.id)
         #expect(harness.transport.maxOverlap == 1)
@@ -216,7 +215,7 @@ struct VoiceProviderE2EJourneyTests {
         await harness.session.select(.provider(ElevenLabsTTSAdapter.id))
         var samples: [Int] = []
         for _ in 0..<30 {
-            let spoken = await harness.session.speak("Latency.")
+            let spoken = await speakAtUserPriority(harness.session, "Latency.")
             guard case .cloud = spoken.route else { Issue.record("latency sample was not cloud"); return }
             samples.append(spoken.firstAudioMs)
             record(spoken.firstAudioMs)
