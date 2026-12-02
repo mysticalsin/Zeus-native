@@ -1911,10 +1911,33 @@ private actor WalkGate {
     private let limit: Int
     private var running = 0
     private var waiters: [(priority: Int, continuation: CheckedContinuation<Void, Never>)] = []
+    private var warmupTask: Task<Void, Never>?
+    private var warmedUp = false
 
     init(limit: Int) { self.limit = limit }
 
+    /// Lets the fast async/network tests in `ZeusCoreTests` finish on idle cores before
+    /// starting the 28-minute state-space walks. Skipped when `WALK_ONLY` selects a walk directly.
+    private func waitForFastTests() async {
+        if warmedUp { return }
+        if !(ProcessInfo.processInfo.environment["WALK_ONLY"] ?? "").isEmpty {
+            warmedUp = true
+            return
+        }
+        let task: Task<Void, Never>
+        if let existing = warmupTask {
+            task = existing
+        } else {
+            task = Task.detached { try? await Task.sleep(for: .seconds(12)) }
+            warmupTask = task
+        }
+        await task.value
+        warmedUp = true
+        warmupTask = nil
+    }
+
     func acquire(priority: Int = 0) async {
+        await waitForFastTests()
         if running < limit {
             running += 1
             return
