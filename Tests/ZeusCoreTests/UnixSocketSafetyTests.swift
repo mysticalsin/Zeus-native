@@ -26,17 +26,7 @@ struct UnixSocketSafetyTests {
     }
 
     private func connectClient(_ path: String) throws -> Int32 {
-        let fd = UnixSocket.makeSocket()
-        try #require(fd >= 0)
-        do {
-            var address = try #require(UnixSocket.address(for: path))
-            let result = withUnsafePointer(to: &address) {
-                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) }
-            }
-            try #require(result == 0)
-            try #require(UnixSocket.prepare(fd))
-            return fd
-        } catch { close(fd); throw error }
+        try #require(UnixSocket.connectedSocket(to: path))
     }
 
     private func eventually(_ condition: @Sendable () -> Bool, seconds: Double = 3) async throws {

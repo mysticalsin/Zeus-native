@@ -350,13 +350,13 @@ public actor VoiceProviderSession {
                 synthesis.cancel()
                 return cancelled(started: started, providerID: id)
             }
+            let heard = AbortFlag()
             do {
                 var audio = Data()
                 var first: Int?
                 var assembler = PCM24kAssembler()
                 let interval = signposter.begin()
                 let budget = firstAudioBudgetMs
-                let heard = AbortFlag()
                 let watchdog = Task {
                     try? await Task.sleep(for: .milliseconds(budget))
                     guard !Task.isCancelled else { return }
@@ -401,7 +401,9 @@ public actor VoiceProviderSession {
                                     signpostName: ProviderSignpostName.firstAudio, statusLine: line)
             } catch {
                 currentCancel = nil
-                let failure = ProviderFailure.wrap(error)
+                let failure: ProviderFailure = (heard.fired && !gate.isCancelled(utterance) && !Task.isCancelled)
+                    ? .timedOut
+                    : ProviderFailure.wrap(error)
                 return await fallback(failure, providerID: id, text: trimmed, started: started, secret: key, gate: gate, utterance: utterance)
             }
         }
