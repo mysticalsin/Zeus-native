@@ -270,6 +270,10 @@ final class RecordlyController {
         guard phase == .idle, !isCountingDown else { return }
         sourceKind = kind
         sourcePicker.clearSelection()
+        // Display used to re-select the main / remembered monitor without another click.
+        if kind == .display {
+            refreshDisplays()
+        }
     }
 
     func loadSourceCatalog() async {
@@ -375,6 +379,20 @@ final class RecordlyController {
         }
     }
 
+    /// Restores the pre-gate Record flow: if nothing is selected, pick the main / remembered display.
+    @discardableResult
+    func ensureDefaultDisplaySource() -> Bool {
+        guard phase == .idle else { return canStart }
+        if sourceKind != .display {
+            sourceKind = .display
+            sourcePicker.clearSelection()
+        }
+        if !canStart {
+            refreshDisplays()
+        }
+        return canStart
+    }
+
     /// Lists displays and keeps the selection valid: the owner's current choice, else the remembered display
     /// (by stable identity), else the main display. A choice that was unplugged moves to the fallback with a notice,
     /// and a countdown that was running for it stops.
@@ -445,6 +463,8 @@ final class RecordlyController {
             }
             actionNotice = nil
             displayNotice = nil
+            // Prior UX: Record works on the main / remembered display without an explicit pick.
+            ensureDefaultDisplaySource()
         }
         perform(countdown.send(.press(sourceReady: canStart)))
     }
@@ -982,6 +1002,8 @@ final class RecordlyController {
         } else {
             directory = Self.qaDirectory()
         }
+        // Same auto-select as the Record page: main / remembered display when none was picked.
+        ensureDefaultDisplaySource()
         guard canStart, let selectionIntent = sourcePicker.selectionIntent else {
             return "ok=false error=Explicit current source selection required."
         }

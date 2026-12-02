@@ -38743,6 +38743,8 @@ final class VoiceTurnController {
     }
 
     /// The marks stay up through the last spoken sentence, then the presenter keeps them a few seconds.
+    /// Also clears the bolt caption / pointing chrome so "Playing" (and other task words) do not stick
+    /// beside Zeus after the answer is done, especially when Always On (bolt in notch) is off.
     private func finishExplainDrawing(token: UUID, speak: Bool) async {
         if speak {
             while speaker.isSpeaking {
@@ -38751,6 +38753,14 @@ final class VoiceTurnController {
             }
         }
         presenter.answerFinished(token: token)
+        if PostTaskStatusClear.hideCaptionWhenFinished {
+            buddy.hideCaption()
+        }
+        if PostTaskStatusClear.shouldReturnAvatarToIdle(
+            conversationActive: wakeConversationActive, listening: listening
+        ) {
+            buddy.idle()
+        }
     }
 
     private func flyGuide(_ plan: ExplainShowcase, at elapsed: TimeInterval, shot: ScreenShot, label: String) {
