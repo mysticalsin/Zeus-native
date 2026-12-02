@@ -1084,11 +1084,11 @@ private struct RecordlyDisplayTile: View {
         Button { action(RecordlyClick.count()) } label: { tile }
             .buttonStyle(.plain)
             .onHover { hovering = $0 }
-            .help("Click to choose, double-click to set up this display")
+            .help("Click to preview this display")
             .accessibilityLabel(RecordlyDisplayChoice.spokenLabel(display, position: position))
-            .accessibilityHint("Double-click to open its recording setup")
+            .accessibilityHint("Opens the recording setup with a live still of this display")
             .accessibilityAddTraits(selected ? .isSelected : [])
-            .accessibilityAction(named: "Open setup") { action(2) }
+            .accessibilityAction(named: "Open setup") { action(1) }
             .accessibilityIdentifier("record.source.display.\(position + 1)")
     }
 

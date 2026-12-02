@@ -295,28 +295,58 @@ struct TopBarHeader: View {
             .background(Capsule().fill(GlanceTint.capsule))
             .overlay(Capsule().strokeBorder(GlanceTint.capsuleRim, lineWidth: 1))
             Spacer(minLength: 0)
-            Button { MoreMenu.show(topBar: topBar) } label: {
-                Image(systemName: "ellipsis")
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(Color.white.opacity(0.85))
-                    .frame(width: GlanceTopBar.moreSize, height: GlanceTopBar.moreSize)
-                    .background(Circle().fill(GlanceTint.more))
-                    .contentShape(Circle())
+            HStack(spacing: 6) {
+                headerCircleButton(symbol: "gearshape", label: "Settings", hint: "Opens Zeus Settings.",
+                                   identifier: "notch.settings") {
+                    topBar.openSettings()
+                }
+                headerCircleButton(symbol: "xmark", label: "Close", hint: "Closes the notch panel.",
+                                   identifier: "notch.close") {
+                    NotchControllerBridge.dismissExplicitly()
+                }
+                Button { MoreMenu.show(topBar: topBar) } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(Color.white.opacity(0.85))
+                        .frame(width: GlanceTopBar.moreSize, height: GlanceTopBar.moreSize)
+                        .background(Circle().fill(GlanceTint.more))
+                        .contentShape(Circle())
+                }
+                .buttonStyle(PressableStyle())
+                .help("More")
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("More")
+                .accessibilityHint("Opens a menu with settings and the Zeus pointer toggle.")
+                .accessibilityAddTraits(.isButton)
+                .accessibilityIdentifier("notch.more")
+                .accessibilityAction { MoreMenu.show(topBar: topBar) }
             }
-            .buttonStyle(PressableStyle())
-            .help("More")
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("More")
-            .accessibilityHint("Opens a menu with settings and the Zeus pointer toggle.")
-            .accessibilityAddTraits(.isButton)
-            .accessibilityIdentifier("notch.more")
-            .accessibilityAction { MoreMenu.show(topBar: topBar) }
         }
         .frame(height: GlanceTopBar.tabRowHeight)
         // N9 (parity/N9-glance-switch): new label appears at once; pill slides about 3 frames later
         // (~50 ms) and settles by about 420 ms. Labels use a blur-out removal, not a shared spring.
         .animation(nil, value: topBar.selectedTab)
         }
+    }
+
+    private func headerCircleButton(symbol: String, label: String, hint: String, identifier: String,
+                                    action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(Color.white.opacity(0.85))
+                .frame(width: GlanceTopBar.moreSize, height: GlanceTopBar.moreSize)
+                .background(Circle().fill(GlanceTint.more))
+                .contentShape(Circle())
+        }
+        .buttonStyle(PressableStyle())
+        .help(label)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
+        .accessibilityHint(hint)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier(identifier)
+        .accessibilityAction { action() }
     }
 
     /// At most ten tabs, in your order; the selected one always shows.

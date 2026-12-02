@@ -32,13 +32,20 @@ public struct RecordlyRecordNavigation: Equatable, Sendable {
         return nil
     }
 
-    /// One click selects at once. A double click (count 2 or more) selects and opens the detail screen.
+    /// Displays: one click selects and opens the setup preview (Tony's preferred monitor → screen look).
+    /// Windows: one click selects on the grid; a double click opens the detail screen.
     /// While capturing nothing can be selected, so only the source already selected opens.
     @discardableResult
     public mutating func click(
         _ intent: RecordlySourceSelection.SelectionIntent, count: Int, canChoose: Bool, isSelected: Bool
     ) -> ClickEffect {
         guard count >= 1, intent.kind != .region else { return .none }
+        // Monitor tiles: a single click must show the live still, not wait for a double click.
+        if case .display = intent, count == 1 {
+            guard canChoose || isSelected else { return .none }
+            open(intent)
+            return canChoose ? .selectAndOpen : .open
+        }
         if count == 1 { return canChoose ? .select : .none }
         guard canChoose || isSelected else { return .none }
         open(intent)
