@@ -49,6 +49,7 @@ final class ScreenUtilitiesController {
     /// Starts click-drag region selection for OCR. Requires Screen Recording; never prompts at launch.
     func startRegionOCR(topBar: TopBarModel) {
         guard CGPreflightScreenCaptureAccess() else {
+            _ = CGRequestScreenCaptureAccess()
             topBar.show(.permission("Screen Recording is off for Zeus.", pane: "Privacy_ScreenCapture"))
             return
         }

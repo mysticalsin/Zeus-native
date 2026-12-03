@@ -38,9 +38,12 @@ final class QuickUtilitiesController {
     // MARK: Quick Toggles
 
     func toggleDarkMode() {
-        let script = NSAppleScript(source: "tell application \"System Events\" to tell appearance preferences to set dark mode to not dark mode")
-        var error: NSDictionary?
-        _ = script?.executeAndReturnError(&error)
+        Task.detached(priority: .userInitiated) {
+            await Self.runProcess("/usr/bin/osascript", [
+                "-e",
+                "tell application \"System Events\" to tell appearance preferences to set dark mode to not dark mode",
+            ])
+        }
     }
 
     func toggleHiddenFiles() {

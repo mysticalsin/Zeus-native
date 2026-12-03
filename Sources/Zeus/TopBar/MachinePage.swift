@@ -14,7 +14,7 @@ final class MachineGlanceModel: ObservableObject {
 
     private var previousCPU: MenuBarCPUTicks?
     private var previousNetwork: SystemTelemetrySampler.NetworkCounters?
-    private var alertEvaluator = SystemTelemetryAlerts.Evaluator()
+    private var alertEvaluator = SystemTelemetryAlerts.Evaluator(thresholds: .init(sustainedSamples: 3))
     private var timer: Timer?
     private var sampling = false
     private var uiSubscribers = 0
@@ -95,12 +95,14 @@ final class MachineGlanceModel: ObservableObject {
             var upRate: Double?
             if let priorNet, net.timestamp > priorNet.timestamp {
                 let dt = net.timestamp - priorNet.timestamp
-                if net.bytesIn >= priorNet.bytesIn {
-                    downRate = Double(net.bytesIn - priorNet.bytesIn) / dt
-                }
-                if net.bytesOut >= priorNet.bytesOut {
-                    upRate = Double(net.bytesOut - priorNet.bytesOut) / dt
-                }
+                let deltaIn = net.bytesIn >= priorNet.bytesIn
+                    ? (net.bytesIn - priorNet.bytesIn)
+                    : UInt64(UInt32(truncatingIfNeeded: net.bytesIn) &- UInt32(truncatingIfNeeded: priorNet.bytesIn))
+                let deltaOut = net.bytesOut >= priorNet.bytesOut
+                    ? (net.bytesOut - priorNet.bytesOut)
+                    : UInt64(UInt32(truncatingIfNeeded: net.bytesOut) &- UInt32(truncatingIfNeeded: priorNet.bytesOut))
+                downRate = Double(deltaIn) / dt
+                upRate = Double(deltaOut) / dt
             }
 
             let reading = MenuBarReading(
@@ -141,8 +143,9 @@ final class MachineGlanceModel: ObservableObject {
                 }
                 let alertsEnabled = SettingsStore.shared.bool(SystemTelemetryAlerts.alertsSettingID)
                 let alerts = self.alertEvaluator.evaluate(sample, enabled: alertsEnabled, at: Date())
-                if let first = alerts.first {
-                    self.alertTarget?.show(.usageAlert("\(first.title): \(first.detail)"))
+                if !alerts.isEmpty {
+                    let summary = alerts.map { "\($0.title): \($0.detail)" }.joined(separator: " · ")
+                    self.alertTarget?.show(.usageAlert(summary))
                 }
             }
         }

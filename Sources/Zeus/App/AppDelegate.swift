@@ -1961,6 +1961,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 FinderUtilityController.shared.sync()
             case SystemTelemetryAlerts.alertsSettingID:
                 MachineGlanceModel.shared.syncBackgroundAlerts(topBar: self?.topBar)
+            case ClipboardAutoClearPolicy.enabledSettingID, ClipboardAutoClearPolicy.durationSettingID:
+                self?.topBarServices?.syncClipboardAutoClear()
+            case CameraPreviewController.settingID:
+                CameraPreviewController.shared.sync()
             default: break
             }
         }

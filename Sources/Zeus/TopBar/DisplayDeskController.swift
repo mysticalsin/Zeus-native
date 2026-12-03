@@ -132,6 +132,7 @@ final class DisplayDeskController {
 
     @ObservationIgnored private let shadeOverlay = DisplayShadeOverlay()
     @ObservationIgnored private var externalHardwareEstimates: [String: Double] = [:]
+    @ObservationIgnored private var ddcWriteGenerations: [CGDirectDisplayID: Int] = [:]
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
 
     var rows: [DisplayDesk.Readout.Row] {
@@ -220,16 +221,22 @@ final class DisplayDeskController {
                 } else {
                     externalHardwareEstimates[id] = unit
                     let externalIndex = externalOrderIndex(for: displayID)
-                    let ok = ExternalDisplayDDC.setBrightness(unit, targetIndex: externalIndex)
-                    if !ok {
-                        // Graceful software shade fallback when an external display ignores DDC/CI.
-                        let fallbackShade = DisplayDeskHardwarePolicy.clampedShade(1.0 - unit)
-                        if let screen = screen(for: displayID) {
-                            shadeOverlay.apply(shade: fallbackShade, to: displayID, frame: screen.frame)
+                    let generation = (ddcWriteGenerations[displayID] ?? 0) &+ 1
+                    ddcWriteGenerations[displayID] = generation
+                    Task.detached(priority: .userInitiated) { [weak self] in
+                        let ok = ExternalDisplayDDC.setBrightness(unit, targetIndex: externalIndex)
+                        await MainActor.run {
+                            guard let self, self.ddcWriteGenerations[displayID] == generation else { return }
+                            if !ok {
+                                let fallbackShade = DisplayDeskHardwarePolicy.clampedShade(1.0 - unit)
+                                if let screen = self.screen(for: displayID) {
+                                    self.shadeOverlay.apply(shade: fallbackShade, to: displayID, frame: screen.frame)
+                                }
+                                self.lastWriteNote = "DDC/CI unavailable on this display; using software shade."
+                            } else {
+                                self.lastWriteNote = nil
+                            }
                         }
-                        lastWriteNote = "DDC/CI unavailable on this display; using software shade."
-                    } else {
-                        lastWriteNote = nil
                     }
                 }
             case .writeShade(let id, let unit):

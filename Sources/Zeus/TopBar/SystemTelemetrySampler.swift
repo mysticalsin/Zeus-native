@@ -65,22 +65,26 @@ enum SystemTelemetrySampler {
                 let flags = Int32(addr.ifa_flags)
                 let up = (flags & IFF_UP) != 0 && (flags & IFF_RUNNING) != 0
                 let loopback = (flags & IFF_LOOPBACK) != 0
+                let name = addr.ifa_name.map { String(cString: $0) } ?? ""
                 if up && !loopback, let sa = addr.ifa_addr {
                     let family = Int32(sa.pointee.sa_family)
                     if family == AF_LINK, let data = addr.ifa_data?.assumingMemoryBound(to: if_data.self) {
                         bytesIn &+= UInt64(data.pointee.ifi_ibytes)
                         bytesOut &+= UInt64(data.pointee.ifi_obytes)
                     } else if family == AF_INET {
-                        online = true
-                        if enIP == nil {
-                            var buffer = [CChar](repeating: 0, count: Int(NI_MAXHOST))
-                            if getnameinfo(sa, socklen_t(sa.pointee.sa_len), &buffer, socklen_t(buffer.count), nil, 0, NI_NUMERICHOST) == 0 {
-                                let name = addr.ifa_name.map { String(cString: $0) } ?? ""
-                                let ip = String(decoding: buffer.prefix(while: { $0 != 0 }).map(UInt8.init(bitPattern:)), as: UTF8.self)
-                                if name.hasPrefix("en") {
-                                    enIP = ip
-                                } else if fallbackIP == nil {
-                                    fallbackIP = ip
+                        var buffer = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+                        if getnameinfo(sa, socklen_t(sa.pointee.sa_len), &buffer, socklen_t(buffer.count), nil, 0, NI_NUMERICHOST) == 0 {
+                            let ip = String(decoding: buffer.prefix(while: { $0 != 0 }).map(UInt8.init(bitPattern:)), as: UTF8.self)
+                            let isLinkLocal = ip.hasPrefix("169.254.")
+                            let isVirtualTunnel = name.hasPrefix("utun") || name.hasPrefix("awdl") || name.hasPrefix("llw")
+                            if !isLinkLocal && !isVirtualTunnel {
+                                online = true
+                                if enIP == nil {
+                                    if name.hasPrefix("en") {
+                                        enIP = ip
+                                    } else if fallbackIP == nil {
+                                        fallbackIP = ip
+                                    }
                                 }
                             }
                         }
@@ -106,8 +110,12 @@ enum SystemTelemetrySampler {
         return (free: UInt64(info.f_bavail) &* block, total: UInt64(info.f_blocks) &* block)
     }
 
-    /// Reads fan RPM from IOKit `AppleSMCFan` / `IOHWSensor` properties when exposed by the Mac (nil on fanless Macs).
+    /// Reads fan RPM via AppleSMC (`F0Ac`/`F1Ac` on Apple Silicon & Intel Macs), falling back to
+    /// IOKit `AppleSMCFan` / `IOHWSensor` properties. Returns nil on fanless Macs.
     nonisolated static func fanRPM() -> Int? {
+        if let smcRPM = readAppleSMCFanRPM() {
+            return smcRPM
+        }
         for className in ["AppleSMCFan", "IOHWSensor"] {
             guard let matching = IOServiceMatching(className) else { continue }
             var iterator: io_iterator_t = 0
@@ -128,6 +136,88 @@ enum SystemTelemetrySampler {
             }
         }
         return nil
+    }
+
+    /// AppleSMC kernel interface layout (matches Darwin `SMCKeyData_t`, exact 80 bytes).
+    private struct SMCKeyData {
+        struct Vers { var major: UInt8 = 0; var minor: UInt8 = 0; var build: UInt8 = 0; var reserved: UInt8 = 0; var release: UInt16 = 0 }
+        struct PLimitData { var version: UInt16 = 0; var length: UInt16 = 0; var cpuPLimit: UInt32 = 0; var gpuPLimit: UInt32 = 0; var memPLimit: UInt32 = 0 }
+        struct KeyInfo {
+            var dataSize: UInt32 = 0
+            var dataType: UInt32 = 0
+            var dataAttributes: UInt8 = 0
+            // Explicit tail padding matching C sizeof(SMCKeyData_keyInfo_t) == 12 so `result` sits at byte 40 and `bytes` at byte 48.
+            var pad0: UInt8 = 0
+            var pad1: UInt8 = 0
+            var pad2: UInt8 = 0
+        }
+        var key: UInt32 = 0
+        var vers = Vers()
+        var pLimitData = PLimitData()
+        var keyInfo = KeyInfo()
+        var result: UInt8 = 0
+        var status: UInt8 = 0
+        var data8: UInt8 = 0
+        var data32: UInt32 = 0
+        var bytes: (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8,
+                    UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8,
+                    UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8,
+                    UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) = (
+            0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+        )
+    }
+
+    private nonisolated static func fourCC(_ s: String) -> UInt32 {
+        var result: UInt32 = 0
+        for b in s.utf8.prefix(4) { result = (result << 8) | UInt32(b) }
+        return result
+    }
+
+    private nonisolated static func readAppleSMCFanRPM() -> Int? {
+        guard MemoryLayout<SMCKeyData>.size == 80 else { return nil }
+        let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSMC"))
+        guard service != 0 else { return nil }
+        defer { IOObjectRelease(service) }
+        var conn: io_connect_t = 0
+        guard IOServiceOpen(service, mach_task_self_, 0, &conn) == KERN_SUCCESS else { return nil }
+        defer { IOServiceClose(conn) }
+
+        var maxRPM: Int?
+        for keyName in ["F0Ac", "F1Ac"] {
+            var input = SMCKeyData()
+            var output = SMCKeyData()
+            input.key = fourCC(keyName)
+            input.data8 = 9 // kSMCGetKeyInfo
+            var outSize = MemoryLayout<SMCKeyData>.size
+            guard IOConnectCallStructMethod(conn, 2, &input, MemoryLayout<SMCKeyData>.size, &output, &outSize) == KERN_SUCCESS,
+                  output.result == 0,
+                  output.keyInfo.dataSize > 0 else { continue }
+            let dataSize = output.keyInfo.dataSize
+            let dataType = output.keyInfo.dataType
+            input.keyInfo.dataSize = dataSize
+            input.data8 = 5 // kSMCReadKey
+            output = SMCKeyData()
+            outSize = MemoryLayout<SMCKeyData>.size
+            guard IOConnectCallStructMethod(conn, 2, &input, MemoryLayout<SMCKeyData>.size, &output, &outSize) == KERN_SUCCESS,
+                  output.result == 0 else { continue }
+            let b = output.bytes
+            let rpm: Double?
+            if dataType == fourCC("flt ") && dataSize == 4 {
+                let bits = UInt32(b.0) | (UInt32(b.1) << 8) | (UInt32(b.2) << 16) | (UInt32(b.3) << 24)
+                let val = Float(bitPattern: bits)
+                rpm = val.isFinite ? Double(val) : nil
+            } else if dataType == fourCC("fpe2") && dataSize == 2 {
+                let raw = (UInt16(b.0) << 8) | UInt16(b.1)
+                rpm = Double(raw) / 4.0
+            } else {
+                rpm = nil
+            }
+            if let rpm, rpm >= 0 {
+                let rounded = Int(rpm.rounded())
+                maxRPM = max(maxRPM ?? 0, rounded)
+            }
+        }
+        return maxRPM
     }
 
     /// Maps `ProcessInfo.thermalState` into an approximate temperature estimate when direct sensors are absent.

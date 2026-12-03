@@ -49,12 +49,32 @@ struct GSUtilitiesCards: View {
                 text: "Stops media keys and Bluetooth accessories from launching Apple Music when no player is running.",
                 isOn: store.boolBinding("music.blockAutoLaunch")
             )
+            if store.bool("music.blockAutoLaunch") {
+                HStack {
+                    Spacer()
+                    Button("Open Apple Music anyway (60 s)") {
+                        MusicLaunchBlockerController.shared.allowTemporarily(seconds: 60)
+                        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: MusicLaunchBlockerPolicy.appleMusicBundleID) {
+                            NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+                        }
+                    }
+                    .buttonStyle(GSButtonStyle())
+                }
+                .padding(.bottom, 8)
+            }
             GSDivider()
             GSToggleRow(
                 symbol: "bolt.horizontal.circle",
                 title: "Turn Bluetooth off during sleep",
                 text: "Powers Bluetooth off when sleeping and restores it on wake. Stays on in clamshell mode with a Bluetooth keyboard or mouse.",
                 isOn: store.boolBinding("bluetooth.offDuringSleep")
+            )
+            GSDivider()
+            GSToggleRow(
+                symbol: "camera",
+                title: "Camera preview window",
+                text: "Opens the live camera mirror preview. Off at launch; asks macOS for Camera only after you turn it on.",
+                isOn: store.boolBinding(CameraPreviewController.settingID)
             )
         }
 
@@ -133,6 +153,14 @@ struct GSUtilitiesCards: View {
                 text: "Adds an explicit Install app from DMG menu action for disk images on the Shelf, keeping a rollback copy before replacing.",
                 isOn: store.boolBinding("finder.dmgInstall")
             )
+            if store.bool("finder.dmgInstall") {
+                HStack {
+                    Spacer()
+                    Button("Install disk image (.dmg)...") { pickDMGToInstall() }
+                        .buttonStyle(GSButtonStyle())
+                }
+                .padding(.bottom, 8)
+            }
             GSDivider()
             GSToggleRow(
                 symbol: "gauge.with.dots.needle.67percent",
@@ -232,5 +260,18 @@ struct GSUtilitiesCards: View {
         panel.prompt = "Move to Trash"
         guard panel.runModal() == .OK, let url = panel.url else { return }
         maintenance.uninstallAppToTrash(appURL: url, includeLeftovers: true)
+    }
+
+    private func pickDMGToInstall() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowedContentTypes = [.diskImage]
+        panel.directoryURL = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+        panel.prompt = "Install"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        FinderUtilityController.shared.installDMG(at: url) { message in
+            TopBarModel.shared.show(.hint(message))
+        }
     }
 }

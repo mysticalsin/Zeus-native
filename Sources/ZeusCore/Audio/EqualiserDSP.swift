@@ -100,36 +100,7 @@ public enum BiquadDesign {
     }
 }
 
-// MARK: - Band layout
-
-/// Where the ten octave bands sit and how wide each is: a low shelf at the bottom, a high shelf at the top, peaking
-/// between. The shelves use Q 0.71 and the peaks Q 1.41.
-public enum EqualiserBandLayout {
-    /// ISO 266 octave centres, in hertz.
-    public static let tenBandFrequencies: [Double] = [31.5, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]
-    public static let shelfQ = 0.71
-    public static let peakQ = 1.41
-
-    public static func frequency(at index: Int, count: Int) -> Double {
-        if count == tenBandFrequencies.count, tenBandFrequencies.indices.contains(index) {
-            return tenBandFrequencies[index]
-        }
-        guard count > 1 else { return 1000 }
-        let low = tenBandFrequencies[0]
-        let high = tenBandFrequencies[tenBandFrequencies.count - 1]
-        return low * pow(high / low, Double(index) / Double(count - 1))
-    }
-
-    public static func kind(at index: Int, count: Int) -> BiquadKind {
-        if count > 1, index == 0 { return .lowShelf }
-        if count > 1, index == count - 1 { return .highShelf }
-        return .peaking
-    }
-
-    public static func q(for kind: BiquadKind) -> Double {
-        kind == .peaking ? peakQ : shelfQ
-    }
-}
+// EqualiserBandLayout lives in EqualiserTypes.swift (pure Foundation).
 
 // MARK: - Cascade
 

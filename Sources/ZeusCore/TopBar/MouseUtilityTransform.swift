@@ -51,10 +51,61 @@ public enum MouseUtilityTransform {
         config: Config
     ) -> Double {
         guard !isContinuous, rawDeltaY.isFinite else { return rawDeltaY }
-        var delta = rawDeltaY
-        if config.reverseWheel { delta = -delta }
-        if config.smoothScroll { delta *= 1.35 }
-        return delta
+        return config.reverseWheel ? -rawDeltaY : rawDeltaY
+    }
+
+    /// Real temporal smooth-scroll interpolator that converts discrete notched wheel steps into
+    /// continuous eased pixel deltas over ~120 ms, resetting immediately on direction reversal.
+    public struct SmoothScrollAnimator: Equatable, Sendable {
+        public var remainingPixels: Double = 0
+        /// Pixels per notched wheel tick when converting discrete steps into smooth motion.
+        public static let pixelsPerNotch: Double = 36.0
+        /// Exponential decay rate (~120 ms settle time).
+        public static let decayRate: Double = 22.0
+        /// Threshold below which remaining momentum snaps to zero.
+        public static let stopEpsilon: Double = 0.25
+
+        public init() {}
+
+        public var isActive: Bool {
+            abs(remainingPixels) >= Self.stopEpsilon
+        }
+
+        /// Adds a notched wheel impulse (already direction-adjusted). Reversing direction cancels residual momentum.
+        public mutating func addImpulse(pixels: Double, reduceMotion: Bool = false) -> Double? {
+            guard pixels.isFinite, abs(pixels) > 0 else { return nil }
+            if reduceMotion {
+                remainingPixels = 0
+                return pixels
+            }
+            if (remainingPixels > 0 && pixels < 0) || (remainingPixels < 0 && pixels > 0) {
+                remainingPixels = 0
+            }
+            remainingPixels = max(-1800, min(1800, remainingPixels + pixels))
+            return nil
+        }
+
+        /// Advances the animator by `dt` seconds and returns the eased pixel delta to emit on this frame.
+        public mutating func step(dt: Double) -> Double {
+            guard dt.isFinite, dt > 0, isActive else {
+                remainingPixels = 0
+                return 0
+            }
+            let clampedDT = min(dt, 0.05)
+            let fraction = 1.0 - exp(-Self.decayRate * clampedDT)
+            let delta = remainingPixels * fraction
+            remainingPixels -= delta
+            if abs(remainingPixels) < Self.stopEpsilon {
+                let tail = remainingPixels
+                remainingPixels = 0
+                return delta + tail
+            }
+            return delta
+        }
+
+        public mutating func reset() {
+            remainingPixels = 0
+        }
     }
 
     /// Maps external mouse side buttons (button 3 = Back, button 4 = Forward) when enabled.

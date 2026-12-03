@@ -82,6 +82,9 @@ final class MusicLaunchBlockerController {
     }
 
     private static func anyMediaPlayerRunning() -> Bool {
+        if let playing = TopBarModel.shared.nowPlaying, playing.playing {
+            return true
+        }
         let players: Set<String> = [
             "com.apple.Music",
             "com.spotify.client",

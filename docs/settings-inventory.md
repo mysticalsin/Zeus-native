@@ -4,9 +4,9 @@ Source: a reference app (build 26) from app-71mb.dmg, studied on the box: the fr
 
 Sidebar (the reference app order): General, Appearance, Notifications, Sounds, Voice, Dictation, Shortcut, Integrations, Permissions, Privacy, Interview, iPhone, Diagnostics, License. The Assistant (ChatGPT sign-in) strings exist but have no sidebar icon in 0.3.1.
 
-**Coverage:** 235 of 235 the reference app options are in Zeus Settings with a matching control (100% of all, 100% of the 235 in scope). 224 are wired to real behaviour (95%). 11 are labelled stubs with a TODO. 0 are excluded.
+**Coverage:** 236 of 236 the reference app options are in Zeus Settings with a matching control (100% of all, 100% of the 236 in scope). 225 are wired to real behaviour (95%). 11 are labelled stubs with a TODO. 0 are excluded.
 
-**Before this round:** has 19, partial 27, missing 184.
+**Before this round:** has 19, partial 27, missing 185.
 
 Status key: **live** wired this round, **custom** an existing hand-built Zeus row, **stub** stored, exported and labelled "Coming" with a TODO, **excluded** not built on purpose.
 
@@ -360,6 +360,7 @@ Status key: **live** wired this round, **custom** an existing hand-built Zeus ro
 | Utilities | Finder cut and paste | toggle | - | Rewrites Command+X and Command+V in Finder file lists into Move, leaving text fields untouched. | missing | live | `finder.cutPaste` | Zeus addition. Off by default; AX text-field safe. |
 | Utilities | Disk image (.dmg) install action on Shelf | toggle | - | Enables the explicit Install app from DMG action on Shelf disk images with rollback preservation. | missing | live | `finder.dmgInstall` | Zeus addition. Off by default. |
 | Utilities | Machine load, GPU, fan, and network alerts | toggle | - | Raises notch alerts on sustained high CPU/GPU load, high fan speed, heat, or lost network. | missing | live | `machine.alerts` | Zeus addition. Off by default. |
+| Utilities | Camera preview window | toggle | - | Opens the live camera mirror preview. Off at launch; asks macOS for Camera only after you turn it on. | missing | live | `camera.preview` | Zeus addition. Off by default and never enabled by import. |
 
 ## Zeus additions beyond the reference app
 

@@ -66,12 +66,15 @@ final class MaintenanceController {
                 return
             }
             let result = await Self.runCommandResult(brew, ["outdated", "--json=v2"])
-            let parsed = MaintenanceModels.parseBrewOutdated(result?.data ?? Data())
+            let ok = result?.status == 0
+            let parsed = ok ? MaintenanceModels.parseBrewOutdated(result?.data ?? Data()) : []
             await MainActor.run {
                 self.brewOutdated = parsed
                 self.busyMessage = nil
                 if let preservingStatus {
                     self.lastStatus = preservingStatus
+                } else if !ok {
+                    self.lastStatus = "Homebrew check failed (brew exited with an error)."
                 } else {
                     self.lastStatus = parsed.isEmpty ? "Homebrew packages are up to date." : "\(parsed.count) Homebrew updates available."
                 }
@@ -120,6 +123,21 @@ final class MaintenanceController {
 
     /// Moves a chosen app and its confined ~/Library leftovers to Trash via `FileManager.trashItem`.
     func uninstallAppToTrash(appURL: URL, includeLeftovers: Bool) {
+        let standardized = appURL.resolvingSymlinksInPath().standardizedFileURL.path
+        if standardized.hasPrefix("/System/Applications/") || standardized == "/System/Applications" {
+            lastStatus = "System apps cannot be uninstalled."
+            return
+        }
+        if let targetID = Bundle(url: appURL)?.bundleIdentifier {
+            if targetID == Bundle.main.bundleIdentifier {
+                lastStatus = "Quit Zeus before moving Zeus to Trash."
+                return
+            }
+            if NSWorkspace.shared.runningApplications.contains(where: { $0.bundleIdentifier == targetID }) {
+                lastStatus = "Quit \(appURL.deletingPathExtension().lastPathComponent) before moving it to Trash."
+                return
+            }
+        }
         let fm = FileManager.default
         var moved = 0
         let leftovers = includeLeftovers ? scanLeftovers(forAppAt: appURL) : []

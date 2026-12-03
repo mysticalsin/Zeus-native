@@ -547,6 +547,20 @@ enum MoreMenu {
         let cleanLock = NSMenuItem(title: "Cleaning lock", action: #selector(MoreMenuTarget.startCleaningLock), keyEquivalent: "")
         cleanLock.target = MoreMenuTarget.shared
         menu.addItem(cleanLock)
+        let togglesParent = NSMenuItem(title: "Quick toggles", action: nil, keyEquivalent: "")
+        let togglesSub = NSMenu()
+        for (title, sel) in [
+            ("Toggle Dark Mode", #selector(MoreMenuTarget.toggleDarkMode)),
+            ("Toggle hidden files in Finder", #selector(MoreMenuTarget.toggleHiddenFiles)),
+            ("Toggle Desktop icons", #selector(MoreMenuTarget.toggleDesktopIcons)),
+            ("Toggle output mute", #selector(MoreMenuTarget.toggleOutputMute)),
+        ] {
+            let item = NSMenuItem(title: title, action: sel, keyEquivalent: "")
+            item.target = MoreMenuTarget.shared
+            togglesSub.addItem(item)
+        }
+        togglesParent.submenu = togglesSub
+        menu.addItem(togglesParent)
         let quitAll = NSMenuItem(title: "Quit all apps", action: #selector(MoreMenuTarget.quitAllApps), keyEquivalent: "")
         quitAll.target = MoreMenuTarget.shared
         menu.addItem(quitAll)
@@ -640,6 +654,10 @@ final class MoreMenuTarget: NSObject {
         NotchControllerBridge.controller?.dismissExplicitly()
         QuickUtilitiesController.shared.startCleaningLock()
     }
+    @objc func toggleDarkMode() { QuickUtilitiesController.shared.toggleDarkMode() }
+    @objc func toggleHiddenFiles() { QuickUtilitiesController.shared.toggleHiddenFiles() }
+    @objc func toggleDesktopIcons() { QuickUtilitiesController.shared.toggleDesktopIcons() }
+    @objc func toggleOutputMute() { QuickUtilitiesController.shared.toggleSystemOutputMute() }
     @objc func quitAllApps() {
         let count = QuickUtilitiesController.shared.quitAllApps()
         topBar?.show(.hint(count == 0 ? "No other apps to quit." : "Asked \(count) apps to quit."))
@@ -1495,6 +1513,7 @@ struct ClipboardPage: View {
                             showSnippets.toggle()
                         }
                         GlyphButton(symbol: "text.viewfinder", size: 10, tint: Theme.cloudSecondary, label: "Capture text (OCR)") {
+                            NotchControllerBridge.controller?.dismissExplicitly()
                             ScreenUtilitiesController.shared.startRegionOCR(topBar: topBar)
                         }
                         GlyphButton(symbol: "eyedropper", size: 10, tint: Theme.cloudSecondary, label: "Pick color") {
@@ -1650,8 +1669,11 @@ private struct ClipboardRow: View {
     private func pastePlain() {
         if entry.kind == .text || entry.kind == .link {
             topBar.copyText(entry.text)
-            let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier
-            ScreenUtilitiesController.pasteWithoutFormatting(topBar: topBar, targetPID: pid)
+            NotchControllerBridge.controller?.dismissExplicitly()
+            let myPID = ProcessInfo.processInfo.processIdentifier
+            let frontPID = NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0
+            let targetPID = (frontPID > 0 && frontPID != myPID) ? frontPID : MoreMenuTarget.shared.priorPID
+            ScreenUtilitiesController.pasteWithoutFormatting(topBar: topBar, targetPID: targetPID)
         }
     }
 

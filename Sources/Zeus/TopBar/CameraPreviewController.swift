@@ -12,6 +12,7 @@ import ZeusCore
 @Observable
 final class CameraPreviewController {
     static let shared = CameraPreviewController()
+    static let settingID = "camera.preview"
 
     private(set) var isOpen = false
     private(set) var statusMessage: String?
@@ -28,7 +29,21 @@ final class CameraPreviewController {
     @ObservationIgnored private var sleepObserver: NSObjectProtocol?
     @ObservationIgnored private var runningObserver: NSObjectProtocol?
     @ObservationIgnored private var escapeMonitor: Any?
+    @ObservationIgnored private var permissionTask: Task<Void, Never>?
+    @ObservationIgnored private var openGeneration = 0
     @ObservationIgnored private var pausedFacePresence = false
+
+    func sync() {
+        guard !TopBarStyle.isSnapshot, !StartupPolicy.current.isQA else {
+            close()
+            return
+        }
+        if SettingsStore.shared.bool(Self.settingID) {
+            if !isOpen { open() }
+        } else if isOpen || permissionTask != nil {
+            close()
+        }
+    }
 
     func toggle() {
         if isOpen { close() } else { open() }
@@ -36,21 +51,24 @@ final class CameraPreviewController {
 
     func open() {
         guard !TopBarStyle.isSnapshot else { return }
-        close()
+        close(clearSetting: false)
+        let generation = openGeneration
         let auth = AVCaptureDevice.authorizationStatus(for: .video)
         switch auth {
         case .authorized:
             startSessionAndShowPanel()
         case .notDetermined:
-            Task { @MainActor [weak self] in
+            permissionTask = Task { @MainActor [weak self] in
                 await PermissionPrompts.shared.run("camera") {
                     _ = await AVCaptureDevice.requestAccess(for: .video)
                 }
+                guard let self, !Task.isCancelled, self.openGeneration == generation else { return }
+                self.permissionTask = nil
                 if AVCaptureDevice.authorizationStatus(for: .video) == .authorized {
-                    self?.startSessionAndShowPanel()
+                    self.startSessionAndShowPanel()
                 } else {
-                    self?.statusMessage = "Camera access is off for Zeus."
-                    self?.showMessagePanel()
+                    self.statusMessage = "Camera access is off for Zeus."
+                    self.showMessagePanel()
                 }
             }
         case .denied, .restricted:
@@ -62,8 +80,14 @@ final class CameraPreviewController {
         }
     }
 
-    func close() {
+    func close(clearSetting: Bool = true) {
+        openGeneration &+= 1
+        permissionTask?.cancel()
+        permissionTask = nil
         isOpen = false
+        if clearSetting, SettingsStore.shared.bool(Self.settingID) {
+            SettingsStore.shared.set(Self.settingID, "false")
+        }
         if let escapeMonitor { NSEvent.removeMonitor(escapeMonitor) }
         escapeMonitor = nil
         if let sleepObserver { NSWorkspace.shared.notificationCenter.removeObserver(sleepObserver) }

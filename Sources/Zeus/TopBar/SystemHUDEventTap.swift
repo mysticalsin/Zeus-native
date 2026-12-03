@@ -70,11 +70,13 @@ final class SystemHUDEventTap: @unchecked Sendable {
         guard let ns = NSEvent(cgEvent: event), ns.subtype.rawValue == 8 else { return Unmanaged.passUnretained(event) }
         let data = ns.data1
         let key = (data & 0xFFFF0000) >> 16
-        let down = ((data & 0xFF00) >> 8) == 0xA
-        guard down else { return Unmanaged.passUnretained(event) }
-        if shouldSwallowPlaybackKey(Int(key)) {
+        let state = (data & 0xFF00) >> 8
+        let down = state == 0xA
+        let up = state == 0xB
+        if (down || up), shouldSwallowPlaybackKey(Int(key)) {
             return nil
         }
+        guard down else { return Unmanaged.passUnretained(event) }
         let interceptHUD = shouldInterceptHUD()
         let interceptBrightness = interceptHUD || shouldInterceptCursorBrightness()
         let flags = ns.modifierFlags

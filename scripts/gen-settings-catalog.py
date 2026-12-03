@@ -292,6 +292,7 @@ o(S,'Utilities','Debounce unintended double-clicks','toggle','-','Drops accident
 o(S,'Utilities','Finder cut and paste','toggle','-','Rewrites Command+X and Command+V in Finder file lists into Move, leaving text fields untouched.','missing','finder.cutPaste','toggle',[],'false','live','Zeus addition. Off by default; AX text-field safe.')
 o(S,'Utilities','Disk image (.dmg) install action on Shelf','toggle','-','Enables the explicit Install app from DMG action on Shelf disk images with rollback preservation.','missing','finder.dmgInstall','toggle',[],'false','live','Zeus addition. Off by default.')
 o(S,'Utilities','Machine load, GPU, fan, and network alerts','toggle','-','Raises notch alerts on sustained high CPU/GPU load, high fan speed, heat, or lost network.','missing','machine.alerts','toggle',[],'false','live','Zeus addition. Off by default.')
+o(S,'Utilities','Camera preview window','toggle','-','Opens the live camera mirror preview. Off at launch; asks macOS for Camera only after you turn it on.','missing','camera.preview','toggle',[],'false','live','Zeus addition. Off by default and never enabled by import.')
 
 SECTION_TITLES={'general':'General','appearance':'Appearance','notifications':'Notifications','sounds':'Sounds','voice':'Voice','dictation':'Dictation','shortcuts':'Shortcut','topBar':'Top Bar','integrations':'Integrations','permissions':'Permissions','privacy':'Privacy','interview':'Interview','iPhone':'iPhone','diagnostics':'Diagnostics','about':'About','license':'License','assistant':'Assistant','keepAwake':'Keep awake','teleprompter':'Prompter','agents':'Agents','tiling':'Tiling','shelf':'Shelf'}
 
@@ -307,7 +308,7 @@ def validate_table():
               'lights.liveSpectrum', 'audio.equaliser', 'general.showInScreenSharing',
               'present.physicalPointer', 'explanation.enabled',
               'pointing.sendScreenshot', 'pointing.textEntry', 'pointing.dictationFnControl', 'talk.drawOnScreen',
-              'face.presence', 'tiling.enabled', 'fling.enabled',
+              'face.presence', 'tiling.enabled', 'fling.enabled', 'camera.preview',
               'clipboard.autoClear', 'clipboard.cleanLinks', 'audio.headphoneQuiet',
               'music.blockAutoLaunch', 'bluetooth.offDuringSleep', 'display.cursorKeys',
               'dock.preview', 'dock.clickActions',

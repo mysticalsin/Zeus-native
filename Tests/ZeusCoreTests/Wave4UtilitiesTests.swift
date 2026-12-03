@@ -4,24 +4,6 @@ import Testing
 
 @Suite("Wave 4 core utilities")
 struct Wave4UtilitiesTests {
-    @Test func equaliserKernelSupportsPostUnityBoostWithSoftLimiting() {
-        let kernel = EqualiserKernel(maxChannels: 1, maxFrames: 512, bandCount: 10)
-        kernel.mailbox.post(EqualiserParameters(volume: 1.0, bypass: false, boost: 2.0))
-        // Quiet 0.2 DC input settles at ~0.4 (2x boost).
-        var quiet = [Float](repeating: 0.2, count: 512 * 10)
-        quiet.withUnsafeMutableBufferPointer {
-            kernel.process($0.baseAddress!, frames: $0.count, channels: 1, interleaved: true, sampleRate: 48_000)
-        }
-        #expect(abs(Double(quiet.last!) - 0.4) < 0.01)
-
-        // Loud 0.8 DC input boosted 2x (1.6) must stay strictly bounded by SoftLimiter <= 1.0.
-        var loud = [Float](repeating: 0.8, count: 512 * 4)
-        loud.withUnsafeMutableBufferPointer {
-            kernel.process($0.baseAddress!, frames: $0.count, channels: 1, interleaved: true, sampleRate: 48_000)
-        }
-        #expect(loud.allSatisfy { $0.isFinite && abs($0) <= 1.0 })
-    }
-
     @Test func appSoundSettingsBoostPersistsAndClampsSafely() throws {
         var book = AppSoundBook()
         let entry = AppSoundSettings(bundleID: "com.example.player", displayName: "Player", volume: 1, shapes: true, boost: 1.75)

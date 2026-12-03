@@ -87,18 +87,22 @@ public enum SystemTelemetryAlerts {
         public var temperatureCelsius: Double
         public var cooldownSeconds: TimeInterval
 
+        public var sustainedSamples: Int
+
         public init(
             cpuPercent: Int = 92,
             gpuPercent: Int = 92,
             fanRPM: Int = 5200,
             temperatureCelsius: Double = 95,
-            cooldownSeconds: TimeInterval = 300
+            cooldownSeconds: TimeInterval = 300,
+            sustainedSamples: Int = 1
         ) {
             self.cpuPercent = cpuPercent
             self.gpuPercent = gpuPercent
             self.fanRPM = fanRPM
             self.temperatureCelsius = temperatureCelsius
             self.cooldownSeconds = cooldownSeconds
+            self.sustainedSamples = max(1, sustainedSamples)
         }
 
         public static let standard = Thresholds()
@@ -107,6 +111,7 @@ public enum SystemTelemetryAlerts {
     public struct Evaluator: Equatable, Sendable {
         public var thresholds: Thresholds
         private var lastFired: [AlertKind: Date] = [:]
+        private var streaks: [AlertKind: Int] = [:]
         private var wasOnline = true
 
         public init(thresholds: Thresholds = .standard) {
@@ -119,23 +124,29 @@ public enum SystemTelemetryAlerts {
             at now: Date
         ) -> [Alert] {
             defer { wasOnline = sample.networkOnline }
-            guard enabled else { return [] }
+            guard enabled else {
+                streaks.removeAll()
+                return []
+            }
             var emitted: [Alert] = []
 
-            if let cpu = sample.cpuPercent, cpu >= thresholds.cpuPercent, canFire(.highCPU, at: now) {
+            if recordStreak(.highCPU, exceeded: sample.cpuPercent.map { $0 >= thresholds.cpuPercent } ?? false),
+               let cpu = sample.cpuPercent, canFire(.highCPU, at: now) {
                 lastFired[.highCPU] = now
                 emitted.append(Alert(kind: .highCPU, title: "High CPU load", detail: "\(cpu)%"))
             }
-            if let gpu = sample.gpuPercent, gpu >= thresholds.gpuPercent, canFire(.highGPU, at: now) {
+            if recordStreak(.highGPU, exceeded: sample.gpuPercent.map { $0 >= thresholds.gpuPercent } ?? false),
+               let gpu = sample.gpuPercent, canFire(.highGPU, at: now) {
                 lastFired[.highGPU] = now
                 emitted.append(Alert(kind: .highGPU, title: "High GPU load", detail: "\(gpu)%"))
             }
-            if let rpm = sample.fanRPM, rpm >= thresholds.fanRPM, canFire(.highFan, at: now) {
+            if recordStreak(.highFan, exceeded: sample.fanRPM.map { $0 >= thresholds.fanRPM } ?? false),
+               let rpm = sample.fanRPM, canFire(.highFan, at: now) {
                 lastFired[.highFan] = now
                 emitted.append(Alert(kind: .highFan, title: "Fans running high", detail: "\(rpm) RPM"))
             }
-            if let temp = sample.temperatureCelsius, temp.isFinite, temp >= thresholds.temperatureCelsius,
-               canFire(.highThermal, at: now) {
+            if recordStreak(.highThermal, exceeded: sample.temperatureCelsius.map { $0.isFinite && $0 >= thresholds.temperatureCelsius } ?? false),
+               let temp = sample.temperatureCelsius, canFire(.highThermal, at: now) {
                 lastFired[.highThermal] = now
                 emitted.append(Alert(kind: .highThermal, title: "Mac running hot", detail: "\(Int(temp.rounded()))°C"))
             }
@@ -144,6 +155,17 @@ public enum SystemTelemetryAlerts {
                 emitted.append(Alert(kind: .networkOffline, title: "Network offline", detail: "Connection lost"))
             }
             return emitted
+        }
+
+        private mutating func recordStreak(_ kind: AlertKind, exceeded: Bool) -> Bool {
+            if exceeded {
+                let next = (streaks[kind] ?? 0) + 1
+                streaks[kind] = next
+                return next >= max(1, thresholds.sustainedSamples)
+            } else {
+                streaks[kind] = 0
+                return false
+            }
         }
 
         private func canFire(_ kind: AlertKind, at now: Date) -> Bool {

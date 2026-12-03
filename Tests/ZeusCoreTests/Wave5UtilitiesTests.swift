@@ -30,6 +30,17 @@ struct Wave5UtilitiesTests {
         let again = evaluator.evaluate(hot, enabled: true, at: t2.addingTimeInterval(65))
         #expect(again.contains(where: { $0.kind == .highGPU }))
         #expect(SystemTelemetryAlerts.formatRate(2_097_152) == "2.0 MB/s")
+
+        // Sustained load requires consecutive high samples and ignores a transient 1-sample spike.
+        var sustained = SystemTelemetryAlerts.Evaluator(thresholds: .init(cpuPercent: 90, cooldownSeconds: 60, sustainedSamples: 3))
+        let spike = SystemTelemetryAlerts.Sample(cpuPercent: 96, networkOnline: true)
+        let cool = SystemTelemetryAlerts.Sample(cpuPercent: 30, networkOnline: true)
+        #expect(sustained.evaluate(spike, enabled: true, at: t0).isEmpty)
+        #expect(sustained.evaluate(cool, enabled: true, at: t0.addingTimeInterval(2)).isEmpty)
+        #expect(sustained.evaluate(spike, enabled: true, at: t0.addingTimeInterval(4)).isEmpty)
+        #expect(sustained.evaluate(spike, enabled: true, at: t0.addingTimeInterval(6)).isEmpty)
+        let firedSustained = sustained.evaluate(spike, enabled: true, at: t0.addingTimeInterval(8))
+        #expect(firedSustained.map(\.kind) == [.highCPU])
     }
 
     @Test func commandBarEngineRanksUnifiedResultsAndFiltersPortsWithLeadingColon() {
@@ -96,8 +107,25 @@ struct Wave5UtilitiesTests {
         let cfg = MouseUtilityTransform.Config(reverseWheel: true, smoothScroll: true, linearAcceleration: true, sideButtons: true, debounceMilliseconds: 45)
         // Trackpad continuous scroll is completely untouched.
         #expect(MouseUtilityTransform.scrollDelta(rawDeltaY: 10, isContinuous: true, config: cfg) == 10)
-        // External notched mouse is reversed and smoothed.
-        #expect(MouseUtilityTransform.scrollDelta(rawDeltaY: 10, isContinuous: false, config: cfg) == -13.5)
+        // External notched mouse is reversed cleanly without distorting magnitude.
+        #expect(MouseUtilityTransform.scrollDelta(rawDeltaY: 10, isContinuous: false, config: cfg) == -10)
+        // Real temporal smooth-scroll interpolator spreads impulse smoothly across multiple frames and resets on reversal.
+        var animator = MouseUtilityTransform.SmoothScrollAnimator()
+        #expect(animator.addImpulse(pixels: -36, reduceMotion: false) == nil)
+        #expect(animator.isActive)
+        var emitted: [Double] = []
+        for _ in 0..<40 where animator.isActive {
+            emitted.append(animator.step(dt: 1.0 / 120.0))
+        }
+        #expect(emitted.count > 5)
+        #expect(abs(emitted.reduce(0, +) - (-36)) < 0.01)
+        // Reversal cancels prior momentum immediately; Reduce Motion delivers immediately without animation.
+        _ = animator.addImpulse(pixels: -36, reduceMotion: false)
+        _ = animator.addImpulse(pixels: 18, reduceMotion: false)
+        #expect(animator.remainingPixels == 18)
+        #expect(animator.addImpulse(pixels: -24, reduceMotion: true) == -24)
+        #expect(!animator.isActive)
+
         #expect(MouseUtilityTransform.sideButtonAction(buttonNumber: 3, enabled: true) == .back)
         #expect(MouseUtilityTransform.sideButtonAction(buttonNumber: 4, enabled: true) == .forward)
         #expect(MouseUtilityTransform.sideButtonAction(buttonNumber: 3, enabled: false) == .passThrough)
@@ -128,6 +156,7 @@ struct Wave5UtilitiesTests {
         #expect(ports.count == 2)
         #expect(ports[0].port == 80 && !ports[0].canSafelyStop)
         #expect(ports[1].port == 3000 && ports[1].canSafelyStop)
+        #expect(!ports[1].canSafelyStop(ownPID: 1234))
 
         let brewJSON = #"{"formulae":[{"name":"jq","installed_versions":["1.7"],"current_version":"1.7.1"}],"casks":[{"name":"iterm2","installed_versions":["3.4"],"current_version":"3.5"}]}"#
         let outdated = MaintenanceModels.parseBrewOutdated(Data(brewJSON.utf8))
@@ -139,10 +168,10 @@ struct Wave5UtilitiesTests {
         let paths = MaintenanceModels.confinedLeftoverPaths(homeDirectory: "/Users/test", bundleID: "com.example.demo", appName: "Demo")
         #expect(paths.allSatisfy { $0.hasPrefix("/Users/test/Library/") })
 
-        let xml = #"<rss><channel><item><enclosure url="https://example.com/app-2.10.dmg" sparkle:shortVersionString="2.10.0"/></item><item><enclosure url="http://insecure.example.com/app-9.dmg" sparkle:shortVersionString="9.0.0"/></item></channel></rss>"#
+        let xml = #"<rss><channel><item><enclosure url="https://example.com/app-2.10.dmg" sparkle:shortVersionString="2.10.0"/></item><item><sparkle:shortVersionString>2.12.1</sparkle:shortVersionString><enclosure url="https://example.com/app-2.12.1.dmg"/></item><item><enclosure url="http://insecure.example.com/app-9.dmg" sparkle:shortVersionString="9.0.0"/></item></channel></rss>"#
         let parsed = MaintenanceModels.parseSparkleAppcast(xml: xml)
-        #expect(parsed?.version == "2.10.0")
-        #expect(parsed?.url == "https://example.com/app-2.10.dmg")
+        #expect(parsed?.version == "2.12.1")
+        #expect(parsed?.url == "https://example.com/app-2.12.1.dmg")
         #expect(MaintenanceModels.isNewerVersion("2.10.0", than: "2.9.9"))
     }
 }

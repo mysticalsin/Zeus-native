@@ -17,9 +17,16 @@ public enum MaintenanceModels {
             self.address = address
         }
 
-        /// System PIDs and launchd must never be terminated from Zeus.
+        /// System PIDs, launchd, and Zeus itself must never be terminated from Zeus.
         public var canSafelyStop: Bool {
-            pid > 1 && processName.lowercased() != "launchd" && processName.lowercased() != "kernel_task"
+            canSafelyStop(ownPID: ProcessInfo.processInfo.processIdentifier)
+        }
+
+        public func canSafelyStop(ownPID: Int32) -> Bool {
+            pid > 1
+                && pid != ownPID
+                && processName.lowercased() != "launchd"
+                && processName.lowercased() != "kernel_task"
         }
     }
 
@@ -168,28 +175,41 @@ public enum MaintenanceModels {
     }
 
     /// Extracts the newest HTTPS enclosure version and URL from a Sparkle RSS appcast XML payload.
+    /// Supports both Sparkle 1 `<enclosure sparkle:shortVersionString=...>` attributes and Sparkle 2
+    /// `<item>` child elements (`<sparkle:shortVersionString>` / `<sparkle:version>`).
     public static func parseSparkleAppcast(xml: String) -> (version: String, url: String)? {
-        // Match `<enclosure ...>` tags and read url + sparkle:shortVersionString / sparkle:version attributes.
-        guard let regex = try? NSRegularExpression(pattern: "<enclosure\\b[^>]*>", options: [.caseInsensitive]) else {
+        guard let enclosureRegex = try? NSRegularExpression(pattern: "<enclosure\\b[^>]*>", options: [.caseInsensitive]) else {
             return nil
         }
-        let range = NSRange(xml.startIndex..., in: xml)
+        let itemBlocks: [String]
+        if let itemRegex = try? NSRegularExpression(pattern: "<item\\b[^>]*>[\\s\\S]*?</item>", options: [.caseInsensitive]) {
+            let matches = itemRegex.matches(in: xml, range: NSRange(xml.startIndex..., in: xml))
+            itemBlocks = matches.isEmpty ? [xml] : matches.compactMap { Range($0.range, in: xml).map { String(xml[$0]) } }
+        } else {
+            itemBlocks = [xml]
+        }
         var best: (version: String, url: String)?
-        for match in regex.matches(in: xml, range: range) {
-            guard let tagRange = Range(match.range, in: xml) else { continue }
-            let tag = String(xml[tagRange])
-            guard let url = xmlAttribute("url", in: tag),
-                  let parsed = URL(string: url),
-                  parsed.scheme?.lowercased() == "https" else { continue }
-            let version = xmlAttribute("sparkle:shortVersionString", in: tag)
-                ?? xmlAttribute("sparkle:version", in: tag)
-            guard let version, !version.isEmpty else { continue }
-            if let current = best {
-                if isNewerVersion(version, than: current.version) {
+        for block in itemBlocks {
+            let itemVersion = xmlElement("sparkle:shortVersionString", in: block)
+                ?? xmlElement("sparkle:version", in: block)
+            let range = NSRange(block.startIndex..., in: block)
+            for match in enclosureRegex.matches(in: block, range: range) {
+                guard let tagRange = Range(match.range, in: block) else { continue }
+                let tag = String(block[tagRange])
+                guard let url = xmlAttribute("url", in: tag),
+                      let parsed = URL(string: url),
+                      parsed.scheme?.lowercased() == "https" else { continue }
+                let version = xmlAttribute("sparkle:shortVersionString", in: tag)
+                    ?? xmlAttribute("sparkle:version", in: tag)
+                    ?? itemVersion
+                guard let version, !version.isEmpty else { continue }
+                if let current = best {
+                    if isNewerVersion(version, than: current.version) {
+                        best = (version, url)
+                    }
+                } else {
                     best = (version, url)
                 }
-            } else {
-                best = (version, url)
             }
         }
         return best
@@ -201,5 +221,13 @@ public enum MaintenanceModels {
               let match = regex.firstMatch(in: tag, range: NSRange(tag.startIndex..., in: tag)),
               let valueRange = Range(match.range(at: 1), in: tag) else { return nil }
         return String(tag[valueRange])
+    }
+
+    private static func xmlElement(_ name: String, in block: String) -> String? {
+        let escaped = NSRegularExpression.escapedPattern(for: name)
+        guard let regex = try? NSRegularExpression(pattern: "<\(escaped)\\b[^>]*>\\s*([^<\\s][^<]*?)\\s*</\(escaped)>", options: [.caseInsensitive]),
+              let match = regex.firstMatch(in: block, range: NSRange(block.startIndex..., in: block)),
+              let valueRange = Range(match.range(at: 1), in: block) else { return nil }
+        return String(block[valueRange]).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }

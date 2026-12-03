@@ -99,8 +99,8 @@ final class DockUtilityController {
         }
 
         if clickActionsEnabled, clickMonitor == nil {
-            clickMonitor = Self.installClickMonitor { [weak self] point, isMiddle, scrollY in
-                self?.handleDockClick(at: point, isMiddle: isMiddle, scrollY: scrollY)
+            clickMonitor = Self.installClickMonitor { [weak self] point, isMiddle, isLeft, scrollY in
+                self?.handleDockClick(at: point, isMiddle: isMiddle, isLeft: isLeft, scrollY: scrollY)
             }
         } else if !clickActionsEnabled, let clickMonitor {
             NSEvent.removeMonitor(clickMonitor)
@@ -113,7 +113,7 @@ final class DockUtilityController {
             hidePreview()
             return
         }
-        if let panel, panel.isVisible, panel.frame.insetBy(dx: -10, dy: -10).contains(screenPoint) {
+        if let panel, panel.isVisible, panel.frame.insetBy(dx: -24, dy: -24).contains(screenPoint) {
             return
         }
         let now = ProcessInfo.processInfo.systemUptime
@@ -136,11 +136,11 @@ final class DockUtilityController {
         showPreview(near: screenPoint)
     }
 
-    private func handleDockClick(at screenPoint: NSPoint, isMiddle: Bool, scrollY: Double) {
+    private func handleDockClick(at screenPoint: NSPoint, isMiddle: Bool, isLeft: Bool, scrollY: Double) {
         guard clickActionsEnabled, AccessibilityGate.trusted else { return }
         guard let target = dockAppUnder(screenPoint: screenPoint),
               let app = NSRunningApplication(processIdentifier: target.pid) else { return }
-        if !isMiddle {
+        if !isMiddle && !isLeft {
             let now = ProcessInfo.processInfo.systemUptime
             if target.pid == lastScrollPID, now - lastScrollAt < 0.35 { return }
             lastScrollPID = target.pid
@@ -150,7 +150,7 @@ final class DockUtilityController {
         let action = DockUtilityPolicy.actionForDockInteraction(
             enabled: clickActionsEnabled,
             isMiddleClick: isMiddle,
-            scrollDeltaY: scrollY,
+            scrollDeltaY: isLeft ? 0 : scrollY,
             isAppRunning: !app.isTerminated,
             isFrontmost: front
         )
@@ -302,15 +302,16 @@ final class DockUtilityController {
     }
 
     private nonisolated static func installClickMonitor(
-        onInteract: @escaping @MainActor @Sendable (NSPoint, Bool, Double) -> Void
+        onInteract: @escaping @MainActor @Sendable (NSPoint, Bool, Bool, Double) -> Void
     ) -> Any? {
-        NSEvent.addGlobalMonitorForEvents(matching: [.otherMouseDown, .scrollWheel]) { event in
+        NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .otherMouseDown, .scrollWheel]) { event in
             if event.type == .scrollWheel, !event.momentumPhase.isEmpty { return }
             let point = NSEvent.mouseLocation
+            let isLeft = event.type == .leftMouseDown
             let isMiddle = event.type == .otherMouseDown && event.buttonNumber == 2
             let scrollY = event.type == .scrollWheel ? Double(event.scrollingDeltaY) : 0
-            guard isMiddle || abs(scrollY) > 0.5 else { return }
-            Task { @MainActor in onInteract(point, isMiddle, scrollY) }
+            guard isLeft || isMiddle || abs(scrollY) > 0.5 else { return }
+            Task { @MainActor in onInteract(point, isMiddle, isLeft, scrollY) }
         }
     }
 }

@@ -15,7 +15,11 @@ final class CommandBarController {
         didSet {
             selectedIndex = 0
             refreshResults()
-            if query.trimmingCharacters(in: .whitespacesAndNewlines).count >= 2 {
+            let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.hasPrefix(":") {
+                refreshPortsLazily()
+            }
+            if trimmed.count >= 2 {
                 scheduleSpotlightSearch(query)
             } else {
                 stopSpotlightSearch()
@@ -114,9 +118,10 @@ final class CommandBarController {
                 topBar?.show(.hint(stopped ? "Sent stop signal to \(item.title)." : (MaintenanceController.shared.lastStatus ?? "Could not stop \(item.title).")))
             }
         case .setting:
-            if let section = SettingsCatalog.all.first(where: { $0.id == item.payload })?.section.rawValue.lowercased(),
+            if let option = SettingsCatalog.all.first(where: { $0.id == item.payload }),
                let openSection = DeepLinks.openSettings {
-                openSection(section)
+                let targetSection = option.group == "Utilities" ? "features" : option.section.rawValue.lowercased()
+                openSection(targetSection)
             } else {
                 topBar?.openSettings()
             }
@@ -251,9 +256,20 @@ final class CommandBarController {
             items.append(contentsOf: menus)
         }
         baseItems = items
-        // Refresh active ports asynchronously so `:3000` queries stay up to date without stalling panel open.
+    }
+
+    @ObservationIgnored private var portsRefreshInFlight = false
+    @ObservationIgnored private var lastPortsRefreshAt: TimeInterval = 0
+
+    private func refreshPortsLazily() {
+        let now = ProcessInfo.processInfo.systemUptime
+        guard !portsRefreshInFlight, now - lastPortsRefreshAt > 3.0 else { return }
+        portsRefreshInFlight = true
+        lastPortsRefreshAt = now
         MaintenanceController.shared.refreshPorts { [weak self] ports in
-            guard let self, self.isVisible else { return }
+            guard let self else { return }
+            self.portsRefreshInFlight = false
+            guard self.isVisible else { return }
             self.baseItems.removeAll { $0.category == .port }
             self.baseItems.append(contentsOf: ports.map { port in
                 CommandBarEngine.Item(
@@ -470,6 +486,7 @@ final class CommandBarController {
             .init(id: "act:desktop", category: .action, title: "Toggle Desktop icons", subtitle: "Hide or show icons on Desktop", keywords: "desktop icons hide clean", symbol: "menubar.dock.rectangle", payload: "desktopIcons"),
             .init(id: "act:awake", category: .action, title: "Toggle Keep Awake", subtitle: "Keep Mac awake", keywords: "insomnia awake caffeine", symbol: "cup.and.saucer", payload: "keepAwake"),
             .init(id: "act:muteOut", category: .action, title: "Toggle output mute", subtitle: "Mute or unmute speakers", keywords: "volume speaker mute", symbol: "speaker.slash", payload: "outputMute"),
+            .init(id: "act:ports", category: .action, title: "Scan listening ports", subtitle: "Inspect active TCP ports in Features", keywords: "ports lsof network kill listen", symbol: "network", payload: "portsRefresh"),
         ]
     }
 

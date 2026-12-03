@@ -35,7 +35,7 @@ final class MouseUtilityController {
             sideButtons: store.bool(MouseUtilityTransform.sideButtonsSettingID),
             debounceMilliseconds: store.bool(MouseUtilityTransform.debounceSettingID) ? 45 : 0
         )
-        state.update(config)
+        state.update(config, reduceMotion: Motion.reduced)
         syncLinearAcceleration(enabled: config.linearAcceleration)
 
         let needsTap = config.reverseWheel || config.smoothScroll || config.sideButtons || config.debounceMilliseconds > 0
@@ -137,22 +137,57 @@ private enum MouseAccelerationBridge {
     }
 }
 
-/// Lock-protected configuration and bounce timestamp shared with the dedicated mouse event tap thread.
+/// Lock-protected configuration, smooth-scroll animator, and bounce state shared with the dedicated tap thread.
 private final class MouseTapState: @unchecked Sendable {
     private let lock = OSAllocatedUnfairLock(initialState: Storage())
 
     struct Storage {
         var config = MouseUtilityTransform.Config()
+        var reduceMotion = false
         var lastClickTime: TimeInterval?
         var suppressNextLeftMouseUp = false
+        var suppressedSideButtons: Set<Int> = []
+        var smoothScroll = MouseUtilityTransform.SmoothScrollAnimator()
     }
 
-    func update(_ config: MouseUtilityTransform.Config) {
-        lock.withLock { $0.config = config }
+    func update(_ config: MouseUtilityTransform.Config, reduceMotion: Bool) {
+        lock.withLock {
+            $0.config = config
+            $0.reduceMotion = reduceMotion
+            if !config.smoothScroll || reduceMotion { $0.smoothScroll.reset() }
+        }
     }
 
-    func currentConfig() -> MouseUtilityTransform.Config {
-        lock.withLock { $0.config }
+    func snapshot() -> (config: MouseUtilityTransform.Config, reduceMotion: Bool) {
+        lock.withLock { ($0.config, $0.reduceMotion) }
+    }
+
+    func enqueueSmoothImpulse(pixels: Double) -> (immediate: Double?, needsTimer: Bool) {
+        lock.withLock { storage in
+            if let immediate = storage.smoothScroll.addImpulse(pixels: pixels, reduceMotion: storage.reduceMotion) {
+                return (immediate, false)
+            }
+            return (nil, storage.smoothScroll.isActive)
+        }
+    }
+
+    var isSmoothScrollActive: Bool {
+        lock.withLock { $0.smoothScroll.isActive }
+    }
+
+    func stepSmoothScroll(dt: Double) -> (delta: Double, stillActive: Bool) {
+        lock.withLock { storage in
+            let delta = storage.smoothScroll.step(dt: dt)
+            return (delta, storage.smoothScroll.isActive)
+        }
+    }
+
+    func markSuppressedSideButton(_ button: Int) {
+        lock.withLock { _ = $0.suppressedSideButtons.insert(button) }
+    }
+
+    func consumeSuppressedSideButton(_ button: Int) -> Bool {
+        lock.withLock { $0.suppressedSideButtons.remove(button) != nil }
     }
 
     func shouldDebounce(now: TimeInterval, windowMs: Double) -> Bool {
@@ -181,10 +216,14 @@ private final class MouseTapState: @unchecked Sendable {
     }
 }
 
-/// Dedicated background run-loop thread owning the mouse `CGEventTap`.
+/// Dedicated background run-loop thread owning the mouse `CGEventTap` and 120 Hz smooth-scroll emitter.
 private final class MouseTapRunner: @unchecked Sendable {
+    private static let syntheticEventMarker: Int64 = 0x5A45_5553 // "ZEUS"
+
     let state: MouseTapState
     private let lock = NSLock()
+    private let smoothQueue = DispatchQueue(label: "app.zeus.mouseSmoothScroll", qos: .userInteractive)
+    private var smoothTimer: DispatchSourceTimer?
     private var thread: Thread?
     private var runLoop: CFRunLoop?
     private var tap: CFMachPort?
@@ -195,8 +234,6 @@ private final class MouseTapRunner: @unchecked Sendable {
     }
 
     func start() {
-        // Retain self for the lifetime of `run()` so `Unmanaged.passUnretained(self)` stays valid until
-        // the run-loop source is removed on exit.
         let worker = Thread {
             self.run()
         }
@@ -207,13 +244,15 @@ private final class MouseTapRunner: @unchecked Sendable {
     }
 
     func stop() {
-        let (existingTap, existingLoop, existingThread): (CFMachPort?, CFRunLoop?, Thread?) = lock.withLock {
+        let (existingTap, existingLoop, existingThread, existingTimer): (CFMachPort?, CFRunLoop?, Thread?, DispatchSourceTimer?) = lock.withLock {
             stopped = true
             let t = tap; tap = nil
             let l = runLoop; runLoop = nil
             let th = thread; thread = nil
-            return (t, l, th)
+            let sm = smoothTimer; smoothTimer = nil
+            return (t, l, th, sm)
         }
+        existingTimer?.cancel()
         if let existingTap {
             CGEvent.tapEnable(tap: existingTap, enable: false)
         }
@@ -233,10 +272,44 @@ private final class MouseTapRunner: @unchecked Sendable {
         }
     }
 
+    fileprivate func ensureSmoothScrollTimerRunning() {
+        lock.lock()
+        guard !stopped, smoothTimer == nil else {
+            lock.unlock()
+            return
+        }
+        let timer = DispatchSource.makeTimerSource(queue: smoothQueue)
+        timer.schedule(deadline: .now(), repeating: .microseconds(8_333)) // ~120 Hz
+        timer.setEventHandler { [weak self] in
+            self?.emitSmoothScrollTick()
+        }
+        smoothTimer = timer
+        lock.unlock()
+        timer.resume()
+    }
+
+    private func emitSmoothScrollTick() {
+        let (delta, stillActive) = state.stepSmoothScroll(dt: 1.0 / 120.0)
+        if abs(delta) >= 0.1 {
+            Self.postSmoothPixelScroll(pixels: delta)
+        }
+        if !stillActive {
+            let timerToCancel: DispatchSourceTimer? = lock.withLock {
+                // Re-check under lock so a wheel impulse enqueued concurrently is never stranded.
+                guard !state.isSmoothScrollActive else { return nil }
+                let t = smoothTimer
+                smoothTimer = nil
+                return t
+            }
+            timerToCancel?.cancel()
+        }
+    }
+
     private func run() {
         let mask: CGEventMask =
             (1 << CGEventType.scrollWheel.rawValue) |
             (1 << CGEventType.otherMouseDown.rawValue) |
+            (1 << CGEventType.otherMouseUp.rawValue) |
             (1 << CGEventType.leftMouseDown.rawValue) |
             (1 << CGEventType.leftMouseUp.rawValue)
         let refcon = Unmanaged.passUnretained(self).toOpaque()
@@ -272,13 +345,16 @@ private final class MouseTapRunner: @unchecked Sendable {
 
     private static let callback: CGEventTapCallBack = { _, type, event, refcon in
         guard let refcon else { return Unmanaged.passUnretained(event) }
+        if event.getIntegerValueField(.eventSourceUserData) == MouseTapRunner.syntheticEventMarker {
+            return Unmanaged.passUnretained(event)
+        }
         let runner = Unmanaged<MouseTapRunner>.fromOpaque(refcon).takeUnretainedValue()
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             runner.reenableTapIfActive()
             return Unmanaged.passUnretained(event)
         }
         let state = runner.state
-        let config = state.currentConfig()
+        let (config, reduceMotion) = state.snapshot()
         guard config.anyActive else { return Unmanaged.passUnretained(event) }
 
         switch type {
@@ -288,6 +364,17 @@ private final class MouseTapRunner: @unchecked Sendable {
                 let rawPoint = event.getDoubleValueField(.scrollWheelEventPointDeltaAxis1)
                 let rawFixed = event.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1)
                 let rawLines = event.getIntegerValueField(.scrollWheelEventDeltaAxis1)
+                if config.smoothScroll && !reduceMotion {
+                    let basePixels = abs(rawPoint) > 0.01 ? rawPoint : Double(rawLines) * MouseUtilityTransform.SmoothScrollAnimator.pixelsPerNotch
+                    let directed = MouseUtilityTransform.scrollDelta(rawDeltaY: basePixels, isContinuous: false, config: config)
+                    let (immediate, needsTimer) = state.enqueueSmoothImpulse(pixels: directed)
+                    if let immediate {
+                        MouseTapRunner.postSmoothPixelScroll(pixels: immediate)
+                    } else if needsTimer {
+                        runner.ensureSmoothScrollTimerRunning()
+                    }
+                    return nil
+                }
                 let adjustedPoint = MouseUtilityTransform.scrollDelta(rawDeltaY: rawPoint, isContinuous: false, config: config)
                 let adjustedFixed = MouseUtilityTransform.scrollDelta(rawDeltaY: rawFixed, isContinuous: false, config: config)
                 // Write integer line delta FIRST: CoreGraphics recalculates point/fixed deltas when DeltaAxis1 changes.
@@ -303,14 +390,23 @@ private final class MouseTapRunner: @unchecked Sendable {
             let button = Int(event.getIntegerValueField(.mouseEventButtonNumber))
             switch MouseUtilityTransform.sideButtonAction(buttonNumber: button, enabled: config.sideButtons) {
             case .back:
+                state.markSuppressedSideButton(button)
                 MouseTapRunner.postBracketShortcut(keyCode: 33) // Cmd+[
                 return nil
             case .forward:
+                state.markSuppressedSideButton(button)
                 MouseTapRunner.postBracketShortcut(keyCode: 30) // Cmd+]
                 return nil
             case .passThrough:
                 return Unmanaged.passUnretained(event)
             }
+
+        case .otherMouseUp:
+            let button = Int(event.getIntegerValueField(.mouseEventButtonNumber))
+            if state.consumeSuppressedSideButton(button) {
+                return nil
+            }
+            return Unmanaged.passUnretained(event)
 
         case .leftMouseDown:
             if config.debounceMilliseconds > 0 {
@@ -332,12 +428,31 @@ private final class MouseTapRunner: @unchecked Sendable {
         }
     }
 
+    private static func postSmoothPixelScroll(pixels: Double) {
+        let source = CGEventSource(stateID: .hidSystemState)
+        guard let event = CGEvent(
+            scrollWheelEvent2Source: source,
+            units: .pixel,
+            wheelCount: 1,
+            wheel1: Int32(pixels.rounded()),
+            wheel2: 0,
+            wheel3: 0
+        ) else { return }
+        event.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
+        event.setDoubleValueField(.scrollWheelEventPointDeltaAxis1, value: pixels)
+        event.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1, value: pixels)
+        event.setIntegerValueField(.eventSourceUserData, value: syntheticEventMarker)
+        event.post(tap: .cghidEventTap)
+    }
+
     private static func postBracketShortcut(keyCode: CGKeyCode) {
         let source = CGEventSource(stateID: .hidSystemState)
         guard let down = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: true),
               let up = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: false) else { return }
         down.flags = .maskCommand
         up.flags = .maskCommand
+        down.setIntegerValueField(.eventSourceUserData, value: syntheticEventMarker)
+        up.setIntegerValueField(.eventSourceUserData, value: syntheticEventMarker)
         down.post(tap: .cghidEventTap)
         up.post(tap: .cghidEventTap)
     }

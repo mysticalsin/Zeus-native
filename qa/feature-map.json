@@ -3158,6 +3158,30 @@
           "acceptance": "Pure utility policies guard GPU/fan/network/load alerts with cooldown, unified command search with :port narrowing, Quit All exclusions, radial geometry, cleaning lock fail-safes, Dock preview/click clamping, external mouse transforms with trackpad passthrough, Finder text-field safe cut/paste and DMG rollback planning, and Maintenance port/Homebrew/Trash-only/Sparkle HTTPS parsing.",
           "cases": [
             {
+              "file": "Tests/ZeusCoreTests/Wave4UtilitiesTests.swift",
+              "function": "appSoundSettingsBoostPersistsAndClampsSafely"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/Wave4UtilitiesTests.swift",
+              "function": "clipboardAutoClearOnlyClearsMatchingChangeCountAfterDuration"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/Wave4UtilitiesTests.swift",
+              "function": "windowFillToggleFillsVisibleFrameAndRestoresSavedFrame"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/Wave4UtilitiesTests.swift",
+              "function": "musicLaunchBlockerRespectsPlayersAndEscapeHatch"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/Wave4UtilitiesTests.swift",
+              "function": "sleepBluetoothPolicyProtectsClamshellBluetoothInput"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/Wave4UtilitiesTests.swift",
+              "function": "displayDeskHardwarePolicyCapsShadeAndBuildsValidDDCPacket"
+            },
+            {
               "file": "Tests/ZeusCoreTests/Wave5UtilitiesTests.swift",
               "function": "systemTelemetryAlertsRespectThresholdsCooldownAndOfflineTransition"
             },

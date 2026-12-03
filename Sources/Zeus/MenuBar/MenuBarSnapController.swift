@@ -154,8 +154,8 @@ enum MenuBarSnapWindow {
         let window = MenuBarSnapRect(x: current.x, y: current.y, width: current.width, height: current.height)
         guard let display = MenuBarSnapFrames.display(holding: window, among: displays) else { return false }
         let visible = TileRect(x: display.visible.x, y: display.visible.y, width: display.visible.width, height: display.visible.height)
-        let title = stringAttribute(kAXTitleAttribute, of: element) ?? ""
-        let key = "\(app.processIdentifier):\(title)"
+        let key = stableWindowKey(for: element, pid: app.processIdentifier)
+        pruneExitedFillEntries()
         guard let decision = WindowFillToggle.nextFrame(
             current: current,
             visibleFrame: visible,
@@ -172,6 +172,32 @@ enum MenuBarSnapWindow {
             let landed = TileReadBack.landed(intended: target, actual: readFrame(of: element))
             if landed { savedFramesBeforeFill.removeValue(forKey: key) }
             return landed
+        }
+    }
+
+    private typealias AXWindowIDFn = @convention(c) (AXUIElement, UnsafeMutablePointer<CGWindowID>) -> AXError
+    private nonisolated(unsafe) static let axGetWindowID: AXWindowIDFn? = {
+        guard let handle = dlopen("/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices", RTLD_LAZY),
+              let sym = dlsym(handle, "_AXUIElementGetWindow") else { return nil }
+        return unsafeBitCast(sym, to: AXWindowIDFn.self)
+    }()
+
+    private static func stableWindowKey(for element: AXUIElement, pid: pid_t) -> String {
+        if let fn = axGetWindowID {
+            var wid: CGWindowID = 0
+            if fn(element, &wid) == .success, wid != 0 {
+                return "\(pid):wid:\(wid)"
+            }
+        }
+        let subrole = stringAttribute(kAXSubroleAttribute, of: element) ?? "window"
+        return "\(pid):\(subrole)"
+    }
+
+    private static func pruneExitedFillEntries() {
+        let alive = Set(NSWorkspace.shared.runningApplications.map { String($0.processIdentifier) })
+        savedFramesBeforeFill = savedFramesBeforeFill.filter { key, _ in
+            guard let pidPrefix = key.split(separator: ":").first else { return false }
+            return alive.contains(String(pidPrefix))
         }
     }
 

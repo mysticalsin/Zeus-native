@@ -267,10 +267,14 @@ private struct EqualiserAppRow: View {
                     .toggleStyle(GSToggleStyle()).labelsHidden()
                 OBTickSlider(
                     value: Binding(
-                        get: { (row.settings.clamped().volume * 100).rounded() },
+                        get: {
+                            let c = row.settings.clamped()
+                            let effective = c.volume < 1 ? c.volume : c.boost
+                            return (effective * 100).rounded()
+                        },
                         set: { actions?.setVolume(of: row, percent: $0) }),
-                    range: 0...100, step: 10)
-                    .frame(width: 130).environment(\.ob, OB.Palette.settings)
+                    range: 0...(SoundDesk.boostCeiling * 100), step: 10)
+                    .frame(width: 144).environment(\.ob, OB.Palette.settings)
                     .accessibilityLabel("Volume for \(row.displayName)")
                 disclosure
             }

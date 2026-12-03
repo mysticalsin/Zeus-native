@@ -247,15 +247,21 @@ GROUPS = {
         core("TopBar/SnippetDesk.swift", "TopBar/LinkClean.swift"),
         tests("SnippetDeskTests", "LinkCleanTests"),
     ),
-    # Foundation only. Pure utility policies (telemetry alerts, command bar, dock, mouse, finder, maintenance).
+    # Foundation only. Pure utility policies (equaliser boost persistence, clipboard auto-clear,
+    # window fill toggle, music blocker, sleep bluetooth, display DDC/shade, telemetry alerts,
+    # command bar, dock, mouse, finder, maintenance).
     "mac-utilities": (
-        core("TopBar/DisplayDesk.swift", "TopBar/DisplayDeskShadePolicy.swift", "TopBar/LinkClean.swift",
+        core("Shortcut.swift",
+             "Audio/EqualiserTypes.swift", "Audio/EqualiserModel.swift", "TopBar/SoundDesk.swift",
+             "Tiling/TileAction.swift", "Tiling/TileKeybind.swift", "Tiling/TileConfig.swift",
+             "Tiling/TileTree.swift", "Tiling/TileFrames.swift", "Tiling/WindowFillPolicy.swift",
+             "TopBar/DisplayDesk.swift", "TopBar/DisplayDeskShadePolicy.swift", "TopBar/LinkClean.swift",
              "TopBar/ClipboardAutoClear.swift", "TopBar/MusicLaunchBlocker.swift",
              "Insomnia/SleepBluetoothPolicy.swift", "TopBar/SystemTelemetryAlerts.swift",
              "TopBar/CommandBarEngine.swift", "TopBar/QuickUtilitiesCore.swift",
              "TopBar/DockUtilityPolicy.swift", "TopBar/MouseUtilityTransform.swift",
              "TopBar/FinderUtility.swift", "TopBar/MaintenanceModels.swift"),
-        tests("Wave5UtilitiesTests"),
+        tests("Wave4UtilitiesTests", "Wave5UtilitiesTests"),
     ),
     # Foundation + POSIX socket/MCP framing. Pure CLI parsing, CLIGate rules, MCP JSON-RPC 2.0 server,
     # Gemini CLI settings.json MCP registration, and ~/.gemini/.env key parsing.

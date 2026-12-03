@@ -177,7 +177,10 @@ final class FinderUtilityController {
             return "Mounted volume not found."
         }
         let detach: @Sendable () async -> Void = {
-            _ = await runProcess("/usr/bin/hdiutil", ["detach", mountPoint, "-quiet"], captureStdout: false)
+            let clean = await runProcess("/usr/bin/hdiutil", ["detach", mountPoint, "-quiet"], captureStdout: false)
+            if clean.status != 0 {
+                _ = await runProcess("/usr/bin/hdiutil", ["detach", mountPoint, "-force", "-quiet"], captureStdout: false)
+            }
         }
 
         let fm = FileManager.default
@@ -202,11 +205,19 @@ final class FinderUtilityController {
 
         let outcome: String
         let destURL = URL(fileURLWithPath: plan.destinationAppPath)
+        let rollbackURL: URL? = plan.rollbackPath.map { rollback in
+            let rollbacksDir = ZeusPaths.supportDirectory.appendingPathComponent("Rollbacks", isDirectory: true)
+            try? fm.createDirectory(at: rollbacksDir, withIntermediateDirectories: true)
+            return rollbacksDir.appendingPathComponent(URL(fileURLWithPath: rollback).lastPathComponent)
+        }
         var movedToRollback = false
         do {
-            if let rollback = plan.rollbackPath {
-                // Keep a rollback copy before replacing an existing installed app.
-                try fm.moveItem(at: destURL, to: URL(fileURLWithPath: rollback))
+            if let rollbackURL {
+                // Keep a rollback copy in Zeus Support/Rollbacks before replacing an existing installed app.
+                if fm.fileExists(atPath: rollbackURL.path) {
+                    try? fm.removeItem(at: rollbackURL)
+                }
+                try fm.moveItem(at: destURL, to: rollbackURL)
                 movedToRollback = true
             }
             try fm.copyItem(at: URL(fileURLWithPath: plan.sourceAppPath), to: destURL)
@@ -215,8 +226,7 @@ final class FinderUtilityController {
             }
             outcome = "Installed \(plan.appName) to Applications."
         } catch {
-            if movedToRollback, let rollback = plan.rollbackPath {
-                let rollbackURL = URL(fileURLWithPath: rollback)
+            if movedToRollback, let rollbackURL {
                 if fm.fileExists(atPath: destURL.path) {
                     try? fm.removeItem(at: destURL)
                 }
@@ -375,10 +385,17 @@ private final class FinderCutTapRunner: @unchecked Sendable {
             return Unmanaged.passUnretained(event)
         }
         guard type == .keyDown else { return Unmanaged.passUnretained(event) }
+        let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
+        let state = runner.state
+        let front = state.frontApp()
+        let bundleID = front.bundleID
+        if keyCode == 53, bundleID == FinderCutPastePolicy.finderBundleID {
+            state.clear()
+            return Unmanaged.passUnretained(event)
+        }
         let flags = event.flags
         let command = flags.contains(.maskCommand)
         guard command else { return Unmanaged.passUnretained(event) }
-        let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
         // Virtual key codes on ANSI/ISO layouts: X = 7, C = 8, V = 9.
         let char: String
         switch keyCode {
@@ -388,10 +405,10 @@ private final class FinderCutTapRunner: @unchecked Sendable {
         default: return Unmanaged.passUnretained(event)
         }
 
-        let state = runner.state
-        let front = state.frontApp()
-        let bundleID = front.bundleID
-        guard bundleID == FinderCutPastePolicy.finderBundleID else { return Unmanaged.passUnretained(event) }
+        if bundleID != FinderCutPastePolicy.finderBundleID {
+            if char == "c" || char == "x" { state.clear() }
+            return Unmanaged.passUnretained(event)
+        }
 
         let role = FinderCutTapRunner.focusedAXRole(pid: front.pid)
         let action = state.decide(

@@ -33,10 +33,10 @@ enum BluetoothPowerBridge {
         return true
     }
 
-    /// True when at least one external Bluetooth keyboard, mouse, or trackpad is attached via IOKit HID.
+    /// True when at least one external Bluetooth or BLE keyboard, mouse, or trackpad is attached via IOKit HID.
     nonisolated static func hasExternalBluetoothHID() -> Bool {
-        let classes = ["IOBluetoothHIDDriver", "AppleBluetoothHIDKeyboard", "AppleBluetoothHIDMouse"]
-        for name in classes {
+        let legacyClasses = ["IOBluetoothHIDDriver", "AppleBluetoothHIDKeyboard", "AppleBluetoothHIDMouse"]
+        for name in legacyClasses {
             guard let matching = IOServiceMatching(name) else { continue }
             var iterator: io_iterator_t = 0
             guard IOServiceGetMatchingServices(kIOMainPortDefault, matching, &iterator) == KERN_SUCCESS else { continue }
@@ -45,6 +45,25 @@ enum BluetoothPowerBridge {
             if next != 0 {
                 IOObjectRelease(next)
                 return true
+            }
+        }
+        // Modern Apple Silicon and BLE mice/keyboards/trackpads attach via HID services with Transport = Bluetooth / BluetoothLowEnergy.
+        let hidClasses = ["AppleDeviceManagementHIDEventService", "IOHIDDevice", "IOHIDEventService"]
+        for name in hidClasses {
+            guard let matching = IOServiceMatching(name) else { continue }
+            var iterator: io_iterator_t = 0
+            guard IOServiceGetMatchingServices(kIOMainPortDefault, matching, &iterator) == KERN_SUCCESS else { continue }
+            defer { IOObjectRelease(iterator) }
+            while true {
+                let service = IOIteratorNext(iterator)
+                if service == 0 { break }
+                defer { IOObjectRelease(service) }
+                if let transport = IORegistryEntryCreateCFProperty(service, "Transport" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? String {
+                    let lower = transport.lowercased()
+                    if lower.contains("bluetooth") {
+                        return true
+                    }
+                }
             }
         }
         return false
