@@ -63,14 +63,36 @@ extension CommandCenter {
             }
             if let voiceID = f["voice"]?.trimmingCharacters(in: .whitespacesAndNewlines), !voiceID.isEmpty {
                 let label = f["voice-label"] ?? f["voice_label"]
-                if settings.ttsProvider == .gemini || GeminiVoiceCatalog.voices.contains(where: { $0.id.caseInsensitiveCompare(voiceID) == .orderedSame }) || GeminiVoiceCatalog.isCustomVoiceID(voiceID) {
+                let explicitProvider = f["provider"]?.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+                let pinnedProvider: VoiceTTSProvider? = {
+                    if let explicitProvider, !explicitProvider.isEmpty, explicitProvider != "auto", explicitProvider != "automatic" {
+                        return parseTTSProvider(explicitProvider)
+                    }
+                    return settings.engineAuto ? nil : settings.ttsProvider
+                }()
+                let isGeminiCatalogVoice = GeminiVoiceCatalog.voices.contains(where: { $0.id.caseInsensitiveCompare(voiceID) == .orderedSame })
+                    || GeminiVoiceCatalog.isCustomVoiceID(voiceID)
+                if pinnedProvider == .elevenLabs {
+                    let clean = ElevenLabsVoice.sanitizedVoiceID(voiceID)
+                    guard !clean.isEmpty else {
+                        return ZeusCommandReply(id: id, ok: false, text: "Invalid ElevenLabs voice ID '\(voiceID)'. Use ASCII letters, digits, '-' or '_'.")
+                    }
+                    settings.setElevenVoice(clean)
+                    changes.append("elevenVoiceID=\(settings.elevenVoiceID)")
+                } else if pinnedProvider == .googleCloud {
+                    guard VoiceSpeakAllowlist.accepts(voiceID), voiceID != VoiceSpeakAllowlist.syntheticID else {
+                        return ZeusCommandReply(id: id, ok: false, text: "Invalid Google Cloud voice ID '\(voiceID)'.")
+                    }
+                    settings.googleCloudVoice = voiceID
+                    changes.append("googleCloudVoice=\(voiceID)")
+                } else if pinnedProvider == .gemini || isGeminiCatalogVoice {
                     let canonical = GeminiVoiceCatalog.voices.first(where: { $0.id.caseInsensitiveCompare(voiceID) == .orderedSame })?.id ?? voiceID
                     settings.selectGeminiVoice(id: canonical, displayName: label)
                     changes.append("geminiVoice=\(canonical)")
-                } else if settings.ttsProvider == .openAICompatible {
+                } else if pinnedProvider == .openAICompatible {
                     settings.openAIVoice = voiceID
                     changes.append("openAIVoice=\(voiceID)")
-                } else if settings.ttsProvider == .kokoro {
+                } else if pinnedProvider == .kokoro {
                     settings.kokoroVoice = voiceID
                     changes.append("kokoroVoice=\(voiceID)")
                 } else {
@@ -710,9 +732,11 @@ extension CommandCenter {
         let s = VoiceSettings.shared
         let factors = s.geminiFactors
         return [
-            "mode": s.engineAuto ? "auto (local-first)" : "manual",
+            "mode": s.engineAuto ? "auto (elevenlabs -> google -> local)" : "manual",
             "provider": s.ttsProvider.rawValue,
             "voice": voice.voiceDescription,
+            "elevenlabs key": ElevenLabsVoice.hasRoute ? "saved" : "not set",
+            "elevenlabs voice": s.elevenVoiceID,
             "gemini key": s.geminiKeySaved ? "saved" : "not set",
             "gemini model": s.geminiModel.rawValue,
             "gemini voice": "\(s.geminiVoiceDisplayName) (\(s.geminiVoice))",
@@ -722,6 +746,8 @@ extension CommandCenter {
             "gemini style": factors.customStyle.isEmpty ? "default" : factors.customStyle,
             "gemini inline tags": factors.allowInlineVocalTags ? "on" : "off",
             "gemini live": "\(GeminiLiveController.shared.state.rawValue) (\(s.geminiLiveModel.rawValue))",
+            "google cloud key": s.googleCloudKeySaved ? "saved" : "not set",
+            "google cloud voice": s.googleCloudVoice,
         ]
     }
 

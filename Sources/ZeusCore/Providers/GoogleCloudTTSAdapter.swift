@@ -97,6 +97,16 @@ public struct GoogleCloudTTSAdapter: TTSProvider, Sendable {
         guard (200...299).contains(response.status) else { throw ProviderFailure.fromHTTPStatus(response.status, validating: true) }
     }
 
+    /// Extracts raw 24 kHz 16-bit mono PCM from a Google Cloud `text:synthesize` JSON response,
+    /// stripping any RIFF/WAV header Google includes around LINEAR16 audio.
+    public static func pcm(fromResponse data: Data) -> Data? {
+        guard let json = ProviderJSON.object(data),
+              let encoded = json["audioContent"] as? String,
+              let audio = Data(base64Encoded: encoded), !audio.isEmpty else { return nil }
+        let pcm = GeminiTTSRequest.stripWAVHeader(audio)
+        return pcm.isEmpty ? nil : pcm
+    }
+
     static func languageCode(for voice: ProviderVoice) -> String {
         if let language = voice.language.map(GoogleCloudLanguageBox.trimmedLanguage), !language.isEmpty { return language }
         let parts = voice.id.split(separator: "-")

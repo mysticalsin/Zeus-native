@@ -121,7 +121,7 @@ struct ZeusVoiceCards: View {
 
     var body: some View {
         GSCard {
-            GSRow(symbol: "key", title: "ElevenLabs key", text: voice.elevenKeySaved ? "Saved in Keychain. Zeus uses ElevenLabs only when you pick it below." : "Optional cloud voice. Create a key at elevenlabs.io, then paste it here. Stored only in your Keychain. A saved key does not select this voice.") {
+            GSRow(symbol: "key", title: "ElevenLabs key", text: voice.elevenKeySaved ? "Saved in Keychain." : "Stored only in your Keychain.") {
                 HStack(spacing: 10) {
                     SecureField(voice.elevenKeySaved ? "Saved" : "Paste a key", text: Binding(get: { voice.elevenKeyDraft }, set: { voice.elevenKeyDraft = $0 }))
                         .textFieldStyle(.plain)
@@ -288,22 +288,111 @@ struct ZeusVoiceCards: View {
             if voice.geminiKeySaved {
                 geminiAudioRows
             }
+            GSDivider()
+            GSRow(symbol: "key", title: "Google Cloud TTS key", text: voice.googleCloudKeySaved ? "Saved in Keychain." : "Stored only in your Keychain.") {
+                HStack(spacing: 10) {
+                    SecureField(voice.googleCloudKeySaved ? "Saved" : "Paste a key", text: Binding(get: { voice.googleCloudKeyDraft }, set: { voice.googleCloudKeyDraft = $0 }))
+                        .textFieldStyle(.plain)
+                        .snapshotSafeText(voice.googleCloudKeyDraft, placeholder: voice.googleCloudKeySaved ? "Saved" : "Paste a key", secure: true)
+                        .font(OB.font(13.5)).foregroundStyle(GS.text)
+                        .padding(.horizontal, 10).frame(width: 200, height: 30)
+                        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(GS.window))
+                        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(GS.buttonStroke, lineWidth: 1))
+                        .accessibilityLabel("Google Cloud TTS key")
+                        .onSubmit { voice.saveGoogleCloudKey() }
+                    Button("Save key") { voice.saveGoogleCloudKey() }.buttonStyle(GSButtonStyle()).disabled(voice.googleCloudKeyDraft.isEmpty)
+                    if voice.googleCloudKeySaved { Button("Clear") { voice.removeGoogleCloudKey() }.buttonStyle(GSButtonStyle()) }
+                }
+            }
+            if voice.googleCloudKeySaved {
+                GSDivider()
+                GSRow(symbol: "person.wave.2", title: "Google Cloud voice") {
+                    let options = voice.googleCloudVoiceOptions
+                    HStack(spacing: 8) {
+                        GSPopup(
+                            selection: Binding(
+                                get: { options.first { $0.id == voice.googleCloudVoice }?.name ?? voice.googleCloudVoice },
+                                set: { name in
+                                    if let item = options.first(where: { $0.name == name }) {
+                                        voice.googleCloudVoice = item.id
+                                    }
+                                }
+                            ),
+                            options: options.map(\.name),
+                            label: "Google Cloud voice"
+                        )
+                        Button(preview.isActive(.googleCloud, voice.googleCloudVoice) ? (preview.loading ? "Loading" : "Stop") : "Preview") {
+                            preview.toggle(.googleCloud, voice: voice.googleCloudVoice)
+                        }
+                        .buttonStyle(GSButtonStyle())
+                        .accessibilityLabel("Google Cloud voice preview")
+                        if voice.loadingGoogleCloudLibrary {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            Button("Load voices") { Task { await voice.loadGoogleCloudLibrary() } }
+                                .buttonStyle(GSButtonStyle())
+                        }
+                    }
+                }
+                if let line = voice.googleCloudLibraryMessage {
+                    GSInfo(text: line)
+                }
+            }
             if let line = preview.message {
                 GSInfo(text: line)
             }
-            if voice.elevenKeySaved {
+            if voice.elevenKeySaved || ElevenLabsVoice.hasWorkerRoute {
+                GSDivider()
+                GSRow(symbol: "person.badge.key", title: "ElevenLabs voice ID") {
+                    HStack(spacing: 8) {
+                        TextField("Paste Ultron or custom voice ID", text: Binding(get: { voice.elevenVoiceDraft }, set: { voice.elevenVoiceDraft = $0 }))
+                            .textFieldStyle(.plain)
+                            .snapshotSafeText(voice.elevenVoiceDraft, placeholder: "Paste Ultron or custom voice ID")
+                            .font(OB.font(13.5)).foregroundStyle(GS.text)
+                            .padding(.horizontal, 10).frame(width: 210, height: 30)
+                            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(GS.window))
+                            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(GS.buttonStroke, lineWidth: 1))
+                            .accessibilityIdentifier("settings.voice.elevenLabsVoiceID")
+                            .accessibilityLabel("ElevenLabs voice ID")
+                            .onSubmit { voice.saveElevenVoiceDraft() }
+                        Button("Save") { voice.saveElevenVoiceDraft() }
+                            .buttonStyle(GSButtonStyle())
+                            .disabled(voice.elevenVoiceDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        if voice.hasDesignedVoice {
+                            Button("Reset") { voice.resetElevenVoiceToDefault() }
+                                .buttonStyle(GSButtonStyle())
+                        }
+                    }
+                }
                 GSDivider()
                 GSRow(symbol: "person.wave.2", title: "ElevenLabs voice") {
-                    if voice.loadingLibrary {
-                        ProgressView().controlSize(.small)
-                    } else if voice.library.isEmpty {
-                        HStack(spacing: 8) {
-                            Button("Load voices") { Task { await voice.loadLibrary() } }.buttonStyle(GSButtonStyle())
+                    let options = voice.elevenVoiceOptions
+                    HStack(spacing: 8) {
+                        GSPopup(
+                            selection: Binding(
+                                get: { options.first { $0.id == voice.elevenVoiceID }?.name ?? voice.elevenVoiceID },
+                                set: { name in
+                                    if let item = options.first(where: { $0.name == name }) {
+                                        voice.setElevenVoice(item.id)
+                                    }
+                                }
+                            ),
+                            options: options.map(\.name),
+                            label: "ElevenLabs voice"
+                        )
+                        Button(preview.isActive(.elevenLabs, voice.elevenVoiceID) ? (preview.loading ? "Loading" : "Stop") : "Preview") {
+                            preview.toggle(.elevenLabs, voice: voice.elevenVoiceID)
                         }
-                    } else {
-                        GSPopup(selection: Binding(get: { voice.library.first { $0.id == voice.elevenVoiceID }?.name ?? voice.elevenVoiceID },
-                                                   set: { name in if let item = voice.library.first(where: { $0.name == name }) { voice.setElevenVoice(item.id) } }),
-                                options: voice.library.map(\.name), label: "ElevenLabs voice")
+                        .buttonStyle(GSButtonStyle())
+                        .accessibilityLabel("ElevenLabs voice preview")
+                        if voice.elevenKeySaved {
+                            if voice.loadingLibrary {
+                                ProgressView().controlSize(.small)
+                            } else {
+                                Button("Load voices") { Task { await voice.loadLibrary() } }
+                                    .buttonStyle(GSButtonStyle())
+                            }
+                        }
                     }
                 }
                 if let line = voice.libraryMessage {

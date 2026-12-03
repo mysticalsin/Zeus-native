@@ -13,12 +13,24 @@ public struct IdentitySpeechOutput: SpeechOutputProcessing {
     }
 }
 
-/// The only voice id the speak path may send to a provider.
+/// Valid single-segment voice ids the speak path may send to a provider (including saved custom
+/// ElevenLabs voice ids, stock ElevenLabs/Google Cloud voice names, and `zeus.synthetic`).
 public enum VoiceSpeakAllowlist {
     public static let syntheticID = "zeus.synthetic"
+    public static let maxLength = 128
 
     public static func accepts(_ voiceID: String) -> Bool {
-        voiceID == syntheticID
+        guard !voiceID.isEmpty, voiceID.count <= maxLength else { return false }
+        guard !voiceID.contains(".."), !voiceID.hasPrefix("."), !voiceID.hasSuffix(".") else { return false }
+        return voiceID.unicodeScalars.allSatisfy { scalar in
+            let v = scalar.value
+            return (v >= 0x30 && v <= 0x39) // 0-9
+                || (v >= 0x41 && v <= 0x5A) // A-Z
+                || (v >= 0x61 && v <= 0x7A) // a-z
+                || v == 0x2D // -
+                || v == 0x5F // _
+                || v == 0x2E // .
+        }
     }
 }
 

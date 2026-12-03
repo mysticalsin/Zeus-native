@@ -29,6 +29,7 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
     nonisolated(unsafe) static var elevenLabsSession: URLSession = TTSHTTP.makeSession()
     nonisolated(unsafe) static var openAISession: URLSession = TTSHTTP.makeSession()
     nonisolated(unsafe) static var geminiSession: URLSession = TTSHTTP.makeSession()
+    nonisolated(unsafe) static var googleCloudSession: URLSession = TTSHTTP.makeSession()
 
     struct Played: Equatable {
         var engine: UltronEngine
@@ -178,6 +179,8 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
             Task.detached { await TTSHTTP.warmOpenAI() }
         case .gemini:
             Task.detached { await TTSHTTP.warmGemini() }
+        case .googleCloud:
+            Task.detached { await TTSHTTP.warmGoogleCloud() }
         case .kokoro:
             guard prewarmed != decision.engine else { return }
             let (name, speed) = (settings.kokoroVoice, settings.kokoroSpeed)
@@ -224,6 +227,7 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
         }
         let personaVoice = PersonaSpeakRoute.resolvedVoiceID(for: PersonaCatalog.current())
         let steps = Self.personaSteps(settings)
+        let routeReason = settings.engineAuto ? "auto" : "chosen in Settings"
         VoiceLog.log("speak", PersonaSpeakRoute.logLine(voiceID: personaVoice, steps: steps))
         var attemptedKokoroVoices: Set<String> = []
         for step in steps {
@@ -260,26 +264,46 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
             case .chatterbox:
                 guard await speakChatterbox(text, began: began) else { continue }
                 return played(.chatterbox, voice: "reference", reason: "chosen in Settings", began: began, settings: settings)
-            case .elevenLabs, .googleCloud:
-                switch await PluginVoiceBridge.speak(text) {
-                case .passthrough:
-                    if step == .elevenLabs, let voiceName = await attempt(.elevenLabs, text, settings: settings, began: began) {
-                        return played(.elevenLabs, voice: voiceName, reason: "chosen in Settings", began: began, settings: settings)
+            case .elevenLabs:
+                if VoiceProviderE2E.isEnabled() {
+                    switch await PluginVoiceBridge.speak(text) {
+                    case .spoken(let engine, let voice, let reason, let firstAudioMs):
+                        armLineStart()
+                        if let firstAudioMs { settings.recordFirstAudio(engine, ms: firstAudioMs) }
+                        logSpoken(engine: engine, voice: voice, reason: reason, firstAudioMs: firstAudioMs)
+                        return Played(engine: engine, voice: voice, reason: reason, firstAudioMs: firstAudioMs)
+                    case .localFallback:
+                        continue
+                    case .passthrough:
+                        break
                     }
-                case .spoken(let engine, let voice, let reason, let firstAudioMs):
-                    armLineStart()
-                    if let firstAudioMs { settings.recordFirstAudio(engine, ms: firstAudioMs) }
-                    logSpoken(engine: engine, voice: voice, reason: reason, firstAudioMs: firstAudioMs)
-                    return Played(engine: engine, voice: voice, reason: reason, firstAudioMs: firstAudioMs)
-                case .localFallback:
-                    break
+                }
+                if let voiceName = await attempt(.elevenLabs, text, settings: settings, began: began) {
+                    return played(.elevenLabs, voice: voiceName, reason: routeReason, began: began, settings: settings)
+                }
+            case .googleCloud:
+                if VoiceProviderE2E.isEnabled() {
+                    switch await PluginVoiceBridge.speak(text) {
+                    case .spoken(let engine, let voice, let reason, let firstAudioMs):
+                        armLineStart()
+                        if let firstAudioMs { settings.recordFirstAudio(engine, ms: firstAudioMs) }
+                        logSpoken(engine: engine, voice: voice, reason: reason, firstAudioMs: firstAudioMs)
+                        return Played(engine: engine, voice: voice, reason: reason, firstAudioMs: firstAudioMs)
+                    case .localFallback:
+                        continue
+                    case .passthrough:
+                        break
+                    }
+                }
+                if let voiceName = await attempt(.googleCloud, text, settings: settings, began: began) {
+                    return played(.googleCloud, voice: voiceName, reason: routeReason, began: began, settings: settings)
                 }
             case .openAI:
                 guard let voiceName = await attempt(.openAI, text, settings: settings, began: began) else { continue }
                 return played(.openAI, voice: voiceName, reason: "chosen in Settings", began: began, settings: settings)
             case .gemini:
                 guard let voiceName = await attempt(.gemini, text, settings: settings, began: began) else { continue }
-                return played(.gemini, voice: voiceName, reason: "chosen in Settings", began: began, settings: settings)
+                return played(.gemini, voice: voiceName, reason: routeReason, began: began, settings: settings)
             }
         }
         return nil
@@ -300,10 +324,10 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
             }
         }
         let keys = PersonaSpeakKeys(
-            elevenLabs: settings.elevenKeySaved && !settings.isProviderPaused(.elevenLabs),
+            elevenLabs: ElevenLabsVoice.hasRoute && !settings.isProviderPaused(.elevenLabs),
             openAI: settings.openAIKeySaved && !settings.openAIRetired() && !settings.isProviderPaused(.openAICompatible),
             gemini: settings.geminiKeySaved && !settings.isProviderPaused(.gemini),
-            googleCloud: Keychain.get(VoiceTTSProvider.googleCloud.keychainAccount) != nil,
+            googleCloud: settings.googleCloudKeySaved && !settings.isProviderPaused(.googleCloud),
             kokoroReady: settings.kokoroReady && !settings.isProviderPaused(.kokoro))
         return PersonaSpeakRoute.chain(choice: choice, keys: keys, providerFailed: false)
     }
@@ -341,6 +365,13 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
                 return voice
             }
             if Self.countsAsFailure(), !settings.isProviderPaused(.gemini) { settings.noteProviderFailure(.gemini, reason: .offline) }
+            return nil
+        case .googleCloud:
+            if let voice = await speakGoogleCloud(text, began: began) {
+                settings.clearProviderPause(.googleCloud)
+                return voice
+            }
+            if Self.countsAsFailure(), !settings.isProviderPaused(.googleCloud) { settings.noteProviderFailure(.googleCloud, reason: .offline) }
             return nil
         case .kokoro:
             if await speakKokoro(text, voice: settings.kokoroVoice, speed: settings.kokoroSpeed, began: began) {
@@ -393,6 +424,7 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
         case .elevenLabs: lastElevenModel
         case .openAI: OpenAITTSVoice.config()?.model
         case .gemini: GeminiTTSVoice.config()?.model
+        case .googleCloud: "google-cloud-tts"
         default: nil
         }
         VoiceLatency.shared.setSpeech(engine: engine.logName, voice: voice, model: model, reason: reason,
@@ -785,6 +817,60 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
         return voice
     }
 
+    private nonisolated static func fetchGoogleCloudPCM(
+        session: URLSession,
+        request: URLRequest
+    ) async -> (status: Int, pcm: Data?) {
+        do {
+            let (data, response) = try await session.data(for: request)
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            guard (200...299).contains(status) else { return (status, nil) }
+            return (status, GoogleCloudTTSAdapter.pcm(fromResponse: data))
+        } catch {
+            return (0, nil)
+        }
+    }
+
+    private func speakGoogleCloud(_ text: String, began: Date) async -> String? {
+        _ = began
+        let timeoutSeconds = VoiceTTSChain.firstAudioTimeout + 4
+        guard let built = GoogleCloudTTSVoice.makeRequest(text: text, timeout: timeoutSeconds) else { return nil }
+        let session = Self.urlSession === URLSession.shared ? Self.googleCloudSession : Self.urlSession
+        let request = built.request
+        let voiceID = built.voice
+        let fetch = Task.detached(priority: .userInitiated) {
+            await Self.fetchGoogleCloudPCM(session: session, request: request)
+        }
+        let timer = Task {
+            try? await Task.sleep(for: .seconds(timeoutSeconds))
+            guard !Task.isCancelled else { return }
+            fetch.cancel()
+        }
+        let outcome = await withTaskCancellationHandler {
+            await fetch.value
+        } onCancel: {
+            fetch.cancel()
+            timer.cancel()
+        }
+        timer.cancel()
+        if outcome.status == 401 || outcome.status == 403 {
+            if Self.countsAsFailure() { VoiceSettings.shared.noteProviderFailure(.googleCloud, reason: .http401) }
+            return nil
+        }
+        if outcome.status == 429 {
+            if Self.countsAsFailure() { VoiceSettings.shared.noteProviderFailure(.googleCloud, reason: .quota) }
+            return nil
+        }
+        guard let pcm = outcome.pcm, !pcm.isEmpty, SpeechAttemptPolicy.mayPlay(cancelled: Task.isCancelled) else {
+            return nil
+        }
+        let feeder = PCMStreamFeeder(chain: chain) { [weak self] in self?.markAudioReady() }
+        feeder.process = { [weak self] samples, rate in self?.speechOutput.process(samples, sampleRate: rate) ?? samples }
+        feeder.push(pcm)
+        feeder.finish()
+        return feeder.scheduledAny ? voiceID : nil
+    }
+
     private func speakKokoro(_ text: String, voice: String, speed: Double, began: Date) async -> Bool {
         guard let url = await KokoroVoice.render(text, voice: voice, speed: speed) else { return false }
         // Rendering takes seconds: if the owner interrupted meanwhile, the finished line is thrown away, never played.
@@ -884,6 +970,11 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
                 }
             case .gemini:
                 if let url = await GeminiTTSVoice.render(text, session: Self.urlSession), (try? VoiceWAVPlayback.writeProcessedCopy(from: url, to: destination)) != nil {
+                    try? FileManager.default.removeItem(at: url)
+                    return true
+                }
+            case .googleCloud:
+                if let url = await GoogleCloudTTSVoice.render(text, session: Self.urlSession), (try? VoiceWAVPlayback.writeProcessedCopy(from: url, to: destination)) != nil {
                     try? FileManager.default.removeItem(at: url)
                     return true
                 }
@@ -991,6 +1082,7 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
         case "elevenlabs": lastElevenModel ?? ElevenLabsQuality.fastModel
         case "openai": OpenAITTSVoice.config()?.model ?? "-"
         case "gemini": VoiceSettings.shared.geminiModel.rawValue
+        case "googlecloud": "google-cloud-tts"
         default: "-"
         }
     }

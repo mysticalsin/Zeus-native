@@ -291,9 +291,9 @@ public actor VoiceProviderSession {
             readiness[providerID] = machine.state
             catalog[providerID] = voices
             if selection.voiceID(for: providerID) == nil,
-               let first = voices.first(where: { VoiceSpeakAllowlist.accepts($0.id) }) {
-                selection.reduce(.chooseVoice(providerID: providerID, voiceID: first.id))
-                preferences.setVoiceID(first.id, for: providerID)
+               let chosen = Self.defaultCatalogVoice(providerID: providerID, voices: voices) {
+                selection.reduce(.chooseVoice(providerID: providerID, voiceID: chosen.id))
+                preferences.setVoiceID(chosen.id, for: providerID)
             }
             log.record("provider=\(providerID) ready voices=\(voices.count)", secrets: [trimmed])
             statusLine = "\(descriptor.displayName) is ready."
@@ -502,5 +502,25 @@ public actor VoiceProviderSession {
         case .ready: "Ready"
         case .error(let reason): reason.pill
         }
+    }
+
+    private static func defaultCatalogVoice(providerID: String, voices: [ProviderVoice]) -> ProviderVoice? {
+        let accepted = voices.filter { VoiceSpeakAllowlist.accepts($0.id) }
+        guard !accepted.isEmpty else { return nil }
+        if let synthetic = accepted.first(where: { $0.id == VoiceSpeakAllowlist.syntheticID }) {
+            return synthetic
+        }
+        switch providerID {
+        case ElevenLabsTTSAdapter.id:
+            if let george = accepted.first(where: { $0.id == "JBFqnCBsd6RMkjVDRZzb" }) { return george }
+        case GoogleCloudTTSAdapter.id:
+            for preferred in ["en-US-Neural2-D", "en-US-Chirp3-HD-Achernar", "en-US-Wavenet-D"] {
+                if let match = accepted.first(where: { $0.id == preferred }) { return match }
+            }
+            if let english = accepted.first(where: { $0.id.hasPrefix("en-US-") }) { return english }
+        default:
+            break
+        }
+        return accepted.first
     }
 }

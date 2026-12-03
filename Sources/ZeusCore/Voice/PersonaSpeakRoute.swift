@@ -79,7 +79,8 @@ public enum PersonaSpeakStep: Equatable, Sendable {
     }
 }
 
-/// The speak order. Automatic is local even when every cloud key is present.
+/// The speak order. Automatic prefers ElevenLabs, then Google Voice (Gemini, Google Cloud),
+/// then local Kokoro and Mac. With no cloud keys, automatic stays strictly local.
 public enum PersonaSpeakRoute {
     /// Kokoro stays `am_michael` at 0.88. The Mac fallback stays at 0.92 of the default rate and pitch 0.82.
     /// `VoiceTurnController.voiced` still runs `PersonaCompliance.stripOminousHedges` and `UltronSpeechText.prepared`.
@@ -94,7 +95,12 @@ public enum PersonaSpeakRoute {
         let local: [PersonaSpeakStep] = keys.kokoroReady ? [.synthetic, .kokoro, .mac] : [.synthetic, .mac]
         switch choice {
         case .automatic:
-            return local
+            guard !providerFailed else { return local }
+            var cloud: [PersonaSpeakStep] = []
+            if keys.elevenLabs { cloud.append(.elevenLabs) }
+            if keys.gemini { cloud.append(.gemini) }
+            if keys.googleCloud { cloud.append(.googleCloud) }
+            return cloud + local
         case .mac:
             return [.mac]
         case .kokoro:
@@ -120,7 +126,7 @@ public enum PersonaSpeakRoute {
         secrets.allSatisfy { secret in !secret.isEmpty && !line.contains(secret) }
     }
 
-    /// Issues a request only for a cloud step. The automatic chain has none, so the session is idle.
+    /// Issues a request only for a cloud step. With no cloud keys, automatic has none, so the session is idle.
     public static func exercise(choice: PersonaSpeakChoice, keys: PersonaSpeakKeys, providerFailed: Bool, session: URLSession) async {
         let steps = chain(choice: choice, keys: keys, providerFailed: providerFailed)
         for step in steps where step.isCloud {

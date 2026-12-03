@@ -14,14 +14,46 @@ enum VoiceSample {
         guard let i = args.firstIndex(of: "--tts-sample"), i + 1 < args.count else { return }
         let out = URL(fileURLWithPath: args[i + 1])
         let text = args.firstIndex(of: "--text").flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil } ?? defaultText
-        let requestedEngine = args.firstIndex(of: "--engine").flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil }
-        let useCloud = requestedEngine == "elevenlabs"
-        // Default voice route is local first; cloud rendering runs only when explicitly asked.
-        if useCloud {
-            Keychain.store.load()
+        let requestedEngine = args.firstIndex(of: "--engine").flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil }?.lowercased()
+        if requestedEngine == "system" {
+            exit(system(text, out) ? 0 : 1)
+        }
+        Keychain.store.load()
+        if requestedEngine == nil || requestedEngine == "elevenlabs" {
             for route in ElevenLabsVoice.loadRoutes() where renderEleven(text, route, out) { exit(0) }
+            if requestedEngine == "elevenlabs" { exit(1) }
+        }
+        if requestedEngine == nil || requestedEngine == "gemini" {
+            if renderPCMProvider(engine: "gemini", text: text, out: out, fetch: { await GeminiTTSVoice.renderPCM(text) }) { exit(0) }
+            if requestedEngine == "gemini" { exit(1) }
+        }
+        if requestedEngine == nil || requestedEngine == "google-cloud" || requestedEngine == "googlecloud" {
+            if renderPCMProvider(engine: "googlecloud", text: text, out: out, fetch: { await GoogleCloudTTSVoice.renderPCM(text) }) { exit(0) }
+            if requestedEngine == "google-cloud" || requestedEngine == "googlecloud" { exit(1) }
         }
         exit(system(text, out) ? 0 : 1)
+    }
+
+    private static func renderPCMProvider(engine: String, text: String, out: URL, fetch: @escaping @Sendable () async -> Data?) -> Bool {
+        let started = Date()
+        let done = DispatchSemaphore(value: 0)
+        let box = OSAllocatedUnfairLock<Data?>(initialState: nil)
+        Task.detached {
+            let pcm = await fetch()
+            box.withLock { $0 = pcm }
+            done.signal()
+        }
+        done.wait()
+        guard let pcm = box.withLock({ $0 }), pcm.count > 1_000 else { return false }
+        let samples = pcm.count / 2
+        let peak = pcm.withUnsafeBytes { raw in
+            (0..<samples).reduce(0) { max($0, abs(Int(Int16(littleEndian: raw.loadUnaligned(fromByteOffset: $1 * 2, as: Int16.self))))) }
+        }
+        do { try wav(pcm: pcm.prefix(samples * 2), sampleRate: 24_000).write(to: out) } catch { return false }
+        report(engine, model: engine, seconds: Double(samples) / 24_000, peak: Double(peak) / 32_768,
+               firstByteMs: Int(Date().timeIntervalSince(started) * 1000),
+               totalMs: Int(Date().timeIntervalSince(started) * 1000), out: out)
+        return true
     }
 
     private static func renderEleven(_ text: String, _ voice: ElevenLabsVoice, _ out: URL) -> Bool {

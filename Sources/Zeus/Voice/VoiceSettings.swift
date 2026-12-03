@@ -49,7 +49,7 @@ final class VoiceSettings {
             engineAuto = false
         }
     }
-    /// Automatic (the default): the local voice, then the Mac voice. A saved key does not add a cloud.
+    /// Automatic (the default): ElevenLabs first, then Google Voice (Gemini, Google Cloud), then Kokoro and Mac.
     /// Off only after the owner picks one engine; an install that never changed it stays automatic.
     var engineAuto: Bool { didSet { defaults.set(engineAuto, forKey: "voice.engine.auto") } }
     /// The Speaks with row speaks the choice it shows. A key stays off that line.
@@ -60,6 +60,8 @@ final class VoiceSettings {
     var kokoroSpeed: Double { didSet { defaults.set(kokoroSpeed, forKey: "voice.kokoro.speed") } }
     var elevenKeyDraft = ""
     private(set) var elevenKeySaved: Bool
+    var elevenVoiceDraft = ""
+    private(set) var savedElevenVoiceID: String?
     private(set) var library: [LibraryVoice] = []
     private(set) var libraryMessage: String?
     private(set) var settingUpKokoro = false
@@ -83,9 +85,17 @@ final class VoiceSettings {
     private(set) var openAIKeySaved: Bool
     var geminiKeyDraft = ""
     private(set) var geminiKeySaved: Bool
-    /// The voice names the OpenAI and Gemini pickers write (`voice.openai.voice`, `voice.gemini.voice`).
+    var googleCloudKeyDraft = ""
+    private(set) var googleCloudKeySaved: Bool
+    private(set) var googleCloudLibrary: [LibraryVoice] = []
+    private(set) var loadingGoogleCloudLibrary = false
+    private(set) var googleCloudLibraryMessage: String?
+    /// The voice names the OpenAI, Gemini, and Google Cloud pickers write.
     var openAIVoice: String { didSet { defaults.set(openAIVoice, forKey: "voice.openai.voice") } }
     var geminiVoice: String { didSet { defaults.set(geminiVoice, forKey: GeminiTTSVoice.voiceKey) } }
+    var googleCloudVoice: String {
+        didSet { defaults.set(googleCloudVoice, forKey: GoogleCloudTTSVoice.voiceKey) }
+    }
     /// Human-readable label for a selected Extended Voice Library or custom `voice_...` persona.
     var geminiVoiceLabel: String? {
         didSet {
@@ -170,11 +180,15 @@ final class VoiceSettings {
         kokoroVoice = UserDefaults.standard.string(forKey: "voice.kokoro.voice") ?? ElevenLabsVoice.offlineKokoroVoice
         kokoroSpeed = UserDefaults.standard.object(forKey: "voice.kokoro.speed") as? Double ?? ElevenLabsVoice.offlineKokoroSpeed
         elevenKeySaved = Keychain.get("elevenlabs.api-key") != nil
+        savedElevenVoiceID = ElevenLabsVoice.savedVoiceID()
+        elevenVoiceDraft = savedElevenVoiceID ?? ""
         openAIKeySaved = Keychain.get("openai-tts.api-key") != nil
         geminiKeySaved = Keychain.get("gemini-tts.api-key") != nil
+        googleCloudKeySaved = Keychain.get(VoiceTTSProvider.googleCloud.keychainAccount) != nil
         openAIVoice = UserDefaults.standard.string(forKey: "voice.openai.voice") ?? UltronCloudVoice.openAIVoice
         geminiVoiceLabel = UserDefaults.standard.string(forKey: GeminiTTSVoice.voiceLabelKey)
         geminiVoice = GeminiTTSVoice.resolvedVoice(defaults: .standard)
+        googleCloudVoice = GoogleCloudTTSVoice.resolvedVoice(defaults: .standard)
         geminiModel = GeminiTTSModel.resolve(stored: UserDefaults.standard.string(forKey: GeminiTTSVoice.modelKey))
         geminiFactors = GeminiTTSVoice.loadFactors(defaults: .standard)
         geminiSmartTranscribe = UserDefaults.standard.object(forKey: "dictation.gemini.smartMode") as? Bool ?? true
@@ -202,7 +216,8 @@ final class VoiceSettings {
             chatterboxReady: ChatterboxVoice.isReady,
             elevenLabsConfigured: elevenKeySaved && !elevenLabsPaused,
             openAIConfigured: openAIKeySaved && !openAIRetired(now: now),
-            geminiConfigured: geminiKeySaved
+            geminiConfigured: geminiKeySaved,
+            googleCloudConfigured: googleCloudKeySaved
         )
     }
 
@@ -215,7 +230,7 @@ final class VoiceSettings {
         case .elevenLabs: .elevenLabs
         case .openAICompatible: .openAI
         case .gemini: .gemini
-        case .googleCloud: .system
+        case .googleCloud: .googleCloud
         }
     }
 
@@ -224,6 +239,7 @@ final class VoiceSettings {
             elevenLabsConfigured: ElevenLabsVoice.hasRoute, elevenLabsPaused: isProviderPaused(.elevenLabs, now: now),
             openAIConfigured: openAIKeySaved, openAIPaused: isProviderPaused(.openAICompatible, now: now),
             geminiConfigured: geminiKeySaved, geminiPaused: isProviderPaused(.gemini, now: now),
+            googleCloudConfigured: googleCloudKeySaved, googleCloudPaused: isProviderPaused(.googleCloud, now: now),
             kokoroReady: kokoroReady, kokoroPaused: isProviderPaused(.kokoro, now: now),
             chatterboxReady: ChatterboxVoice.isReady, chatterboxPaused: isProviderPaused(.chatterbox, now: now),
             openAIRetired: openAIRetired(now: now))
@@ -340,17 +356,173 @@ final class VoiceSettings {
         defaults.removeObject(forKey: "voice.provider.pause.gemini")
     }
 
+    // MARK: Google Cloud Text-to-Speech
+
+    func saveGoogleCloudKey() {
+        let key = googleCloudKeyDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        if key.isEmpty { googleCloudKeyDraft = ""; return }
+        guard Keychain.set(key, for: VoiceTTSProvider.googleCloud.keychainAccount) else {
+            keyMessage = "Couldn't save the Google Cloud TTS key to your Keychain. It is still in the field."
+            return
+        }
+        googleCloudKeyDraft = ""
+        keyMessage = nil
+        googleCloudKeySaved = true
+        googleCloudLibrary = []
+        googleCloudLibraryMessage = nil
+        clearProviderPause(.googleCloud)
+    }
+
+    func removeGoogleCloudKey() {
+        guard Keychain.remove(VoiceTTSProvider.googleCloud.keychainAccount) else {
+            keyMessage = "Couldn't remove the Google Cloud TTS key. Check Keychain access and try again."
+            return
+        }
+        googleCloudKeySaved = false
+        googleCloudKeyDraft = ""
+        googleCloudLibrary = []
+        googleCloudLibraryMessage = nil
+        keyMessage = nil
+        defaults.removeObject(forKey: "voice.provider.pause.googleCloud")
+    }
+
+    /// Stock Google Cloud Neural2/WaveNet/Chirp voices combined with any loaded account catalog.
+    var googleCloudVoiceOptions: [LibraryVoice] {
+        var seenIDs: Set<String> = []
+        var list: [LibraryVoice] = []
+        let current = googleCloudVoice
+        for stock in VoiceQualityAllowList.google {
+            if seenIDs.insert(stock.id).inserted {
+                list.append(LibraryVoice(id: stock.id, name: stock.name, detail: "Google Cloud"))
+            }
+        }
+        for item in googleCloudLibrary {
+            if seenIDs.insert(item.id).inserted {
+                list.append(item)
+            }
+        }
+        if !current.isEmpty, seenIDs.insert(current).inserted {
+            list.insert(LibraryVoice(id: current, name: current, detail: "Saved voice"), at: 0)
+        }
+        return Self.disambiguatedOptionNames(list)
+    }
+
+    func loadGoogleCloudLibrary() async {
+        guard !loadingGoogleCloudLibrary else { return }
+        guard let key = GoogleCloudTTSVoice.apiKey() else {
+            googleCloudLibraryMessage = "Save your Google Cloud TTS key first."
+            return
+        }
+        loadingGoogleCloudLibrary = true
+        defer { loadingGoogleCloudLibrary = false }
+        var request = URLRequest(url: URL(string: "https://texttospeech.googleapis.com/v1/voices")!, timeoutInterval: 15)
+        request.setValue(key, forHTTPHeaderField: "X-Goog-Api-Key")
+        googleCloudLibraryMessage = "Loading voices."
+        do {
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+                googleCloudLibraryMessage = "Google Cloud TTS refused the key."
+                return
+            }
+            let json = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+            let voices = (json?["voices"] as? [[String: Any]] ?? []).compactMap { item -> LibraryVoice? in
+                guard let name = item["name"] as? String, VoiceSpeakAllowlist.accepts(name) else { return nil }
+                let langs = item["languageCodes"] as? [String] ?? []
+                guard langs.contains(where: { $0.hasPrefix("en-") }) else { return nil }
+                let gender = (item["ssmlGender"] as? String)?.lowercased() ?? ""
+                let detail = ([langs.first, gender.isEmpty ? nil : gender]).compactMap { $0 }.joined(separator: ", ")
+                return LibraryVoice(id: name, name: name, detail: detail)
+            }
+            googleCloudLibrary = voices.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+            googleCloudLibraryMessage = voices.isEmpty ? "No English voices returned." : nil
+        } catch {
+            googleCloudLibraryMessage = "Could not reach Google Cloud Text-to-Speech."
+        }
+    }
+
+    /// Keeps `VoiceSettings` aligned after actions in `VoiceProvidersCard` (which writes the same Keychain and defaults keys).
+    func syncFromProviderSession(choice: VoiceProviderChoice? = nil) {
+        elevenKeySaved = Keychain.get("elevenlabs.api-key") != nil
+        googleCloudKeySaved = Keychain.get(VoiceTTSProvider.googleCloud.keychainAccount) != nil
+        let rawVoice = Keychain.get("elevenlabs.voice-id").map(ElevenLabsVoice.sanitizedVoiceID)
+        savedElevenVoiceID = rawVoice?.isEmpty == false ? rawVoice : nil
+        elevenVoiceDraft = savedElevenVoiceID ?? ""
+        googleCloudVoice = GoogleCloudTTSVoice.resolvedVoice(defaults: defaults)
+        if let choice {
+            switch choice {
+            case .local:
+                ttsProvider = .kokoro
+            case .provider(let id) where id == ElevenLabsTTSAdapter.id:
+                ttsProvider = .elevenLabs
+            case .provider(let id) where id == GoogleCloudTTSAdapter.id:
+                ttsProvider = .googleCloud
+            case .provider:
+                break
+            }
+        }
+    }
+
+    private static func disambiguatedOptionNames(_ items: [LibraryVoice]) -> [LibraryVoice] {
+        var counts: [String: Int] = [:]
+        for item in items { counts[item.name, default: 0] += 1 }
+        return items.map { item in
+            guard (counts[item.name] ?? 0) > 1 else { return item }
+            return LibraryVoice(id: item.id, name: "\(item.name) (\(item.id.prefix(6)))", detail: item.detail)
+        }
+    }
+
     // MARK: ElevenLabs
 
-    /// A voice id has been saved (designed or picked): the default voice from then on.
-    var hasDesignedVoice: Bool { Keychain.get("elevenlabs.voice-id")?.isEmpty == false }
+    /// A voice id has been saved (designed, pasted, or picked): the active ElevenLabs voice from then on.
+    var hasDesignedVoice: Bool { savedElevenVoiceID?.isEmpty == false }
 
-    var elevenVoiceID: String { Keychain.get("elevenlabs.voice-id") ?? ElevenLabsVoice.defaultVoiceID }
+    var elevenVoiceID: String { savedElevenVoiceID ?? ElevenLabsVoice.defaultVoiceID }
+
+    /// Stock premade ElevenLabs voices merged with loaded account voices and any saved custom voice ID.
+    var elevenVoiceOptions: [LibraryVoice] {
+        var seenIDs: Set<String> = []
+        var list: [LibraryVoice] = []
+        for item in library {
+            if seenIDs.insert(item.id).inserted {
+                list.append(item)
+            }
+        }
+        for stock in VoiceQualityAllowList.elevenLabs {
+            if seenIDs.insert(stock.id).inserted {
+                list.append(LibraryVoice(id: stock.id, name: stock.name, detail: "ElevenLabs stock"))
+            }
+        }
+        let current = elevenVoiceID
+        if seenIDs.insert(current).inserted {
+            list.insert(LibraryVoice(id: current, name: "Saved voice (\(current))", detail: "Custom ID"), at: 0)
+        }
+        return Self.disambiguatedOptionNames(list)
+    }
 
     func setElevenVoice(_ id: String) {
-        let clean = id.filter { $0.isLetter || $0.isNumber }
+        let clean = ElevenLabsVoice.sanitizedVoiceID(id)
         let saved = clean.isEmpty ? Keychain.remove("elevenlabs.voice-id") : Keychain.set(clean, for: "elevenlabs.voice-id")
-        keyMessage = saved ? nil : "Couldn't update the saved voice. Check Keychain access and try again."
+        if saved {
+            savedElevenVoiceID = clean.isEmpty ? nil : clean
+            elevenVoiceDraft = savedElevenVoiceID ?? ""
+            VoiceProviderPreferences(defaults: defaults).setVoiceID(savedElevenVoiceID, for: ElevenLabsTTSAdapter.id)
+            keyMessage = nil
+        } else {
+            keyMessage = "Couldn't update the saved voice. Check Keychain access and try again."
+        }
+    }
+
+    func saveElevenVoiceDraft() {
+        let clean = ElevenLabsVoice.sanitizedVoiceID(elevenVoiceDraft)
+        guard !clean.isEmpty else {
+            keyMessage = "Enter a valid ElevenLabs voice ID."
+            return
+        }
+        setElevenVoice(clean)
+    }
+
+    func resetElevenVoiceToDefault() {
+        setElevenVoice("")
     }
 
     func saveElevenKey() {

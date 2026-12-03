@@ -148,6 +148,42 @@ struct MacSystemSpeech: SystemSpeechSpeaking {
     func speak(_ text: String) async -> Data { Data("mac-voice".utf8) }
 }
 
+/// Adapts `Keychain.store` to `CredentialStore` for `com.zeus.app` so `VoiceProviderSession`,
+/// `VoiceSettings`, and `Speaker` share one keychain file and in-memory cache.
+private struct ZeusAppCredentialStore: CredentialStore, Sendable {
+    private let legacy = KeychainCredentialStore()
+
+    func read(service: String, account: String) -> String? {
+        guard service == VoiceProviderAccounts.service else {
+            return legacy.read(service: service, account: account)
+        }
+        if let cached = Keychain.get(account), !cached.isEmpty { return cached }
+        return legacy.read(service: service, account: account)
+    }
+
+    func write(_ value: String, service: String, account: String) -> Bool {
+        guard !value.isEmpty else { return false }
+        guard service == VoiceProviderAccounts.service else {
+            return legacy.write(value, service: service, account: account)
+        }
+        return Keychain.set(value, for: account)
+    }
+
+    func delete(service: String) -> Bool {
+        guard service != VoiceProviderAccounts.service else { return false }
+        return legacy.delete(service: service)
+    }
+
+    func delete(service: String, account: String) -> Bool {
+        guard service == VoiceProviderAccounts.service else {
+            return legacy.delete(service: service, account: account)
+        }
+        let appDeleted = Keychain.remove(account)
+        _ = legacy.delete(service: service, account: account)
+        return appDeleted
+    }
+}
+
 /// Uses a saved voice provider for a talk turn. The local voice, and every existing engine, is unchanged
 /// until a provider is selected.
 @MainActor
@@ -177,8 +213,9 @@ enum PluginVoiceBridge {
             keyAccount = { VoiceProviderAccounts.keyAccount(for: $0) }
             protocolClasses = []
         }
+        let store: any CredentialStore = fake ? KeychainCredentialStore() : ZeusAppCredentialStore()
         let created = VoiceProviderSession(
-            store: KeychainCredentialStore(),
+            store: store,
             transport: URLSessionProviderTransport(protocolClasses: protocolClasses, log: log),
             local: MarkerLocalVoice(),
             preferences: VoiceProviderPreferences(defaults: .standard),
@@ -219,7 +256,11 @@ enum PluginVoiceBridge {
                 }
                 guard await PluginAudioPlay.play(outcome.audio) else { return .localFallback(reason: outcome.statusLine) }
             }
-            let engine: UltronEngine = providerID == ElevenLabsTTSAdapter.id ? .elevenLabs : .system
+            let engine: UltronEngine = switch providerID {
+            case ElevenLabsTTSAdapter.id: .elevenLabs
+            case GoogleCloudTTSAdapter.id: .googleCloud
+            default: .system
+            }
             return .spoken(engine: engine, voice: voiceID, reason: "voice provider \(providerID)", firstAudioMs: outcome.firstAudioMs)
         case .local, .cancelled:
             return .localFallback(reason: outcome.statusLine)
