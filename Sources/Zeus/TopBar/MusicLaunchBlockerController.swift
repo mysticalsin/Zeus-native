@@ -12,6 +12,7 @@ final class MusicLaunchBlockerController {
 
     private var observers: [NSObjectProtocol] = []
     private var allowUntil: Date?
+    var hasActiveMedia: @MainActor () -> Bool = { false }
 
     var isEnabled: Bool {
         SettingsStore.shared.bool(MusicLaunchBlockerPolicy.settingID)
@@ -44,7 +45,7 @@ final class MusicLaunchBlockerController {
 
     /// Called by `SystemHUDEventTap` (on main run loop) to swallow playback keys when no media player is running.
     func shouldSwallowMediaKey(_ keyCode: Int) -> Bool {
-        let running = Self.anyMediaPlayerRunning()
+        let running = hasActiveMedia() || Self.anyMediaPlayerRunning()
         return MusicLaunchBlockerPolicy.shouldSwallowMediaKey(
             enabled: isEnabled,
             keyCode: keyCode,
@@ -82,9 +83,6 @@ final class MusicLaunchBlockerController {
     }
 
     private static func anyMediaPlayerRunning() -> Bool {
-        if let playing = TopBarModel.shared.nowPlaying, playing.playing {
-            return true
-        }
         let players: Set<String> = [
             "com.apple.Music",
             "com.spotify.client",

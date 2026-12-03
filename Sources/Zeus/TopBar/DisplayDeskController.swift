@@ -223,19 +223,19 @@ final class DisplayDeskController {
                     let externalIndex = externalOrderIndex(for: displayID)
                     let generation = (ddcWriteGenerations[displayID] ?? 0) &+ 1
                     ddcWriteGenerations[displayID] = generation
-                    Task.detached(priority: .userInitiated) { [weak self] in
-                        let ok = ExternalDisplayDDC.setBrightness(unit, targetIndex: externalIndex)
-                        await MainActor.run {
-                            guard let self, self.ddcWriteGenerations[displayID] == generation else { return }
-                            if !ok {
-                                let fallbackShade = DisplayDeskHardwarePolicy.clampedShade(1.0 - unit)
-                                if let screen = self.screen(for: displayID) {
-                                    self.shadeOverlay.apply(shade: fallbackShade, to: displayID, frame: screen.frame)
-                                }
-                                self.lastWriteNote = "DDC/CI unavailable on this display; using software shade."
-                            } else {
-                                self.lastWriteNote = nil
+                    Task { @MainActor [weak self] in
+                        let ok = await Task.detached(priority: .userInitiated) {
+                            ExternalDisplayDDC.setBrightness(unit, targetIndex: externalIndex)
+                        }.value
+                        guard let self, self.ddcWriteGenerations[displayID] == generation else { return }
+                        if !ok {
+                            let fallbackShade = DisplayDeskHardwarePolicy.clampedShade(1.0 - unit)
+                            if let screen = self.screen(for: displayID) {
+                                self.shadeOverlay.apply(shade: fallbackShade, to: displayID, frame: screen.frame)
                             }
+                            self.lastWriteNote = "DDC/CI unavailable on this display; using software shade."
+                        } else {
+                            self.lastWriteNote = nil
                         }
                     }
                 }

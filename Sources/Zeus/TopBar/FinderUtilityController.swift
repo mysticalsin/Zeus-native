@@ -2,6 +2,7 @@ import AppKit
 import ApplicationServices
 import CoreGraphics
 import Foundation
+import Observation
 import os
 import ZeusCore
 
@@ -10,14 +11,16 @@ import ZeusCore
 /// Launches off (`finder.cutPaste`, `finder.dmgInstall` default false). Text fields and rename editors
 /// in Finder are detected via Accessibility and always left untouched.
 @MainActor
+@Observable
 final class FinderUtilityController {
     static let shared = FinderUtilityController()
 
     private static let accessibilityKey = "utilities.finder"
 
-    private let state = FinderCutTapState()
-    private var runner: FinderCutTapRunner?
-    private var activationObserver: NSObjectProtocol?
+    private(set) var lastInstallStatus: String?
+    @ObservationIgnored private let state = FinderCutTapState()
+    @ObservationIgnored private var runner: FinderCutTapRunner?
+    @ObservationIgnored private var activationObserver: NSObjectProtocol?
 
     func sync() {
         guard !TopBarStyle.isSnapshot, !StartupPolicy.current.isQA else {
@@ -80,12 +83,18 @@ final class FinderUtilityController {
     /// moves the `.dmg` to Trash. Never runs automatically or during tests.
     func installDMG(at dmgURL: URL, trashDMG: Bool = false, completion: @escaping @MainActor @Sendable (String) -> Void) {
         guard dmgURL.pathExtension.lowercased() == "dmg" else {
-            completion("Not a disk image.")
+            let message = "Not a disk image."
+            lastInstallStatus = message
+            completion(message)
             return
         }
-        Task.detached(priority: .userInitiated) {
-            let message = await Self.performDMGInstall(dmgURL: dmgURL, trashDMG: trashDMG)
-            await MainActor.run { completion(message) }
+        lastInstallStatus = "Installing \(dmgURL.lastPathComponent)..."
+        Task { @MainActor [weak self] in
+            let message = await Task.detached(priority: .userInitiated) {
+                await Self.performDMGInstall(dmgURL: dmgURL, trashDMG: trashDMG)
+            }.value
+            self?.lastInstallStatus = message
+            completion(message)
         }
     }
 

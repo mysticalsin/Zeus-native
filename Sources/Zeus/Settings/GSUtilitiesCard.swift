@@ -160,6 +160,9 @@ struct GSUtilitiesCards: View {
                         .buttonStyle(GSButtonStyle())
                 }
                 .padding(.bottom, 8)
+                if let dmgStatus = FinderUtilityController.shared.lastInstallStatus {
+                    GSInfo(text: dmgStatus)
+                }
             }
             GSDivider()
             GSToggleRow(
@@ -270,8 +273,6 @@ struct GSUtilitiesCards: View {
         panel.directoryURL = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
         panel.prompt = "Install"
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        FinderUtilityController.shared.installDMG(at: url) { message in
-            TopBarModel.shared.show(.hint(message))
-        }
+        FinderUtilityController.shared.installDMG(at: url) { _ in }
     }
 }

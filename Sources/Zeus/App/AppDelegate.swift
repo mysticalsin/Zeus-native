@@ -396,6 +396,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             topBarServices.onTimerFinished = { [weak self] in self?.voice?.timerFinished() }
             // Each opt-in utility defaults to off and installs zero hooks or permission prompts while off.
             SleepBluetoothController.shared.launch()
+            MusicLaunchBlockerController.shared.hasActiveMedia = { [weak self] in
+                self?.topBar.nowPlaying?.isPlaying == true
+            }
             MusicLaunchBlockerController.shared.sync()
             DockUtilityController.shared.sync()
             MouseUtilityController.shared.sync()
