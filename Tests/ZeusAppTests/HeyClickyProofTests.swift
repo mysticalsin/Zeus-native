@@ -49,7 +49,7 @@ struct HeyClickyProofTests {
         }
 
         func render(_ request: ExplanationSpeechRequest) async throws -> ExplanationPreparedAudio {
-            renderedTexts.append(request.text)
+            renderedTexts.append(request.speech.text)
             let pcm = Data(count: Int(24_000 * duration) * 2)
             return try await PointingPCM.prepare(request, pcm16: pcm, sampleRate: 24_000)
         }
@@ -172,7 +172,7 @@ struct HeyClickyProofTests {
         drain()
         for _ in 0..<240 where !condition() {
             try? await Task.sleep(for: .milliseconds(5))
-            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.002))
+            drain(0.002)
         }
     }
 
@@ -244,8 +244,8 @@ struct HeyClickyProofTests {
         let scene = ExplanationScene(
             sessionID: UUID(),
             sceneID: UUID(),
-            captureID: captureID,
             canvasSize: .init(width: 1440, height: 900),
+            captureID: captureID,
             objects: Dictionary(uniqueKeysWithValues: objects.map { ($0.id, $0) })
         )
         try ExplanationSceneReducer.validate(scene, registry: .empty)
@@ -432,8 +432,8 @@ struct HeyClickyProofTests {
             accessibleDescription: "Ring on Share"
         )
         let beat0 = ExplanationScene(
-            sessionID: UUID(), sceneID: UUID(), captureID: captureID,
-            canvasSize: .init(width: 1440, height: 900),
+            sessionID: UUID(), sceneID: UUID(),
+            canvasSize: .init(width: 1440, height: 900), captureID: captureID,
             objects: [shareRing.id: shareRing]
         )
         controller.revealSceneForTest(beat0)
@@ -457,8 +457,8 @@ struct HeyClickyProofTests {
             accessibleDescription: "Step 1 badge"
         )
         let beat1 = ExplanationScene(
-            sessionID: beat0.sessionID, sceneID: beat0.sceneID, captureID: captureID,
-            canvasSize: .init(width: 1440, height: 900),
+            sessionID: beat0.sessionID, sceneID: beat0.sceneID,
+            canvasSize: .init(width: 1440, height: 900), captureID: captureID,
             objects: [shareRing.id: shareRing, fileRing.id: fileRing, fileBadge.id: fileBadge]
         )
         controller.revealSceneForTest(beat1)
