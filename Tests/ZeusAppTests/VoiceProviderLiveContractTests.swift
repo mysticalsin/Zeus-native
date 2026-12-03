@@ -4,8 +4,11 @@ import Testing
 
 /// Opt-in contract against the real voice APIs. It does not run in CI.
 ///
+/// The portable gate and native Core evidence both treat a skipped test as a failure, so like
+/// `EqualiserAllocationTests.swift` this on-demand suite lives in `Tests/ZeusAppTests` (compiled
+/// on every build, executed only when explicitly filtered with a live API key or `qa/providers-e2e/run.sh live`).
 /// The key is read from the environment and is never printed, logged, or written into an assertion message.
-/// A missing or empty variable skips that provider. No other suite uses this skip.
+/// A missing or empty variable skips that provider.
 ///
 /// ```sh
 /// ZEUS_LIVE_ELEVENLABS_KEY='…' swift test --filter VoiceProviderLiveContractTests/elevenLabs

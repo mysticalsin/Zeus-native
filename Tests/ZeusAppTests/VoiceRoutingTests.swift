@@ -53,10 +53,12 @@ struct VoiceRoutingTests {
 
     @Test func elevenLabsRequestUsesCustomVoiceOverrideWhenProvided() {
         let voice = ElevenLabsVoice(route: .direct(apiKey: "xi-synthetic-key-1234"), voiceID: ElevenLabsVoice.defaultVoiceID)
-        let custom = voice.request(for: "Good evening.", voiceOverride: "ultron_custom_id_01")
+        let custom = voice.request(for: "Good evening.", voiceOverride: "ultron_custom_id_01", savedVoice: { nil }, personality: .ultron)
         #expect(custom.url?.path == "/v1/text-to-speech/ultron_custom_id_01/stream")
         #expect(custom.value(forHTTPHeaderField: "xi-api-key") == "xi-synthetic-key-1234")
-        let nonASCII = voice.request(for: "Good evening.", voiceOverride: "éü日本語!!!")
+        let saved = voice.request(for: "Good evening.", savedVoice: { "saved_ultron_id_99" }, personality: .ultron)
+        #expect(saved.url?.path == "/v1/text-to-speech/saved_ultron_id_99/stream")
+        let nonASCII = voice.request(for: "Good evening.", voiceOverride: "éü日本語!!!", savedVoice: { nil }, personality: .ultron)
         #expect(nonASCII.url?.path == "/v1/text-to-speech/\(ElevenLabsVoice.defaultVoiceID)/stream")
     }
 

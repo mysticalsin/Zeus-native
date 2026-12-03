@@ -1306,6 +1306,14 @@
       "suite": "AboutPageTests",
       "file": "Tests/ZeusAppTests/AboutPageTests.swift",
       "scope": "Own-process About page version formatting, Settings section registration, and public GitHub repository link."
+    },
+    {
+      "id": "native-VoiceRoutingTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "VoiceRoutingTests",
+      "file": "Tests/ZeusAppTests/VoiceRoutingTests.swift",
+      "scope": "Pure voice engine resolution, Google Cloud and ElevenLabs engine mapping, custom ElevenLabs Ultron voice ID request routing and ASCII sanitization, Google Cloud resolved voice defaults/rejection, and settings-import cloud TTS guard. No AVFoundation, Keychain, or network."
     }
   ],
   "features": [
@@ -6034,6 +6042,64 @@
             {
               "file": "Tests/ZeusCoreTests/ElevenLabsFailsafeTests.swift",
               "function": "anImportedProviderWithoutAnExplicitAutoFlagStaysAutomatic"
+            }
+          ]
+        },
+        {
+          "id": "F11.elevenlabs-google-voice-core",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "Automatic voice routing prefers ElevenLabs first (with custom Ultron voice ID when saved), then Google Gemini 3.8 TTS, then Google Cloud Text-to-Speech, then local Kokoro, then Mac voice; explicit picks lead with local fallback; real custom ElevenLabs and Google Cloud voice IDs pass allowlisting and speak in VoiceProviderSession; Google Cloud PCM decoding strips WAV headers and rejects invalid JSON. No network, credentials, or audio hardware.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/VoiceRouteElevenGoogleTests.swift",
+              "function": "automaticPrefersElevenLabsThenGeminiThenGoogleCloudThenKokoroThenMac"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceRouteElevenGoogleTests.swift",
+              "function": "explicitGoogleCloudAndElevenLabsPicksLeadAndFallbackLocally"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceRouteElevenGoogleTests.swift",
+              "function": "googleCloudParticipatesInVoiceProviderFallback"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceRouteElevenGoogleTests.swift",
+              "function": "voiceProviderSessionSpeaksRealCustomElevenLabsAndGoogleCloudVoiceIDs"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceRouteElevenGoogleTests.swift",
+              "function": "googleCloudPCMDecoderStripsWAVHeaderAndRejectsBadJSON"
+            }
+          ]
+        },
+        {
+          "id": "F11.elevenlabs-google-voice-app",
+          "check": "native-VoiceRoutingTests",
+          "acceptance": "App-layer voice routing resolves Kokoro, ElevenLabs, Gemini, Google Cloud, and Mac consistently, forwards custom ElevenLabs voice IDs while sanitizing non-ASCII overrides, defaults and validates Google Cloud voices in isolated preferences, and prevents settings imports from selecting cloud TTS. No AVFoundation, Keychain, or network.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/VoiceRoutingTests.swift",
+              "function": "kokoroChosenAndReadyWinsOverEverythingElse"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceRoutingTests.swift",
+              "function": "elevenLabsChosenAndAvailableAndNotPausedWins"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceRoutingTests.swift",
+              "function": "googleCloudProviderMapsToGoogleCloudEngine"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceRoutingTests.swift",
+              "function": "elevenLabsRequestUsesCustomVoiceOverrideWhenProvided"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceRoutingTests.swift",
+              "function": "googleCloudResolvedVoiceDefaultsToNeural2AndHonorsStoredChoice"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceRoutingTests.swift",
+              "function": "settingsImportNeverSelectsGoogleCloudOrElevenLabs"
             }
           ]
         },

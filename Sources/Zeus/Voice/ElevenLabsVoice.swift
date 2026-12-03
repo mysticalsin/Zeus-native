@@ -129,12 +129,15 @@ struct ElevenLabsVoice: Sendable {
         return nil
     }
 
-    func request(for text: String, model: String = ElevenLabsVoice.model, voiceOverride: String? = nil) -> URLRequest {
+    func request(for text: String, model: String = ElevenLabsVoice.model, voiceOverride: String? = nil,
+                 savedVoice: () -> String? = ElevenLabsVoice.savedVoiceID,
+                 personality: ZeusPersonality = .current()) -> URLRequest {
         let cleanedOverride = voiceOverride.map(Self.sanitizedVoiceID)
         let explicitVoice = cleanedOverride?.isEmpty == false ? cleanedOverride : nil
+        let resolvedVoice = explicitVoice ?? savedVoice().map(Self.sanitizedVoiceID).flatMap { $0.isEmpty ? nil : $0 }
         switch route {
         case .direct(let apiKey):
-            let candidate = explicitVoice ?? Self.savedVoiceID() ?? voiceID.map(Self.sanitizedVoiceID).flatMap({ $0.isEmpty ? nil : $0 }) ?? Self.defaultVoiceID
+            let candidate = resolvedVoice ?? voiceID.map(Self.sanitizedVoiceID).flatMap({ $0.isEmpty ? nil : $0 }) ?? Self.defaultVoiceID
             let voice = candidate.isEmpty ? Self.defaultVoiceID : candidate
             var components = URLComponents(string: "https://api.elevenlabs.io/v1/text-to-speech/\(voice)/stream")
                 ?? URLComponents(string: "https://api.elevenlabs.io/v1/text-to-speech/\(Self.defaultVoiceID)/stream")!
@@ -147,7 +150,7 @@ struct ElevenLabsVoice: Sendable {
             request.setValue(apiKey, forHTTPHeaderField: "xi-api-key")
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.setValue("audio/pcm", forHTTPHeaderField: "Accept")
-            request.httpBody = try? JSONSerialization.data(withJSONObject: Self.speechBody(text: text, personality: .current(), model: model))
+            request.httpBody = try? JSONSerialization.data(withJSONObject: Self.speechBody(text: text, personality: personality, model: model))
             return request
         case .worker(let url, let token):
             var request = URLRequest(url: url.appendingPathComponent("tts"))
@@ -156,7 +159,7 @@ struct ElevenLabsVoice: Sendable {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             var body: [String: String] = ["text": text, "provider": "elevenlabs"]
-            if let voice = explicitVoice ?? Self.savedVoiceID() ?? voiceID { body["voice"] = voice }
+            if let voice = resolvedVoice ?? voiceID { body["voice"] = voice }
             request.httpBody = try? JSONSerialization.data(withJSONObject: body)
             return request
         }
