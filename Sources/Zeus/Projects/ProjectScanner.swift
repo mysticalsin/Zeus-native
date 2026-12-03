@@ -54,6 +54,7 @@ final class ProjectScanner: @unchecked Sendable {
 
     var count: Int { lock.withLock { index.count } }
     var entries: [ProjectEntry] { lock.withLock { index.entries } }
+    var scannedRootsForTest: [URL] { roots }
 
     @MainActor
     func start() {

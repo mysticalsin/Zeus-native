@@ -326,54 +326,66 @@ private struct MarkCanvas: View {
         // stroke would stay at whatever was on screen when the panel was built.
         let strokes = model.strokes
         let trail = model.trail
-        let ink = model.inkColor ?? Theme.bolt
+        let ink = model.inkColor ?? Theme.accent
         let pointer = model.pointerMarker
         let pins = model.pins
         let reduced = Motion.reduced
         let variant = PointingInkVariant.resolve(reduceMotion: reduced, reduceTransparency: reduceTransparency)
         let stroke = variant.stroke
         let markerStyle = variant.marker
-        Canvas { context, _ in
-            func local(_ p: CGPoint) -> CGPoint { MarkLayout.local(p, on: screen) }
+        let markerSpring: Animation? = {
+            guard !reduced else { return nil }
+            switch markerStyle.motion {
+            case .still: return nil
+            case .spring(let response, let damping): return .spring(response: response, dampingFraction: damping)
+            }
+        }()
+        ZStack(alignment: .topLeading) {
+            Canvas { context, _ in
+                func local(_ p: CGPoint) -> CGPoint { MarkLayout.local(p, on: screen) }
+                for drawn in strokes where drawn.count > 1 {
+                    var path = Path()
+                    path.addLines(drawn.map(local))
+                    if stroke.haloWidth > 0, stroke.haloOpacity > 0 {
+                        context.stroke(path, with: .color(ink.opacity(stroke.haloOpacity)),
+                                       style: StrokeStyle(lineWidth: CGFloat(stroke.haloWidth), lineCap: .round, lineJoin: .round))
+                    }
+                    context.stroke(path, with: .color(ink.opacity(stroke.coreOpacity)),
+                                   style: StrokeStyle(lineWidth: CGFloat(stroke.coreWidth), lineCap: .round, lineJoin: .round))
+                }
+                if trail.count > 1 {
+                    for i in 1..<trail.count {
+                        var segment = Path()
+                        segment.move(to: local(trail[i - 1]))
+                        segment.addLine(to: local(trail[i]))
+                        let fade = Double(i) / Double(trail.count)
+                        let sample = PointingInkVariant.trail(place: fade, reduceMotion: reduced, reduceTransparency: reduceTransparency)
+                        context.stroke(segment, with: .color(Theme.bolt.opacity(sample.opacity)),
+                                       style: StrokeStyle(lineWidth: CGFloat(sample.width), lineCap: .round))
+                    }
+                    if let head = trail.last {
+                        let p = local(head)
+                        context.fill(Path(ellipseIn: CGRect(x: p.x - 7, y: p.y - 7, width: 14, height: 14)), with: .color(Theme.bolt))
+                    }
+                }
+            }
             if let pointer, screen.frame.contains(pointer) {
-                let p = local(pointer)
-                let radius: CGFloat = 10
-                let ringRect = CGRect(x: p.x - radius, y: p.y - radius, width: radius * 2, height: radius * 2)
-                if !reduced, markerStyle.glowRadius > 0 {
-                    context.stroke(Path(ellipseIn: ringRect.insetBy(dx: -2, dy: -2)),
-                                   with: .color(ink.opacity(0.28)),
-                                   style: StrokeStyle(lineWidth: CGFloat(markerStyle.ringWidth) + 2))
+                let p = MarkLayout.local(pointer, on: screen)
+                ZStack {
+                    if !reduced, markerStyle.glowRadius > 0 {
+                        Circle()
+                            .stroke(ink.opacity(0.28), lineWidth: CGFloat(markerStyle.ringWidth) + 2)
+                            .frame(width: 24, height: 24)
+                    }
+                    Circle()
+                        .stroke(ink.opacity(markerStyle.ringOpacity), lineWidth: CGFloat(markerStyle.ringWidth))
+                        .frame(width: 20, height: 20)
+                    Circle()
+                        .fill(ink.opacity(markerStyle.ringOpacity))
+                        .frame(width: 5, height: 5)
                 }
-                context.stroke(Path(ellipseIn: ringRect),
-                               with: .color(ink.opacity(markerStyle.ringOpacity)),
-                               style: StrokeStyle(lineWidth: CGFloat(markerStyle.ringWidth)))
-                context.fill(Path(ellipseIn: CGRect(x: p.x - 2.5, y: p.y - 2.5, width: 5, height: 5)),
-                             with: .color(ink.opacity(markerStyle.ringOpacity)))
-            }
-            for drawn in strokes where drawn.count > 1 {
-                var path = Path()
-                path.addLines(drawn.map(local))
-                if stroke.haloWidth > 0, stroke.haloOpacity > 0 {
-                    context.stroke(path, with: .color(ink.opacity(stroke.haloOpacity)),
-                                   style: StrokeStyle(lineWidth: CGFloat(stroke.haloWidth), lineCap: .round, lineJoin: .round))
-                }
-                context.stroke(path, with: .color(ink.opacity(stroke.coreOpacity)),
-                               style: StrokeStyle(lineWidth: CGFloat(stroke.coreWidth), lineCap: .round, lineJoin: .round))
-            }
-            if trail.count > 1 {
-                for i in 1..<trail.count {
-                    var segment = Path()
-                    segment.move(to: local(trail[i - 1]))
-                    segment.addLine(to: local(trail[i]))
-                    let fade = Double(i) / Double(trail.count)
-                    let sample = PointingInkVariant.trail(place: fade, reduceMotion: reduced, reduceTransparency: reduceTransparency)
-                    context.stroke(segment, with: .color(Theme.bolt.opacity(sample.opacity)),
-                                   style: StrokeStyle(lineWidth: CGFloat(sample.width), lineCap: .round))
-                }
-                if let head = trail.last {
-                    let p = local(head)
-                    context.fill(Path(ellipseIn: CGRect(x: p.x - 7, y: p.y - 7, width: 14, height: 14)), with: .color(Theme.bolt))
-                }
+                .position(x: p.x, y: p.y)
+                .animation(Motion.reduced ? nil : markerSpring, value: p)
             }
         }
         .allowsHitTesting(false)

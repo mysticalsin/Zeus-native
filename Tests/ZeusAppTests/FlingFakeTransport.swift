@@ -23,10 +23,11 @@ final class FakeTransport: FlingTransporting, @unchecked Sendable {
         events = AsyncStream(bufferingPolicy: .unbounded) { c = $0 }
         continuation = c
     }
+    private(set) var appliedSettings: [FlingEndpointSettings] = []
     func emit(_ event: FlingEvent) { continuation.yield(event) }
     func start() { lock.lock(); starts += 1; lock.unlock() }
     func stop() { lock.lock(); stops += 1; lock.unlock() }
-    func updateSettings(_ settings: FlingEndpointSettings) {}
+    func updateSettings(_ settings: FlingEndpointSettings) { lock.lock(); appliedSettings.append(settings); lock.unlock() }
     func pair(with address: FlingPeerAddress) { lock.lock(); pairs.append(address.id); lock.unlock() }
     private(set) var pairingPeers: [String?] = []
     func answerPairing(accept: Bool, peerID: String?) { lock.lock(); pairingAnswers.append(accept); pairingPeers.append(peerID); lock.unlock() }

@@ -1260,6 +1260,22 @@
       "scope": "Native end-to-end feature contracts covering Wave 4 and Wave 5 utility default-off and import guards, lid-sound default-on exception, TopBar quick tabs, Face Presence MIT attribution and non-unlock posture, NotificationMirror WAL database reads, Recordly source selection and even dimensions, NowPlaying Spotify trackID probe, Gemini 3.8 Audio plus Pocket Jarvis MCP/CLI control, and FastRaceRun whitespace delta resilience. No TCC prompts, real hardware capture, or network."
     },
     {
+      "id": "native-HeyClickyProofTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "HeyClickyProofTests",
+      "file": "Tests/ZeusAppTests/HeyClickyProofTests.swift",
+      "scope": "Own-process HeyClicky capture-shape rendering, Finder Share 2 pt ring accuracy, Preview multi-beat guide and clipboard confirmation card decline, AXWindowMoved stale hiding and spoken prompt, secure password field refusal, barge-in speech stop with frozen drawing, Screen Recording denial and mid-session revocation, microphone PTT level wiring, and single VoiceTurn finish chime. Uses synthetic captures, AX probes, speech, and playback; zero TCC prompts or hardware."
+    },
+    {
+      "id": "native-UtilitiesAndCanopyProofTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "UtilitiesAndCanopyProofTests",
+      "file": "Tests/ZeusAppTests/UtilitiesAndCanopyProofTests.swift",
+      "scope": "Own-process Canopy earbuds output watch and TopBar battery readouts, lid sounds and Reduce Motion notch close snap, opt-in camera preview safety, settings import protection and TCC launch folder guards, per-app sound boost past unity, Maintenance system-app and own-PID guards, Command Bar utilities routing, and clean Zeus ExplainShowcase identity. Uses synthetic stores and controllers; zero TCC prompts or hardware."
+    },
+    {
       "id": "native-ActCanopyGuardsTests",
       "kind": "native-fixture",
       "tier": "native-integration",
@@ -9071,6 +9087,80 @@
           ]
         },
         {
+          "id": "F13.heyclicky-and-voice-finish-proofs",
+          "check": "native-HeyClickyProofTests",
+          "acceptance": "All seven capture shapes render on a click-through non-key overlay with static Reduce Motion arrows, Finder Share lands an orange ring within 2 pt and speaks, Preview multi-beat guides advance only on target clicks while declining a clipboard card leaves NSPasteboard unchanged, AXWindowMoved hides marks and speaks, password fields are refused out loud, barge-in freezes the current drawing, Screen Recording denial and revocation degrade cleanly, microphone levels drive the PTT indicator, and each voice reply plays at most one finish chime.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/HeyClickyProofTests.swift",
+              "function": "allSevenCaptureShapesRenderOnNonKeyPassThroughOverlayAndReduceMotionKeepsArrowsStatic"
+            },
+            {
+              "file": "Tests/ZeusAppTests/HeyClickyProofTests.swift",
+              "function": "finderShareWhatIsThisDrawsOrangeRingWithinTwoPointsAndSpeaks"
+            },
+            {
+              "file": "Tests/ZeusAppTests/HeyClickyProofTests.swift",
+              "function": "previewSendAsPdfMultiBeatGuideAdvancesOnlyOnTargetClickAndDecliningCardLeavesClipboardUnchanged"
+            },
+            {
+              "file": "Tests/ZeusAppTests/HeyClickyProofTests.swift",
+              "function": "movingWindowHidesMarksAndSaysWindowMoved"
+            },
+            {
+              "file": "Tests/ZeusAppTests/HeyClickyProofTests.swift",
+              "function": "passwordFieldRefusedOutLoudWithoutDrawingOrSending"
+            },
+            {
+              "file": "Tests/ZeusAppTests/HeyClickyProofTests.swift",
+              "function": "bargeInDuringSpeechStopsSpeechAndFreezesDrawingOnThatFrame"
+            },
+            {
+              "file": "Tests/ZeusAppTests/HeyClickyProofTests.swift",
+              "function": "screenRecordingDeniedContinuesFromAXTreeWithNoticeAndRevocationHidesMarks"
+            },
+            {
+              "file": "Tests/ZeusAppTests/HeyClickyProofTests.swift",
+              "function": "microphonePublishesLevelsForPTTIndicatorAndReduceMotionKeepsPointerMarkerStatic"
+            },
+            {
+              "file": "Tests/ZeusAppTests/HeyClickyProofTests.swift",
+              "function": "voiceTurnFinishChimePlaysOnceAndStaysSilentOnDuplicateCancelOrStaleReply"
+            }
+          ]
+        },
+        {
+          "id": "F13.utilities-and-canopy-proofs",
+          "check": "native-UtilitiesAndCanopyProofTests",
+          "acceptance": "Earbuds output watch and TopBar model publish battery readouts and honor hidden details, lid sounds default on and notch close snaps under Reduce Motion, camera preview launches off and closes cleanly, settings import blocks capture/cloud/network overrides and launch ProjectScanner excludes TCC folders, per-app volume boosts past unity up to 200%, Maintenance protects system apps and Zeus's own PID, Command Bar routes Utilities to Features, and ExplainShowcase excludes third-party clicky trigger words.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/UtilitiesAndCanopyProofTests.swift",
+              "function": "earbudsOutputWatchAndTopBarModelPublishBatteryLevelsAndRespectHiddenDetails"
+            },
+            {
+              "file": "Tests/ZeusAppTests/UtilitiesAndCanopyProofTests.swift",
+              "function": "lidSoundsDefaultOnAndNotchCloseMotionSnapsUnderReduceMotion"
+            },
+            {
+              "file": "Tests/ZeusAppTests/UtilitiesAndCanopyProofTests.swift",
+              "function": "cameraPreviewLaunchesOffProtectedFromImportAndClosesCleanly"
+            },
+            {
+              "file": "Tests/ZeusAppTests/UtilitiesAndCanopyProofTests.swift",
+              "function": "settingsImportBlocksSensitiveTogglesAndLaunchDefaultsStayOffWithoutTccFolderScans"
+            },
+            {
+              "file": "Tests/ZeusAppTests/UtilitiesAndCanopyProofTests.swift",
+              "function": "equaliserBoostPastUnityMaintenanceGuardAndCommandBarUtilitiesRouting"
+            },
+            {
+              "file": "Tests/ZeusAppTests/UtilitiesAndCanopyProofTests.swift",
+              "function": "explainShowcaseExcludesThirdPartyClickyTriggerWords"
+            }
+          ]
+        },
+        {
           "id": "F13.notch-debug-animator",
           "check": "native-NotchDebugAnimatorTests",
           "acceptance": "Every advertised Notch debug light, cue, edge, and mascot animation drives TopBarModel and AvatarStatus with wings spring timing.",
@@ -10118,13 +10208,21 @@
             {
               "file": "Tests/ZeusAppTests/FlingSecurityTests.swift",
               "function": "aDroppedPairingIsCountedOnceNotTwice"
+            },
+            {
+              "file": "Tests/ZeusAppTests/FlingSecurityTests.swift",
+              "function": "fourthAttemptAfterThreeDropsIsMuted"
+            },
+            {
+              "file": "Tests/ZeusAppTests/FlingSecurityTests.swift",
+              "function": "threePostHelloMalformedFramesMuteFourthAttempt"
             }
           ]
         },
         {
           "id": "F15.15",
           "check": "native-FlingSecurityAppTests",
-          "acceptance": "Review findings on the app side: the input delay, private links, Pair again, the named answer, quarantine and case-only clashes.",
+          "acceptance": "Review findings on the app side: the input delay, private links, Pair again, the named answer, quarantine, case-only clashes, and closed-notch receive visibility.",
           "cases": [
             {
               "file": "Tests/ZeusAppTests/FlingSecurityTests.swift",
@@ -10153,6 +10251,10 @@
             {
               "file": "Tests/ZeusAppTests/FlingSecurityTests.swift",
               "function": "aFailedQuarantineKeepsTheFileOutOfView"
+            },
+            {
+              "file": "Tests/ZeusAppTests/FlingSecurityTests.swift",
+              "function": "receiveInBackgroundOffTurnsVisibilityOffWhenNotchClosed"
             }
           ]
         },

@@ -589,7 +589,7 @@ final class PointingController {
         }
         let generation = session.generation
         let changed = transition.changed
-        let unchangedDisplay = !changed && event == .displaysChanged
+        let unchangedSystem = !changed && (event == .displaysChanged || event == .systemSleep || event == .systemWake)
         afterTurn { [weak self] in
             guard let self else { return }
             guard self.session.isCurrent(generation) else {
@@ -597,7 +597,7 @@ final class PointingController {
                 return
             }
             self.releaseSystem(line: line, cancelID: cancelID, stopExplanation: stopExplanation,
-                               changed: changed, unchangedDisplay: unchangedDisplay)
+                               changed: changed, unchangedDisplay: unchangedSystem)
         }
     }
 
@@ -1234,24 +1234,42 @@ final class PointingController {
     }
 
     /// The flight starts when a ring is admitted by real playback, which is never before first audio.
+    /// Later beats that reveal additional rings append those steps to the active guide plan.
     private func revealed(_ scene: ExplanationScene, fallback: Bool) {
         mark(.firstVisual)
         beatTick()
-        guard !flightLaunched, let capture = explanation.screenContext.annotationContext else { return }
+        guard let capture = explanation.screenContext.annotationContext else { return }
         let marks = scene.objects.values.filter { $0.space == .capture && $0.captureID == capture.geometry.captureID }
-        guard let ring = marks.filter({ $0.geometry.kind == .ring }).min(by: { $0.id < $1.id }),
-              let global = capture.geometry.globalPoint(fromImage: .init(x: ring.transform.position.x, y: ring.transform.position.y),
-                                                        current: capture.currentDisplay) else { return }
-        let raw = marks.filter { $0.geometry.kind == .label }.min(by: { $0.id < $1.id })?.text ?? "Here"
-        let caption = PointerGuideCaptionSplit.boltText(raw) ?? "Here"
-        let bolt = CGPoint(x: global.x, y: global.y)
-        startWatching(atGlobal: bolt)
-        if marker.flight(bolt, caption) {
-            flightLaunched = true
-            metrics.flightStartAt = services.now()
-            metrics.flightUsedFallback = fallback
-            admitLiveGuide(id: ring.id, bolt: bolt, caption: caption, imageCenter: ring.transform.position,
-                           radius: ring.geometry.radius ?? 22, capture: capture)
+        let rings = marks.filter { $0.geometry.kind == .ring }.sorted { $0.id < $1.id }
+        guard !rings.isEmpty else { return }
+        let labels = marks.filter { $0.geometry.kind == .label }.sorted { $0.id < $1.id }
+        let defaultCaption = PointerGuideCaptionSplit.boltText(labels.first?.text ?? "Here") ?? "Here"
+
+        var builtItems: [(id: String, bolt: CGPoint, ring: CGRect, caption: String)] = []
+        for (idx, ring) in rings.enumerated() {
+            guard let global = capture.geometry.globalPoint(fromImage: .init(x: ring.transform.position.x, y: ring.transform.position.y),
+                                                            current: capture.currentDisplay),
+                  let mapped = capture.geometry.globalRing(center: ring.transform.position, radius: ring.geometry.radius ?? 22,
+                                                           current: capture.currentDisplay) else { continue }
+            let rawCaption = ring.text ?? (idx < labels.count ? labels[idx].text : nil) ?? defaultCaption
+            let caption = PointerGuideCaptionSplit.boltText(rawCaption) ?? defaultCaption
+            let bolt = CGPoint(x: global.x, y: global.y)
+            let rect = CGRect(x: mapped.x, y: mapped.y, width: mapped.width, height: mapped.height)
+            builtItems.append((id: ring.id, bolt: bolt, ring: rect, caption: caption))
+        }
+        guard let first = builtItems.first else { return }
+
+        if !flightLaunched {
+            startWatching(atGlobal: first.bolt)
+            if marker.flight(first.bolt, first.caption) {
+                flightLaunched = true
+                metrics.flightStartAt = services.now()
+                metrics.flightUsedFallback = fallback
+                admitLiveGuide(items: builtItems)
+            }
+        } else if session.state == .guiding,
+                  let plan = PointerGuideAdmission.steps(builtItems, reduceMotion: explanation.reduceMotion) {
+            session.appendGuideSteps(plan.steps)
         }
     }
 
@@ -1299,9 +1317,17 @@ final class PointingController {
             drafts, candidates: candidates, focusedFieldIsSecure: focusedSecure, admittedThisTurn: admittedProposalsThisTurn)
         for decision in decisions {
             _ = actionTools.offer(decision, sink: sink)
-            if case .proceed(let proposal, _) = decision, proposal.tool == .openApp,
-               let bundle = proposal.arguments["bundleID"] {
-                _ = services.openBundle(bundle)
+            switch decision {
+            case .proceed(let proposal, _) where proposal.tool == .openApp:
+                if let bundle = proposal.arguments["bundleID"] {
+                    _ = services.openBundle(bundle)
+                }
+            case .askHost(let proposal, let host):
+                if proposal.tool == .openURL, !host.isEmpty {
+                    onNotice?(.hint("Ready to open \(host)."))
+                }
+            default:
+                break
             }
         }
         return decisions
@@ -1323,22 +1349,42 @@ final class PointingController {
     }
 
     /// Called when the companion finishes holding a guide target and begins its return flight, so `.guiding`
-    /// never remains latched and `ExplanationScreenServices.ignoreMouseClicksForGuide` resets.
+    /// never remains latched for single-step highlights while preserving active multi-step walkthroughs.
     func guideReturnedHome() {
         guard session.state == .guiding else { return }
+        if let guide = session.guide, guide.steps.count > 1, guide.index < guide.steps.count {
+            return
+        }
         _ = session.send(.turnCompleted)
     }
 
-    private func admitLiveGuide(id: String, bolt: CGPoint, caption: String, imageCenter: ExplanationVector3,
-                                radius: Double, capture: ExplanationCaptureContext) {
+    private func admitLiveGuide(items: [(id: String, bolt: CGPoint, ring: CGRect, caption: String)]) {
         // Captions-only turns never play audio, so they are still processing when the ring appears.
         if session.state == .processing { _ = session.send(.firstPlaybackStart) }
         guard session.state == .speaking else { return }
-        guard let mapped = capture.geometry.globalRing(center: imageCenter, radius: radius, current: capture.currentDisplay) else { return }
-        let ring = CGRect(x: mapped.x, y: mapped.y, width: mapped.width, height: mapped.height)
-        guard let plan = PointerGuideAdmission.step(id: id, bolt: bolt, ring: ring, caption: caption, reduceMotion: explanation.reduceMotion) else { return }
+        guard let plan = PointerGuideAdmission.steps(items, reduceMotion: explanation.reduceMotion) else { return }
         _ = session.admitGuide(plan)
     }
+
+    /// Test seams for exercising stale target moves, live proposals, confirmation decline, and multi-beat guides.
+    func armStaleTargetForTest(axFrame: CGRect, quartzPoint: CGPoint) {
+        watchedQuartzPoint = quartzPoint
+        stale = PointingStaleTarget(x: axFrame.minX, y: axFrame.minY, width: axFrame.width, height: axFrame.height)
+    }
+
+    func handleLiveProposalsForTest(_ drafts: [PointingProposalDraft]) {
+        handleLiveProposals(drafts)
+    }
+
+    func declineConfirmationForTest(_ id: String) {
+        declineConfirmation(id)
+    }
+
+    func revealSceneForTest(_ scene: ExplanationScene, fallback: Bool = false) {
+        revealed(scene, fallback: fallback)
+    }
+
+    var activeGuidePlanForTest: PointerGuidePlan? { session.guide }
 
     private func turnEnded(_ error: Error?) {
         if let error {

@@ -1520,10 +1520,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             prepare: { await providers.prepareTurn() },
             recordAudio: { providers.recordFirstAudio(secondsSinceRelease: $0) })
         pointing.say = { [weak self] text in self?.voice?.say(text) }
+        controller.microphone.onLevelChanged = { [weak self] level in
+            guard let self else { return }
+            self.topBar.micLevel = level
+            self.buddy.model.audioLevel = level > 0 ? level : nil
+        }
         pointing.onPTTStateChanged = { [weak self] held, listening in
             guard let self else { return }
             if self.topBar.talkHeld != held { self.topBar.talkHeld = held }
             if self.topBar.micListening != listening { self.topBar.micListening = listening }
+            if !held && !listening {
+                self.topBar.micLevel = 0
+                self.buddy.model.audioLevel = nil
+            }
         }
         pointing.onNotice = { [weak self] notice in
             switch notice {
@@ -1693,7 +1702,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         let stop = menu.addItem(withTitle: "Stop Speaking", action: #selector(stopSpeakingFromMenu), keyEquivalent: "")
         stop.target = self
-        stop.isEnabled = voice?.isSpeaking == true || explanation?.isBusy == true || pointing?.explanation.isBusy == true
+        stop.isEnabled = voice?.isSpeaking == true
+            || explanation?.isBusy == true
+            || pointing?.explanation.isBusy == true
+            || (pointing != nil && pointing?.state != .idle)
+            || pointing?.explanation.overlayVisible == true
         menu.autoenablesItems = false
         menu.addItem(.separator())
         menu.addItem(ScreenShareQuickToggle.menuItem(target: self, action: #selector(toggleScreenShareFromMenu)))
