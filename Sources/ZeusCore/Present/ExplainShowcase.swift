@@ -201,7 +201,7 @@ public struct ExplainShowcase: Equatable, Sendable {
     }
 
     private static let screenDrawLeadWords: Set<Substring> = [
-        "hey", "hi", "ok", "okay", "zeus", "please", "um", "uh", "clicky", "heyclicky",
+        "hey", "hi", "ok", "okay", "zeus", "please", "um", "uh",
     ]
 
     private static let screenDrawWrappers: [String] = [
@@ -247,7 +247,7 @@ public struct ExplainShowcase: Equatable, Sendable {
         return nil
     }
 
-    /// Drops a wake word so "hey clicky, draw on my screen…" matches the same leads.
+    /// Drops a wake word so "hey zeus, draw on my screen…" matches the same leads.
     private static func screenDrawKey(fromNormalized key: String) -> String {
         var slice = key[...]
         while let space = slice.firstIndex(of: " ") {

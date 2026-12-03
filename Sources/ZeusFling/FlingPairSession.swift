@@ -112,14 +112,22 @@ final class FlingPairSession {
     private func rejectStranger(_ message: FlingMessage) {
         endpoint.emit(.rejected(reason: "notPaired", via: "pairing"))
         if case .offer(let offer) = message { channel.send(.decline(FlingDecline(stackID: offer.stackID, reason: .notPaired))) }
-        channel.closeAfterFlush()
-        finish()
+        if helloReceived {
+            end(.failed(.unexpectedMessage))
+        } else {
+            channel.closeAfterFlush()
+            finish()
+        }
     }
 
     private func reject(_ reason: String) {
         endpoint.emit(.rejected(reason: reason, via: "pairing"))
-        channel.cancel()
-        finish()
+        if helloReceived {
+            end(.failed(.unexpectedMessage))
+        } else {
+            channel.cancel()
+            finish()
+        }
     }
 
     private func apply(_ effects: [FlingPairingEffect]) {

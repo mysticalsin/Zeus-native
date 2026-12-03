@@ -326,7 +326,8 @@ struct TopBarHeader: View {
                 }
                 .padding(.horizontal, 7)
                 .frame(height: 24)
-                .frame(maxWidth: quickTabs.isEmpty ? nil : 76)
+                .frame(maxWidth: quickTabs.isEmpty ? nil : 148)
+                .layoutPriority(1)
                 .background(Capsule().fill(Color.white.opacity(0.08)))
                 .overlay(Capsule().strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
                 .padding(.trailing, 2)

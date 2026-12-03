@@ -380,6 +380,9 @@ final class VoiceTurnController {
         buddy.idle()
     }
 
+    /// Optional test observer fired whenever a reply finish chime actually plays.
+    var onFinishChimePlayed: (() -> Void)?
+
     private func beginFinishChimeReply(_ id: UUID) {
         if activeFinishReplyID == id { return }
         finishChimeTask?.cancel()
@@ -395,23 +398,15 @@ final class VoiceTurnController {
         finishChimeGate.cancelReply()
     }
 
-    /// Plays at most one finish chime per reply once speech finishes. A second finish event stays silent.
+    /// Plays at most one finish chime per reply once speech finishes. A second finish event,
+    /// a cancelled reply, or a stale reply id stays silent.
     private func scheduleFinishChime(for replyID: UUID?, speak: Bool) {
-        let targetID: UUID
-        if let replyID {
-            if activeFinishReplyID != replyID { beginFinishChimeReply(replyID) }
-            targetID = replyID
-        } else if let existing = activeFinishReplyID {
-            targetID = existing
-        } else {
-            let fresh = UUID()
-            beginFinishChimeReply(fresh)
-            targetID = fresh
-        }
-        guard !finishChimeGate.playedForActiveReply else { return }
+        guard let targetID = replyID ?? activeFinishReplyID,
+              activeFinishReplyID == targetID,
+              !finishChimeGate.playedForActiveReply else { return }
         if !speak || !speaker.isSpeaking {
             if finishChimeGate.consumeFinish(for: targetID) {
-                ZeusSound.play(.voiceDone)
+                if let onFinishChimePlayed { onFinishChimePlayed() } else { ZeusSound.play(.voiceDone) }
             }
             return
         }
@@ -421,13 +416,18 @@ final class VoiceTurnController {
             while let self, !Task.isCancelled, self.speaker.isSpeaking, ContinuousClock.now < deadline {
                 try? await Task.sleep(for: .milliseconds(50))
             }
-            guard let self, !Task.isCancelled else { return }
+            guard let self, !Task.isCancelled, self.activeFinishReplyID == targetID else { return }
             self.finishChimeTask = nil
             if self.finishChimeGate.consumeFinish(for: targetID) {
-                ZeusSound.play(.voiceDone)
+                if let onFinishChimePlayed = self.onFinishChimePlayed { onFinishChimePlayed() } else { ZeusSound.play(.voiceDone) }
             }
         }
     }
+
+    /// Test seams for proving cancelled and stale reply IDs stay silent.
+    func beginFinishChimeForTest(_ id: UUID) { beginFinishChimeReply(id) }
+    func cancelFinishChimeForTest() { cancelFinishChime() }
+    func scheduleFinishChimeForTest(for id: UUID?, speak: Bool = false) { scheduleFinishChime(for: id, speak: speak) }
 
     /// Talk turns listen on the microphone chosen for talk (Settings > Voice), resolved now: Automatic is no device, This Mac's
     /// microphone is the built-in device, a specific input is itself or Automatic when it is gone. Dictation's choice is separate.

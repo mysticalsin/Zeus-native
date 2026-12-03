@@ -238,7 +238,8 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
                         settings.clearProviderPause(.kokoro)
                         return played(.kokoro, voice: personaVoice, reason: "zeus.synthetic local voice", began: began, settings: settings)
                     }
-                    if Self.countsAsFailure() { settings.noteProviderFailure(.kokoro, reason: .missingModel) }
+                    let hasDistinctKokoroFallback = steps.contains(.kokoro) && settings.kokoroVoice != voice
+                    if !hasDistinctKokoroFallback, Self.countsAsFailure() { settings.noteProviderFailure(.kokoro, reason: .missingModel) }
                 } else if !steps.contains(.kokoro), let voiceName = await speakSystem(text) {
                     return played(.system, voice: personaVoice, reason: "zeus.synthetic local voice (\(voiceName))", began: began, settings: settings)
                 }

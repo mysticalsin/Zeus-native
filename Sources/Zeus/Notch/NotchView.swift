@@ -524,8 +524,8 @@ struct NotchView: View {
                 }
             }
             // Glance: tabs and cards fade in with the body, no slide or scale; on close they shrink
-            // into the notch with the body (parity/N8-glance.mp4).
-            .transition(.asymmetric(
+            // into the notch with the body (parity/N8-glance.mp4). Reduce Motion snaps immediately.
+            .transition(Motion.reduced ? .identity : .asymmetric(
                 insertion: .opacity.animation(TopBarStyle.openSpring),
                 removal: .opacity.combined(with: .scale(scale: 0.2, anchor: .top)).animation(TopBarStyle.closeMotion)))
         }

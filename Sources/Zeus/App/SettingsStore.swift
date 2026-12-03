@@ -300,10 +300,10 @@ final class SettingsStore {
     /// Switches an imported file may leave alone or turn off, never on: they open the camera, microphone,
     /// system audio tap, local network, screen capture, or loosen what Zeus may do. A person turns these on locally.
     static let neverEnabledByImport: Set<String> = [
-        "voice.answers", "privacy.lyrics", "music.browserMedia", "lights.liveSpectrum", "lights.shortcutPeeks", "present.physicalPointer",
+        "voice.answers", "voice.heyZeus", "privacy.lyrics", "music.browserMedia", "lights.liveSpectrum", "lights.shortcutPeeks", "present.physicalPointer",
         "notify.system", "notify.replaceBanners", "notify.mirror", "general.showInScreenSharing", "general.launchAtLogin",
         "lights.airDrop", "lights.screenshot", "lights.earbuds", "earbuds.listeningMode", "about.autoUpdate",
-        "face.presence", "audio.equaliser",
+        "face.presence", "audio.equaliser", "camera.preview",
         "talk.seeScreen", "talk.drawOnScreen", "pointing.enabled", "pointing.sendScreenshot", "pointing.textEntry", "pointing.dictationFnControl",
         "dictation.enabled", "prompter.followPresentation", "prompter.followAdvances",
         "browserAgent.enabled", "explanation.enabled", "insomnia.lidClosed", "beamer.autoStart",
@@ -322,7 +322,11 @@ final class SettingsStore {
     /// Text/URL options an imported file may never set, because they direct outbound network requests.
     static let neverImportedOptionIDs: Set<String> = ["about.updateFeedURL"]
     /// Choices an imported file may never make, whatever it says, by option id. A person picks these on this Mac.
-    static let neverChosenByImport: [String: Set<String>] = [ScribeAutoStartMode.settingID: [ScribeAutoStartMode.automatic.title]]
+    static let neverChosenByImport: [String: Set<String>] = [
+        ScribeAutoStartMode.settingID: [ScribeAutoStartMode.automatic.title],
+        "assistant.provider": ["OpenAI", "Anthropic"],
+        "pointing.provider": ["Anthropic + ElevenLabs", "OpenAI"],
+    ]
     private static var neverEnabledAppKeys: Set<String> {
         [WakeWordController.defaultsKey, "dictation.engineForVoice", "dictation.enabled", "dictation.autoSwitch", "prompter.voice"]
     }
@@ -332,6 +336,7 @@ final class SettingsStore {
         switch key {
         case "dictation.engine": return TranscriptionEngineKind(rawValue: raw)?.isCloud ?? false
         case "voice.ttsProvider": return VoiceTTSProvider(rawValue: raw).map { $0 != .kokoro && $0 != .chatterbox } ?? false
+        case "topBar.weatherCity": return !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         default: return false
         }
     }

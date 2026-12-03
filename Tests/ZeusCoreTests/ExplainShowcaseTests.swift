@@ -261,7 +261,7 @@ private func elapsedShowcaseNanos(_ work: () -> Void) -> Double {
         for phrase in [
             "draw on my screen how a car can fly",
             "draw how a car can fly",
-            "Hey Clicky, draw on my screen how a car can fly",
+            "Hey Zeus, draw on my screen how a car can fly",
             "annotate how a car can fly",
         ] {
             let drawn = try #require(ExplainShowcase.plan(for: phrase))
