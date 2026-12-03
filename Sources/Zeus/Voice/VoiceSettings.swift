@@ -180,8 +180,9 @@ final class VoiceSettings {
         kokoroVoice = UserDefaults.standard.string(forKey: "voice.kokoro.voice") ?? ElevenLabsVoice.offlineKokoroVoice
         kokoroSpeed = UserDefaults.standard.object(forKey: "voice.kokoro.speed") as? Double ?? ElevenLabsVoice.offlineKokoroSpeed
         elevenKeySaved = Keychain.get("elevenlabs.api-key") != nil
-        savedElevenVoiceID = ElevenLabsVoice.savedVoiceID()
-        elevenVoiceDraft = savedElevenVoiceID ?? ""
+        let initialElevenVoice = ElevenLabsVoice.savedVoiceID()
+        savedElevenVoiceID = initialElevenVoice
+        elevenVoiceDraft = initialElevenVoice ?? ""
         openAIKeySaved = Keychain.get("openai-tts.api-key") != nil
         geminiKeySaved = Keychain.get("gemini-tts.api-key") != nil
         googleCloudKeySaved = Keychain.get(VoiceTTSProvider.googleCloud.keychainAccount) != nil
