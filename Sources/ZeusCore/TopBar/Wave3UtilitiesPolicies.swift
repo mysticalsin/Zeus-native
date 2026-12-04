@@ -107,12 +107,12 @@ public enum RadialMenuProfilePolicy {
             ]
         case "Capture & Media":
             return [
+                Sector(id: "captureSelector", title: "Capture", symbol: "viewfinder"),
                 Sector(id: "ocr", title: "OCR", symbol: "text.viewfinder"),
+                Sector(id: "qr", title: "QR Scan", symbol: "qrcode.viewfinder"),
                 Sector(id: "color", title: "Color", symbol: "eyedropper"),
+                Sector(id: "mediaTools", title: "Media Tools", symbol: "film.stack"),
                 Sector(id: "cameraPreview", title: "Camera", symbol: "camera"),
-                Sector(id: "micMute", title: "Mic Mute", symbol: "mic.slash"),
-                Sector(id: "outputMute", title: "Mute Sound", symbol: "speaker.slash"),
-                Sector(id: "cycleOutput", title: "Next Output", symbol: "airplayaudio"),
             ]
         default:
             return [

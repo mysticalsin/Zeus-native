@@ -477,8 +477,11 @@ final class QuickUtilitiesController {
         guard let topBar else { return }
         switch action.id {
         case "search": CommandBarController.shared.open(topBar: topBar)
+        case "captureSelector": CaptureEditorController.shared.openSelector(topBar: topBar)
         case "ocr": ScreenUtilitiesController.shared.startRegionOCR(topBar: topBar)
+        case "qr": ScreenUtilitiesController.shared.startQRScan(topBar: topBar)
         case "color": ScreenUtilitiesController.shared.pickColor(topBar: topBar)
+        case "mediaTools": MediaToolsController.shared.open(topBar: topBar)
         case "pastePlain": ScreenUtilitiesController.pasteWithoutFormatting(topBar: topBar, targetPID: priorPID)
         case "cameraPreview": CameraPreviewController.shared.toggle()
         case "micMute": SoundDeskModel.shared.toggleMicrophoneMute()

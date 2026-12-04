@@ -21,6 +21,15 @@ enum OffMainAudioCallbacks {
         }
     }
 
+    /// Installs a raw PCM buffer tap without inheriting any caller actor isolation.
+    nonisolated static func installBufferTap(on node: AVAudioNode, bufferSize: AVAudioFrameCount = 2048,
+                                             format: AVAudioFormat,
+                                             onBuffer: @escaping @Sendable (AVAudioPCMBuffer) -> Void) {
+        node.installTap(onBus: 0, bufferSize: bufferSize, format: format) { buffer, _ in
+            onBuffer(buffer)
+        }
+    }
+
     /// Runs one recognition and reports it on the main actor.
     /// A final is delivered at once. At the give-up the task is cancelled and the latest
     /// partial is delivered. The text is empty only when no partial arrived.

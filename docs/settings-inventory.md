@@ -4,9 +4,9 @@ Source: a reference app (build 26) from app-71mb.dmg, studied on the box: the fr
 
 Sidebar (the reference app order): General, Appearance, Notifications, Sounds, Voice, Dictation, Shortcut, Integrations, Permissions, Privacy, Interview, iPhone, Diagnostics, License. The Assistant (ChatGPT sign-in) strings exist but have no sidebar icon in 0.3.1.
 
-**Coverage:** 321 of 321 the reference app options are in Zeus Settings with a matching control (100% of all, 100% of the 321 in scope). 310 are wired to real behaviour (96%). 11 are labelled stubs with a TODO. 0 are excluded.
+**Coverage:** 325 of 325 the reference app options are in Zeus Settings with a matching control (100% of all, 100% of the 325 in scope). 314 are wired to real behaviour (96%). 11 are labelled stubs with a TODO. 0 are excluded.
 
-**Before this round:** has 19, partial 27, missing 270.
+**Before this round:** has 19, partial 27, missing 274.
 
 Status key: **live** wired this round, **custom** an existing hand-built Zeus row, **stub** stored, exported and labelled "Coming" with a TODO, **excluded** not built on purpose.
 
@@ -428,6 +428,10 @@ Status key: **live** wired this round, **custom** an existing hand-built Zeus ro
 | Utilities | Temperature alert threshold | menu | - | Sustained hardware temperature that triggers a thermal alert. | missing | live | `machine.alertTempThreshold` | Zeus addition. |
 | Utilities | Low disk space alert threshold | menu | - | Minimum free root-volume disk space before raising a low-disk alert. | missing | live | `machine.alertDiskLowGB` | Zeus addition. |
 | Utilities | Camera preview window | toggle | - | Opens the live camera mirror preview. Off at launch; asks macOS for Camera only after you turn it on. | missing | live | `camera.preview` | Zeus addition. Off by default and never enabled by import. |
+| Utilities | Upload captures to your own expiring-link endpoint | toggle | - | Enables explicit upload of edited screenshots and exported recordings to your own HTTPS S3, R2, or custom endpoint. Zero built-in cloud uploads. | missing | live | `capture.expiringLink.enabled` | Zeus addition. Off by default; never enabled by import. |
+| Utilities | Expiring-link upload endpoint (HTTPS) | text | - | Your own HTTPS presigned S3/R2 or custom upload endpoint URL. Never imported from settings files. | missing | live | `capture.expiringLink.endpointURL` | Zeus addition. Never imported. |
+| Utilities | Expiring-link upload HTTP method | menu | - | HTTP method used when uploading to your configured endpoint. | missing | live | `capture.expiringLink.method` | Zeus addition. |
+| Utilities | Expiring-link public base URL (optional HTTPS) | text | - | Optional HTTPS public base URL joined with the uploaded filename when your endpoint returns no JSON url field. | missing | live | `capture.expiringLink.publicBaseURL` | Zeus addition. Never imported. |
 
 ## Shortcut
 

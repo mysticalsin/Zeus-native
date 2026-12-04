@@ -1,0 +1,640 @@
+import AppKit
+import AVFoundation
+import CoreGraphics
+import CoreText
+import ImageIO
+import Observation
+import PDFKit
+import SwiftUI
+import UniformTypeIdentifiers
+import Vision
+import ZeusCore
+
+/// Strictly on-device Local Media Tools (#56):
+/// - Video compress & trim (`AVAssetExportSession`)
+/// - Batch image convert, resize, and watermark (`ImageIO` + `CGContext`)
+/// - GIF maker from local video (`AVAssetImageGenerator` + `CGImageDestination`)
+/// - Local image & PDF OCR (`Vision` + `PDFKit`)
+///
+/// Zero cloud uploads, zero background work at launch.
+@MainActor
+@Observable
+final class MediaToolsController {
+    static let shared = MediaToolsController()
+
+    enum Tab: String, CaseIterable, Identifiable {
+        case video = "Video"
+        case images = "Images"
+        case gif = "GIF"
+        case ocr = "OCR"
+        var id: String { rawValue }
+    }
+
+    private(set) var isVisible = false
+    private(set) var busy = false
+    private(set) var statusMessage: String?
+    private(set) var ocrOutputText: String = ""
+    private(set) var lastOutputURLs: [URL] = []
+
+    var selectedTab: Tab = .video
+    var videoPreset: MediaToolsPolicy.VideoCompressPreset = .medium
+    var videoTrimStart: Double = 0
+    var videoTrimEndText: String = ""
+    var imageFormat: MediaToolsPolicy.ImageOutputFormat = .jpeg
+    var imageQuality: Double = 0.85
+    var imageMaxLongSideText: String = "1920"
+    var imageWatermarkText: String = ""
+    var gifFPS: Double = 12
+    var gifMaxWidth: Int = 720
+    var gifStartSeconds: Double = 0
+    var gifEndSecondsText: String = ""
+
+    @ObservationIgnored private var window: NSWindow?
+    @ObservationIgnored private var closeObserver: NSObjectProtocol?
+    @ObservationIgnored private weak var topBar: TopBarModel?
+
+    func open(topBar: TopBarModel, tab: Tab = .video) {
+        guard !TopBarStyle.isSnapshot else { return }
+        self.topBar = topBar
+        selectedTab = tab
+        let size = NSSize(width: 560, height: 420)
+        let screen = NSScreen.main
+        let origin = screen.map {
+            NSPoint(x: $0.visibleFrame.midX - size.width / 2, y: $0.visibleFrame.midY - size.height / 2)
+        } ?? NSPoint(x: 280, y: 200)
+        let win = window ?? NSWindow(
+            contentRect: NSRect(origin: origin, size: size),
+            styleMask: [.titled, .closable, .resizable],
+            backing: .buffered,
+            defer: false
+        )
+        win.isReleasedWhenClosed = false
+        win.title = "Zeus Media Tools"
+        win.minSize = NSSize(width: 480, height: 360)
+        win.contentView = NSHostingView(rootView: MediaToolsStudioView(controller: self))
+        ZeusWindowSharing.apply(to: win, visibleInShare: false, surface: .zeusStandard)
+        if let closeObserver { NotificationCenter.default.removeObserver(closeObserver) }
+        closeObserver = NotificationCenter.default.addObserver(
+            forName: NSWindow.willCloseNotification,
+            object: win,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.isVisible = false }
+        }
+        window = win
+        NSApp.activate(ignoringOtherApps: true)
+        win.makeKeyAndOrderFront(nil)
+        isVisible = true
+    }
+
+    func close() {
+        isVisible = false
+        if let closeObserver { NotificationCenter.default.removeObserver(closeObserver) }
+        closeObserver = nil
+        window?.orderOut(nil)
+    }
+
+    func copyOCRText() {
+        guard !ocrOutputText.isEmpty else { return }
+        if let topBar {
+            ScreenUtilitiesController.copyPlainString(ocrOutputText, topBar: topBar)
+        } else {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(ocrOutputText, forType: .string)
+        }
+    }
+
+    // MARK: Video Compress & Trim
+
+    func pickAndCompressVideo() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowedContentTypes = [.movie, .mpeg4Movie, .quickTimeMovie]
+        panel.prompt = "Compress"
+        guard panel.runModal() == .OK, let input = panel.url else { return }
+        compressVideo(inputURL: input)
+    }
+
+    func compressVideo(inputURL: URL) {
+        guard !busy else { return }
+        busy = true
+        statusMessage = "Compressing \(inputURL.lastPathComponent)..."
+        let preset = videoPreset
+        let trimStart = videoTrimStart
+        let trimEnd = Double(videoTrimEndText.trimmingCharacters(in: .whitespaces))
+        Task { @MainActor [weak self] in
+            let result = await Task.detached(priority: .userInitiated) {
+                await Self.runVideoExport(inputURL: inputURL, preset: preset, trimStart: trimStart, trimEnd: trimEnd)
+            }.value
+            guard let self else { return }
+            self.busy = false
+            switch result {
+            case .success(let outURL):
+                self.lastOutputURLs = [outURL]
+                self.statusMessage = "Saved \(outURL.lastPathComponent)."
+                self.topBar?.show(.hint("Compressed video saved."))
+            case .failure(let err):
+                self.statusMessage = err.localizedDescription
+            }
+        }
+    }
+
+    private struct MediaToolError: LocalizedError {
+        let message: String
+        var errorDescription: String? { message }
+    }
+
+    private nonisolated static func runVideoExport(
+        inputURL: URL,
+        preset: MediaToolsPolicy.VideoCompressPreset,
+        trimStart: Double,
+        trimEnd: Double?
+    ) async -> Result<URL, MediaToolError> {
+        let asset = AVURLAsset(url: inputURL)
+        guard let durationTime = try? await asset.load(.duration) else {
+            return .failure(MediaToolError(message: "Could not read video duration."))
+        }
+        guard let spec = MediaToolsPolicy.validateTrim(start: trimStart, end: trimEnd, totalDuration: durationTime.seconds) else {
+            return .failure(MediaToolError(message: "Trim range is too short."))
+        }
+        let outputURL = uniqueURL(
+            in: inputURL.deletingLastPathComponent(),
+            filename: MediaToolsPolicy.outputFilename(
+                stem: inputURL.deletingPathExtension().lastPathComponent,
+                suffix: "compressed",
+                fileExtension: "mp4"
+            )
+        )
+        let chosenPreset = preset.avExportPresetName
+        guard let session = AVAssetExportSession(asset: asset, presetName: chosenPreset)
+            ?? AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetMediumQuality) else {
+            return .failure(MediaToolError(message: "Could not initialize video exporter."))
+        }
+        session.shouldOptimizeForNetworkUse = true
+        session.timeRange = CMTimeRange(
+            start: CMTime(seconds: spec.start, preferredTimescale: 600),
+            duration: CMTime(seconds: spec.duration, preferredTimescale: 600)
+        )
+        if #available(macOS 15.0, *) {
+            do {
+                try await session.export(to: outputURL, as: .mp4)
+                return .success(outputURL)
+            } catch {
+                try? FileManager.default.removeItem(at: outputURL)
+                return .failure(MediaToolError(message: error.localizedDescription))
+            }
+        } else {
+            session.outputURL = outputURL
+            session.outputFileType = .mp4
+            await session.export()
+            if session.status == .completed {
+                return .success(outputURL)
+            }
+            try? FileManager.default.removeItem(at: outputURL)
+            return .failure(MediaToolError(message: session.error?.localizedDescription ?? "Video export failed."))
+        }
+    }
+
+    // MARK: Batch Image Convert, Resize & Watermark
+
+    func pickAndConvertImages() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = true
+        panel.allowedContentTypes = [.image]
+        panel.prompt = "Convert"
+        guard panel.runModal() == .OK, !panel.urls.isEmpty else { return }
+        convertImages(urls: panel.urls)
+    }
+
+    func convertImages(urls: [URL]) {
+        guard !busy, !urls.isEmpty else { return }
+        busy = true
+        statusMessage = "Converting \(urls.count) image(s)..."
+        let format = imageFormat
+        let quality = imageQuality
+        let maxSide = Int(imageMaxLongSideText.trimmingCharacters(in: .whitespaces))
+        let watermark = ScreenshotWatermark(text: imageWatermarkText)
+        Task { @MainActor [weak self] in
+            let outputs = await Task.detached(priority: .userInitiated) {
+                Self.runBatchImageConvert(urls: urls, format: format, quality: quality, maxLongSide: maxSide, watermark: watermark)
+            }.value
+            guard let self else { return }
+            self.busy = false
+            self.lastOutputURLs = outputs
+            self.statusMessage = outputs.isEmpty
+                ? "No images could be converted."
+                : "Converted \(outputs.count) of \(urls.count) images to \(format.rawValue)."
+            if !outputs.isEmpty {
+                self.topBar?.show(.hint("Converted \(outputs.count) image(s)."))
+            }
+        }
+    }
+
+    nonisolated static func runBatchImageConvert(
+        urls: [URL],
+        format: MediaToolsPolicy.ImageOutputFormat,
+        quality: Double,
+        maxLongSide: Int?,
+        watermark: ScreenshotWatermark
+    ) -> [URL] {
+        var written: [URL] = []
+        for url in urls {
+            guard let src = CGImageSourceCreateWithURL(url as CFURL, nil),
+                  let cgImage = CGImageSourceCreateImageAtIndex(src, 0, nil) else { continue }
+            guard let dims = MediaToolsPolicy.scaledDimensions(
+                width: cgImage.width,
+                height: cgImage.height,
+                maxLongSide: maxLongSide
+            ) else { continue }
+
+            var finalImage = cgImage
+            if dims.width != cgImage.width || dims.height != cgImage.height || watermark.isActive {
+                if let resized = redraw(cgImage, width: dims.width, height: dims.height, watermark: watermark) {
+                    finalImage = resized
+                }
+            }
+            let outURL = uniqueURL(
+                in: url.deletingLastPathComponent(),
+                filename: MediaToolsPolicy.outputFilename(
+                    stem: url.deletingPathExtension().lastPathComponent,
+                    suffix: "converted",
+                    fileExtension: format.fileExtension
+                )
+            )
+            if CaptureEditorController.writeImage(finalImage, to: outURL, format: format, quality: quality) {
+                written.append(outURL)
+            }
+        }
+        return written
+    }
+
+    private nonisolated static func redraw(_ image: CGImage, width: Int, height: Int, watermark: ScreenshotWatermark) -> CGImage? {
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let ctx = CGContext(
+                  data: nil,
+                  width: width,
+                  height: height,
+                  bitsPerComponent: 8,
+                  bytesPerRow: 0,
+                  space: space,
+                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+              ) else { return nil }
+        ctx.interpolationQuality = .high
+        let rect = CGRect(x: 0, y: 0, width: width, height: height)
+        ctx.draw(image, in: rect)
+        if watermark.isActive {
+            let fontSize = max(14, CGFloat(width) * 0.025)
+            let font = CTFontCreateUIFontForLanguage(.system, fontSize, nil) ?? CTFontCreateWithName("HelveticaNeue-Medium" as CFString, fontSize, nil)
+            let color = CGColor(srgbRed: 1, green: 1, blue: 1, alpha: CGFloat(watermark.opacity))
+            let attrs: [NSAttributedString.Key: Any] = [
+                NSAttributedString.Key(kCTFontAttributeName as String): font,
+                NSAttributedString.Key(kCTForegroundColorAttributeName as String): color,
+            ]
+            let attributed = NSAttributedString(string: watermark.text, attributes: attrs)
+            let line = CTLineCreateWithAttributedString(attributed)
+            let inset = max(14, CGFloat(width) * 0.025)
+            ctx.textPosition = CGPoint(x: inset, y: inset)
+            CTLineDraw(line, ctx)
+        }
+        return ctx.makeImage()
+    }
+
+    // MARK: GIF Maker
+
+    func pickVideoAndMakeGIF() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowedContentTypes = [.movie, .mpeg4Movie, .quickTimeMovie]
+        panel.prompt = "Make GIF"
+        guard panel.runModal() == .OK, let input = panel.url else { return }
+        makeGIF(fromVideoURL: input)
+    }
+
+    func makeGIF(fromVideoURL inputURL: URL) {
+        guard !busy else { return }
+        busy = true
+        statusMessage = "Creating GIF..."
+        let start = gifStartSeconds
+        let end = Double(gifEndSecondsText.trimmingCharacters(in: .whitespaces))
+        let fps = gifFPS
+        let maxW = gifMaxWidth
+        Task { @MainActor [weak self] in
+            let result = await Task.detached(priority: .userInitiated) {
+                await Self.runGIFMaker(inputURL: inputURL, start: start, end: end, fps: fps, maxLongSide: maxW)
+            }.value
+            guard let self else { return }
+            self.busy = false
+            switch result {
+            case .success(let outURL):
+                self.lastOutputURLs = [outURL]
+                self.statusMessage = "Saved \(outURL.lastPathComponent)."
+                self.topBar?.show(.hint("GIF saved."))
+            case .failure(let err):
+                self.statusMessage = err.localizedDescription
+            }
+        }
+    }
+
+    private nonisolated static func runGIFMaker(
+        inputURL: URL,
+        start: Double,
+        end: Double?,
+        fps: Double,
+        maxLongSide: Int
+    ) async -> Result<URL, MediaToolError> {
+        let asset = AVURLAsset(url: inputURL)
+        guard let durationTime = try? await asset.load(.duration),
+              let plan = MediaToolsPolicy.gifPlan(start: start, end: end, totalDuration: durationTime.seconds, fps: fps, maxLongSide: maxLongSide) else {
+            return .failure(MediaToolError(message: "Could not plan GIF frames for this video."))
+        }
+        let outURL = uniqueURL(
+            in: inputURL.deletingLastPathComponent(),
+            filename: MediaToolsPolicy.outputFilename(
+                stem: inputURL.deletingPathExtension().lastPathComponent,
+                suffix: "clip",
+                fileExtension: "gif"
+            )
+        )
+        guard let dest = CGImageDestinationCreateWithURL(outURL as CFURL, UTType.gif.identifier as CFString, plan.times.count, nil) else {
+            return .failure(MediaToolError(message: "Could not create GIF destination."))
+        }
+        CGImageDestinationSetProperties(dest, [kCGImagePropertyGIFDictionary as String: [kCGImagePropertyGIFLoopCount as String: 0]] as CFDictionary)
+        let frameProps: [String: Any] = [kCGImagePropertyGIFDictionary as String: [kCGImagePropertyGIFDelayTime as String: plan.frameDelay]]
+
+        let generator = AVAssetImageGenerator(asset: asset)
+        generator.appliesPreferredTrackTransform = true
+        generator.maximumSize = CGSize(width: plan.maxLongSide, height: plan.maxLongSide)
+        let times = plan.times.map { CMTime(seconds: $0, preferredTimescale: 600) }
+        var added = 0
+        for await item in generator.images(for: times) {
+            if let img = try? item.image {
+                CGImageDestinationAddImage(dest, img, frameProps as CFDictionary)
+                added += 1
+            }
+        }
+        guard added > 0, CGImageDestinationFinalize(dest) else {
+            try? FileManager.default.removeItem(at: outURL)
+            return .failure(MediaToolError(message: "Could not finalize GIF."))
+        }
+        return .success(outURL)
+    }
+
+    // MARK: Local Image & PDF OCR
+
+    func pickFilesForOCR() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = true
+        panel.allowedContentTypes = [.image, .pdf]
+        panel.prompt = "Extract Text"
+        guard panel.runModal() == .OK, !panel.urls.isEmpty else { return }
+        runLocalOCR(urls: panel.urls)
+    }
+
+    func runLocalOCR(urls: [URL]) {
+        guard !busy, !urls.isEmpty else { return }
+        busy = true
+        statusMessage = "Extracting text from \(urls.count) file(s)..."
+        Task { @MainActor [weak self] in
+            let combined = await Task.detached(priority: .userInitiated) {
+                Self.extractTextFromFiles(urls)
+            }.value
+            guard let self else { return }
+            self.busy = false
+            self.ocrOutputText = combined
+            if combined.isEmpty {
+                self.statusMessage = "No text recognized."
+            } else {
+                self.statusMessage = "Extracted \(combined.count) characters."
+                self.copyOCRText()
+            }
+        }
+    }
+
+    nonisolated static func extractTextFromFiles(_ urls: [URL]) -> String {
+        var sections: [String] = []
+        for url in urls {
+            let ext = url.pathExtension.lowercased()
+            guard MediaToolsPolicy.isSupportedOCRFile(extension: ext) else { continue }
+            if ext == "pdf" {
+                if let text = extractTextFromPDF(url: url), !text.isEmpty {
+                    sections.append(urls.count > 1 ? "[\(url.lastPathComponent)]\n\(text)" : text)
+                }
+            } else if let src = CGImageSourceCreateWithURL(url as CFURL, nil),
+                      let img = CGImageSourceCreateImageAtIndex(src, 0, nil) {
+                let text = recognizeText(on: img)
+                if !text.isEmpty {
+                    sections.append(urls.count > 1 ? "[\(url.lastPathComponent)]\n\(text)" : text)
+                }
+            }
+        }
+        return sections.joined(separator: "\n\n")
+    }
+
+    private nonisolated static func extractTextFromPDF(url: URL) -> String? {
+        guard let doc = PDFDocument(url: url) else { return nil }
+        var pages: [String] = []
+        let limit = min(doc.pageCount, 40)
+        for idx in 0..<limit {
+            guard let page = doc.page(at: idx) else { continue }
+            let embedded = page.string?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            if !embedded.isEmpty {
+                pages.append(embedded)
+                continue
+            }
+            // Fall back to Vision OCR on scanned image-only PDF pages.
+            let bounds = page.bounds(for: .mediaBox)
+            let scale: CGFloat = 2.0
+            let w = max(1, Int((bounds.width * scale).rounded()))
+            let h = max(1, Int((bounds.height * scale).rounded()))
+            guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+                  let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { continue }
+            ctx.setFillColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1))
+            ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
+            ctx.scaleBy(x: scale, y: scale)
+            ctx.translateBy(x: -bounds.minX, y: -bounds.minY)
+            page.draw(with: .mediaBox, to: ctx)
+            if let rendered = ctx.makeImage() {
+                let ocr = recognizeText(on: rendered)
+                if !ocr.isEmpty { pages.append(ocr) }
+            }
+        }
+        return pages.joined(separator: "\n\n")
+    }
+
+    private nonisolated static func recognizeText(on image: CGImage) -> String {
+        let req = VNRecognizeTextRequest()
+        req.recognitionLevel = .accurate
+        req.usesLanguageCorrection = true
+        let handler = VNImageRequestHandler(cgImage: image, options: [:])
+        do {
+            try handler.perform([req])
+            return (req.results ?? [])
+                .compactMap { $0.topCandidates(1).first?.string }
+                .joined(separator: "\n")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+        } catch {
+            return ""
+        }
+    }
+
+    private nonisolated static func uniqueURL(in dir: URL, filename: String) -> URL {
+        let fm = FileManager.default
+        var candidate = dir.appendingPathComponent(filename)
+        if !fm.fileExists(atPath: candidate.path) { return candidate }
+        let stem = candidate.deletingPathExtension().lastPathComponent
+        let ext = candidate.pathExtension
+        var n = 2
+        while fm.fileExists(atPath: candidate.path) {
+            candidate = dir.appendingPathComponent("\(stem)-\(n).\(ext)")
+            n += 1
+        }
+        return candidate
+    }
+}
+
+private struct MediaToolsStudioView: View {
+    @Bindable var controller: MediaToolsController
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Picker("Tool", selection: $controller.selectedTab) {
+                ForEach(MediaToolsController.Tab.allCases) { tab in
+                    Text(tab.rawValue).tag(tab)
+                }
+            }
+            .pickerStyle(.segmented)
+
+            switch controller.selectedTab {
+            case .video: videoTab
+            case .images: imagesTab
+            case .gif: gifTab
+            case .ocr: ocrTab
+            }
+
+            Spacer(minLength: 4)
+
+            if let msg = controller.statusMessage {
+                HStack {
+                    if controller.busy { ProgressView().controlSize(.small) }
+                    Text(msg)
+                        .font(TopBarStyle.label(11))
+                        .foregroundStyle(Theme.cloudSecondary)
+                    Spacer()
+                    if let first = controller.lastOutputURLs.first {
+                        Button("Reveal") { NSWorkspace.shared.activateFileViewerSelecting(controller.lastOutputURLs) }
+                            .buttonStyle(GSButtonStyle())
+                        Button("Share") { FloatingShelfController.shared.shareItems(controller.lastOutputURLs) }
+                            .buttonStyle(GSButtonStyle())
+                            .help("Share \(first.lastPathComponent)")
+                    }
+                }
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private var videoTab: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Picker("Preset", selection: $controller.videoPreset) {
+                ForEach(MediaToolsPolicy.VideoCompressPreset.allCases) { p in
+                    Text(p.rawValue).tag(p)
+                }
+            }
+            HStack(spacing: 10) {
+                Text("Start (s)").font(TopBarStyle.label(11))
+                TextField("0", value: $controller.videoTrimStart, format: .number)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 70)
+                Text("End (s, optional)").font(TopBarStyle.label(11))
+                TextField("Full", text: $controller.videoTrimEndText)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 70)
+            }
+            Button("Choose Video & Compress...") { controller.pickAndCompressVideo() }
+                .buttonStyle(GSButtonStyle())
+                .disabled(controller.busy)
+        }
+    }
+
+    private var imagesTab: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Picker("Format", selection: $controller.imageFormat) {
+                ForEach(MediaToolsPolicy.ImageOutputFormat.allCases) { fmt in
+                    Text(fmt.rawValue).tag(fmt)
+                }
+            }
+            if controller.imageFormat.supportsLossyQuality {
+                HStack {
+                    Text("Quality \(Int((controller.imageQuality * 100).rounded()))%")
+                        .font(TopBarStyle.label(11).monospacedDigit())
+                    Slider(value: $controller.imageQuality, in: 0.3...1.0)
+                }
+            }
+            HStack(spacing: 10) {
+                Text("Max edge (px)").font(TopBarStyle.label(11))
+                TextField("1920", text: $controller.imageMaxLongSideText)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 90)
+                Text("Watermark").font(TopBarStyle.label(11))
+                TextField("Optional", text: $controller.imageWatermarkText)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 140)
+            }
+            Button("Choose Images & Convert...") { controller.pickAndConvertImages() }
+                .buttonStyle(GSButtonStyle())
+                .disabled(controller.busy)
+        }
+    }
+
+    private var gifTab: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("FPS \(Int(controller.gifFPS.rounded()))")
+                    .font(TopBarStyle.label(11).monospacedDigit())
+                Slider(value: $controller.gifFPS, in: 4...24, step: 1)
+            }
+            HStack(spacing: 10) {
+                Text("Max width").font(TopBarStyle.label(11))
+                TextField("720", value: $controller.gifMaxWidth, format: .number)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 70)
+                Text("Start (s)").font(TopBarStyle.label(11))
+                TextField("0", value: $controller.gifStartSeconds, format: .number)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 60)
+                Text("End (s)").font(TopBarStyle.label(11))
+                TextField("Auto", text: $controller.gifEndSecondsText)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 60)
+            }
+            Button("Choose Video & Make GIF...") { controller.pickVideoAndMakeGIF() }
+                .buttonStyle(GSButtonStyle())
+                .disabled(controller.busy)
+        }
+    }
+
+    private var ocrTab: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Button("Choose Images or PDFs...") { controller.pickFilesForOCR() }
+                    .buttonStyle(GSButtonStyle())
+                    .disabled(controller.busy)
+                if !controller.ocrOutputText.isEmpty {
+                    Button("Copy Text") { controller.copyOCRText() }
+                        .buttonStyle(GSButtonStyle())
+                }
+            }
+            TextEditor(text: .constant(controller.ocrOutputText))
+                .font(.system(size: 11, design: .monospaced))
+                .frame(minHeight: 170)
+                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
+        }
+    }
+}

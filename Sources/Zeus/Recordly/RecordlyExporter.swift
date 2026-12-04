@@ -18,6 +18,37 @@ struct RecordlyExportRequest: Sendable {
     /// Display position saved at capture, completed here with the video's pixel size. Nil when the screen position was
     /// not saved or not verified (no zoom is applied).
     let cursorSpace: RecordlyExportPlan.CursorSpace.Pending?
+    /// Descriptor-pinned microphone sidecar validated through `RecordlyCheckpointStore`.
+    let micMedia: RecordlyValidatedMedia?
+    let audioMix: RecordlyAudioMixSettings
+    let cutRanges: [RecordlyCutRange]
+    let blurRegions: [RecordlyBlurRegion]
+
+    init(
+        media: RecordlyValidatedMedia,
+        settings: RecordlyExportSettings,
+        trimStart: Double,
+        trimEnd: Double?,
+        zoomRegions: [RecordlyZoomRegion],
+        cursorSamples: [RecordlyCursorSample],
+        cursorSpace: RecordlyExportPlan.CursorSpace.Pending?,
+        micMedia: RecordlyValidatedMedia? = nil,
+        audioMix: RecordlyAudioMixSettings = .default,
+        cutRanges: [RecordlyCutRange] = [],
+        blurRegions: [RecordlyBlurRegion] = []
+    ) {
+        self.media = media
+        self.settings = settings
+        self.trimStart = trimStart
+        self.trimEnd = trimEnd
+        self.zoomRegions = zoomRegions
+        self.cursorSamples = cursorSamples
+        self.cursorSpace = cursorSpace
+        self.micMedia = micMedia
+        self.audioMix = audioMix
+        self.cutRanges = cutRanges
+        self.blurRegions = blurRegions
+    }
 }
 
 struct RecordlyExportOutput: Sendable {
@@ -200,6 +231,10 @@ final class RecordlyExporter: Sendable {
         guard let size = RecordlyExportPlan.outputSize(sourceWidth: source.width, sourceHeight: source.height, longSide: request.settings.preset.longSide) else {
             throw RecordlyExportError.badSource
         }
+        let keptSegments = RecordlyEditPlanner.keptSegments(within: trim, excluding: request.cutRanges)
+        guard !keptSegments.isEmpty else {
+            throw RecordlyExportError.emptyTrim
+        }
         let videoTrack: AVAssetTrack
         let audioTrack: AVAssetTrack?
         var audioHint: CMFormatDescription?
@@ -214,15 +249,164 @@ final class RecordlyExporter: Sendable {
             throw RecordlyExportError.reader(error.localizedDescription)
         }
 
+        let needsComposition = !request.cutRanges.isEmpty
+            || request.micMedia != nil
+            || request.audioMix != .default
+
+        var notes: [String] = []
+        let readAsset: AVAsset
+        let readVideoTrack: AVAssetTrack
+        let readRange: CMTimeRange
+        let effectiveTrim: RecordlyExportPlan.TimeRange
+        var audioMixOutput: AVAssetReaderAudioMixOutput?
+        var audioPassthroughTrack: AVAssetTrack?
+        // Kept alive across `job.run()` so `AVAssetTrack.asset` (weak) and custom resource loader never deallocate early.
+        var micLoader: RecordlyMediaResourceLoader?
+        var retainedMicAsset: AVURLAsset?
+        defer {
+            withExtendedLifetime(retainedMicAsset) {}
+            micLoader?.invalidate()
+        }
+
+        if needsComposition {
+            let comp = AVMutableComposition()
+            guard let compVideo = comp.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid) else {
+                throw RecordlyExportError.reader("Could not create video composition track.")
+            }
+            let includeSystem = audioTrack != nil && !request.audioMix.systemAudioMuted && request.audioMix.effectiveSystemVolume > 0
+            let compSystemAudio = includeSystem ? comp.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) : nil
+            let systemTrackRange: CMTimeRange? = if let audioTrack, includeSystem {
+                try? await audioTrack.load(.timeRange)
+            } else {
+                nil
+            }
+
+            var micTrack: AVAssetTrack?
+            var micTrackRange: CMTimeRange?
+            if let micMedia = request.micMedia,
+               !micMedia.isReleased,
+               !request.audioMix.micMuted,
+               request.audioMix.effectiveMicVolume > 0,
+               let loader = RecordlyMediaResourceLoader(media: micMedia, purpose: .export) {
+                micLoader = loader
+                let micAsset = loader.makeAsset()
+                retainedMicAsset = micAsset
+                if let loadedTrack = try? await micAsset.loadTracks(withMediaType: .audio).first {
+                    micTrack = loadedTrack
+                    micTrackRange = try? await loadedTrack.load(.timeRange)
+                }
+            }
+            let compMicAudio = micTrack != nil ? comp.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) : nil
+
+            var systemInserted = false
+            var micInserted = false
+            var insertAt = CMTime.zero
+            for seg in keptSegments {
+                let range = CMTimeRange(
+                    start: CMTime(seconds: seg.start, preferredTimescale: 600),
+                    duration: CMTime(seconds: seg.duration, preferredTimescale: 600)
+                )
+                do {
+                    try compVideo.insertTimeRange(range, of: videoTrack, at: insertAt)
+                    if let audioTrack, let compSystemAudio, let bounds = systemTrackRange {
+                        let clamped = range.intersection(bounds)
+                        if clamped.isValid && !clamped.isEmpty && clamped.duration > .zero {
+                            let offset = clamped.start - range.start
+                            if (try? compSystemAudio.insertTimeRange(clamped, of: audioTrack, at: insertAt + offset)) != nil {
+                                systemInserted = true
+                            }
+                        }
+                    }
+                    if let micTrack, let compMicAudio, let bounds = micTrackRange {
+                        let clamped = range.intersection(bounds)
+                        if clamped.isValid && !clamped.isEmpty && clamped.duration > .zero {
+                            let offset = clamped.start - range.start
+                            if (try? compMicAudio.insertTimeRange(clamped, of: micTrack, at: insertAt + offset)) != nil {
+                                micInserted = true
+                            }
+                        }
+                    }
+                    insertAt = insertAt + range.duration
+                } catch {
+                    throw RecordlyExportError.reader("Could not splice recording segments: \(error.localizedDescription)")
+                }
+            }
+            if let preferred = try? await videoTrack.load(.preferredTransform) {
+                compVideo.preferredTransform = preferred
+            }
+            if !systemInserted, let compSystemAudio {
+                comp.removeTrack(compSystemAudio)
+            }
+            if !micInserted, let compMicAudio {
+                comp.removeTrack(compMicAudio)
+            }
+            readAsset = comp
+            readVideoTrack = compVideo
+            readRange = CMTimeRange(start: .zero, duration: insertAt)
+            effectiveTrim = RecordlyExportPlan.TimeRange(start: 0, end: max(0.1, insertAt.seconds))
+
+            var audioTracksToMix: [AVAssetTrack] = []
+            var mixParams: [AVMutableAudioMixInputParameters] = []
+            if systemInserted, let compSystemAudio {
+                audioTracksToMix.append(compSystemAudio)
+                let p = AVMutableAudioMixInputParameters(track: compSystemAudio)
+                p.setVolume(request.audioMix.effectiveSystemVolume, at: .zero)
+                mixParams.append(p)
+            }
+            if micInserted, let compMicAudio {
+                audioTracksToMix.append(compMicAudio)
+                let p = AVMutableAudioMixInputParameters(track: compMicAudio)
+                p.setVolume(request.audioMix.effectiveMicVolume, at: .zero)
+                mixParams.append(p)
+            }
+            if !audioTracksToMix.isEmpty {
+                let mix = AVMutableAudioMix()
+                mix.inputParameters = mixParams
+                let pcmSettings: [String: Any] = [
+                    AVFormatIDKey: kAudioFormatLinearPCM,
+                    AVSampleRateKey: 48_000,
+                    AVNumberOfChannelsKey: 2,
+                    AVLinearPCMBitDepthKey: 16,
+                    AVLinearPCMIsBigEndianKey: false,
+                    AVLinearPCMIsFloatKey: false,
+                    AVLinearPCMIsNonInterleaved: false,
+                ]
+                let out = AVAssetReaderAudioMixOutput(audioTracks: audioTracksToMix, audioSettings: pcmSettings)
+                out.audioMix = mix
+                out.alwaysCopiesSampleData = false
+                audioMixOutput = out
+            }
+        } else {
+            readAsset = asset
+            readVideoTrack = videoTrack
+            readRange = CMTimeRange(
+                start: CMTime(seconds: trim.start, preferredTimescale: 600),
+                duration: CMTime(seconds: trim.duration, preferredTimescale: 600)
+            )
+            effectiveTrim = trim
+            audioPassthroughTrack = audioTrack
+        }
+        _ = retainedMicAsset
+
         let regions = request.zoomRegions
+        let blurs = request.blurRegions
         let outW = CGFloat(size.width)
         let outH = CGFloat(size.height)
-        let composition = AVMutableVideoComposition(asset: asset) { filterRequest in
-            let time = filterRequest.compositionTime.seconds
-            let image = filterRequest.sourceImage
+        let segmentsForMapping = keptSegments
+        let usesCompTimeline = needsComposition
+        let composition = AVMutableVideoComposition(asset: readAsset) { filterRequest in
+            let compTime = filterRequest.compositionTime.seconds
+            let sourceTime = usesCompTimeline
+                ? (RecordlyEditPlanner.sourceTime(forOutputTime: compTime, segments: segmentsForMapping) ?? compTime)
+                : compTime
+            var image = filterRequest.sourceImage
             let extent = image.extent
+            let activeBlurs = RecordlyEditPlanner.activeBlurs(at: sourceTime, in: blurs)
+            if !activeBlurs.isEmpty {
+                image = Self.applyBlurs(activeBlurs, to: image)
+            }
             let crop = RecordlyExportPlan.cropRect(
-                at: time,
+                at: sourceTime,
                 full: CGRect(x: 0, y: 0, width: extent.width, height: extent.height),
                 regions: regions,
                 space: space,
@@ -247,18 +431,15 @@ final class RecordlyExporter: Sendable {
         let reader: AVAssetReader
         let writer: AVAssetWriter
         do {
-            reader = try AVAssetReader(asset: asset)
+            reader = try AVAssetReader(asset: readAsset)
             writer = try AVAssetWriter(outputURL: temp, fileType: .mp4)
         } catch {
             throw RecordlyExportError.reader(error.localizedDescription)
         }
-        reader.timeRange = CMTimeRange(
-            start: CMTime(seconds: trim.start, preferredTimescale: 600),
-            duration: CMTime(seconds: trim.duration, preferredTimescale: 600)
-        )
+        reader.timeRange = readRange
 
         let videoOutput = AVAssetReaderVideoCompositionOutput(
-            videoTracks: [videoTrack],
+            videoTracks: [readVideoTrack],
             videoSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
         )
         videoOutput.videoComposition = composition
@@ -280,10 +461,25 @@ final class RecordlyExporter: Sendable {
         guard writer.canAdd(videoInput) else { throw RecordlyExportError.writer("The video format could not be set up.") }
         writer.add(videoInput)
 
-        var notes: [String] = []
-        var audioPair: (AVAssetReaderTrackOutput, AVAssetWriterInput)?
-        if let audioTrack {
-            let audioOutput = AVAssetReaderTrackOutput(track: audioTrack, outputSettings: nil)
+        var audioPair: (AVAssetReaderOutput, AVAssetWriterInput)?
+        if let audioMixOutput {
+            let aacSettings: [String: Any] = [
+                AVFormatIDKey: kAudioFormatMPEG4AAC,
+                AVSampleRateKey: 48_000,
+                AVNumberOfChannelsKey: 2,
+                AVEncoderBitRateKey: 128_000,
+            ]
+            let audioInput = AVAssetWriterInput(mediaType: .audio, outputSettings: aacSettings)
+            audioInput.expectsMediaDataInRealTime = false
+            if reader.canAdd(audioMixOutput), writer.canAdd(audioInput) {
+                reader.add(audioMixOutput)
+                writer.add(audioInput)
+                audioPair = (audioMixOutput, audioInput)
+            } else {
+                notes.append("The mixed audio tracks could not be written into the MP4.")
+            }
+        } else if let audioPassthroughTrack {
+            let audioOutput = AVAssetReaderTrackOutput(track: audioPassthroughTrack, outputSettings: nil)
             audioOutput.alwaysCopiesSampleData = false
             let audioInput = AVAssetWriterInput(mediaType: .audio, outputSettings: nil, sourceFormatHint: audioHint)
             audioInput.expectsMediaDataInRealTime = false
@@ -303,7 +499,7 @@ final class RecordlyExporter: Sendable {
             videoOutput: videoOutput,
             videoInput: videoInput,
             audio: audioPair,
-            trim: trim,
+            trim: effectiveTrim,
             progress: progress
         )
         try await withTaskCancellationHandler {
@@ -326,7 +522,22 @@ final class RecordlyExporter: Sendable {
         temp: URL,
         progress: @escaping Progress
     ) async throws -> [String] {
-        guard let schedule = RecordlyExportPlan.gifSchedule(range: trim, frameRate: request.settings.quality.gifFrameRate) else {
+        let keptSegments = RecordlyEditPlanner.keptSegments(within: trim, excluding: request.cutRanges)
+        guard !keptSegments.isEmpty else {
+            throw RecordlyExportError.emptyTrim
+        }
+        guard let rawSchedule = RecordlyExportPlan.gifSchedule(range: trim, frameRate: request.settings.quality.gifFrameRate) else {
+            throw RecordlyExportError.emptyTrim
+        }
+        let filteredTimes: [Double]
+        if request.cutRanges.isEmpty {
+            filteredTimes = rawSchedule.times
+        } else {
+            filteredTimes = rawSchedule.times.filter { t in
+                keptSegments.contains { t >= $0.start - 1e-6 && t <= $0.end + 1e-6 }
+            }
+        }
+        guard !filteredTimes.isEmpty else {
             throw RecordlyExportError.emptyTrim
         }
         let longSide = min(request.settings.preset.longSide, Self.gifMaxLongSide)
@@ -337,40 +548,49 @@ final class RecordlyExporter: Sendable {
         if request.settings.preset.longSide > Self.gifMaxLongSide {
             notes.append("The GIF is limited to \(Self.gifMaxLongSide) px on its long side.")
         }
-        if schedule.truncated {
+        if rawSchedule.truncated {
             notes.append("The GIF holds only the first \(Int(RecordlyExportPlan.gifMaxSeconds)) seconds of the trimmed range.")
         }
 
-        let count = schedule.times.count
+        let count = filteredTimes.count
         guard let destination = CGImageDestinationCreateWithURL(temp as CFURL, UTType.gif.identifier as CFString, count, nil) else {
             throw RecordlyExportError.writer("The GIF file could not be created.")
         }
         let fileProperties: [String: Any] = [kCGImagePropertyGIFDictionary as String: [kCGImagePropertyGIFLoopCount as String: 0]]
         CGImageDestinationSetProperties(destination, fileProperties as CFDictionary)
-        let frameProperties: [String: Any] = [kCGImagePropertyGIFDictionary as String: [kCGImagePropertyGIFDelayTime as String: schedule.frameDelay]]
+        let frameProperties: [String: Any] = [kCGImagePropertyGIFDictionary as String: [kCGImagePropertyGIFDelayTime as String: rawSchedule.frameDelay]]
 
         let generator = AVAssetImageGenerator(asset: asset)
         generator.appliesPreferredTrackTransform = true
-        let tolerance = CMTime(seconds: schedule.frameDelay / 2, preferredTimescale: 600)
+        let tolerance = CMTime(seconds: rawSchedule.frameDelay / 2, preferredTimescale: 600)
         generator.requestedTimeToleranceBefore = tolerance
         generator.requestedTimeToleranceAfter = tolerance
 
-        let times = schedule.times.map { CMTime(seconds: $0, preferredTimescale: 600) }
+        let times = filteredTimes.map { CMTime(seconds: $0, preferredTimescale: 600) }
         var written = 0
         let canceller = GeneratorCanceller(generator: generator)
+        let ciContext = request.blurRegions.isEmpty ? nil : CIContext(options: nil)
         try await withTaskCancellationHandler {
             // Also covers early exits: pending requests are cancelled however the loop ends.
             defer { canceller.cancel() }
             for await result in generator.images(for: times) {
                 try Task.checkCancellation()
-                let image: CGImage
+                var image: CGImage
                 do {
                     image = try result.image
                 } catch {
                     throw RecordlyExportError.frames("A frame could not be read from the recording: \(error.localizedDescription)")
                 }
+                let t = result.requestedTime.seconds
+                let activeBlurs = RecordlyEditPlanner.activeBlurs(at: t, in: request.blurRegions)
+                if !activeBlurs.isEmpty, let ciContext {
+                    let ci = Self.applyBlurs(activeBlurs, to: CIImage(cgImage: image))
+                    if let redacted = ciContext.createCGImage(ci, from: ci.extent) {
+                        image = redacted
+                    }
+                }
                 let crop = RecordlyExportPlan.cropRect(
-                    at: result.requestedTime.seconds,
+                    at: t,
                     full: CGRect(x: 0, y: 0, width: image.width, height: image.height),
                     regions: request.zoomRegions,
                     space: space,
@@ -393,6 +613,21 @@ final class RecordlyExporter: Sendable {
         guard CGImageDestinationFinalize(destination) else { throw RecordlyExportError.gifFinalize }
         try Task.checkCancellation()
         return notes
+    }
+
+    private static func applyBlurs(_ blurs: [RecordlyBlurRegion], to source: CIImage) -> CIImage {
+        let extent = source.extent
+        var current = source
+        for region in blurs {
+            let rect = region.ciRect(in: extent)
+            guard !rect.isNull, rect.width >= 2, rect.height >= 2 else { continue }
+            let blurred = current
+                .clampedToExtent()
+                .applyingFilter("CIGaussianBlur", parameters: [kCIInputRadiusKey: region.radius])
+                .cropped(to: rect)
+            current = blurred.composited(over: current)
+        }
+        return current
     }
 
     private static func render(_ image: CGImage, crop: CGRect, size: RecordlyExportPlan.PixelSize) -> CGImage? {
@@ -425,7 +660,7 @@ private final class RecordlyMP4Job: @unchecked Sendable {
     private let writer: AVAssetWriter
     private let videoOutput: AVAssetReaderVideoCompositionOutput
     private let videoInput: AVAssetWriterInput
-    private let audio: (AVAssetReaderTrackOutput, AVAssetWriterInput)?
+    private let audio: (AVAssetReaderOutput, AVAssetWriterInput)?
     private let trim: RecordlyExportPlan.TimeRange
     private let progress: RecordlyExporter.Progress
     private let lock = NSLock()
@@ -443,7 +678,7 @@ private final class RecordlyMP4Job: @unchecked Sendable {
         writer: AVAssetWriter,
         videoOutput: AVAssetReaderVideoCompositionOutput,
         videoInput: AVAssetWriterInput,
-        audio: (AVAssetReaderTrackOutput, AVAssetWriterInput)?,
+        audio: (AVAssetReaderOutput, AVAssetWriterInput)?,
         trim: RecordlyExportPlan.TimeRange,
         progress: @escaping RecordlyExporter.Progress
     ) {

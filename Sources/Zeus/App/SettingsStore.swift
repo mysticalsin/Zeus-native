@@ -332,10 +332,15 @@ final class SettingsStore {
         "windows.quitOnClose", "windows.quitProtection",
         "finder.cutPaste", "finder.f2Rename", "finder.pasteImageAsPNG",
         "finder.dmgInstall", "finder.dmgAutoWatch",
+        "capture.expiringLink.enabled",
         "machine.alerts",
     ]
     /// Text/URL options an imported file may never set, because they direct outbound network requests.
-    static let neverImportedOptionIDs: Set<String> = ["about.updateFeedURL"]
+    static let neverImportedOptionIDs: Set<String> = [
+        "about.updateFeedURL",
+        "capture.expiringLink.endpointURL",
+        "capture.expiringLink.publicBaseURL",
+    ]
     /// Choices an imported file may never make, whatever it says, by option id. A person picks these on this Mac.
     static let neverChosenByImport: [String: Set<String>] = {
         var map: [String: Set<String>] = [

@@ -765,6 +765,68 @@ struct GSUtilitiesCards: View {
             }
         }
 
+        GSCard("Capture, Screenshot & Media Tools") {
+            GSRow(symbol: "viewfinder", title: "Screen capture & tools", text: "On-demand Capture Selector, Screenshot Editor, QR Scanner, Color Picker, and local Media Tools.") {
+                HStack(spacing: 6) {
+                    Button("Capture") {
+                        if let tb = NotchControllerBridge.controller?.topBar {
+                            CaptureEditorController.shared.openSelector(topBar: tb)
+                        }
+                    }
+                    .buttonStyle(GSButtonStyle())
+                    Button("QR") {
+                        if let tb = NotchControllerBridge.controller?.topBar {
+                            ScreenUtilitiesController.shared.startQRScan(topBar: tb)
+                        }
+                    }
+                    .buttonStyle(GSButtonStyle())
+                    Button("Color") {
+                        if let tb = NotchControllerBridge.controller?.topBar {
+                            ScreenUtilitiesController.shared.pickColor(topBar: tb)
+                        }
+                    }
+                    .buttonStyle(GSButtonStyle())
+                    Button("Media Tools") {
+                        if let tb = NotchControllerBridge.controller?.topBar {
+                            MediaToolsController.shared.open(topBar: tb)
+                        }
+                    }
+                    .buttonStyle(GSButtonStyle())
+                }
+            }
+            GSDivider()
+            GSToggleRow(
+                symbol: "link.badge.plus",
+                title: "Upload captures to your own expiring-link endpoint",
+                text: "Off by default. Zero built-in cloud services; uploads only when you click Expiring Link using your own HTTPS S3, R2, or custom URL.",
+                isOn: store.boolBinding(ExpiringLinkPolicy.enabledSettingID)
+            )
+            if store.bool(ExpiringLinkPolicy.enabledSettingID) {
+                GSDivider()
+                GSRow(symbol: "globe", title: "Upload endpoint (HTTPS)") {
+                    TextField("https://bucket.example.com/presigned", text: store.stringBinding(ExpiringLinkPolicy.endpointURLSettingID))
+                        .textFieldStyle(.roundedBorder)
+                        .snapshotSafeText(store.string(ExpiringLinkPolicy.endpointURLSettingID), placeholder: "https://...")
+                        .frame(width: 210)
+                }
+                GSDivider()
+                GSRow(symbol: "arrow.up.doc", title: "Upload HTTP method") {
+                    GSPopup(
+                        selection: store.stringBinding(ExpiringLinkPolicy.methodSettingID),
+                        options: ExpiringLinkPolicy.methodChoices,
+                        label: "Upload HTTP method"
+                    )
+                }
+                GSDivider()
+                GSRow(symbol: "link", title: "Public base URL (optional)") {
+                    TextField("https://cdn.example.com/shares", text: store.stringBinding(ExpiringLinkPolicy.publicBaseURLSettingID))
+                        .textFieldStyle(.roundedBorder)
+                        .snapshotSafeText(store.string(ExpiringLinkPolicy.publicBaseURLSettingID), placeholder: "https://...")
+                        .frame(width: 210)
+                }
+            }
+        }
+
         GSCard("Maintenance (on demand)") {
             GSRow(symbol: "network", title: "Listening ports", text: "Inspect TCP ports listening on this Mac and stop non-system listeners.") {
                 Button("Scan ports") { maintenance.refreshPorts() }
