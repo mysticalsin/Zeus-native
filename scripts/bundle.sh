@@ -74,7 +74,61 @@ done
 
 # The Chrome extension ships inside the app; "Connect Chrome" copies it out for Load unpacked.
 if command -v npm >/dev/null; then
-  (cd extension && { [ -d node_modules ] || npm ci --silent; } && npm run -s build)
+  zeus_sha256_stream() {
+    if command -v shasum >/dev/null 2>&1; then
+      shasum -a 256 | awk '{print $1}'
+    else
+      sha256sum | awk '{print $1}'
+    fi
+  }
+  EXT_STAMP_FILE="extension/node_modules/.zeus-extension.stamp"
+  EXT_LOCK_STAMP_FILE="extension/node_modules/.zeus-lock.stamp"
+  EXT_STAMP=""
+  EXT_LOCK_STAMP=""
+  if [ -d extension/src ] && [ -f extension/package.json ]; then
+    EXT_STAMP="$({
+      while IFS= read -r file; do
+        [ -f "$file" ] || continue
+        printf '%s\0' "$file"
+        cat "$file"
+        printf '\0'
+      done < <(
+        {
+          printf '%s\n' extension/package.json extension/package-lock.json extension/manifest.json extension/tsconfig.json extension/popup.html
+          find extension/src -type f 2>/dev/null || true
+          find extension/icons -type f 2>/dev/null || true
+        } | LC_ALL=C sort -u
+      )
+    } | zeus_sha256_stream)"
+    if [ -f extension/package-lock.json ]; then
+      EXT_LOCK_STAMP="$(zeus_sha256_stream < extension/package-lock.json)"
+    fi
+  fi
+  if [ -n "$EXT_STAMP" ] && [ -d extension/dist ] && [ -n "$(ls -A extension/dist 2>/dev/null)" ] && [ -f "$EXT_STAMP_FILE" ] && [ "$(cat "$EXT_STAMP_FILE")" = "$EXT_STAMP" ] && { [ -z "$EXT_LOCK_STAMP" ] || { [ -f "$EXT_LOCK_STAMP_FILE" ] && [ "$(cat "$EXT_LOCK_STAMP_FILE")" = "$EXT_LOCK_STAMP" ]; }; }; then
+    printf 'bundle: extension up to date (%s)\n' "${EXT_STAMP:0:12}"
+  else
+    rm -f "$EXT_STAMP_FILE"
+    NEED_NPM_CI=0
+    if [ ! -d extension/node_modules ]; then
+      NEED_NPM_CI=1
+    elif [ -n "$EXT_LOCK_STAMP" ] && { [ ! -f "$EXT_LOCK_STAMP_FILE" ] || [ "$(cat "$EXT_LOCK_STAMP_FILE")" != "$EXT_LOCK_STAMP" ]; }; then
+      NEED_NPM_CI=1
+    fi
+    (
+      cd extension
+      if [ "$NEED_NPM_CI" = 1 ]; then
+        rm -f node_modules/.zeus-lock.stamp
+        npm ci --silent
+      fi
+      npm run -s build
+    )
+    if [ -n "$EXT_LOCK_STAMP" ] && [ -d extension/node_modules ]; then
+      printf '%s\n' "$EXT_LOCK_STAMP" > "$EXT_LOCK_STAMP_FILE"
+    fi
+    if [ -n "$EXT_STAMP" ] && [ -d extension/node_modules ]; then
+      printf '%s\n' "$EXT_STAMP" > "$EXT_STAMP_FILE"
+    fi
+  fi
 fi
 mkdir -p "$APP/Contents/Resources/ChromeExtension"
 cp extension/manifest.json "$APP/Contents/Resources/ChromeExtension/"

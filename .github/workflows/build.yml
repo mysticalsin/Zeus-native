@@ -80,6 +80,7 @@ jobs:
           restore-keys: |
             zeus-visual-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('crates/zeus-visual/Cargo.lock') }}-
             zeus-visual-${{ runner.os }}-${{ runner.arch }}-
+          save-always: true
       - name: Cache SwiftPM package downloads
         uses: actions/cache@v4
         with:
@@ -87,13 +88,26 @@ jobs:
           key: zeus-spm-pkgs-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Package.resolved') }}
           restore-keys: |
             zeus-spm-pkgs-${{ runner.os }}-${{ runner.arch }}-
+          save-always: true
       - name: Cache SwiftPM incremental build layer
         uses: actions/cache@v4
         with:
           path: .build
-          key: zeus-spm-build-xcode26.3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Package.swift', 'Package.resolved') }}-${{ github.sha }}
+          key: zeus-spm-build-xcode26.3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Package.swift', 'Package.resolved') }}-${{ hashFiles('Sources/**', '!Sources/CZeusVisual/lib/**', 'crates/zeus-visual/Cargo.lock', 'crates/zeus-visual/Cargo.toml', 'crates/zeus-visual/src/**', 'qa/native-app-host/**', 'qa/fling-peer/**') }}-${{ hashFiles('Tests/**') }}
           restore-keys: |
+            zeus-spm-build-xcode26.3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Package.swift', 'Package.resolved') }}-${{ hashFiles('Sources/**', '!Sources/CZeusVisual/lib/**', 'crates/zeus-visual/Cargo.lock', 'crates/zeus-visual/Cargo.toml', 'crates/zeus-visual/src/**', 'qa/native-app-host/**', 'qa/fling-peer/**') }}-
             zeus-spm-build-xcode26.3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Package.swift', 'Package.resolved') }}-
+          save-always: true
+      - name: Cache Chrome extension build layer
+        uses: actions/cache@v4
+        with:
+          path: |
+            extension/node_modules
+            extension/dist
+          key: zeus-ext-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('extension/package-lock.json') }}-${{ hashFiles('extension/package.json', 'extension/manifest.json', 'extension/tsconfig.json', 'extension/src/**', 'extension/popup.html', 'extension/icons/**') }}
+          restore-keys: |
+            zeus-ext-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('extension/package-lock.json') }}-
+          save-always: true
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -264,10 +278,11 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/Library/Caches/zeus-portable-scratch
-          key: zeus-portable-xcode26.3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('qa/portable-core/prepare.py') }}-${{ github.sha }}
+          key: zeus-portable-xcode26.3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('qa/portable-core/prepare.py') }}-${{ hashFiles('Sources/ZeusCore/**', 'Tests/ZeusCoreTests/**', 'Sources/zeus-bridge/main.swift', 'Sources/Zeus/Wiki/WikiMCPExport.swift', 'Sources/Zeus/BrowserAgent/MCPStdioClient.swift', 'Sources/Zeus/BrowserAgent/MCPPipeIO.swift', 'Tests/ZeusAppTests/MemoryMCPTransportTests.swift') }}
           restore-keys: |
             zeus-portable-xcode26.3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('qa/portable-core/prepare.py') }}-
             zeus-portable-xcode26.3-${{ runner.os }}-${{ runner.arch }}-
+          save-always: true
       - name: Run current-source feature map
         id: map
         env:
