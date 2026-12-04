@@ -122,4 +122,75 @@ int32_t zeus_utils_edge_snap_zone(double px, double py, ZeusRect visible, double
 ZeusRect zeus_utils_move_frame_display(ZeusRect window, ZeusRect from_display, ZeusRect to_display);
 int32_t zeus_utils_dock_cycle_next(int32_t count, int32_t current);
 
+typedef struct {
+    double temp_c;
+    double fraction;
+} ZeusFanCurvePoint;
+
+typedef struct {
+    double target_rpm;
+    double fraction;
+    int32_t release_to_auto;
+    int32_t safety_tripped;
+} ZeusFanEvalResult;
+
+typedef struct ZeusFanControllerBox ZeusFanControllerBox;
+ZeusFanControllerBox *_Nonnull zeus_utils_fan_new(void);
+void zeus_utils_fan_free(ZeusFanControllerBox *_Nullable ptr);
+void zeus_utils_fan_reset(ZeusFanControllerBox *_Nullable ptr);
+void zeus_utils_fan_configure(ZeusFanControllerBox *_Nullable ptr, int32_t mode, double manual_rpm, double hysteresis_c, double safety_cutoff_c, double stale_timeout_s);
+void zeus_utils_fan_set_curve(ZeusFanControllerBox *_Nullable ptr, const ZeusFanCurvePoint *_Nullable points, size_t count);
+ZeusFanEvalResult zeus_utils_fan_eval(ZeusFanControllerBox *_Nullable ptr, double temp_c, double sensor_age_s, double min_rpm, double max_rpm);
+
+typedef struct ZeusTelemetryRingBox ZeusTelemetryRingBox;
+ZeusTelemetryRingBox *_Nonnull zeus_utils_telemetry_ring_new(void);
+void zeus_utils_telemetry_ring_free(ZeusTelemetryRingBox *_Nullable ptr);
+void zeus_utils_telemetry_ring_clear(ZeusTelemetryRingBox *_Nullable ptr);
+void zeus_utils_telemetry_ring_reset_session(ZeusTelemetryRingBox *_Nullable ptr);
+void zeus_utils_telemetry_ring_push(
+    ZeusTelemetryRingBox *_Nullable ptr,
+    double cpu_pct,
+    double gpu_pct,
+    double mem_pct,
+    double temp_c,
+    double fan_rpm,
+    double net_down_bps,
+    double net_up_bps,
+    uint64_t delta_down_bytes,
+    uint64_t delta_up_bytes
+);
+size_t zeus_utils_telemetry_ring_copy(const ZeusTelemetryRingBox *_Nullable ptr, int32_t channel, double *_Nullable out_ptr, size_t max_len);
+uint64_t zeus_utils_telemetry_ring_session_down(const ZeusTelemetryRingBox *_Nullable ptr);
+uint64_t zeus_utils_telemetry_ring_session_up(const ZeusTelemetryRingBox *_Nullable ptr);
+
+typedef struct {
+    double cpu_percent;
+    double gpu_percent;
+    double fan_rpm;
+    double temp_c;
+    double memory_percent;
+    uint64_t disk_low_bytes;
+    double cooldown_s;
+    uint32_t sustained_samples;
+} ZeusAlertThresholds;
+
+typedef struct {
+    double cpu_percent;
+    double gpu_percent;
+    double fan_rpm;
+    double temp_c;
+    double memory_percent;
+    int32_t memory_pressure_level;
+    uint64_t disk_free_bytes;
+    uint64_t disk_total_bytes;
+    int32_t network_online;
+} ZeusAlertSample;
+
+typedef struct ZeusAlertEngineBox ZeusAlertEngineBox;
+ZeusAlertEngineBox *_Nonnull zeus_utils_alert_engine_new(void);
+void zeus_utils_alert_engine_free(ZeusAlertEngineBox *_Nullable ptr);
+void zeus_utils_alert_engine_reset(ZeusAlertEngineBox *_Nullable ptr);
+void zeus_utils_alert_engine_set_thresholds(ZeusAlertEngineBox *_Nullable ptr, ZeusAlertThresholds thresholds);
+uint32_t zeus_utils_alert_engine_eval(ZeusAlertEngineBox *_Nullable ptr, ZeusAlertSample sample, int32_t enabled, double now_s);
+
 #endif

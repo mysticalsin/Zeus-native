@@ -30,10 +30,11 @@ final class SystemHUDMonitor {
             currentVolume: currentVolume,
             stepBrightness: { direction, fine in
                 MainActor.assumeIsolated {
+                    let halfStep = fine || SettingsStore.shared.bool(DisplayDeskHardwarePolicy.halfStepBrightnessSettingID)
                     if SettingsStore.shared.bool(DisplayDeskHardwarePolicy.cursorKeysSettingID) {
-                        _ = DisplayDeskController.shared.stepCursorDisplay(direction: direction, fine: fine)
+                        _ = DisplayDeskController.shared.stepCursorDisplay(direction: direction, fine: halfStep)
                     } else {
-                        DisplayBrightness.step(direction: direction, fine: fine)
+                        DisplayBrightness.step(direction: direction, fine: halfStep)
                     }
                 }
             },
@@ -50,6 +51,7 @@ final class SystemHUDMonitor {
             shouldInterceptCursorBrightness: {
                 MainActor.assumeIsolated {
                     SettingsStore.shared.bool(DisplayDeskHardwarePolicy.cursorKeysSettingID)
+                        || SettingsStore.shared.bool(DisplayDeskHardwarePolicy.halfStepBrightnessSettingID)
                 }
             },
             onChange: { [weak self] in self?.noteExternalChange() }
@@ -95,6 +97,7 @@ final class SystemHUDMonitor {
         let replace = SystemHUDSettings.replaceSystemEnabled { store.bool($0) }
             || store.bool(MusicLaunchBlockerPolicy.settingID)
             || store.bool(DisplayDeskHardwarePolicy.cursorKeysSettingID)
+            || store.bool(DisplayDeskHardwarePolicy.halfStepBrightnessSettingID)
         eventTap?.update(enabled: replace && AccessibilityGate.trusted)
     }
 

@@ -173,6 +173,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         CommandBarController.shared.close()
         ScreenUtilitiesController.shared.cancelOCRSelection()
         DisplayDeskController.shared.stop()
+        FanControlController.shared.stop(immediate: true)
+        KeepAwakeSession.shared.stopAutoTriggers()
         GeminiVoiceStudio.shared.stopAudio()
         GeminiLiveController.shared.stop()
         MachineGlanceModel.shared.stopAll()
@@ -417,6 +419,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             KeyboardUtilityController.shared.sync()
             WindowUtilitiesController.shared.sync()
             FinderUtilityController.shared.sync()
+            FanControlController.shared.sync()
+            DisplayDeskController.shared.syncXDR()
+            KeepAwakeSession.shared.syncAutoTriggers()
             MachineGlanceModel.shared.syncBackgroundAlerts(topBar: topBar)
         }
         if on(.macControl) { startMacControl() }
@@ -2029,7 +2034,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 WindowUtilitiesController.shared.sync()
             case FinderCutPastePolicy.settingID:
                 FinderUtilityController.shared.sync()
-            case SystemTelemetryAlerts.alertsSettingID:
+            case MusicLaunchBlockerPolicy.mediaKeyOnlySettingID:
+                MusicLaunchBlockerController.shared.sync()
+            case DisplayDeskHardwarePolicy.xdrHeadroomSettingID:
+                DisplayDeskController.shared.syncXDR()
+            case FanControlPolicy.enabledSettingID,
+                 FanControlPolicy.modeSettingID,
+                 FanControlPolicy.presetSettingID,
+                 FanControlPolicy.manualRPMSettingID,
+                 FanControlPolicy.safetyCutoffSettingID:
+                FanControlController.shared.sync()
+            case KeepAwakeTriggersPolicy.onSelectedAppsSettingID,
+                 KeepAwakeTriggersPolicy.triggerAppsSettingID,
+                 KeepAwakeTriggersPolicy.onACPowerSettingID,
+                 KeepAwakeTriggersPolicy.onExternalDisplaySettingID:
+                KeepAwakeSession.shared.syncAutoTriggers()
+            case SystemTelemetryAlerts.alertsSettingID,
+                 SystemTelemetryAlerts.cpuThresholdSettingID,
+                 SystemTelemetryAlerts.memoryThresholdSettingID,
+                 SystemTelemetryAlerts.tempThresholdSettingID,
+                 SystemTelemetryAlerts.diskLowGBSettingID:
                 MachineGlanceModel.shared.syncBackgroundAlerts(topBar: self?.topBar)
             case ClipboardAutoClearPolicy.enabledSettingID, ClipboardAutoClearPolicy.durationSettingID:
                 self?.topBarServices?.syncClipboardAutoClear()

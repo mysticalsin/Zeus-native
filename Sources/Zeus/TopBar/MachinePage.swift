@@ -1,25 +1,60 @@
 import SwiftUI
 import ZeusCore
 
-/// Samples CPU, GPU, memory, battery, fans, network throughput, disk free, and top processes off MainActor,
-/// and raises opt-in load/thermal/network alerts through `SystemTelemetryAlerts` when `machine.alerts` is enabled.
+/// Samples CPU, GPU, memory + pressure, AppleSMC temperature & multi-fan sensors, battery health/watts/time,
+/// network throughput + session totals, disk free, and CPU/memory top processes off MainActor.
+/// Feeds the Rust `RustTelemetryRing` (60-sample history + session accumulators) and `RustAlertEngine`
+/// (configurable thresholds for CPU, GPU, fans, temperature, memory pressure, low disk, and network drop).
 @MainActor
 final class MachineGlanceModel: ObservableObject {
     static let shared = MachineGlanceModel()
+
+    enum ProcessSort: String, CaseIterable, Identifiable {
+        case cpu = "CPU"
+        case memory = "Memory"
+        case energy = "Energy"
+        var id: String { rawValue }
+    }
 
     @Published private(set) var glance = MachineGlance.make(MenuBarReading())
     @Published private(set) var telemetry = SystemTelemetryAlerts.Sample()
     @Published private(set) var cpuHistory: [Double] = []
     @Published private(set) var gpuHistory: [Double] = []
+    @Published private(set) var memoryHistory: [Double] = []
+    @Published private(set) var tempHistory: [Double] = []
+    @Published private(set) var netDownHistory: [Double] = []
+    @Published private(set) var speedTestResult: SystemTelemetrySampler.SpeedTestResult?
+    @Published private(set) var speedTestRunning = false
+    @Published var processSort: ProcessSort = .cpu
 
+    private let ring = RustTelemetryRing()
+    private let alertEngine = RustAlertEngine()
     private var previousCPU: MenuBarCPUTicks?
     private var previousNetwork: SystemTelemetrySampler.NetworkCounters?
-    private var alertEvaluator = SystemTelemetryAlerts.Evaluator(thresholds: .init(sustainedSamples: 3))
+    private var previousProcessCPUTimes: [pid_t: UInt64] = [:]
+    private var previousSampleUptime: TimeInterval = 0
     private var timer: Timer?
     private var sampling = false
     private var uiSubscribers = 0
     private var backgroundAlertsActive = false
     private weak var alertTarget: TopBarModel?
+
+    var sortedProcesses: [SystemTelemetryAlerts.ProcessSummary] {
+        let procs = telemetry.topProcesses
+        switch processSort {
+        case .cpu:
+            return procs.sorted { ($0.cpuPercent, $0.memoryBytes) > ($1.cpuPercent, $1.memoryBytes) }
+        case .memory:
+            return procs.sorted { ($0.memoryBytes, $0.cpuPercent) > ($1.memoryBytes, $1.cpuPercent) }
+        case .energy:
+            // Energy impact combines weighted CPU time and resident memory footprint.
+            return procs.sorted { lhs, rhs in
+                let lScore = lhs.cpuPercent * 2.0 + Double(lhs.memoryBytes) / 536_870_912.0
+                let rScore = rhs.cpuPercent * 2.0 + Double(rhs.memoryBytes) / 536_870_912.0
+                return lScore > rScore
+            }
+        }
+    }
 
     func attach(topBar: TopBarModel?) {
         if let topBar { alertTarget = topBar }
@@ -40,10 +75,31 @@ final class MachineGlanceModel: ObservableObject {
         attach(topBar: topBar)
         backgroundAlertsActive = !TopBarStyle.isSnapshot
             && SettingsStore.shared.bool(SystemTelemetryAlerts.alertsSettingID)
+        syncAlertThresholds()
         reconcileTimer()
     }
 
+    func resetNetworkSession() {
+        ring.resetSession()
+        telemetry.networkSessionDownBytes = 0
+        telemetry.networkSessionUpBytes = 0
+    }
+
+    func runSpeedTest() {
+        guard !TopBarStyle.isSnapshot, !speedTestRunning else { return }
+        speedTestRunning = true
+        Task { @MainActor [weak self] in
+            let result = await SystemTelemetrySampler.runSpeedTest()
+            guard let self else { return }
+            self.speedTestRunning = false
+            if let result {
+                self.speedTestResult = result
+            }
+        }
+    }
+
     func start() {
+        syncAlertThresholds()
         sample()
         guard timer == nil else { return }
         timer = PointingTimers.repeating(every: MenuBarMeters.refreshInterval) { [weak self] in
@@ -56,6 +112,8 @@ final class MachineGlanceModel: ObservableObject {
         timer = nil
         previousCPU = nil
         previousNetwork = nil
+        previousProcessCPUTimes.removeAll()
+        previousSampleUptime = 0
     }
 
     func stopAll() {
@@ -72,37 +130,68 @@ final class MachineGlanceModel: ObservableObject {
         }
     }
 
+    private func syncAlertThresholds() {
+        let store = SettingsStore.shared
+        let thresholds = SystemTelemetryAlerts.Thresholds(
+            cpuPercent: SystemTelemetryAlerts.parsePercent(store.string(SystemTelemetryAlerts.cpuThresholdSettingID), fallback: 92),
+            gpuPercent: 92,
+            fanRPM: 5200,
+            temperatureCelsius: SystemTelemetryAlerts.parseTemperatureC(store.string(SystemTelemetryAlerts.tempThresholdSettingID), fallback: 95),
+            memoryPercent: SystemTelemetryAlerts.parsePercent(store.string(SystemTelemetryAlerts.memoryThresholdSettingID), fallback: 90),
+            diskLowBytes: SystemTelemetryAlerts.parseDiskLowBytes(store.string(SystemTelemetryAlerts.diskLowGBSettingID)),
+            cooldownSeconds: 300,
+            sustainedSamples: 3
+        )
+        alertEngine.setThresholds(thresholds)
+    }
+
     func sample() {
         guard !sampling else { return }
         sampling = true
         let priorCPU = previousCPU
         let priorNet = previousNetwork
-        Task.detached(priority: .utility) {
+        let priorProcs = previousProcessCPUTimes
+        let nowUptime = ProcessInfo.processInfo.systemUptime
+        let elapsed = previousSampleUptime > 0 ? max(0, nowUptime - previousSampleUptime) : 0
+        Task.detached(priority: .utility) { [weak self] in
             let ticks = MenuBarMeterSampler.cpuTicks()
             let cpu = ticks.flatMap { latest in
                 priorCPU.flatMap { MenuBarCPUTicks.percent(from: $0, to: latest) }
             }
             let memory = MenuBarMeterSampler.memory()
+            let memPct: Int? = memory.flatMap { m in
+                guard m.totalBytes > 0 else { return nil }
+                return min(100, max(0, Int((Double(m.usedBytes) / Double(m.totalBytes) * 100.0).rounded())))
+            }
+            let memPressure = SystemTelemetrySampler.memoryPressureLevel()
             let battery = MenuBarMeterSampler.battery()
+            let batteryHealth = SystemTelemetrySampler.batteryHealth()
             let gpu = SystemTelemetrySampler.gpuUtilizationPercent()
-            let fan = SystemTelemetrySampler.fanRPM()
-            let temp = SystemTelemetrySampler.thermalTemperatureEstimate()
+            let fans = SystemTelemetrySampler.fanReadings()
+            let fanRPM = fans.map(\.currentRPM).max() ?? SystemTelemetrySampler.fanRPM()
+            let temp = SystemTelemetrySampler.hardwareTemperatureCelsius()
             let net = SystemTelemetrySampler.networkCounters()
             let disk = SystemTelemetrySampler.diskCapacity()
-            let procs = SystemTelemetrySampler.topProcesses(limit: 4)
+            let procSnap = SystemTelemetrySampler.topProcesses(
+                limit: 5,
+                previousCPUTimes: priorProcs,
+                elapsedSeconds: elapsed
+            )
 
             var downRate: Double?
             var upRate: Double?
+            var deltaDownBytes: UInt64 = 0
+            var deltaUpBytes: UInt64 = 0
             if let priorNet, net.timestamp > priorNet.timestamp {
                 let dt = net.timestamp - priorNet.timestamp
-                let deltaIn = net.bytesIn >= priorNet.bytesIn
+                deltaDownBytes = net.bytesIn >= priorNet.bytesIn
                     ? (net.bytesIn - priorNet.bytesIn)
                     : UInt64(UInt32(truncatingIfNeeded: net.bytesIn) &- UInt32(truncatingIfNeeded: priorNet.bytesIn))
-                let deltaOut = net.bytesOut >= priorNet.bytesOut
+                deltaUpBytes = net.bytesOut >= priorNet.bytesOut
                     ? (net.bytesOut - priorNet.bytesOut)
                     : UInt64(UInt32(truncatingIfNeeded: net.bytesOut) &- UInt32(truncatingIfNeeded: priorNet.bytesOut))
-                downRate = Double(deltaIn) / dt
-                upRate = Double(deltaOut) / dt
+                downRate = Double(deltaDownBytes) / dt
+                upRate = Double(deltaUpBytes) / dt
             }
 
             let reading = MenuBarReading(
@@ -113,36 +202,61 @@ final class MachineGlanceModel: ObservableObject {
                 batteryCharging: battery.charging,
                 onBattery: battery.onBattery
             )
-            let sample = SystemTelemetryAlerts.Sample(
+            let baseSample = SystemTelemetryAlerts.Sample(
                 cpuPercent: cpu.map { Int($0.rounded()) },
                 gpuPercent: gpu,
-                fanRPM: fan,
+                fanRPM: fanRPM,
+                fans: fans,
                 temperatureCelsius: temp,
+                memoryPercent: memPct,
+                memoryPressureLevel: memPressure,
                 networkDownBytesPerSec: downRate,
                 networkUpBytesPerSec: upRate,
+                networkInterface: net.interfaceName,
                 networkOnline: net.online,
                 localIP: net.localIP,
                 diskFreeBytes: disk?.free,
                 diskTotalBytes: disk?.total,
-                topProcesses: procs
+                batteryHealth: batteryHealth,
+                topProcesses: procSnap.processes
             )
             await MainActor.run { [weak self] in
                 guard let self else { return }
                 self.sampling = false
                 if let ticks { self.previousCPU = ticks }
                 self.previousNetwork = net
+                self.previousProcessCPUTimes = procSnap.cpuTimes
+                self.previousSampleUptime = nowUptime
+
+                self.ring.push(
+                    cpuPercent: cpu,
+                    gpuPercent: gpu.map(Double.init),
+                    memoryPercent: memPct.map(Double.init),
+                    temperatureC: temp,
+                    fanRPM: fanRPM.map(Double.init),
+                    netDownBPS: downRate,
+                    netUpBPS: upRate,
+                    deltaDownBytes: deltaDownBytes,
+                    deltaUpBytes: deltaUpBytes
+                )
+
+                var sample = baseSample
+                sample.networkSessionDownBytes = self.ring.sessionDownBytes
+                sample.networkSessionUpBytes = self.ring.sessionUpBytes
+
                 self.glance = MachineGlance.make(reading)
                 self.telemetry = sample
-                if let cpu {
-                    self.cpuHistory.append(Double(cpu) / 100)
-                    if self.cpuHistory.count > 24 { self.cpuHistory.removeFirst() }
-                }
-                if let gpu {
-                    self.gpuHistory.append(Double(gpu) / 100)
-                    if self.gpuHistory.count > 24 { self.gpuHistory.removeFirst() }
-                }
+                self.cpuHistory = self.ring.history(.cpu, maxCount: 60).map { $0 / 100.0 }
+                self.gpuHistory = self.ring.history(.gpu, maxCount: 60).map { $0 / 100.0 }
+                self.memoryHistory = self.ring.history(.memory, maxCount: 60).map { $0 / 100.0 }
+                self.tempHistory = self.ring.history(.temperature, maxCount: 60).map { min(1.0, max(0.0, ($0 - 25.0) / 80.0)) }
+                let rawNet = self.ring.history(.netDown, maxCount: 60)
+                let netPeak = max(rawNet.max() ?? 1.0, 1024.0)
+                self.netDownHistory = rawNet.map { min(1.0, $0 / netPeak) }
+
                 let alertsEnabled = SettingsStore.shared.bool(SystemTelemetryAlerts.alertsSettingID)
-                let alerts = self.alertEvaluator.evaluate(sample, enabled: alertsEnabled, at: Date())
+                self.syncAlertThresholds()
+                let alerts = self.alertEngine.evaluate(sample, enabled: alertsEnabled, nowUptime: nowUptime)
                 if !alerts.isEmpty {
                     let summary = alerts.map { "\($0.title): \($0.detail)" }.joined(separator: " · ")
                     self.alertTarget?.show(.usageAlert(summary))
@@ -152,22 +266,23 @@ final class MachineGlanceModel: ObservableObject {
     }
 }
 
-/// Notch tab beside Usage. Off until it is switched on. Shows CPU, GPU, memory, fans, network, disk,
-/// battery, and top processes with lightweight Canvas sparklines (static bars under Reduce Motion).
+/// Notch tab beside Usage. Shows CPU, GPU, memory + pressure, AppleSMC temperature & multi-fan RPM,
+/// battery health/cycles/watts/time, network live rate + session totals + on-demand speed test,
+/// disk free, 60-sample history graphs, and CPU/Memory/Energy sorted top processes.
 struct MachinePage: View {
     var topBar: TopBarModel?
     @ObservedObject private var model = MachineGlanceModel.shared
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 5) {
                 HStack {
                     Text(model.glance.title)
                         .font(TopBarStyle.label(11.5, .bold))
                         .foregroundStyle(Theme.cloudPrimary)
                     Spacer()
                     if let ip = model.telemetry.localIP {
-                        Text(ip)
+                        Text(model.telemetry.networkInterface.map { "\($0) · \(ip)" } ?? ip)
                             .font(TopBarStyle.label(9.5).monospacedDigit())
                             .foregroundStyle(Theme.cloudQuiet)
                     }
@@ -178,57 +293,129 @@ struct MachinePage: View {
                 if let gpu = model.telemetry.gpuPercent {
                     metricRow(title: "GPU", value: "\(gpu)%", detail: "", label: "GPU utilization \(gpu) percent")
                 }
-                if let rpm = model.telemetry.fanRPM {
+                if let temp = model.telemetry.temperatureCelsius {
+                    let rounded = Int(temp.rounded())
+                    metricRow(title: "Temp", value: "\(rounded)°C", detail: pressureWord, label: "Temperature \(rounded) degrees Celsius")
+                }
+                if !model.telemetry.fans.isEmpty {
+                    let text = model.telemetry.fans.map { "\($0.currentRPM)" }.joined(separator: " / ") + " RPM"
+                    metricRow(title: "Fans", value: text, detail: "", label: "Fans \(text)")
+                } else if let rpm = model.telemetry.fanRPM {
                     metricRow(title: "Fans", value: "\(rpm) RPM", detail: "", label: "Fan speed \(rpm) RPM")
+                }
+                if let batteryLine = batteryHealthSummary {
+                    Text(batteryLine)
+                        .font(TopBarStyle.label(9.5).monospacedDigit())
+                        .foregroundStyle(Theme.cloudQuiet)
+                        .lineLimit(1)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .topLeading)
 
-            VStack(alignment: .leading, spacing: 6) {
-                Text("NETWORK & DISK")
-                    .font(TopBarStyle.label(9, .bold))
-                    .foregroundStyle(Theme.cloudQuiet)
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 6) {
+                    Text("NETWORK & DISK")
+                        .font(TopBarStyle.label(9, .bold))
+                        .foregroundStyle(Theme.cloudQuiet)
+                    Spacer()
+                    Button(model.speedTestRunning ? "Testing..." : "Speed test") {
+                        model.runSpeedTest()
+                    }
+                    .buttonStyle(PressableStyle())
+                    .disabled(model.speedTestRunning)
+                    .font(TopBarStyle.label(9, .semibold))
+                    .foregroundStyle(Theme.cloudSecondary)
+                    .accessibilityLabel("Run network speed test")
+                }
                 HStack(spacing: 10) {
                     Text("↓ \(SystemTelemetryAlerts.formatRate(model.telemetry.networkDownBytesPerSec))")
                     Text("↑ \(SystemTelemetryAlerts.formatRate(model.telemetry.networkUpBytesPerSec))")
                 }
                 .font(TopBarStyle.label(10.5, .semibold).monospacedDigit())
                 .foregroundStyle(Theme.cloudPrimary)
+
+                HStack(spacing: 6) {
+                    Text("Session ↓ \(SystemTelemetryAlerts.formatBytes(model.telemetry.networkSessionDownBytes)) ↑ \(SystemTelemetryAlerts.formatBytes(model.telemetry.networkSessionUpBytes))")
+                        .font(TopBarStyle.label(9).monospacedDigit())
+                        .foregroundStyle(Theme.cloudQuiet)
+                        .lineLimit(1)
+                    Spacer(minLength: 2)
+                    Button("Reset") { model.resetNetworkSession() }
+                        .buttonStyle(.plain)
+                        .font(TopBarStyle.label(9, .semibold))
+                        .foregroundStyle(Theme.cloudQuiet)
+                        .accessibilityLabel("Reset network session totals")
+                }
+
+                if let st = model.speedTestResult {
+                    let rpmText = st.responsivenessRPM.map { " · \($0) RPM" } ?? ""
+                    Text(String(format: "Test: ↓ %.0f / ↑ %.0f Mbps%@", st.downloadMbps, st.uploadMbps, rpmText))
+                        .font(TopBarStyle.label(9.5, .semibold).monospacedDigit())
+                        .foregroundStyle(Theme.accent)
+                        .lineLimit(1)
+                }
+
                 if let free = model.telemetry.diskFreeBytes {
                     Text("Disk free: \(SystemTelemetryAlerts.formatBytes(free))")
                         .font(TopBarStyle.label(10).monospacedDigit())
                         .foregroundStyle(Theme.cloudSecondary)
                 }
-                if !model.cpuHistory.isEmpty {
-                    TelemetrySparkline(values: model.cpuHistory, tint: Theme.accent)
-                        .frame(height: 18)
-                        .accessibilityHidden(true)
+
+                HStack(spacing: 4) {
+                    if !model.cpuHistory.isEmpty {
+                        TelemetrySparkline(values: model.cpuHistory, tint: Theme.accent)
+                            .frame(height: 16)
+                            .accessibilityHidden(true)
+                    }
+                    if !model.gpuHistory.isEmpty {
+                        TelemetrySparkline(values: model.gpuHistory, tint: Theme.sky)
+                            .frame(height: 16)
+                            .accessibilityHidden(true)
+                    }
+                    if !model.memoryHistory.isEmpty {
+                        TelemetrySparkline(values: model.memoryHistory, tint: Theme.cloudSecondary)
+                            .frame(height: 16)
+                            .accessibilityHidden(true)
+                    }
                 }
-                if !model.gpuHistory.isEmpty {
-                    TelemetrySparkline(values: model.gpuHistory, tint: Theme.sky)
-                        .frame(height: 16)
-                        .accessibilityHidden(true)
-                }
+
                 if !model.telemetry.topProcesses.isEmpty {
-                    Text("TOP PROCESSES")
-                        .font(TopBarStyle.label(9, .bold))
-                        .foregroundStyle(Theme.cloudQuiet)
-                        .padding(.top, 2)
-                    ForEach(model.telemetry.topProcesses.prefix(3)) { proc in
+                    HStack(spacing: 6) {
+                        Text("PROCESSES")
+                            .font(TopBarStyle.label(9, .bold))
+                            .foregroundStyle(Theme.cloudQuiet)
+                        Spacer()
+                        ForEach(MachineGlanceModel.ProcessSort.allCases) { sort in
+                            Button(sort.rawValue) {
+                                model.processSort = sort
+                            }
+                            .buttonStyle(.plain)
+                            .font(TopBarStyle.label(8.5, model.processSort == sort ? .bold : .medium))
+                            .foregroundStyle(model.processSort == sort ? Theme.accent : Theme.cloudQuiet)
+                        }
+                    }
+                    .padding(.top, 2)
+                    ForEach(model.sortedProcesses.prefix(3)) { proc in
                         HStack {
                             Text(proc.name)
                                 .font(TopBarStyle.label(10))
                                 .foregroundStyle(Theme.cloudSecondary)
                                 .lineLimit(1)
                             Spacer()
-                            Text(SystemTelemetryAlerts.formatBytes(proc.memoryBytes))
-                                .font(TopBarStyle.label(10).monospacedDigit())
-                                .foregroundStyle(Theme.cloudQuiet)
+                            if model.processSort == .memory {
+                                Text(SystemTelemetryAlerts.formatBytes(proc.memoryBytes))
+                                    .font(TopBarStyle.label(10).monospacedDigit())
+                                    .foregroundStyle(Theme.cloudQuiet)
+                            } else {
+                                Text(String(format: "%.0f%% · %@", proc.cpuPercent, SystemTelemetryAlerts.formatBytes(proc.memoryBytes)))
+                                    .font(TopBarStyle.label(9.5).monospacedDigit())
+                                    .foregroundStyle(Theme.cloudQuiet)
+                            }
                         }
                     }
                 }
             }
-            .frame(width: 210, alignment: .topLeading)
+            .frame(width: 228, alignment: .topLeading)
         }
         .padding(12)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -238,6 +425,32 @@ struct MachinePage: View {
         .onDisappear {
             if !TopBarStyle.isSnapshot { model.releaseUI() }
         }
+    }
+
+    private var pressureWord: String {
+        switch model.telemetry.memoryPressureLevel {
+        case 4: "Memory critical"
+        case 2: "Memory warn"
+        default: ""
+        }
+    }
+
+    private var batteryHealthSummary: String? {
+        let bh = model.telemetry.batteryHealth
+        var parts: [String] = []
+        if let time = SystemTelemetryAlerts.formatMinutesRemaining(bh.minutesRemaining) {
+            parts.append(time)
+        }
+        if let watts = bh.powerWatts {
+            parts.append(String(format: "%.1fW", watts))
+        }
+        if let cap = bh.maxCapacityPercent {
+            parts.append("Health \(cap)%")
+        }
+        if let cycles = bh.cycleCount {
+            parts.append("\(cycles) cycles")
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     private func metricRow(title: String, value: String, detail: String, label: String) -> some View {
@@ -267,17 +480,18 @@ private struct TelemetrySparkline: View {
     let tint: Color
 
     var body: some View {
+        let alpha = Motion.reduced ? 0.55 : 0.72
         Canvas { context, size in
             guard !values.isEmpty else { return }
             let count = values.count
-            let gap: CGFloat = 2
-            let barWidth = max(2, (size.width - CGFloat(count - 1) * gap) / CGFloat(count))
+            let gap: CGFloat = 1.5
+            let barWidth = max(1.5, (size.width - CGFloat(count - 1) * gap) / CGFloat(count))
             for (index, raw) in values.enumerated() {
                 let fraction = CGFloat(min(1, max(0.06, raw)))
                 let h = fraction * size.height
                 let x = CGFloat(index) * (barWidth + gap)
                 let rect = CGRect(x: x, y: size.height - h, width: barWidth, height: h)
-                context.fill(Path(roundedRect: rect, cornerRadius: 1.5), with: .color(tint.opacity(Motion.reduced ? 0.55 : 0.72)))
+                context.fill(Path(roundedRect: rect, cornerRadius: 1), with: .color(tint.opacity(alpha)))
             }
         }
     }

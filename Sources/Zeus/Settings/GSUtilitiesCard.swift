@@ -39,9 +39,19 @@ struct GSUtilitiesCards: View {
             GSToggleRow(
                 symbol: "headphones",
                 title: "Lower speaker volume when headphones unplug",
-                text: "Drops Mac speakers to 40% when headphones disconnect so speakers stay quiet.",
+                text: "Drops Mac speakers to your chosen ceiling when headphones disconnect.",
                 isOn: store.boolBinding("audio.headphoneQuiet")
             )
+            if store.bool("audio.headphoneQuiet") {
+                GSDivider()
+                GSRow(symbol: "speaker.wave.2", title: "Speaker ceiling after unplug") {
+                    GSPopup(
+                        selection: store.stringBinding(HeadphoneQuiet.ceilingSettingID),
+                        options: HeadphoneQuiet.ceilingChoices,
+                        label: "Speaker ceiling after unplug"
+                    )
+                }
+            }
             GSDivider()
             GSToggleRow(
                 symbol: "music.note.slash",
@@ -50,6 +60,13 @@ struct GSUtilitiesCards: View {
                 isOn: store.boolBinding("music.blockAutoLaunch")
             )
             if store.bool("music.blockAutoLaunch") {
+                GSDivider()
+                GSToggleRow(
+                    symbol: "playpause",
+                    title: "Only block launches after a media key",
+                    text: "Lets manual Finder or Dock clicks open Apple Music while still blocking media-key triggers.",
+                    isOn: store.boolBinding(MusicLaunchBlockerPolicy.mediaKeyOnlySettingID)
+                )
                 HStack {
                     Spacer()
                     Button("Open Apple Music anyway (60 s)") {
@@ -86,8 +103,124 @@ struct GSUtilitiesCards: View {
                 isOn: store.boolBinding("display.cursorKeys")
             )
             GSDivider()
+            GSToggleRow(
+                symbol: "dial.low",
+                title: "Fine half-step brightness",
+                text: "Uses 1/32 steps instead of 1/16 steps when adjusting pointer-display brightness.",
+                isOn: store.boolBinding(DisplayDeskHardwarePolicy.halfStepBrightnessSettingID)
+            )
+            GSDivider()
+            GSToggleRow(
+                symbol: "sun.max.trianglebadge.exclamationmark",
+                title: "XDR extra brightness headroom",
+                text: "Unlocks extra brightness on Liquid Retina XDR panels and automatically steps down if the Mac warms up.",
+                isOn: store.boolBinding(DisplayDeskHardwarePolicy.xdrHeadroomSettingID)
+            )
+            GSDivider()
             DisplayDeskControlsCard()
                 .padding(.vertical, 6)
+        }
+
+        GSCard("Fans & Keep Awake Triggers") {
+            let fanController = FanControlController.shared
+            GSToggleRow(
+                symbol: "fanblades",
+                title: "Fan control and temperature curves",
+                text: "Controls fan speed using manual RPM or a temperature curve. Restores macOS automatic control on quit, sleep, or high temperature.",
+                isOn: store.boolBinding(FanControlPolicy.enabledSettingID)
+            )
+            if store.bool(FanControlPolicy.enabledSettingID) {
+                GSDivider()
+                GSRow(symbol: "slider.horizontal.3", title: "Fan mode") {
+                    GSPopup(
+                        selection: store.stringBinding(FanControlPolicy.modeSettingID),
+                        options: FanControlPolicy.modeChoices,
+                        label: "Fan control mode"
+                    )
+                }
+                if store.string(FanControlPolicy.modeSettingID) == FanControlPolicy.Mode.curve.rawValue {
+                    GSDivider()
+                    GSRow(symbol: "chart.xyaxis.line", title: "Temperature curve preset") {
+                        GSPopup(
+                            selection: store.stringBinding(FanControlPolicy.presetSettingID),
+                            options: FanControlPolicy.presetChoices,
+                            label: "Fan curve preset"
+                        )
+                    }
+                } else if store.string(FanControlPolicy.modeSettingID) == FanControlPolicy.Mode.manual.rawValue {
+                    GSDivider()
+                    GSRow(symbol: "gauge.medium", title: "Manual target RPM") {
+                        GSPopup(
+                            selection: store.stringBinding(FanControlPolicy.manualRPMSettingID),
+                            options: FanControlPolicy.manualRPMChoices,
+                            label: "Manual fan RPM"
+                        )
+                    }
+                }
+                GSDivider()
+                GSRow(symbol: "thermometer.high", title: "Auto-restore safety limit") {
+                    GSPopup(
+                        selection: store.stringBinding(FanControlPolicy.safetyCutoffSettingID),
+                        options: FanControlPolicy.safetyCutoffChoices,
+                        label: "Fan thermal safety limit"
+                    )
+                }
+                GSDivider()
+                GSRow(
+                    symbol: "lock.shield",
+                    title: "Privileged SMC fan helper",
+                    text: fanController.helperInstalled
+                        ? "Installed. Automatically restores macOS fan control on quit, sleep, or high temperature."
+                        : "Required only to write fan speeds. Never installed until you click Install."
+                ) {
+                    HStack(spacing: 8) {
+                        if fanController.helperInstalled {
+                            Button("Restore Auto") { fanController.switchToAutoAndRestore() }
+                                .buttonStyle(GSButtonStyle())
+                            Button("Remove helper") { fanController.uninstallHelper() }
+                                .buttonStyle(GSButtonStyle())
+                                .disabled(fanController.busy)
+                        } else {
+                            Button("Install fan helper...") { fanController.installHelper() }
+                                .buttonStyle(GSButtonStyle())
+                                .disabled(fanController.busy)
+                        }
+                    }
+                }
+                if let note = fanController.statusNote {
+                    GSInfo(text: note)
+                }
+            }
+            GSDivider()
+            GSToggleRow(
+                symbol: "cup.and.saucer",
+                title: "Keep awake while selected apps are running",
+                text: "Prevents idle sleep while any listed app is open; respects low-battery and heat limits.",
+                isOn: store.boolBinding(KeepAwakeTriggersPolicy.onSelectedAppsSettingID)
+            )
+            if store.bool(KeepAwakeTriggersPolicy.onSelectedAppsSettingID) {
+                GSDivider()
+                GSRow(symbol: "app.badge", title: "Keep-awake apps") {
+                    TextField("Xcode, HandBrake", text: store.stringBinding(KeepAwakeTriggersPolicy.triggerAppsSettingID))
+                        .textFieldStyle(.roundedBorder)
+                        .snapshotSafeText(store.string(KeepAwakeTriggersPolicy.triggerAppsSettingID), placeholder: "Xcode, HandBrake")
+                        .frame(width: 190)
+                }
+            }
+            GSDivider()
+            GSToggleRow(
+                symbol: "powerplug",
+                title: "Keep awake while on AC power",
+                text: "Prevents idle sleep whenever the Mac is plugged in.",
+                isOn: store.boolBinding(KeepAwakeTriggersPolicy.onACPowerSettingID)
+            )
+            GSDivider()
+            GSToggleRow(
+                symbol: "display.2",
+                title: "Keep awake while an external display is connected",
+                text: "Prevents idle sleep whenever an external monitor is attached.",
+                isOn: store.boolBinding(KeepAwakeTriggersPolicy.onExternalDisplaySettingID)
+            )
         }
 
         GSCard("Windows & Dock") {
@@ -459,10 +592,44 @@ struct GSUtilitiesCards: View {
             GSDivider()
             GSToggleRow(
                 symbol: "gauge.with.dots.needle.67percent",
-                title: "Machine load, GPU, fan, and network alerts",
-                text: "Shows notch alerts on sustained high CPU/GPU load, high fan speed, heat, or lost network while Machine is active.",
+                title: "Machine load, GPU, fan, memory, disk, and network alerts",
+                text: "Shows notch alerts on sustained high CPU/GPU load, memory pressure, low disk space, high fan speed, heat, or lost network.",
                 isOn: store.boolBinding("machine.alerts")
             )
+            if store.bool("machine.alerts") {
+                GSDivider()
+                GSRow(symbol: "cpu", title: "CPU alert threshold") {
+                    GSPopup(
+                        selection: store.stringBinding(SystemTelemetryAlerts.cpuThresholdSettingID),
+                        options: SystemTelemetryAlerts.cpuThresholdChoices,
+                        label: "CPU alert threshold"
+                    )
+                }
+                GSDivider()
+                GSRow(symbol: "memorychip", title: "Memory pressure threshold") {
+                    GSPopup(
+                        selection: store.stringBinding(SystemTelemetryAlerts.memoryThresholdSettingID),
+                        options: SystemTelemetryAlerts.memoryThresholdChoices,
+                        label: "Memory pressure alert threshold"
+                    )
+                }
+                GSDivider()
+                GSRow(symbol: "thermometer.high", title: "Temperature alert threshold") {
+                    GSPopup(
+                        selection: store.stringBinding(SystemTelemetryAlerts.tempThresholdSettingID),
+                        options: SystemTelemetryAlerts.tempThresholdChoices,
+                        label: "Temperature alert threshold"
+                    )
+                }
+                GSDivider()
+                GSRow(symbol: "internaldrive", title: "Low disk space threshold") {
+                    GSPopup(
+                        selection: store.stringBinding(SystemTelemetryAlerts.diskLowGBSettingID),
+                        options: SystemTelemetryAlerts.diskLowGBChoices,
+                        label: "Low disk space alert threshold"
+                    )
+                }
+            }
         }
 
         GSCard("Maintenance (on demand)") {

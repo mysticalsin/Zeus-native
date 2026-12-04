@@ -121,6 +121,103 @@ final class PermissionsModel {
 
     var allGranted: Bool { Kind.allCases.allSatisfy { granted[$0] == true } }
 
+    /// Permissions currently granted in macOS System Settings while every Zeus feature that uses them is turned off.
+    var unusedGrantedPermissions: [Kind] {
+        let store = SettingsStore.shared
+        let defaults = UserDefaults.standard
+        let layout = TopBarLayout.decode(
+            defaults.string(forKey: "topBar.tabs"),
+            known: defaults.string(forKey: "topBar.tabs.known")
+        )
+        let visibleTabs = Set(layout.tabs)
+        let wakeOn = defaults.bool(forKey: WakeWordController.defaultsKey)
+        let dictationOn = DictationSettings.shared.enabled
+        let scribeOn = store.string("scribe.autoStart") != "Off"
+        let anyUtilShortcut = UtilityShortcutRegistry.ActionID.allCases.contains { store.string($0.settingID) != "Off" }
+
+        let active = PermissionAuditPolicy.ActiveFeatures(
+            voiceOrDictation: wakeOn || store.bool("voice.answers") || dictationOn || store.bool("pointing.enabled") || scribeOn,
+            speechRecognition: wakeOn || store.bool("voice.answers") || dictationOn || store.bool("pointing.enabled"),
+            accessibilityFeatures: dictationOn
+                || store.bool("pointing.enabled")
+                || store.bool("tiling.enabled")
+                || store.bool("dock.preview")
+                || store.bool("dock.clickActions")
+                || store.bool("mouse.reverseWheel")
+                || store.bool("mouse.reverseHorizontal")
+                || store.bool("mouse.smoothScroll")
+                || store.bool("mouse.linearScroll")
+                || store.bool("mouse.sideButtons")
+                || store.bool("mouse.buttonShortcuts")
+                || store.bool("mouse.buttonDragGestures")
+                || store.bool("mouse.threeFingerMiddleClick")
+                || store.bool("mouse.debounce")
+                || store.string(MouseUtilityTransform.sidewaysModifierSettingID) != "Off"
+                || store.bool("keyboard.debounce")
+                || store.bool("keyboard.superKey")
+                || store.bool("snippets.autoExpand")
+                || store.bool("shortcuts.takeoverMacOS")
+                || anyUtilShortcut
+                || store.bool("windows.edgeSnap")
+                || store.bool("windows.modifierDrag")
+                || store.bool("windows.greenButtonMaximize")
+                || store.bool("windows.focusFollowsMouse")
+                || store.bool("windows.quitProtection")
+                || store.bool("finder.cutPaste")
+                || store.bool(DisplayDeskHardwarePolicy.cursorKeysSettingID)
+                || store.bool(DisplayDeskHardwarePolicy.halfStepBrightnessSettingID)
+                || store.bool(MusicLaunchBlockerPolicy.settingID)
+                || SystemHUDSettings.replaceSystemEnabled { store.bool($0) },
+            cameraFeatures: store.bool("face.presence") || store.bool(CameraPreviewController.settingID),
+            screenCaptureFeatures: store.bool("talk.seeScreen")
+                || store.bool("talk.drawOnScreen")
+                || store.bool("pointing.enabled")
+                || store.bool("pointing.sendScreenshot")
+                || store.bool("dock.preview")
+                || store.bool("windows.appSwitcher")
+                || store.bool("audio.equaliser")
+                || scribeOn
+                || store.string("shortcut.util.captureSelector") != "Off"
+                || store.string("shortcut.util.screenOCR") != "Off"
+                || store.string("shortcut.util.qrScan") != "Off"
+                || store.string("shortcut.util.colorPicker") != "Off",
+            calendarFeatures: visibleTabs.contains(.calendar) || scribeOn,
+            remindersFeatures: visibleTabs.contains(.todo) || visibleTabs.contains(.reminders),
+            musicAutomationFeatures: visibleTabs.contains(.music)
+                || store.bool(MusicLaunchBlockerPolicy.settingID)
+                || (defaults.object(forKey: "topBar.musicWings") as? Bool ?? true)
+        )
+        let grantMap: [PermissionAuditPolicy.PermissionID: Bool] = [
+            .microphone: granted[.microphone] ?? false,
+            .speech: granted[.speech] ?? false,
+            .accessibility: granted[.accessibility] ?? false,
+            .camera: granted[.camera] ?? false,
+            .screen: granted[.screen] ?? false,
+            .calendar: granted[.calendar] ?? false,
+            .reminders: granted[.reminders] ?? false,
+            .automation: granted[.automation] ?? false,
+        ]
+        let unused = Set(PermissionAuditPolicy.unusedGrantedPermissions(granted: grantMap, activeFeatures: active))
+        return Kind.allCases.filter { kind in
+            switch kind {
+            case .microphone: unused.contains(.microphone)
+            case .speech: unused.contains(.speech)
+            case .accessibility: unused.contains(.accessibility)
+            case .camera: unused.contains(.camera)
+            case .screen: unused.contains(.screen)
+            case .calendar: unused.contains(.calendar)
+            case .reminders: unused.contains(.reminders)
+            case .automation: unused.contains(.automation)
+            }
+        }
+    }
+
+    func openRevokePane(for kind: Kind) {
+        if let url = kind.settingsURL {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
     init(captureAccess: CaptureAccess = .live, eventAccess: EventAccess = .live) {
         self.captureAccess = captureAccess
         self.eventAccess = eventAccess

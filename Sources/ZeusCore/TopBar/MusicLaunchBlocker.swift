@@ -5,7 +5,9 @@ import Foundation
 /// Off by default. Includes a timed escape hatch so the owner can intentionally open Apple Music at any time.
 public enum MusicLaunchBlockerPolicy {
     public static let settingID = "music.blockAutoLaunch"
+    public static let mediaKeyOnlySettingID = "music.blockMediaKeyOnly"
     public static let appleMusicBundleID = "com.apple.Music"
+    public static let recentMediaKeyWindowSeconds: TimeInterval = 4.0
 
     /// NX_KEYTYPE media playback keys that cause macOS `rcd` to launch Apple Music when no player runs.
     public static let playbackKeyCodes: Set<Int> = [
@@ -34,10 +36,17 @@ public enum MusicLaunchBlockerPolicy {
         enabled: Bool,
         bundleID: String,
         allowUntil: Date?,
-        now: Date
+        now: Date,
+        mediaKeyOnly: Bool = false,
+        lastMediaKeyAt: Date? = nil
     ) -> Bool {
         guard enabled, bundleID == appleMusicBundleID else { return false }
         if let allowUntil, now < allowUntil { return false }
+        if mediaKeyOnly {
+            guard let lastMediaKeyAt else { return false }
+            let delta = now.timeIntervalSince(lastMediaKeyAt)
+            return delta >= 0 && delta <= recentMediaKeyWindowSeconds
+        }
         return true
     }
 }
