@@ -30,6 +30,7 @@ final class TopBarServices {
     private var defaultOutputListener: (AudioObjectPropertyAddress, AudioObjectPropertyListenerBlock)?
     private var volumeListeners: [(AudioObjectID, AudioObjectPropertyAddress, AudioObjectPropertyListenerBlock)] = []
     private var lastVolume: Float32 = -1
+    private var lastMuted = false
     private var lastWeatherFetch = Date.distantPast
     private var lastBatteryCue: Int?
     private var keyMonitor: Any?
@@ -409,8 +410,9 @@ final class TopBarServices {
     private func volumeChanged() {
         guard let volume = currentVolume() else { return }
         let muted = isMuted()
-        defer { lastVolume = volume }
-        guard abs(volume - lastVolume) > 0.001 || muted else { return }
+        defer { lastVolume = volume; lastMuted = muted }
+        // Only a real level or mute-edge change; a stuck mute must not re-enter on every CoreAudio callback.
+        guard abs(volume - lastVolume) > 0.001 || muted != lastMuted else { return }
         hudMonitor?.volumeChanged(volume: volume, muted: muted)
     }
 

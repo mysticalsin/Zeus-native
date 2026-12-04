@@ -982,6 +982,14 @@
       "file": "Tests/ZeusAppTests/RecordlySnapshotFixtureTests.swift"
     },
     {
+      "id": "native-RecordlyDefaultSourceTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "scope": "Record default display auto-select and source-kind switching with fake displays; no capture or permission request.",
+      "suite": "RecordlyDefaultSourceTests",
+      "file": "Tests/ZeusAppTests/RecordlyDefaultSourceTests.swift"
+    },
+    {
       "id": "missing-F15-contract",
       "kind": "unimplemented",
       "tier": "contract",
@@ -3094,6 +3102,21 @@
             {
               "file": "Tests/ZeusAppTests/RecordlySnapshotFixtureTests.swift",
               "function": "theCountdownFixtureSurvivesTheRenderEndingThePage"
+            }
+          ]
+        },
+        {
+          "id": "F08.default-display-source",
+          "check": "native-RecordlyDefaultSourceTests",
+          "acceptance": "Switching back to Display or calling ensureDefaultDisplaySource automatically restores the main or remembered display without requiring an extra click.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/RecordlyDefaultSourceTests.swift",
+              "function": "switchingBackToDisplayReselectsWithoutAClick"
+            },
+            {
+              "file": "Tests/ZeusAppTests/RecordlyDefaultSourceTests.swift",
+              "function": "ensureDefaultDisplaySourceRestoresAClearedPick"
             }
           ]
         },

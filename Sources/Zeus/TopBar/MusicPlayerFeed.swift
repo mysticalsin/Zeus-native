@@ -215,6 +215,10 @@ final class MusicPlayerFeed {
 
     /// Only a player that is already running is talked to, so a tap never launches one. Apple Events would prompt
     /// the first time; without consent the notch points to Settings. True when a play, pause, next or previous went out.
+    ///
+    /// When the preferred player is not running (common: follow-any defaults to Music while Spotify is up), the
+    /// command moves to another running scripted player. If none can be scripted, play/pause/next/previous fall
+    /// back to the hardware media key so the bar still reaches the system Now Playing session.
     private func send(_ kind: MusicCommandKind, to player: NowPlaying.Player) -> Bool {
         let verb: String? = switch kind {
         case .playPause: "playpause"
@@ -224,19 +228,43 @@ final class MusicPlayerFeed {
         case .previous: "previous track"
         case .toggleShuffle, .cycleRepeat, .seek, .open: nil
         }
-        guard isRunning(player) else { return false }
-        guard Automation.allowed(player.bundleID) else {
-            NSLog("[ZEUS] permissions: Automation off for %@, showing hint", player.bundleID)
+        let target = resolvedRunningPlayer(preferring: player)
+        guard let target else {
+            return postMediaKey(for: kind)
+        }
+        guard Automation.allowed(target.bundleID) else {
+            NSLog("[ZEUS] permissions: Automation off for %@, showing hint", target.bundleID)
             model.show(.hint(PermissionsModel.hint(.automation)))
-            return false
+            // Still try the media key so a refused Apple Event does not leave the bar dead.
+            return postMediaKey(for: kind)
         }
         guard let verb else {
-            changeMusicMode(kind, player: player)
+            changeMusicMode(kind, player: target)
             return false
         }
         // Off the main thread and bounded: a hung player must never freeze the notch.
-        let source = "tell application id \"\(player.bundleID)\" to \(verb)"
+        let source = "tell application id \"\(target.bundleID)\" to \(verb)"
         Task.detached(priority: .userInitiated) { _ = await SpotifyPlayer.osascript(source) }
+        return true
+    }
+
+    /// The preferred player when it is open, otherwise any other Music/Spotify process that is open.
+    private func resolvedRunningPlayer(preferring player: NowPlaying.Player) -> NowPlaying.Player? {
+        if isRunning(player) { return player }
+        return NowPlaying.Player.allCases.first { isRunning($0) }
+    }
+
+    /// Posts the matching hardware media key. False when this command has no media-key equivalent.
+    private func postMediaKey(for kind: MusicCommandKind) -> Bool {
+        let key: MediaKeys.Key?
+        switch kind {
+        case .playPause, .play, .pause: key = .play
+        case .next: key = .next
+        case .previous: key = .previous
+        case .toggleShuffle, .cycleRepeat, .seek, .open: key = nil
+        }
+        guard let key else { return false }
+        MediaKeys.post(key)
         return true
     }
 

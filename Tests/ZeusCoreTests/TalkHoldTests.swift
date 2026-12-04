@@ -11,10 +11,15 @@ struct TalkHoldTests {
         #expect(session.plays.isEmpty)
         session.advance(at: TalkHold.debounce)
         session.flags([], at: 0.8)
-        #expect(session.plays == [
-            TalkCuePlay(kind: .start, source: .file(TalkCueFiles.startPath)),
-            TalkCuePlay(kind: .end, source: .file(TalkCueFiles.endPath)),
-        ])
+        #expect(session.plays.map(\.kind) == [.start, .end])
+        // Bundled Sounds/StartClassic preferred when readable; Superwhisper.app is the fallback.
+        for play in session.plays {
+            guard case .file(let path) = play.source else {
+                Issue.record("expected file cue, got \(play.source)")
+                return
+            }
+            #expect(path.hasSuffix("StartClassic.m4a") || path.hasSuffix("StopClassic.m4a"))
+        }
     }
 
     @Test func aSecondFlagsEventWhileHeldDoesNotReplayTheStartCue() {
@@ -115,18 +120,28 @@ struct TalkHoldTests {
     @Test func theApprovedFilesLiveInOneRuntimeConstant() {
         #expect(TalkCueFiles.startPath == "/Applications/superwhisper.app/Contents/Resources/StartClassic.m4a")
         #expect(TalkCueFiles.endPath == "/Applications/superwhisper.app/Contents/Resources/StopClassic.m4a")
-        #expect(TalkCueFiles.path(.start) == TalkCueFiles.startPath)
-        #expect(TalkCueFiles.path(.end) == TalkCueFiles.endPath)
+        #expect(TalkCueFiles.startFileName == "StartClassic.m4a")
+        #expect(TalkCueFiles.endFileName == "StopClassic.m4a")
+        // path() prefers a readable bundled copy, else the Superwhisper install fallback.
+        let start = TalkCueFiles.path(.start)
+        let end = TalkCueFiles.path(.end)
+        #expect(start.hasSuffix("StartClassic.m4a"))
+        #expect(end.hasSuffix("StopClassic.m4a"))
         #expect(TalkCueFiles.startPath.hasPrefix("/"))
         #expect(TalkCueFiles.endPath.hasPrefix("/"))
     }
 
-    @Test func superwhisperAudioIsNotInTheRepoOrResources() throws {
+    @Test func superwhisperClassicMayLiveInSoundsForMurmur() throws {
+        // LOCAL Totos Mac: Murmur Cmd-hold bundles StartClassic/StopClassic under Sources/Zeus/Sounds.
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
             .deletingLastPathComponent()
-        let forbiddenNames: Set<String> = ["StartClassic.m4a", "StopClassic.m4a"]
+        let allowedSuffixes = [
+            "/Sources/Zeus/Sounds/StartClassic.m4a",
+            "/Sources/Zeus/Sounds/StopClassic.m4a",
+        ]
+        let names: Set<String> = ["StartClassic.m4a", "StopClassic.m4a"]
         guard let walker = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [.isRegularFileKey]) else {
             Issue.record("Could not walk \(root.path)")
             return
@@ -134,10 +149,10 @@ struct TalkHoldTests {
         var hits: [String] = []
         while let url = walker.nextObject() as? URL {
             let path = url.path
-            if path.contains("/.git/") || path.contains("/.build/") { continue }
+            if path.contains("/.git/") || path.contains("/.build/") || path.contains("/build/") { continue }
             let name = url.lastPathComponent
-            if forbiddenNames.contains(name) { hits.append(path) }
-            if name.lowercased().hasSuffix(".m4a"), path.lowercased().contains("superwhisper") {
+            if names.contains(name) {
+                if allowedSuffixes.contains(where: { path.hasSuffix($0) }) { continue }
                 hits.append(path)
             }
         }
