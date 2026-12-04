@@ -76,7 +76,7 @@ jobs:
             ~/.cargo/git/db
             crates/zeus-visual/target
             Sources/CZeusVisual/lib
-          key: zeus-visual-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('crates/zeus-visual/Cargo.lock') }}-${{ hashFiles('crates/zeus-visual/Cargo.toml', 'crates/zeus-visual/src/**', 'tools/hide-visual-personality.sh', 'tools/rename-personality-object.py', 'scripts/build-visual-lib.sh') }}
+          key: zeus-visual-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('crates/zeus-visual/Cargo.lock') }}-${{ hashFiles('crates/zeus-visual/Cargo.toml', 'crates/zeus-visual/src/**', 'crates/zeus-utils/Cargo.toml', 'crates/zeus-utils/src/**', 'tools/hide-visual-personality.sh', 'tools/rename-personality-object.py', 'scripts/build-visual-lib.sh') }}
           restore-keys: |
             zeus-visual-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('crates/zeus-visual/Cargo.lock') }}-
             zeus-visual-${{ runner.os }}-${{ runner.arch }}-
@@ -93,9 +93,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .build
-          key: zeus-spm-build-xcode26.3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Package.swift', 'Package.resolved') }}-${{ hashFiles('Sources/**', '!Sources/CZeusVisual/lib/**', 'crates/zeus-visual/Cargo.lock', 'crates/zeus-visual/Cargo.toml', 'crates/zeus-visual/src/**', 'qa/native-app-host/**', 'qa/fling-peer/**') }}-${{ hashFiles('Tests/**') }}
+          key: zeus-spm-build-xcode26.3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Package.swift', 'Package.resolved') }}-${{ hashFiles('Sources/**', '!Sources/CZeusVisual/lib/**', 'crates/zeus-visual/Cargo.lock', 'crates/zeus-visual/Cargo.toml', 'crates/zeus-visual/src/**', 'crates/zeus-utils/Cargo.toml', 'crates/zeus-utils/src/**', 'qa/native-app-host/**', 'qa/fling-peer/**') }}-${{ hashFiles('Tests/**') }}
           restore-keys: |
-            zeus-spm-build-xcode26.3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Package.swift', 'Package.resolved') }}-${{ hashFiles('Sources/**', '!Sources/CZeusVisual/lib/**', 'crates/zeus-visual/Cargo.lock', 'crates/zeus-visual/Cargo.toml', 'crates/zeus-visual/src/**', 'qa/native-app-host/**', 'qa/fling-peer/**') }}-
+            zeus-spm-build-xcode26.3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Package.swift', 'Package.resolved') }}-${{ hashFiles('Sources/**', '!Sources/CZeusVisual/lib/**', 'crates/zeus-visual/Cargo.lock', 'crates/zeus-visual/Cargo.toml', 'crates/zeus-visual/src/**', 'crates/zeus-utils/Cargo.toml', 'crates/zeus-utils/src/**', 'qa/native-app-host/**', 'qa/fling-peer/**') }}-
             zeus-spm-build-xcode26.3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Package.swift', 'Package.resolved') }}-
           save-always: true
       - name: Cache Chrome extension build layer
@@ -114,7 +114,10 @@ jobs:
           cache: npm
           cache-dependency-path: extension/package-lock.json
       - name: Visual math library
-        run: bash scripts/build-visual-lib.sh
+        run: |
+          bash scripts/build-visual-lib.sh
+          if [ -f "$HOME/.cargo/env" ]; then . "$HOME/.cargo/env"; fi
+          cargo test --manifest-path crates/zeus-utils/Cargo.toml
       - name: Native build
         id: build
         run: |

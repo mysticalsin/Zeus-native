@@ -1,12 +1,16 @@
 import AppKit
 import ApplicationServices
+import CoreGraphics
 import Observation
+import ScreenCaptureKit
 import SwiftUI
 import ZeusCore
 
-/// Opt-in Dock window preview strip and Dock icon click/scroll actions.
+/// Opt-in Dock window preview strip (with cross-Space discovery, live thumbnails when Screen Recording
+/// is already granted, and inline switch/close/move/snap buttons) and configurable Dock icon click actions
+/// (Hide, Minimize, or Cycle windows on active-app click, middle-click quit, scroll actions).
 ///
-/// Both switches (`dock.preview`, `dock.clickActions`) launch off. While off, zero monitors or panels exist.
+/// Switches (`dock.preview`, `dock.clickActions`) launch off. Zero monitors or panels exist while off.
 @MainActor
 @Observable
 final class DockUtilityController {
@@ -15,19 +19,25 @@ final class DockUtilityController {
     private(set) var hoveredAppName: String = ""
     private(set) var hoveredAppPID: pid_t = 0
     private(set) var hoveredWindows: [DockUtilityPolicy.WindowSummary] = []
+    private(set) var thumbnails: [UInt32: NSImage] = [:]
 
     @ObservationIgnored private var windowElements: [String: AXUIElement] = [:]
+    @ObservationIgnored private var cycleIndexByPID: [pid_t: Int] = [:]
     @ObservationIgnored private var hoverMonitor: Any?
     @ObservationIgnored private var localHoverMonitor: Any?
     @ObservationIgnored private var clickMonitor: Any?
     @ObservationIgnored private var panel: NSPanel?
     @ObservationIgnored private var host: FirstMouseHostingView<DockPreviewStripView>?
+    @ObservationIgnored private var thumbnailTask: Task<Void, Never>?
     @ObservationIgnored private var lastProbeAt: TimeInterval = 0
     @ObservationIgnored private var lastScrollPID: pid_t = 0
     @ObservationIgnored private var lastScrollAt: TimeInterval = 0
 
     var previewEnabled: Bool { SettingsStore.shared.bool(DockUtilityPolicy.previewSettingID) }
     var clickActionsEnabled: Bool { SettingsStore.shared.bool(DockUtilityPolicy.clickActionsSettingID) }
+    var clickMode: DockUtilityPolicy.ClickMode {
+        DockUtilityPolicy.ClickMode(rawValue: SettingsStore.shared.string(DockUtilityPolicy.clickModeSettingID)) ?? .hide
+    }
 
     private static let accessibilityKey = "utilities.dock"
 
@@ -65,17 +75,59 @@ final class DockUtilityController {
         hidePreview()
     }
 
+    func canMutateWindow(id: String) -> Bool {
+        windowElements[id] != nil
+    }
+
     func activateWindow(id: String) {
         let pid = hoveredAppPID
         let element = windowElements[id]
         hidePreview()
         if let app = NSRunningApplication(processIdentifier: pid) {
+            app.unhide()
             app.activate(options: [])
         }
         if let element {
             _ = AXUIElementSetAttributeValue(element, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
             _ = AXUIElementPerformAction(element, kAXRaiseAction as CFString)
         }
+    }
+
+    func closeWindow(id: String) {
+        guard let element = windowElements[id] else { return }
+        var rawClose: CFTypeRef?
+        if AXUIElementCopyAttributeValue(element, kAXCloseButtonAttribute as CFString, &rawClose) == .success,
+           let rawClose, CFGetTypeID(rawClose) == AXUIElementGetTypeID() {
+            let button = rawClose as! AXUIElement // swiftlint:disable:this force_cast
+            _ = AXUIElementPerformAction(button, kAXPressAction as CFString)
+        }
+        hoveredWindows.removeAll { $0.id == id }
+        windowElements.removeValue(forKey: id)
+        if hoveredWindows.isEmpty { hidePreview() }
+    }
+
+    func snapWindow(id: String, zone: WindowSnapZone) {
+        guard let element = windowElements[id] else { return }
+        let pid = hoveredAppPID
+        hidePreview()
+        if let app = NSRunningApplication(processIdentifier: pid) {
+            app.unhide()
+            app.activate(options: [])
+        }
+        _ = AXUIElementSetAttributeValue(element, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
+        _ = MenuBarSnapWindow.snap(zone: zone, element: element, pid: pid)
+    }
+
+    func moveWindowNextDisplay(id: String) {
+        guard let element = windowElements[id] else { return }
+        let pid = hoveredAppPID
+        hidePreview()
+        if let app = NSRunningApplication(processIdentifier: pid) {
+            app.unhide()
+            app.activate(options: [])
+        }
+        _ = AXUIElementSetAttributeValue(element, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
+        _ = MenuBarSnapWindow.moveToDisplay(delta: 1, element: element, pid: pid)
     }
 
     private func installMonitors() {
@@ -124,16 +176,27 @@ final class DockUtilityController {
             hidePreview()
             return
         }
-        let windows = readWindows(of: target.pid)
+        let windows = readWindowsAcrossSpaces(of: target.pid)
         guard !windows.isEmpty else {
             hidePreview()
             return
         }
+        let changedApp = hoveredAppPID != target.pid
+        if changedApp {
+            thumbnailTask?.cancel()
+            thumbnailTask = nil
+            if !thumbnails.isEmpty { thumbnails = [:] }
+        }
         hoveredAppName = target.name
         hoveredAppPID = target.pid
         hoveredWindows = windows.map(\.summary)
-        windowElements = Dictionary(uniqueKeysWithValues: windows.map { ($0.summary.id, $0.element) })
+        windowElements = Dictionary(uniqueKeysWithValues: windows.compactMap { item in
+            item.element.map { (item.summary.id, $0) }
+        })
         showPreview(near: screenPoint)
+        if CGPreflightScreenCaptureAccess(), changedApp || thumbnails.isEmpty {
+            capturePreviewThumbnails(for: hoveredWindows)
+        }
     }
 
     private func handleDockClick(at screenPoint: NSPoint, isMiddle: Bool, isLeft: Bool, scrollY: Double) {
@@ -152,7 +215,8 @@ final class DockUtilityController {
             isMiddleClick: isMiddle,
             scrollDeltaY: isLeft ? 0 : scrollY,
             isAppRunning: !app.isTerminated,
-            isFrontmost: front
+            isFrontmost: front,
+            clickMode: clickMode
         )
         switch action {
         case .none:
@@ -172,9 +236,24 @@ final class DockUtilityController {
                 app.activate(options: [])
             }
         case .minimizeAll:
-            for item in readWindows(of: target.pid) {
+            for item in readAXWindows(of: target.pid) {
                 _ = AXUIElementSetAttributeValue(item.element, kAXMinimizedAttribute as CFString, kCFBooleanTrue)
             }
+        case .cycleWindows:
+            // Sort stably by cgWindowID so raising a window doesn't reshuffle index 0 and oscillate between 2 windows.
+            let windows = readAXWindows(of: target.pid).sorted { lhs, rhs in
+                let leftID = lhs.summary.cgWindowID ?? UInt32.max
+                let rightID = rhs.summary.cgWindowID ?? UInt32.max
+                if leftID != rightID { return leftID < rightID }
+                return lhs.summary.id < rhs.summary.id
+            }
+            guard windows.count > 1 else { break }
+            let current = cycleIndexByPID[target.pid] ?? 0
+            let next = ZeusRustWindows.dockCycleNext(count: windows.count, current: current)
+            cycleIndexByPID[target.pid] = next
+            let chosen = windows[next].element
+            _ = AXUIElementSetAttributeValue(chosen, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
+            _ = AXUIElementPerformAction(chosen, kAXRaiseAction as CFString)
         }
     }
 
@@ -201,7 +280,7 @@ final class DockUtilityController {
         return (running.processIdentifier, running.localizedName ?? bundleID)
     }
 
-    private func readWindows(of pid: pid_t) -> [(summary: DockUtilityPolicy.WindowSummary, element: AXUIElement)] {
+    private func readAXWindows(of pid: pid_t) -> [(summary: DockUtilityPolicy.WindowSummary, element: AXUIElement)] {
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, 0.15)
         var rawWindows: CFTypeRef?
@@ -215,18 +294,86 @@ final class DockUtilityController {
             var rawMin: CFTypeRef?
             let minimized = (AXUIElementCopyAttributeValue(win, kAXMinimizedAttribute as CFString, &rawMin) == .success
                 ? (rawMin as? Bool) : nil) ?? false
+            let wid = MenuBarSnapWindow.cgWindowID(of: win)
             let label = title.isEmpty ? "Window \(index + 1)" : title
-            let summary = DockUtilityPolicy.WindowSummary(id: "\(pid):\(index)", title: label, isMinimized: minimized)
+            let summary = DockUtilityPolicy.WindowSummary(
+                id: wid.map { "\(pid):wid:\($0)" } ?? "\(pid):\(index)",
+                title: label,
+                isMinimized: minimized,
+                cgWindowID: wid,
+                spaceLabel: minimized ? "Minimized" : "Current Space"
+            )
             out.append((summary, win))
         }
         return out
     }
 
+    /// Merges current-Space AX windows with other-Space standard windows reported by `CGWindowListCopyWindowInfo`.
+    private func readWindowsAcrossSpaces(of pid: pid_t) -> [(summary: DockUtilityPolicy.WindowSummary, element: AXUIElement?)] {
+        let axList = readAXWindows(of: pid)
+        var merged: [(DockUtilityPolicy.WindowSummary, AXUIElement?)] = axList.map { ($0.summary, $0.element) }
+        var seenWIDs = Set(axList.compactMap { $0.summary.cgWindowID })
+
+        if let rawList = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] {
+            for info in rawList where merged.count < 8 {
+                guard (info[kCGWindowLayer as String] as? Int ?? -1) == 0,
+                      let owner = info[kCGWindowOwnerPID as String] as? pid_t,
+                      owner == pid,
+                      let wid = info[kCGWindowNumber as String] as? CGWindowID,
+                      !seenWIDs.contains(wid),
+                      let bounds = info[kCGWindowBounds as String] as? [String: Any],
+                      let w = bounds["Width"] as? Double, let h = bounds["Height"] as? Double,
+                      w >= 80, h >= 60 else { continue }
+                seenWIDs.insert(wid)
+                let title = ((info[kCGWindowName as String] as? String) ?? "")
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                let summary = DockUtilityPolicy.WindowSummary(
+                    id: "\(pid):wid:\(wid)",
+                    title: title.isEmpty ? "Window on another Space" : title,
+                    isMinimized: false,
+                    cgWindowID: wid,
+                    spaceLabel: "Other Space"
+                )
+                merged.append((summary, nil))
+            }
+        }
+        return merged
+    }
+
+    private func capturePreviewThumbnails(for summaries: [DockUtilityPolicy.WindowSummary]) {
+        thumbnailTask?.cancel()
+        // Only capture live previews when Screen Recording is already granted; never prompt on Dock hover.
+        guard CGPreflightScreenCaptureAccess() else {
+            thumbnails = [:]
+            return
+        }
+        let targetIDs = Set(summaries.compactMap(\.cgWindowID))
+        guard !targetIDs.isEmpty else { return }
+        thumbnailTask = Task { @MainActor [weak self] in
+            do {
+                let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: false)
+                for win in content.windows where targetIDs.contains(win.windowID) {
+                    if Task.isCancelled { return }
+                    let filter = SCContentFilter(desktopIndependentWindow: win)
+                    let config = SCStreamConfiguration()
+                    config.width = 220
+                    config.height = 136
+                    config.showsCursor = false
+                    if let cgImage = try? await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config) {
+                        self?.thumbnails[win.windowID] = NSImage(cgImage: cgImage, size: NSSize(width: 110, height: 68))
+                    }
+                }
+            } catch {
+                // Keep icon fallback silently.
+            }
+        }
+    }
+
     private func showPreview(near screenPoint: NSPoint) {
         let screen = NSScreen.screens.first { $0.frame.contains(screenPoint) } ?? NSScreen.main
         guard let screen else { return }
-        let width = min(520.0, max(200.0, Double(hoveredWindows.count) * 164.0 + 16.0))
-        let height = 96.0
+        let width = min(640.0, max(220.0, Double(hoveredWindows.count) * 184.0 + 18.0))
+        let height = CGPreflightScreenCaptureAccess() ? 168.0 : 122.0
         let screenFrame = DisplayDesk.Frame(
             x: Double(screen.frame.origin.x),
             y: Double(screen.frame.origin.y),
@@ -263,8 +410,11 @@ final class DockUtilityController {
     }
 
     private func hidePreview() {
+        thumbnailTask?.cancel()
+        thumbnailTask = nil
         panel?.orderOut(nil)
         hoveredWindows = []
+        thumbnails = [:]
         windowElements.removeAll()
     }
 
@@ -327,29 +477,59 @@ private struct DockPreviewStripView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(controller.hoveredWindows) { win in
-                        Button {
-                            controller.activateWindow(id: win.id)
-                        } label: {
-                            VStack(alignment: .leading, spacing: 4) {
-                                HStack(spacing: 4) {
-                                    Image(systemName: win.isMinimized ? "minus.square" : "macwindow")
-                                        .font(.system(size: 11, weight: .semibold))
-                                        .foregroundStyle(Theme.accent)
-                                    Text(win.title)
-                                        .font(TopBarStyle.label(11, .semibold))
-                                        .foregroundStyle(Theme.cloudPrimary)
-                                        .lineLimit(1)
+                        VStack(alignment: .leading, spacing: 5) {
+                            Button {
+                                controller.activateWindow(id: win.id)
+                            } label: {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    if let wid = win.cgWindowID, let thumb = controller.thumbnails[wid] {
+                                        Image(nsImage: thumb)
+                                            .resizable()
+                                            .aspectRatio(contentMode: .fill)
+                                            .frame(width: 152, height: 68)
+                                            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                    }
+                                    HStack(spacing: 4) {
+                                        Image(systemName: win.isMinimized ? "minus.square" : "macwindow")
+                                            .font(.system(size: 11, weight: .semibold))
+                                            .foregroundStyle(Theme.accent)
+                                        Text(win.title)
+                                            .font(TopBarStyle.label(11, .semibold))
+                                            .foregroundStyle(Theme.cloudPrimary)
+                                            .lineLimit(1)
+                                    }
+                                    Text(win.spaceLabel ?? (win.isMinimized ? "Minimized" : "Open"))
+                                        .font(TopBarStyle.label(9.5))
+                                        .foregroundStyle(Theme.cloudQuiet)
                                 }
-                                Text(win.isMinimized ? "Minimized" : "Open")
-                                    .font(TopBarStyle.label(9.5))
-                                    .foregroundStyle(Theme.cloudQuiet)
                             }
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 8)
-                            .frame(width: 152, alignment: .leading)
-                            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.08)))
+                            .buttonStyle(.plain)
+
+                            if controller.canMutateWindow(id: win.id) {
+                                HStack(spacing: 5) {
+                                    miniAction("rectangle.lefthalf.filled", label: "Snap left") {
+                                        controller.snapWindow(id: win.id, zone: .leftHalf)
+                                    }
+                                    miniAction("rectangle.righthalf.filled", label: "Snap right") {
+                                        controller.snapWindow(id: win.id, zone: .rightHalf)
+                                    }
+                                    miniAction("arrow.up.left.and.arrow.down.right", label: "Fill screen") {
+                                        controller.snapWindow(id: win.id, zone: .fill)
+                                    }
+                                    miniAction("display.2", label: "Move to next display") {
+                                        controller.moveWindowNextDisplay(id: win.id)
+                                    }
+                                    Spacer(minLength: 0)
+                                    miniAction("xmark", label: "Close window") {
+                                        controller.closeWindow(id: win.id)
+                                    }
+                                }
+                            }
                         }
-                        .buttonStyle(.plain)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 8)
+                        .frame(width: 172, alignment: .leading)
+                        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.08)))
                     }
                 }
             }
@@ -360,5 +540,17 @@ private struct DockPreviewStripView: View {
                 .fill(Color.black.opacity(0.92))
                 .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
         )
+    }
+
+    private func miniAction(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(Theme.cloudSecondary)
+                .frame(width: 20, height: 18)
+                .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Color.white.opacity(0.08)))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
     }
 }

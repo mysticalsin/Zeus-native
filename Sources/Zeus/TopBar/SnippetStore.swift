@@ -54,7 +54,10 @@ final class SnippetStore {
         let before = state
         let after = SnippetDesk.reduce(before, .save(trigger: trigger, body: body))
         state = after
-        if after != before { persist() }
+        if after != before {
+            persist()
+            KeyboardUtilityController.shared.refreshSnippetTriggers()
+        }
         return SnippetDesk.saveReadout(trigger: trigger, body: body)
     }
 
@@ -63,7 +66,10 @@ final class SnippetStore {
         let before = state
         let after = SnippetDesk.reduce(before, .remove(trigger: trigger))
         state = after
-        if after != before { persist() }
+        if after != before {
+            persist()
+            KeyboardUtilityController.shared.refreshSnippetTriggers()
+        }
     }
 
     func togglePin(trigger: String) {

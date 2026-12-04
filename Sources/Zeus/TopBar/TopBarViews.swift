@@ -1585,13 +1585,39 @@ struct ClipboardPage: View {
                                 HStack(spacing: 6) {
                                     ForEach(SnippetStore.shared.snippets) { snippet in
                                         HStack(spacing: 4) {
+                                            Button {
+                                                SnippetStore.shared.togglePin(trigger: snippet.trigger)
+                                            } label: {
+                                                Image(systemName: snippet.pinned ? "pin.fill" : "pin")
+                                                    .font(.system(size: 8.5, weight: .semibold))
+                                                    .foregroundStyle(snippet.pinned ? Theme.accent : Theme.cloudQuiet)
+                                            }
+                                            .buttonStyle(.plain)
+                                            .accessibilityLabel(snippet.pinned ? "Unpin snippet \(snippet.trigger)" : "Pin snippet \(snippet.trigger)")
                                             Button(snippet.trigger) {
                                                 let expanded = SnippetStore.shared.expand(trigger: snippet.trigger) ?? snippet.body
-                                                ScreenUtilitiesController.copyPlainString(expanded, topBar: topBar)
+                                                let ownPID = ProcessInfo.processInfo.processIdentifier
+                                                let zeusHasFocus = NSApp.keyWindow != nil
+                                                    || NSWorkspace.shared.frontmostApplication?.processIdentifier == ownPID
+                                                if zeusHasFocus {
+                                                    ScreenUtilitiesController.copyPlainString(expanded, topBar: topBar)
+                                                } else {
+                                                    ScreenUtilitiesController.pasteTextDirect(expanded, topBar: topBar)
+                                                }
                                             }
                                             .buttonStyle(PressableStyle())
                                             .font(TopBarStyle.label(10, .semibold))
                                             .foregroundStyle(Theme.cloudPrimary)
+                                            Button {
+                                                newTrigger = snippet.trigger
+                                                newBody = snippet.body
+                                            } label: {
+                                                Image(systemName: "pencil")
+                                                    .font(.system(size: 8.5, weight: .semibold))
+                                                    .foregroundStyle(Theme.cloudQuiet)
+                                            }
+                                            .buttonStyle(.plain)
+                                            .accessibilityLabel("Edit snippet \(snippet.trigger)")
                                             Button {
                                                 SnippetStore.shared.remove(trigger: snippet.trigger)
                                             } label: {

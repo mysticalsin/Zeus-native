@@ -79,6 +79,8 @@ final class TopBarServices {
         SleepBluetoothController.shared.launch()
         DockUtilityController.shared.sync()
         MouseUtilityController.shared.sync()
+        KeyboardUtilityController.shared.sync()
+        WindowUtilitiesController.shared.sync()
         FinderUtilityController.shared.sync()
 
         every(1) { [weak self] in
@@ -132,6 +134,9 @@ final class TopBarServices {
         ScreenUtilitiesController.shared.cancelOCRSelection()
         DockUtilityController.shared.stop()
         MouseUtilityController.shared.stop()
+        KeyboardUtilityController.shared.stop()
+        WindowUtilitiesController.shared.stop()
+        AppWindowSwitcherController.shared.close()
         FinderUtilityController.shared.stop()
         CameraPreviewController.shared.close()
         CommandBarController.shared.close()

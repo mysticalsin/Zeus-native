@@ -90,56 +90,348 @@ struct GSUtilitiesCards: View {
                 .padding(.vertical, 6)
         }
 
-        GSCard("Dock, Mouse & Finder") {
+        GSCard("Windows & Dock") {
+            GSToggleRow(
+                symbol: "rectangle.stack",
+                title: "App and window switcher HUD",
+                text: "Search and switch open windows across displays. Live previews appear only when Screen Recording is already granted.",
+                isOn: store.boolBinding(WindowUtilitiesPolicy.appSwitcherSettingID)
+            )
+            if store.bool(WindowUtilitiesPolicy.appSwitcherSettingID) {
+                HStack {
+                    Spacer()
+                    Button("Open switcher now") { AppWindowSwitcherController.shared.open() }
+                        .buttonStyle(GSButtonStyle())
+                }
+                .padding(.bottom, 8)
+            }
+            GSDivider()
             GSToggleRow(
                 symbol: "dock.rectangle",
                 title: "Dock window previews",
-                text: "Hovering a running app on the Dock shows a clickable window strip. Needs Accessibility.",
-                isOn: store.boolBinding("dock.preview")
+                text: "Hovering a running app on the Dock shows a window strip with switch, snap, move, and close actions.",
+                isOn: store.boolBinding(DockUtilityPolicy.previewSettingID)
             )
             GSDivider()
             GSToggleRow(
                 symbol: "cursorarrow.click.2",
                 title: "Dock icon click and scroll actions",
-                text: "Middle-click quits an app, scroll down minimizes windows, scroll up raises or hides it.",
-                isOn: store.boolBinding("dock.clickActions")
+                text: "Click an active Dock icon to hide, minimize, or cycle windows; middle-click quits; scroll minimizes or raises.",
+                isOn: store.boolBinding(DockUtilityPolicy.clickActionsSettingID)
+            )
+            if store.bool(DockUtilityPolicy.clickActionsSettingID) {
+                GSDivider()
+                GSRow(symbol: "hand.point.up.left", title: "Active Dock click action") {
+                    GSPopup(
+                        selection: store.stringBinding(DockUtilityPolicy.clickModeSettingID),
+                        options: DockUtilityPolicy.ClickMode.allCases.map(\.rawValue),
+                        label: "Active Dock click action"
+                    )
+                }
+            }
+            GSDivider()
+            GSToggleRow(
+                symbol: "arrow.up.left.and.arrow.down.right",
+                title: "Green button fills screen without new Space",
+                text: "Clicking a window green button fills the current display. Option-click keeps native fullscreen.",
+                isOn: store.boolBinding(WindowUtilitiesPolicy.greenButtonMaximizeSettingID)
             )
             GSDivider()
             GSToggleRow(
+                symbol: "rectangle.split.2x2",
+                title: "Screen-edge drag to snap",
+                text: "Drag a window titlebar to a screen edge or corner to preview and snap into halves, quarters, or fill.",
+                isOn: store.boolBinding(WindowUtilitiesPolicy.edgeSnapSettingID)
+            )
+            GSDivider()
+            GSToggleRow(
+                symbol: "arrow.up.and.down.and.arrow.left.and.right",
+                title: "Modifier-drag move and resize",
+                text: "Hold Control+Option to drag-move any window, or Control+Option+Shift to drag-resize it.",
+                isOn: store.boolBinding(WindowUtilitiesPolicy.modifierDragSettingID)
+            )
+            GSDivider()
+            GSToggleRow(
+                symbol: "square.grid.3x1.below.line.grid.1x2",
+                title: "Fixed Space order",
+                text: "Stops macOS from rearranging Spaces by recent use and restores your previous setting when turned off.",
+                isOn: store.boolBinding(WindowUtilitiesPolicy.fixedSpaceOrderSettingID)
+            )
+            GSDivider()
+            GSToggleRow(
+                symbol: "cursorarrow.motionlines",
+                title: "Focus follows mouse",
+                text: "Raises the window under the pointer after the chosen hover pause.",
+                isOn: store.boolBinding(WindowUtilitiesPolicy.focusFollowsMouseSettingID)
+            )
+            if store.bool(WindowUtilitiesPolicy.focusFollowsMouseSettingID) {
+                GSDivider()
+                GSRow(symbol: "timer", title: "Focus hover pause") {
+                    GSPopup(
+                        selection: store.stringBinding(WindowUtilitiesPolicy.focusDelaySettingID),
+                        options: WindowUtilitiesPolicy.focusDelayChoices,
+                        label: "Focus hover pause"
+                    )
+                }
+            }
+            GSDivider()
+            GSToggleRow(
+                symbol: "xmark.app",
+                title: "Quit selected apps when last window closes",
+                text: "Quits listed apps automatically when their last standard window closes.",
+                isOn: store.boolBinding(WindowUtilitiesPolicy.quitOnCloseSettingID)
+            )
+            if store.bool(WindowUtilitiesPolicy.quitOnCloseSettingID) {
+                GSDivider()
+                GSRow(symbol: "app.badge", title: "Apps to quit on close") {
+                    TextField("Preview, TextEdit", text: store.stringBinding(WindowUtilitiesPolicy.quitOnCloseAppsSettingID))
+                        .textFieldStyle(.roundedBorder)
+                        .snapshotSafeText(store.string(WindowUtilitiesPolicy.quitOnCloseAppsSettingID), placeholder: "Preview, TextEdit")
+                        .frame(width: 190)
+                }
+            }
+            GSDivider()
+            GSToggleRow(
+                symbol: "shield.lefthalf.filled",
+                title: "Quit and close protection",
+                text: "Prevents accidental Cmd+Q or Cmd+W using hold, double press, or Option.",
+                isOn: store.boolBinding(WindowUtilitiesPolicy.quitProtectionSettingID)
+            )
+            if store.bool(WindowUtilitiesPolicy.quitProtectionSettingID) {
+                GSDivider()
+                GSRow(symbol: "command", title: "Protected shortcuts") {
+                    GSPopup(
+                        selection: store.stringBinding(WindowUtilitiesPolicy.quitProtectionScopeSettingID),
+                        options: WindowUtilitiesPolicy.quitScopeChoices,
+                        label: "Protected shortcuts"
+                    )
+                }
+                GSDivider()
+                GSRow(symbol: "hand.raised", title: "Confirmation method") {
+                    GSPopup(
+                        selection: store.stringBinding(WindowUtilitiesPolicy.quitProtectionModeSettingID),
+                        options: WindowUtilitiesPolicy.quitModeChoices,
+                        label: "Quit confirmation method"
+                    )
+                }
+                GSDivider()
+                GSRow(symbol: "app.dashed", title: "Protected apps (blank for all)") {
+                    TextField("Safari, Xcode", text: store.stringBinding(WindowUtilitiesPolicy.quitProtectionAppsSettingID))
+                        .textFieldStyle(.roundedBorder)
+                        .snapshotSafeText(store.string(WindowUtilitiesPolicy.quitProtectionAppsSettingID), placeholder: "Safari, Xcode")
+                        .frame(width: 190)
+                }
+            }
+        }
+
+        GSCard("Mouse, Trackpad & Keyboard") {
+            GSToggleRow(
                 symbol: "computermouse",
                 title: "Reverse external mouse scroll wheel",
-                text: "Flips notched external mouse wheel direction while leaving trackpad scrolling native.",
-                isOn: store.boolBinding("mouse.reverseWheel")
+                text: "Flips notched external mouse vertical direction while leaving trackpad scrolling native.",
+                isOn: store.boolBinding(MouseUtilityTransform.reverseWheelSettingID)
+            )
+            GSDivider()
+            GSToggleRow(
+                symbol: "arrow.left.arrow.right",
+                title: "Reverse external mouse horizontal scroll",
+                text: "Flips horizontal mouse wheel direction independently of the trackpad.",
+                isOn: store.boolBinding(MouseUtilityTransform.reverseHorizontalSettingID)
             )
             GSDivider()
             GSToggleRow(
                 symbol: "scroll",
                 title: "Smooth external mouse wheel",
-                text: "Applies smoother stepping to notched external mouse wheels without altering trackpad gestures.",
-                isOn: store.boolBinding("mouse.smoothScroll")
+                text: "Applies smooth 120 Hz stepping to notched external mouse wheels without altering trackpad gestures.",
+                isOn: store.boolBinding(MouseUtilityTransform.smoothScrollSettingID)
             )
+            if store.bool(MouseUtilityTransform.smoothScrollSettingID) {
+                GSDivider()
+                GSRow(symbol: "speedometer", title: "Smooth scroll speed") {
+                    GSPopup(
+                        selection: store.stringBinding(MouseUtilityTransform.smoothSpeedSettingID),
+                        options: MouseUtilityTransform.speedChoices,
+                        label: "Smooth scroll speed"
+                    )
+                }
+                GSDivider()
+                GSRow(symbol: "waveform.path", title: "Smooth scroll response") {
+                    GSPopup(
+                        selection: store.stringBinding(MouseUtilityTransform.smoothResponseSettingID),
+                        options: MouseUtilityTransform.responseChoices,
+                        label: "Smooth scroll response"
+                    )
+                }
+            }
+            GSDivider()
+            GSToggleRow(
+                symbol: "line.3.horizontal",
+                title: "Linear mouse scrolling",
+                text: "Makes every mouse wheel notch scroll a fixed number of lines regardless of spin speed.",
+                isOn: store.boolBinding(MouseUtilityTransform.linearScrollSettingID)
+            )
+            if store.bool(MouseUtilityTransform.linearScrollSettingID) {
+                GSDivider()
+                GSRow(symbol: "text.alignleft", title: "Lines per wheel notch") {
+                    GSPopup(
+                        selection: store.stringBinding(MouseUtilityTransform.linearScrollLinesSettingID),
+                        options: MouseUtilityTransform.linearLinesChoices,
+                        label: "Lines per wheel notch"
+                    )
+                }
+            }
+            GSDivider()
+            GSRow(symbol: "arrow.left.and.right.square", title: "Scroll sideways while holding key") {
+                GSPopup(
+                    selection: store.stringBinding(MouseUtilityTransform.sidewaysModifierSettingID),
+                    options: MouseUtilityTransform.sidewaysModifierChoices,
+                    label: "Scroll sideways modifier key"
+                )
+            }
             GSDivider()
             GSToggleRow(
                 symbol: "arrow.left.and.right.circle",
-                title: "Linear mouse acceleration",
-                text: "Uses a consistent response curve for external mouse movement.",
-                isOn: store.boolBinding("mouse.linearAccel")
+                title: "Disable pointer acceleration",
+                text: "Disables macOS mouse pointer acceleration and restores your previous setting when turned off.",
+                isOn: store.boolBinding(MouseUtilityTransform.linearAccelSettingID)
             )
             GSDivider()
             GSToggleRow(
                 symbol: "arrow.uturn.backward.circle",
                 title: "Mouse side buttons for Back and Forward",
                 text: "Maps mouse buttons 3 and 4 to Command+[ and Command+].",
-                isOn: store.boolBinding("mouse.sideButtons")
+                isOn: store.boolBinding(MouseUtilityTransform.sideButtonsSettingID)
+            )
+            GSDivider()
+            GSToggleRow(
+                symbol: "computermouse.fill",
+                title: "Custom mouse button shortcuts",
+                text: "Assign actions to extra mouse buttons 3, 4, and 5.",
+                isOn: store.boolBinding(MouseUtilityTransform.buttonShortcutsSettingID)
+            )
+            if store.bool(MouseUtilityTransform.buttonShortcutsSettingID) {
+                GSDivider()
+                GSRow(symbol: "3.circle", title: "Button 3 action") {
+                    GSPopup(
+                        selection: store.stringBinding(MouseUtilityTransform.button3ActionSettingID),
+                        options: MouseUtilityTransform.buttonActionChoices,
+                        label: "Mouse button 3 action"
+                    )
+                }
+                GSDivider()
+                GSRow(symbol: "4.circle", title: "Button 4 action") {
+                    GSPopup(
+                        selection: store.stringBinding(MouseUtilityTransform.button4ActionSettingID),
+                        options: MouseUtilityTransform.buttonActionChoices,
+                        label: "Mouse button 4 action"
+                    )
+                }
+                GSDivider()
+                GSRow(symbol: "5.circle", title: "Button 5 action") {
+                    GSPopup(
+                        selection: store.stringBinding(MouseUtilityTransform.button5ActionSettingID),
+                        options: MouseUtilityTransform.buttonActionChoices,
+                        label: "Mouse button 5 action"
+                    )
+                }
+            }
+            GSDivider()
+            GSToggleRow(
+                symbol: "hand.draw",
+                title: "Mouse button-drag gestures",
+                text: "Hold an extra mouse button and drag left or right for Spaces, up for Mission Control, down for App Expose.",
+                isOn: store.boolBinding(MouseUtilityTransform.buttonDragGesturesSettingID)
+            )
+            GSDivider()
+            GSToggleRow(
+                symbol: "hand.point.up.braille",
+                title: "Three-finger trackpad press as middle click",
+                text: "Turns a quick three-finger trackpad tap into a middle click.",
+                isOn: store.boolBinding(MouseUtilityTransform.threeFingerMiddleClickSettingID)
             )
             GSDivider()
             GSToggleRow(
                 symbol: "hand.tap",
-                title: "Debounce unintended double-clicks",
-                text: "Drops accidental hardware switch bounces within 45 ms.",
-                isOn: store.boolBinding("mouse.debounce")
+                title: "Extra click bounce filter",
+                text: "Drops accidental rapid clicks from worn mouse switches without delaying normal clicks.",
+                isOn: store.boolBinding(MouseUtilityTransform.debounceSettingID)
             )
+            if store.bool(MouseUtilityTransform.debounceSettingID) {
+                GSDivider()
+                GSRow(symbol: "clock", title: "Mouse bounce window") {
+                    GSPopup(
+                        selection: store.stringBinding(MouseUtilityTransform.debounceWindowSettingID),
+                        options: MouseUtilityTransform.debounceWindowChoices,
+                        label: "Mouse bounce window"
+                    )
+                }
+            }
             GSDivider()
+            GSRow(symbol: "hand.raised.slash", title: "Apps to leave alone (mouse)") {
+                TextField("Blender, Figma", text: store.stringBinding(MouseUtilityTransform.excludedAppsSettingID))
+                    .textFieldStyle(.roundedBorder)
+                    .snapshotSafeText(store.string(MouseUtilityTransform.excludedAppsSettingID), placeholder: "Blender, Figma")
+                    .frame(width: 190)
+            }
+            GSDivider()
+            GSToggleRow(
+                symbol: "keyboard",
+                title: "Key debounce",
+                text: "Filters repeated letters from worn keyboard switches while keeping OS key repeat.",
+                isOn: store.boolBinding(KeyDebouncePolicy.enabledSettingID)
+            )
+            if store.bool(KeyDebouncePolicy.enabledSettingID) {
+                GSDivider()
+                GSRow(symbol: "clock", title: "Key debounce window") {
+                    GSPopup(
+                        selection: store.stringBinding(KeyDebouncePolicy.windowSettingID),
+                        options: KeyDebouncePolicy.windowChoices,
+                        label: "Key debounce window"
+                    )
+                }
+            }
+            GSDivider()
+            GSToggleRow(
+                symbol: "capslock",
+                title: "Super key",
+                text: "Uses Caps Lock or a right-side modifier as a Hyper shortcut combo, with a separate tap action.",
+                isOn: store.boolBinding(SuperKeyPolicy.enabledSettingID)
+            )
+            if store.bool(SuperKeyPolicy.enabledSettingID) {
+                GSDivider()
+                GSRow(symbol: "key", title: "Super key trigger") {
+                    GSPopup(
+                        selection: store.stringBinding(SuperKeyPolicy.triggerSettingID),
+                        options: SuperKeyPolicy.triggerChoices,
+                        label: "Super key trigger"
+                    )
+                }
+                GSDivider()
+                GSRow(symbol: "return", title: "Super key tap action") {
+                    GSPopup(
+                        selection: store.stringBinding(SuperKeyPolicy.tapActionSettingID),
+                        options: SuperKeyPolicy.tapActionChoices,
+                        label: "Super key tap action"
+                    )
+                }
+                GSDivider()
+                GSRow(symbol: "app.dashed", title: "Super key excluded apps") {
+                    TextField("Terminal, Emacs", text: store.stringBinding(SuperKeyPolicy.excludedAppsSettingID))
+                        .textFieldStyle(.roundedBorder)
+                        .snapshotSafeText(store.string(SuperKeyPolicy.excludedAppsSettingID), placeholder: "Terminal, Emacs")
+                        .frame(width: 190)
+                }
+            }
+            GSDivider()
+            GSToggleRow(
+                symbol: "text.badge.plus",
+                title: "Auto-expand typed text snippets",
+                text: "Expands saved snippet triggers automatically as you type outside password fields.",
+                isOn: store.boolBinding(SnippetAutoExpandPolicy.enabledSettingID)
+            )
+        }
+
+        GSCard("Finder & Alerts") {
             GSToggleRow(
                 symbol: "scissors",
                 title: "Finder cut and paste (Command+X, Command+V)",

@@ -111,7 +111,7 @@ final class CommandBarController {
             if let topBar { ScreenUtilitiesController.copyPlainString(item.payload, topBar: topBar) }
         case .snippet:
             let expanded = SnippetStore.shared.expand(trigger: item.payload) ?? item.subtitle
-            if let topBar { ScreenUtilitiesController.copyPlainString(expanded, topBar: topBar) }
+            if let topBar { ScreenUtilitiesController.pasteTextDirect(expanded, topBar: topBar, targetPID: priorPID) }
         case .port:
             if let pid = Int32(item.payload) {
                 let stopped = MaintenanceController.shared.stopPort(pid: pid)
@@ -140,6 +140,8 @@ final class CommandBarController {
 
     private func runQuickAction(id: String, topBar: TopBarModel?, priorPID: pid_t) {
         switch id {
+        case "appSwitcher":
+            AppWindowSwitcherController.shared.open()
         case "ocr":
             if let topBar { ScreenUtilitiesController.shared.startRegionOCR(topBar: topBar) }
         case "color":
@@ -151,6 +153,40 @@ final class CommandBarController {
             Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(60))
                 _ = TilingController.shared.fillFocusedWindow()
+            }
+        case "moveNextDisplay":
+            reactivatePriorApp(priorPID)
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(60))
+                _ = MenuBarSnapWindow.moveToDisplay(delta: 1)
+            }
+        case "restoreWindow":
+            reactivatePriorApp(priorPID)
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(60))
+                _ = MenuBarSnapWindow.restorePreviousFrame()
+            }
+        case "snapLeft", "snapRight", "snapTop", "snapBottom", "snapCenter", "snapLeftThird", "snapRightThird":
+            let zone: WindowSnapZone = switch id {
+            case "snapLeft": .leftHalf
+            case "snapRight": .rightHalf
+            case "snapTop": .topHalf
+            case "snapBottom": .bottomHalf
+            case "snapCenter": .center
+            case "snapLeftThird": .leftThird
+            default: .rightThird
+            }
+            reactivatePriorApp(priorPID)
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(60))
+                _ = MenuBarSnapWindow.snap(zone: zone)
+            }
+        case "cycleOutput":
+            let devices = OutputDevices.all()
+            if devices.count > 1, let cur = devices.firstIndex(where: \.isDefault) {
+                let next = devices[(cur + 1) % devices.count]
+                OutputDevices.setDefault(next.id)
+                topBar?.show(.hint("Output: \(next.name)"))
             }
         case "micMute":
             SoundDeskModel.shared.toggleMicrophoneMute()
@@ -471,10 +507,21 @@ final class CommandBarController {
 
     private static func builtInActions() -> [CommandBarEngine.Item] {
         [
+            .init(id: "act:appSwitcher", category: .action, title: "App and window switcher", subtitle: "Search and switch open windows across displays", keywords: "window app switcher tab preview", symbol: "rectangle.stack", payload: "appSwitcher"),
             .init(id: "act:ocr", category: .action, title: "Capture text (OCR)", subtitle: "Drag a screen area to copy text", keywords: "ocr screenshot text copy", symbol: "text.viewfinder", payload: "ocr"),
             .init(id: "act:color", category: .action, title: "Pick color", subtitle: "Sample any pixel as HEX, RGB, HSL, SwiftUI", keywords: "color eyedropper hex rgb", symbol: "eyedropper", payload: "color"),
             .init(id: "act:pastePlain", category: .action, title: "Paste without formatting", subtitle: "Strip styling from the clipboard and paste", keywords: "clipboard plain text paste", symbol: "doc.plaintext", payload: "pastePlain"),
             .init(id: "act:fill", category: .action, title: "Fill window (no Space)", subtitle: "Maximize the front window on this Space", keywords: "window maximize zoom fill", symbol: "arrow.up.left.and.arrow.down.right", payload: "fillWindow"),
+            .init(id: "act:moveNextDisplay", category: .action, title: "Move window to next display", subtitle: "Move front window proportionally to the next screen", keywords: "window monitor screen display move", symbol: "display.2", payload: "moveNextDisplay"),
+            .init(id: "act:restoreWindow", category: .action, title: "Restore previous window frame", subtitle: "Undo the last window snap or move", keywords: "window undo restore previous position", symbol: "arrow.uturn.backward", payload: "restoreWindow"),
+            .init(id: "act:snapLeft", category: .action, title: "Snap window left half", subtitle: "Place front window on left half of screen", keywords: "window tile snap left", symbol: "rectangle.lefthalf.filled", payload: "snapLeft"),
+            .init(id: "act:snapRight", category: .action, title: "Snap window right half", subtitle: "Place front window on right half of screen", keywords: "window tile snap right", symbol: "rectangle.righthalf.filled", payload: "snapRight"),
+            .init(id: "act:snapTop", category: .action, title: "Snap window top half", subtitle: "Place front window on top half of screen", keywords: "window tile snap top", symbol: "rectangle.tophalf.filled", payload: "snapTop"),
+            .init(id: "act:snapBottom", category: .action, title: "Snap window bottom half", subtitle: "Place front window on bottom half of screen", keywords: "window tile snap bottom", symbol: "rectangle.bottomhalf.filled", payload: "snapBottom"),
+            .init(id: "act:snapCenter", category: .action, title: "Center window", subtitle: "Center front window on the current display", keywords: "window tile snap center", symbol: "rectangle.center.inset.filled", payload: "snapCenter"),
+            .init(id: "act:snapLeftThird", category: .action, title: "Snap window left third", subtitle: "Place front window in left third", keywords: "window tile snap third", symbol: "rectangle.split.3x1", payload: "snapLeftThird"),
+            .init(id: "act:snapRightThird", category: .action, title: "Snap window right third", subtitle: "Place front window in right third", keywords: "window tile snap third", symbol: "rectangle.split.3x1", payload: "snapRightThird"),
+            .init(id: "act:cycleOutput", category: .action, title: "Cycle audio output", subtitle: "Switch to the next available output device", keywords: "audio sound speaker output switch", symbol: "speaker.wave.2", payload: "cycleOutput"),
             .init(id: "act:micMute", category: .action, title: "Toggle microphone mute", subtitle: "Mute or unmute the default input", keywords: "mic mute unmute sound", symbol: "mic.slash", payload: "micMute"),
             .init(id: "act:scratchpad", category: .action, title: "Scratchpad", subtitle: "Quick note synced with Home", keywords: "note scratchpad memo", symbol: "square.and.pencil", payload: "scratchpad"),
             .init(id: "act:radial", category: .action, title: "Radial menu", subtitle: "Quick action wheel around the pointer", keywords: "radial wheel quick actions", symbol: "circle.grid.cross", payload: "radialMenu"),

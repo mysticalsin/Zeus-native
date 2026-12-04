@@ -3,5 +3,12 @@
 version = 4
 
 [[package]]
+name = "zeus-utils"
+version = "0.1.0"
+
+[[package]]
 name = "zeus-visual"
 version = "0.1.0"
+dependencies = [
+ "zeus-utils",
+]

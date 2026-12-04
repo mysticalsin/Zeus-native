@@ -64,11 +64,15 @@ zeus_visual_stamp() {
         printf '%s\n' \
           crates/zeus-visual/Cargo.toml \
           crates/zeus-visual/Cargo.lock \
+          crates/zeus-utils/Cargo.toml \
           scripts/build-visual-lib.sh \
           tools/hide-visual-personality.sh \
           tools/rename-personality-object.py
         if [ -d crates/zeus-visual/src ]; then
           find crates/zeus-visual/src -type f -name '*.rs'
+        fi
+        if [ -d crates/zeus-utils/src ]; then
+          find crates/zeus-utils/src -type f -name '*.rs'
         fi
       } | LC_ALL=C sort -u
     )

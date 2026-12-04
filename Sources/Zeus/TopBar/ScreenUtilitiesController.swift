@@ -93,7 +93,42 @@ final class ScreenUtilitiesController {
         topBar.show(.copied(cleaned))
     }
 
-    /// Strips formatting from whatever text is currently on the pasteboard, and pastes into the target app if Accessibility is trusted.
+    /// Pastes arbitrary plain text into the target app while preserving the user's original clipboard content.
+    static func pasteTextDirect(_ text: String, topBar: TopBarModel, targetPID: pid_t? = nil) {
+        guard !text.isEmpty else { return }
+        guard AccessibilityGate.trusted else {
+            copyPlainString(text, topBar: topBar)
+            return
+        }
+        let board = NSPasteboard.general
+        let snapshot = KeyboardUtilityController.snapshotPasteboard(board)
+        topBar.suppressClipboardReceipt = true
+        board.clearContents()
+        board.setString(text, forType: .string)
+        let injectedChange = board.changeCount
+        let myPID = ProcessInfo.processInfo.processIdentifier
+        let pasteAndRestore: @MainActor () -> Void = {
+            Self.postCmdV()
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(160))
+                guard board.changeCount == injectedChange else { return }
+                topBar.suppressClipboardReceipt = true
+                KeyboardUtilityController.restorePasteboard(snapshot, to: board)
+            }
+        }
+        if let pid = targetPID, pid > 0, pid != myPID {
+            NSRunningApplication(processIdentifier: pid)?.activate()
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(70))
+                pasteAndRestore()
+            }
+        } else {
+            pasteAndRestore()
+        }
+    }
+
+    /// Strips formatting from whatever text is currently on the pasteboard, pastes into the target app,
+    /// and restores the original rich pasteboard content afterwards.
     static func pasteWithoutFormatting(topBar: TopBarModel, targetPID: pid_t? = nil) {
         let board = NSPasteboard.general
         guard let raw = board.string(forType: .string), !raw.isEmpty else {
@@ -104,23 +139,14 @@ final class ScreenUtilitiesController {
             from: raw,
             cleanLinks: SettingsStore.shared.bool(ClipboardAutoClearPolicy.cleanLinksSettingID)
         )
-        topBar.suppressClipboardReceipt = true
-        board.clearContents()
-        board.setString(plain, forType: .string)
         guard AccessibilityGate.trusted else {
+            topBar.suppressClipboardReceipt = true
+            board.clearContents()
+            board.setString(plain, forType: .string)
             topBar.show(.copied("Plain text ready"))
             return
         }
-        let myPID = ProcessInfo.processInfo.processIdentifier
-        if let pid = targetPID, pid > 0, pid != myPID {
-            NSRunningApplication(processIdentifier: pid)?.activate()
-            Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(70))
-                Self.postCmdV()
-            }
-        } else {
-            Self.postCmdV()
-        }
+        pasteTextDirect(plain, topBar: topBar, targetPID: targetPID)
     }
 
     private static func postCmdV() {

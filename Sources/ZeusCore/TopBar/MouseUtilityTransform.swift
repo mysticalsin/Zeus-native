@@ -6,34 +6,133 @@ import Foundation
 /// passed through untouched so macOS native trackpad physics remain pristine.
 public enum MouseUtilityTransform {
     public static let reverseWheelSettingID = "mouse.reverseWheel"
+    public static let reverseHorizontalSettingID = "mouse.reverseHorizontal"
     public static let smoothScrollSettingID = "mouse.smoothScroll"
+    public static let smoothSpeedSettingID = "mouse.smoothSpeed"
+    public static let smoothResponseSettingID = "mouse.smoothResponse"
+    public static let linearScrollSettingID = "mouse.linearScroll"
+    public static let linearScrollLinesSettingID = "mouse.linearScrollLines"
+    public static let sidewaysModifierSettingID = "mouse.sidewaysModifier"
     public static let linearAccelSettingID = "mouse.linearAccel"
     public static let sideButtonsSettingID = "mouse.sideButtons"
+    public static let buttonShortcutsSettingID = "mouse.buttonShortcuts"
+    public static let button3ActionSettingID = "mouse.button3Action"
+    public static let button4ActionSettingID = "mouse.button4Action"
+    public static let button5ActionSettingID = "mouse.button5Action"
+    public static let buttonDragGesturesSettingID = "mouse.buttonDragGestures"
+    public static let threeFingerMiddleClickSettingID = "mouse.threeFingerMiddleClick"
     public static let debounceSettingID = "mouse.debounce"
+    public static let debounceWindowSettingID = "mouse.debounceMs"
+    public static let excludedAppsSettingID = "mouse.excludedApps"
+
+    public static let speedChoices: [String] = ["0.5x", "0.75x", "1x", "1.5x", "2x"]
+    public static let responseChoices: [String] = ["Soft", "Balanced", "Snappy"]
+    public static let linearLinesChoices: [String] = ["2 lines", "3 lines", "4 lines", "5 lines", "6 lines", "8 lines"]
+    public static let sidewaysModifierChoices: [String] = ["Off", "Shift", "Option", "Control"]
+    public static let debounceWindowChoices: [String] = ["25 ms", "45 ms", "75 ms", "100 ms"]
+    public static let buttonActionChoices: [String] = [
+        "Back", "Forward", "Mission Control", "App Expose",
+        "Previous Space", "Next Space", "Command Bar", "None",
+    ]
+
+    public enum ButtonBinding: String, Equatable, Sendable, CaseIterable {
+        case back = "Back"
+        case forward = "Forward"
+        case missionControl = "Mission Control"
+        case appExpose = "App Expose"
+        case previousSpace = "Previous Space"
+        case nextSpace = "Next Space"
+        case commandBar = "Command Bar"
+        case none = "None"
+    }
 
     public struct Config: Equatable, Sendable {
         public var reverseWheel: Bool
+        public var reverseHorizontal: Bool
         public var smoothScroll: Bool
+        public var smoothSpeed: Double
+        public var smoothResponse: Double
+        public var linearScroll: Bool
+        public var linearLines: Double
+        public var sidewaysModifierMask: UInt32
         public var linearAcceleration: Bool
         public var sideButtons: Bool
+        public var buttonShortcuts: Bool
+        public var button3: ButtonBinding
+        public var button4: ButtonBinding
+        public var button5: ButtonBinding
+        public var buttonDragGestures: Bool
+        public var threeFingerMiddleClick: Bool
         public var debounceMilliseconds: Double
+        public var excludedApps: Set<String>
 
         public init(
             reverseWheel: Bool = false,
+            reverseHorizontal: Bool = false,
             smoothScroll: Bool = false,
+            smoothSpeed: Double = 1.0,
+            smoothResponse: Double = 22.0,
+            linearScroll: Bool = false,
+            linearLines: Double = 3.0,
+            sidewaysModifierMask: UInt32 = 0,
             linearAcceleration: Bool = false,
             sideButtons: Bool = false,
-            debounceMilliseconds: Double = 0
+            buttonShortcuts: Bool = false,
+            button3: ButtonBinding = .back,
+            button4: ButtonBinding = .forward,
+            button5: ButtonBinding = .missionControl,
+            buttonDragGestures: Bool = false,
+            threeFingerMiddleClick: Bool = false,
+            debounceMilliseconds: Double = 0,
+            excludedApps: Set<String> = []
         ) {
             self.reverseWheel = reverseWheel
+            self.reverseHorizontal = reverseHorizontal
             self.smoothScroll = smoothScroll
+            self.smoothSpeed = smoothSpeed
+            self.smoothResponse = smoothResponse
+            self.linearScroll = linearScroll
+            self.linearLines = linearLines
+            self.sidewaysModifierMask = sidewaysModifierMask
             self.linearAcceleration = linearAcceleration
             self.sideButtons = sideButtons
+            self.buttonShortcuts = buttonShortcuts
+            self.button3 = button3
+            self.button4 = button4
+            self.button5 = button5
+            self.buttonDragGestures = buttonDragGestures
+            self.threeFingerMiddleClick = threeFingerMiddleClick
             self.debounceMilliseconds = debounceMilliseconds
+            self.excludedApps = excludedApps
+        }
+
+        public var needsEventTap: Bool {
+            reverseWheel || reverseHorizontal || smoothScroll || linearScroll
+                || sidewaysModifierMask != 0 || sideButtons || buttonShortcuts
+                || buttonDragGestures || debounceMilliseconds > 0
         }
 
         public var anyActive: Bool {
-            reverseWheel || smoothScroll || linearAcceleration || sideButtons || debounceMilliseconds > 0
+            needsEventTap || linearAcceleration || threeFingerMiddleClick
+        }
+
+        public func binding(forButton button: Int) -> ButtonBinding {
+            if buttonShortcuts {
+                switch button {
+                case 3: return button3
+                case 4: return button4
+                case 5: return button5
+                default: return .none
+                }
+            }
+            if sideButtons {
+                switch button {
+                case 3: return .back
+                case 4: return .forward
+                default: return .none
+                }
+            }
+            return .none
         }
     }
 
@@ -41,6 +140,59 @@ public enum MouseUtilityTransform {
         case back
         case forward
         case passThrough
+    }
+
+    public static func parseSpeed(_ choice: String) -> Double {
+        switch choice {
+        case "0.5x": 0.5
+        case "0.75x": 0.75
+        case "1.5x": 1.5
+        case "2x": 2.0
+        default: 1.0
+        }
+    }
+
+    public static func parseResponse(_ choice: String) -> Double {
+        switch choice {
+        case "Soft": 14.0
+        case "Snappy": 34.0
+        default: 22.0
+        }
+    }
+
+    public static func parseLinearLines(_ choice: String) -> Double {
+        let digits = choice.prefix(while: { $0.isNumber || $0 == "." })
+        let val = Double(digits) ?? 3.0
+        return min(12.0, max(1.0, val))
+    }
+
+    public static func parseDebounceMs(_ choice: String) -> Double {
+        let digits = choice.prefix(while: { $0.isNumber || $0 == "." })
+        let val = Double(digits) ?? 45.0
+        return min(250.0, max(10.0, val))
+    }
+
+    /// Bitmask matching `zeus-utils` Rust `MOD_*` constants (Shift=1, Control=2, Option=4, Command=8).
+    public static func parseSidewaysModifierMask(_ choice: String) -> UInt32 {
+        switch choice {
+        case "Shift": 1 << 0
+        case "Control": 1 << 1
+        case "Option": 1 << 2
+        default: 0
+        }
+    }
+
+    public static func parseExcludedApps(_ raw: String) -> Set<String> {
+        Set(raw.split(whereSeparator: { $0 == "," || $0 == "\n" || $0 == ";" })
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+            .filter { !$0.isEmpty })
+    }
+
+    public static func isAppExcluded(bundleID: String?, appName: String?, excluded: Set<String>) -> Bool {
+        guard !excluded.isEmpty else { return false }
+        if let id = bundleID?.lowercased(), !id.isEmpty, excluded.contains(id) { return true }
+        if let name = appName?.lowercased(), !name.isEmpty, excluded.contains(name) { return true }
+        return false
     }
 
     /// Transforms a scroll-wheel delta for an external notched mouse (`isContinuous == false`).
@@ -51,7 +203,11 @@ public enum MouseUtilityTransform {
         config: Config
     ) -> Double {
         guard !isContinuous, rawDeltaY.isFinite else { return rawDeltaY }
-        return config.reverseWheel ? -rawDeltaY : rawDeltaY
+        var value = rawDeltaY
+        if config.linearScroll, abs(value) > 0 {
+            value = (value > 0 ? 1.0 : -1.0) * config.linearLines
+        }
+        return config.reverseWheel ? -value : value
     }
 
     /// Real temporal smooth-scroll interpolator that converts discrete notched wheel steps into

@@ -1,5 +1,6 @@
 module CZeusVisual {
     header "zeus_visual.h"
+    header "zeus_utils.h"
     link "zeus_visual"
     export *
 }
