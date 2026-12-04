@@ -232,4 +232,46 @@ size_t zeus_utils_parse_agent_logs(
     size_t out_cap
 );
 
+typedef struct ZeusOwnedBytes {
+    uint8_t *_Nullable ptr;
+    size_t len;
+    size_t cap;
+} ZeusOwnedBytes;
+
+void zeus_utils_bytes_free(ZeusOwnedBytes buf);
+
+uint64_t zeus_utils_dir_size_bytes(
+    const uint8_t *_Nullable path_ptr,
+    size_t path_len,
+    const uint8_t *_Nullable allowed_root_ptr,
+    size_t allowed_root_len
+);
+
+ZeusOwnedBytes zeus_utils_scan_cleaner(
+    const uint8_t *_Nullable home_ptr,
+    size_t home_len,
+    const uint8_t *_Nullable installed_ids_ptr,
+    size_t installed_ids_len,
+    uint64_t min_age_days,
+    uint64_t now_epoch_s
+);
+
+ZeusOwnedBytes zeus_utils_scan_app_leftovers(
+    const uint8_t *_Nullable home_ptr,
+    size_t home_len,
+    const uint8_t *_Nullable bundle_id_ptr,
+    size_t bundle_id_len,
+    const uint8_t *_Nullable app_name_ptr,
+    size_t app_name_len,
+    uint64_t now_epoch_s
+);
+
+ZeusOwnedBytes zeus_utils_scan_messaging_downloads(
+    const uint8_t *_Nullable home_ptr,
+    size_t home_len,
+    uint64_t min_age_days,
+    uint64_t min_bytes,
+    uint64_t now_epoch_s
+);
+
 #endif

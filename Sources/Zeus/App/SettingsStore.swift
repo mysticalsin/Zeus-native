@@ -333,6 +333,7 @@ final class SettingsStore {
         "finder.cutPaste", "finder.f2Rename", "finder.pasteImageAsPNG",
         "finder.dmgInstall", "finder.dmgAutoWatch",
         "capture.expiringLink.enabled",
+        "utils.cleaner.reminder",
         "machine.alerts",
     ]
     /// Text/URL options an imported file may never set, because they direct outbound network requests.

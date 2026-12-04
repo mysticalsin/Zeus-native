@@ -827,32 +827,95 @@ struct GSUtilitiesCards: View {
             }
         }
 
-        GSCard("Maintenance (on demand)") {
-            GSRow(symbol: "network", title: "Listening ports", text: "Inspect TCP ports listening on this Mac and stop non-system listeners.") {
-                Button("Scan ports") { maintenance.refreshPorts() }
+        GSCard("App Management (on demand)") {
+            GSRow(symbol: "wrench.and.screwdriver", title: "App Management Suite", text: "Unified updates, Cleaner, Messaging Downloads, App Uninstaller, Homebrew, and TCP/UDP Ports.") {
+                Button("Open App Management") { maintenance.openWindow(tab: .updates) }
                     .buttonStyle(GSButtonStyle())
             }
-            if !maintenance.ports.isEmpty {
-                ForEach(maintenance.ports.prefix(8)) { item in
+            GSDivider()
+            GSRow(symbol: "arrow.down.circle", title: "Unified app updates", text: "Check Mac App Store, Homebrew, Sparkle appcasts, and GitHub Releases on demand.") {
+                HStack(spacing: 8) {
+                    Button("Check all") { maintenance.checkInstalledAppUpdates() }
+                        .buttonStyle(GSButtonStyle())
+                    if maintenance.appUpdates.contains(where: { $0.source == .homebrew || $0.source == .macAppStore }) {
+                        Button("Update all") { maintenance.updateAllManagedApps() }
+                            .buttonStyle(GSButtonStyle())
+                    }
+                    Button("Open") { maintenance.openWindow(tab: .updates) }
+                        .buttonStyle(GSButtonStyle())
+                }
+            }
+            if !maintenance.appUpdates.isEmpty {
+                ForEach(maintenance.appUpdates.prefix(8)) { notice in
                     HStack {
-                        Text(":\(item.port)  \(item.processName) (PID \(item.pid))")
+                        Text("[\(notice.source.rawValue)] \(notice.appName)  \(notice.installedVersion) -> \(notice.latestVersion)")
                             .font(GS.rowText.monospacedDigit())
                             .foregroundStyle(GS.text)
                             .lineLimit(1)
                         Spacer()
-                        if item.canSafelyStop {
-                            Button("Stop") { maintenance.stopPort(pid: item.pid) }
-                                .buttonStyle(GSButtonStyle())
+                        Button(notice.source == .sparkle || notice.source == .githubRelease ? "Download" : "Update") {
+                            maintenance.runSingleUpdate(notice)
                         }
+                        .buttonStyle(GSButtonStyle())
                     }
                     .padding(.leading, 42)
                     .padding(.vertical, 3)
                 }
             }
             GSDivider()
-            GSRow(symbol: "shippingbox", title: "Homebrew packages", text: "Check outdated Homebrew formulae and casks on demand.") {
-                Button("Check Homebrew") { maintenance.checkHomebrew() }
+            GSRow(symbol: "sparkles", title: "Cleaner & Messaging Downloads", text: "Inspect caches, logs, orphaned containers, and messaging attachments before moving to Trash.") {
+                HStack(spacing: 8) {
+                    Button("Open Cleaner") {
+                        maintenance.openWindow(tab: .cleaner)
+                        maintenance.scanCleanerCandidates()
+                    }
                     .buttonStyle(GSButtonStyle())
+                    Button("Messages") {
+                        maintenance.openWindow(tab: .messages)
+                        maintenance.scanMessagingDownloads()
+                    }
+                    .buttonStyle(GSButtonStyle())
+                    Button("Clean old caches") { maintenance.cleanOldUserCaches() }
+                        .buttonStyle(GSButtonStyle())
+                }
+            }
+            GSDivider()
+            GSToggleRow(
+                symbol: "bell",
+                title: "Cleaner reminder",
+                text: "Local reminder to review old caches in App Management; never deletes automatically.",
+                isOn: store.boolBinding(MaintenanceModels.cleanerReminderEnabledSettingID)
+            )
+            if store.bool(MaintenanceModels.cleanerReminderEnabledSettingID) {
+                GSDivider()
+                GSRow(symbol: "calendar", title: "Reminder schedule", text: "Cadence for local Cleaner reminders.") {
+                    GSPopup(
+                        selection: store.stringBinding(MaintenanceModels.cleanerReminderIntervalSettingID),
+                        options: MaintenanceModels.CleanerReminderInterval.allCases.map(\.rawValue),
+                        label: "Reminder schedule"
+                    )
+                }
+            }
+            GSDivider()
+            GSRow(symbol: "trash", title: "App Uninstaller", text: "Browse installed apps and preview all ~/Library leftovers before moving to Trash.") {
+                HStack(spacing: 8) {
+                    Button("Open Uninstaller") {
+                        maintenance.openWindow(tab: .uninstaller)
+                        maintenance.refreshInstalledApps()
+                    }
+                    .buttonStyle(GSButtonStyle())
+                    Button("Choose app...") { pickAppToUninstall() }
+                        .buttonStyle(GSButtonStyle())
+                }
+            }
+            GSDivider()
+            GSRow(symbol: "shippingbox", title: "Homebrew Manager", text: "Search, install, upgrade, and uninstall Homebrew formulae and casks on demand.") {
+                HStack(spacing: 8) {
+                    Button("Check Homebrew") { maintenance.checkHomebrew() }
+                        .buttonStyle(GSButtonStyle())
+                    Button("Open Homebrew") { maintenance.openWindow(tab: .homebrew) }
+                        .buttonStyle(GSButtonStyle())
+                }
             }
             if !maintenance.brewOutdated.isEmpty {
                 ForEach(maintenance.brewOutdated.prefix(8)) { pkg in
@@ -870,34 +933,34 @@ struct GSUtilitiesCards: View {
                 }
             }
             GSDivider()
-            GSRow(symbol: "arrow.down.circle", title: "Third-party app updates", text: "Check installed Sparkle apps over HTTPS on demand.") {
-                Button("Check apps") { maintenance.checkInstalledAppUpdates() }
+            GSRow(symbol: "network", title: "Port Manager", text: "Search active TCP and UDP listeners, inspect command paths, stop or force quit.") {
+                HStack(spacing: 8) {
+                    Button("Scan ports") { maintenance.refreshPorts() }
+                        .buttonStyle(GSButtonStyle())
+                    Button("Open Ports") {
+                        maintenance.openWindow(tab: .ports)
+                        maintenance.refreshPorts()
+                    }
                     .buttonStyle(GSButtonStyle())
+                }
             }
-            if !maintenance.appUpdates.isEmpty {
-                ForEach(maintenance.appUpdates.prefix(8)) { notice in
+            if !maintenance.ports.isEmpty {
+                ForEach(maintenance.ports.prefix(8)) { item in
                     HStack {
-                        Text("\(notice.appName)  \(notice.installedVersion) -> \(notice.latestVersion)")
+                        Text("\(item.protocolKind.rawValue) :\(item.port)  \(item.processName) (PID \(item.pid))")
                             .font(GS.rowText.monospacedDigit())
                             .foregroundStyle(GS.text)
                             .lineLimit(1)
                         Spacer()
-                        if let url = URL(string: notice.downloadURL) {
-                            Button("Download") { NSWorkspace.shared.open(url) }
+                        if item.canSafelyStop {
+                            Button("Stop") { maintenance.stopPort(pid: item.pid) }
+                                .buttonStyle(GSButtonStyle())
+                            Button("Force Kill") { maintenance.forceKillPort(pid: item.pid) }
                                 .buttonStyle(GSButtonStyle())
                         }
                     }
                     .padding(.leading, 42)
                     .padding(.vertical, 3)
-                }
-            }
-            GSDivider()
-            GSRow(symbol: "trash", title: "Cleaner & App Uninstaller", text: "Trash-only cleanup: moves old caches or an app and its ~/Library leftovers to Trash.") {
-                HStack(spacing: 8) {
-                    Button("Clean old caches") { maintenance.cleanOldUserCaches() }
-                        .buttonStyle(GSButtonStyle())
-                    Button("Uninstall app...") { pickAppToUninstall() }
-                        .buttonStyle(GSButtonStyle())
                 }
             }
             if let busy = maintenance.busyMessage {

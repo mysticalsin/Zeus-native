@@ -182,6 +182,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         CaptureEditorController.shared.stopScrollingCapture()
         CaptureEditorController.shared.closeAllPinned()
         MediaToolsController.shared.close()
+        MaintenanceController.shared.closeWindow()
+        MaintenanceController.shared.syncCleanerReminder(topBar: nil)
         DisplayDeskController.shared.stop()
         FanControlController.shared.stop(immediate: true)
         KeepAwakeSession.shared.stopAutoTriggers()
@@ -433,6 +435,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             DisplayDeskController.shared.syncXDR()
             KeepAwakeSession.shared.syncAutoTriggers()
             MachineGlanceModel.shared.syncBackgroundAlerts(topBar: topBar)
+            MaintenanceController.shared.syncCleanerReminder(topBar: topBar)
         }
         if on(.macControl) { startMacControl() }
         if on(.avatarFeed) { startAvatarFeed() }
@@ -2082,6 +2085,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 UsageModel.shared.refresh()
             case CameraPreviewController.settingID:
                 CameraPreviewController.shared.sync()
+            case MaintenanceModels.cleanerReminderEnabledSettingID,
+                 MaintenanceModels.cleanerReminderIntervalSettingID:
+                MaintenanceController.shared.syncCleanerReminder(topBar: self?.topBar)
             default:
                 if id.hasPrefix("shortcut.util.") {
                     KeyboardUtilityController.shared.sync()

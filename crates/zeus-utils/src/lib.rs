@@ -10,6 +10,7 @@ pub mod emoji;
 pub mod fans;
 pub mod ffi;
 pub mod input;
+pub mod scanner;
 pub mod telemetry;
 pub mod url;
 pub mod windows;
