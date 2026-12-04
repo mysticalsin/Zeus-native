@@ -1,0 +1,421 @@
+import AVFoundation
+import Foundation
+import Observation
+import ZeusCore
+
+/// Opt-in real-time bidirectional WebSocket client for Google's Gemini 3.8 Live API
+/// (`gemini-3.8-live` and `gemini-3.8-live-extended-thinking`).
+///
+/// Never connects at launch or opens a microphone by itself. Callers explicitly invoke `connect(...)`,
+/// stream 16 kHz PCM16 audio / optional JPEG frames, receive 24 kHz PCM16 audio + transcripts +
+/// barge-in `interrupted` notifications, and always tear down with `disconnect()`.
+final class GeminiLiveSession: @unchecked Sendable {
+    struct Callbacks: Sendable {
+        var onReady: @Sendable () -> Void = {}
+        var onAudioPCM24k: @Sendable (Data) -> Void = { _ in }
+        var onInputTranscript: @Sendable (String) -> Void = { _ in }
+        var onOutputTranscript: @Sendable (String) -> Void = { _ in }
+        var onInterrupted: @Sendable () -> Void = {}
+        var onTurnComplete: @Sendable () -> Void = {}
+        var onToolCall: @Sendable (String, String, String) -> Void = { _, _, _ in }
+        var onError: @Sendable (String) -> Void = { _ in }
+        var onClose: @Sendable () -> Void = {}
+    }
+
+    private let lock = NSLock()
+    private var session: URLSession?
+    private var socket: URLSessionWebSocketTask?
+    private var callbacks = Callbacks()
+    private var closed = true
+    private var generation: UInt64 = 0
+
+    deinit {
+        disconnect()
+    }
+
+    var isConnected: Bool {
+        lock.withLock { !closed && socket != nil }
+    }
+
+    func connect(
+        apiKey: String,
+        model: GeminiLiveProtocol.Model = .live,
+        voiceName: String = GeminiVoiceCatalog.defaultVoice,
+        systemInstruction: String? = nil,
+        callbacks: Callbacks
+    ) -> Bool {
+        disconnect()
+        guard let request = GeminiLiveProtocol.webSocketRequest(apiKey: apiKey) else {
+            callbacks.onError("Gemini API key is missing.")
+            return false
+        }
+        let urlSession = URLSession(configuration: .ephemeral)
+        let task = urlSession.webSocketTask(with: request)
+        let gen: UInt64 = lock.withLock {
+            self.generation &+= 1
+            self.session = urlSession
+            self.socket = task
+            self.callbacks = callbacks
+            self.closed = false
+            return self.generation
+        }
+        task.resume()
+        let setup = GeminiLiveProtocol.setupJSON(
+            model: model,
+            voiceName: voiceName,
+            systemInstruction: systemInstruction,
+            transcribeAudio: true
+        )
+        sendText(setup)
+        receiveLoop(for: task, generation: gen)
+        return true
+    }
+
+    func sendAudio(samples16k: [Float]) {
+        guard !samples16k.isEmpty else { return }
+        let pcm = PCM16.encode(samples16k)
+        sendText(GeminiLiveProtocol.audioChunkJSON(pcm16k: pcm))
+    }
+
+    func sendImageFrame(jpeg: Data) {
+        guard !jpeg.isEmpty else { return }
+        sendText(GeminiLiveProtocol.imageFrameJSON(jpeg: jpeg))
+    }
+
+    func sendTextTurn(_ text: String, endOfTurn: Bool = true) {
+        let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return }
+        sendText(GeminiLiveProtocol.clientTextJSON(clean, endOfTurn: endOfTurn))
+    }
+
+    func disconnect() {
+        let (activeSocket, activeSession, notifyClose): (URLSessionWebSocketTask?, URLSession?, (@Sendable () -> Void)?) = lock.withLock {
+            let wasOpen = !closed
+            closed = true
+            generation &+= 1
+            let s = socket; socket = nil
+            let u = session; session = nil
+            let cb = wasOpen ? callbacks.onClose : nil
+            callbacks = Callbacks()
+            return (s, u, cb)
+        }
+        activeSocket?.cancel(with: .normalClosure, reason: nil)
+        activeSession?.invalidateAndCancel()
+        notifyClose?()
+    }
+
+    private func isCurrent(_ task: URLSessionWebSocketTask, generation gen: UInt64) -> Bool {
+        lock.withLock { !closed && self.generation == gen && self.socket === task }
+    }
+
+    private func sendText(_ text: String) {
+        let state: (URLSessionWebSocketTask, UInt64)? = lock.withLock {
+            guard !closed, let socket else { return nil }
+            return (socket, generation)
+        }
+        guard let (activeSocket, gen) = state else { return }
+        activeSocket.send(.string(text)) { [weak self] error in
+            guard let self, let error, self.isCurrent(activeSocket, generation: gen) else { return }
+            self.emitError("Live stream send failed: \(error.localizedDescription)")
+        }
+    }
+
+    private func receiveLoop(for activeSocket: URLSessionWebSocketTask, generation gen: UInt64) {
+        guard isCurrent(activeSocket, generation: gen) else { return }
+        activeSocket.receive { [weak self] result in
+            guard let self, self.isCurrent(activeSocket, generation: gen) else { return }
+            switch result {
+            case .success(.string(let text)):
+                self.dispatchEvents(GeminiLiveProtocol.parseServerEvents(text), generation: gen)
+                self.receiveLoop(for: activeSocket, generation: gen)
+            case .success(.data(let data)):
+                let text = String(decoding: data, as: UTF8.self)
+                self.dispatchEvents(GeminiLiveProtocol.parseServerEvents(text), generation: gen)
+                self.receiveLoop(for: activeSocket, generation: gen)
+            case .success:
+                self.receiveLoop(for: activeSocket, generation: gen)
+            case .failure(let error):
+                if self.isCurrent(activeSocket, generation: gen) {
+                    self.emitError("Live connection closed: \(error.localizedDescription)")
+                    self.disconnect()
+                }
+            }
+        }
+    }
+
+    private func dispatchEvents(_ events: [GeminiLiveProtocol.ServerEvent], generation gen: UInt64) {
+        let cb: Callbacks? = lock.withLock { (!closed && generation == gen) ? callbacks : nil }
+        guard let cb else { return }
+        for event in events {
+            switch event {
+            case .setupComplete:
+                cb.onReady()
+            case .audioPCM24k(let pcm):
+                cb.onAudioPCM24k(pcm)
+            case .inputTranscript(let text):
+                cb.onInputTranscript(text)
+            case .outputTranscript(let text):
+                cb.onOutputTranscript(text)
+            case .interrupted:
+                cb.onInterrupted()
+            case .turnComplete:
+                cb.onTurnComplete()
+            case .toolCall(let id, let name, let args):
+                cb.onToolCall(id, name, args)
+            case .goAway(let timeLeft):
+                cb.onError("Gemini Live session ending\(timeLeft.map { " in \($0)" } ?? "").")
+            case .error(let msg):
+                cb.onError(msg)
+            case .unknown:
+                break
+            }
+        }
+    }
+
+    private func emitError(_ message: String) {
+        let onError: (@Sendable (String) -> Void)? = lock.withLock { closed ? nil : callbacks.onError }
+        onError?(message)
+    }
+}
+
+/// Manages one opt-in bidirectional Gemini 3.8 Live voice session:
+/// captures 16 kHz PCM via `SpeechInput` (reusing the audited audio tap) and plays
+/// 24 kHz PCM16 responses through a dedicated `AVAudioPlayerNode` with instant barge-in.
+/// Never opens a socket or microphone at launch.
+@MainActor
+@Observable
+final class GeminiLiveController {
+    static let shared = GeminiLiveController()
+
+    enum State: String, Equatable {
+        case idle, connecting, live, error
+    }
+
+    private(set) var state: State = .idle
+    private(set) var lastInputTranscript = ""
+    private(set) var lastOutputTranscript = ""
+    private(set) var statusMessage = "Idle"
+    private(set) var activeModel: GeminiLiveProtocol.Model = .live
+    private(set) var activeVoice: String = GeminiVoiceCatalog.defaultVoice
+
+    @ObservationIgnored private let liveSession = GeminiLiveSession()
+    @ObservationIgnored private var speechInput: SpeechInput?
+    @ObservationIgnored private var audioEngine: AVAudioEngine?
+    @ObservationIgnored private var playerNode: AVAudioPlayerNode?
+    @ObservationIgnored private var outputFormat: AVAudioFormat?
+    @ObservationIgnored private var pendingPCMByte: UInt8?
+    @ObservationIgnored private var controllerGeneration: UInt64 = 0
+
+    var isRunning: Bool { state == .connecting || state == .live }
+
+    func start(
+        model: GeminiLiveProtocol.Model? = nil,
+        voice: String? = nil,
+        systemInstruction: String? = nil,
+        withMicrophone: Bool = true
+    ) -> Result<String, ZeusMessageError> {
+        guard let apiKey = GeminiTTSVoice.apiKey(), !apiKey.isEmpty else {
+            state = .error
+            statusMessage = "Save a Gemini API key in Settings > Voice first."
+            return .failure(ZeusMessageError(statusMessage))
+        }
+        if withMicrophone, VoicePermissions.mic != .authorized {
+            state = .error
+            statusMessage = "Microphone access is not granted. Enable microphone permission in System Settings first."
+            return .failure(ZeusMessageError(statusMessage))
+        }
+        stop()
+        controllerGeneration &+= 1
+        let gen = controllerGeneration
+
+        let chosenModel = model ?? VoiceSettings.shared.geminiLiveModel
+        let chosenVoice = (voice?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false)
+            ? voice!.trimmingCharacters(in: .whitespacesAndNewlines)
+            : VoiceSettings.shared.geminiVoice
+        activeModel = chosenModel
+        activeVoice = chosenVoice
+        state = .connecting
+        statusMessage = "Connecting to \(chosenModel.title)..."
+        lastInputTranscript = ""
+        lastOutputTranscript = ""
+
+        if withMicrophone {
+            let input = SpeechInput()
+            input.recordsSamples = true
+            input.recognizes = false
+            VoiceTurnController.applyChosenMicrophone(to: input)
+            let sessionRef = liveSession
+            input.onSamples = { samples in
+                sessionRef.sendAudio(samples16k: samples)
+            }
+            speechInput = input
+        }
+
+        let callbacks = GeminiLiveSession.Callbacks(
+            onReady: { [weak self] in
+                Task { @MainActor [weak self] in
+                    guard let self, self.controllerGeneration == gen, self.state == .connecting else { return }
+                    self.state = .live
+                    self.statusMessage = "Live (\(chosenModel.title), \(chosenVoice))"
+                    if let input = self.speechInput {
+                        guard VoicePermissions.mic == .authorized else {
+                            self.statusMessage = "Live connected (mic not authorized; use text turns)."
+                            return
+                        }
+                        do {
+                            _ = try input.start()
+                        } catch {
+                            self.statusMessage = "Live connected (mic unavailable; use text turns)."
+                        }
+                    }
+                }
+            },
+            onAudioPCM24k: { [weak self] data in
+                Task { @MainActor [weak self] in
+                    guard let self, self.controllerGeneration == gen else { return }
+                    self.schedulePCM24k(data)
+                }
+            },
+            onInputTranscript: { [weak self] text in
+                Task { @MainActor [weak self] in
+                    guard let self, self.controllerGeneration == gen else { return }
+                    self.lastInputTranscript += text
+                }
+            },
+            onOutputTranscript: { [weak self] text in
+                Task { @MainActor [weak self] in
+                    guard let self, self.controllerGeneration == gen else { return }
+                    self.lastOutputTranscript += text
+                }
+            },
+            onInterrupted: { [weak self] in
+                Task { @MainActor [weak self] in
+                    guard let self, self.controllerGeneration == gen else { return }
+                    self.flushPlayback()
+                }
+            },
+            onTurnComplete: { [weak self] in
+                Task { @MainActor [weak self] in
+                    guard let self, self.controllerGeneration == gen else { return }
+                    self.pendingPCMByte = nil
+                }
+            },
+            onError: { [weak self] message in
+                Task { @MainActor [weak self] in
+                    guard let self, self.controllerGeneration == gen else { return }
+                    self.state = .error
+                    self.statusMessage = message
+                }
+            },
+            onClose: { [weak self] in
+                Task { @MainActor [weak self] in
+                    guard let self, self.controllerGeneration == gen else { return }
+                    self.teardownIO()
+                    if self.state != .error {
+                        self.state = .idle
+                        self.statusMessage = "Idle"
+                    }
+                }
+            }
+        )
+
+        let started = liveSession.connect(
+            apiKey: apiKey,
+            model: chosenModel,
+            voiceName: chosenVoice,
+            systemInstruction: systemInstruction,
+            callbacks: callbacks
+        )
+        if !started {
+            teardownIO()
+            state = .error
+            statusMessage = "Could not connect to Gemini Live."
+            return .failure(ZeusMessageError(statusMessage))
+        }
+        return .success("Gemini Live started (\(chosenModel.title), voice \(chosenVoice)).")
+    }
+
+    func sendText(_ text: String) -> Result<String, ZeusMessageError> {
+        let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return .failure(ZeusMessageError("Nothing to send.")) }
+        guard isRunning else { return .failure(ZeusMessageError("Gemini Live is not running. Start it first.")) }
+        lastOutputTranscript = ""
+        liveSession.sendTextTurn(clean, endOfTurn: true)
+        return .success("Sent to Gemini Live.")
+    }
+
+    func stop() {
+        controllerGeneration &+= 1
+        liveSession.disconnect()
+        teardownIO()
+        state = .idle
+        statusMessage = "Idle"
+    }
+
+    private func teardownIO() {
+        speechInput?.cancel()
+        speechInput = nil
+        pendingPCMByte = nil
+        playerNode?.stop()
+        audioEngine?.stop()
+        playerNode = nil
+        audioEngine = nil
+        outputFormat = nil
+    }
+
+    private func flushPlayback() {
+        pendingPCMByte = nil
+        playerNode?.stop()
+        if audioEngine?.isRunning == true {
+            playerNode?.play()
+        }
+    }
+
+    private func schedulePCM24k(_ incoming: Data) {
+        let env = ProcessInfo.processInfo.environment
+        let audibleOK = (env["AUDIBLE-OK"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if env["ZEUS_SILENT_TESTS"] == "1" || audibleOK == "0" || audibleOK == "false" { return }
+
+        var raw = Data()
+        if let carry = pendingPCMByte {
+            raw.append(carry)
+            pendingPCMByte = nil
+        }
+        raw.append(incoming)
+        if raw.count % 2 == 1 {
+            pendingPCMByte = raw.removeLast()
+        }
+        let sampleCount = raw.count / 2
+        guard sampleCount > 0 else { return }
+
+        if audioEngine == nil {
+            let engine = AVAudioEngine()
+            let player = AVAudioPlayerNode()
+            guard let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 24_000, channels: 1, interleaved: false) else {
+                return
+            }
+            engine.attach(player)
+            engine.connect(player, to: engine.mainMixerNode, format: format)
+            do {
+                try engine.start()
+                player.play()
+                audioEngine = engine
+                playerNode = player
+                outputFormat = format
+            } catch {
+                return
+            }
+        }
+        guard let format = outputFormat, let player = playerNode,
+              let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(sampleCount)),
+              let dst = buffer.floatChannelData?[0] else { return }
+        buffer.frameLength = AVAudioFrameCount(sampleCount)
+        raw.withUnsafeBytes { bytes in
+            let ints = bytes.bindMemory(to: Int16.self)
+            for i in 0..<sampleCount {
+                dst[i] = Float(Int16(littleEndian: ints[i])) / 32_768.0
+            }
+        }
+        player.scheduleBuffer(buffer)
+    }
+}

@@ -121,6 +121,7 @@ final class FastRaceRun {
             switch message {
             case .text(let id, let text):
                 if state.winner == nil {
+                    guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { break }
                     apply(.firstText(tier: id, atMs: elapsedMs()))
                     if state.winner == id { callbacks.firstText(id, state.winnerLatencyMs ?? 0) }
                 }
@@ -133,8 +134,8 @@ final class FastRaceRun {
                 // An engine that ends with no text is a failure, not a win. One that was already stopped (it lost the
                 // race) ends quietly: that is our own cancel, not an engine fault.
                 guard state.isLive(id) else { break }
-                apply(.tierFailed(tier: id, atMs: elapsedMs()))
                 errors.append("\(id) gave no answer")
+                apply(.tierFailed(tier: id, atMs: elapsedMs()))
             case .failed(let id, let text):
                 // A loser stopped by the winner reports a cancellation error here; it must not be logged, ranked
                 // as a failure or counted against the engine's quota state.

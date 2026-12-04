@@ -5,12 +5,15 @@ import SwiftUI
 @MainActor
 final class MenuBarPanel: NSPanel {
     private var outsideClickMonitor: Any?
+    private var localClickMonitor: Any?
     private let measureContentSize: () -> NSSize
 
     init<Content: View>(rootView: Content) {
-        let hosting = NSHostingController(rootView: rootView)
+        let hosting = FirstMouseHostingView(rootView: rootView.frame(width: Theme.panelWidth))
         measureContentSize = {
-            hosting.sizeThatFits(in: NSSize(width: Theme.panelWidth, height: 10_000))
+            hosting.layoutSubtreeIfNeeded()
+            let fit = hosting.fittingSize
+            return NSSize(width: Theme.panelWidth, height: max(44, fit.height))
         }
         super.init(
             contentRect: NSRect(x: 0, y: 0, width: Theme.panelWidth, height: 200),
@@ -18,15 +21,15 @@ final class MenuBarPanel: NSPanel {
             backing: .buffered,
             defer: false
         )
-        level = .floating
         isFloatingPanel = true
+        level = .floating
         hidesOnDeactivate = false
         isOpaque = false
         backgroundColor = .clear
         hasShadow = true
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
 
-        contentViewController = hosting
+        contentView = hosting
         setAccessibilityLabel("Zeus")
         setAccessibilityRole(.popover)
     }
@@ -37,22 +40,47 @@ final class MenuBarPanel: NSPanel {
     override func cancelOperation(_ sender: Any?) { close() }
 
     func show(below statusItemFrame: NSRect) {
+        removeClickMonitors()
         setContentSize(measureContentSize())
-        let x = statusItemFrame.midX - frame.width / 2
-        let y = statusItemFrame.minY - frame.height - 6
-        setFrameOrigin(NSPoint(x: x, y: y))
+        let screen = NSScreen.screens.first { $0.frame.contains(statusItemFrame.origin) } ?? NSScreen.main
+        var x = statusItemFrame.midX - frame.width / 2
+        var y = statusItemFrame.minY - frame.height - 6
+        if let visible = screen?.visibleFrame {
+            x = min(max(x, visible.minX + 8), visible.maxX - frame.width - 8)
+            y = max(y, visible.minY + 8)
+        }
+        setFrameOrigin(NSPoint(x: x.rounded(), y: y.rounded()))
         makeKeyAndOrderFront(nil)
 
         outsideClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
+            let loc = NSEvent.mouseLocation
+            if statusItemFrame.contains(loc) { return }
             MainActor.assumeIsolated { self?.close() }
+        }
+        localClickMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
+            let loc = NSEvent.mouseLocation
+            if statusItemFrame.contains(loc) { return event }
+            let insidePanel = MainActor.assumeIsolated { self?.frame.contains(loc) ?? false }
+            if !insidePanel {
+                Task { @MainActor [weak self] in self?.close() }
+            }
+            return event
         }
     }
 
-    override func close() {
+    private func removeClickMonitors() {
         if let monitor = outsideClickMonitor {
             NSEvent.removeMonitor(monitor)
             outsideClickMonitor = nil
         }
+        if let monitor = localClickMonitor {
+            NSEvent.removeMonitor(monitor)
+            localClickMonitor = nil
+        }
+    }
+
+    override func close() {
+        removeClickMonitors()
         super.close()
     }
 }

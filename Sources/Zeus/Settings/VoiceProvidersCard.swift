@@ -222,6 +222,7 @@ final class VoiceProvidersController {
             await session.saveKey(providerID: id, key: key)
             await session.select(.provider(id))
             model = await session.card()
+            VoiceSettings.shared.syncFromProviderSession(choice: await session.choice)
             busy = false
         }
     }
@@ -232,6 +233,7 @@ final class VoiceProvidersController {
             await session.select(.provider(id))
             await session.chooseVoice(providerID: id, voiceID: voiceID)
             model = await session.card()
+            VoiceSettings.shared.syncFromProviderSession(choice: await session.choice)
         }
     }
 
@@ -241,6 +243,7 @@ final class VoiceProvidersController {
             if configuringID == id { configuringID = nil }
             keyDraft = ""
             model = await session.card()
+            VoiceSettings.shared.syncFromProviderSession(choice: await session.choice)
         }
     }
 
@@ -266,6 +269,7 @@ final class VoiceProvidersController {
         Task {
             await session.select(choice)
             model = await session.card()
+            VoiceSettings.shared.syncFromProviderSession(choice: await session.choice)
         }
     }
 }

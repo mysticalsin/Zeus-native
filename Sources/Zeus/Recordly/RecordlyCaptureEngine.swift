@@ -273,8 +273,8 @@ final class RecordlyCaptureEngine: NSObject, SCStreamOutput, SCStreamDelegate, @
         }
 
         let configuration = SCStreamConfiguration()
-        configuration.width = max(width, 2)
-        configuration.height = max(height, 2)
+        configuration.width = max(width & ~1, 2)
+        configuration.height = max(height & ~1, 2)
         configuration.minimumFrameInterval = CMTime(value: 1, timescale: 30)
         // The export currently crops the recorded image; it does not render a replacement cursor.
         configuration.showsCursor = true

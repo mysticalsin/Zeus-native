@@ -53,10 +53,41 @@ public enum GeminiVoiceCatalog {
         CatalogVoice("Vindemiatrix", "Gentle"), CatalogVoice("Zephyr", "Bright"), CatalogVoice("Zubenelgenubi", "Casual"),
     ]
 
-    /// A stored name that is one of the 30 (matched without regard to case), else the default.
+    /// True for Gemini 3.8 custom Voice Design / Voice Remixing / Voice Replication identifiers
+    /// (`voice_...` persistent IDs or `voicekey_...` stateless replication keys).
+    public static func isCustomVoiceID(_ value: String) -> Bool {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.count <= 128 else { return false }
+        let suffix: Substring
+        if trimmed.hasPrefix("voice_") {
+            suffix = trimmed.dropFirst("voice_".count)
+        } else if trimmed.hasPrefix("voicekey_") {
+            suffix = trimmed.dropFirst("voicekey_".count)
+        } else {
+            return false
+        }
+        guard suffix.count >= 2 else { return false }
+        return suffix.unicodeScalars.allSatisfy { scalar in
+            (scalar.value >= 0x30 && scalar.value <= 0x39)
+                || (scalar.value >= 0x41 && scalar.value <= 0x5A)
+                || (scalar.value >= 0x61 && scalar.value <= 0x7A)
+                || scalar == "_" || scalar == "-"
+        }
+    }
+
+    /// A stored name that is one of the 30 prebuilt voices (matched without regard to case) or a valid
+    /// Gemini 3.8 custom `voice_...` / `voicekey_...` ID, else the default.
     public static func resolve(stored: String?) -> String {
-        guard let stored else { return defaultVoice }
-        return voices.first { $0.id.caseInsensitiveCompare(stored) == .orderedSame }?.id ?? defaultVoice
+        guard let raw = stored?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
+            return defaultVoice
+        }
+        if let match = voices.first(where: { $0.id.caseInsensitiveCompare(raw) == .orderedSame }) {
+            return match.id
+        }
+        if isCustomVoiceID(raw) {
+            return raw
+        }
+        return defaultVoice
     }
 }
 

@@ -38,6 +38,16 @@ final class PointingProviderHealth {
     private let now: () -> TimeInterval
     init(now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) { self.now = now }
 
+    /// Immediate cached health only, without blocking key-up on network probes.
+    func cachedResults(for paths: [PointingProviderPath]) -> [PointingProviderPath: Bool] {
+        let current = now()
+        var out: [PointingProviderPath: Bool] = [:]
+        for path in paths {
+            if let hit = cache[path], current - hit.at < Self.lifetime { out[path] = hit.ok }
+        }
+        return out
+    }
+
     func results(for paths: [PointingProviderPath]) async -> [PointingProviderPath: Bool] {
         let current = now()
         var out: [PointingProviderPath: Bool] = [:]
@@ -109,7 +119,7 @@ enum PointingHTTP {
 /// (`"stream": true`, SSE, `x-api-key` header).
 @MainActor
 final class PointingAnthropicProvider: ExplanationModelProviding {
-    static let endpoint = URL(string: "https://api.anthropic.com/v1/messages")!
+    nonisolated static let endpoint = URL(string: "https://api.anthropic.com/v1/messages")!
     // Verify: the streaming docs now show `anthropic-version: 2026-10-21`. This uses 2023-06-01 like
     // AnthropicAPIProvider, which the API still accepts. Re-check before shipping.
     nonisolated static let version = "2023-06-01"
@@ -123,7 +133,7 @@ final class PointingAnthropicProvider: ExplanationModelProviding {
         return ModelCap.httpModel(.anthropic, tier: .deep) ?? "claude-sonnet-4-5"
     }
 
-    static func request(_ input: ExplanationModelRequest, key: String, model: String) throws -> URLRequest {
+    nonisolated static func request(_ input: ExplanationModelRequest, key: String, model: String) throws -> URLRequest {
         try ExplanationSceneReducer.validate(input.scene)
         guard input.scene.revision < ExplanationLimits.revision, input.pointing != nil,
               input.prompt.utf8.count <= 16_384, !input.prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
@@ -155,7 +165,11 @@ final class PointingAnthropicProvider: ExplanationModelProviding {
                  receive: @escaping @MainActor (ExplanationEvent) async throws -> Void) async throws {
         try Task.checkCancellation()
         guard let key = key(), !key.isEmpty else { throw ExplanationProviderError.classified(.auth, provider: "Anthropic") }
-        let request = try Self.request(input, key: key, model: Self.model())
+        let chosenModel = Self.model()
+        let request = try await Task.detached(priority: .userInitiated) {
+            try Self.request(input, key: key, model: chosenModel)
+        }.value
+        try Task.checkCancellation()
         let events = Self.stream(request, sessionID: input.scene.sessionID, turnID: input.turnID,
                                  sceneID: input.scene.sceneID, baseRevision: input.scene.revision,
                                  profile: input.pointing.map { .v3(candidateIDs: $0.candidateIDs) } ?? .v1)
@@ -518,13 +532,19 @@ final class PointingProviders {
         }
     }
 
-    /// Chooses and orders the paths for the next turn. Returns them (empty means nothing is configured).
+    /// Chooses and orders the paths for the next turn without stalling key-up on remote health checks.
+    /// Returns them (empty means nothing is configured).
     @discardableResult
     func prepareTurn() async -> [PointingProviderPath] {
         let credentials = PointingCredentials.available(anyLLMComplete: anyLLMComplete())
         let selected = choice()
         let candidates = selected.path.map { [$0] } ?? PointingProviderSelector.defaultOrder.filter { credentials.contains($0) }
-        let healthy = selected == .auto ? await health.results(for: candidates) : [:]
+        let healthy = selected == .auto ? health.cachedResults(for: candidates) : [:]
+        if selected == .auto, !candidates.isEmpty {
+            let probeTargets = candidates
+            let healthRef = health
+            Task { @MainActor in _ = await healthRef.results(for: probeTargets) }
+        }
         let order = PointingProviderSelector.order(choice: selected, credentials: credentials, health: healthy,
                                                    latency: book, now: now())
         model.order = order

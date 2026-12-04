@@ -13,6 +13,8 @@ import ZeusCore
 enum NotchDebugAnimator {
     /// How long repeating lights keep replaying (the capture boost lasts about 3.5 s).
     static let replayWindow: TimeInterval = 3.5
+    private static var musicPreviewTask: Task<Void, Never>?
+    private static var musicPreviewRestore: (track: NowPlaying?, wings: Bool)?
 
     static func run(_ name: String, topBar: TopBarModel, avatar: AvatarStatus = .shared) -> Bool {
         switch name {
@@ -39,9 +41,9 @@ enum NotchDebugAnimator {
             topBar.flashForDebug(.landed(airDrop: true))
             replay(.landed(airDrop: true), on: topBar)
         case "capslock", "caps-lock", "caps":
-            let spring = Animation.spring(
+            let spring = Motion.reducible(Animation.spring(
                 response: NotchClosedBodyLayout.wingsSpringResponse,
-                dampingFraction: NotchClosedBodyLayout.wingsSpringDamping)
+                dampingFraction: NotchClosedBodyLayout.wingsSpringDamping))
             withAnimation(spring) {
                 topBar.show(.capsLock(true))
                 topBar.flashForDebug(.capsLock(true))
@@ -59,8 +61,23 @@ enum NotchDebugAnimator {
             topBar.flashForDebug(.edgeWave(.sky))
         case "timer": topBar.focus.startTimer(seconds: 90)
         case "music":
-            topBar.nowPlaying = NowPlaying(player: .music, title: "Preview", artist: "Zeus", album: "", isPlaying: true, duration: 240, position: 60)
+            if musicPreviewRestore == nil {
+                musicPreviewRestore = (topBar.nowPlaying, topBar.liveMusicWings)
+            }
+            let previewTrack = NowPlaying(player: .music, title: "Preview", artist: "Zeus", album: "", isPlaying: true, duration: 240, position: 60)
+            topBar.nowPlaying = previewTrack
             topBar.liveMusicWings = true
+            musicPreviewTask?.cancel()
+            musicPreviewTask = Task { @MainActor [weak topBar] in
+                try? await Task.sleep(for: .seconds(6))
+                guard !Task.isCancelled else { return }
+                let restore = musicPreviewRestore
+                musicPreviewRestore = nil
+                musicPreviewTask = nil
+                guard let topBar, let restore, topBar.nowPlaying == previewTrack else { return }
+                topBar.nowPlaying = restore.track
+                topBar.liveMusicWings = restore.wings
+            }
         // "sleep"/"wake" aren't `AvatarState` cases (they're the `asleep`/`waking` booleans the real
         // idle-timer drives): preview the poses those booleans show.
         case "sleep": avatar.previewPose(.sleepingClean, for: 3)

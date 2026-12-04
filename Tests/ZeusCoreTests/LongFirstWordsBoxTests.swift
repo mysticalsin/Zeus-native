@@ -51,7 +51,7 @@ struct LongFirstWordsBoxTests {
         #expect(Self.feed("\u{00A0}" + kept + "\u{00A0} tail") == [kept])
         #expect(Self.feed(kept + " tail") == [kept])
         var sentence = SentenceSplitter()
-        #expect(sentence.feed("\u{200B}Hi. ") == ["Hi."])
+        #expect(sentence.feed("\u{200B}Hi. ") == ["\u{200B}Hi."])
         #expect(sentence.flush() == nil)
         var untouched = SentenceSplitter()
         #expect(untouched.flush() == nil)

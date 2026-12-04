@@ -11,6 +11,7 @@ final class MusicPlayerFeed {
     private let model: TopBarModel
     private var observers: [NSObjectProtocol] = []
     private var workspaceObservers: [NSObjectProtocol] = []
+    private var localObservers: [NSObjectProtocol] = []
     private var musicSyncTasks: [NowPlaying.Player: Task<Void, Never>] = [:]
     /// Bumped by each player notification, so a slower state read started earlier never overwrites it.
     private var musicRevision: [NowPlaying.Player: Int] = [:]
@@ -18,6 +19,18 @@ final class MusicPlayerFeed {
     private var musicModesTask: Task<Void, Never>?
     /// Bumped by each press, reset and new read, so a slower earlier read never overwrites a newer state.
     private var musicModesRevision = 0
+
+    private static let lastTrackKey = "zeus.nowPlaying.lastTrack.v1"
+
+    private struct CachedTrack: Codable {
+        var playerRaw: String
+        var title: String
+        var artist: String
+        var album: String
+        var duration: Double
+        var position: Double
+        var trackID: String?
+    }
 
     init(hub: NowPlayingHub, model: TopBarModel) {
         self.hub = hub
@@ -30,6 +43,14 @@ final class MusicPlayerFeed {
         hub.ports.readBack = { [weak self] player in self?.syncMusicSoon(player, delays: [1.5, 4]) }
         hub.ports.readModes = { [weak self] player in self?.refreshMusicModes(player) }
         hub.ports.resetModes = { [weak self] in self?.resetMusicModes() }
+        hub.observeMusicPage { [weak self] visible in
+            guard visible, let self else { return }
+            for player in NowPlaying.Player.allCases where self.isRunning(player) {
+                self.syncMusicSoon(player, delays: [0.1, 1.5])
+            }
+        }
+        seedCachedTrackIfRunning()
+        Automation.scheduleChecksForRunningPlayers()
         observeMusic()
     }
 
@@ -39,6 +60,8 @@ final class MusicPlayerFeed {
         observers.removeAll()
         for observer in workspaceObservers { NSWorkspace.shared.notificationCenter.removeObserver(observer) }
         workspaceObservers.removeAll()
+        for observer in localObservers { NotificationCenter.default.removeObserver(observer) }
+        localObservers.removeAll()
         for task in musicSyncTasks.values { task.cancel() }
         musicSyncTasks.removeAll()
         // Drops every queued or in-flight read and readback, not only the newest task.
@@ -58,6 +81,11 @@ final class MusicPlayerFeed {
                 let parsed = NowPlaying.parse(info, player: player)
                 MainActor.assumeIsolated {
                     self?.musicRevision[player, default: 0] += 1
+                    if let parsed {
+                        self?.rememberTrack(parsed, for: player)
+                    } else {
+                        self?.clearRememberedTrack(for: player)
+                    }
                     self?.hub.update(.player(player), parsed)
                 }
             })
@@ -67,19 +95,77 @@ final class MusicPlayerFeed {
         workspaceObservers.append(workspace.addObserver(forName: NSWorkspace.didLaunchApplicationNotification, object: nil, queue: .main) { [weak self] note in
             let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
             guard let player = app?.bundleIdentifier.flatMap(NowPlaying.Player.init(bundleID:)) else { return }
-            MainActor.assumeIsolated { self?.syncMusicSoon(player, delays: [2, 5, 10]) }
+            MainActor.assumeIsolated {
+                Automation.scheduleChecksForRunningPlayers()
+                self?.syncMusicSoon(player, delays: [1.5, 4, 9])
+            }
         })
         workspaceObservers.append(workspace.addObserver(forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main) { [weak self] note in
             let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
             guard let player = app?.bundleIdentifier.flatMap(NowPlaying.Player.init(bundleID:)) else { return }
             MainActor.assumeIsolated {
                 self?.musicSyncTasks[player]?.cancel()
+                self?.clearRememberedTrack(for: player)
                 self?.hub.update(.player(player), nil)
             }
         })
-        // Music already playing at launch sends no notification. The Automation check is asynchronous,
+        workspaceObservers.append(workspace.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                for player in NowPlaying.Player.allCases where self.isRunning(player) {
+                    self.syncMusicSoon(player, delays: [1.5, 4])
+                }
+            }
+        })
+        localObservers.append(NotificationCenter.default.addObserver(forName: Automation.cacheUpdatedNotification, object: nil, queue: .main) { [weak self] note in
+            let bundleID = note.object as? String
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                if let bundleID, let player = NowPlaying.Player(bundleID: bundleID) {
+                    if Automation.allowed(bundleID), self.isRunning(player) {
+                        self.syncMusicSoon(player, delays: [0.1, 2])
+                    }
+                } else {
+                    for player in NowPlaying.Player.allCases where self.isRunning(player) && Automation.allowed(player.bundleID) {
+                        self.syncMusicSoon(player, delays: [0.1, 2])
+                    }
+                }
+            }
+        })
+        // Music already playing or paused at launch sends no notification. The Automation check is asynchronous,
         // so the first tries may find it unresolved; each try stops once it could read (or nothing runs).
-        for player in NowPlaying.Player.allCases { syncMusicSoon(player, delays: [1.5, 4, 9]) }
+        for player in NowPlaying.Player.allCases { syncMusicSoon(player, delays: [0.5, 2, 5, 10]) }
+    }
+
+    private func seedCachedTrackIfRunning() {
+        guard !TopBarStyle.isSnapshot, !StartupPolicy.current.isQA else { return }
+        guard let data = UserDefaults.standard.data(forKey: Self.lastTrackKey),
+              let cached = try? JSONDecoder().decode(CachedTrack.self, from: data),
+              let player = NowPlaying.Player(rawValue: cached.playerRaw),
+              isRunning(player), !cached.title.isEmpty else { return }
+        let seeded = NowPlaying(player: player, title: cached.title, artist: cached.artist, album: cached.album,
+                                isPlaying: false, duration: cached.duration, position: cached.position,
+                                positionAt: Date(), trackID: cached.trackID)
+        hub.update(.player(player), seeded, announce: false)
+    }
+
+    private func rememberTrack(_ track: NowPlaying?, for player: NowPlaying.Player) {
+        guard !TopBarStyle.isSnapshot, !StartupPolicy.current.isQA else { return }
+        guard let track else { return }
+        let payload = CachedTrack(playerRaw: player.rawValue, title: track.title, artist: track.artist,
+                                  album: track.album, duration: track.duration, position: track.position,
+                                  trackID: track.trackID)
+        if let data = try? JSONEncoder().encode(payload) {
+            UserDefaults.standard.set(data, forKey: Self.lastTrackKey)
+        }
+    }
+
+    private func clearRememberedTrack(for player: NowPlaying.Player) {
+        guard !TopBarStyle.isSnapshot, !StartupPolicy.current.isQA else { return }
+        guard let data = UserDefaults.standard.data(forKey: Self.lastTrackKey),
+              let cached = try? JSONDecoder().decode(CachedTrack.self, from: data),
+              cached.playerRaw == player.rawValue else { return }
+        UserDefaults.standard.removeObject(forKey: Self.lastTrackKey)
     }
 
     /// Reads the player's current state a few times with growing gaps, stopping after the first try that could.
@@ -95,8 +181,8 @@ final class MusicPlayerFeed {
     }
 
     /// One read of the player's state through Apple Events. True when it is settled (answered, or the
-    /// player isn't running); false when Automation isn't confirmed yet. Never prompts: without
-    /// consent no AppleScript runs at all.
+    /// player isn't running); false when Automation isn't confirmed yet or the probe timed out/failed.
+    /// Never prompts: without consent no AppleScript runs at all.
     private func syncMusic(_ player: NowPlaying.Player) async -> Bool {
         guard isRunning(player) else { return true }
         guard Automation.allowed(player.bundleID) else { return false }
@@ -105,10 +191,13 @@ final class MusicPlayerFeed {
         // A notification that arrived during the read is newer than this answer.
         guard musicRevision[player, default: 0] == revision else { return true }
         guard !Task.isCancelled, isRunning(player) else { return true }
+        guard let output else { return false }
         if let playing = NowPlaying.parseProbe(output, player: player) {
+            rememberTrack(playing, for: player)
             hub.update(.player(player), playing, announce: false)
-        } else if output != nil {
-            // A stopped player (or one with no track) leaves nothing to show; a failed read changes nothing.
+        } else {
+            // A stopped player (or one with no track) leaves nothing to show.
+            clearRememberedTrack(for: player)
             hub.update(.player(player), nil)
         }
         return true

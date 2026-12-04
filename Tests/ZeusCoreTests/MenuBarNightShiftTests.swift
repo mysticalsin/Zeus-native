@@ -3,10 +3,10 @@ import Testing
 
 @Suite("Menu bar Night Shift")
 struct MenuBarNightShiftTests {
-    @Test func aMissingChoiceStaysOn() {
+    @Test func aMissingChoiceStaysOff() {
         #expect(MenuBarNightShift.storageKey == "nightShift.menuBar")
-        #expect(MenuBarNightShiftChoice.resolved(stored: nil) == .on)
-        #expect(MenuBarNightShiftChoice.resolved(stored: nil).enabled)
+        #expect(MenuBarNightShiftChoice.resolved(stored: nil) == .off)
+        #expect(!MenuBarNightShiftChoice.resolved(stored: nil).enabled)
         #expect(MenuBarNightShiftChoice.resolved(stored: true).enabled)
         #expect(!MenuBarNightShiftChoice.resolved(stored: false).enabled)
         #expect(MenuBarNightShift.showTitle == "Show Night Shift")

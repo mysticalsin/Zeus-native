@@ -28,6 +28,77 @@ enum LaunchButtonVoice {
     @MainActor static var speakLaunch: () -> Void = {}
 }
 
+/// The selected session: what it is doing, a reply field and the way to its terminal.
+private struct AgentReplyPane: View {
+    @Bindable var hub: AgentHub
+    let session: NotchModel.Session
+
+    /// The glass decision row for this session. Impact is above Allow once.
+    @ViewBuilder
+    private var impactRow: some View {
+        if let approval = matchingApproval {
+            let impact = HubApprovalImpact.preview(tool: approval.tool, command: approval.command, input: approval.detail?.input)
+            if !impact.isEmpty {
+                HubDecisionImpactRow(
+                    impact: impact,
+                    detailsHidden: MeetingState.hideDetails,
+                    onAllowOnce: { approval.resolve(.allow) },
+                    onDeny: { approval.resolve(.deny) }
+                )
+            }
+        }
+    }
+
+    var body: some View {
+        let canType = hub.canReply(to: session.id)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                EngineBrandLogo(agentLabel: session.agent, size: 16).accessibilityHidden(true)
+                Text(session.agent).font(TopBarStyle.label(13, .semibold)).foregroundStyle(Theme.cloudPrimary)
+                if !MeetingState.hideDetails {
+                    Text(session.project).font(TopBarStyle.label(11.5)).foregroundStyle(Theme.cloudQuiet)
+                }
+                Spacer(minLength: 0)
+                Text(session.status.label).font(TopBarStyle.label(11, .semibold)).foregroundStyle(session.status.color)
+            }
+            Text(MeetingState.hideDetails ? "Details hidden" : (session.reason ?? session.task))
+                .font(.system(size: 11, design: .monospaced)).foregroundStyle(Theme.cloudSecondary).lineLimit(2)
+            impactRow
+            Spacer(minLength: 0)
+            HStack(spacing: 8) {
+                NotchTextField(text: $hub.replyDraft, placeholder: canType ? "Reply to \(session.agent)" : "Reply in the terminal", onSubmit: send)
+                    .padding(.horizontal, 10).frame(height: 30)
+                    .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    .disabled(!canType)
+                    .opacity(canType ? 1 : 0.5)
+                if AgentTerminals.shared.canJump(to: session.id) {
+                    CardButton(title: "Open", tint: Theme.cloudSecondary, filled: false) { hub.openTerminal(session.id) }
+                }
+                CardButton(title: hub.sending ? "Sending…" : "Send", tint: Theme.accent, filled: true, action: send)
+                    .opacity(canType && !hub.replyDraft.trimmingCharacters(in: .whitespaces).isEmpty ? 1 : 0.4)
+                    .disabled(!canType || hub.sending)
+            }
+            Text(hub.receipt ?? (canType ? "A card asks before anything is typed into the terminal." : "Replies can be typed into Terminal and iTerm2 sessions."))
+                .font(TopBarStyle.label(10.5)).foregroundStyle(Theme.cloudQuiet).lineLimit(1)
+        }
+    }
+
+    private func send() { Task { await hub.sendReply(session: session) } }
+
+    private var matchingApproval: NotchModel.Approval? {
+        guard let approval = hub.notch?.model.approval else { return nil }
+        guard HubApprovalImpact.matchesSession(
+            approvalSession: approval.sessionID,
+            approvalAgent: approval.agent,
+            approvalProject: approval.project,
+            sessionID: session.id,
+            sessionAgent: session.agent,
+            sessionProject: session.project
+        ) else { return nil }
+        return approval
+    }
+}
+
 /// Chat tab as the agent hub. Running Claude Code, Codex, Gemini and Cursor sessions on the left,
 /// the selected one on the right with a reply field that types into its terminal (after an approval
 /// card); "New chat" picks an agent, a project folder and an instruction and starts it in a terminal.
@@ -209,77 +280,6 @@ extension NotchModel.Status {
         case .failed: "Failed"
         case .stalled: "Stalled"
         }
-    }
-}
-
-/// The selected session: what it is doing, a reply field and the way to its terminal.
-private struct AgentReplyPane: View {
-    @Bindable var hub: AgentHub
-    let session: NotchModel.Session
-
-    var body: some View {
-        let canType = hub.canReply(to: session.id)
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                EngineBrandLogo(agentLabel: session.agent, size: 16).accessibilityHidden(true)
-                Text(session.agent).font(TopBarStyle.label(13, .semibold)).foregroundStyle(Theme.cloudPrimary)
-                if !MeetingState.hideDetails {
-                    Text(session.project).font(TopBarStyle.label(11.5)).foregroundStyle(Theme.cloudQuiet)
-                }
-                Spacer(minLength: 0)
-                Text(session.status.label).font(TopBarStyle.label(11, .semibold)).foregroundStyle(session.status.color)
-            }
-            Text(MeetingState.hideDetails ? "Details hidden" : (session.reason ?? session.task))
-                .font(.system(size: 11, design: .monospaced)).foregroundStyle(Theme.cloudSecondary).lineLimit(2)
-            impactRow
-            Spacer(minLength: 0)
-            HStack(spacing: 8) {
-                NotchTextField(text: $hub.replyDraft, placeholder: canType ? "Reply to \(session.agent)" : "Reply in the terminal", onSubmit: send)
-                    .padding(.horizontal, 10).frame(height: 30)
-                    .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                    .disabled(!canType)
-                    .opacity(canType ? 1 : 0.5)
-                if AgentTerminals.shared.canJump(to: session.id) {
-                    CardButton(title: "Open", tint: Theme.cloudSecondary, filled: false) { hub.openTerminal(session.id) }
-                }
-                CardButton(title: hub.sending ? "Sending…" : "Send", tint: Theme.accent, filled: true, action: send)
-                    .opacity(canType && !hub.replyDraft.trimmingCharacters(in: .whitespaces).isEmpty ? 1 : 0.4)
-                    .disabled(!canType || hub.sending)
-            }
-            Text(hub.receipt ?? (canType ? "A card asks before anything is typed into the terminal." : "Replies can be typed into Terminal and iTerm2 sessions."))
-                .font(TopBarStyle.label(10.5)).foregroundStyle(Theme.cloudQuiet).lineLimit(1)
-        }
-    }
-
-    private func send() { Task { await hub.sendReply(session: session) } }
-
-    /// The glass decision row for this session. Impact is above Allow once.
-    @ViewBuilder
-    private var impactRow: some View {
-        if let approval = matchingApproval {
-            let impact = HubApprovalImpact.preview(tool: approval.tool, command: approval.command, input: approval.detail?.input)
-            if !impact.isEmpty {
-                HubDecisionImpactRow(
-                    impact: impact,
-                    detailsHidden: MeetingState.hideDetails,
-                    onAllowOnce: { approval.resolve(.allow) },
-                    onDeny: { approval.resolve(.deny) }
-                )
-            }
-        }
-    }
-
-    private var matchingApproval: NotchModel.Approval? {
-        guard let approval = hub.notch?.model.approval else { return nil }
-        guard HubApprovalImpact.matchesSession(
-            approvalSession: approval.sessionID,
-            approvalAgent: approval.agent,
-            approvalProject: approval.project,
-            sessionID: session.id,
-            sessionAgent: session.agent,
-            sessionProject: session.project
-        ) else { return nil }
-        return approval
     }
 }
 

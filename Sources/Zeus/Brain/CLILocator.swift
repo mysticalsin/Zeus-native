@@ -16,10 +16,27 @@ enum CLILocator {
     }
 
     static var searchDirectories: [String] {
-        CLIToolCatalog.searchDirectories(
-            home: FileManager.default.homeDirectoryForCurrentUser.path,
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        var dirs = CLIToolCatalog.searchDirectories(
+            home: home,
             pathEnvironment: ProcessInfo.processInfo.environment["PATH"] ?? ""
         )
+        var extras = [
+            "\(home)/.volta/bin",
+            "\(home)/.fnm/current/bin",
+            "\(home)/.asdf/shims",
+            "\(home)/.local/share/mise/shims",
+        ]
+        let nvmRoot = "\(home)/.nvm/versions/node"
+        if let versions = try? FileManager.default.contentsOfDirectory(atPath: nvmRoot) {
+            let sorted = versions.sorted { $0.localizedStandardCompare($1) == .orderedDescending }
+            extras.append(contentsOf: sorted.prefix(3).map { "\(nvmRoot)/\($0)/bin" })
+        }
+        var seen = Set(dirs)
+        for dir in extras where seen.insert(dir).inserted && FileManager.default.fileExists(atPath: dir) {
+            dirs.append(dir)
+        }
+        return dirs
     }
 
     static func locate(_ tool: Tool) -> String? {

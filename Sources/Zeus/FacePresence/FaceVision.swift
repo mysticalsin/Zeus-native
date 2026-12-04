@@ -34,7 +34,8 @@ enum FaceVision {
     // MARK: Frame analysis
 
     /// `previousFace` is the last frame's `faceBox`, so two similar faces do not swap every frame.
-    static func analyze(_ image: CGImage, previousFace: CGRect?) throws -> FrameAnalysis {
+    /// `includeQuality` is true during enrollment and false during live watching to avoid extra Vision work.
+    static func analyze(_ image: CGImage, previousFace: CGRect?, includeQuality: Bool = true) throws -> FrameAnalysis {
         let empty = FrameAnalysis(faceCount: 0, faceBox: nil, observation: nil, quality: nil, alignment: nil,
                                  spoofFrame: SpoofFrame(glare: nil, deviceOverlapFraction: nil))
         let handler = VNImageRequestHandler(cgImage: image, options: [:])
@@ -44,11 +45,19 @@ enum FaceVision {
         guard !faces.isEmpty else { return empty }
 
         // Chained to the rectangle results so every request answers for the same faces, in the same order.
-        let quality = VNDetectFaceCaptureQualityRequest()
         let landmarks = VNDetectFaceLandmarksRequest()
-        quality.inputFaceObservations = faces
         landmarks.inputFaceObservations = faces
-        do { try handler.perform([quality, landmarks]) } catch { throw VisionError.detectionFailed }
+        let quality: VNDetectFaceCaptureQualityRequest?
+        var followUp: [VNRequest] = [landmarks]
+        if includeQuality {
+            let qualityRequest = VNDetectFaceCaptureQualityRequest()
+            qualityRequest.inputFaceObservations = faces
+            followUp.append(qualityRequest)
+            quality = qualityRequest
+        } else {
+            quality = nil
+        }
+        do { try handler.perform(followUp) } catch { throw VisionError.detectionFailed }
 
         let boxes = faces.map(\.boundingBox)
         guard let index = FaceSelection.select(in: boxes, preferNear: previousFace) else {
@@ -58,7 +67,7 @@ enum FaceVision {
         let size = CGSize(width: image.width, height: image.height)
         let box = boxes[index]
         let pixelBox = FaceSelection.imageRect(fromNormalized: box, imageSize: size)
-        let faceQuality = (quality.results ?? []).indices.contains(index) ? quality.results?[index].faceCaptureQuality : nil
+        let faceQuality = (quality?.results ?? []).indices.contains(index) ? quality?.results?[index].faceCaptureQuality : nil
         let faceLandmarks = (landmarks.results ?? []).indices.contains(index) ? landmarks.results?[index].landmarks : nil
 
         let five = faceLandmarks.flatMap { fivePoints(from: $0, imageSize: size) }
@@ -71,7 +80,7 @@ enum FaceVision {
 
         let glare = FaceSelection.paddedCrop(pixelBox, imageSize: size).flatMap { image.cropping(to: $0) }
             .flatMap { glareSample(of: $0) }
-        let overlap = deviceOverlap(in: image, faceBox: pixelBox)
+        let overlap = deviceOverlap(using: handler, imageSize: size, faceBox: pixelBox)
         return FrameAnalysis(faceCount: faces.count, faceBox: box, observation: observation, quality: faceQuality,
                              alignment: aligned.tier, spoofFrame: SpoofFrame(glare: glare, deviceOverlapFraction: overlap))
     }
@@ -226,7 +235,7 @@ enum FaceVision {
 
     /// The share of the face box inside the largest phone or tablet shaped rectangle in the frame. Nil when there
     /// is no such rectangle or the face has no area.
-    private static func deviceOverlap(in image: CGImage, faceBox: CGRect) -> Float? {
+    private static func deviceOverlap(using handler: VNImageRequestHandler, imageSize size: CGSize, faceBox: CGRect) -> Float? {
         let request = VNDetectRectanglesRequest()
         request.minimumConfidence = 0.6
         // A fraction of the image area, not of its width or height.
@@ -237,9 +246,7 @@ enum FaceVision {
         request.maximumAspectRatio = 1.0
         // Generous, so a phone held at a slight angle still registers.
         request.quadratureTolerance = 30
-        let handler = VNImageRequestHandler(cgImage: image, options: [:])
         guard (try? handler.perform([request])) != nil, let results = request.results, !results.isEmpty else { return nil }
-        let size = CGSize(width: image.width, height: image.height)
         let rectangles = results.map { FaceSelection.imageRect(fromNormalized: $0.boundingBox, imageSize: size) }
         // The largest candidate is taken to be the device, not a smaller detail on it.
         guard let largest = rectangles.max(by: { $0.width * $0.height < $1.width * $1.height }) else { return nil }

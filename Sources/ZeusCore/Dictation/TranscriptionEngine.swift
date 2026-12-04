@@ -50,7 +50,7 @@ public enum DictationLanguage: String, CaseIterable, Hashable, Identifiable, Sen
 /// engines need the person's own key and are only used when chosen: audio leaves the Mac.
 public enum TranscriptionEngineKind: String, Codable, CaseIterable, Identifiable, Sendable {
     case parakeet, parakeetUltra, whisperKit, whisper, appleAnalyzer, apple, fasterWhisper
-    case elevenLabs, openAI
+    case elevenLabs, openAI, gemini
 
     public var id: String { rawValue }
 
@@ -61,7 +61,7 @@ public enum TranscriptionEngineKind: String, Codable, CaseIterable, Identifiable
     }
 
     public var group: Group { isCloud ? .cloud : .onThisMac }
-    public var isCloud: Bool { self == .elevenLabs || self == .openAI }
+    public var isCloud: Bool { self == .elevenLabs || self == .openAI || self == .gemini }
 
     public static func engines(in group: Group) -> [TranscriptionEngineKind] { allCases.filter { $0.group == group } }
 
@@ -76,6 +76,7 @@ public enum TranscriptionEngineKind: String, Codable, CaseIterable, Identifiable
         case .fasterWhisper: "faster-whisper"
         case .elevenLabs: "ElevenLabs Scribe v2"
         case .openAI: "OpenAI gpt-transcribe"
+        case .gemini: "Gemini 3.5 Transcribe"
         }
     }
 
@@ -91,6 +92,7 @@ public enum TranscriptionEngineKind: String, Codable, CaseIterable, Identifiable
         case .fasterWhisper: "Whisper in a private Python setup. Slower on Mac: CPU only, no Apple GPU or Neural Engine."
         case .elevenLabs: "Streams while you speak. 90+ languages. Uses your ElevenLabs key. Audio leaves this Mac."
         case .openAI: "Sent when you stop talking. Many languages, follows your vocabulary. Uses your OpenAI key. Audio leaves this Mac."
+        case .gemini: "Sent when you stop talking. 85+ languages, smart cleanup and follows your vocabulary. Uses your Gemini key. Audio leaves this Mac."
         }
     }
 
@@ -111,6 +113,7 @@ public enum TranscriptionEngineKind: String, Codable, CaseIterable, Identifiable
         switch self {
         case .elevenLabs: "elevenlabs.api-key"
         case .openAI: "assistant.key.openAI"
+        case .gemini: "gemini-tts.api-key"
         default: nil
         }
     }

@@ -2,11 +2,33 @@ import AppKit
 import SwiftUI
 import ZeusCore
 
+@MainActor @Observable
+private final class ExplanationOverlayModel {
+    var layout: ExplanationCanvasLayout
+    var size: CGSize
+    init(layout: ExplanationCanvasLayout, size: CGSize) {
+        self.layout = layout
+        self.size = size
+    }
+}
+
+private struct ExplanationOverlaySurface: View {
+    let model: ExplanationOverlayModel
+    var body: some View {
+        ExplanationCanvasArtwork(layout: model.layout)
+            .frame(width: model.size.width, height: model.size.height)
+            .clipped()
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
 /// Passive desktop drawing only. It never owns input, requests Accessibility access, starts
 /// capture, or sends actions to another app. Chat owns the separate interactive controls.
 @MainActor
 final class ExplanationOverlay {
     private var panels: [UInt32: ExplanationDrawingPanel] = [:]
+    private var surfaceModels: [UInt32: ExplanationOverlayModel] = [:]
     private var invalidationObservation: ExplanationScreenObservation?
     private var captureID: UUID?
     private var visibleInShare = false
@@ -70,13 +92,11 @@ final class ExplanationOverlay {
         guard layout.isValid else { hide(); return false }
 
         let frame = NSRect(x: display.frame.x, y: display.frame.y, width: size.width, height: size.height)
-        let surface = AnyView(ExplanationCanvasArtwork(layout: layout)
-            .frame(width: size.width, height: size.height).clipped()
-            .allowsHitTesting(false).accessibilityHidden(true))
         if captureID == capture.geometry.captureID,
            let panel = panels[display.displayID], panel.frame == frame,
-           let host = panel.contentView as? NSHostingView<AnyView> {
-            host.rootView = surface
+           let surfaceModel = surfaceModels[display.displayID] {
+            surfaceModel.size = size
+            surfaceModel.layout = layout
             return true
         }
         hide()
@@ -85,6 +105,7 @@ final class ExplanationOverlay {
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false
+        panel.animationBehavior = .none
         panel.isReleasedWhenClosed = false
         panel.ignoresMouseEvents = true
         panel.hidesOnDeactivate = false
@@ -93,11 +114,13 @@ final class ExplanationOverlay {
         panel.setAccessibilityElement(false)
         panel.setAccessibilityHidden(true)
         ZeusWindowSharing.apply(to: panel, visibleInShare: visibleInShare, surface: .zeusStandard)
-        let host = NSHostingView(rootView: surface)
+        let surfaceModel = ExplanationOverlayModel(layout: layout, size: size)
+        let host = NSHostingView(rootView: ExplanationOverlaySurface(model: surfaceModel))
         host.sizingOptions = []
         panel.contentView = host
         panel.setFrame(frame, display: false)
         panels[display.displayID] = panel
+        surfaceModels[display.displayID] = surfaceModel
         captureID = capture.geometry.captureID
         invalidationObservation = observe()
         panel.orderFrontRegardless() // Nonactivating panel; never makeKey or activate another app.
@@ -110,6 +133,7 @@ final class ExplanationOverlay {
         // then owns the new panel; clearing afterwards used to forget that panel on screen.
         let retiring = Array(panels.values)
         panels.removeAll()
+        surfaceModels.removeAll()
         captureID = nil
         for panel in retiring { panel.orderOut(nil); panel.contentView = nil; panel.close() }
     }

@@ -19,8 +19,28 @@ public struct MirroredNotification: Equatable, Sendable, Identifiable {
 
 public enum NotificationMirror {
     public static var databaseURL: URL {
-        FileManager.default.homeDirectoryForCurrentUser
+        let sequoia = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Group Containers/group.com.apple.usernoted/db2/db")
+        if FileManager.default.isReadableFile(atPath: sequoia.path) { return sequoia }
+        if let legacy = legacyDatabaseURL(), FileManager.default.isReadableFile(atPath: legacy.path) {
+            return legacy
+        }
+        return sequoia
+    }
+
+    /// macOS 14 and earlier store Notification Center's `db2/db` under `DARWIN_USER_DIR`.
+    public static func legacyDatabaseURL() -> URL? {
+        #if os(macOS)
+        var buffer = [CChar](repeating: 0, count: Int(PATH_MAX))
+        let written = confstr(_CS_DARWIN_USER_DIR, &buffer, buffer.count)
+        guard written > 0, written <= buffer.count else { return nil }
+        let base = String(cString: buffer)
+        guard !base.isEmpty else { return nil }
+        return URL(fileURLWithPath: base, isDirectory: true)
+            .appendingPathComponent("com.apple.notificationcenter/db2/db")
+        #else
+        return nil
+        #endif
     }
 
     public enum Failure: Error, Equatable { case noAccess, unreadable }
@@ -38,9 +58,56 @@ public enum NotificationMirror {
 
     /// Newest first. `muted` holds bundle ids to hide.
     public static func recent(limit: Int = 30, muted: Set<String> = [], url: URL = databaseURL) -> Result<[MirroredNotification], Failure> {
+        let direct = queryDatabase(at: url, limit: limit, muted: muted, immutable: false)
+        if case .success = direct { return direct }
+        // WAL-mode stores in protected Group Containers can return SQLITE_CANTOPEN when SQLite tries
+        // to create or mmap `-shm` in read-only mode even though Full Disk Access allows reading the files.
+        guard canOpenReadOnly(url.path) else { return direct }
+        if let snap = queryCopiedSnapshot(from: url, limit: limit, muted: muted), case .success = snap {
+            return snap
+        }
+        return queryDatabase(at: url, limit: limit, muted: muted, immutable: true)
+    }
+
+    private static func canOpenReadOnly(_ path: String) -> Bool {
+        guard let handle = FileHandle(forReadingAtPath: path) else { return false }
+        try? handle.close()
+        return true
+    }
+
+    private static func sqliteURI(for url: URL, immutable: Bool) -> String {
+        var allowed = CharacterSet.urlPathAllowed
+        allowed.remove(charactersIn: "?#%")
+        let encoded = url.path.addingPercentEncoding(withAllowedCharacters: allowed) ?? url.path
+        return "file:\(encoded)?mode=ro&immutable=\(immutable ? 1 : 0)"
+    }
+
+    private static func queryCopiedSnapshot(from url: URL, limit: Int, muted: Set<String>) -> Result<[MirroredNotification], Failure>? {
+        let fm = FileManager.default
+        let tempDir = fm.temporaryDirectory.appendingPathComponent("zeus-alerts-\(UUID().uuidString)", isDirectory: true)
+        do {
+            try fm.createDirectory(at: tempDir, withIntermediateDirectories: true)
+            defer { try? fm.removeItem(at: tempDir) }
+            let dst = tempDir.appendingPathComponent("db")
+            try fm.copyItem(at: url, to: dst)
+            for suffix in ["-wal", "-shm"] {
+                let sidecar = URL(fileURLWithPath: url.path + suffix)
+                if canOpenReadOnly(sidecar.path) {
+                    try? fm.copyItem(at: sidecar, to: URL(fileURLWithPath: dst.path + suffix))
+                }
+            }
+            let copied = queryDatabase(at: dst, limit: limit, muted: muted, immutable: false)
+            if case .success = copied { return copied }
+            return queryDatabase(at: dst, limit: limit, muted: muted, immutable: true)
+        } catch {
+            return nil
+        }
+    }
+
+    private static func queryDatabase(at url: URL, limit: Int, muted: Set<String>, immutable: Bool) -> Result<[MirroredNotification], Failure> {
         var handle: OpaquePointer?
-        let path = "file:\(url.path)?mode=ro&immutable=0"
-        guard sqlite3_open_v2(path, &handle, SQLITE_OPEN_READONLY | SQLITE_OPEN_URI, nil) == SQLITE_OK, let db = handle else {
+        let uri = sqliteURI(for: url, immutable: immutable)
+        guard sqlite3_open_v2(uri, &handle, SQLITE_OPEN_READONLY | SQLITE_OPEN_URI, nil) == SQLITE_OK, let db = handle else {
             sqlite3_close(handle)
             return .failure(.noAccess)
         }

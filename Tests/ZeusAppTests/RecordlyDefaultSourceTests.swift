@@ -6,7 +6,7 @@ import ZeusCore
 /// Record used to pick the main display without a click. Switching away from Display and back,
 /// or starting with no selection, must restore that auto-select instead of demanding an explicit pick.
 @MainActor
-@Suite("Recordly default display source")
+@Suite("Recordly default display source", .serialized)
 struct RecordlyDefaultSourceTests {
     @Test func switchingBackToDisplayReselectsWithoutAClick() {
         let controller = RecordlySnapshotFixtures.controller(

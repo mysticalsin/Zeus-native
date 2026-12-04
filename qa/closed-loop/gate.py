@@ -220,9 +220,9 @@ def native_filter() -> str:
     return native.selector([row for row in definitions.values() if row["kind"] in native.NATIVE_KINDS])
 
 
-def validate_native(root: Path, expected_sha: str, head_sha: str) -> int:
+def validate_native(root: Path, expected_sha: str, head_sha: str, policy=None) -> int:
     """Require every mapped process receipt before using the verified case union."""
-    repo, _, _, feature_map, definitions, registry = load_policy()
+    repo, _, _, feature_map, definitions, registry = load_policy() if policy is None else policy
     native = native_evidence_module()
     selected = [row for row in definitions.values() if row["kind"] in native.NATIVE_KINDS]
     # Canonicalize the trusted parent, then validate the nested receipt boundary.
@@ -235,8 +235,9 @@ def validate_native(root: Path, expected_sha: str, head_sha: str) -> int:
     cases += [row["guard"] for row in registry if row["check"] in definitions and definitions[row["check"]]["kind"] in native.NATIVE_KINDS]
     if not cases:
         raise ValueError("native acceptance cases are missing")
+    index = native.case_index(metrics["passed_cases"])
     for case in cases:
-        native.case_passed(case, metrics["passed_cases"])
+        native.case_passed(case, metrics["passed_cases"], _index=index)
     return metrics["tests"]
 
 
@@ -282,13 +283,13 @@ def validate_trusted_row(check: dict, ident: str, root: Path, expected_sha: str)
     return len(ids)
 
 
-def validate_feature_map(root: Path, expected_sha: str, head_sha: str, mode: str) -> int:
+def validate_feature_map(root: Path, expected_sha: str, head_sha: str, mode: str, policy=None) -> int:
     result_path = artifact(root, "result.json")
     # artifact() validates the boundary and rejects links below it. Normalize the
     # trusted ancestry once (macOS /var aliases /private/var) before package checks.
     root = result_path.parent
     result = load_object(result_path)
-    repo, contracts, portable, feature_map, definitions, registry = load_policy()
+    repo, contracts, portable, feature_map, definitions, registry = load_policy() if policy is None else policy
     if type(result.get("schema_version")) is not int or result["schema_version"] != 1:
         raise ValueError("feature map schema is unsupported")
     if result.get("status") != "passed" or result.get("mode") != mode:
@@ -396,7 +397,15 @@ def validate_feature_map(root: Path, expected_sha: str, head_sha: str, mode: str
             if not isinstance(package_name, str) or not package_name or Path(package_name).is_absolute() or ".." in Path(package_name).parts:
                 raise ValueError(f"feature check has no contained source package: {ident}")
             package = root / package_name
-            if package.resolve() != package.absolute() or any(p.is_symlink() for p in package.rglob("*")):
+            has_symlink = False
+            if package.resolve() != package.absolute():
+                has_symlink = True
+            else:
+                for dp, dns, fns in os.walk(package):
+                    if any(os.path.islink(os.path.join(dp, n)) for n in dns) or any(os.path.islink(os.path.join(dp, n)) for n in fns):
+                        has_symlink = True
+                        break
+            if has_symlink:
                 raise ValueError(f"feature source package is redirected: {ident}")
             with tempfile.TemporaryDirectory(prefix="zeus-gate-source-") as temporary:
                 expected = portable.prepare(Path(temporary), definition["group"], platform_name=result["platform"])
@@ -406,7 +415,8 @@ def validate_feature_map(root: Path, expected_sha: str, head_sha: str, mode: str
     totals = result.get("totals")
     if not isinstance(totals, dict) or type(totals.get("tests")) is not int or totals["tests"] != count or count <= 0:
         raise ValueError("feature map has no verified positive test total")
-    features = contracts.evaluate_features(feature_map, by_id, root)
+    case_cache = {}
+    features = contracts.evaluate_features(feature_map, by_id, root, _cache=case_cache)
     if result.get("features") != features:
         raise ValueError("feature IDs, obligation bindings or statuses differ from current evidence")
     for feature in features:
@@ -415,7 +425,7 @@ def validate_feature_map(root: Path, expected_sha: str, head_sha: str, mode: str
                 raise ValueError(f"required feature obligation did not pass: {obligation['id']}")
     for entry in registry:
         if entry["check"] in required:
-            contracts.case_passed(entry["guard"], by_id[entry["check"]], root)
+            contracts.case_passed(entry["guard"], by_id[entry["check"]], root, _cache=case_cache)
     release_ready = mode == "full" and all(feature["status"] == "passed" for feature in features)
     if result["release_ready"] != release_ready:
         raise ValueError("release_ready contradicts the mandatory feature obligations")
@@ -425,6 +435,7 @@ def validate_feature_map(root: Path, expected_sha: str, head_sha: str, mode: str
 def evaluate(needs, inputs: Path, expected_sha: str, head_sha: str, run_id: str, attempt: str, mode: str) -> dict:
     errors = []
     jobs = {}
+    shared_policy = None
     if not HEX_SHA.fullmatch(expected_sha) or not HEX_SHA.fullmatch(head_sha):
         errors.append("Expected tested/head SHAs must be full commit hashes.")
     if not run_id.isdigit() or not attempt.isdigit() or int(attempt or "0") < 1:
@@ -462,14 +473,16 @@ def evaluate(needs, inputs: Path, expected_sha: str, head_sha: str, run_id: str,
                 path = artifact(root, relative)
                 if not isinstance(info, dict) or info.get("sha256") != digest(path) or type(info.get("bytes")) is not int or info["bytes"] != path.stat().st_size:
                     raise ValueError(f"artifact changed after its receipt: {relative}")
+            if job in {"app", "feature-map"} and shared_policy is None:
+                shared_policy = load_policy()
             if job == "app":
-                contracts = policy_modules()[1]
+                contracts = shared_policy[1]
                 for relative in ("build.log", "bundle.log"):
                     contracts.validate_compiler_log(artifact(root, relative).read_text())
             if job == "feature-map":
-                jobs[job]["tests"] = validate_feature_map(root, expected_sha, head_sha, mode)
+                jobs[job]["tests"] = validate_feature_map(root, expected_sha, head_sha, mode, policy=shared_policy)
             else:
-                count = (validate_native(root, expected_sha, head_sha) if job == "app"
+                count = (validate_native(root, expected_sha, head_sha, policy=shared_policy) if job == "app"
                          else validate_extension(root) if job == "extension"
                          else positive_test_count(job, artifact(root, "test.log")))
                 if count <= 0:

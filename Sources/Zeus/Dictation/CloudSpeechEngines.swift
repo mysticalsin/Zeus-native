@@ -35,6 +35,9 @@ enum CloudKeys {
             VoiceSettings.shared.saveElevenKey()
         case .openAI:
             AssistantAccount.shared.save(trimmed, for: .openAI)
+        case .gemini:
+            VoiceSettings.shared.geminiKeyDraft = trimmed
+            VoiceSettings.shared.saveGeminiKey()
         default: break
         }
     }
@@ -72,6 +75,76 @@ final class OpenAITranscribeEngine: TranscriptionEngine, @unchecked Sendable {
             throw CloudTranscriptionError.network(OpenAITranscription.provider)
         }
         return try OpenAITranscription.parse(data: data, status: (response as? HTTPURLResponse)?.statusCode ?? 0)
+    }
+}
+
+// MARK: Gemini 3.5 Transcribe
+
+/// Google Gemini 3.5 Transcribe over the Interactions API: supports 85+ languages, code-switching,
+/// custom vocabulary biasing, and Smart Mode (disfluency cleanup + spoken voice editing). Audio leaves this Mac.
+final class GeminiTranscribeEngine: TranscriptionEngine, @unchecked Sendable {
+    let kind = TranscriptionEngineKind.gemini
+    private let session: URLSession
+
+    init(session: URLSession = .shared) {
+        self.session = session
+    }
+
+    func availability() async -> EngineAvailability { CloudKeys.has(kind) ? .ready : .needsKey }
+
+    func prepare(progress: (@Sendable (Double) -> Void)?) async throws {}
+
+    func transcribe(samples: [Float], hints: [String], language: String?) async throws -> String {
+        try await transcribe(samples: samples, hints: hints, language: language, smartOverride: nil, diarize: false)
+    }
+
+    func transcribe(
+        samples: [Float],
+        hints: [String],
+        language: String?,
+        smartOverride: Bool?,
+        diarize: Bool
+    ) async throws -> String {
+        guard !samples.isEmpty else { throw TranscriptionError.noSpeech }
+        guard let key = CloudKeys.key(for: kind) else {
+            throw CloudTranscriptionError.missingKey(GeminiTranscription.provider)
+        }
+        let wav = PCM16.wav(samples)
+        guard wav.count < 14_500_000 else {
+            throw CloudTranscriptionError.server(GeminiTranscription.provider, "The recording is too long for inline upload (over 14.5 MB).")
+        }
+        let smartMode = smartOverride ?? (UserDefaults.standard.object(forKey: "dictation.gemini.smartMode") as? Bool ?? true)
+        let mode: GeminiTranscription.Mode = diarize
+            ? .verbatim(diarize: true, wordTimestamps: true)
+            : (smartMode ? .smart(sourceText: nil) : .verbatim())
+        let vocab = DictationVocabularyPrompt.cloudKeywords(hints)
+        guard let request = GeminiTranscription.makeRequest(
+            wav: wav,
+            apiKey: key,
+            language: language,
+            vocabulary: vocab,
+            mode: mode
+        ) else {
+            throw CloudTranscriptionError.missingKey(GeminiTranscription.provider)
+        }
+        let (data, response): (Data, URLResponse)
+        do {
+            (data, response) = try await session.data(for: request)
+        } catch let error as URLError where error.code == .timedOut {
+            throw CloudTranscriptionError.timeout(GeminiTranscription.provider)
+        } catch {
+            throw CloudTranscriptionError.network(GeminiTranscription.provider)
+        }
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        if diarize, (200..<300).contains(status) {
+            let segments = GeminiTranscription.parseDiarizedSegments(data: data)
+            if !segments.isEmpty {
+                return segments.map { seg in
+                    seg.speaker.isEmpty ? seg.text : "\(seg.speaker): \(seg.text)"
+                }.joined(separator: "\n")
+            }
+        }
+        return try GeminiTranscription.parseText(data: data, status: status)
     }
 }
 

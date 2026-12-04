@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 /// 16 kHz mono Float samples as 16-bit little-endian PCM, the format both cloud APIs take.
 public enum PCM16 {

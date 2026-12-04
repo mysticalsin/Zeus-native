@@ -274,6 +274,26 @@ o(S,'Fling','Flick sensitivity','segmented','-','How fast a drag must be to coun
 o(S,'Fling','Open received links in the browser','toggle','-','A link from a paired Mac opens in your browser when it arrives. Only http and https links.','missing','fling.openLinks','toggle',[],'true','live','Zeus addition. A link from a Mac that is not paired is kept as a file and never opened.')
 o(S,'Fling','Paired Macs','button','-','The Macs you paired. Remove one and it must pair again before it can send.','missing','fling.pairedMacs','action',[],'','custom','Zeus addition. Hand-built list on the Shelf page; Remove deletes the key from the Keychain.')
 
+S='agents'
+o(S,'Utilities','Auto-clear clipboard','toggle','-','Clears the system pasteboard after the chosen time if nothing newer was copied. Off until turned on.','missing','clipboard.autoClear','toggle',[],'false','live','Zeus addition. ChangeCount-safe auto-clear; off by default and never enabled by import.')
+o(S,'Utilities','Clear clipboard after','menu','-','How long a copied item stays on the pasteboard while auto-clear is on.','missing','clipboard.autoClearMinutes','choice',['1 min','5 min','15 min','30 min','1 hour'],'5 min','live','Zeus addition. Applies only while clipboard.autoClear is on.')
+o(S,'Utilities','Clean tracking parameters on paste','toggle','-','Strips utm and click-tracking query fields from http and https links when copying plain text.','missing','clipboard.cleanLinks','toggle',[],'false','live','Zeus addition. Off by default.')
+o(S,'Utilities','Lower speaker volume when headphones unplug','toggle','-','Drops Mac speaker volume to 40% when headphones disconnect.','missing','audio.headphoneQuiet','toggle',[],'false','live','Zeus addition. Off by default.')
+o(S,'Utilities','Block accidental Apple Music launches','toggle','-','Stops media keys and Bluetooth devices from auto-launching Apple Music when no player is running.','missing','music.blockAutoLaunch','toggle',[],'false','live','Zeus addition. Off by default; includes timed escape hatch.')
+o(S,'Utilities','Turn Bluetooth off during sleep','toggle','-','Powers Bluetooth off when sleeping and restores it on wake; stays on in clamshell mode with Bluetooth input.','missing','bluetooth.offDuringSleep','toggle',[],'false','live','Zeus addition. Off by default; clamshell HID guarded.')
+o(S,'Utilities','Brightness keys follow pointer display','toggle','-','Steps hardware brightness on the display under the pointer using DisplayServices or DDC/CI.','missing','display.cursorKeys','toggle',[],'false','live','Zeus addition. Off by default.')
+o(S,'Utilities','Dock window previews','toggle','-','Shows a clickable window strip when hovering a running app on the Dock.','missing','dock.preview','toggle',[],'false','live','Zeus addition. Off by default; needs Accessibility.')
+o(S,'Utilities','Dock icon click and scroll actions','toggle','-','Middle-click quits, scroll down minimizes, scroll up raises or hides the Dock app.','missing','dock.clickActions','toggle',[],'false','live','Zeus addition. Off by default; needs Accessibility.')
+o(S,'Utilities','Reverse external mouse scroll wheel','toggle','-','Flips notched external mouse wheel direction while keeping trackpad gestures native.','missing','mouse.reverseWheel','toggle',[],'false','live','Zeus addition. Off by default; dedicated event tap thread.')
+o(S,'Utilities','Smooth external mouse wheel','toggle','-','Smooths notched external mouse wheel stepping while leaving trackpad native.','missing','mouse.smoothScroll','toggle',[],'false','live','Zeus addition. Off by default.')
+o(S,'Utilities','Linear mouse acceleration','toggle','-','Applies a linear response curve to external mouse movement.','missing','mouse.linearAccel','toggle',[],'false','live','Zeus addition. Off by default.')
+o(S,'Utilities','Mouse side buttons for Back and Forward','toggle','-','Maps external mouse buttons 3 and 4 to Command+[ and Command+].','missing','mouse.sideButtons','toggle',[],'false','live','Zeus addition. Off by default.')
+o(S,'Utilities','Debounce unintended double-clicks','toggle','-','Drops accidental mouse switch bounces within 45 ms.','missing','mouse.debounce','toggle',[],'false','live','Zeus addition. Off by default.')
+o(S,'Utilities','Finder cut and paste','toggle','-','Rewrites Command+X and Command+V in Finder file lists into Move, leaving text fields untouched.','missing','finder.cutPaste','toggle',[],'false','live','Zeus addition. Off by default; AX text-field safe.')
+o(S,'Utilities','Disk image (.dmg) install action on Shelf','toggle','-','Enables the explicit Install app from DMG action on Shelf disk images with rollback preservation.','missing','finder.dmgInstall','toggle',[],'false','live','Zeus addition. Off by default.')
+o(S,'Utilities','Machine load, GPU, fan, and network alerts','toggle','-','Raises notch alerts on sustained high CPU/GPU load, high fan speed, heat, or lost network.','missing','machine.alerts','toggle',[],'false','live','Zeus addition. Off by default.')
+o(S,'Utilities','Camera preview window','toggle','-','Opens the live camera mirror preview. Off at launch; asks macOS for Camera only after you turn it on.','missing','camera.preview','toggle',[],'false','live','Zeus addition. Off by default and never enabled by import.')
+
 SECTION_TITLES={'general':'General','appearance':'Appearance','notifications':'Notifications','sounds':'Sounds','voice':'Voice','dictation':'Dictation','shortcuts':'Shortcut','topBar':'Top Bar','integrations':'Integrations','permissions':'Permissions','privacy':'Privacy','interview':'Interview','iPhone':'iPhone','diagnostics':'Diagnostics','about':'About','license':'License','assistant':'Assistant','keepAwake':'Keep awake','teleprompter':'Prompter','agents':'Agents','tiling':'Tiling','shelf':'Shelf'}
 
 def swift_str(s): return json.dumps(s, ensure_ascii=False)
@@ -288,7 +308,12 @@ def validate_table():
               'lights.liveSpectrum', 'audio.equaliser', 'general.showInScreenSharing',
               'present.physicalPointer', 'explanation.enabled',
               'pointing.sendScreenshot', 'pointing.textEntry', 'pointing.dictationFnControl', 'talk.drawOnScreen',
-              'face.presence', 'tiling.enabled', 'fling.enabled')
+              'face.presence', 'tiling.enabled', 'fling.enabled', 'camera.preview',
+              'clipboard.autoClear', 'clipboard.cleanLinks', 'audio.headphoneQuiet',
+              'music.blockAutoLaunch', 'bluetooth.offDuringSleep', 'display.cursorKeys',
+              'dock.preview', 'dock.clickActions',
+              'mouse.reverseWheel', 'mouse.smoothScroll', 'mouse.linearAccel', 'mouse.sideButtons', 'mouse.debounce',
+              'finder.cutPaste', 'finder.dmgInstall', 'machine.alerts')
     for key in opt_in:
         row = by_id.get(key)
         if row is None or row[8] != 'toggle' or row[10] != 'false':

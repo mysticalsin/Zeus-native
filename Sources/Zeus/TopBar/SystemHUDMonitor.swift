@@ -28,6 +28,30 @@ final class SystemHUDMonitor {
         eventTap = SystemHUDEventTap(
             volumeDevice: volumeDevice,
             currentVolume: currentVolume,
+            stepBrightness: { direction, fine in
+                MainActor.assumeIsolated {
+                    if SettingsStore.shared.bool(DisplayDeskHardwarePolicy.cursorKeysSettingID) {
+                        _ = DisplayDeskController.shared.stepCursorDisplay(direction: direction, fine: fine)
+                    } else {
+                        DisplayBrightness.step(direction: direction, fine: fine)
+                    }
+                }
+            },
+            shouldSwallowPlaybackKey: { key in
+                MainActor.assumeIsolated {
+                    MusicLaunchBlockerController.shared.shouldSwallowMediaKey(key)
+                }
+            },
+            shouldInterceptHUD: {
+                MainActor.assumeIsolated {
+                    SystemHUDSettings.replaceSystemEnabled { SettingsStore.shared.bool($0) }
+                }
+            },
+            shouldInterceptCursorBrightness: {
+                MainActor.assumeIsolated {
+                    SettingsStore.shared.bool(DisplayDeskHardwarePolicy.cursorKeysSettingID)
+                }
+            },
             onChange: { [weak self] in self?.noteExternalChange() }
         )
         refreshEventTap()
@@ -44,14 +68,33 @@ final class SystemHUDMonitor {
         })
         // Turning a brightness or keyboard HUD on later starts the read; while a timer runs this does nothing.
         observers.append(NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { if self?.pollTimer == nil { self?.schedulePoll() } }
+            MainActor.assumeIsolated {
+                if self?.pollTimer == nil { self?.schedulePoll() }
+                self?.refreshEventTap()
+            }
         })
         schedulePoll()
         AccessibilityGate.whenTrusted { [weak self] in self?.refreshEventTap() }
     }
 
+    func stop() {
+        pollTimer?.invalidate()
+        pollTimer = nil
+        eventTap?.update(enabled: false)
+        eventTap = nil
+        let workspace = NSWorkspace.shared.notificationCenter
+        for observer in observers {
+            workspace.removeObserver(observer)
+            NotificationCenter.default.removeObserver(observer)
+        }
+        observers.removeAll()
+    }
+
     func refreshEventTap() {
-        let replace = SystemHUDSettings.replaceSystemEnabled { SettingsStore.shared.bool($0) }
+        let store = SettingsStore.shared
+        let replace = SystemHUDSettings.replaceSystemEnabled { store.bool($0) }
+            || store.bool(MusicLaunchBlockerPolicy.settingID)
+            || store.bool(DisplayDeskHardwarePolicy.cursorKeysSettingID)
         eventTap?.update(enabled: replace && AccessibilityGate.trusted)
     }
 

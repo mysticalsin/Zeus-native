@@ -9,6 +9,32 @@ struct HubDecisionImpactRow: View {
     var onAllowOnce: () -> Void
     var onDeny: () -> Void
 
+    private var impactLines: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text("Before allow")
+                .font(Glass.eyebrow)
+                .foregroundStyle(Glass.tertiary)
+            ForEach(impact.lines(detailsHidden: detailsHidden), id: \.title) { line in
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(line.title)
+                        .font(Glass.caption)
+                        .foregroundStyle(Glass.secondary)
+                    if !line.detail.isEmpty {
+                        Text(line.detail)
+                            .font(Glass.font(12, .medium))
+                            .foregroundStyle(Glass.text)
+                            .lineLimit(2)
+                            .textSelection(.enabled)
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(impact.accessibilitySummary(detailsHidden: detailsHidden))
+        .accessibilityIdentifier("hub.decision.impact")
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             impactLines
@@ -38,32 +64,6 @@ struct HubDecisionImpactRow: View {
         )
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("hub.decision.row")
-    }
-
-    private var impactLines: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text("Before allow")
-                .font(Glass.eyebrow)
-                .foregroundStyle(Glass.tertiary)
-            ForEach(impact.lines(detailsHidden: detailsHidden), id: \.title) { line in
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(line.title)
-                        .font(Glass.caption)
-                        .foregroundStyle(Glass.secondary)
-                    if !line.detail.isEmpty {
-                        Text(line.detail)
-                            .font(Glass.font(12, .medium))
-                            .foregroundStyle(Glass.text)
-                            .lineLimit(2)
-                            .textSelection(.enabled)
-                    }
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(impact.accessibilitySummary(detailsHidden: detailsHidden))
-        .accessibilityIdentifier("hub.decision.impact")
     }
 
     private func decisionButton(title: String, hint: String, filled: Bool, identifier: String,

@@ -7,10 +7,10 @@ struct MenuBarAppSwitcherTests {
         MenuBarAppRecord(id: id, name: name, visible: visible, front: front)
     }
 
-    @Test func aMissingChoiceStaysOn() {
+    @Test func aMissingChoiceStaysOff() {
         #expect(MenuBarAppSwitcher.storageKey == "appSwitcher.menuBar")
-        #expect(MenuBarAppSwitcherChoice.resolved(stored: nil) == .on)
-        #expect(MenuBarAppSwitcherChoice.resolved(stored: nil).enabled)
+        #expect(MenuBarAppSwitcherChoice.resolved(stored: nil) == .off)
+        #expect(!MenuBarAppSwitcherChoice.resolved(stored: nil).enabled)
         #expect(MenuBarAppSwitcherChoice.resolved(stored: true).enabled)
         #expect(!MenuBarAppSwitcherChoice.resolved(stored: false).enabled)
         #expect(MenuBarAppSwitcher.showFrontAppTitle == "Show front app")

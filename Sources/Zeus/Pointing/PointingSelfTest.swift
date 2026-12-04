@@ -528,7 +528,7 @@ final class PointingSelfTestRunner {
         if overlays.isEmpty { problems.append("no annotation overlay was shown") }
         if let ring = turnARing {
             metrics["ring_center_error_pt"] = ring.centerError; metrics["ring_margin_pt"] = ring.margin
-            if ring.centerError > 4 { problems.append("ring center is \(ring.centerError) pt from the button") }
+            if ring.centerError > 2 { problems.append("ring center is \(ring.centerError) pt from the button") }
             if ring.margin < 0 || ring.margin > 12 { problems.append("ring margin \(ring.margin) pt") }
         } else { problems.append(live ? "the model did not ring the fixture" : "no ring was rendered") }
         receipt.set("rendering", problems.isEmpty ? .passed : .failed, reason: problems.joined(separator: "; "), metrics: metrics)
@@ -604,7 +604,7 @@ final class PointingSelfTestRunner {
         } else { problems.append("never reached speaking for the Esc case") }
         await cleanup()
 
-        // A second hold mid-speech (barge-in).
+        // A second hold mid-speech (barge-in stops speech and freezes the drawing on that frame).
         if await startSpeaking() {
             let began = ProcessInfo.processInfo.systemUptime
             controller.handle(.began)
@@ -612,7 +612,7 @@ final class PointingSelfTestRunner {
             let elapsed = (ProcessInfo.processInfo.systemUptime - began) * 1000
             metrics["second_hold_to_stopped_ms"] = elapsed
             if elapsed > 150 { problems.append("second hold took \(Int(elapsed)) ms") }
-            if explanation.phase != .idle || explanation.overlayVisible { problems.append("speech or animation survived the second hold") }
+            if explanation.phase != .idle { problems.append("speech survived the second hold") }
             if controller.state != .listening { problems.append("second hold did not start listening") }
             controller.handle(.cancelled)
             await flushMain()

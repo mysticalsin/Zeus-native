@@ -285,7 +285,7 @@ final class PermissionSweepGuide {
         // orderFrontRegardless does not take the key window from System Settings.
         panel.becomesKeyOnlyIfNeeded = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        let host = NSHostingView(rootView: PermissionSweepGuideView(runner: runner))
+        let host = FirstMouseHostingView(rootView: PermissionSweepGuideView(runner: runner))
         host.frame = NSRect(origin: .zero, size: Self.size)
         panel.contentView = host
     }

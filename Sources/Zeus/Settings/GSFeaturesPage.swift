@@ -137,6 +137,7 @@ struct FeaturesSettingsPage: View {
             GSInfo(text: "Zeus acts with Haiku, or Sonnet at most, and the same size on every other engine. Your own coding sessions keep their own models.")
             GSDetails(text: modelDetails)
         }
+        GSUtilitiesCards()
     }
 
     private var scribeCard: some View {

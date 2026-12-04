@@ -28,6 +28,49 @@ enum PointingAXObserver {
     }
 }
 
+/// Lock-protected teardown token so AXObserver and its run-loop source are always removed on deinit.
+private final class PointingAXCleanup: @unchecked Sendable {
+    private let lock = NSLock()
+    private var observer: AXObserver?
+    private var source: CFRunLoopSource?
+    private var registered: [AXUIElement] = []
+    private var box: PointingAXBox?
+
+    func store(observer: AXObserver, source: CFRunLoopSource, registered: [AXUIElement], box: PointingAXBox) {
+        lock.lock()
+        self.observer = observer
+        self.source = source
+        self.registered = registered
+        self.box = box
+        lock.unlock()
+    }
+
+    func tearDown() {
+        lock.lock()
+        let observer = self.observer
+        let source = self.source
+        let registered = self.registered
+        let box = self.box
+        self.observer = nil
+        self.source = nil
+        self.registered = []
+        self.box = nil
+        lock.unlock()
+        withExtendedLifetime(box) {
+            if let observer {
+                for item in registered {
+                    for name in PointingStaleTarget.Event.observedNotifications {
+                        _ = AXObserverRemoveNotification(observer, item, name as CFString)
+                    }
+                }
+            }
+            if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
+        }
+    }
+
+    deinit { tearDown() }
+}
+
 /// Watches the Accessibility element a mark points at, so a mark never stays on a control that has
 /// moved, resized, changed or gone. All AX calls run on the main actor, each bounded by a 0.1 s
 /// messaging timeout. It needs Accessibility trust the owner already granted and never asks for it.
@@ -35,11 +78,8 @@ enum PointingAXObserver {
 final class PointingTargetWatcher {
     typealias Handler = @MainActor @Sendable (PointingStaleTarget.Event) -> Void
 
-    private var observer: AXObserver?
-    private var source: CFRunLoopSource?
-    private var box: PointingAXBox?
+    private let cleanup = PointingAXCleanup()
     private var element: AXUIElement?
-    private var registered: [AXUIElement] = []
     private(set) var isWatching = false
 
     /// Starts watching the element under `point` (Quartz global points). Returns its frame, or nil when
@@ -64,6 +104,7 @@ final class PointingTargetWatcher {
         let refcon = Unmanaged.passUnretained(carrier).toOpaque()
         var targets = [target]
         if let window = windowOf(target) { targets.append(window) }
+        var registered: [AXUIElement] = []
         for item in targets {
             for name in PointingStaleTarget.Event.observedNotifications {
                 // An element that does not support a notification just refuses it.
@@ -73,7 +114,8 @@ final class PointingTargetWatcher {
         guard !registered.isEmpty else { return nil }
         let runLoopSource = AXObserverGetRunLoopSource(created)
         CFRunLoopAddSource(CFRunLoopGetMain(), runLoopSource, .commonModes)
-        observer = created; source = runLoopSource; box = carrier; element = target
+        cleanup.store(observer: created, source: runLoopSource, registered: registered, box: carrier)
+        element = target
         isWatching = true
         return frame
     }
@@ -86,15 +128,8 @@ final class PointingTargetWatcher {
     }
 
     func stop() {
-        if let observer {
-            for item in registered {
-                for name in PointingStaleTarget.Event.observedNotifications {
-                    _ = AXObserverRemoveNotification(observer, item, name as CFString)
-                }
-            }
-        }
-        if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
-        observer = nil; source = nil; box = nil; element = nil; registered = []
+        cleanup.tearDown()
+        element = nil
         isWatching = false
     }
 

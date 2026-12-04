@@ -20,6 +20,7 @@ public enum AnyLLMEndpointPolicy {
     }
 }
 
+#if !canImport(FoundationNetworking)
 /// A shared ephemeral connection pool for the explicitly selected endpoint. Redirects are
 /// returned as responses, never followed with a user's prompt or credential. The UI can ask
 /// the user to save the endpoint's final address instead of silently changing the destination.
@@ -46,3 +47,4 @@ public enum AnyLLMHTTPTransport {
         return try await session.data(for: request)
     }
 }
+#endif

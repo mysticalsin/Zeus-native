@@ -201,8 +201,8 @@ final class ScribeMeetingCardPanel: ScribeMeetingCardRendering {
             defer: true
         )
         panel.contentView = host
-        panel.level = .statusBar
         panel.isFloatingPanel = true
+        panel.level = .statusBar
         panel.becomesKeyOnlyIfNeeded = true
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false

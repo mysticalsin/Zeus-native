@@ -23,8 +23,12 @@ final class TopBarServices {
     private var lastChangeCount = NSPasteboard.general.changeCount
     /// The clipboard text Undo writes back. Paths and image bytes are not kept here.
     private var clipboardBaseline = ""
+    private var clipboardAutoClearArm: ClipboardAutoClearPolicy.ArmState?
     private let eventStore = EKEventStore()
     private var volumeDevice = AudioObjectID(kAudioObjectUnknown)
+    private var previousOutputMeta: (symbol: String, name: String)?
+    private var defaultOutputListener: (AudioObjectPropertyAddress, AudioObjectPropertyListenerBlock)?
+    private var volumeListeners: [(AudioObjectID, AudioObjectPropertyAddress, AudioObjectPropertyListenerBlock)] = []
     private var lastVolume: Float32 = -1
     private var lastMuted = false
     private var lastWeatherFetch = Date.distantPast
@@ -35,6 +39,7 @@ final class TopBarServices {
     private var rainGate = RainAlertGate()
     private var hudMonitor: SystemHUDMonitor?
     private var intakeWatcher: AirDropScreenshotWatcher?
+    private var intakeConfig: (airDrop: Bool, screenshot: Bool)?
     private(set) var flingService: FlingService?
     private var flingPrompts: FlingPromptPanelController?
     private var flingPapers: FlingPaperController?
@@ -67,17 +72,27 @@ final class TopBarServices {
                       currentVolume: { [weak self] in self?.currentVolume() })
         pollBattery()
         refreshCalendarIfAllowed()
-        fetchWeather(force: false)
         updateIntakeWatcher()
         updateFlingService()
         BannerAutoDismisser.shared.update()
+        MusicLaunchBlockerController.shared.sync()
+        SleepBluetoothController.shared.launch()
+        DockUtilityController.shared.sync()
+        MouseUtilityController.shared.sync()
+        FinderUtilityController.shared.sync()
 
-        every(1) { [weak self] in self?.tickFocus() }
+        every(1) { [weak self] in
+            self?.tickFocus()
+            self?.checkClipboardAutoClear()
+        }
         every(60) { [weak self] in
-            self?.pollBattery()
-            self?.refreshCalendarIfAllowed()
-            self?.fetchWeather(force: false)
-            self?.updateIntakeWatcher()
+            guard let self else { return }
+            self.pollBattery()
+            self.refreshCalendarIfAllowed()
+            if self.model.weather != nil || !self.model.weatherCity.isEmpty {
+                self.fetchWeather(force: false)
+            }
+            self.updateIntakeWatcher()
             BannerAutoDismisser.shared.update()
         }
         let center = NotificationCenter.default
@@ -86,14 +101,48 @@ final class TopBarServices {
         })
     }
 
-    /// Removes the music observers, stops pending music reads and takes the players and tabs off the notch.
+    /// Tears down all timers, monitors, observers, CoreAudio listeners, intake watcher, HUD monitor, and Fling.
     func stop() {
         browserFeed.stop()
         musicFeed.stop()
+        for timer in timers { timer.invalidate() }
+        timers.removeAll()
+        let center = NotificationCenter.default
+        for observer in observers { center.removeObserver(observer) }
+        observers.removeAll()
+        if let flagsMonitor { NSEvent.removeMonitor(flagsMonitor) }
+        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
+        if let systemKeyMonitor { NSEvent.removeMonitor(systemKeyMonitor) }
+        flagsMonitor = nil; keyMonitor = nil; systemKeyMonitor = nil
+        removeVolumeListeners()
+        if let (addr, block) = defaultOutputListener {
+            var mutable = addr
+            AudioObjectRemovePropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &mutable, .main, block)
+            defaultOutputListener = nil
+        }
+        volumeDevice = AudioObjectID(kAudioObjectUnknown)
+        hudMonitor?.stop(); hudMonitor = nil
+        intakeWatcher = nil; intakeConfig = nil
+        flingPrompts?.stop(); flingPrompts = nil
+        flingPapers?.closeAll(); flingPapers = nil
+        flingService?.stop(); flingService = nil
+        MusicLaunchBlockerController.shared.stop()
+        SleepBluetoothController.shared.stop()
+        DisplayDeskController.shared.stop()
+        ScreenUtilitiesController.shared.cancelOCRSelection()
+        DockUtilityController.shared.stop()
+        MouseUtilityController.shared.stop()
+        FinderUtilityController.shared.stop()
+        CameraPreviewController.shared.close()
+        CommandBarController.shared.close()
+        QuickUtilitiesController.shared.stopCleaningLock()
+        QuickUtilitiesController.shared.closeRadialMenu()
+        QuickUtilitiesController.shared.closeScratchpad()
     }
 
     private func every(_ seconds: TimeInterval, _ body: @escaping @MainActor () -> Void) {
         let timer = Timer(timeInterval: seconds, repeats: true) { _ in MainActor.assumeIsolated { body() } }
+        timer.tolerance = min(seconds * 0.25, 10)
         RunLoop.main.add(timer, forMode: .common)
         timers.append(timer)
     }
@@ -133,7 +182,11 @@ final class TopBarServices {
         }
         let types = board.types ?? []
         let skip = ["org.nspasteboard.ConcealedType", "org.nspasteboard.TransientType", "org.nspasteboard.AutoGeneratedType"]
-        guard !types.contains(where: { skip.contains($0.rawValue) }) else { return }
+        if types.contains(where: { skip.contains($0.rawValue) }) {
+            // Still arm auto-clear for passwords/concealed copies without recording them in Zeus history.
+            armClipboardAutoClear(changeCount: board.changeCount)
+            return
+        }
         let app = NSWorkspace.shared.frontmostApplication?.localizedName
         let added: Bool
         var withheld: [String] = []
@@ -156,7 +209,54 @@ final class TopBarServices {
             model.recordPrivateAction(kind: .clipboard, withheld: withheld, restore: restore, token: token)
             model.flash(.copySweep)
         }
+        armClipboardAutoClear(changeCount: board.changeCount)
         if let text = board.string(forType: .string) { clipboardBaseline = text }
+    }
+
+    func syncClipboardAutoClear() {
+        if SettingsStore.shared.bool(ClipboardAutoClearPolicy.enabledSettingID) {
+            armClipboardAutoClear(changeCount: NSPasteboard.general.changeCount)
+        } else {
+            clipboardAutoClearArm = nil
+        }
+    }
+
+    private func armClipboardAutoClear(changeCount: Int) {
+        if SettingsStore.shared.bool(ClipboardAutoClearPolicy.enabledSettingID) {
+            let seconds = ClipboardAutoClearPolicy.seconds(
+                forChoice: SettingsStore.shared.string(ClipboardAutoClearPolicy.durationSettingID)
+            )
+            clipboardAutoClearArm = ClipboardAutoClearPolicy.ArmState(
+                changeCount: changeCount,
+                armedAt: Date(),
+                durationSeconds: seconds
+            )
+        } else {
+            clipboardAutoClearArm = nil
+        }
+    }
+
+    private func checkClipboardAutoClear() {
+        let enabled = SettingsStore.shared.bool(ClipboardAutoClearPolicy.enabledSettingID)
+        guard enabled, let arm = clipboardAutoClearArm else {
+            if !enabled { clipboardAutoClearArm = nil }
+            return
+        }
+        let board = NSPasteboard.general
+        guard ClipboardAutoClearPolicy.shouldClear(
+            enabled: enabled,
+            arm: arm,
+            currentChangeCount: board.changeCount,
+            now: Date()
+        ) else {
+            if board.changeCount != arm.changeCount { clipboardAutoClearArm = nil }
+            return
+        }
+        clipboardAutoClearArm = nil
+        model.suppressClipboardReceipt = true
+        board.clearContents()
+        lastChangeCount = board.changeCount
+        clipboardBaseline = ""
     }
 
     // MARK: Caps Lock
@@ -233,10 +333,21 @@ final class TopBarServices {
     private func observeVolume() {
         var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice,
                                                  mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
-        AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, .main) { [weak self] _, _ in
+        let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
             MainActor.assumeIsolated { self?.attachVolumeListener() }
         }
+        if AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, .main, block) == noErr {
+            defaultOutputListener = (address, block)
+        }
         attachVolumeListener()
+    }
+
+    private func removeVolumeListeners() {
+        for (device, address, block) in volumeListeners {
+            var mutable = address
+            AudioObjectRemovePropertyListenerBlock(device, &mutable, .main, block)
+        }
+        volumeListeners.removeAll()
     }
 
     private func attachVolumeListener() {
@@ -246,7 +357,16 @@ final class TopBarServices {
                                                  mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
         guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &device) == noErr,
               device != volumeDevice else { return }
+        let priorMeta = previousOutputMeta
+        removeVolumeListeners()
         volumeDevice = device
+        let currentMeta = Self.outputDeviceMeta(for: device)
+        previousOutputMeta = currentMeta
+        if let priorMeta, SettingsStore.shared.bool("audio.headphoneQuiet"),
+           let current = currentVolume(),
+           let drop = HeadphoneQuiet.drop(symbol: priorMeta.symbol, name: priorMeta.name, current: String(current)) {
+            SystemVolumeControl.setScalar(Float(drop.unit), device: device)
+        }
         lastVolume = currentVolume() ?? -1
         VoiceLog.log("cue", "volume listener on output device \(device), volume \(lastVolume)")
         // The virtual main volume is synthesized by AudioHardwareService and often never notifies;
@@ -260,8 +380,11 @@ final class TopBarServices {
         for (selector, element) in listens {
             var volumeAddress = AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioDevicePropertyScopeOutput, mElement: element)
             guard AudioObjectHasProperty(device, &volumeAddress) else { continue }
-            AudioObjectAddPropertyListenerBlock(device, &volumeAddress, .main) { [weak self] _, _ in
+            let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
                 MainActor.assumeIsolated { self?.volumeChanged() }
+            }
+            if AudioObjectAddPropertyListenerBlock(device, &volumeAddress, .main, block) == noErr {
+                volumeListeners.append((device, volumeAddress, block))
             }
         }
     }
@@ -293,6 +416,39 @@ final class TopBarServices {
         hudMonitor?.volumeChanged(volume: volume, muted: muted)
     }
 
+    private static func outputDeviceMeta(for device: AudioObjectID) -> (symbol: String, name: String)? {
+        guard device != AudioObjectID(kAudioObjectUnknown) else { return nil }
+        let name = OutputDevices.all().first(where: { $0.id == device })?.name ?? ""
+        let lower = name.lowercased()
+        let symbol: String
+        if lower.contains("airpods max") {
+            symbol = "airpodsmax"
+        } else if lower.contains("airpods pro") {
+            symbol = "airpodspro"
+        } else if lower.contains("airpods") {
+            symbol = "airpods"
+        } else if lower.contains("beats") {
+            symbol = "beats.headphones"
+        } else if lower.contains("headphone") || lower.contains("earbud") || lower.contains("headset") {
+            symbol = "headphones"
+        } else {
+            var source: UInt32 = 0
+            var size = UInt32(MemoryLayout<UInt32>.size)
+            var address = AudioObjectPropertyAddress(
+                mSelector: kAudioDevicePropertyDataSource,
+                mScope: kAudioDevicePropertyScopeOutput,
+                mElement: kAudioObjectPropertyElementMain
+            )
+            // 'hdpn' (0x6864706E) is macOS Core Audio's wired headphone jack data source.
+            if AudioObjectGetPropertyData(device, &address, 0, nil, &size, &source) == noErr, source == 0x6864706E {
+                symbol = "headphones"
+            } else {
+                symbol = "speaker.wave.2"
+            }
+        }
+        return (symbol, name)
+    }
+
     // MARK: Battery
 
     private func pollBattery() {
@@ -319,16 +475,18 @@ final class TopBarServices {
         }
     }
 
-    // MARK: Calendar and reminders (EventKit). Full calendar access is not asked here.
+    // MARK: Calendar and reminders (EventKit). Prompted only from an explicit user Agenda/Calendar button.
 
     private func requestCalendar() {
         Task { @MainActor in
             let already = EKEventStore.authorizationStatus(for: .event) == .fullAccess
             let events: Bool
-            if already || !CalendarAccessPolicy.mayRequestFullAccess(.topBar) {
-                events = already
-            } else {
+            if already {
+                events = true
+            } else if CalendarAccessPolicy.mayRequestFullAccess(.agendaToggle) {
                 events = (try? await eventStore.requestFullAccessToEvents()) ?? false
+            } else {
+                events = false
             }
             _ = try? await eventStore.requestFullAccessToReminders()
             model.calendarAccess = events ? .granted : .denied
@@ -501,8 +659,13 @@ final class TopBarServices {
 
         guard airDropEnabled || screenshotEnabled else {
             intakeWatcher = nil
+            intakeConfig = nil
             return
         }
+        if let current = intakeConfig, current.airDrop == airDropEnabled, current.screenshot == screenshotEnabled, intakeWatcher != nil {
+            return
+        }
+        intakeConfig = (airDropEnabled, screenshotEnabled)
 
         intakeWatcher = AirDropScreenshotWatcher(
             watchDownloads: airDropEnabled,
@@ -524,6 +687,7 @@ final class TopBarServices {
     // MARK: Focus
 
     private func tickFocus() {
+        guard model.focus.phase != .idle else { return }
         let plainTimer = model.focus.isPlainTimer
         guard let finished = model.focus.tick() else { return }
         if plainTimer {

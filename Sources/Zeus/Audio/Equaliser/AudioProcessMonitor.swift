@@ -167,7 +167,25 @@ final class AudioProcessMonitor: EqualiserMonitoring {
 
     /// The default output as the engine judges it. Nil when there is none or its uid cannot be read.
     static func outputFacts() -> EqualiserOutputFacts? {
-        let device = defaultOutputDeviceID()
+        outputFacts(for: defaultOutputDeviceID())
+    }
+
+    /// Output facts for a specific output device UID (used for per-app output routing).
+    static func outputFacts(forUID uid: String) -> EqualiserOutputFacts? {
+        var address = ScribeCoreAudio.address(kAudioHardwarePropertyTranslateUIDToDevice)
+        var device = AudioObjectID(kAudioObjectUnknown)
+        var size = UInt32(MemoryLayout<AudioObjectID>.size)
+        var qualifier = uid as CFString
+        let status = withUnsafeMutablePointer(to: &qualifier) { pointer in
+            AudioObjectGetPropertyData(
+                AudioObjectID(kAudioObjectSystemObject), &address,
+                UInt32(MemoryLayout<CFString>.size), pointer, &size, &device)
+        }
+        guard status == noErr, device != AudioObjectID(kAudioObjectUnknown) else { return nil }
+        return outputFacts(for: device)
+    }
+
+    static func outputFacts(for device: AudioObjectID) -> EqualiserOutputFacts? {
         guard device != AudioObjectID(kAudioObjectUnknown),
               let uid = ScribeCoreAudio.readString(device, ScribeCoreAudio.address(kAudioDevicePropertyDeviceUID))
         else { return nil }

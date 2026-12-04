@@ -118,6 +118,11 @@ struct SpeechEngineCard: View {
                 if index > 0 { GSDivider() }
                 row(kind)
                 if kind == .whisper, showsWhisperModel, WhisperCppEngine.binary != nil { whisperModelRow }
+                if kind == .gemini, settings.engine == .gemini {
+                    GSToggleRow(symbol: "wand.and.stars", title: "Smart cleanup",
+                                isOn: Binding(get: { VoiceSettings.shared.geminiSmartTranscribe },
+                                              set: { VoiceSettings.shared.geminiSmartTranscribe = $0 }))
+                }
                 if board.editingKey == kind { keyEditor(kind) }
             }
         }
@@ -161,7 +166,7 @@ struct SpeechEngineCard: View {
     private func symbol(_ kind: TranscriptionEngineKind) -> String {
         switch kind {
         case .apple, .appleAnalyzer: "applelogo"
-        case .elevenLabs, .openAI: "cloud"
+        case .elevenLabs, .openAI, .gemini: "cloud"
         default: "waveform.and.mic"
         }
     }
@@ -181,10 +186,16 @@ struct SpeechEngineCard: View {
     }
 
     private func keyEditor(_ kind: TranscriptionEngineKind) -> some View {
-        HStack(spacing: 10) {
-            SecureField(kind == .openAI ? "sk-\u{2026}" : "Paste your ElevenLabs key", text: Binding(get: { board.keyDraft }, set: { board.keyDraft = $0 }))
+        let placeholder: String
+        switch kind {
+        case .openAI: placeholder = "sk-\u{2026}"
+        case .gemini: placeholder = "AIza\u{2026}"
+        default: placeholder = "Paste your ElevenLabs key"
+        }
+        return HStack(spacing: 10) {
+            SecureField(placeholder, text: Binding(get: { board.keyDraft }, set: { board.keyDraft = $0 }))
                 .textFieldStyle(.plain)
-                .snapshotSafeText(board.keyDraft, placeholder: kind == .openAI ? "sk-\u{2026}" : "Paste your ElevenLabs key", secure: true)
+                .snapshotSafeText(board.keyDraft, placeholder: placeholder, secure: true)
                 .font(OB.font(13.5)).foregroundStyle(GS.text)
                 .padding(.horizontal, 10).frame(width: 260, height: 30)
                 .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(GS.window))

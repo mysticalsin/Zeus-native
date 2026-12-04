@@ -150,13 +150,26 @@ final class FlingPromptPanelController {
     private var model: FlingPromptModel?
     private var shownKey: String?
     private var timer: Timer?
+    private var stopped = false
 
     init(fling: FlingService) {
         self.fling = fling
         track()
     }
 
+    func stop() {
+        stopped = true
+        timer?.invalidate()
+        timer = nil
+        window?.orderOut(nil)
+        window?.close()
+        window = nil
+        model = nil
+        shownKey = nil
+    }
+
     private func track() {
+        guard !stopped else { return }
         withObservationTracking {
             refresh()
         } onChange: { [weak self] in
@@ -165,6 +178,7 @@ final class FlingPromptPanelController {
     }
 
     private func refresh() {
+        guard !stopped else { return }
         let pairing = fling.pairingPrompt, offer = fling.pendingOffer
         let key = pairing.map { "p:\($0.code):\($0.peerID)" } ?? offer.map { "o:\($0.stackID)" }
         guard key != shownKey else { return }
@@ -185,12 +199,15 @@ final class FlingPromptPanelController {
         } else { _ = key; return }
         model = next
         show(next)
-        timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak next] _ in MainActor.assumeIsolated { next?.tick() } }
+        let tickTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak next] _ in MainActor.assumeIsolated { next?.tick() } }
+        tickTimer.tolerance = 0.2
+        timer = tickTimer
     }
 
     private func show(_ model: FlingPromptModel) {
         let host = FlingPromptHostingView(rootView: FlingPromptCard(model: model))
         let panel = window ?? FlingPromptWindow(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel.animationBehavior = .none
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = true
@@ -203,6 +220,12 @@ final class FlingPromptPanelController {
         panel.setContentSize(size)
         let screen = (NSScreen.main ?? NSScreen.screens.first)?.frame ?? CGRect(x: 0, y: 0, width: 1440, height: 900)
         panel.setFrameOrigin(NSPoint(x: screen.midX - size.width / 2, y: screen.maxY - size.height - 48))
+        let visibleInShare = ZeusWindowSharing.policy(
+            showInScreenSharing: SettingsStore.shared.bool(ZeusScreenSharePolicy.showInSharingKey),
+            meetingActive: MeetingState.active,
+            teleprompterSessionHidden: false
+        )
+        ZeusWindowSharing.apply(to: panel, visibleInShare: visibleInShare, surface: .zeusStandard)
         window = panel
         panel.orderFrontRegardless()
     }

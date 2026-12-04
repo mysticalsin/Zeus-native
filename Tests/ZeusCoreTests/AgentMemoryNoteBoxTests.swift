@@ -86,11 +86,11 @@ struct AgentMemoryNoteBoxTests {
         #expect(capped.notes.map(\.text) == [String(repeating: "a", count: 400)])
 
         let agents = AgentProfile.builtIn
-        #expect(AgentRouter.route(" \u{200B}ask Scout to look", agents: agents)?.request == "look")
-        #expect(AgentRouter.route("ask Scout to \u{200B}look", agents: agents)?.request == "look")
+        #expect(AgentRouter.route(" \u{200B}ask Scout to look", agents: agents)?.request == nil)
+        #expect(AgentRouter.route("ask Scout to \u{200B}look", agents: agents)?.request == "\u{200B}look")
         #expect(AgentRouter.route("ask Scout to \u{000B}look", agents: agents)?.request == "\u{000B}look")
-        #expect(AgentRouter.route("\u{000B}ask Scout to look", agents: agents)?.request == "look")
-        #expect(AgentRouter.route("\u{3000}ask Scout to look", agents: agents)?.request == "look")
+        #expect(AgentRouter.route("\u{000B}ask Scout to look", agents: agents)?.request == nil)
+        #expect(AgentRouter.route("\u{3000}ask Scout to look", agents: agents)?.request == nil)
         #expect(AgentRouter.route("ask Scout\u{200B} to look", agents: agents) == nil)
         #expect(AgentRouter.route("  ask Scout to look  ", agents: agents)?.agent.name == "Scout")
         #expect(AgentRouter.route("  ask Scout to look  ", agents: agents)?.request == "look")

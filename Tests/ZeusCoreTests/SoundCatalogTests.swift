@@ -54,7 +54,9 @@ import Testing
         let urls = try FileManager.default.contentsOfDirectory(at: Self.folder, includingPropertiesForKeys: [.fileSizeKey])
         let total = try urls.reduce(0) { $0 + (try $1.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0) }
         #expect(total < 3_000_000)
-        #expect(urls.count == SoundCatalog.everySpec.count)
+        let talkCues: Set<String> = [TalkCueFiles.startFileName, TalkCueFiles.endFileName]
+        let catalogUrls = urls.filter { !talkCues.contains($0.lastPathComponent) }
+        #expect(catalogUrls.count == SoundCatalog.everySpec.count)
         // No clicks: decode each and look at the first and last samples and the biggest jump.
         for spec in SoundCatalog.everySpec where spec.file != "running_loop" {
             let file = try AVAudioFile(forReading: Self.folder.appendingPathComponent(spec.fileName))

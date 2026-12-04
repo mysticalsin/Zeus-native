@@ -1136,6 +1136,15 @@ enum SnapshotRenderer {
                                        access: .readWrite, todo: .note(BrainConnection.defaultTodoNote)))
         let started = now.addingTimeInterval(-74)
         let claude = NotchModel.Session(id: "cc", agent: "Claude Code", project: "zeus", task: "npm run build", status: .working, startedAt: started)
+        let sampleEarbuds = EarbudsCueFacts(
+            name: "AirPods Pro",
+            connected: true,
+            parts: [
+                EarbudsPartReading(part: .left, level: .fresh(85)),
+                EarbudsPartReading(part: .right, level: .fresh(80)),
+                EarbudsPartReading(part: .case, level: .fresh(60)),
+            ]
+        )
         var states: [(String, (NotchModel, TopBarModel))] = [
             ("01-closed-music", make(nil)),
             ("02-closed-copied", make(nil) { _, t in t.setCueForSnapshot(.copied("npm run build")) }),
@@ -1143,6 +1152,14 @@ enum SnapshotRenderer {
             ("04-closed-capslock", make(nil) { _, t in t.setCueForSnapshot(.capsLock(true)) }),
             ("05-closed-focus", make(nil) { _, t in t.focus.start(at: now.addingTimeInterval(-300)) }),
             ("06-closed-dictating", make(nil) { _, t in t.dictationPhase = .listening; t.dictationLevel = 0.7 }),
+            ("07-closed-earbuds", make(nil) { _, t in
+                t.nowPlaying = nil
+                t.updateEarbuds(sampleEarbuds)
+                t.setCueForSnapshot(.earbuds(sampleEarbuds))
+            }),
+            ("08-open-music-earbuds", make(.music) { _, t in
+                t.updateEarbuds(sampleEarbuds)
+            }),
         ]
         // The closed notch's light language, frozen mid-effect.
         func lit(_ kind: NotchLightKind, _ p: Double) -> (NotchModel, TopBarModel) {

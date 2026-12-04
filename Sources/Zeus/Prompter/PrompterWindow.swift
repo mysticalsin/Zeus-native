@@ -252,7 +252,7 @@ final class PrompterWindowController {
         applySharing(to: panel)
         panel.onKey = { [weak self] key in self?.handle(key) ?? false }
         panel.onClose = { [weak self] in self?.close() }
-        panel.contentView = NSHostingView(rootView: PrompterWindowView(model: model, actions: PrompterActions(
+        panel.contentView = FirstMouseHostingView(rootView: PrompterWindowView(model: model, actions: PrompterActions(
             toggle: { [weak self] in self?.togglePlay() },
             restart: { [weak self] in self?.restart() },
             stop: { [weak self] in self?.stop() },

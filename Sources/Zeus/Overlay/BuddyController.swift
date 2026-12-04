@@ -107,6 +107,21 @@ final class BuddyController: NSObject {
         applyVisibility(animated: false)
     }
 
+    func stop() {
+        NotificationCenter.default.removeObserver(self)
+        displayLink?.invalidate()
+        displayLink = nil
+        linkedWindowIndex = nil
+        captionHide?.cancel(); captionHide = nil
+        headlessPointingReset?.cancel(); headlessPointingReset = nil
+        recheck?.cancel(); recheck = nil
+        callExpiry?.cancel(); callExpiry = nil
+        for monitor in mouseMonitors { NSEvent.removeMonitor(monitor) }
+        mouseMonitors.removeAll()
+        for window in windows { window.orderOut(nil); window.close() }
+        windows.removeAll()
+    }
+
     /// The window fade, with explicit timing from the motion table: in eases out, out eases in.
     static func fadeTiming(showing: Bool) -> (duration: TimeInterval, curve: CAMediaTimingFunctionName) {
         showing ? (MotionTokens.windowFadeInDuration, .easeOut) : (MotionTokens.windowFadeOutDuration, .easeIn)
@@ -185,6 +200,9 @@ final class BuddyController: NSObject {
         let now = Date()
         switch mode {
         case .following:
+            callExpiry?.cancel()
+            callExpiry = nil
+            visibility.end(.call, at: now)
             visibility.end(.turn, at: now)
             visibility.end(.pointing, at: now)
         case .listening, .thinking:
@@ -244,15 +262,34 @@ final class BuddyController: NSObject {
     func think() { wake(); resetPointing(); model.mode = .thinking; AvatarStatus.shared.set(\.turn, .thinking) }
     func idle() { wake(); resetPointing(); model.mode = .following; AvatarStatus.shared.set(\.turn, .idle) }
 
-    /// Shows `text` as a caption by the spark until `hideCaption` (or the next caption).
-    func showCaption(_ text: String) {
+    /// Shows `text` as a caption by the spark. Arms a safety auto-hide timer so a finished task
+    /// can never strand the caption (or keep `.onCall` Buddy visible) indefinitely.
+    func showCaption(_ text: String, autoHideAfter: TimeInterval? = 4.5) {
         captionHide?.cancel()
         guard Preferences.shared.showCaptions else { return }
-        model.caption = text
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            model.captionVisible = false
+            return
+        }
+        model.caption = trimmed
         model.captionVisible = true
+        if let autoHideAfter, autoHideAfter > 0 {
+            captionHide = Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(autoHideAfter))
+                guard !Task.isCancelled else { return }
+                self?.model.captionVisible = false
+            }
+        }
     }
 
-    /// Hides the caption after a reading delay that grows with its length.
+    /// Hides the caption immediately.
+    func hideCaptionNow() {
+        captionHide?.cancel()
+        captionHide = nil
+        model.captionVisible = false
+    }
+
     /// Glance never draws a companion over its open panel: fade the spark while the pointer
     /// is inside the notch panel, bring it back when the panel closes.
     func setHiddenForPanel(_ hidden: Bool) {
@@ -260,9 +297,12 @@ final class BuddyController: NSObject {
         applyVisibility()
     }
 
-    func hideCaption() {
+    func hideCaption(after delay: TimeInterval = 3.0) {
         captionHide?.cancel()
-        let delay = 3.0
+        guard delay > 0 else {
+            model.captionVisible = false
+            return
+        }
         captionHide = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(delay))
             guard !Task.isCancelled else { return }
@@ -271,6 +311,17 @@ final class BuddyController: NSObject {
     }
 
     private var pointingClickMonitors: [Any] = []
+    private var headlessPointingReset: Task<Void, Never>?
+
+    private func scheduleHeadlessPointingFallbackIfNeeded() {
+        headlessPointingReset?.cancel()
+        guard displayLink == nil else { return }
+        headlessPointingReset = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(2.5))
+            guard !Task.isCancelled, let self, self.displayLink == nil else { return }
+            self.idle()
+        }
+    }
 
     /// Fly to `point` (global AppKit coordinates) and ring it. An accessibility frame that contains
     /// the point wins, so the ring hugs that control. A point between controls keeps the coordinate.
@@ -281,6 +332,7 @@ final class BuddyController: NSObject {
         resetPointing()
         startPointingClickMonitor()
         AvatarStatus.shared.set(\.turn, .pointing)
+        scheduleHeadlessPointingFallbackIfNeeded()
         if let explicitRing, explicitRing.width > 0, explicitRing.height > 0 {
             let center = CGPoint(x: explicitRing.midX, y: explicitRing.midY)
             let curve = VisualFlight.plan(from: model.position, to: center, reducedMotion: Motion.reduced)
@@ -312,6 +364,7 @@ final class BuddyController: NSObject {
         resetPointing()
         startPointingClickMonitor()
         AvatarStatus.shared.set(\.turn, .pointing)
+        scheduleHeadlessPointingFallbackIfNeeded()
         let curve = VisualFlight.plan(from: model.position, to: clampedToScreen(point), reducedMotion: Motion.reduced)
         let began = CACurrentMediaTime()
         flight = ActiveFlight(curve: curve, start: began, returning: false, mouseAtStart: NSEvent.mouseLocation)
@@ -331,21 +384,27 @@ final class BuddyController: NSObject {
 
     /// A click while the companion is pointing. Return true when a guide consumed it.
     var onPointingClick: (@MainActor (CGPoint) -> Bool)?
+    var onPointingReturnedHome: (@MainActor () -> Void)?
 
-    /// The next click or key removes the ring and sends the companion home.
+    /// The next click or key removes the ring/bubble and sends the companion home.
     private func clearRing() {
-        guard ring.clearOnUserInput() else { return }
+        let hadRing = ring.clearOnUserInput()
+        let wasPointing = model.mode == .flying || model.mode == .pointing
+        guard hadRing || wasPointing else { return }
         model.ringFrame = nil
+        model.bubbleVisible = false
         pointing = nil
-        guard model.mode == .flying || model.mode == .pointing else { return }
+        guard wasPointing else { return }
         let now = CACurrentMediaTime()
         if model.mode == .flying, let current = flight {
             let curve = current.curve.retarget(to: followTarget(), at: now - current.start)
             flight = ActiveFlight(curve: curve, start: now, returning: true, mouseAtStart: NSEvent.mouseLocation)
             model.mode = .returning
+            onPointingReturnedHome?()
             return
         }
         startReturn(now: now)
+        onPointingReturnedHome?()
     }
 
     // MARK: Frame loop
@@ -468,12 +527,17 @@ final class BuddyController: NSObject {
         } else if let returnAt = state.returnAt, now >= returnAt {
             pointing = nil
             startReturn(now: now)
+            onPointingReturnedHome?()
             return
         }
         pointing = state
     }
 
     private func startReturn(now: CFTimeInterval) {
+        stopPointingClickMonitor()
+        model.bubbleVisible = false
+        model.ringFrame = nil
+        ring.clearOnUserInput()
         let home = followTarget()
         let curve = VisualFlight.plan(from: model.position, to: home, departureTangent: landingTangent, reducedMotion: Motion.reduced)
         flight = ActiveFlight(curve: curve, start: now, returning: true, mouseAtStart: NSEvent.mouseLocation)
@@ -481,6 +545,8 @@ final class BuddyController: NSObject {
     }
 
     private func resetPointing() {
+        headlessPointingReset?.cancel()
+        headlessPointingReset = nil
         stopPointingClickMonitor()
         flight = nil
         pointing = nil
@@ -522,7 +588,9 @@ final class BuddyController: NSObject {
     }
 
     private func clampedToScreen(_ point: CGPoint) -> CGPoint {
-        let screen = NSScreen.screens.first { $0.frame.contains(point) } ?? NSScreen.main ?? NSScreen.screens[0]
+        guard let screen = NSScreen.screens.first(where: { $0.frame.contains(point) }) ?? NSScreen.main ?? NSScreen.screens.first else {
+            return point
+        }
         let frame = screen.frame.insetBy(dx: 20, dy: 20)
         return CGPoint(x: min(max(point.x, frame.minX), frame.maxX), y: min(max(point.y, frame.minY), frame.maxY))
     }

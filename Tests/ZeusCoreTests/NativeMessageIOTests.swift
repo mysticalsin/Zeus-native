@@ -172,30 +172,51 @@ struct NativeMessageIOTests {
         #expect(received.read() == payload)
     }
 
+    private static func makeClosablePipe() throws -> (read: FileHandle, write: FileHandle) {
+        var fds: [Int32] = [-1, -1]
+        #if canImport(Darwin)
+        try #require(pipe(&fds) == 0)
+        guard fcntl(fds[0], F_SETFD, FD_CLOEXEC) == 0, fcntl(fds[1], F_SETFD, FD_CLOEXEC) == 0 else {
+            close(fds[0]); close(fds[1])
+            throw POSIXError(.EBADF)
+        }
+        #else
+        try #require(pipe2(&fds, O_CLOEXEC) == 0)
+        #endif
+        return (FileHandle(fileDescriptor: fds[0], closeOnDealloc: true),
+                FileHandle(fileDescriptor: fds[1], closeOnDealloc: true))
+    }
+
     @Test func immediateStopAndStopBeforeStartAlwaysSettleTheAcceptedStartOnce() async throws {
         for stopFirst in [false, true] {
             for _ in 0..<20 {
-                let pipe = Pipe()
-                let input = try NativeMessageInput(handle: pipe.fileHandleForReading)
-                try pipe.fileHandleForReading.close()
+                let (readHandle, writeHandle) = try Self.makeClosablePipe()
+                let input = try NativeMessageInput(handle: readHandle)
+                try readHandle.close()
                 let endings = Box<[NativeMessageInput.End]>([])
+                let noReaders = Box<Bool?>(nil)
+                let consumed = Box(false)
+                let duplicateCallback = Box(false)
                 if stopFirst { input.stop() }
-                let peerFD = pipe.fileHandleForWriting.fileDescriptor
+                let peerFD = writeHandle.fileDescriptor
                 let flags = fcntl(peerFD, F_GETFL)
                 try #require(flags >= 0 && fcntl(peerFD, F_SETFL, flags | O_NONBLOCK) == 0)
                 #if canImport(Darwin)
                 try #require(fcntl(peerFD, F_SETNOSIGPIPE, 1) == 0)
                 #endif
-                let started = input.start(consume: { _ in Issue.record("Stopped input consumed bytes") }, ended: { end in
-                    #expect(Self.hasNoReaders(peerFD), "The read descriptor must close before its terminal callback")
+                let started = input.start(consume: { _ in consumed.change { $0 = true } }, ended: { end in
+                    noReaders.change { $0 = Self.hasNoReaders(peerFD) }
                     endings.change { $0.append(end) }
                 })
                 #expect(started)
                 input.stop(); input.stop()
-                let duplicate = input.start(consume: { _ in }, ended: { _ in Issue.record("Duplicate start received a callback") })
+                let duplicate = input.start(consume: { _ in }, ended: { _ in duplicateCallback.change { $0 = true } })
                 #expect(!duplicate)
                 try await eventually { endings.read() == [.stopped] }
-                try pipe.fileHandleForWriting.close()
+                #expect(!consumed.read(), "Stopped input consumed bytes")
+                #expect(!duplicateCallback.read(), "Duplicate start received a callback")
+                #expect(noReaders.read() == true, "The read descriptor must close before its terminal callback")
+                try writeHandle.close()
             }
         }
     }
@@ -213,26 +234,28 @@ struct NativeMessageIOTests {
     }
 
     @Test func startedInputClosesItsReadDescriptorBeforeCompletion() async throws {
-        let pipe = Pipe()
-        let input = try NativeMessageInput(handle: pipe.fileHandleForReading)
-        try pipe.fileHandleForReading.close()
-        let descriptor = pipe.fileHandleForWriting.fileDescriptor
+        let (readHandle, writeHandle) = try Self.makeClosablePipe()
+        let input = try NativeMessageInput(handle: readHandle)
+        try readHandle.close()
+        let descriptor = writeHandle.fileDescriptor
         let flags = fcntl(descriptor, F_GETFL)
         try #require(flags >= 0 && fcntl(descriptor, F_SETFL, flags | O_NONBLOCK) == 0)
         #if canImport(Darwin)
         try #require(fcntl(descriptor, F_SETNOSIGPIPE, 1) == 0)
         #endif
-        defer { input.stop(); try? pipe.fileHandleForWriting.close() }
+        defer { input.stop(); try? writeHandle.close() }
         let received = Box(Data()), endings = Box<[NativeMessageInput.End]>([])
+        let noReaders = Box<Bool?>(nil)
         input.start(consume: { data in received.change { $0.append(data) } }, ended: { end in
-            #expect(Self.hasNoReaders(descriptor), "An active read source must close before its terminal callback")
+            noReaders.change { $0 = Self.hasNoReaders(descriptor) }
             endings.change { $0.append(end) }
         })
-        try pipe.fileHandleForWriting.write(contentsOf: Data([7]))
+        try writeHandle.write(contentsOf: Data([7]))
         // Actual consumption proves the readiness source exists before stop; no timing guess.
         try await eventually { received.read() == Data([7]) }
         input.stop()
         try await eventually { endings.read() == [.stopped] }
+        #expect(noReaders.read() == true, "An active read source must close before its terminal callback")
     }
 
     /// Darwin and Linux report different poll flags for a pipe with no readers. A one-byte

@@ -143,6 +143,8 @@ final class StickiesController {
         let panel = StickyPanel(contentRect: CGRect(x: 0, y: 0, width: 260, height: 220),
                                 styleMask: [.borderless, .resizable, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.level = .floating
+        panel.hidesOnDeactivate = false
+        panel.isReleasedWhenClosed = false
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = true
@@ -150,7 +152,7 @@ final class StickiesController {
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.minSize = CGSize(width: 180, height: 120)
         panel.setAccessibilityTitle("Sticky note: \(state.note.title)")
-        panel.contentView = NSHostingView(rootView: StickyView(state: state, actions: StickyActions(
+        panel.contentView = FirstMouseHostingView(rootView: StickyView(state: state, actions: StickyActions(
             changed: { [weak self] in self?.changed(id) },
             toggleEdge: { [weak self] in self?.toggleEdge(id) },
             delete: { [weak self] in self?.confirmDelete(id) },

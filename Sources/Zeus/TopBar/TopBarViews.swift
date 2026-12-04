@@ -74,24 +74,25 @@ struct GlyphButton: View {
     var active = false
     /// Spoken state for a toggle ("on", "all"); none for a plain button.
     var value: String?
+    var identifier: String?
     let action: () -> Void
-
 
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: size, weight: .semibold))
                 .foregroundStyle(active ? Theme.cloudPrimary : tint)
-                .frame(width: size + 15, height: size + 15)
+                .frame(width: max(28, size + 16), height: max(28, size + 16))
                 .background(Capsule().fill(Color.white.opacity(ToggleOnLook.fill(active: active))))
                 .overlay(Capsule().strokeBorder(Color.white.opacity(ToggleOnLook.stroke(active: active)), lineWidth: 1))
-                .contentShape(Circle())
+                .contentShape(Circle().inset(by: -2))
         }
         .buttonStyle(PressableStyle())
-
         .help(label)
         .accessibilityLabel(label)
+        .accessibilityAddTraits(active ? .isSelected : [])
         .accessibilityValue(value ?? "")
+        .accessibilityIdentifier(identifier ?? "")
     }
 }
 
@@ -235,11 +236,12 @@ struct ProgressLine: View {
                     onSeek?(end)
                 })
         }
-        .frame(height: onSeek == nil ? 3 : 16)
+        .frame(height: onSeek == nil ? 3 : 22)
         .animation(Motion.reduced ? nil : .easeOut(duration: 0.12), value: dragging == nil)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(onSeek == nil ? "Progress" : "Playback position")
         .accessibilityValue("\(Int(shown * 100)) percent")
+        .accessibilityIdentifier(onSeek == nil ? "progress.line" : "music.scrub")
         .accessibilityAdjustableAction { direction in
             guard let onSeek else { return }
             onSeek(min(max(fraction + (direction == .increment ? 0.05 : -0.05), 0), 1))
@@ -285,32 +287,82 @@ struct TopBarHeader: View {
         if topBar.tabEditing {
             TabEditorRow(topBar: topBar)
         } else {
-        HStack(spacing: 0) {
-            HStack(spacing: GlanceTopBar.tabSpacing) {
-                ForEach(rowTabs) { tab in item(tab) }
+        let quickTabs = dailyQuickTabs
+        let hasEarbuds = topBar.earbudsStatus != nil
+        let tight = !quickTabs.isEmpty || hasEarbuds
+        let crowded = !quickTabs.isEmpty && hasEarbuds
+        let mainSpacing: CGFloat = crowded ? 2 : (tight ? 3 : 5)
+        let compactPadding: CGFloat = crowded ? 3 : (tight ? 4 : 6)
+        let quickWidth: CGFloat = crowded ? 20 : 22
+        let circleSize: CGFloat = crowded ? 28 : GlanceTopBar.moreSize
+        HStack(spacing: crowded ? 4 : (tight ? 5 : 6)) {
+            HStack(spacing: mainSpacing) {
+                ForEach(rowTabs) { tab in item(tab, unselectedPadding: compactPadding) }
             }
             .padding(.horizontal, GlanceTopBar.capsuleInset.width)
             .padding(.vertical, GlanceTopBar.capsuleInset.height)
             .frame(height: GlanceTopBar.tabRowHeight)
             .background(Capsule().fill(GlanceTint.capsule))
             .overlay(Capsule().strokeBorder(GlanceTint.capsuleRim, lineWidth: 1))
-            Spacer(minLength: 0)
-            Button { MoreMenu.show(topBar: topBar) } label: {
-                Image(systemName: "ellipsis")
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(Color.white.opacity(0.85))
-                    .frame(width: GlanceTopBar.moreSize, height: GlanceTopBar.moreSize)
-                    .background(Circle().fill(GlanceTint.more))
-                    .contentShape(Circle())
+            if !quickTabs.isEmpty {
+                HStack(spacing: crowded ? 1 : 2) {
+                    ForEach(quickTabs) { tab in quickItem(tab, width: quickWidth) }
+                }
+                .padding(.horizontal, crowded ? 3 : 4)
+                .padding(.vertical, GlanceTopBar.capsuleInset.height)
+                .frame(height: GlanceTopBar.tabRowHeight)
+                .background(Capsule().fill(GlanceTint.capsule))
+                .overlay(Capsule().strokeBorder(GlanceTint.capsuleRim, lineWidth: 1))
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("Daily tabs")
             }
-            .buttonStyle(PressableStyle())
-            .help("More")
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("More")
-            .accessibilityHint("Opens a menu with settings and the Zeus pointer toggle.")
-            .accessibilityAddTraits(.isButton)
-            .accessibilityIdentifier("notch.more")
-            .accessibilityAction { MoreMenu.show(topBar: topBar) }
+            Spacer(minLength: 0)
+            if let earbuds = topBar.earbudsStatus {
+                HStack(spacing: 4) {
+                    Image(systemName: "headphones")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(Theme.leaf)
+                    Text(earbuds.compactLevels ?? earbuds.displayName)
+                        .font(TopBarStyle.label(10, .semibold).monospacedDigit())
+                        .foregroundStyle(Theme.cloudSecondary)
+                        .lineLimit(1)
+                }
+                .padding(.horizontal, 6)
+                .frame(height: 24)
+                .frame(maxWidth: quickTabs.isEmpty ? 148 : 96)
+                .layoutPriority(1)
+                .background(Capsule().fill(Color.white.opacity(0.08)))
+                .overlay(Capsule().strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
+                .padding(.trailing, 1)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(earbuds.accessibilityLabel)
+            }
+            HStack(spacing: tight ? 4 : 6) {
+                headerCircleButton(symbol: "gearshape", label: "Settings", hint: "Opens Zeus Settings.",
+                                   identifier: "notch.settings", size: circleSize) {
+                    topBar.openSettings()
+                }
+                headerCircleButton(symbol: "xmark", label: "Close", hint: "Closes the notch panel.",
+                                   identifier: "notch.close", size: circleSize) {
+                    NotchControllerBridge.dismissExplicitly()
+                }
+                Button { MoreMenu.show(topBar: topBar) } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(Color.white.opacity(0.85))
+                        .frame(width: circleSize, height: circleSize)
+                        .background(Circle().fill(GlanceTint.more))
+                        .contentShape(Circle())
+                }
+                .buttonStyle(PressableStyle())
+                .help("More")
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("More")
+                .accessibilityHint("Opens a menu with settings and the Zeus pointer toggle.")
+                .accessibilityAddTraits(.isButton)
+                .accessibilityIdentifier("notch.more")
+                .accessibilityAction { MoreMenu.show(topBar: topBar) }
+            }
         }
         .frame(height: GlanceTopBar.tabRowHeight)
         // N9 (parity/N9-glance-switch): new label appears at once; pill slides about 3 frames later
@@ -319,12 +371,61 @@ struct TopBarHeader: View {
         }
     }
 
-    /// At most ten tabs, in your order; the selected one always shows.
+    private func headerCircleButton(symbol: String, label: String, hint: String, identifier: String,
+                                    size: CGFloat = GlanceTopBar.moreSize,
+                                    action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(Color.white.opacity(0.85))
+                .frame(width: size, height: size)
+                .background(Circle().fill(GlanceTint.more))
+                .contentShape(Circle())
+        }
+        .buttonStyle(PressableStyle())
+        .help(label)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
+        .accessibilityHint(hint)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier(identifier)
+        .accessibilityAction { action() }
+    }
+
+    /// At most fourteen tabs, in your order; the selected one always shows.
     private var rowTabs: [TopBarTab] {
         GlanceTabRow.visible(topBar.layout.tabs, selected: topBar.selectedTab)
     }
 
-    private func item(_ tab: TopBarTab) -> some View {
+    /// Daily-driver tabs kept one click away beside the primary capsule when omitted from the 14-tab default row.
+    private var dailyQuickTabs: [TopBarTab] {
+        guard !TopBarStyle.isSnapshot else { return [] }
+        let wanted: [TopBarTab] = [.today, .music, .calendar, .reminders, .weather]
+        return wanted.filter { !rowTabs.contains($0) }
+    }
+
+    private func quickItem(_ tab: TopBarTab, width: CGFloat = 24) -> some View {
+        Button {
+            topBar.selectedTab = tab
+        } label: {
+            Image(systemName: tab.symbol)
+                .font(.system(size: 12, weight: .semibold))
+                .symbolRenderingMode(.monochrome)
+                .foregroundStyle(Color.white.opacity(0.78))
+                .frame(width: width, height: GlanceTopBar.selectedPill.height)
+                .contentShape(Capsule())
+        }
+        .buttonStyle(PressableStyle())
+        .help(tab.help)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(tab.help)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityHint("Shows \(tab.title).")
+        .accessibilityIdentifier("notch.tab.\(tab.rawValue)")
+        .accessibilityAction { topBar.selectedTab = tab }
+    }
+
+    private func item(_ tab: TopBarTab, unselectedPadding: CGFloat = GlanceTopBar.tabPadding) -> some View {
         let selected = topBar.selectedTab == tab
         return Button {
             topBar.selectedTab = tab
@@ -360,7 +461,7 @@ struct TopBarHeader: View {
                         .accessibilityHidden(true)
                 }
             }
-            .padding(.horizontal, selected ? 12 : GlanceTopBar.tabPadding)
+            .padding(.horizontal, selected ? 12 : unselectedPadding)
             .frame(minWidth: selected ? GlanceTopBar.selectedPill.width : nil)
             .frame(height: GlanceTopBar.selectedPill.height)
             .background {
@@ -421,6 +522,17 @@ enum MoreMenu {
         settings.target = MoreMenuTarget.shared
         menu.addItem(settings)
         menu.addItem(.separator())
+        let tabsParent = NSMenuItem(title: "Open tab", action: nil, keyEquivalent: "")
+        let tabsSub = NSMenu(title: "Open tab")
+        for tab in TopBarTab.allCases {
+            let item = NSMenuItem(title: tab.title, action: #selector(MoreMenuTarget.selectTab(_:)), keyEquivalent: "")
+            item.target = MoreMenuTarget.shared
+            item.representedObject = tab.rawValue
+            item.state = topBar.selectedTab == tab ? .on : .off
+            tabsSub.addItem(item)
+        }
+        tabsParent.submenu = tabsSub
+        menu.addItem(tabsParent)
         let editTabs = NSMenuItem(title: "Edit tabs\u{2026}", action: #selector(MoreMenuTarget.editTabs), keyEquivalent: "")
         editTabs.target = MoreMenuTarget.shared
         menu.addItem(editTabs)
@@ -442,9 +554,70 @@ enum MoreMenu {
         parent.submenu = sub
         menu.addItem(parent)
         menu.addItem(.separator())
+        let search = NSMenuItem(title: "Search Zeus...", action: #selector(MoreMenuTarget.openCommandBar), keyEquivalent: "")
+        search.target = MoreMenuTarget.shared
+        menu.addItem(search)
+        let ocr = NSMenuItem(title: "Capture text (OCR)", action: #selector(MoreMenuTarget.captureOCR), keyEquivalent: "")
+        ocr.target = MoreMenuTarget.shared
+        menu.addItem(ocr)
+        let color = NSMenuItem(title: "Pick color", action: #selector(MoreMenuTarget.pickColor), keyEquivalent: "")
+        color.target = MoreMenuTarget.shared
+        menu.addItem(color)
+        let pastePlain = NSMenuItem(title: "Paste without formatting", action: #selector(MoreMenuTarget.pasteWithoutFormatting), keyEquivalent: "")
+        pastePlain.target = MoreMenuTarget.shared
+        menu.addItem(pastePlain)
+        let fillWindow = NSMenuItem(title: "Fill window (no Space)", action: #selector(MoreMenuTarget.fillWindowWithoutSpace), keyEquivalent: "")
+        fillWindow.target = MoreMenuTarget.shared
+        menu.addItem(fillWindow)
+        let scratch = NSMenuItem(title: "Scratchpad", action: #selector(MoreMenuTarget.toggleScratchpad), keyEquivalent: "")
+        scratch.target = MoreMenuTarget.shared
+        menu.addItem(scratch)
+        let radial = NSMenuItem(title: "Radial menu", action: #selector(MoreMenuTarget.toggleRadialMenu), keyEquivalent: "")
+        radial.target = MoreMenuTarget.shared
+        menu.addItem(radial)
+        let camera = NSMenuItem(title: "Camera preview", action: #selector(MoreMenuTarget.toggleCameraPreview), keyEquivalent: "")
+        camera.target = MoreMenuTarget.shared
+        menu.addItem(camera)
+        let cleanLock = NSMenuItem(title: "Cleaning lock", action: #selector(MoreMenuTarget.startCleaningLock), keyEquivalent: "")
+        cleanLock.target = MoreMenuTarget.shared
+        menu.addItem(cleanLock)
+        let togglesParent = NSMenuItem(title: "Quick toggles", action: nil, keyEquivalent: "")
+        let togglesSub = NSMenu()
+        for (title, sel) in [
+            ("Toggle Dark Mode", #selector(MoreMenuTarget.toggleDarkMode)),
+            ("Toggle hidden files in Finder", #selector(MoreMenuTarget.toggleHiddenFiles)),
+            ("Toggle Desktop icons", #selector(MoreMenuTarget.toggleDesktopIcons)),
+            ("Toggle output mute", #selector(MoreMenuTarget.toggleOutputMute)),
+        ] {
+            let item = NSMenuItem(title: title, action: sel, keyEquivalent: "")
+            item.target = MoreMenuTarget.shared
+            togglesSub.addItem(item)
+        }
+        togglesParent.submenu = togglesSub
+        menu.addItem(togglesParent)
+        let quitAll = NSMenuItem(title: "Quit all apps", action: #selector(MoreMenuTarget.quitAllApps), keyEquivalent: "")
+        quitAll.target = MoreMenuTarget.shared
+        menu.addItem(quitAll)
+        let micMute = NSMenuItem(
+            title: SoundDeskModel.shared.state.micWord == .muted ? "Unmute microphone" : "Mute microphone",
+            action: #selector(MoreMenuTarget.toggleMicrophoneMute),
+            keyEquivalent: ""
+        )
+        micMute.target = MoreMenuTarget.shared
+        menu.addItem(micMute)
+        if MusicLaunchBlockerController.shared.isEnabled {
+            let allowMusic = NSMenuItem(title: "Open Apple Music anyway (60 s)", action: #selector(MoreMenuTarget.allowAppleMusicTemporarily), keyEquivalent: "")
+            allowMusic.target = MoreMenuTarget.shared
+            menu.addItem(allowMusic)
+        }
+        menu.addItem(.separator())
         menu.addItem(ScreenShareQuickToggle.menuItem(target: MoreMenuTarget.shared, action: #selector(MoreMenuTarget.toggleScreenShareVisibility)))
         ScreenShareQuickToggle.installCatcher(on: menu)
         MoreMenuTarget.shared.topBar = topBar
+        let currentPID = NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0
+        if currentPID > 0, currentPID != ProcessInfo.processInfo.processIdentifier {
+            MoreMenuTarget.shared.priorPID = currentPID
+        }
         topBar.menuOpen = true
         menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
         topBar.menuOpen = false
@@ -455,10 +628,83 @@ enum MoreMenu {
 final class MoreMenuTarget: NSObject {
     static let shared = MoreMenuTarget()
     weak var topBar: TopBarModel?
+    var priorPID: pid_t = 0
 
     @objc func openSettings() { topBar?.openSettings() }
+    @objc func selectTab(_ item: NSMenuItem) {
+        guard let raw = item.representedObject as? String, let tab = TopBarTab(rawValue: raw) else { return }
+        topBar?.selectedTab = tab
+    }
     @objc func editTabs() { topBar?.beginTabEditing() }
     @objc func customizeHome() { topBar?.beginHomeCustomize() }
+    @objc func openCommandBar() {
+        guard let topBar else { return }
+        NotchControllerBridge.controller?.dismissExplicitly()
+        CommandBarController.shared.toggle(topBar: topBar)
+    }
+    @objc func captureOCR() {
+        guard let topBar else { return }
+        NotchControllerBridge.controller?.dismissExplicitly()
+        ScreenUtilitiesController.shared.startRegionOCR(topBar: topBar)
+    }
+    @objc func pickColor() {
+        guard let topBar else { return }
+        NotchControllerBridge.controller?.dismissExplicitly()
+        ScreenUtilitiesController.shared.pickColor(topBar: topBar)
+    }
+    @objc func pasteWithoutFormatting() {
+        guard let topBar else { return }
+        NotchControllerBridge.controller?.dismissExplicitly()
+        ScreenUtilitiesController.pasteWithoutFormatting(topBar: topBar, targetPID: priorPID)
+    }
+    @objc func fillWindowWithoutSpace() {
+        NotchControllerBridge.controller?.dismissExplicitly()
+        let pid = priorPID
+        if pid > 0, pid != ProcessInfo.processInfo.processIdentifier {
+            NSRunningApplication(processIdentifier: pid)?.activate()
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(60))
+                _ = TilingController.shared.fillFocusedWindow()
+            }
+        } else {
+            _ = TilingController.shared.fillFocusedWindow()
+        }
+    }
+    @objc func toggleScratchpad() {
+        guard let topBar else { return }
+        NotchControllerBridge.controller?.dismissExplicitly()
+        QuickUtilitiesController.shared.toggleScratchpad(topBar: topBar)
+    }
+    @objc func toggleRadialMenu() {
+        guard let topBar else { return }
+        NotchControllerBridge.controller?.dismissExplicitly()
+        QuickUtilitiesController.shared.toggleRadialMenu(topBar: topBar)
+    }
+    @objc func toggleCameraPreview() {
+        NotchControllerBridge.controller?.dismissExplicitly()
+        CameraPreviewController.shared.toggle()
+    }
+    @objc func startCleaningLock() {
+        NotchControllerBridge.controller?.dismissExplicitly()
+        QuickUtilitiesController.shared.startCleaningLock()
+    }
+    @objc func toggleDarkMode() { QuickUtilitiesController.shared.toggleDarkMode() }
+    @objc func toggleHiddenFiles() { QuickUtilitiesController.shared.toggleHiddenFiles() }
+    @objc func toggleDesktopIcons() { QuickUtilitiesController.shared.toggleDesktopIcons() }
+    @objc func toggleOutputMute() { QuickUtilitiesController.shared.toggleSystemOutputMute() }
+    @objc func quitAllApps() {
+        let count = QuickUtilitiesController.shared.quitAllApps()
+        topBar?.show(.hint(count == 0 ? "No other apps to quit." : "Asked \(count) apps to quit."))
+    }
+    @objc func toggleMicrophoneMute() {
+        SoundDeskModel.shared.toggleMicrophoneMute()
+    }
+    @objc func allowAppleMusicTemporarily() {
+        MusicLaunchBlockerController.shared.allowTemporarily(seconds: 60)
+        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: MusicLaunchBlockerPolicy.appleMusicBundleID) {
+            NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+        }
+    }
     @objc func toggleScreenShareVisibility() {
         guard ScreenShareQuickToggle.allowMenuAction() else { return }
         ScreenShareQuickToggle.toggle()
@@ -519,7 +765,7 @@ struct TopBarPage: View {
             case .tiling: TilingPage(topBar: topBar, tiling: topBar.tilingForSnapshot ?? .shared)
             case .chat: ChatPage(chat: .shared)
             case .usage: UsagePage(usage: .shared)
-            case .machine: MachinePage()
+            case .machine: MachinePage(topBar: topBar)
             case .today: TodayPage(topBar: topBar, today: .shared)
             case .reminders: RemindersPage(topBar: topBar, reminders: .shared)
             case .notifications: NotificationsPage(topBar: topBar, notifications: .shared)
@@ -599,27 +845,34 @@ struct MusicControls: View {
         // Until the player has answered, a mode control is drawn subdued; it still takes a press.
         let known = Theme.cloudPrimary
         let unknown = Theme.cloudSecondary.opacity(0.5)
-        HStack(spacing: 4) {
+        let isPlaying = topBar.nowPlaying?.isPlaying == true
+        HStack(spacing: 8) {
             Spacer(minLength: 0)
             if shown.contains(.shuffle) {
                 GlyphButton(symbol: "shuffle", size: size, tint: modes.shuffle == nil ? unknown : known, label: "Shuffle",
-                            active: modes.shuffle == true, value: MusicModeRules.spokenShuffle(modes.shuffle)) { topBar.musicCommand(.toggleShuffle) }
+                            active: modes.shuffle == true, value: MusicModeRules.spokenShuffle(modes.shuffle),
+                            identifier: "music.shuffle") { topBar.musicCommand(.toggleShuffle) }
             }
             if shown.contains(.previous) {
-                GlyphButton(symbol: "backward.fill", size: size, label: "Previous") { topBar.musicCommand(.previous) }
+                GlyphButton(symbol: "backward.fill", size: size, label: "Previous",
+                            identifier: "music.previous") { topBar.musicCommand(.previous) }
             }
             if shown.contains(.playPause) {
-                GlyphButton(symbol: topBar.nowPlaying?.isPlaying == true ? "pause.fill" : "play.fill", size: size + 3, label: "Play or pause") {
+                GlyphButton(symbol: isPlaying ? "pause.fill" : "play.fill", size: size + 3,
+                            label: isPlaying ? "Pause" : "Play",
+                            identifier: "music.playPause") {
                     topBar.musicCommand(.playPause)
                 }
             }
             if shown.contains(.next) {
-                GlyphButton(symbol: "forward.fill", size: size, label: "Next") { topBar.musicCommand(.next) }
+                GlyphButton(symbol: "forward.fill", size: size, label: "Next",
+                            identifier: "music.next") { topBar.musicCommand(.next) }
             }
             if shown.contains(.repeatMode) {
                 GlyphButton(symbol: modes.repeatMode == .one ? "repeat.1" : "repeat", size: size,
                             tint: modes.repeatMode == nil ? unknown : known, label: "Repeat",
-                            active: modes.repeatMode.map { $0 != .off } ?? false, value: MusicModeRules.spokenRepeat(modes.repeatMode)) { topBar.musicCommand(.cycleRepeat) }
+                            active: modes.repeatMode.map { $0 != .off } ?? false, value: MusicModeRules.spokenRepeat(modes.repeatMode),
+                            identifier: "music.repeat") { topBar.musicCommand(.cycleRepeat) }
             }
             Spacer(minLength: 0)
         }
@@ -648,8 +901,8 @@ struct MusicPage: View {
     @StateObject private var lyricsToggle = LyricsToggle()
     @ObservedObject private var soundDesk = SoundDeskModel.shared
     private static let buttonGap: CGFloat = 8
-    /// Output, Sound, Lyrics and Open: four 27 pt buttons and the gaps between them.
-    private static let trailingWidth: CGFloat = 4 * 27 + 3 * buttonGap
+    /// Output, Sound, Lyrics and Open: four 30 pt buttons and the gaps between them.
+    private static let trailingWidth: CGFloat = 4 * 30 + 3 * buttonGap
 
     var body: some View {
         let scrub = ScrubState.shared
@@ -659,6 +912,7 @@ struct MusicPage: View {
         let _ = LyricsToggle.remember(showLyrics)
         HStack(spacing: 14) {
             AlbumTile(playing: topBar.nowPlaying, size: 132)
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 8) {
@@ -668,6 +922,26 @@ struct MusicPage: View {
                                 .lineLimit(1).truncationMode(.middle)
                         }
                         Spacer(minLength: 4)
+                        if let earbuds = topBar.earbudsStatus {
+                            HStack(spacing: 5) {
+                                Image(systemName: "headphones")
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundStyle(Theme.leaf)
+                                if let levels = earbuds.compactLevels {
+                                    Text("\(earbuds.displayName) · \(levels)")
+                                        .font(TopBarStyle.label(10, .semibold).monospacedDigit())
+                                        .foregroundStyle(Theme.cloudSecondary)
+                                        .lineLimit(1)
+                                } else {
+                                    Text(earbuds.displayName)
+                                        .font(TopBarStyle.label(10, .semibold))
+                                        .foregroundStyle(Theme.cloudSecondary)
+                                        .lineLimit(1)
+                                }
+                            }
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel(earbuds.accessibilityLabel)
+                        }
                     }
                     VStack(alignment: .leading, spacing: 8) {
                         if showLyrics {
@@ -709,10 +983,12 @@ struct MusicPage: View {
                         SoundDeskToggle(model: soundDesk)
                         if shown.contains(.lyrics) {
                             GlyphButton(symbol: "quote.bubble", size: 12, tint: Theme.cloudSecondary, label: "Lyrics",
-                                        active: showLyrics, value: ToggleOnLook.spoken(showLyrics)) { withAnimation(TopBarStyle.pageSpring) { lyricsToggle.show.toggle() } }
+                                        active: showLyrics, value: ToggleOnLook.spoken(showLyrics),
+                                        identifier: "music.lyrics") { withAnimation(TopBarStyle.pageSpring) { lyricsToggle.show.toggle() } }
                         }
                         GlyphButton(symbol: "arrow.up.forward.app", size: 12, tint: Theme.cloudSecondary,
-                                    label: NowPlayingDisplay.openLabel(for: topBar.commandTarget)) { topBar.musicCommand(.open) }
+                                    label: NowPlayingDisplay.openLabel(for: topBar.commandTarget),
+                                    identifier: "music.openPlayer") { topBar.musicCommand(.open) }
                     }
                     // The trailing buttons keep the width of the full set, so the transport stays where it is when
                     // the Lyrics button is not drawn.
@@ -759,12 +1035,13 @@ struct OutputDeviceMenu: View {
             Image(systemName: "hifispeaker.and.homepod.fill")
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(Theme.cloudSecondary)
-                .frame(width: 27, height: 27)
+                .frame(width: 30, height: 30)
                 .contentShape(Rectangle())
         }
         .buttonStyle(PressableStyle())
         .help("Output device")
         .accessibilityLabel("Choose the output device")
+        .accessibilityIdentifier("music.output")
     }
 }
 
@@ -956,8 +1233,33 @@ private struct CalendarDayList: View {
                 Spacer(minLength: 0)
             }
             if events.isEmpty {
-                Text(topBar.calendarAccess == .granted ? "Nothing on this day" : "Add your first event above. Zeus asks for Calendar access then.")
-                    .font(TopBarStyle.label(11)).foregroundStyle(Theme.cloudQuiet)
+                if topBar.calendarAccess == .granted {
+                    Text("Nothing on this day")
+                        .font(TopBarStyle.label(11)).foregroundStyle(Theme.cloudQuiet)
+                } else {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(topBar.calendarAccess == .denied
+                             ? "Calendar access is off in System Settings."
+                             : "Allow Calendar to see your events here.")
+                            .font(TopBarStyle.label(11)).foregroundStyle(Theme.cloudQuiet)
+                        Button {
+                            if topBar.calendarAccess == .denied {
+                                topBar.openPermissions()
+                            } else {
+                                topBar.requestCalendarAccess()
+                            }
+                        } label: {
+                            Text(topBar.calendarAccess == .denied ? "Open Permissions" : "Allow Calendar")
+                                .font(TopBarStyle.label(10.5, .semibold))
+                                .foregroundStyle(Theme.storm)
+                                .padding(.horizontal, 10)
+                                .frame(height: 24)
+                                .background(Capsule().fill(Color.white))
+                        }
+                        .buttonStyle(PressableStyle())
+                        .accessibilityIdentifier("calendar.allowAccess")
+                    }
+                }
             }
             PageScroll(.vertical) {
                 VStack(alignment: .leading, spacing: 6) {
@@ -1197,6 +1499,10 @@ enum ClipboardPinVoice {
 
 struct ClipboardPage: View {
     let topBar: TopBarModel
+    @State private var showSnippets = false
+    @State private var newTrigger = ""
+    @State private var newBody = ""
+    @State private var snippetError = ""
 
     private var filtered: [ClipboardEntry] {
         let found = Set(topBar.clipboard.search(ClipboardSearchState.shared.query).map(\.id))
@@ -1204,11 +1510,13 @@ struct ClipboardPage: View {
     }
 
     var body: some View {
-        if topBar.clipboard.entries.isEmpty {
+        if topBar.clipboard.entries.isEmpty && !showSnippets {
             VStack(spacing: 8) {
                 AccessPrompt(symbol: "doc.on.clipboard", title: "Clipboard empty",
                              detail: "Copy anything. Click an item to copy it again. Passwords that password managers mark as concealed are never kept.",
-                             button: nil) {}
+                             button: TopBarStyle.isSnapshot ? nil : "Snippets") {
+                    showSnippets = true
+                }
             }
         } else {
             VStack(spacing: 6) {
@@ -1232,12 +1540,105 @@ struct ClipboardPage: View {
                     if !TopBarStyle.isSnapshot {
                         NotchTextField(text: Binding(get: { ClipboardSearchState.shared.query }, set: { ClipboardSearchState.shared.query = $0 }),
                                        placeholder: "Search", onSubmit: {})
-                            .frame(width: 130, height: 22)
+                            .frame(width: 118, height: 22)
                             .accessibilityLabel("Search the clipboard")
+                        GlyphButton(symbol: "text.insert", size: 10, tint: Theme.cloudSecondary, label: "Snippets",
+                                    active: showSnippets, value: showSnippets ? "on" : "off") {
+                            showSnippets.toggle()
+                        }
+                        GlyphButton(symbol: "text.viewfinder", size: 10, tint: Theme.cloudSecondary, label: "Capture text (OCR)") {
+                            NotchControllerBridge.controller?.dismissExplicitly()
+                            ScreenUtilitiesController.shared.startRegionOCR(topBar: topBar)
+                        }
+                        GlyphButton(symbol: "eyedropper", size: 10, tint: Theme.cloudSecondary, label: "Pick color") {
+                            ScreenUtilitiesController.shared.pickColor(topBar: topBar)
+                        }
                     }
                     GlyphButton(symbol: "trash", size: 10, tint: Theme.cloudSecondary, label: "Clear clipboard") {
                         topBar.clipboard.clear()
                     }
+                }
+                if showSnippets && !TopBarStyle.isSnapshot {
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack(spacing: 6) {
+                            NotchTextField(text: $newTrigger, placeholder: ";trigger", onSubmit: saveSnippet)
+                                .frame(width: 96, height: 22)
+                                .accessibilityLabel("Snippet trigger")
+                            NotchTextField(text: $newBody, placeholder: "Text ({{date}}, {{time}}, {{clipboard}})", onSubmit: saveSnippet)
+                                .frame(maxWidth: .infinity, minHeight: 22, maxHeight: 22)
+                                .accessibilityLabel("Snippet text")
+                            Button("Save", action: saveSnippet)
+                                .buttonStyle(PressableStyle())
+                                .font(TopBarStyle.label(10, .semibold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 3)
+                                .background(Capsule().fill(Theme.accent))
+                        }
+                        if !snippetError.isEmpty {
+                            Text(snippetError)
+                                .font(TopBarStyle.label(10))
+                                .foregroundStyle(Theme.ember)
+                        }
+                        if !SnippetStore.shared.snippets.isEmpty {
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 6) {
+                                    ForEach(SnippetStore.shared.snippets) { snippet in
+                                        HStack(spacing: 4) {
+                                            Button(snippet.trigger) {
+                                                let expanded = SnippetStore.shared.expand(trigger: snippet.trigger) ?? snippet.body
+                                                ScreenUtilitiesController.copyPlainString(expanded, topBar: topBar)
+                                            }
+                                            .buttonStyle(PressableStyle())
+                                            .font(TopBarStyle.label(10, .semibold))
+                                            .foregroundStyle(Theme.cloudPrimary)
+                                            Button {
+                                                SnippetStore.shared.remove(trigger: snippet.trigger)
+                                            } label: {
+                                                Image(systemName: "xmark")
+                                                    .font(.system(size: 8, weight: .bold))
+                                                    .foregroundStyle(Theme.cloudQuiet)
+                                            }
+                                            .buttonStyle(.plain)
+                                            .accessibilityLabel("Delete snippet \(snippet.trigger)")
+                                        }
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 3)
+                                        .background(Capsule().fill(Color.white.opacity(0.08)))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 6)
+                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.05)))
+                }
+                if let color = ScreenUtilitiesController.shared.lastColor {
+                    HStack(spacing: 6) {
+                        Text(color.hex)
+                            .font(TopBarStyle.label(10.5, .bold))
+                            .foregroundStyle(Theme.cloudPrimary)
+                        ForEach([("HEX", color.hex), ("RGB", color.rgb), ("HSL", color.hsl), ("SwiftUI", color.swiftUI)], id: \.0) { label, value in
+                            Button(label) {
+                                ScreenUtilitiesController.shared.copyLastColorFormat(value, topBar: topBar)
+                            }
+                            .buttonStyle(PressableStyle())
+                            .font(TopBarStyle.label(10, .semibold))
+                            .foregroundStyle(Theme.cloudPrimary)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(Capsule().fill(Color.white.opacity(0.1)))
+                            .accessibilityLabel("Copy \(label) color \(value)")
+                        }
+                        Spacer(minLength: 0)
+                        GlyphButton(symbol: "xmark", size: 9, tint: Theme.cloudQuiet, label: "Dismiss color readout") {
+                            ScreenUtilitiesController.shared.clearLastColor()
+                        }
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.06)))
                 }
                 PageScroll(.vertical) {
                     VStack(spacing: 4) {
@@ -1252,6 +1653,15 @@ struct ClipboardPage: View {
                     Spacer()
                 }
             }
+        }
+    }
+
+    private func saveSnippet() {
+        let readout = SnippetStore.shared.save(trigger: newTrigger, body: newBody)
+        snippetError = readout
+        if readout.isEmpty {
+            newTrigger = ""
+            newBody = ""
         }
     }
 }
@@ -1273,8 +1683,32 @@ private struct ClipboardRow: View {
 
     /// A click, and the default accessibility action: copy this entry again.
     private func copyBack() {
-        if entry.kind == .text || entry.kind == .link { topBar.copyText(entry.text) } else { ClipboardMedia.copyBack(entry) }
+        if entry.kind == .text || entry.kind == .link {
+            let text = ClipboardAutoClearPolicy.plainText(
+                from: entry.text,
+                cleanLinks: SettingsStore.shared.bool(ClipboardAutoClearPolicy.cleanLinksSettingID)
+            )
+            topBar.copyText(text)
+        } else {
+            ClipboardMedia.copyBack(entry)
+        }
         topBar.show(.copied(entry.preview))
+    }
+
+    private func copyCleanLink() {
+        guard let cleaned = LinkClean.cleaned(entry.text) else { return }
+        ScreenUtilitiesController.copyPlainString(cleaned, topBar: topBar)
+    }
+
+    private func pastePlain() {
+        if entry.kind == .text || entry.kind == .link {
+            topBar.copyText(entry.text)
+            NotchControllerBridge.controller?.dismissExplicitly()
+            let myPID = ProcessInfo.processInfo.processIdentifier
+            let frontPID = NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0
+            let targetPID = (frontPID > 0 && frontPID != myPID) ? frontPID : MoreMenuTarget.shared.priorPID
+            ScreenUtilitiesController.pasteWithoutFormatting(topBar: topBar, targetPID: targetPID)
+        }
     }
 
     var body: some View {
@@ -1324,6 +1758,14 @@ private struct ClipboardRow: View {
         .accessibilityAction(named: entry.pinned ? "Unpin" : "Pin") { topBar.clipboard.togglePin(entry.id) }
         .accessibilityAction(named: "Remove") { removeEntry() }
         .contextMenu {
+            if entry.kind == .text || entry.kind == .link {
+                Button("Copy plain text") { ScreenUtilitiesController.copyPlainString(entry.text, topBar: topBar) }
+                Button("Paste without formatting") { pastePlain() }
+                if entry.isLink, let cleaned = LinkClean.cleaned(entry.text), cleaned != entry.text {
+                    Button("Copy clean link") { copyCleanLink() }
+                }
+                Divider()
+            }
             Button(entry.pinned ? "Unpin" : "Pin") { topBar.clipboard.togglePin(entry.id) }
             Button("Remove", role: .destructive) { removeEntry() }
         }
@@ -1413,7 +1855,11 @@ struct ShelfPage: View {
                             ForEach(ShelfStacks.cells(topBar.shelf)) { cell in
                                 switch cell {
                                 case .item(let item):
-                                    ShelfCell(item: item, topBar: topBar).contextMenu { ShelfBrainMenu(url: item.url, item: item, fling: topBar.fling) }
+                                    ShelfCell(item: item, topBar: topBar).contextMenu {
+                                        ShelfBrainMenu(url: item.url, item: item, fling: topBar.fling) { message in
+                                            topBar.show(.hint(message))
+                                        }
+                                    }
                                 case .stack(let id, let items):
                                     FlingStackCell(stack: id, items: items, topBar: topBar) { openStack = id }
                                 }
@@ -2034,8 +2480,13 @@ struct ClosedWings: View {
             Text("Sent \(count) to \(to)").font(TopBarStyle.label(11, .medium)).foregroundStyle(Theme.cloudPrimary).lineLimit(1).frame(width: 190, alignment: .trailing)
         case .flingProblem(let text):
             Text(text).font(TopBarStyle.label(11, .medium)).foregroundStyle(Theme.cloudPrimary).lineLimit(1).frame(width: 190, alignment: .trailing)
-        case .earbuds(let text, _):
-            Text(text).font(TopBarStyle.label(11, .medium)).foregroundStyle(Theme.cloudPrimary).lineLimit(1).frame(width: 190, alignment: .trailing)
+        case .earbuds(let text, let connected):
+            Text(text)
+                .font(TopBarStyle.label(11, .medium).monospacedDigit())
+                .foregroundStyle(Theme.cloudPrimary)
+                .lineLimit(1)
+                .frame(width: 190, alignment: .trailing)
+                .accessibilityLabel(connected ? "Earbuds, \(text)" : "Earbuds, \(text)")
         case .copied(let text), .dictation(let text), .focusFinished(let text), .usageAlert(let text), .hint(let text), .keepAwake(let text):
             Text(text).font(TopBarStyle.label(11, .medium)).foregroundStyle(Theme.cloudPrimary).lineLimit(1).frame(width: 190, alignment: .trailing)
         case .permission(let text, let pane):
@@ -2414,6 +2865,7 @@ struct TabEditorRow: View {
             .accessibilityIdentifier("notch.tabs.done")
         }
         .frame(height: GlanceTopBar.tabRowHeight)
+        .onDisappear { topBar.draggedTab = nil }
     }
 
     private func chip(_ tab: TopBarTab) -> some View {
@@ -2425,27 +2877,33 @@ struct TabEditorRow: View {
                 .frame(width: 30, height: 26)
                 .background(Capsule().fill(topBar.draggedTab == tab ? Theme.glow.opacity(0.5) : GlanceTint.pill))
                 .contentShape(Capsule())
+                .live { view in
+                    view.onDrag {
+                        topBar.draggedTab = tab
+                        return NSItemProvider(object: tab.rawValue as NSString)
+                    }
+                }
             if !isHome {
                 Button { withAnimation(TopBarStyle.pageSpring) { topBar.removeTab(tab) } } label: {
                     Image(systemName: "xmark").font(.system(size: 6.5, weight: .heavy)).foregroundStyle(Color.black)
-                        .frame(width: 12, height: 12).background(Circle().fill(Color.white))
+                        .frame(width: 14, height: 14).background(Circle().fill(Color.white))
+                        .frame(width: 18, height: 18, alignment: .topTrailing)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .offset(x: 4, y: -3)
+                .offset(x: 4, y: -4)
                 .accessibilityLabel("Remove \(tab.title)")
             }
         }
+        .padding(.top, 2)
+        .padding(.trailing, 2)
         .help(isHome ? "Home stays first" : "\(tab.title): drag to reorder")
         .accessibilityElement(children: .contain)
         .accessibilityLabel(tab.title)
         .accessibilityAction(named: "Move left") { if let index = topBar.layout.tabs.firstIndex(of: tab), index > 1 { topBar.moveTab(tab, onto: topBar.layout.tabs[index - 1]) } }
         .accessibilityAction(named: "Move right") { if let index = topBar.layout.tabs.firstIndex(of: tab), index + 1 < topBar.layout.tabs.count { topBar.moveTab(tab, onto: topBar.layout.tabs[index + 1]) } }
         .live { view in
-            view.onDrag {
-                topBar.draggedTab = tab
-                return NSItemProvider(object: tab.rawValue as NSString)
-            }
-            .onDrop(of: [.text], delegate: TabDropDelegate(target: tab, topBar: topBar))
+            view.onDrop(of: [.text], delegate: TabDropDelegate(target: tab, topBar: topBar))
         }
     }
 

@@ -6,7 +6,6 @@ import ZeusCore
 struct BuddyOverlayView: View {
     let model: BuddyModel
     let screenFrame: CGRect
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     private func local(_ point: CGPoint) -> CGPoint {
@@ -16,7 +15,8 @@ struct BuddyOverlayView: View {
     var body: some View {
         let spark = local(model.position)
         let strike = local(model.strikeCenter)
-        let marker = PointingInkVariant.resolve(reduceMotion: reduceMotion, reduceTransparency: reduceTransparency).marker
+        let reduced = Motion.reduced
+        let marker = PointingInkVariant.resolve(reduceMotion: reduced, reduceTransparency: reduceTransparency).marker
         let ringGlow = marker.glowPulses ? model.glow : marker.glowRadius
 
         ZStack(alignment: .topLeading) {
@@ -44,7 +44,7 @@ struct BuddyOverlayView: View {
             // and CompanionTurnPhase.swift. BuddyMode is the stand-in until then.
             if PersonaSetting.shared.showsOrb {
                 OrbMascotView(visualState: OrbVisualStateMap.visualState(forPhaseName: buddyOrbPhase(model.mode)),
-                              reduceMotion: Motion.reduced,
+                              reduceMotion: reduced,
                               paused: !(model.sparkVisible && model.hasAppeared))
                     .frame(width: 88, height: 88)
                     .opacity(model.sparkVisible && model.hasAppeared ? 1 : 0)
@@ -63,12 +63,12 @@ struct BuddyOverlayView: View {
                     .offset(x: spark.x - SparkView.avatarSize / 2, y: spark.y - SparkView.avatarSize / 2)
             }
 
-            WaveformView(level: model.audioLevel, active: model.mode == .listening)
+            WaveformView(level: model.audioLevel, active: model.mode == .listening, reduceMotion: reduced)
                 .opacity(model.mode == .listening ? 1 : 0)
                 .animation(Motion.reducible(.easeInOut(duration: 0.15)), value: model.mode)
                 .offset(x: spark.x - 9, y: spark.y - 8)
 
-            SpinnerView(active: model.mode == .thinking)
+            SpinnerView(active: model.mode == .thinking, reduceMotion: reduced)
                 .opacity(model.mode == .thinking ? 1 : 0)
                 .animation(Motion.reducible(.easeInOut(duration: 0.15)), value: model.mode)
                 .offset(x: spark.x - 7, y: spark.y - 7)
@@ -114,14 +114,31 @@ struct WaveformView: View {
     let level: Double?
     /// Hidden bars must not tick: an always-on .animation timeline redrew the overlay every frame.
     var active = true
+    var reduceMotion = false
     private let profile: [Double] = [0.4, 0.7, 1, 0.7, 0.4]
 
     var body: some View {
         if active {
-            DisplaySynchronizedView(preferredFramesPerSecond: Motion.ambientFPS) { context in
-                bars(at: context.date)
+            if reduceMotion {
+                staticBars
+            } else {
+                DisplaySynchronizedView(preferredFramesPerSecond: Motion.ambientFPS) { context in
+                    bars(at: context.date)
+                }
             }
         }
+    }
+
+    private var staticBars: some View {
+        let value = min(max(level ?? 0.5, 0), 1)
+        return HStack(alignment: .center, spacing: 2) {
+            ForEach(0..<5, id: \.self) { index in
+                Capsule()
+                    .fill(Theme.bolt)
+                    .frame(width: 2, height: 3 + pow(value, 0.76) * 10 * profile[index])
+            }
+        }
+        .frame(height: 16)
     }
 
     private func bars(at date: Date) -> some View {
@@ -142,33 +159,39 @@ struct WaveformView: View {
 
 struct SpinnerView: View {
     var active = true
+    var reduceMotion = false
 
     var body: some View {
         if active {
-            DisplaySynchronizedView(preferredFramesPerSecond: Motion.spinnerFPS) { context in
-                let t = context.date.timeIntervalSinceReferenceDate
+            if reduceMotion {
                 Circle()
-                    .trim(from: 0.15, to: 0.85)
-                    .stroke(
-                        AngularGradient(colors: [Theme.sky.opacity(0), Theme.sky, Theme.bolt], center: .center),
-                        style: StrokeStyle(lineWidth: 2.5, lineCap: .round)
-                    )
+                    .stroke(Theme.sky.opacity(0.85), lineWidth: 2.5)
                     .frame(width: 14, height: 14)
-                    .rotationEffect(.degrees(t.truncatingRemainder(dividingBy: 0.8) / 0.8 * 360))
-                    .shadow(color: Theme.sky.opacity(0.6), radius: 4)
+            } else {
+                DisplaySynchronizedView(preferredFramesPerSecond: Motion.spinnerFPS) { context in
+                    let t = context.date.timeIntervalSinceReferenceDate
+                    Circle()
+                        .trim(from: 0.15, to: 0.85)
+                        .stroke(
+                            AngularGradient(colors: [Theme.sky.opacity(0), Theme.sky, Theme.bolt], center: .center),
+                            style: StrokeStyle(lineWidth: 2.5, lineCap: .round)
+                        )
+                        .frame(width: 14, height: 14)
+                        .rotationEffect(.degrees(t.truncatingRemainder(dividingBy: 0.8) / 0.8 * 360))
+                        .shadow(color: Theme.sky.opacity(0.6), radius: 4)
+                }
             }
         }
     }
 }
 
 extension BuddyOverlayView {
-    /// BuddyMode has no speaking case. Flight and pointing stand in for a spoken turn until S1's phase exists.
     func buddyOrbPhase(_ mode: BuddyModel.Mode) -> String {
         switch mode {
         case .listening: "listening"
         case .thinking: "thinking"
         case .flying, .pointing: "speaking"
-        case .following, .returning: "idle"
+        case .following, .returning: AvatarStatus.shared.current == .speaking ? "speaking" : "idle"
         }
     }
 

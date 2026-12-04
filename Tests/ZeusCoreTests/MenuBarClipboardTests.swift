@@ -9,10 +9,10 @@ struct MenuBarClipboardTests {
         #expect(added == stored, sourceLocation: sourceLocation)
     }
 
-    @Test func aMissingChoiceStaysOn() {
+    @Test func aMissingChoiceStaysOff() {
         #expect(MenuBarClipboard.storageKey == "clipboard.menuBar")
-        #expect(MenuBarClipboardChoice.resolved(stored: nil) == .on)
-        #expect(MenuBarClipboardChoice.resolved(stored: nil).enabled)
+        #expect(MenuBarClipboardChoice.resolved(stored: nil) == .off)
+        #expect(!MenuBarClipboardChoice.resolved(stored: nil).enabled)
         #expect(MenuBarClipboardChoice.resolved(stored: true).enabled)
         #expect(!MenuBarClipboardChoice.resolved(stored: false).enabled)
         #expect(MenuBarClipboardChoice(enabled: true) == .on)

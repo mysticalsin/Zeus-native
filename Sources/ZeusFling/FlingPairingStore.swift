@@ -21,6 +21,7 @@ public final class FlingPairingStore: @unchecked Sendable {
     private let file: URL
     private let lock = NSLock()
     private var records: [FlingPairedPeer]
+    private var pskCache: [String: Data]?
 
     public init(keychain: KeychainStore, directory: URL) {
         self.keychain = keychain
@@ -44,30 +45,41 @@ public final class FlingPairingStore: @unchecked Sendable {
         FlingFiles.writePrivately(data, to: file)
     }
 
+    private func loadPSKTableLocked() -> [String: Data] {
+        if let cached = pskCache { return cached }
+        var table: [String: Data] = [:]
+        for peer in records {
+            if let text = keychain.get(Self.account(for: peer.id)), let decoded = Data(base64Encoded: text) {
+                table[peer.id] = decoded
+            }
+        }
+        pskCache = table
+        return table
+    }
+
     public var peers: [FlingPairedPeer] { lock.lock(); defer { lock.unlock() }; return records }
 
     /// The key as 32 bytes, only when both the record and the Keychain item exist.
     public func psk(for id: String) -> Data? {
         lock.lock(); defer { lock.unlock() }
-        guard records.contains(where: { $0.id == id }), let text = keychain.get(Self.account(for: id)) else { return nil }
-        return Data(base64Encoded: text)
+        return loadPSKTableLocked()[id]
     }
 
     /// Every paired id with its key, for the transfer listener.
     public func pskTable() -> [String: Data] {
-        var table: [String: Data] = [:]
-        for peer in peers { if let key = psk(for: peer.id) { table[peer.id] = key } }
-        return table
+        lock.lock(); defer { lock.unlock() }
+        return loadPSKTableLocked()
     }
 
     public func pairedNames() -> [String: String] {
-        let table = pskTable()
-        return Dictionary(uniqueKeysWithValues: peers.filter { table[$0.id] != nil }.map { ($0.id, $0.name) })
+        lock.lock(); defer { lock.unlock() }
+        let table = loadPSKTableLocked()
+        return Dictionary(uniqueKeysWithValues: records.filter { table[$0.id] != nil }.map { ($0.id, $0.name) })
     }
 
     public func isPaired(_ id: String) -> Bool {
         lock.lock(); defer { lock.unlock() }
-        return records.contains { $0.id == id } && keychain.get(Self.account(for: id)) != nil
+        return loadPSKTableLocked()[id] != nil
     }
 
     private static func capped(_ name: String) -> String {
@@ -80,10 +92,11 @@ public final class FlingPairingStore: @unchecked Sendable {
     @discardableResult
     public func add(id: String, name: String, model: String, psk: Data, now: Date, replace: Bool = false) -> Bool {
         lock.lock(); defer { lock.unlock() }
-        if !replace, records.contains(where: { $0.id == id }), keychain.get(Self.account(for: id)) != nil { return false }
+        if !replace, loadPSKTableLocked()[id] != nil { return false }
         guard keychain.set(psk.base64EncodedString(), for: Self.account(for: id)) else { return false }
         records.removeAll { $0.id == id }
         records.append(FlingPairedPeer(id: id, name: Self.capped(name), model: model, pairedAt: now, lastSeen: now))
+        pskCache?[id] = psk
         saveLocked()
         return true
     }
@@ -94,6 +107,7 @@ public final class FlingPairingStore: @unchecked Sendable {
         lock.lock(); defer { lock.unlock() }
         guard keychain.remove(Self.account(for: id)) else { return false }
         records.removeAll { $0.id == id }
+        pskCache?.removeValue(forKey: id)
         saveLocked()
         return true
     }

@@ -278,6 +278,7 @@ final class RecordlyController {
 
     func loadSourceCatalog() async {
         if case .failed = phase { retry() }
+        if displays.isEmpty { displays = displayLister.displays() }
         if restoreCheckpointIfNeeded() { return }
         guard phase == .idle, sourceKind != .region else { return }
         actionNotice = nil
@@ -297,6 +298,11 @@ final class RecordlyController {
         let result = await catalogProvider.loadCatalog()
         timeout.cancel()
         sourcePicker.finishLoading(result, generation: generation)
+        if !sourcePicker.canStart,
+           case .loaded(let snapshot, _) = sourcePicker.state,
+           let first = snapshot.windows.first(where: { $0.number > 0 && $0.isPresent }) {
+            _ = sourcePicker.selectSource(.window(number: first.number, identityToken: first.identityToken))
+        }
     }
 
     /// Abandons a pending catalog load. The late result is ignored because the picker generation moves on.
@@ -326,7 +332,9 @@ final class RecordlyController {
             if let stable = displays.first(where: { $0.id == id })?.stableID {
                 defaults.set(stable, forKey: Self.rememberedDisplayKey)
             }
-            refreshThumbnail(force: false)
+            // Clicking a monitor must refresh the still even when the same display stayed selected.
+            screenRecordingGranted = RecordlyPermissionGate.screenRecordingReady()
+            refreshThumbnail(force: true)
         }
     }
 
@@ -463,8 +471,11 @@ final class RecordlyController {
             }
             actionNotice = nil
             displayNotice = nil
-            // Prior UX: Record works on the main / remembered display without an explicit pick.
-            ensureDefaultDisplaySource()
+            // Prior UX: Record works on the main / remembered display without an explicit pick,
+            // while keeping an explicit window selection intact when already ready.
+            if !canStart {
+                ensureDefaultDisplaySource()
+            }
         }
         perform(countdown.send(.press(sourceReady: canStart)))
     }
@@ -783,7 +794,9 @@ final class RecordlyController {
             cursorSpace = nil
             setMediaAuthority(media, reason: nil)
             checkpointWarning = nil
-            lastMediaURL = nil
+            lastMediaURL = FileManager.default.fileExists(atPath: restored.rawMediaPath)
+                ? URL(fileURLWithPath: restored.rawMediaPath)
+                : nil
             phase = .editor
             startedAt = nil
             return true
@@ -978,6 +991,9 @@ final class RecordlyController {
         source = nil
         sourceKind = .display
         sourcePicker.reset()
+        if !holdsSeededStateForSnapshot {
+            refreshDisplays()
+        }
         offerQueuedRecovery()
     }
 
@@ -1002,8 +1018,28 @@ final class RecordlyController {
         } else {
             directory = Self.qaDirectory()
         }
-        // Same auto-select as the Record page: main / remembered display when none was picked.
-        ensureDefaultDisplaySource()
+        if let requested = plan.windowName?.trimmingCharacters(in: .whitespacesAndNewlines), !requested.isEmpty {
+            sourceKind = .window
+            sourcePicker.clearSelection()
+            let generation = sourcePicker.beginLoading()
+            let result = await catalogProvider.loadCatalog()
+            sourcePicker.finishLoading(result, generation: generation)
+            if case .loaded(let snapshot, _) = sourcePicker.state {
+                let needle = requested.lowercased()
+                let match = snapshot.windows.first { window in
+                    window.number > 0 && window.isPresent && (
+                        (window.title?.lowercased().contains(needle) ?? false) ||
+                        (window.ownerName?.lowercased().contains(needle) ?? false)
+                    )
+                } ?? snapshot.windows.first(where: { $0.number > 0 && $0.isPresent })
+                if let match {
+                    _ = sourcePicker.selectSource(.window(number: match.number, identityToken: match.identityToken))
+                }
+            }
+        } else if !canStart || sourcePicker.selectionIntent == nil {
+            // Same auto-select as the Record page: main / remembered display when none was picked.
+            ensureDefaultDisplaySource()
+        }
         guard canStart, let selectionIntent = sourcePicker.selectionIntent else {
             return "ok=false error=Explicit current source selection required."
         }

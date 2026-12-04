@@ -89,7 +89,9 @@ public struct PointingStaleTarget: Equatable, Sendable {
 
 extension PointingStaleTarget.Event {
     /// The Accessibility notification names the app observes. Any other name maps to nil.
-    public static let observedNotifications = ["AXMoved", "AXResized", "AXUIElementDestroyed", "AXValueChanged"]
+    public static let observedNotifications = [
+        "AXMoved", "AXWindowMoved", "AXResized", "AXWindowResized", "AXUIElementDestroyed", "AXValueChanged",
+    ]
 
     public init?(axNotification name: String) {
         switch name {

@@ -6,6 +6,7 @@
    isolation; TCC calls it on a background queue and Swift 6 traps. Only the nonisolated
    SystemAuthorization helper may pass these handlers.
 """
+import functools
 from pathlib import Path
 import re
 import unittest
@@ -31,8 +32,39 @@ POINTING_FORBIDDEN = re.compile(r"\bTask\.sleep\b|SpeechDrawingTimeline\.estimat
 POINTING_CALLBACK_APIS = re.compile(r"CGEvent\.tapCreate|addGlobalMonitorForEvents|addLocalMonitorForEvents|AXObserverCreate")
 
 
+WHISPER_KIT = ROOT / "Sources/ZeusWhisperKit"
+
+
+@functools.lru_cache(maxsize=8192)
+def _read_repo_text(path_str):
+    return Path(path_str).read_text(encoding="utf-8")
+
+
+def _read_text(path):
+    p = Path(path)
+    if p.is_relative_to(ROOT):
+        return _read_repo_text(str(p))
+    return p.read_text(encoding="utf-8")
+
+
+@functools.lru_cache(maxsize=64)
+def _repo_swift_files(directory):
+    return tuple(sorted(Path(directory).rglob("*.swift")))
+
+
+@functools.lru_cache(maxsize=8192)
+def _repo_code_lines(path_str):
+    return tuple(
+        (number, line)
+        for number, line in enumerate(_read_repo_text(path_str).splitlines(), 1)
+        if not line.lstrip().startswith("//")
+    )
+
+
 def pointing_callback_offenders(text, label="sample"):
     """Lines that install a system callback outside a function declared `nonisolated`."""
+    if not POINTING_CALLBACK_APIS.search(text):
+        return []
     lines = text.splitlines()
     offenders = []
     for index, line in enumerate(lines):
@@ -51,6 +83,8 @@ MAIN_RUN_LOOP = re.compile(r"CFRunLoopGetMain\s*\(|\bRunLoop\.main\b")
 
 def main_run_loop_offenders(text, label="sample"):
     """Lines that name the main run loop, where a tap source could be added to it."""
+    if not MAIN_RUN_LOOP.search(text):
+        return []
     return [f"{label}:{index + 1}" for index, line in enumerate(text.splitlines())
             if not line.strip().startswith("//") and MAIN_RUN_LOOP.search(strip_trailing_comment(line))]
 
@@ -58,7 +92,7 @@ def main_run_loop_offenders(text, label="sample"):
 def main_run_loop_offenders_under(directory):
     offenders = []
     for p in sorted(directory.rglob("*.swift")):
-        offenders += main_run_loop_offenders(p.read_text(), str(p.relative_to(directory.parent)))
+        offenders += main_run_loop_offenders(_read_text(p), str(p.relative_to(directory.parent)))
     return offenders
 
 
@@ -66,23 +100,33 @@ def callback_offenders_under(directory):
     """Every system-callback install under `directory` that is not in a nonisolated function."""
     offenders = []
     for p in sorted(directory.rglob("*.swift")):
-        offenders += pointing_callback_offenders(p.read_text(), str(p.relative_to(directory.parent)))
+        offenders += pointing_callback_offenders(_read_text(p), str(p.relative_to(directory.parent)))
     return offenders
 
 
 def swift_files():
-    return sorted(APP.rglob("*.swift"))
+    return _repo_swift_files(APP)
+
+
+def app_surface_swift_files():
+    return _repo_swift_files(APP) + (_repo_swift_files(WHISPER_KIT) if WHISPER_KIT.is_dir() else ())
 
 
 def code_lines(path):
-    for number, line in enumerate(path.read_text().splitlines(), 1):
-        stripped = line.strip()
-        if not stripped.startswith("//"):
-            yield number, line
+    p = Path(path)
+    if p.is_relative_to(ROOT):
+        return _repo_code_lines(str(p))
+    return tuple(
+        (number, line)
+        for number, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1)
+        if not line.lstrip().startswith("//")
+    )
 
 
 def strip_trailing_comment(line):
     """The code part of a Swift line: drops a `//` comment that starts outside a string literal."""
+    if "//" not in line:
+        return line
     in_string = False
     escaped = False
     for index, char in enumerate(line):
@@ -111,12 +155,12 @@ class SourceLint(unittest.TestCase):
         self.assertEqual(sorted(set(flags) - saved), [])
 
     def test_app_target_never_uses_swiftpm_bundle_module(self):
-        offenders = [f"{p.relative_to(ROOT)}:{n}" for p in swift_files() for n, line in code_lines(p)
+        offenders = [f"{p.relative_to(ROOT)}:{n}" for p in app_surface_swift_files() for n, line in code_lines(p)
                      if re.search(r"\bBundle\.module\b", line)]
         self.assertEqual(offenders, [], "use ZeusResources.bundle; Bundle.module traps in the packaged app")
 
     def test_tcc_completion_handlers_only_in_nonisolated_helper(self):
-        offenders = [f"{p.relative_to(ROOT)}:{n}" for p in swift_files() if p != HELPER
+        offenders = [f"{p.relative_to(ROOT)}:{n}" for p in app_surface_swift_files() if p != HELPER
                      for n, line in code_lines(p) if HANDLER_APIS.search(line)]
         self.assertEqual(offenders, [], "await SystemAuthorization instead of passing a TCC handler")
 
@@ -146,7 +190,9 @@ class SourceLint(unittest.TestCase):
         }
         missing = []
         for pattern, key in required.items():
-            used = [f"{p.relative_to(ROOT)}:{n}" for p in swift_files() for n, line in code_lines(p) if re.search(pattern, line)]
+            compiled = re.compile(pattern)
+            used = [f"{p.relative_to(ROOT)}:{n}" for p in app_surface_swift_files() if compiled.search(_read_text(p))
+                    for n, line in code_lines(p) if compiled.search(line)]
             if used and not str(info.get(key, "")).strip():
                 missing.append(f"{key} (used at {used[0]})")
         self.assertEqual(missing, [])
@@ -155,8 +201,8 @@ class SourceLint(unittest.TestCase):
         # House style: no em dashes in anything a person reads. Only the code part of each line is checked:
         # a trailing `// comment` and whole-line comments may use one. ZeusCore is out of scope here because
         # its dash handling (parsers that must recognise a dash) is covered by its own tests.
-        offenders = [f"{p.relative_to(ROOT)}:{n}" for p in swift_files() for n, line in code_lines(p)
-                     if "—" in strip_trailing_comment(line)]
+        offenders = [f"{p.relative_to(ROOT)}:{n}" for p in app_surface_swift_files() if "—" in _read_text(p)
+                     for n, line in code_lines(p) if "—" in strip_trailing_comment(line)]
         self.assertEqual(offenders, [], "rewrite with a comma, colon or full stop")
 
     def test_em_dash_lint_is_precise(self):
@@ -316,14 +362,19 @@ AUDITED_BLOCKING_FILES = {
 KEYCHAIN_MODULE = "ZeusCore/Keychain/"
 
 
+BLOCKING_ANY = re.compile("|".join(f"(?:{p.pattern})" for p in BLOCKING_PATTERNS.values()))
+
+
 def blocking_offenders(text, label="sample"):
     """`label:line` for each banned blocking call in the code part of `text`."""
+    if not BLOCKING_ANY.search(text):
+        return []
     found = []
     for number, line in enumerate(text.splitlines(), 1):
         code = strip_trailing_comment(line)
         if code.strip().startswith("//"):
             continue
-        if any(pattern.search(code) for pattern in BLOCKING_PATTERNS.values()):
+        if BLOCKING_ANY.search(code):
             found.append(f"{label}:{number}")
     return found
 
@@ -331,11 +382,11 @@ def blocking_offenders(text, label="sample"):
 class SettingsNeverFreezeLint(unittest.TestCase):
     def test_no_blocking_waits_outside_audited_files(self):
         offenders = []
-        for path in sorted(SOURCES.rglob("*.swift")):
+        for path in _repo_swift_files(SOURCES):
             relative = path.relative_to(SOURCES).as_posix()
             if relative in AUDITED_BLOCKING_FILES:
                 continue
-            offenders += blocking_offenders(path.read_text(), relative)
+            offenders += blocking_offenders(_read_text(path), relative)
         self.assertEqual(offenders, [], "blocking call outside an audited background-only file")
 
     def test_audited_files_exist_and_still_need_their_entry(self):
@@ -343,13 +394,15 @@ class SettingsNeverFreezeLint(unittest.TestCase):
             path = SOURCES / relative
             self.assertTrue(path.exists(), f"{relative} is gone: drop its allowlist entry")
             self.assertTrue(reason.strip())
-            self.assertTrue(blocking_offenders(path.read_text(), relative), f"{relative} no longer blocks: drop its entry")
+            self.assertTrue(blocking_offenders(_read_text(path), relative), f"{relative} no longer blocks: drop its entry")
 
     def test_keychain_is_read_only_through_the_keychain_module(self):
         offenders = []
-        for path in sorted(SOURCES.rglob("*.swift")):
+        for path in _repo_swift_files(SOURCES):
             relative = path.relative_to(SOURCES).as_posix()
             if relative.startswith(KEYCHAIN_MODULE):
+                continue
+            if "SecItemCopyMatching" not in _read_text(path):
                 continue
             offenders += [f"{relative}:{n}" for n, line in code_lines(path) if "SecItemCopyMatching" in strip_trailing_comment(line)]
         self.assertEqual(offenders, [], "SecItemCopyMatching belongs in ZeusCore/Keychain (KeychainStore caches it)")
@@ -359,7 +412,7 @@ class SettingsNeverFreezeLint(unittest.TestCase):
         offenders = []
         for path in swift_files():
             relative = path.relative_to(APP).as_posix()
-            if relative == "App/SettingsStore.swift":
+            if relative == "App/SettingsStore.swift" or "SMAppService.mainApp" not in _read_text(path):
                 continue
             offenders += [f"{relative}:{n}" for n, line in code_lines(path) if "SMAppService.mainApp" in strip_trailing_comment(line)]
         self.assertEqual(offenders, [])
@@ -370,7 +423,7 @@ class SettingsNeverFreezeLint(unittest.TestCase):
         import re
         offenders = []
         for path in sorted((ROOT / "qa/closed-loop/tests").glob("test_*.py")):
-            text = path.read_text()
+            text = _read_text(path)
             for match in re.finditer(r"^\s+def (test_\w+)\(self[^)]*\):\s*\n\s+(\"\"\"|\'\'\')", text, re.MULTILINE):
                 offenders.append(f"{path.name}:{match.group(1)}")
         self.assertEqual(offenders, [], "use a comment, not a docstring, in closed-loop selftests")
@@ -389,16 +442,24 @@ class SettingsNeverFreezeLint(unittest.TestCase):
                         defined[match.group(1)] = path
         self.assertIn("LanguagePacksCard", defined)
         self.assertIn("SpeakerRecognitionCard", defined)
-        orphans = []
-        for name, home in sorted(defined.items()):
-            if name in allowed_unplaced:
+        targets = set(defined) - allowed_unplaced
+        placed = set()
+        use_re = re.compile(r"\b(\w+(?:Card|SettingsPage|Page))\s*[({]")
+        struct_re = re.compile(r"\s*(?:private |fileprivate )?struct ")
+        for path in swift_files():
+            if not use_re.search(_read_text(path)):
                 continue
-            use = re.compile(rf"\b{name}\s*[({{]")
-            placed = any(use.search(strip_trailing_comment(line))
-                         for path in swift_files() for _, line in code_lines(path)
-                         if not re.match(r"\s*(?:private |fileprivate )?struct ", line))
-            if not placed:
-                orphans.append(f"{name} ({home.relative_to(APP).as_posix()})")
+            for _, line in code_lines(path):
+                if struct_re.match(line):
+                    continue
+                for match in use_re.finditer(strip_trailing_comment(line)):
+                    name = match.group(1)
+                    if name in targets:
+                        placed.add(name)
+            if len(placed) == len(targets):
+                break
+        orphans = [f"{name} ({home.relative_to(APP).as_posix()})"
+                   for name, home in sorted(defined.items()) if name not in allowed_unplaced and name not in placed]
         self.assertEqual(orphans, [], "defined but never placed on a Settings page: add it to a page or list it in allowed_unplaced")
 
     def test_blocking_lint_detects_its_failure_shapes(self):
@@ -418,6 +479,8 @@ LAYA_EXTERNAL_FOLDER = "jarvis-laya-backend"
 
 
 def laya_offenders(text, label="sample"):
+    if not LAYA_WORD.search(text):
+        return []
     return [f"{label}:{n}" for n, line in enumerate(text.splitlines(), 1)
             if LAYA_WORD.search(line.replace(LAYA_EXTERNAL_FOLDER, ""))]
 
@@ -427,8 +490,8 @@ class LayaRemovedLint(unittest.TestCase):
 
     def test_sources_never_mention_laya(self):
         offenders = []
-        for path in sorted((ROOT / "Sources").rglob("*.swift")):
-            offenders += laya_offenders(path.read_text(), path.relative_to(ROOT).as_posix())
+        for path in _repo_swift_files(ROOT / "Sources"):
+            offenders += laya_offenders(_read_text(path), path.relative_to(ROOT).as_posix())
         self.assertEqual(offenders, [], "Laya was removed; Jev is the only decision stage")
 
     def test_laya_lint_detects_its_failure_shapes(self):
@@ -1177,8 +1240,9 @@ class FacePresenceLint(unittest.TestCase):
         self.assertIn("event?.post(tap: .cghidEventTap)", enum[enum.index("static func lock() -> Bool"):])
         offenders = [o for p in face_presence_files() for o in face_presence_offenders(p.read_text(), str(p.relative_to(ROOT)), FACE_LOCK_CALL)]
         self.assertEqual(offenders, [], "face presence may call only lockWithoutEvents and canLockWithoutEvents")
-        elsewhere = [f"{p.relative_to(ROOT)}:{n}" for p in sorted(SOURCES.rglob("*.swift")) if p != APP / "Intent/FastActions.swift"
-                     for n, code in face_code(p.read_text()) if "SACLockScreenImmediate" in code]
+        elsewhere = [f"{p.relative_to(ROOT)}:{n}" for p in _repo_swift_files(SOURCES)
+                     if p != APP / "Intent/FastActions.swift" and "SACLockScreenImmediate" in _read_text(p)
+                     for n, code in face_code(_read_text(p)) if "SACLockScreenImmediate" in code]
         self.assertEqual(elsewhere, [], "SACLockScreenImmediate is reached only through ScreenLock")
 
     def test_face_presence_lint_detects_its_failure_shapes(self):
@@ -1246,6 +1310,8 @@ def render_offenders(text, label="sample"):
 
 def live_port_offenders(text, label="sample"):
     """`label:line` for each line that builds a live tap factory or process monitor."""
+    if not LIVE_PORT_CONSTRUCTORS.search(text):
+        return []
     return [f"{label}:{n}" for n, line in enumerate(text.splitlines(), 1)
             if not line.strip().startswith("//") and LIVE_PORT_CONSTRUCTORS.search(strip_trailing_comment(line))]
 
@@ -1257,12 +1323,16 @@ def port_default_offenders(signature):
 
 
 def io_proc_offenders(text, label="sample"):
+    if not IO_PROC_API.search(text):
+        return []
     return [f"{label}:{n}" for n, line in enumerate(text.splitlines(), 1)
             if not line.strip().startswith("//") and IO_PROC_API.search(strip_trailing_comment(line))]
 
 
 def listener_offenders(text, label="sample"):
     """Core Audio listener calls outside a function declared `nonisolated`."""
+    if not EQ_LISTENER_APIS.search(text):
+        return []
     lines = text.splitlines()
     offenders = []
     for index, line in enumerate(lines):
@@ -1284,20 +1354,20 @@ class EqualiserLint(unittest.TestCase):
         offenders = []
         for path in swift_files():
             if path.relative_to(APP).as_posix() not in AUDITED_IO_PROC_FILES:
-                offenders += io_proc_offenders(path.read_text(), path.relative_to(ROOT).as_posix())
+                offenders += io_proc_offenders(_read_text(path), path.relative_to(ROOT).as_posix())
         self.assertEqual(offenders, [], "an IOProc block belongs in an audited non-main-actor file")
 
     def test_shaping_render_has_no_allocation_or_main_hops(self):
-        render = between(EQ_SHAPING_TAP.read_text(), EQ_RENDER_START, EQ_RENDER_END)
+        render = between(_read_text(EQ_SHAPING_TAP), EQ_RENDER_START, EQ_RENDER_END)
         self.assertRegex(render, r"nonisolated static func makeRenderBlock\(\s*kernel:")
         self.assertIn("kernel.process(", render)
-        kernel = between(between(EQ_KERNEL.read_text(), KERNEL_CLASS_HEADER), KERNEL_PROCESS_HEADER)
+        kernel = between(between(_read_text(EQ_KERNEL), KERNEL_CLASS_HEADER), KERNEL_PROCESS_HEADER)
         self.assertIn("private func processChunk(", kernel)
         offenders = render_offenders(render, "AppShapingTap.swift") + render_offenders(kernel, "EqualiserDSP.swift")
         self.assertEqual(offenders, [], "no allocation, lock, log or main-actor hop on the render path")
 
     def test_the_io_proc_block_is_built_by_the_nonisolated_render_function(self):
-        text = EQ_SHAPING_TAP.read_text()
+        text = _read_text(EQ_SHAPING_TAP)
         self.assertEqual(len(re.findall(r"AudioDeviceCreateIOProcIDWithBlock\(", text)), 1)
         self.assertIn("AudioDeviceCreateIOProcIDWithBlock(&procID, aggregateID, queue, block)", text)
         self.assertIn("block = Self.makeRenderBlock(", text)
@@ -1305,13 +1375,15 @@ class EqualiserLint(unittest.TestCase):
         self.assertRegex(text, r"nonisolated static func makeProbeBlock\(")
 
     def test_core_audio_listeners_are_installed_from_nonisolated_functions(self):
-        text = EQ_MONITOR.read_text()
+        text = _read_text(EQ_MONITOR)
         self.assertTrue(EQ_LISTENER_APIS.search(text))
         self.assertEqual(listener_offenders(text, "AudioProcessMonitor.swift"), [])
 
     def test_tests_never_create_a_tap(self):
         offenders = []
-        for path in sorted((ROOT / "Tests").rglob("*.swift")):
+        for path in _repo_swift_files(ROOT / "Tests"):
+            if not TAP_CREATION_NAMES.search(_read_text(path)):
+                continue
             offenders += [f"{path.relative_to(ROOT)}:{n}" for n, line in code_lines(path)
                           if TAP_CREATION_NAMES.search(strip_trailing_comment(line))]
         self.assertEqual(offenders, [], "tests use fakes; a real tap or monitor raises the system audio prompt")
@@ -1321,9 +1393,9 @@ class EqualiserLint(unittest.TestCase):
         for path in swift_files():
             relative = path.relative_to(APP).as_posix()
             if relative != "App/AppDelegate.swift":
-                offenders += live_port_offenders(path.read_text(), relative)
+                offenders += live_port_offenders(_read_text(path), relative)
         self.assertEqual(offenders, [], "a test reaches Sources through the module, so only the launch builds live ports")
-        launch = between(APP_DELEGATE.read_text(), "private func makeEqualiser()", "equaliser = controller")
+        launch = between(_read_text(APP_DELEGATE), "private func makeEqualiser()", "equaliser = controller")
         self.assertEqual(len(live_port_offenders(launch, "AppDelegate.swift")), 2)
 
     def test_the_controller_takes_its_audio_ports_without_defaults(self):
@@ -1565,6 +1637,8 @@ class TestPreferencesStayInTemporaryFolderLint(unittest.TestCase):
 # A test that turns the process-wide snapshot flag on and then suspends leaves it on for every main-actor test that
 # runs meanwhile; settings tests then skipped their writes and failed at random. Async tests inject their own fixture.
 def snapshot_flag_across_await(text):
+    if "TopBarStyle.isSnapshot" not in text:
+        return []
     problems = []
     for match in re.finditer(r"func (\w+)\([^)]*\)[^{]*\{", text):
         start = match.end()
@@ -1581,9 +1655,12 @@ def snapshot_flag_across_await(text):
 class SnapshotFlagAcrossAwaitLint(unittest.TestCase):
     def test_no_async_test_holds_the_snapshot_flag_across_a_suspension(self):
         for root in TEST_ROOTS:
-            for path in sorted(root.rglob("*.swift")):
+            for path in _repo_swift_files(root):
+                text = _read_text(path)
+                if "TopBarStyle.isSnapshot" not in text:
+                    continue
                 with self.subTest(path=path.name):
-                    self.assertEqual(snapshot_flag_across_await(path.read_text(encoding="utf-8")), [])
+                    self.assertEqual(snapshot_flag_across_await(text), [])
 
     def test_snapshot_flag_samples_that_must_fail(self):
         bad = "func t() async {\n    TopBarStyle.isSnapshot = true\n    defer { TopBarStyle.isSnapshot = false }\n    await x()\n}\n"

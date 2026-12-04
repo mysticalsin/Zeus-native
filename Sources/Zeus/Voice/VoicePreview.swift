@@ -111,6 +111,15 @@ final class VoicePreviewModel {
                 try GeminiTTSRequest.wav(fromPCM: pcm).write(to: url)
                 return url
             } catch { return nil }
+        case .elevenLabs:
+            guard let pcm = await ElevenLabsVoice.renderPCM(sentence, voice: voice) else { return nil }
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("zeus-preview-\(UUID().uuidString).wav")
+            do {
+                try GeminiTTSRequest.wav(fromPCM: pcm).write(to: url)
+                return url
+            } catch { return nil }
+        case .googleCloud:
+            return await GoogleCloudTTSVoice.render(sentence, voice: voice)
         default:
             return nil
         }

@@ -328,11 +328,45 @@ struct MiniMascotView: View {
     /// Pins the motion clock (snapshots); nil runs live.
     var frameTime: Double? = nil
 
+    private var orbVisualState: OrbVisualState {
+        switch state {
+        case .listening: .listening
+        case .thinking, .agent: .thinking
+        case .speaking: .speaking
+        default: .idle
+        }
+    }
+
     var body: some View {
-        let status = AvatarStatus.shared
-        LivingAvatar(state: state, size: size, asleep: status.asleep && state == .idle,
-                     waking: status.waking && state == .idle, frameTime: frameTime, pinnedPose: status.posePreview)
-            .animation(Motion.reducible(.easeInOut(duration: 0.25)), value: state)
+        if PersonaSetting.shared.showsOrb {
+            OrbMascotView(
+                visualState: orbVisualState,
+                reduceMotion: Motion.reduced,
+                paused: frameTime != nil || (state == .idle && Motion.reduced)
+            )
+            .frame(width: size, height: size)
+            .accessibilityElement()
+            .accessibilityLabel("Zeus: \(state.title)")
+        } else if VoiceOrbStyleStore.shared.style != .mascot {
+            let orb = VoiceOrbStyleStore.shared.style
+            let ringState = state.ringState
+            VoiceRingView(
+                size: size,
+                state: ringState,
+                level: { VoiceRingModel.proceduralLevel(time: frameTime ?? Date().timeIntervalSinceReferenceDate, state: ringState) },
+                type: orb == .mono ? .mono : .ring,
+                paused: frameTime != nil || (state == .idle && Motion.reduced),
+                runnerID: "mini-ring-\(Int(size))"
+            )
+            .frame(width: size, height: size)
+            .accessibilityElement()
+            .accessibilityLabel("Zeus: \(state.title)")
+        } else {
+            let status = AvatarStatus.shared
+            LivingAvatar(state: state, size: size, asleep: status.asleep && state == .idle,
+                         waking: status.waking && state == .idle, frameTime: frameTime, pinnedPose: status.posePreview)
+                .animation(Motion.reducible(.easeInOut(duration: 0.25)), value: state)
+        }
     }
 }
 

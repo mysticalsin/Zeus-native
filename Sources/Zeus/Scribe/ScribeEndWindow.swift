@@ -24,10 +24,10 @@ final class ScribeEndWindow {
         if let panel { panel.orderFrontRegardless(); return }
         let panel = EndPanel(contentRect: NSRect(x: 0, y: 0, width: 380, height: 240),
                              styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
-        panel.contentView = NSHostingView(rootView: ScribeEndWindowView(scribe: scribe, dismiss: { [weak self] in self?.hide() })
+        panel.contentView = FirstMouseHostingView(rootView: ScribeEndWindowView(scribe: scribe, dismiss: { [weak self] in self?.hide() })
             .environment(\.ownedWindowControlRegistry, journeyRegistry))
-        panel.level = .statusBar
         panel.isFloatingPanel = true
+        panel.level = .statusBar
         panel.becomesKeyOnlyIfNeeded = true
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
@@ -70,11 +70,16 @@ private struct ScribeEndWindowView: View {
                 Label("Meetings", systemImage: "waveform.and.mic")
                     .font(.system(size: 12, weight: .semibold))
                 Spacer()
-                Button(action: dismiss) { Image(systemName: "xmark") }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Hide meeting window")
-                    .accessibilityHint("The current recording or save operation continues.")
-                    .ownedJourneyControl("scribe.endWindow.hide")
+                Button(action: dismiss) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 11, weight: .semibold))
+                        .frame(width: 24, height: 24)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Hide meeting window")
+                .accessibilityHint("The current recording or save operation continues.")
+                .ownedJourneyControl("scribe.endWindow.hide")
             }
             content
             Spacer(minLength: 0)

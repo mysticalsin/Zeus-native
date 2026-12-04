@@ -69,6 +69,7 @@ final class PointingHotkeyMonitor {
     /// A `.began` was reported, so its end must be reported too, even if ownership changed mid-hold.
     private var turnOpen = false
     private var watchdog: Timer?
+    private var confirmWork: DispatchWorkItem?
     private var consumedKeys: NSObjectProtocol?
     private(set) var isRunning = false
 
@@ -100,6 +101,7 @@ final class PointingHotkeyMonitor {
     func stop() {
         isRunning = false
         stopObservingConsumedKeys()
+        cancelConfirm()
         tap?.stop(); tap = nil
         stopWatchdog()
         gesture.reset()
@@ -108,9 +110,15 @@ final class PointingHotkeyMonitor {
 
     /// Sleep, wake or a display change: drops a hold in progress. Nothing is sent.
     func interruptGesture() {
+        cancelConfirm()
         _ = gesture.interrupt(liveModifiers: liveModifiers())
         stopWatchdog()
         turnOpen = false
+    }
+
+    private func cancelConfirm() {
+        confirmWork?.cancel()
+        confirmWork = nil
     }
 
     /// While a hold is active, a few times a second, compare the tracked keys with the live ones.
@@ -157,25 +165,30 @@ final class PointingHotkeyMonitor {
 
     /// The confirm has passed: the hold begins if it is still exact. Also the entry point for tests.
     func confirmElapsed() {
+        confirmWork = nil
         handle(gesture.confirmElapsed(at: now(), liveModifiers: liveModifiers()), startsTurns: startsTurnsProvider())
     }
 
     private func handle(_ output: PointingKeyGesture.Output?, startsTurns: Bool) {
         switch output {
         case .armed?:
+            cancelConfirm()
             let after = gesture.confirm
-            DispatchQueue.main.asyncAfter(deadline: .now() + after) { [weak self] in
+            let item = DispatchWorkItem { [weak self] in
                 MainActor.assumeIsolated { self?.confirmElapsed() }
             }
+            confirmWork = item
+            DispatchQueue.main.asyncAfter(deadline: .now() + after, execute: item)
         case .began?:
+            cancelConfirm()
             // One hold, one turn: the talk turn already answers this key.
             guard startsTurns else { return }
             turnOpen = true; startWatchdog(); onSignal?(.began)
-        case .ended?: guard turnOpen else { return }; turnOpen = false; stopWatchdog(); onSignal?(.ended)
-        case .cancelled?: guard turnOpen else { return }; turnOpen = false; stopWatchdog(); onSignal?(.cancelled)
-        case .holdTimedOut?: guard turnOpen else { return }; turnOpen = false; stopWatchdog(); onSignal?(.timedOut)
-        case .escape?: onSignal?(.escape)
-        case .doubleTapControl?: onSignal?(.doubleTapControl)
+        case .ended?: cancelConfirm(); guard turnOpen else { return }; turnOpen = false; stopWatchdog(); onSignal?(.ended)
+        case .cancelled?: cancelConfirm(); guard turnOpen else { return }; turnOpen = false; stopWatchdog(); onSignal?(.cancelled)
+        case .holdTimedOut?: cancelConfirm(); guard turnOpen else { return }; turnOpen = false; stopWatchdog(); onSignal?(.timedOut)
+        case .escape?: cancelConfirm(); onSignal?(.escape)
+        case .doubleTapControl?: cancelConfirm(); onSignal?(.doubleTapControl)
         case nil: break
         }
     }

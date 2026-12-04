@@ -56,9 +56,9 @@ The capture control stays in the same place in every state.
 
 Pure rules in `ZeusCore/Recordly/RecordlyRecordNavigation.swift`, tested with Swift Testing.
 
-- Single click on a tile selects it (immediate, no double-click delay).
-- Double click selects it and opens the detail screen. While capturing, nothing can be selected, so only
-  the selected source opens.
+- Display (monitor) tiles: one click selects and opens or refreshes the display preview with a live still.
+- Window tiles: one click selects on the grid; a double click opens the detail screen. While capturing,
+  nothing can be selected, so only the selected source opens.
 - Back (button, or the accessibility action) returns to the grid.
 - Every open bumps `openCount`; the detail view takes it as its identity, so each open is a new view that
   starts at the top, and the scroll fallback is reset to the top on appear.
@@ -88,7 +88,7 @@ Snapshots never use a scroll view (ImageRenderer cannot draw one).
 | Existing option | Where it is now |
 |---|---|
 | Display / Window / Area switcher | grid header, left |
-| Display picker (main selected by default, others selectable) | stage diagram tiles; double click opens the display detail |
+| Display picker (main selected by default, others selectable) | stage diagram tiles; one click selects and refreshes the live still preview |
 | Display legend (name, size, Main tag) | tile labels and the detail header |
 | Window list (load, loading + cancel, stale, denied, failed, refresh) | window tile grid with the same states and buttons, pager and Refresh at the bottom |
 | Permission banner | header pill (grid), notice slot (detail) |

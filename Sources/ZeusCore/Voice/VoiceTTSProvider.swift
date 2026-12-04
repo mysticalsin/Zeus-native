@@ -70,22 +70,25 @@ public enum VoiceProviderFallback {
         public var elevenLabsConfigured: Bool
         public var openAIConfigured: Bool
         public var geminiConfigured: Bool
+        public var googleCloudConfigured: Bool
         public var systemVoiceReady: Bool
 
         public init(kokoroReady: Bool, chatterboxReady: Bool, elevenLabsConfigured: Bool,
-                    openAIConfigured: Bool, geminiConfigured: Bool = false, systemVoiceReady: Bool = true) {
+                    openAIConfigured: Bool, geminiConfigured: Bool = false, googleCloudConfigured: Bool = false,
+                    systemVoiceReady: Bool = true) {
             self.kokoroReady = kokoroReady
             self.chatterboxReady = chatterboxReady
             self.elevenLabsConfigured = elevenLabsConfigured
             self.openAIConfigured = openAIConfigured
             self.geminiConfigured = geminiConfigured
+            self.googleCloudConfigured = googleCloudConfigured
             self.systemVoiceReady = systemVoiceReady
         }
     }
 
     /// Ordered candidates: chosen first, then the rest in K1 order, then Kokoro if not already included.
     public static func chain(chosen: VoiceTTSProvider, availability: Availability) -> [VoiceTTSProvider] {
-        let k1: [VoiceTTSProvider] = [.kokoro, .chatterbox, .elevenLabs, .openAICompatible, .gemini]
+        let k1: [VoiceTTSProvider] = [.kokoro, .chatterbox, .elevenLabs, .openAICompatible, .gemini, .googleCloud]
         var result: [VoiceTTSProvider] = []
         if isConfigured(chosen, availability: availability) { result.append(chosen) }
         for provider in k1 where provider != chosen && isConfigured(provider, availability: availability) {
@@ -102,7 +105,7 @@ public enum VoiceProviderFallback {
         case .elevenLabs: availability.elevenLabsConfigured
         case .openAICompatible: availability.openAIConfigured
         case .gemini: availability.geminiConfigured
-        case .googleCloud: false
+        case .googleCloud: availability.googleCloudConfigured
         }
     }
 

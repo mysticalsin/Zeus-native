@@ -201,6 +201,7 @@ final class ExplanationDesktopCard {
                                          backing: .buffered, defer: false)
         panel.isOpaque = false
         panel.backgroundColor = .clear
+        panel.animationBehavior = .none
         panel.isReleasedWhenClosed = false
         panel.hidesOnDeactivate = false
         panel.level = windowLevel

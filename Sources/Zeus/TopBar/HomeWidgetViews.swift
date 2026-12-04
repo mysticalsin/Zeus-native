@@ -126,14 +126,14 @@ struct HomeWidgetCard: View {
         let shown = NowPlayingDisplay.visibleControls(for: playing)
         return HStack {
             if shown.contains(.previous) {
-                GlanceRoundButton(symbol: "backward.fill", size: size, label: "Previous track") { topBar.musicCommand(.previous) }
+                GlanceRoundButton(symbol: "backward.fill", size: size, label: "Previous track", identifier: "home.music.previous") { topBar.musicCommand(.previous) }
             }
             Spacer()
             GlanceRoundButton(symbol: playing?.isPlaying == true ? "pause.fill" : "play.fill", size: size + 2, filled: true,
-                              label: playing?.isPlaying == true ? "Pause" : "Play") { topBar.musicCommand(.playPause) }
+                              label: playing?.isPlaying == true ? "Pause" : "Play", identifier: "home.music.playPause") { topBar.musicCommand(.playPause) }
             Spacer()
             if shown.contains(.next) {
-                GlanceRoundButton(symbol: "forward.fill", size: size, label: "Next track") { topBar.musicCommand(.next) }
+                GlanceRoundButton(symbol: "forward.fill", size: size, label: "Next track", identifier: "home.music.next") { topBar.musicCommand(.next) }
             }
         }
     }
@@ -149,10 +149,17 @@ struct HomeWidgetCard: View {
 
     private func musicArt(_ playing: NowPlaying?) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top, spacing: 10) {
-                AlbumTile(playing: playing, size: 48).accessibilityHidden(true)
-                titles(playing)
+            Button { topBar.selectedTab = .music } label: {
+                HStack(alignment: .top, spacing: 10) {
+                    AlbumTile(playing: playing, size: 48).accessibilityHidden(true)
+                    titles(playing)
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel(playing.map { "\($0.title)\($0.artist.isEmpty ? "" : ", \($0.artist)"). Open Music" } ?? "Nothing playing. Open Music")
+            .accessibilityIdentifier("home.music.open")
             Spacer(minLength: 0)
             transport(playing)
         }
@@ -171,9 +178,9 @@ struct HomeWidgetCard: View {
                 Spacer(minLength: 0)
                 HStack(spacing: 8) {
                     GlanceRoundButton(symbol: playing?.isPlaying == true ? "pause.fill" : "play.fill", size: 28, filled: true,
-                                      label: playing?.isPlaying == true ? "Pause" : "Play") { topBar.musicCommand(.playPause) }
+                                      label: playing?.isPlaying == true ? "Pause" : "Play", identifier: "home.music.playPause") { topBar.musicCommand(.playPause) }
                     if NowPlayingDisplay.visibleControls(for: playing).contains(.next) {
-                        GlanceRoundButton(symbol: "forward.fill", size: 26, label: "Next track") { topBar.musicCommand(.next) }
+                        GlanceRoundButton(symbol: "forward.fill", size: 26, label: "Next track", identifier: "home.music.next") { topBar.musicCommand(.next) }
                     }
                 }
             }
@@ -188,7 +195,7 @@ struct HomeWidgetCard: View {
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(playing.map { "\($0.title), \($0.artist)" } ?? "Nothing playing")
-            transport(playing, size: 22)
+            transport(playing, size: 24)
         }
     }
 
@@ -200,8 +207,8 @@ struct HomeWidgetCard: View {
             Spacer(minLength: 0)
         }
         .overlay(alignment: .topTrailing) {
-            GlanceRoundButton(symbol: playing?.isPlaying == true ? "pause.fill" : "play.fill", size: 22, filled: true,
-                              label: playing?.isPlaying == true ? "Pause" : "Play") { topBar.musicCommand(.playPause) }
+            GlanceRoundButton(symbol: playing?.isPlaying == true ? "pause.fill" : "play.fill", size: 24, filled: true,
+                              label: playing?.isPlaying == true ? "Pause" : "Play", identifier: "home.music.playPause") { topBar.musicCommand(.playPause) }
         }
     }
 
@@ -213,7 +220,7 @@ struct HomeWidgetCard: View {
             LevelBars(count: 16, color: tint, active: playing?.isPlaying == true, level: nil, height: 30)
                 .accessibilityHidden(true)
             Spacer(minLength: 0)
-            transport(playing, size: 22)
+            transport(playing, size: 24)
         }
     }
 
@@ -260,10 +267,25 @@ struct HomeWidgetCard: View {
                 default: weatherSummary(weather)
                 }
             } else {
-                VStack(alignment: .leading, spacing: 0) {
-                    caption("Weather", "Set up weather")
-                    Spacer(minLength: 0)
+                Button { topBar.selectedTab = .weather } label: {
+                    VStack(alignment: .leading, spacing: 0) {
+                        HStack(alignment: .top) {
+                            caption("Weather", "Set location")
+                            Spacer(minLength: 4)
+                            Image(systemName: "cloud.sun.fill")
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(Theme.bolt)
+                        }
+                        Spacer(minLength: 0)
+                        Text("Open Weather")
+                            .font(TopBarStyle.label(11, .semibold))
+                            .foregroundStyle(Theme.cloudSecondary)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("home.weather.open")
             }
         }
     }
@@ -381,12 +403,24 @@ struct HomeWidgetCard: View {
     private var calendarNext: some View {
         let now = Date()
         let next = topBar.events.first { $0.end > now && !$0.isAllDay }
-        let subtitle = next.map { "\($0.title) · \($0.start.formatted(date: .omitted, time: .shortened))" } ?? "No events today"
+        let needsCalendar = topBar.calendarAccess != .granted && topBar.events.isEmpty && !TopBarStyle.isSnapshot
+        let denied = topBar.calendarAccess == .denied
+        let actionLabel = denied ? "Open Permissions" : "Allow Calendar"
+        let subtitle = next.map { "\($0.title) · \($0.start.formatted(date: .omitted, time: .shortened))" }
+            ?? (needsCalendar ? (denied ? "Calendar off" : "Allow Calendar") : "No events today")
         return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top) {
                 caption("Calendar", subtitle)
                 Spacer(minLength: 4)
-                openCalendar()
+                if needsCalendar {
+                    GlanceRoundButton(symbol: "calendar.badge.plus", size: 28, filled: true,
+                                      label: actionLabel, identifier: "home.calendar.allow") {
+                        if topBar.calendarAccess == .unknown { topBar.requestCalendarAccess() }
+                        else { topBar.openPermissions() }
+                    }
+                } else {
+                    openCalendar()
+                }
             }
             Spacer(minLength: 0)
             // Glance uses the Mac's calendar (e.g. "Aban 9" on a Persian Mac).

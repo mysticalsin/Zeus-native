@@ -48,7 +48,7 @@ final class ExplanationHTTPProvider: ExplanationModelProviding {
 
     /// The system instructions and the untrusted-data user message, shared by every vision provider.
     /// The system text never contains screen, AX or history content.
-    static func prompt(for input: ExplanationModelRequest) throws -> (instructions: String, reference: String) {
+    nonisolated static func prompt(for input: ExplanationModelRequest) throws -> (instructions: String, reference: String) {
         let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         let sceneData = try encoder.encode(input.scene)
         guard sceneData.count <= ExplanationHistory.maxSceneBytes else { throw ExplanationProviderError.invalidRequest }
@@ -96,7 +96,7 @@ final class ExplanationHTTPProvider: ExplanationModelProviding {
         return (instructions, reference)
     }
 
-    static func request(_ input: ExplanationModelRequest, config: AnyLLMConfig, key: String?, requireLocal: Bool = false) throws -> URLRequest {
+    nonisolated static func request(_ input: ExplanationModelRequest, config: AnyLLMConfig, key: String?, requireLocal: Bool = false) throws -> URLRequest {
         try ExplanationSceneReducer.validate(input.scene)
         guard input.scene.revision < ExplanationLimits.revision else { throw ExplanationProviderError.invalidRequest }
         guard input.prompt.utf8.count <= 16_384, !input.prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
@@ -139,44 +139,87 @@ final class ExplanationHTTPProvider: ExplanationModelProviding {
                  receive: @escaping @MainActor (ExplanationEvent) async throws -> Void) async throws {
         try Task.checkCancellation()
         let (config, key) = try configuration()
-        let request = try Self.request(input, config: config, key: key, requireLocal: localOnly())
-        let delegate = ExplanationNoRedirects()
-        let session = URLSession(configuration: Self.sessionConfiguration(), delegate: delegate, delegateQueue: nil)
-        defer { session.invalidateAndCancel() }
-        let bytes: URLSession.AsyncBytes, response: URLResponse
-        do { (bytes, response) = try await session.bytes(for: request) }
-        catch let error as URLError where input.pointing != nil {
-            let kind = PointingFailureKind.classify(urlErrorCode: error.code.rawValue)
-            if kind != .unknown { throw ExplanationProviderError.classified(kind, provider: displayName) }
-            throw error
-        }
-        guard let http = response as? HTTPURLResponse else { throw ExplanationProviderError.invalidResponse }
-        guard http.statusCode == 200 else {
-            if input.pointing != nil {
-                throw ExplanationProviderError.classified(PointingFailureKind.classify(httpStatus: http.statusCode), provider: displayName)
-            }
-            throw ExplanationProviderError.rejected(http.statusCode)
-        }
-        guard http.mimeType?.lowercased() == "text/event-stream" else { throw ExplanationProviderError.invalidResponse }
-        var parser = try ExplanationCompletionStream(sessionID: input.scene.sessionID, turnID: input.turnID,
-                                                     sceneID: input.scene.sceneID, baseRevision: input.scene.revision,
-                                                     profile: input.pointing.map { .v3(candidateIDs: $0.candidateIDs) } ?? .v1)
-        var line = Data()
-        for try await byte in bytes {
-            try Task.checkCancellation()
-            guard line.count <= 131_072 else { throw ExplanationProviderError.invalidResponse }
-            line.append(byte)
-            if byte == 10 {
-                let events = try parser.append(line)
-                line.removeAll(keepingCapacity: true)
-                for event in events { try Task.checkCancellation(); try await receive(event) }
-            }
-        }
-        if !line.isEmpty { _ = try parser.append(line) }
+        let requireLocal = localOnly()
+        let providerName = displayName
+        let request = try await Task.detached(priority: .userInitiated) {
+            try Self.request(input, config: config, key: key, requireLocal: requireLocal)
+        }.value
         try Task.checkCancellation()
-        try parser.finish()
+        let events = Self.stream(
+            request,
+            sessionID: input.scene.sessionID,
+            turnID: input.turnID,
+            sceneID: input.scene.sceneID,
+            baseRevision: input.scene.revision,
+            profile: input.pointing.map { .v3(candidateIDs: $0.candidateIDs) } ?? .v1,
+            isPointing: input.pointing != nil,
+            displayName: providerName
+        )
+        for try await event in events {
+            try Task.checkCancellation()
+            try await receive(event)
+        }
     }
-    static func sessionConfiguration() -> URLSessionConfiguration {
+
+    nonisolated static func stream(
+        _ request: URLRequest,
+        sessionID: UUID,
+        turnID: UUID,
+        sceneID: UUID,
+        baseRevision: Int,
+        profile: ExplanationWireProfile,
+        isPointing: Bool,
+        displayName: String
+    ) -> AsyncThrowingStream<ExplanationEvent, Error> {
+        AsyncThrowingStream(ExplanationEvent.self, bufferingPolicy: .unbounded) { continuation in
+            let task = Task {
+                let delegate = ExplanationNoRedirects()
+                let session = URLSession(configuration: Self.sessionConfiguration(), delegate: delegate, delegateQueue: nil)
+                defer { session.invalidateAndCancel() }
+                do {
+                    let bytes: URLSession.AsyncBytes
+                    let response: URLResponse
+                    do { (bytes, response) = try await session.bytes(for: request) }
+                    catch let error as URLError where isPointing {
+                        let kind = PointingFailureKind.classify(urlErrorCode: error.code.rawValue)
+                        if kind != .unknown { throw ExplanationProviderError.classified(kind, provider: displayName) }
+                        throw error
+                    }
+                    guard let http = response as? HTTPURLResponse else { throw ExplanationProviderError.invalidResponse }
+                    guard http.statusCode == 200 else {
+                        if isPointing {
+                            throw ExplanationProviderError.classified(PointingFailureKind.classify(httpStatus: http.statusCode), provider: displayName)
+                        }
+                        throw ExplanationProviderError.rejected(http.statusCode)
+                    }
+                    guard http.mimeType?.lowercased() == "text/event-stream" else { throw ExplanationProviderError.invalidResponse }
+                    var parser = try ExplanationCompletionStream(sessionID: sessionID, turnID: turnID,
+                                                                 sceneID: sceneID, baseRevision: baseRevision,
+                                                                 profile: profile)
+                    var line = Data()
+                    for try await byte in bytes {
+                        try Task.checkCancellation()
+                        guard line.count <= 131_072 else { throw ExplanationProviderError.invalidResponse }
+                        line.append(byte)
+                        if byte == 10 {
+                            let events = try parser.append(line)
+                            line.removeAll(keepingCapacity: true)
+                            for event in events { continuation.yield(event) }
+                        }
+                    }
+                    if !line.isEmpty { _ = try parser.append(line) }
+                    try Task.checkCancellation()
+                    try parser.finish()
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+
+    nonisolated static func sessionConfiguration() -> URLSessionConfiguration {
         let options = URLSessionConfiguration.ephemeral
         options.httpShouldSetCookies = false; options.httpCookieStorage = nil; options.urlCache = nil
         options.urlCredentialStorage = nil; options.timeoutIntervalForRequest = 60; options.timeoutIntervalForResource = 180

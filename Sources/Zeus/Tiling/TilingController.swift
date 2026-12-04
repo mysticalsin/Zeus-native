@@ -319,6 +319,23 @@ final class TilingController {
         refreshPhase()
     }
 
+    /// Fills the front standard window to its display's visible frame without creating a new Space.
+    /// When auto-tiling is active, floats the window first so the next layout pass does not snap it back.
+    @discardableResult
+    func fillFocusedWindow() -> Bool {
+        guard !isFixture else { return false }
+        if running, active, !isPaused, services.driver.isTrusted {
+            let front = services.driver.frontmost()
+            syncFocus(front)
+            if focusIsFront, let focused = layout.focused, !layout.floating.contains(focused) {
+                let displays = services.driver.displays()
+                let outcome = TileResolver.resolve(.toggleFloat, times: 1, in: layout, displays: displays, config: engineConfig)
+                layout = outcome.state
+            }
+        }
+        return MenuBarSnapWindow.fillWithoutSpace()
+    }
+
     // MARK: Keys
 
     /// A bound chord. Runs on the main actor after the tap callback has returned. `times` is more than one only for a
@@ -327,13 +344,16 @@ final class TilingController {
         guard !isFixture, running, active, !sleeping else { return }
         if isPaused, action != .togglePause { return }
         if action != .showKeys { hideSheet() }
-        // These two read no window and move none, so they need neither Accessibility nor a window in front.
+        // These read no tiled tree and need no relayout pass.
         switch action {
         case .togglePause:
             togglePause()
             return
         case .showKeys:
             presentSheet()
+            return
+        case .maximizeToggle:
+            _ = fillFocusedWindow()
             return
         default:
             break

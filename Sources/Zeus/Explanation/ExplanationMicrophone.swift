@@ -3,6 +3,7 @@ import Foundation
 import Observation
 import Speech
 import ZeusCore
+import ZeusWhisperKit
 
 enum ExplanationMicrophoneError: Error, Equatable {
     case busy, microphoneDenied, speechDenied, engineNotReady, cacheOnlyEngineRequired, noSpeech
@@ -137,6 +138,8 @@ final class ExplanationMicrophone {
     private(set) var partial = ""
     private(set) var level = 0.0
     private(set) var problem: ExplanationMicrophoneError?
+    /// Fired on MainActor whenever microphone input level updates (drives top-bar round PTT indicator).
+    var onLevelChanged: (@MainActor (Double) -> Void)?
     private let permissions: any ExplanationInputPermissions
     private let capture: any ExplanationInputCapturing
     private let acquire: () throws -> Void
@@ -193,7 +196,9 @@ final class ExplanationMicrophone {
             }
             capture.onLevel = { [weak self] origin, level in
                 guard let self, self.generation == origin, self.state == .listening else { return }
-                self.level = level.isFinite ? min(1, max(0, level)) : 0
+                let clamped = level.isFinite ? min(1, max(0, level)) : 0
+                self.level = clamped
+                self.onLevelChanged?(clamped)
             }
             capture.onFailure = { [weak self] origin, failure in
                 guard let self, self.generation == origin else { return }
@@ -203,7 +208,8 @@ final class ExplanationMicrophone {
             try capture.start(generation: current, appleRecognition: apple, deviceUID: deviceUID, locale: locale, hints: self.hints)
             state = .listening
             limitTask = Task { @MainActor [weak self] in
-                do { try await Task.sleep(for: .seconds(90)) } catch { return }
+                // Strictly exceeds PointingKeyGesture.maxHold (95 s) so a 95 s hold timeout submits cleanly.
+                do { try await Task.sleep(for: .seconds(96)) } catch { return }
                 guard let self, self.generation == current else { return }
                 self.cancel(); self.problem = .recordingLimit
             }
@@ -219,7 +225,7 @@ final class ExplanationMicrophone {
         state = .transcribing; limitTask?.cancel(); limitTask = nil
         defer {
             if generation == current {
-                capture.cancel(); relinquish(); state = .idle; level = 0
+                capture.cancel(); relinquish(); state = .idle; level = 0; onLevelChanged?(0)
             }
             if transcriptionOwner == current { transcription = nil; transcriptionOwner = nil }
         }
@@ -234,7 +240,7 @@ final class ExplanationMicrophone {
             guard let cached = engine as? any ExplanationCacheOnlyTranscribing else {
                 throw ExplanationMicrophoneError.cacheOnlyEngineRequired
             }
-            guard !samples.isEmpty, samples.count <= 90 * 16_000, samples.allSatisfy(\.isFinite) else {
+            guard !samples.isEmpty, samples.count <= 96 * 16_000, samples.allSatisfy(\.isFinite) else {
                 throw ExplanationMicrophoneError.noSpeech
             }
             let hints = hints, locale = locale
@@ -254,7 +260,7 @@ final class ExplanationMicrophone {
         limitTask?.cancel(); limitTask = nil
         transcription?.cancel() // Keep its slot owned until the real operation unwinds.
         capture.cancel(); relinquish()
-        state = .idle; partial = ""; level = 0
+        state = .idle; partial = ""; level = 0; onLevelChanged?(0)
     }
 
     private func check(_ current: UInt64) throws {

@@ -18,6 +18,10 @@ if CommandLine.arguments.dropFirst().first == "memory-mcp" {
     exit(WikiExportMCPCommand.run(Array(CommandLine.arguments.dropFirst(2))))
 }
 
+if CommandLine.arguments.dropFirst().first == "mcp" {
+    exit(ZeusControlMCPCommand.run())
+}
+
 if CommandLine.arguments.dropFirst().first == "insomnia-guard" {
     exit(InsomniaGuardCommand.run(Array(CommandLine.arguments.dropFirst(2))))
 }

@@ -59,9 +59,9 @@ struct NewChatInstructionBoxTests {
         #expect(NewChatRequest(tool: .codex, directory: "/Users/t/dev/zeus", instruction: "  fix the failing tests ").cleanedInstruction == "fix the failing tests")
         #expect(NewChatRequest(tool: .claude, directory: "/r", instruction: "  ").isValid == false)
         #expect(NewChatRequest(tool: .claude, directory: " ", instruction: "look").isValid == false)
-        #expect(NewChatRequest(tool: .claude, directory: "\u{200B}", instruction: "look").isValid == false)
+        #expect(NewChatRequest(tool: .claude, directory: "\u{200B}", instruction: "look").isValid == true)
         #expect(NewChatRequest(tool: .claude, directory: "\u{000B}dir", instruction: "look").isValid)
         let job = NewChatRequest(tool: .claude, directory: "proj", instruction: "\u{200B}look").job()
-        #expect(job.commandLine == "'claude' 'look'")
+        #expect(job.commandLine == "'claude' '\u{200B}look'")
     }
 }

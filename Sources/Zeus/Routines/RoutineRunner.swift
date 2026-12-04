@@ -208,6 +208,8 @@ final class RoutineCardWindow {
             let panel = BriefPanel(contentRect: CGRect(x: 0, y: 0, width: 400, height: 200), styleMask: [.borderless, .nonactivatingPanel],
                                    backing: .buffered, defer: false)
             panel.level = .statusBar
+            panel.hidesOnDeactivate = false
+            panel.isReleasedWhenClosed = false
             panel.isOpaque = false
             panel.backgroundColor = .clear
             panel.hasShadow = true
@@ -215,7 +217,7 @@ final class RoutineCardWindow {
             panel.onEscape = { [weak self] in self?.hide() }
             return panel
         }()
-        panel.contentView = NSHostingView(rootView: RoutineCardView(run: run, dismiss: { [weak self] in self?.hide() }))
+        panel.contentView = FirstMouseHostingView(rootView: RoutineCardView(run: run, dismiss: { [weak self] in self?.hide() }))
         let size = panel.contentView?.fittingSize ?? CGSize(width: 400, height: 200)
         if let screen = NSScreen.main {
             let visible = screen.visibleFrame

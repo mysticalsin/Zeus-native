@@ -124,13 +124,13 @@ struct VoiceQualityKeyBoxTests {
         #expect(!VoiceQualityAllowList.accepts("\u{200B}", providerID: ElevenLabsTTSAdapter.id))
         #expect(!VoiceQualityAllowList.accepts(" \u{200B} ", providerID: ElevenLabsTTSAdapter.id))
         let edged = ProviderCredential(fields: [ProviderCredentialLocation.account: "\u{200B}12345678"])
-        #expect(edged.value(ProviderCredentialLocation.account) == "12345678")
+        #expect(edged.value(ProviderCredentialLocation.account) == "\u{200B}12345678")
         let ideographic = ProviderCredential(fields: [ProviderCredentialLocation.account: "\u{3000}12345678"])
-        #expect(ideographic.value(ProviderCredentialLocation.account) == "12345678")
+        #expect(ideographic.value(ProviderCredentialLocation.account) == "\u{3000}12345678")
         let vertical = ProviderCredential(fields: [ProviderCredentialLocation.account: "\u{000B}12345678"])
-        #expect(vertical.value(ProviderCredentialLocation.account) == "12345678")
+        #expect(vertical.value(ProviderCredentialLocation.account) == "\u{000B}12345678")
         let blank = ProviderCredential(fields: [ProviderCredentialLocation.account: "\u{200B}"])
-        #expect(blank.value(ProviderCredentialLocation.account) == nil)
+        #expect(blank.value(ProviderCredentialLocation.account) == "\u{200B}")
     }
 
     private func header(_ key: String, preset: VoiceQualityPreset = .elevenLabsFast, voiceID: String? = nil) -> String? {

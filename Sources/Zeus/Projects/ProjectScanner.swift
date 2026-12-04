@@ -24,9 +24,25 @@ final class ProjectScanner: @unchecked Sendable {
     private let defaults: UserDefaults
 
     /// Tests pass fake roots and a temp cache; the app uses the real ones.
+    /// Launch auto-scans never touch macOS TCC-protected folders (Documents, Desktop, Downloads)
+    /// unless the user has already granted folder access.
     init(roots: [URL]? = nil, cacheURL: URL? = nil, defaults: UserDefaults = .standard) {
         let home = FileManager.default.homeDirectoryForCurrentUser
-        self.roots = roots ?? ProjectIndex.defaultRoots.map { home.appendingPathComponent($0, isDirectory: true) }
+        if let roots {
+            self.roots = roots
+        } else {
+            let desktopAllowed = defaults.bool(forKey: "permissions.folder.desktop.asked")
+            let documentsAllowed = defaults.bool(forKey: "permissions.folder.documents.asked")
+            let allowedNames = ProjectIndex.defaultRoots.filter { name in
+                switch name {
+                case "Desktop": return desktopAllowed
+                case "Documents": return documentsAllowed
+                case "Downloads": return defaults.bool(forKey: "permissions.folder.downloads.asked")
+                default: return true
+                }
+            }
+            self.roots = allowedNames.map { home.appendingPathComponent($0, isDirectory: true) }
+        }
         self.cacheURL = cacheURL ?? ZeusPaths.supportDirectory.appendingPathComponent("projects.json")
         self.defaults = defaults
         index = ProjectIndex([])
@@ -38,6 +54,7 @@ final class ProjectScanner: @unchecked Sendable {
 
     var count: Int { lock.withLock { index.count } }
     var entries: [ProjectEntry] { lock.withLock { index.entries } }
+    var scannedRootsForTest: [URL] { roots }
 
     @MainActor
     func start() {

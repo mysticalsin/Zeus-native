@@ -177,6 +177,7 @@ final class EqualiserController: EqualiserControlling {
     }
 
     func forget(bundleID: String) {
+        appOutputOverrides.removeValue(forKey: bundleID)
         book.remove(bundleID: bundleID)
         persist()
         bookChanged()
@@ -188,6 +189,92 @@ final class EqualiserController: EqualiserControlling {
         retryAfterRefusal = true
         otherShaper = !claim.take()
         send(.switchedOn(personAsked: true, makeSnapshot()))
+    }
+
+    /// Applies a SoundDesk per-app level (0 to 2.0) by shaping that bundle through the equaliser tap.
+    /// Returns false when the id is not a shapeable bundle id (for example an excluded app or a bare pid).
+    func applyDeskGain(bundleID: String, displayName: String, unit: Double) -> Bool {
+        let id = bundleID.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !id.isEmpty, !id.hasPrefix("pid:"), id != ownBundleID, unit.isFinite else { return false }
+        let exclusions = EqualiserPolicy.exclusions(
+            lastGroups, ownBundleID: ownBundleID, defaultOutputUID: lastReading.output?.uid ?? "")
+        if exclusions[id] != nil { return false }
+        let clamped = min(SoundDesk.boostCeiling, max(0, unit))
+        let volume = clamped <= 1 ? clamped : 1
+        let boost = clamped > 1 ? clamped : 1
+        var entry = book.settings(for: id) ?? AppSoundSettings(bundleID: id, displayName: displayName)
+        entry.displayName = displayName.isEmpty ? entry.displayName : displayName
+        entry.volume = volume
+        entry.boost = boost
+        entry.shapes = true
+        entry.lastUsed = now()
+        if book.add(entry) == .full {
+            message = AppSoundBook.fullMessage
+            return false
+        }
+        message = nil
+        persist()
+        if state == .off {
+            SettingsStore.shared.set("audio.equaliser", "true")
+            if state == .off { switchOn(personRetry: true) }
+        } else {
+            bookChanged()
+        }
+        return true
+    }
+
+    /// Optional per-app output device UID overrides routed through each app's private aggregate tap.
+    @ObservationIgnored private var appOutputOverrides: [String: String] = [:]
+
+    /// Routes an app's audio through its private equaliser aggregate tap onto `outputUID` (or back to default when nil).
+    func applyDeskRoute(bundleID: String, displayName: String, outputUID: String?) -> Bool {
+        let id = bundleID.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !id.isEmpty, !id.hasPrefix("pid:"), id != ownBundleID else { return false }
+        let exclusions = EqualiserPolicy.exclusions(
+            lastGroups, ownBundleID: ownBundleID, defaultOutputUID: lastReading.output?.uid ?? "")
+        if exclusions[id] != nil { return false }
+        let trimmedUID = outputUID?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let targetUID: String? = (trimmedUID?.isEmpty == false) ? trimmedUID : nil
+        if let uid = targetUID {
+            guard let facts = AudioProcessMonitor.outputFacts(forUID: uid), !facts.isAggregate else { return false }
+        } else if appOutputOverrides[id] == nil, book.settings(for: id)?.shapes != true {
+            // Already on the system default and unshaped: never flip the equaliser on or raise a capture prompt.
+            return true
+        }
+        if targetUID != nil {
+            var entry = book.settings(for: id) ?? AppSoundSettings(bundleID: id, displayName: displayName)
+            entry.displayName = displayName.isEmpty ? entry.displayName : displayName
+            entry.shapes = true
+            entry.lastUsed = now()
+            if book.add(entry) == .full {
+                message = AppSoundBook.fullMessage
+                return false
+            }
+            appOutputOverrides[id] = targetUID
+            message = nil
+            persist()
+        } else {
+            appOutputOverrides.removeValue(forKey: id)
+        }
+        if state == .off {
+            if targetUID != nil {
+                SettingsStore.shared.set("audio.equaliser", "true")
+                if state == .off { switchOn(personRetry: true) }
+            }
+        } else if let existing = taps[id] {
+            let app = existing.app
+            destroy(app)
+            buildTap(app)
+        } else {
+            bookChanged()
+        }
+        return true
+    }
+
+    /// The stored SoundDesk level (0 to 2.0) for a shaped bundle, if one was saved.
+    func savedDeskUnit(for bundleID: String) -> Double? {
+        guard let saved = book.settings(for: bundleID), saved.shapes else { return nil }
+        return saved.volume < 1 ? saved.volume : saved.boost
     }
 
     // MARK: Launch and quit
@@ -469,9 +556,16 @@ final class EqualiserController: EqualiserControlling {
 
     private func request(for app: App) -> ShapingRequest? {
         guard let group = lastGroups.first(where: { $0.bundleID == app.bundleID }),
-              let output = lastReading.output else { return nil }
+              let defaultOutput = lastReading.output else { return nil }
+        let resolvedOutput: EqualiserOutputFacts
+        if let overrideUID = appOutputOverrides[app.bundleID],
+           let target = AudioProcessMonitor.outputFacts(forUID: overrideUID), !target.isAggregate {
+            resolvedOutput = target
+        } else {
+            resolvedOutput = defaultOutput
+        }
         return ShapingRequest(
-            group: group, displayName: app.displayName, output: output,
+            group: group, displayName: app.displayName, output: resolvedOutput,
             parameters: book.parameters(for: app.bundleID) ?? .flat)
     }
 

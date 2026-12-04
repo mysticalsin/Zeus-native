@@ -34,6 +34,7 @@ enum ChimeButtonVoice {
 /// Settings > Sounds. The lock and wake chimes, with a file the owner already has on this Mac.
 struct LockWakeChimesCard: View {
     private var store: SettingsStore { SettingsStore.shared }
+    @State private var fileProblem: String?
 
     var body: some View {
         GSCard("Lock and wake") {
@@ -58,6 +59,9 @@ struct LockWakeChimesCard: View {
             GSDivider()
             fileRow(.open, symbol: "sun.max", title: "Wake or unlock",
                     detail: "Wake, unlock, or lid open.")
+            if let fileProblem {
+                GSInfo(text: fileProblem)
+            }
             GSInfo(text: "The built-in chimes are Zeus's own. Choose sound reads a file on this Mac and does not copy it into the app.")
         }
         .onAppear { publishChimeButtons() }
@@ -93,10 +97,13 @@ struct LockWakeChimesCard: View {
                     .buttonStyle(GSButtonStyle())
                     .disabled(!store.bool(ChimeSettingsKey.enabled))
                     .accessibilityLabel("Play the \(title.lowercased()) chime")
-                Button("Choose sound...") { LockChimeController.shared.chooseFile(for: event) }
+                Button("Choose sound...") { fileProblem = LockChimeController.shared.chooseFile(for: event) }
                     .buttonStyle(GSButtonStyle())
                     .accessibilityLabel("Choose sound for \(title.lowercased())")
-                Button("Use default") { LockChimeController.shared.useDefault(for: event) }
+                Button("Use default") {
+                    fileProblem = nil
+                    LockChimeController.shared.useDefault(for: event)
+                }
                     .buttonStyle(GSButtonStyle())
                     .disabled(path.isEmpty)
                     .accessibilityLabel("Use default \(title.lowercased()) chime")

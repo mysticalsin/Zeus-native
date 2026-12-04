@@ -13,24 +13,8 @@ public struct PointingProposalCandidate: Equatable, Sendable {
     }
 }
 
-/// A proposal as the model wrote it, before the allowlist.
-public struct PointingProposalDraft: Equatable, Sendable {
-    public var id: String
-    public var kind: String
-    public var tool: String
-    public var targetID: String?
-    public var arguments: [String: String]
-    public var summary: String
-
-    public init(id: String, kind: String, tool: String, targetID: String?, arguments: [String: String], summary: String) {
-        self.id = id
-        self.kind = kind
-        self.tool = tool
-        self.targetID = targetID
-        self.arguments = arguments
-        self.summary = summary
-    }
-}
+/// `PointingProposalDraft` lives in `ExplanationProtocol.swift` so both the `explanation` and `pointing`
+/// portable-core groups compile standalone without cross-module dependencies.
 
 /// A proposal the gate admitted. Tools outside the allowlist never become this value.
 public struct PointingProposal: Equatable, Sendable {
@@ -75,7 +59,7 @@ public enum PointingProposalDecision: Equatable, Sendable {
 
 /// Allowlist for one model turn. At most two proposals in an event and four in the turn.
 public enum PointingProposalGate {
-    public static let maxPerEvent = 2
+    public static let maxPerEvent = PointingProposalDraft.maxPerEvent
     public static let maxPerTurn = 4
 
     public static func decide(

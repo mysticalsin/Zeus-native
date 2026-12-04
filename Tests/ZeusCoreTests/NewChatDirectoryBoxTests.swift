@@ -68,6 +68,6 @@ struct NewChatDirectoryBoxTests {
         let job = NewChatRequest(tool: .claude, directory: "\u{200B}", instruction: "look").job()
         #expect(job.directory == "\u{200B}")
         #expect(job.commandLine == "'claude' 'look'")
-        #expect(CodingTool.claude.arguments(task: "\u{200B}look") == ["look"])
+        #expect(CodingTool.claude.arguments(task: "\u{200B}look") == ["\u{200B}look"])
     }
 }

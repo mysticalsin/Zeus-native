@@ -3,7 +3,7 @@ import Testing
 import ZeusCore
 @testable import Zeus
 
-@MainActor @Suite struct HomeAppTests {
+@MainActor @Suite(.serialized) struct HomeAppTests {
     @Test func catalogDefaultsMatchTodaysHome() {
         let store = SettingsStore.shared
         let saved = HomeSlots.settingIDs.map { ($0, store.string($0)) }

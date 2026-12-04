@@ -13,6 +13,7 @@ final class AnnotationController {
 
     private var flagsMonitor: Any?
     private var keyMonitor: Any?
+    private var localKeyMonitor: Any?
     private var armTask: Task<Void, Never>?
     private var drawing = false
     private var current: [CGPoint] = []
@@ -27,6 +28,9 @@ final class AnnotationController {
     }
 
     private func startMonitors() {
+        if let flagsMonitor { NSEvent.removeMonitor(flagsMonitor) }
+        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
+        if let localKeyMonitor { NSEvent.removeMonitor(localKeyMonitor) }
         flagsMonitor = NSEvent.addGlobalMonitorForEvents(matching: .flagsChanged) { event in
             let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
             let modifiers = ShortcutModifiers(flags)
@@ -40,6 +44,17 @@ final class AnnotationController {
                 return
             }
             MainActor.assumeIsolated { AnnotationController.shared.disarm() }
+        }
+        localKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            let isDrawing = MainActor.assumeIsolated { AnnotationController.shared.drawing || !MarkModel.shared.strokes.isEmpty }
+            if event.keyCode == 53, isDrawing {
+                MainActor.assumeIsolated { AnnotationController.shared.clearMark() }
+                return nil
+            }
+            if isDrawing {
+                MainActor.assumeIsolated { AnnotationController.shared.disarm() }
+            }
+            return event
         }
     }
 

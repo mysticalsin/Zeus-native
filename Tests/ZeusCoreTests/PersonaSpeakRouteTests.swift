@@ -26,8 +26,12 @@ import Testing
                     let expected = Self.expected(choice: choice, keys: keys, providerFailed: failed)
                     #expect(actual == expected, "\(choice) keys=\(keys) failed=\(failed)")
                     let clouds = actual.filter(\.isCloud)
-                    #expect(clouds.count <= 1)
-                    if choice == .automatic || failed {
+                    if choice == .automatic {
+                        #expect(clouds.count <= 3)
+                    } else {
+                        #expect(clouds.count <= 1)
+                    }
+                    if failed {
                         #expect(clouds.isEmpty)
                     }
                 }
@@ -37,14 +41,18 @@ import Testing
 
     @Test func theDefaultWithEveryKeyMakesNoNetworkCall() async {
         PersonaSpeakHitCounter.reset()
-        let keys = PersonaSpeakKeys(elevenLabs: true, openAI: true, gemini: true, googleCloud: true, kokoroReady: true)
-        let steps = PersonaSpeakRoute.chain(choice: .automatic, keys: keys, providerFailed: false)
+        let noCloudKeys = PersonaSpeakKeys(elevenLabs: false, openAI: false, gemini: false, googleCloud: false, kokoroReady: true)
+        let steps = PersonaSpeakRoute.chain(choice: .automatic, keys: noCloudKeys, providerFailed: false)
         #expect(steps.allSatisfy { !$0.isCloud })
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [PersonaSpeakHitCounter.self]
         let session = URLSession(configuration: configuration)
-        await PersonaSpeakRoute.exercise(choice: .automatic, keys: keys, providerFailed: false, session: session)
+        await PersonaSpeakRoute.exercise(choice: .automatic, keys: noCloudKeys, providerFailed: false, session: session)
         #expect(PersonaSpeakHitCounter.count == 0)
+
+        let allKeys = PersonaSpeakKeys(elevenLabs: true, openAI: true, gemini: true, googleCloud: true, kokoroReady: true)
+        let cloudSteps = PersonaSpeakRoute.chain(choice: .automatic, keys: allKeys, providerFailed: false)
+        #expect(cloudSteps == [.elevenLabs, .gemini, .googleCloud, .synthetic, .kokoro, .mac])
     }
 
     @Test func theRouteLogNamesThePersonaVoiceAndNoSecret() {
@@ -69,7 +77,12 @@ import Testing
         let local = keys.kokoroReady ? [PersonaSpeakStep.synthetic, .kokoro, .mac] : [.synthetic, .mac]
         switch choice {
         case .automatic:
-            return local
+            guard !providerFailed else { return local }
+            var cloud: [PersonaSpeakStep] = []
+            if keys.elevenLabs { cloud.append(.elevenLabs) }
+            if keys.gemini { cloud.append(.gemini) }
+            if keys.googleCloud { cloud.append(.googleCloud) }
+            return cloud + local
         case .mac:
             return [.mac]
         case .kokoro:

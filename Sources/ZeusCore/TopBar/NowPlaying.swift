@@ -121,13 +121,26 @@ public struct NowPlaying: Equatable, Sendable {
     /// so a player that quit just before the script ran is never launched again by the tell.
     public static func probeScript(player: Player) -> String {
         // Music's `duration` is seconds; Spotify's is milliseconds. `parseProbe` knows which.
+        // `character id 31` stays outside the target app tell block, and optional metadata fields
+        // are wrapped in `try` so podcasts or hydrating tracks never abort the probe.
         "if application id \"\(player.bundleID)\" is not running then return \"stopped\"\n"
+            + "set sep to character id 31\n"
             + "tell application id \"\(player.bundleID)\"\n"
             + "if player state is stopped then return \"stopped\"\n"
-            + "set sep to (ASCII character 31)\n"
             + "set t to current track\n"
-            + "return (player state as string) & sep & (name of t) & sep & (artist of t) & sep & (album of t)"
-            + " & sep & (duration of t as string) & sep & (player position as string)\n"
+            + "set st to (player state as string)\n"
+            + "set nm to (name of t as string)\n"
+            + "set ar to \"\"\n"
+            + "try\nset ar to (artist of t as string)\nend try\n"
+            + "set al to \"\"\n"
+            + "try\nset al to (album of t as string)\nend try\n"
+            + "set du to \"0\"\n"
+            + "try\nset du to (duration of t as string)\nend try\n"
+            + "set po to \"0\"\n"
+            + "try\nset po to (player position as string)\nend try\n"
+            + "set tid to \"\"\n"
+            + "try\nset tid to (id of t as string)\nend try\n"
+            + "return st & sep & nm & sep & ar & sep & al & sep & du & sep & po & sep & tid\n"
             + "end tell"
     }
 
@@ -147,8 +160,9 @@ public struct NowPlaying: Equatable, Sendable {
         case .music: duration = rawDuration
         case .spotify: duration = rawDuration / 1000
         }
+        let trackID: String? = (player == .spotify && fields.count >= 7 && !fields[6].isEmpty) ? fields[6] : nil
         return NowPlaying(player: player, title: title, artist: fields[2], album: fields[3], isPlaying: state == "playing",
-                          duration: max(duration, 0), position: max(number(fields[5]), 0), positionAt: now)
+                          duration: max(duration, 0), position: max(number(fields[5]), 0), positionAt: now, trackID: trackID)
     }
 
     public func elapsed(at now: Date = Date()) -> Double {

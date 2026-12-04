@@ -112,14 +112,22 @@ final class FlingPairSession {
     private func rejectStranger(_ message: FlingMessage) {
         endpoint.emit(.rejected(reason: "notPaired", via: "pairing"))
         if case .offer(let offer) = message { channel.send(.decline(FlingDecline(stackID: offer.stackID, reason: .notPaired))) }
-        channel.closeAfterFlush()
-        finish()
+        if helloReceived {
+            end(.failed(.unexpectedMessage))
+        } else {
+            channel.closeAfterFlush()
+            finish()
+        }
     }
 
     private func reject(_ reason: String) {
         endpoint.emit(.rejected(reason: reason, via: "pairing"))
-        channel.cancel()
-        finish()
+        if helloReceived {
+            end(.failed(.unexpectedMessage))
+        } else {
+            channel.cancel()
+            finish()
+        }
     }
 
     private func apply(_ effects: [FlingPairingEffect]) {
@@ -177,7 +185,13 @@ final class FlingPairSession {
 
     private func closed() {
         guard !finished else { return }
-        if var m = machine { let out = m.handle(.connectionLost); machine = m; apply(out) } else { finish() }
+        if var m = machine {
+            let out = m.handle(.connectionLost)
+            machine = m
+            apply(out)
+        } else {
+            finish()
+        }
     }
 
     func answer(accept: Bool, peerID: String?) {
@@ -208,10 +222,6 @@ final class FlingPairSession {
                 return abort()
             default: break
             }
-        }
-        // The code has its own 60 s deadline in the machine; only the handshake needs a cap here.
-        if !channel.handshaken, FlingTimeoutPolicy(connectedAt: channel.connectedAt, lastActivity: channel.lastActivity).shouldClose(now: now, handshaken: false) {
-            abort()
         }
     }
 

@@ -30,6 +30,24 @@ struct RecordlyRecordNavigationTests {
         #expect(navigation.screen == .detail(display))
     }
 
+    @Test func displaySingleClickSelectsAndOpensThePreview() {
+        var navigation = RecordlyRecordNavigation()
+        let effect = navigation.click(display, count: 1, canChoose: true, isSelected: false)
+        #expect(effect == .selectAndOpen)
+        #expect(navigation.screen == .detail(display))
+        #expect(navigation.openCount == 1)
+    }
+
+    @Test func displaySingleClickWhileCapturingOpensOnlyWhenSelected() {
+        var navigation = RecordlyRecordNavigation()
+        let blocked = navigation.click(display, count: 1, canChoose: false, isSelected: false)
+        #expect(blocked == .none)
+        #expect(navigation.screen == .grid)
+        let opened = navigation.click(display, count: 1, canChoose: false, isSelected: true)
+        #expect(opened == .open)
+        #expect(navigation.screen == .detail(display))
+    }
+
     @Test func whileCapturingOnlyTheSelectedSourceOpens() {
         var navigation = RecordlyRecordNavigation()
         let other = navigation.click(window, count: 2, canChoose: false, isSelected: false)

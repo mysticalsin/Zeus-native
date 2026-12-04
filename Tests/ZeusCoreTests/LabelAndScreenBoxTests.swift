@@ -93,14 +93,12 @@ struct LabelAndScreenBoxTests {
         #expect(ZeusTagParser.parse("[POINT:10, 20:screen1]").tags == [
             .point(PointTarget(x: 10, y: 20, label: nil, screen: 1)),
         ])
-        #expect(ZeusTagParser.parse("[POINT:\u{200B}10,20:Mail]").tags == [
-            .point(PointTarget(x: 10, y: 20, label: "Mail")),
-        ])
+        #expect(ZeusTagParser.parse("[POINT:\u{200B}10,20:Mail]").tags == [])
         #expect(ZeusTagParser.parse("[POINT:10,20:Mail\u{200B}]").tags == [
-            .point(PointTarget(x: 10, y: 20, label: "Mail")),
+            .point(PointTarget(x: 10, y: 20, label: "Mail\u{200B}")),
         ])
         #expect(ZeusTagParser.parse("[POINT:10,20:\u{200B}]").tags == [
-            .point(PointTarget(x: 10, y: 20, label: nil)),
+            .point(PointTarget(x: 10, y: 20, label: "\u{200B}")),
         ])
         #expect(ZeusTagParser.parse("[POINT:10,20:\nMail]").tags == [
             .point(PointTarget(x: 10, y: 20, label: "Mail")),

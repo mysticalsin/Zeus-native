@@ -51,4 +51,23 @@ enum TTSHTTP {
         let reached = (try? await Speaker.openAISession.data(for: request)) != nil
         VoiceLog.log("voice", "tts prewarm engine=openai ok=\(reached)")
     }
+
+    static func warmGemini() async {
+        guard due("gemini"),
+              let key = GeminiTTSVoice.apiKey(),
+              let request = GeminiVoicesAPI.listRequest(apiKey: key, filter: .init(pageSize: 1), timeout: 6) else { return }
+        let reached = (try? await Speaker.geminiSession.data(for: request)) != nil
+        VoiceLog.log("voice", "tts prewarm engine=gemini ok=\(reached)")
+    }
+
+    static func warmGoogleCloud() async {
+        guard due("googlecloud"),
+              let key = GoogleCloudTTSVoice.apiKey(),
+              let url = URL(string: "https://texttospeech.googleapis.com/v1/voices?languageCode=en-US") else { return }
+        var request = URLRequest(url: url, timeoutInterval: 6)
+        request.httpMethod = "GET"
+        request.setValue(key, forHTTPHeaderField: "X-Goog-Api-Key")
+        let reached = (try? await Speaker.googleCloudSession.data(for: request)) != nil
+        VoiceLog.log("voice", "tts prewarm engine=googlecloud ok=\(reached)")
+    }
 }

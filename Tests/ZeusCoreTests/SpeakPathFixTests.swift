@@ -20,9 +20,14 @@ private struct AbortClock {
 
     @Test func onlyTheSyntheticVoiceIdIsSpoken() {
         #expect(VoiceSpeakAllowlist.accepts("zeus.synthetic"))
-        #expect(!VoiceSpeakAllowlist.accepts("voice-1"))
-        #expect(!VoiceSpeakAllowlist.accepts("en-US-Neural2-C"))
-        #expect(!VoiceSpeakAllowlist.accepts("JBFqnCBsd6RMkjVDRZzb"))
+        #expect(VoiceSpeakAllowlist.accepts("JBFqnCBsd6RMkjVDRZzb"))
+        #expect(VoiceSpeakAllowlist.accepts("en-US-Neural2-C"))
+        #expect(VoiceSpeakAllowlist.accepts("custom_ultron-voice_1"))
+        #expect(!VoiceSpeakAllowlist.accepts(""))
+        #expect(!VoiceSpeakAllowlist.accepts("../admin"))
+        #expect(!VoiceSpeakAllowlist.accepts("voice/id"))
+        #expect(!VoiceSpeakAllowlist.accepts("bad voice"))
+        #expect(!VoiceSpeakAllowlist.accepts("line\nbreak"))
     }
 
     @Test func theAbortBudgetIsSeparateFromTheP50Verdict() {

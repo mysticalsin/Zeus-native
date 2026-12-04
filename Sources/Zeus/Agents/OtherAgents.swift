@@ -46,6 +46,42 @@ enum AgentHookInstaller {
         try write(AgentHookConfig.uninstall(from: config, agent: agent), to: agent)
     }
 
+    static var installedZeusCLI: URL {
+        ZeusPaths.binDirectory.appendingPathComponent("zeus")
+    }
+
+    static func isGeminiMCPInstalled() -> Bool {
+        guard let config = try? read(.gemini) else { return false }
+        return AgentHookConfig.isGeminiMCPInstalled(in: config)
+    }
+
+    struct MissingZeusCLI: LocalizedError {
+        var errorDescription: String? { "The bundled zeus helper binary was not found. Build or install Zeus.app first." }
+    }
+
+    static func resolvedZeusCLI() -> URL? {
+        CLIInstaller.install()
+        let fm = FileManager.default
+        if fm.isExecutableFile(atPath: installedZeusCLI.path) { return installedZeusCLI }
+        let bundled = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/zeus")
+        if fm.isExecutableFile(atPath: bundled.path) { return bundled }
+        return nil
+    }
+
+    static func installGeminiMCP() throws {
+        guard let binary = resolvedZeusCLI() else { throw MissingZeusCLI() }
+        let config = try read(.gemini)
+        try backup(.gemini)
+        let updated = AgentHookConfig.installGeminiMCP(into: config, zeusBinary: binary.path)
+        try write(updated, to: .gemini)
+    }
+
+    static func uninstallGeminiMCP() throws {
+        guard let config = try read(.gemini) else { return }
+        try backup(.gemini)
+        try write(AgentHookConfig.uninstallGeminiMCP(from: config), to: .gemini)
+    }
+
     /// Nil when the file is missing or empty; throws when it exists but is not a JSON object.
     private static func read(_ agent: AgentHookConfig.Agent) throws -> JSONValue? {
         let target = url(agent)
@@ -92,10 +128,12 @@ enum HookShowVoice {
 final class OtherAgentsState {
     static let shared = OtherAgentsState()
     var installed: [AgentHookConfig.Agent: Bool] = [:]
+    var geminiMCPInstalled = false
     var problem: String?
 
     func refresh() {
         for agent in AgentHookConfig.Agent.allCases { installed[agent] = AgentHookInstaller.isInstalled(agent) }
+        geminiMCPInstalled = AgentHookInstaller.isGeminiMCPInstalled()
     }
 
     func set(_ agent: AgentHookConfig.Agent, on: Bool) {
@@ -104,6 +142,16 @@ final class OtherAgentsState {
             problem = nil
         } catch {
             problem = "\(agent.title): \(error.localizedDescription)"
+        }
+        refresh()
+    }
+
+    func setGeminiMCP(_ on: Bool) {
+        do {
+            if on { try AgentHookInstaller.installGeminiMCP() } else { try AgentHookInstaller.uninstallGeminiMCP() }
+            problem = nil
+        } catch {
+            problem = "Gemini CLI MCP: \(error.localizedDescription)"
         }
         refresh()
     }
@@ -116,7 +164,7 @@ struct OtherAgentsSection: View {
         Section("Other agents") {
             ForEach(AgentHookConfig.Agent.allCases, id: \.self) { agent in
                 Toggle(isOn: Binding(get: { state.installed[agent] == true }, set: { state.set(agent, on: $0) })) {
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: leadingAlignment, spacing: 2) {
                         Text("Show \(agent.title) in the notch")
                         Text(AgentHookInstaller.isAvailable(agent) ? "Adds Zeus to ~/\(agent.relativePath), with a backup." : "\(agent.title) is not set up on this Mac.")
                             .font(.callout).foregroundStyle(.secondary)
@@ -124,6 +172,14 @@ struct OtherAgentsSection: View {
                 }
                 .disabled(!AgentHookInstaller.isAvailable(agent) && state.installed[agent] != true)
             }
+            Toggle(isOn: Binding(get: { state.geminiMCPInstalled }, set: { state.setGeminiMCP($0) })) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Manage Zeus from Gemini CLI (MCP)")
+                    Text("Adds zeus mcp to ~/.gemini/settings.json for voice, STT, TTS, and Mac tools.")
+                        .font(.callout).foregroundStyle(.secondary)
+                }
+            }
+            .disabled(!AgentHookInstaller.isAvailable(.gemini) && !state.geminiMCPInstalled)
             if let problem = state.problem {
                 Text(problem).font(.callout).foregroundStyle(.red)
             }
@@ -132,6 +188,8 @@ struct OtherAgentsSection: View {
         }
         .onAppear { state.refresh() }
     }
+
+    private var leadingAlignment: HorizontalAlignment { .leading }
 }
 
 /// Follows Codex from its rollout logs when its hooks are not connected: every 4 seconds it

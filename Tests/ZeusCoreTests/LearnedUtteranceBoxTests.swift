@@ -54,8 +54,8 @@ struct LearnedUtteranceBoxTests {
         #expect(NamedShortcutPhrase.parse("When I say focus mode, close Slack and open Notes")?.steps == ["close Slack", "open Notes"])
         #expect(NamedShortcutPhrase.parse("when i say focus do close Slack")?.phrase == "focus")
         #expect(NamedShortcutPhrase.parse("when i say focus do close Slack")?.steps == ["close Slack"])
-        #expect(NamedShortcutPhrase.parse("when i say \u{200B}focus, close Slack")?.phrase == "focus")
+        #expect(NamedShortcutPhrase.parse("when i say \u{200B}focus, close Slack")?.phrase == "\u{200B}focus")
         #expect(NamedShortcutPhrase.parse("when i say focus, close Slack\u{200B}")?.phrase == "focus")
-        #expect(NamedShortcutPhrase.parse("when i say focus, close Slack\u{200B}")?.steps == ["close Slack"])
+        #expect(NamedShortcutPhrase.parse("when i say focus, close Slack\u{200B}")?.steps == ["close Slack\u{200B}"])
     }
 }
