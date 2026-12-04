@@ -403,7 +403,7 @@ private final class MouseTapState: @unchecked Sendable {
         var frontAppName: String?
         var suppressedExtraButtons: Set<Int> = []
         var smoothActive = false
-        let smooth = RustSmoothScroll2D()
+        let smoothScroller = RustSmoothScroll2D()
         let debounce = RustMouseDebounce()
         let gesture = RustButtonGesture()
     }
@@ -412,9 +412,9 @@ private final class MouseTapState: @unchecked Sendable {
         lock.withLock {
             $0.config = config
             $0.reduceMotion = reduceMotion
-            $0.smooth.configure(speed: config.smoothSpeed, response: config.smoothResponse)
+            $0.smoothScroller.configure(speed: config.smoothSpeed, response: config.smoothResponse)
             if !config.smoothScroll || reduceMotion {
-                $0.smooth.reset()
+                $0.smoothScroller.reset()
                 $0.smoothActive = false
             }
             if config.debounceMilliseconds <= 0 { $0.debounce.reset() }
@@ -451,7 +451,7 @@ private final class MouseTapState: @unchecked Sendable {
 
     func enqueueSmooth(ticksY: Double, ticksX: Double) -> (immediate: (Double, Double)?, needsTimer: Bool) {
         lock.withLock { storage in
-            let res = storage.smooth.addImpulse(ticksY: ticksY, ticksX: ticksX, reduceMotion: storage.reduceMotion)
+            let res = storage.smoothScroller.addImpulse(ticksY: ticksY, ticksX: ticksX, reduceMotion: storage.reduceMotion)
             storage.smoothActive = res.needsTimer
             return res
         }
@@ -459,7 +459,7 @@ private final class MouseTapState: @unchecked Sendable {
 
     func stepSmooth(dt: Double) -> (deltaY: Double, deltaX: Double, stillActive: Bool) {
         lock.withLock { storage in
-            let res = storage.smooth.step(dt: dt)
+            let res = storage.smoothScroller.step(dt: dt)
             storage.smoothActive = res.stillActive
             return res
         }
