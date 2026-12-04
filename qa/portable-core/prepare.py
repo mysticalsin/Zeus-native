@@ -144,8 +144,9 @@ GROUPS = {
     "recordly-geometry": (
         core("BuddyVisibility.swift", "Present/CompanionMotionBox.swift", "Recordly/RecordlyCursorFollowPath.swift", "Recordly/RecordlyCursorSmoother.swift",
              "Recordly/RecordlyCursorLog.swift", "Recordly/RecordlyZoomRegions.swift", "Recordly/RecordlyExportPlan.swift",
-             "Recordly/RecordlyExportSettings.swift", "Recordly/RecordlyExportFormatBox.swift"),
-        tests("RecordlyCursorFollowTests", "RecordlyExportPlanTests"),
+             "Recordly/RecordlyExportSettings.swift", "Recordly/RecordlyExportFormatBox.swift",
+             "Recordly/RecordlyEditOps.swift"),
+        tests("RecordlyCursorFollowTests", "RecordlyExportPlanTests", "Wave4RecordlyEditTests"),
     ),
     "pointing": (
         core("Explanation/ExplanationProtocol.swift", "Explanation/ExplanationReducer.swift",
@@ -264,8 +265,9 @@ GROUPS = {
              "TopBar/DockUtilityPolicy.swift", "TopBar/MouseUtilityTransform.swift",
              "TopBar/KeyboardUtilityPolicies.swift", "TopBar/WindowUtilitiesPolicies.swift",
              "TopBar/FinderUtility.swift", "TopBar/MaintenanceModels.swift",
-             "TopBar/Wave3UtilitiesPolicies.swift", "UsageLimits.swift"),
-        tests("Wave4UtilitiesTests", "Wave5UtilitiesTests", "Wave1RustUtilitiesTests", "Wave2UtilitiesTests", "Wave3UtilitiesTests"),
+             "TopBar/Wave3UtilitiesPolicies.swift", "UsageLimits.swift",
+             "TopBar/ColorWords.swift", "TopBar/CaptureEditorPolicy.swift", "TopBar/MediaToolsPolicy.swift"),
+        tests("Wave4UtilitiesTests", "Wave5UtilitiesTests", "Wave1RustUtilitiesTests", "Wave2UtilitiesTests", "Wave3UtilitiesTests", "Wave4CaptureMediaTests"),
     ),
     # Foundation + POSIX socket/MCP framing. Pure CLI parsing, CLIGate rules, MCP JSON-RPC 2.0 server,
     # Gemini CLI settings.json MCP registration, and ~/.gemini/.env key parsing.

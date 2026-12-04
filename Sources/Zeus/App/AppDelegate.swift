@@ -176,6 +176,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         FloatingShelfController.shared.close()
         CommandBarController.shared.close()
         ScreenUtilitiesController.shared.cancelOCRSelection()
+        ScreenUtilitiesController.shared.closeColorHUD()
+        CaptureEditorController.shared.closeSelector()
+        CaptureEditorController.shared.closeEditor()
+        CaptureEditorController.shared.stopScrollingCapture()
+        CaptureEditorController.shared.closeAllPinned()
+        MediaToolsController.shared.close()
         DisplayDeskController.shared.stop()
         FanControlController.shared.stop(immediate: true)
         KeepAwakeSession.shared.stopAutoTriggers()
@@ -2296,8 +2302,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             QuickUtilitiesController.shared.toggleRadialMenu(topBar: topBar)
         case .snippetPicker:
             CommandBarController.shared.open(topBar: topBar)
-        case .captureSelector, .screenOCR, .qrScan:
+        case .captureSelector:
+            CaptureEditorController.shared.toggleSelector(topBar: topBar)
+        case .screenOCR:
             ScreenUtilitiesController.shared.startRegionOCR(topBar: topBar)
+        case .qrScan:
+            ScreenUtilitiesController.shared.startQRScan(topBar: topBar)
         case .colorPicker:
             ScreenUtilitiesController.shared.pickColor(topBar: topBar)
         case .cameraPreview:
