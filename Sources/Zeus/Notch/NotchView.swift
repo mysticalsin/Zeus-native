@@ -717,16 +717,20 @@ private struct ApprovalBody: View {
             if ApprovalHiddenDetailCard.showsAcceptWithDeny(detailsHidden: MeetingState.hideDetails,
                                                            hasOwnActions: approval.detail?.hasOwnActions == true) {
                 // Rich question/plan text stays private; Accept and Deny still resolve in-app.
+                let hiddenBody = ApprovalHiddenDetailCard.body(inMeeting: MeetingState.active)
                 VStack(alignment: .leading, spacing: 10) {
-                    Text(ApprovalHiddenDetailCard.body)
+                    Text(hiddenBody)
                         .font(.system(size: 12, weight: .medium, design: .rounded))
                         .foregroundStyle(Theme.cloudSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .accessibilityLabel(ApprovalHiddenDetailCard.body)
+                        .accessibilityLabel(hiddenBody)
                     HStack(spacing: 8) {
                         Spacer(minLength: 0)
                         NotchButton(title: ApprovalHiddenDetailCard.denyTitle, tint: Theme.cloudSecondary, filled: false) {
+                            if case .plan = approval.detail?.kind {
+                                approval.detail?.denyMessage = AgentPlan.feedbackMessage("")
+                            }
                             approval.resolve(.deny)
                         }
                         .accessibilityHint("Stops \(approval.agent) from running this.")

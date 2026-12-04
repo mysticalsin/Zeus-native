@@ -2846,7 +2846,7 @@ extension VoiceTurnController {
         guard notch.model.presentation != .closed, let approval = notch.model.approval else { return ("Away", "Away") }
         let own = approval.detail?.hasOwnActions == true
         let chat = approval.trustChat != nil && !own ? "Shown" : "Hidden"
-        if own, MeetingState.hideDetails { return ("Deny", "Hidden") }
+        if own, MeetingState.hideDetails { return ("Both", "Hidden") }
         if let kind = approval.detail?.kind {
             switch kind {
             case .plan:

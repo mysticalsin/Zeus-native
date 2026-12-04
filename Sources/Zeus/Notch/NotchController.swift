@@ -790,10 +790,14 @@ final class NotchController {
         // sits 10 pt under the bar, after the 22 pt header row and 8 pt of spacing (its centre is about 55 pt
         // below the bar); a diff detail above the buttons pushes them down by its height plus 8 pt, and a
         // multi-line change preview by its own height.
-        let detailHeight = model.approval?.detail?.height ?? 0
-        let wide = detailHeight > 0
+        let hiddenOwn = ApprovalHiddenDetailCard.showsAcceptWithDeny(
+            detailsHidden: MeetingState.hideDetails,
+            hasOwnActions: model.approval?.detail?.hasOwnActions == true
+        )
+        let detailHeight = hiddenOwn ? ApprovalHiddenDetailCard.compactExtraHeight : (model.approval?.detail?.height ?? 0)
+        let wide = (model.approval?.detail?.height ?? 0) > 0
         let peekWidth = max(footprint.layoutSize.width + 16 + 240, wide ? 520 : 440)
-        let rowOffset: CGFloat = 55 + (wide ? detailHeight + 8 : 0) + (model.approval?.previewHeight ?? 0)
+        let rowOffset: CGFloat = 55 + (hiddenOwn ? 24 : (detailHeight > 0 ? detailHeight + 8 : 0)) + (hiddenOwn ? 0 : (model.approval?.previewHeight ?? 0))
         return CGPoint(x: anchorFrame(screen).midX + peekWidth / 2 - 60, y: screen.frame.maxY - topOffset - max(footprint.layoutSize.height, 30) - rowOffset)
     }
 

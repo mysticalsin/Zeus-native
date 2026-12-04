@@ -12,12 +12,17 @@ struct ApprovalHiddenDetailCardTests {
         #expect(ApprovalHiddenDetailCard.denyTitle == "Deny")
         #expect(ApprovalHiddenDetailCard.body.contains("Accept or Deny here"))
         #expect(!ApprovalHiddenDetailCard.body.contains("Answer in the terminal"))
+        #expect(ApprovalHiddenDetailCard.body(inMeeting: false) == ApprovalHiddenDetailCard.body)
+        #expect(ApprovalHiddenDetailCard.body(inMeeting: true).contains("Meeting mode"))
+        #expect(ApprovalHiddenDetailCard.body(inMeeting: true).contains("Accept or Deny here"))
     }
 
     @Test func privacyOwnActionsDropRichDetailHeight() {
         let tall: CGFloat = 220
-        #expect(ApprovalHiddenDetailCard.extraHeight(detailsHidden: true, hasOwnActions: true,
-                                                     detailHeight: tall, previewHeight: 40) == 0)
+        let compact = ApprovalHiddenDetailCard.extraHeight(detailsHidden: true, hasOwnActions: true,
+                                                           detailHeight: tall, previewHeight: 40)
+        #expect(compact == ApprovalHiddenDetailCard.compactExtraHeight)
+        #expect(compact >= 32 && compact < tall)
         #expect(ApprovalHiddenDetailCard.extraHeight(detailsHidden: false, hasOwnActions: true,
                                                      detailHeight: tall, previewHeight: 0) == tall)
         #expect(ApprovalHiddenDetailCard.extraHeight(detailsHidden: true, hasOwnActions: false,
