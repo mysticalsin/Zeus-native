@@ -77,7 +77,14 @@ final class NotchModel {
         }
 
         /// Everything the card grows by beyond the plain one-line layout.
-        @MainActor var extraHeight: CGFloat { (detail?.height ?? 0) + previewHeight }
+        /// Privacy-hidden plan/question cards stay compact (Accept/Deny only).
+        @MainActor var extraHeight: CGFloat {
+            ApprovalHiddenDetailCard.extraHeight(
+                detailsHidden: MeetingState.hideDetails,
+                hasOwnActions: detail?.hasOwnActions == true,
+                detailHeight: detail?.height ?? 0,
+                previewHeight: previewHeight)
+        }
     }
 
     /// Told after anything that decides which peek card is drawn changes; the window re-reads what it should take.
