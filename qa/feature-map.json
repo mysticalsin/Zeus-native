@@ -1308,6 +1308,14 @@
       "scope": "Own-process verification of the Rust zeus-utils Wave 3 C-ABI bridge (instant calculator, unit converter, emoji search, expanded tracking URL cleaner with redirect unwrapping, and multi-provider agent log parser) plus default-off and import-protection guarantees for all Wave 3 Clipboard, Shelf, Finder, Quick Panel, and Notch Downloads switches. Zero TCC prompts or hardware."
     },
     {
+      "id": "native-Wave4CaptureAndMediaProofTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "Wave4CaptureAndMediaProofTests",
+      "file": "Tests/ZeusAppTests/Wave4CaptureAndMediaProofTests.swift",
+      "scope": "Own-process native verification of Wave 4 Screenshot Editor CoreGraphics/CoreImage renderer (annotations, blur/pixelate redactions, padding, watermark), scrolling vertical stitcher, Vision QR barcode decoding, local batch image conversion/resize, local Vision OCR, Color History, and default-off/import-blocked expiring-link settings. Zero TCC prompts or cloud requests."
+    },
+    {
       "id": "native-ActCanopyGuardsTests",
       "kind": "native-fixture",
       "tier": "native-integration",
@@ -9323,6 +9331,25 @@
             {
               "file": "Tests/ZeusAppTests/Wave3ToolsAndAgentsProofTests.swift",
               "function": "everyWave3SwitchDefaultsOffAndIsImportProtected"
+            }
+          ]
+        },
+        {
+          "id": "F13.wave4-capture-recordly-media-proofs",
+          "check": "native-Wave4CaptureAndMediaProofTests",
+          "acceptance": "Screenshot Editor CoreGraphics/CoreImage renderer composites annotations, blur/pixelate redactions, padding, and watermarks, scrolling vertical stitcher merges overlapping frames, Vision QR scanner and local batch image convert/OCR succeed end to end, and expiring-link settings default off with URLs blocked from import.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/Wave4CaptureAndMediaProofTests.swift",
+              "function": "screenshotEditorRendersAnnotationsRedactionsPaddingWatermarkAndStitchesScrollingFrames"
+            },
+            {
+              "file": "Tests/ZeusAppTests/Wave4CaptureAndMediaProofTests.swift",
+              "function": "visionQRScannerAndLocalMediaBatchConvertAndOCRWorkEndToEnd"
+            },
+            {
+              "file": "Tests/ZeusAppTests/Wave4CaptureAndMediaProofTests.swift",
+              "function": "everyWave4SwitchDefaultsOffAndExpiringLinkURLsAreBlockedFromImport"
             }
           ]
         },

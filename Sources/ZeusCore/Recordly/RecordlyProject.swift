@@ -17,6 +17,11 @@ public struct RecordlyProject: Equatable, Codable, Sendable {
     public var export: RecordlyExportSettings
     public var frameStyle: RecordlyFrameStyle
     public var loopCursor: Bool
+    /// Optional sibling microphone `.m4a` path recorded separately from system audio.
+    public var micMediaPath: String?
+    public var audioMix: RecordlyAudioMixSettings
+    public var cutRanges: [RecordlyCutRange]
+    public var blurRegions: [RecordlyBlurRegion]
 
     public init(
         version: Int = formatVersion,
@@ -30,7 +35,11 @@ public struct RecordlyProject: Equatable, Codable, Sendable {
         zoomRegions: [RecordlyZoomRegion] = [],
         export: RecordlyExportSettings = RecordlyExportSettings(),
         frameStyle: RecordlyFrameStyle = .default,
-        loopCursor: Bool = false
+        loopCursor: Bool = false,
+        micMediaPath: String? = nil,
+        audioMix: RecordlyAudioMixSettings = .default,
+        cutRanges: [RecordlyCutRange] = [],
+        blurRegions: [RecordlyBlurRegion] = []
     ) {
         self.version = version
         self.createdAt = createdAt
@@ -44,6 +53,36 @@ public struct RecordlyProject: Equatable, Codable, Sendable {
         self.export = export
         self.frameStyle = frameStyle
         self.loopCursor = loopCursor
+        self.micMediaPath = micMediaPath
+        self.audioMix = audioMix
+        self.cutRanges = cutRanges
+        self.blurRegions = blurRegions
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case version, createdAt, source, audio, rawMediaPath, trimStart, trimEnd
+        case cursorSamples, zoomRegions, export, frameStyle, loopCursor
+        case micMediaPath, audioMix, cutRanges, blurRegions
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        version = try c.decode(Int.self, forKey: .version)
+        createdAt = try c.decode(Date.self, forKey: .createdAt)
+        source = try c.decode(RecordlyCaptureSource.self, forKey: .source)
+        audio = try c.decode(RecordlyAudioOptions.self, forKey: .audio)
+        rawMediaPath = try c.decode(String.self, forKey: .rawMediaPath)
+        trimStart = try c.decode(Double.self, forKey: .trimStart)
+        trimEnd = try c.decodeIfPresent(Double.self, forKey: .trimEnd)
+        cursorSamples = try c.decode([RecordlyCursorSample].self, forKey: .cursorSamples)
+        zoomRegions = try c.decode([RecordlyZoomRegion].self, forKey: .zoomRegions)
+        export = try c.decode(RecordlyExportSettings.self, forKey: .export)
+        frameStyle = try c.decode(RecordlyFrameStyle.self, forKey: .frameStyle)
+        loopCursor = try c.decode(Bool.self, forKey: .loopCursor)
+        micMediaPath = try c.decodeIfPresent(String.self, forKey: .micMediaPath)
+        audioMix = try c.decodeIfPresent(RecordlyAudioMixSettings.self, forKey: .audioMix) ?? .default
+        cutRanges = try c.decodeIfPresent([RecordlyCutRange].self, forKey: .cutRanges) ?? []
+        blurRegions = try c.decodeIfPresent([RecordlyBlurRegion].self, forKey: .blurRegions) ?? []
     }
 
     public func encoded() throws -> Data {

@@ -360,6 +360,10 @@ o(S,'Utilities','Memory pressure alert threshold','menu','-','Sustained memory u
 o(S,'Utilities','Temperature alert threshold','menu','-','Sustained hardware temperature that triggers a thermal alert.','missing','machine.alertTempThreshold','choice',['85°C','90°C','95°C','100°C'],'95°C','live','Zeus addition.')
 o(S,'Utilities','Low disk space alert threshold','menu','-','Minimum free root-volume disk space before raising a low-disk alert.','missing','machine.alertDiskLowGB','choice',['5 GB','10 GB','20 GB','50 GB','Off'],'10 GB','live','Zeus addition.')
 o(S,'Utilities','Camera preview window','toggle','-','Opens the live camera mirror preview. Off at launch; asks macOS for Camera only after you turn it on.','missing','camera.preview','toggle',[],'false','live','Zeus addition. Off by default and never enabled by import.')
+o(S,'Utilities','Upload captures to your own expiring-link endpoint','toggle','-','Enables explicit upload of edited screenshots and exported recordings to your own HTTPS S3, R2, or custom endpoint. Zero built-in cloud uploads.','missing','capture.expiringLink.enabled','toggle',[],'false','live','Zeus addition. Off by default; never enabled by import.')
+o(S,'Utilities','Expiring-link upload endpoint (HTTPS)','text','-','Your own HTTPS presigned S3/R2 or custom upload endpoint URL. Never imported from settings files.','missing','capture.expiringLink.endpointURL','text',[],'','live','Zeus addition. Never imported.')
+o(S,'Utilities','Expiring-link upload HTTP method','menu','-','HTTP method used when uploading to your configured endpoint.','missing','capture.expiringLink.method','choice',['PUT (Presigned S3/R2)','POST (Custom Endpoint)'],'PUT (Presigned S3/R2)','live','Zeus addition.')
+o(S,'Utilities','Expiring-link public base URL (optional HTTPS)','text','-','Optional HTTPS public base URL joined with the uploaded filename when your endpoint returns no JSON url field.','missing','capture.expiringLink.publicBaseURL','text',[],'','live','Zeus addition. Never imported.')
 
 S='shortcuts'
 o(S,'Utility shortcuts','Take over macOS shortcuts while active','toggle','-','Allows selected Zeus shortcuts marked takeover (such as Command-Tab or Command-Space) to override macOS shortcuts while turned on.','missing','shortcuts.takeoverMacOS','toggle',[],'false','live','Zeus addition. Off by default; releases shortcuts immediately when off.')
@@ -414,7 +418,8 @@ def validate_table():
               'mouse.threeFingerMiddleClick', 'mouse.debounce',
               'keyboard.debounce', 'keyboard.superKey', 'snippets.autoExpand', 'shortcuts.takeoverMacOS',
               'finder.cutPaste', 'finder.f2Rename', 'finder.pasteImageAsPNG',
-              'finder.dmgInstall', 'finder.dmgAutoWatch', 'machine.alerts')
+              'finder.dmgInstall', 'finder.dmgAutoWatch',
+              'capture.expiringLink.enabled', 'machine.alerts')
     for key in opt_in:
         row = by_id.get(key)
         if row is None or row[8] != 'toggle' or row[10] != 'false':

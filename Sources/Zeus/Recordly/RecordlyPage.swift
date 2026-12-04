@@ -606,8 +606,12 @@ private struct RecordlyOptionChips: View {
     var body: some View {
         Grid(horizontalSpacing: 6, verticalSpacing: 6) {
             GridRow {
-                RecordlySourceChip(symbol: "mic", title: "Microphone", state: .unavailable,
-                                   help: "Microphone in recordings is coming soon") { }
+                RecordlySourceChip(symbol: "mic", title: "Microphone",
+                                   state: .resolve(on: recordly.audio.microphone, available: true, needsPermission: false),
+                                   help: "Record your microphone on a separate audio track.") {
+                    guard recordly.canChooseSource else { return }
+                    recordly.audio.microphone.toggle()
+                }
                     .frame(maxWidth: .infinity)
                 RecordlySourceChip(symbol: "speaker.wave.2", title: "System audio", state: systemState,
                                    help: systemState == .needsPermission
@@ -1247,6 +1251,48 @@ private struct RecordlyExportPanel: View {
                 .accessibilityLabel("Follow cursor while zoomed")
                 .help("Smoothly follows the cursor during zooms on a verified display recording.")
             }
+            if let project = recordly.project {
+                if project.micMediaPath != nil || project.audio.systemAudio {
+                    HStack(spacing: 6) {
+                        Text("Audio").font(TopBarStyle.label(10, .semibold)).foregroundStyle(Theme.cloudSecondary)
+                        if project.micMediaPath != nil {
+                            RecordlyChip(title: project.audioMix.micMuted ? "Mic muted" : "Mic on",
+                                         selected: !project.audioMix.micMuted,
+                                         enabled: !recordly.isExporting) {
+                                recordly.setMicMuted(!project.audioMix.micMuted)
+                            }
+                        }
+                        if project.audio.systemAudio {
+                            RecordlyChip(title: project.audioMix.systemAudioMuted ? "System muted" : "System on",
+                                         selected: !project.audioMix.systemAudioMuted,
+                                         enabled: !recordly.isExporting) {
+                                recordly.setSystemAudioMuted(!project.audioMix.systemAudioMuted)
+                            }
+                        }
+                    }
+                }
+                HStack(spacing: 6) {
+                    Text("Edit").font(TopBarStyle.label(10, .semibold)).foregroundStyle(Theme.cloudSecondary)
+                    RecordlyChip(title: project.cutRanges.isEmpty ? "Cut middle" : "Cuts (\(project.cutRanges.count))",
+                                 selected: !project.cutRanges.isEmpty,
+                                 enabled: !recordly.isExporting) {
+                        if project.cutRanges.isEmpty {
+                            recordly.addDefaultMiddleCut()
+                        } else {
+                            recordly.clearCutRanges()
+                        }
+                    }
+                    RecordlyChip(title: project.blurRegions.isEmpty ? "Blur center" : "Blurs (\(project.blurRegions.count))",
+                                 selected: !project.blurRegions.isEmpty,
+                                 enabled: !recordly.isExporting) {
+                        if project.blurRegions.isEmpty {
+                            recordly.addBlurRegion(x: 0.25, y: 0.25, width: 0.50, height: 0.25)
+                        } else {
+                            recordly.clearBlurRegions()
+                        }
+                    }
+                }
+            }
         }
         .transition(.opacity)
     }
@@ -1286,6 +1332,14 @@ private struct RecordlyExportPanel: View {
                     Text(url.lastPathComponent)
                         .font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudSecondary).lineLimit(1)
                     Spacer()
+                    Button("Share") { FloatingShelfController.shared.shareItems([url]) }
+                        .buttonStyle(.plain).font(TopBarStyle.label(9, .semibold))
+                        .accessibilityLabel("Share \(url.lastPathComponent)")
+                    if ExpiringLinkUploader.isConfiguredAndEnabled {
+                        Button("Link") { recordly.uploadExportedToExpiringLink(url) }
+                            .buttonStyle(.plain).font(TopBarStyle.label(9, .semibold))
+                            .accessibilityLabel("Upload \(url.lastPathComponent) to expiring link")
+                    }
                     Button("Show in Finder") { recordly.revealInFinder(url) }
                         .buttonStyle(.plain).font(TopBarStyle.label(9, .semibold))
                         .accessibilityLabel("Show \(url.lastPathComponent) in Finder")

@@ -169,10 +169,26 @@ final class CommandBarController {
             QuickUtilitiesController.shared.lockScreen()
         case "appSwitcher":
             AppWindowSwitcherController.shared.open()
+        case "captureSelector":
+            if let topBar { CaptureEditorController.shared.openSelector(topBar: topBar) }
+        case "screenshotArea":
+            if let topBar { CaptureEditorController.shared.startAreaScreenshot(topBar: topBar) }
+        case "screenshotWindow":
+            if let topBar { CaptureEditorController.shared.startWindowScreenshot(topBar: topBar) }
+        case "screenshotScreen":
+            if let topBar { Task { await CaptureEditorController.shared.captureFullScreen(topBar: topBar) } }
+        case "screenshotScrolling":
+            if let topBar { CaptureEditorController.shared.startScrollingScreenshot(topBar: topBar) }
         case "ocr":
             if let topBar { ScreenUtilitiesController.shared.startRegionOCR(topBar: topBar) }
+        case "qrScan":
+            if let topBar { ScreenUtilitiesController.shared.startQRScan(topBar: topBar) }
         case "color":
             if let topBar { ScreenUtilitiesController.shared.pickColor(topBar: topBar) }
+        case "colorHistory":
+            if let topBar { ScreenUtilitiesController.shared.openColorHUD(topBar: topBar) }
+        case "mediaTools":
+            if let topBar { MediaToolsController.shared.open(topBar: topBar) }
         case "pastePlain":
             if let topBar { ScreenUtilitiesController.pasteWithoutFormatting(topBar: topBar, targetPID: priorPID) }
         case "fillWindow":
@@ -718,6 +734,14 @@ final class CommandBarController {
             .init(id: "act:ejectDisks", category: .action, title: "Eject external disks", subtitle: "Safely unmount removable volumes", keywords: "eject unmount usb disk drive", symbol: "eject.fill", payload: "ejectDisks"),
             .init(id: "act:emptyTrash", category: .action, title: "Empty Trash", subtitle: "Ask before emptying Trash", keywords: "trash empty delete bin", symbol: "trash", payload: "emptyTrash"),
             .init(id: "act:lockScreen", category: .action, title: "Lock screen", subtitle: "Lock this Mac right now", keywords: "lock screen sleep security", symbol: "lock.fill", payload: "lockScreen"),
+            .init(id: "act:captureSelector", category: .action, title: "Screen Capture Selector", subtitle: "Screenshot area, window, screen, scrolling, record area, OCR, QR, color", keywords: "capture screenshot selector record ocr qr color", symbol: "viewfinder", payload: "captureSelector"),
+            .init(id: "act:screenshotArea", category: .action, title: "Screenshot Area", subtitle: "Capture a region and open Screenshot Editor", keywords: "screenshot area capture annotate editor", symbol: "rectangle.dashed", payload: "screenshotArea"),
+            .init(id: "act:screenshotWindow", category: .action, title: "Screenshot Window", subtitle: "Capture a window and open Screenshot Editor", keywords: "screenshot window capture editor", symbol: "macwindow", payload: "screenshotWindow"),
+            .init(id: "act:screenshotScreen", category: .action, title: "Screenshot Full Screen", subtitle: "Capture the display under the pointer", keywords: "screenshot full screen display capture", symbol: "display", payload: "screenshotScreen"),
+            .init(id: "act:screenshotScrolling", category: .action, title: "Scrolling Screenshot", subtitle: "Capture and stitch a scrolling area", keywords: "scrolling screenshot stitch long capture", symbol: "arrow.up.and.down.text.horizontal", payload: "screenshotScrolling"),
+            .init(id: "act:qrScan", category: .action, title: "Scan QR Code", subtitle: "Decode a QR code from the screen and confirm before opening links", keywords: "qr barcode scan code screen", symbol: "qrcode.viewfinder", payload: "qrScan"),
+            .init(id: "act:colorHistory", category: .action, title: "Color History Swatches", subtitle: "View and copy recently sampled colors", keywords: "color picker swatch hex rgb history", symbol: "paintpalette", payload: "colorHistory"),
+            .init(id: "act:mediaTools", category: .action, title: "Local Media Tools", subtitle: "Video compress & trim, batch image convert, GIF maker, image & PDF OCR", keywords: "media video compress trim image convert resize gif pdf ocr", symbol: "film.stack", payload: "mediaTools"),
             .init(id: "act:ports", category: .action, title: "Scan listening ports", subtitle: "Inspect active TCP ports in Features", keywords: "ports lsof network kill listen", symbol: "network", payload: "portsRefresh"),
         ]
     }
