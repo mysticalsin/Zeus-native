@@ -185,6 +185,8 @@ public enum ModelRouter {
             switch provider.provider {
             case .claude: result[.claude] = fraction
             case .codex: result[.codex] = fraction
+            case .cursor: result[.cursorAgent] = fraction
+            case .opencode, .copilot: break
             }
         }
         return result

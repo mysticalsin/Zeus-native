@@ -28,7 +28,12 @@ final class LogWatcher: @unchecked Sendable {
                 let f = eventFlags[i]
                 if f & UInt32(kFSEventStreamEventFlagMustScanSubDirs | kFSEventStreamEventFlagRootChanged
                               | kFSEventStreamEventFlagUserDropped | kFSEventStreamEventFlagKernelDropped) != 0 { walk = true }
-                if i < list.count, list[i].hasSuffix(".jsonl") { urls.append(URL(fileURLWithPath: list[i])) }
+                if i < list.count {
+                    let p = list[i]
+                    if p.hasSuffix(".jsonl") || p.hasSuffix(".log") || p.hasSuffix(".json") {
+                        urls.append(URL(fileURLWithPath: p))
+                    }
+                }
             }
             watcher.note(urls, walk: walk)
         }

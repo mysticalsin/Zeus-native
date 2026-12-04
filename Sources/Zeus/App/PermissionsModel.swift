@@ -164,11 +164,15 @@ final class PermissionsModel {
                 || store.bool("windows.focusFollowsMouse")
                 || store.bool("windows.quitProtection")
                 || store.bool("finder.cutPaste")
+                || store.bool(FinderCutPastePolicy.f2RenameSettingID)
+                || store.bool(FinderCutPastePolicy.pasteImageAsPNGSettingID)
                 || store.bool(DisplayDeskHardwarePolicy.cursorKeysSettingID)
                 || store.bool(DisplayDeskHardwarePolicy.halfStepBrightnessSettingID)
                 || store.bool(MusicLaunchBlockerPolicy.settingID)
                 || SystemHUDSettings.replaceSystemEnabled { store.bool($0) },
-            cameraFeatures: store.bool("face.presence") || store.bool(CameraPreviewController.settingID),
+            cameraFeatures: store.bool("face.presence")
+                || store.bool(CameraPreviewController.settingID)
+                || store.bool(NotchDownloadsPolicy.embeddedCameraSettingID),
             screenCaptureFeatures: store.bool("talk.seeScreen")
                 || store.bool("talk.drawOnScreen")
                 || store.bool("pointing.enabled")

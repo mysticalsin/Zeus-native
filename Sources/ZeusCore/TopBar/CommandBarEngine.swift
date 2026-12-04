@@ -4,26 +4,48 @@ import Foundation
 /// files, clipboard history, snippets, listening ports, settings, and quick actions.
 public enum CommandBarEngine {
     public enum Category: String, Equatable, Sendable, CaseIterable {
+        case calculator
         case action
+        case window
         case application
         case menuItem
         case clipboard
         case snippet
+        case emoji
+        case script
         case port
         case setting
         case file
 
         public var label: String {
             switch self {
+            case .calculator: "Calc"
             case .action: "Action"
+            case .window: "Window"
             case .application: "App"
             case .menuItem: "Menu"
             case .clipboard: "Clipboard"
             case .snippet: "Snippet"
+            case .emoji: "Emoji"
+            case .script: "Script"
             case .port: "Port"
             case .setting: "Setting"
             case .file: "File"
             }
+        }
+    }
+
+    public struct SavedScript: Codable, Equatable, Sendable, Identifiable {
+        public var id: UUID
+        public var name: String
+        public var command: String
+        public var requiresConfirmation: Bool
+
+        public init(id: UUID = UUID(), name: String, command: String, requiresConfirmation: Bool = true) {
+            self.id = id
+            self.name = name
+            self.command = command
+            self.requiresConfirmation = requiresConfirmation
         }
     }
 
@@ -61,7 +83,9 @@ public enum CommandBarEngine {
         guard !query.isEmpty else {
             return Array(items.prefix(max(1, limit)))
         }
-        let portQuery: String? = query.hasPrefix(":") ? String(query.dropFirst()) : nil
+        let portQuery: String? = query.hasPrefix(":") && query.dropFirst().allSatisfy({ $0.isNumber || $0.isWhitespace })
+            ? String(query.dropFirst())
+            : nil
         let tokens = (portQuery ?? query)
             .lowercased()
             .split(whereSeparator: { $0.isWhitespace })
@@ -98,6 +122,7 @@ public enum CommandBarEngine {
     }
 
     private static func matchScore(item: Item, tokens: [String], fullQuery: String) -> Int? {
+        if item.category == .calculator { return 1000 }
         let title = item.title.lowercased()
         let subtitle = item.subtitle.lowercased()
         let haystack = "\(title) \(subtitle) \(item.keywords.lowercased()) \(item.category.label.lowercased())"
@@ -116,9 +141,13 @@ public enum CommandBarEngine {
             else { score += 5 }
         }
         switch item.category {
+        case .calculator: score += 100
         case .action: score += 12
+        case .window: score += 11
         case .application: score += 10
+        case .script: score += 9
         case .port: score += 8
+        case .emoji: score += 7
         case .menuItem: score += 6
         case .snippet: score += 5
         case .clipboard: score += 4

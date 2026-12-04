@@ -193,4 +193,43 @@ void zeus_utils_alert_engine_reset(ZeusAlertEngineBox *_Nullable ptr);
 void zeus_utils_alert_engine_set_thresholds(ZeusAlertEngineBox *_Nullable ptr, ZeusAlertThresholds thresholds);
 uint32_t zeus_utils_alert_engine_eval(ZeusAlertEngineBox *_Nullable ptr, ZeusAlertSample sample, int32_t enabled, double now_s);
 
+int32_t zeus_utils_calc_eval(
+    const uint8_t *_Nullable input_ptr,
+    size_t input_len,
+    uint8_t *_Nullable out_ptr,
+    size_t out_cap,
+    size_t *_Nullable out_written,
+    double *_Nullable out_value
+);
+int32_t zeus_utils_unit_convert(
+    const uint8_t *_Nullable input_ptr,
+    size_t input_len,
+    uint8_t *_Nullable out_ptr,
+    size_t out_cap,
+    size_t *_Nullable out_written,
+    double *_Nullable out_value
+);
+size_t zeus_utils_emoji_search(
+    const uint8_t *_Nullable query_ptr,
+    size_t query_len,
+    size_t limit,
+    uint8_t *_Nullable out_ptr,
+    size_t out_cap
+);
+int32_t zeus_utils_clean_url(
+    const uint8_t *_Nullable input_ptr,
+    size_t input_len,
+    uint8_t *_Nullable out_ptr,
+    size_t out_cap,
+    size_t *_Nullable out_written,
+    size_t *_Nullable out_stripped
+);
+size_t zeus_utils_parse_agent_logs(
+    int32_t provider_kind,
+    const uint8_t *_Nullable input_ptr,
+    size_t input_len,
+    uint8_t *_Nullable out_ptr,
+    size_t out_cap
+);
+
 #endif

@@ -338,7 +338,22 @@ o(S,'Utilities','Super key tap action','menu','-','Action triggered when tapping
 o(S,'Utilities','Super key app exclusions','text','-','Comma-separated app names or bundle IDs where Super key passes through untouched.','missing','keyboard.superKeyExcludedApps','text',[],'','live','Zeus addition.')
 o(S,'Utilities','Auto-expand typed text snippets','toggle','-','Expands saved snippet triggers automatically as you type outside password fields.','missing','snippets.autoExpand','toggle',[],'false','live','Zeus addition. Off by default; AX secure-field guarded.')
 o(S,'Utilities','Finder cut and paste','toggle','-','Rewrites Command+X and Command+V in Finder file lists into Move, leaving text fields untouched.','missing','finder.cutPaste','toggle',[],'false','live','Zeus addition. Off by default; AX text-field safe.')
+o(S,'Utilities','Finder F2 rename','toggle','-','Pressing F2 on a selected item in Finder starts inline rename while leaving text fields untouched.','missing','finder.f2Rename','toggle',[],'false','live','Zeus addition. Off by default.')
+o(S,'Utilities','Paste copied image as PNG in Finder','toggle','-','Pressing Command+V in Finder when an image is on the clipboard saves it as a timestamped PNG in the active folder.','missing','finder.pasteImageAsPNG','toggle',[],'false','live','Zeus addition. Off by default.')
 o(S,'Utilities','Disk image (.dmg) install action on Shelf','toggle','-','Enables the explicit Install app from DMG action on Shelf disk images with rollback preservation.','missing','finder.dmgInstall','toggle',[],'false','live','Zeus addition. Off by default.')
+o(S,'Utilities','Watch mounted disk images (.dmg) for install','toggle','-','Offers one-click install with rollback when a disk image containing an app is mounted; respects .zeus-no-install and asks before trashing untagged images outside Downloads.','missing','finder.dmgAutoWatch','toggle',[],'false','live','Zeus addition. Off by default.')
+o(S,'Utilities','Clear clipboard on sleep','toggle','-','Clears the system pasteboard automatically when the Mac goes to sleep.','missing','clipboard.clearOnSleep','toggle',[],'false','live','Zeus addition. Off by default.')
+o(S,'Utilities','Clear clipboard on screen lock','toggle','-','Clears the system pasteboard automatically when the screen locks.','missing','clipboard.clearOnLock','toggle',[],'false','live','Zeus addition. Off by default.')
+o(S,'Utilities','Clean tracking URLs automatically on copy','toggle','-','Automatically strips ad and analytics tracking parameters and unwraps click-tracker redirects when copying an http or https link.','missing','clipboard.autoCleanURLs','toggle',[],'false','live','Zeus addition. Off by default.')
+o(S,'Utilities','Persist text clipboard history locally','toggle','-','Saves non-concealed text and link clipboard entries locally on this Mac with owner-only file permissions.','missing','clipboard.persistHistory','toggle',[],'false','live','Zeus addition. Off by default.')
+o(S,'Utilities','Near-cursor floating Drop Shelf','toggle','-','Enables the floating near-cursor drop tray for files, parked text, and clean links with Share menu support.','missing','shelf.nearCursorTray','toggle',[],'false','live','Zeus addition. Off by default.')
+o(S,'Utilities','Quick Panel favorites palette','toggle','-','Enables the floating Quick Panel palette for instant 1-8 utility launches.','missing','quickPanel.enabled','toggle',[],'false','live','Zeus addition. Off by default.')
+o(S,'Utilities','Radial menu profile','menu','-','Chooses the action set and nested submenus shown in the pointer-centered Radial menu.','missing','utilities.radialProfile','choice',['Essentials','Windowing','Capture & Media'],'Essentials','live','Zeus addition.')
+o(S,'Utilities','Cleaning lock overlay style','menu','-','Chooses whether Cleaning Lock covers screens in opaque black or shows a compact floating indicator while locking input.','missing','cleaning.overlayStyle','choice',['Opaque Black','Compact Indicator'],'Opaque Black','live','Zeus addition.')
+o(S,'Utilities','Quit All excluded apps','text','-','Comma-separated app names or bundle identifiers kept open when running Quit All.','missing','utilities.quitExcludedApps','text',[],'','live','Zeus addition.')
+o(S,'Utilities','Recent Downloads strip in Notch Shelf','toggle','-','Shows recent files from ~/Downloads inside the Notch Shelf tab for quick drag, share, or reveal.','missing','notch.downloadsSection','toggle',[],'false','live','Zeus addition. Off by default.')
+o(S,'Utilities','Camera mirror shortcut in Notch Shelf','toggle','-','Shows a one-click camera mirror button in the Notch Shelf tab without opening the camera until clicked.','missing','notch.embeddedCamera','toggle',[],'false','live','Zeus addition. Off by default.')
+o(S,'Utilities','Extra Codex home directories','text','-','Colon- or comma-separated extra CODEX_HOME folders scanned locally for multi-account usage and banked resets.','missing','usage.extraCodexHomes','text',[],'','live','Zeus addition.')
 o(S,'Utilities','Machine load, GPU, fan, memory, disk, and network alerts','toggle','-','Raises notch alerts on sustained high CPU/GPU load, memory pressure, low disk space, high fan speed, heat, or lost network.','missing','machine.alerts','toggle',[],'false','live','Zeus addition. Off by default.')
 o(S,'Utilities','CPU alert threshold','menu','-','Sustained CPU utilization percentage that triggers a high-CPU alert.','missing','machine.alertCPUThreshold','choice',['80%','85%','90%','92%','95%'],'92%','live','Zeus addition.')
 o(S,'Utilities','Memory pressure alert threshold','menu','-','Sustained memory utilization percentage that triggers a memory pressure alert.','missing','machine.alertMemoryThreshold','choice',['80%','85%','90%','95%'],'90%','live','Zeus addition.')
@@ -381,7 +396,11 @@ def validate_table():
               'present.physicalPointer', 'explanation.enabled',
               'pointing.sendScreenshot', 'pointing.textEntry', 'pointing.dictationFnControl', 'talk.drawOnScreen',
               'face.presence', 'tiling.enabled', 'fling.enabled', 'camera.preview',
-              'clipboard.autoClear', 'clipboard.cleanLinks', 'audio.headphoneQuiet',
+              'clipboard.autoClear', 'clipboard.cleanLinks',
+              'clipboard.clearOnSleep', 'clipboard.clearOnLock', 'clipboard.autoCleanURLs', 'clipboard.persistHistory',
+              'shelf.nearCursorTray', 'quickPanel.enabled',
+              'notch.downloadsSection', 'notch.embeddedCamera',
+              'audio.headphoneQuiet',
               'music.blockAutoLaunch', 'music.blockMediaKeyOnly', 'bluetooth.offDuringSleep',
               'display.cursorKeys', 'display.halfStepBrightness', 'display.xdrHeadroom',
               'fan.controlEnabled',
@@ -394,7 +413,8 @@ def validate_table():
               'mouse.linearAccel', 'mouse.sideButtons', 'mouse.buttonShortcuts', 'mouse.buttonDragGestures',
               'mouse.threeFingerMiddleClick', 'mouse.debounce',
               'keyboard.debounce', 'keyboard.superKey', 'snippets.autoExpand', 'shortcuts.takeoverMacOS',
-              'finder.cutPaste', 'finder.dmgInstall', 'machine.alerts')
+              'finder.cutPaste', 'finder.f2Rename', 'finder.pasteImageAsPNG',
+              'finder.dmgInstall', 'finder.dmgAutoWatch', 'machine.alerts')
     for key in opt_in:
         row = by_id.get(key)
         if row is None or row[8] != 'toggle' or row[10] != 'false':

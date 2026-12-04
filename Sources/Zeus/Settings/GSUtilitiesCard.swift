@@ -37,6 +37,34 @@ struct GSUtilitiesCards: View {
             )
             GSDivider()
             GSToggleRow(
+                symbol: "wand.and.stars",
+                title: "Clean tracking URLs automatically on copy",
+                text: "Strips ad and analytics parameters and unwraps click-tracker redirects as soon as you copy a link.",
+                isOn: store.boolBinding(ClipboardAutoClearPolicy.autoCleanURLsSettingID)
+            )
+            GSDivider()
+            GSToggleRow(
+                symbol: "moon.zzz",
+                title: "Clear clipboard on sleep",
+                text: "Clears the system pasteboard when the Mac sleeps.",
+                isOn: store.boolBinding(ClipboardAutoClearPolicy.clearOnSleepSettingID)
+            )
+            GSDivider()
+            GSToggleRow(
+                symbol: "lock.fill",
+                title: "Clear clipboard on screen lock",
+                text: "Clears the system pasteboard when you lock the screen.",
+                isOn: store.boolBinding(ClipboardAutoClearPolicy.clearOnLockSettingID)
+            )
+            GSDivider()
+            GSToggleRow(
+                symbol: "externaldrive",
+                title: "Persist text clipboard history locally",
+                text: "Saves non-concealed text and link clips on this Mac with owner-only file permissions.",
+                isOn: store.boolBinding(ClipboardAutoClearPolicy.persistHistorySettingID)
+            )
+            GSDivider()
+            GSToggleRow(
                 symbol: "headphones",
                 title: "Lower speaker volume when headphones unplug",
                 text: "Drops Mac speakers to your chosen ceiling when headphones disconnect.",
@@ -573,12 +601,33 @@ struct GSUtilitiesCards: View {
             )
             GSDivider()
             GSToggleRow(
+                symbol: "pencil",
+                title: "Finder F2 rename",
+                text: "Starts inline file rename in Finder when pressing F2 outside text fields.",
+                isOn: store.boolBinding(FinderCutPastePolicy.f2RenameSettingID)
+            )
+            GSDivider()
+            GSToggleRow(
+                symbol: "photo.badge.plus",
+                title: "Paste copied image as PNG in Finder",
+                text: "Saves a copied image directly into the active Finder folder as a timestamped PNG on Command+V.",
+                isOn: store.boolBinding(FinderCutPastePolicy.pasteImageAsPNGSettingID)
+            )
+            GSDivider()
+            GSToggleRow(
                 symbol: "opticaldiscdrive",
                 title: "Disk image (.dmg) install action on Shelf",
                 text: "Adds an explicit Install app from DMG menu action for disk images on the Shelf, keeping a rollback copy before replacing.",
                 isOn: store.boolBinding("finder.dmgInstall")
             )
-            if store.bool("finder.dmgInstall") {
+            GSDivider()
+            GSToggleRow(
+                symbol: "externaldrive.badge.plus",
+                title: "Watch mounted disk images (.dmg) for install",
+                text: "Offers install with rollback on mounted app DMGs. Respects .zeus-no-install and asks before trashing untagged images outside Downloads.",
+                isOn: store.boolBinding(DMGInstallPolicy.autoWatchSettingID)
+            )
+            if store.bool("finder.dmgInstall") || store.bool(DMGInstallPolicy.autoWatchSettingID) {
                 HStack {
                     Spacer()
                     Button("Install disk image (.dmg)...") { pickDMGToInstall() }
@@ -629,6 +678,90 @@ struct GSUtilitiesCards: View {
                         label: "Low disk space alert threshold"
                     )
                 }
+            }
+        }
+
+        GSCard("Everyday Tools, Shelf & Agents") {
+            GSToggleRow(
+                symbol: "bolt.square",
+                title: "Quick Panel favorites palette",
+                text: "Opens a floating 1-8 favorites grid for Search, Clipboard, Scratchpad, Quick Toggles, Quit Apps, Shelf, and Camera.",
+                isOn: store.boolBinding(QuickPanelPolicy.enabledSettingID)
+            )
+            if store.bool(QuickPanelPolicy.enabledSettingID) {
+                HStack {
+                    Spacer()
+                    Button("Open Quick Panel") {
+                        if let topBar = NotchControllerBridge.controller?.topBar {
+                            QuickPanelController.shared.open(topBar: topBar)
+                        }
+                    }
+                    .buttonStyle(GSButtonStyle())
+                }
+                .padding(.bottom, 8)
+            }
+            GSDivider()
+            GSToggleRow(
+                symbol: "tray.and.arrow.down",
+                title: "Near-cursor floating Drop Shelf",
+                text: "Floating drop tray near the pointer for files, parked text, and clean links with native Share menu.",
+                isOn: store.boolBinding(FloatingShelfPolicy.nearCursorTraySettingID)
+            )
+            if store.bool(FloatingShelfPolicy.nearCursorTraySettingID) {
+                HStack {
+                    Spacer()
+                    Button("Open Drop Shelf") {
+                        if let topBar = NotchControllerBridge.controller?.topBar {
+                            FloatingShelfController.shared.open(topBar: topBar)
+                        }
+                    }
+                    .buttonStyle(GSButtonStyle())
+                }
+                .padding(.bottom, 8)
+            }
+            GSDivider()
+            GSToggleRow(
+                symbol: "arrow.down.circle",
+                title: "Recent Downloads strip in Notch Shelf",
+                text: "Shows recent ~/Downloads files inside the Notch Shelf tab for drag, share, or reveal.",
+                isOn: store.boolBinding(NotchDownloadsPolicy.settingID)
+            )
+            GSDivider()
+            GSToggleRow(
+                symbol: "camera.viewfinder",
+                title: "Camera mirror shortcut in Notch Shelf",
+                text: "Adds a one-click camera mirror toggle inside the Notch Shelf tab.",
+                isOn: store.boolBinding(NotchDownloadsPolicy.embeddedCameraSettingID)
+            )
+            GSDivider()
+            GSRow(symbol: "circle.grid.cross", title: "Radial menu profile") {
+                GSPopup(
+                    selection: store.stringBinding(RadialMenuGeometry.profileSettingID),
+                    options: RadialMenuProfilePolicy.profileChoices,
+                    label: "Radial menu profile"
+                )
+            }
+            GSDivider()
+            GSRow(symbol: "lock.rectangle", title: "Cleaning lock overlay style") {
+                GSPopup(
+                    selection: store.stringBinding(CleaningLockOverlayStyle.settingID),
+                    options: CleaningLockOverlayStyle.choices,
+                    label: "Cleaning lock overlay style"
+                )
+            }
+            GSDivider()
+            GSRow(symbol: "xmark.app", title: "Quit All excluded apps") {
+                TextField("Music, Mail", text: store.stringBinding(QuitAllPolicy.excludedAppsSettingID))
+                    .textFieldStyle(.roundedBorder)
+                    .snapshotSafeText(store.string(QuitAllPolicy.excludedAppsSettingID), placeholder: "Music, Mail")
+                    .frame(width: 190)
+            }
+            GSDivider()
+            GSRow(symbol: "folder.badge.gearshape", title: "Extra Codex home directories") {
+                TextField("~/.codex-work", text: store.stringBinding(MultiAgentUsageParser.extraCodexHomesSettingID))
+                    .textFieldStyle(.roundedBorder)
+                    .snapshotSafeText(store.string(MultiAgentUsageParser.extraCodexHomesSettingID), placeholder: "~/.codex-work")
+                    .frame(width: 190)
             }
         }
 

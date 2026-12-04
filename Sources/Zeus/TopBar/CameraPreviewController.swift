@@ -14,9 +14,16 @@ final class CameraPreviewController {
     static let shared = CameraPreviewController()
     static let settingID = "camera.preview"
 
+    struct CameraOption: Equatable, Identifiable, Sendable {
+        var id: String
+        var name: String
+    }
+
     private(set) var isOpen = false
     private(set) var statusMessage: String?
     private(set) var sessionRunningGeneration = 0
+    private(set) var availableCameras: [CameraOption] = []
+    private(set) var selectedCameraID: String?
     var mirrored = true
 
     private struct SessionBox: @unchecked Sendable {
@@ -32,6 +39,23 @@ final class CameraPreviewController {
     @ObservationIgnored private var permissionTask: Task<Void, Never>?
     @ObservationIgnored private var openGeneration = 0
     @ObservationIgnored private var pausedFacePresence = false
+
+    func refreshCameras() {
+        let types: [AVCaptureDevice.DeviceType] = [.builtInWideAngleCamera, .external, .continuityCamera]
+        let discovery = AVCaptureDevice.DiscoverySession(deviceTypes: types, mediaType: .video, position: .unspecified)
+        availableCameras = discovery.devices.map { CameraOption(id: $0.uniqueID, name: $0.localizedName) }
+        if selectedCameraID == nil || !availableCameras.contains(where: { $0.id == selectedCameraID }) {
+            selectedCameraID = AVCaptureDevice.default(for: .video)?.uniqueID ?? availableCameras.first?.id
+        }
+    }
+
+    func selectCamera(id: String) {
+        guard selectedCameraID != id else { return }
+        selectedCameraID = id
+        if isOpen {
+            open()
+        }
+    }
 
     func sync() {
         guard !TopBarStyle.isSnapshot, !StartupPolicy.current.isQA else {
@@ -109,12 +133,15 @@ final class CameraPreviewController {
     }
 
     private func startSessionAndShowPanel() {
-        guard let device = AVCaptureDevice.default(for: .video),
+        refreshCameras()
+        let selectedDevice = selectedCameraID.flatMap { AVCaptureDevice(uniqueID: $0) }
+        guard let device = selectedDevice ?? AVCaptureDevice.default(for: .video),
               let input = try? AVCaptureDeviceInput(device: device) else {
             statusMessage = "No camera found on this Mac."
             showMessagePanel()
             return
         }
+        selectedCameraID = device.uniqueID
         let capture = AVCaptureSession()
         capture.sessionPreset = .medium
         guard capture.canAddInput(input) else {
@@ -233,6 +260,31 @@ private struct CameraPreviewView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             HStack(spacing: 6) {
+                if session != nil && controller.availableCameras.count > 1 {
+                    Menu {
+                        ForEach(controller.availableCameras) { cam in
+                            Button {
+                                controller.selectCamera(id: cam.id)
+                            } label: {
+                                if cam.id == controller.selectedCameraID {
+                                    Label(cam.name, systemImage: "checkmark")
+                                } else {
+                                    Text(cam.name)
+                                }
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "arrow.triangle.2.circlepath.camera")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.9))
+                            .frame(width: 28, height: 28)
+                            .background(Circle().fill(Color.black.opacity(0.6)))
+                    }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .accessibilityLabel("Switch camera")
+                }
                 if session != nil {
                     Button {
                         controller.mirrored.toggle()

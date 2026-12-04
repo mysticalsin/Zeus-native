@@ -170,6 +170,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         QuickUtilitiesController.shared.stopCleaningLock()
         QuickUtilitiesController.shared.closeRadialMenu()
         QuickUtilitiesController.shared.closeScratchpad()
+        QuickUtilitiesController.shared.closeQuickToggles()
+        QuickUtilitiesController.shared.closeQuitApps()
+        QuickPanelController.shared.close()
+        FloatingShelfController.shared.close()
         CommandBarController.shared.close()
         ScreenUtilitiesController.shared.cancelOCRSelection()
         DisplayDeskController.shared.stop()
@@ -2032,7 +2036,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                  WindowUtilitiesPolicy.quitOnCloseSettingID,
                  WindowUtilitiesPolicy.quitOnCloseAppsSettingID:
                 WindowUtilitiesController.shared.sync()
-            case FinderCutPastePolicy.settingID:
+            case FinderCutPastePolicy.settingID,
+                 FinderCutPastePolicy.f2RenameSettingID,
+                 FinderCutPastePolicy.pasteImageAsPNGSettingID,
+                 DMGInstallPolicy.autoWatchSettingID:
                 FinderUtilityController.shared.sync()
             case MusicLaunchBlockerPolicy.mediaKeyOnlySettingID:
                 MusicLaunchBlockerController.shared.sync()
@@ -2055,8 +2062,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                  SystemTelemetryAlerts.tempThresholdSettingID,
                  SystemTelemetryAlerts.diskLowGBSettingID:
                 MachineGlanceModel.shared.syncBackgroundAlerts(topBar: self?.topBar)
-            case ClipboardAutoClearPolicy.enabledSettingID, ClipboardAutoClearPolicy.durationSettingID:
+            case ClipboardAutoClearPolicy.enabledSettingID,
+                 ClipboardAutoClearPolicy.durationSettingID,
+                 ClipboardAutoClearPolicy.persistHistorySettingID:
                 self?.topBarServices?.syncClipboardAutoClear()
+            case NotchDownloadsPolicy.settingID:
+                FloatingShelfController.shared.refreshRecentDownloads()
+            case QuickPanelPolicy.enabledSettingID:
+                QuickPanelController.shared.sync()
+            case FloatingShelfPolicy.nearCursorTraySettingID:
+                FloatingShelfController.shared.sync()
+            case MultiAgentUsageParser.extraCodexHomesSettingID:
+                UsageModel.shared.refresh()
             case CameraPreviewController.settingID:
                 CameraPreviewController.shared.sync()
             default:
@@ -2251,7 +2268,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .commandBar:
             CommandBarController.shared.toggle(topBar: topBar)
         case .quickPanel:
-            QuickUtilitiesController.shared.toggleRadialMenu(topBar: topBar)
+            if SettingsStore.shared.bool(QuickPanelPolicy.enabledSettingID) {
+                QuickPanelController.shared.toggle(topBar: topBar)
+            }
         case .appSwitcher:
             AppWindowSwitcherController.shared.toggle()
         case .outputSwitch:

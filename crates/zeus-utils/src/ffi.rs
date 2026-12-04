@@ -827,3 +827,154 @@ pub unsafe extern "C" fn zeus_utils_alert_engine_eval(
         now_s,
     )
 }
+
+// MARK: Wave 3 — Calculator, Unit Converter, Emoji Search, URL Cleaner, Agent Log Parser
+
+unsafe fn read_utf8_slice<'a>(ptr: *const u8, len: usize) -> Option<&'a str> {
+    if ptr.is_null() || len == 0 {
+        return Some("");
+    }
+    if len > isize::MAX as usize {
+        return None;
+    }
+    let bytes = std::slice::from_raw_parts(ptr, len);
+    std::str::from_utf8(bytes).ok()
+}
+
+/// Copies a UTF-8 string into a caller-provided buffer on a valid char boundary.
+unsafe fn write_utf8_buf(s: &str, out_ptr: *mut u8, out_cap: usize) -> usize {
+    if out_ptr.is_null() || out_cap == 0 {
+        return 0;
+    }
+    let bytes = s.as_bytes();
+    let mut n = bytes.len().min(out_cap);
+    while n > 0 && !s.is_char_boundary(n) {
+        n -= 1;
+    }
+    std::ptr::copy_nonoverlapping(bytes.as_ptr(), out_ptr, n);
+    n
+}
+
+/// Evaluates math expression or unit conversion.
+/// Writes `formatted\tdetail` to `out_ptr`, returns 1 on match or 0 on non-math text.
+#[no_mangle]
+pub unsafe extern "C" fn zeus_utils_calc_eval(
+    input_ptr: *const u8,
+    input_len: usize,
+    out_ptr: *mut u8,
+    out_cap: usize,
+    out_written: *mut usize,
+    out_value: *mut f64,
+) -> i32 {
+    if !out_written.is_null() {
+        *out_written = 0;
+    }
+    if !out_value.is_null() {
+        *out_value = 0.0;
+    }
+    let Some(query) = read_utf8_slice(input_ptr, input_len) else { return 0 };
+    let Some(res) = crate::calc::evaluate_query(query) else { return 0 };
+    if !out_value.is_null() {
+        *out_value = res.value;
+    }
+    let payload = format!("{}\t{}", res.formatted, res.detail);
+    let written = write_utf8_buf(&payload, out_ptr, out_cap);
+    if !out_written.is_null() {
+        *out_written = written;
+    }
+    1
+}
+
+/// Evaluates unit conversions only (`12 km to mi`, `72 f to c`).
+#[no_mangle]
+pub unsafe extern "C" fn zeus_utils_unit_convert(
+    input_ptr: *const u8,
+    input_len: usize,
+    out_ptr: *mut u8,
+    out_cap: usize,
+    out_written: *mut usize,
+    out_value: *mut f64,
+) -> i32 {
+    if !out_written.is_null() {
+        *out_written = 0;
+    }
+    if !out_value.is_null() {
+        *out_value = 0.0;
+    }
+    let Some(query) = read_utf8_slice(input_ptr, input_len) else { return 0 };
+    let Some(res) = crate::calc::convert_unit(query) else { return 0 };
+    if !out_value.is_null() {
+        *out_value = res.value;
+    }
+    let payload = format!("{}\t{}", res.formatted, res.detail);
+    let written = write_utf8_buf(&payload, out_ptr, out_cap);
+    if !out_written.is_null() {
+        *out_written = written;
+    }
+    1
+}
+
+/// Searches built-in emoji table. Writes newline-separated `glyph\tname\tcategory` rows.
+#[no_mangle]
+pub unsafe extern "C" fn zeus_utils_emoji_search(
+    query_ptr: *const u8,
+    query_len: usize,
+    limit: usize,
+    out_ptr: *mut u8,
+    out_cap: usize,
+) -> usize {
+    let Some(query) = read_utf8_slice(query_ptr, query_len) else { return 0 };
+    let tsv = crate::emoji::search_emoji_tsv(query, limit);
+    write_utf8_buf(&tsv, out_ptr, out_cap)
+}
+
+/// Cleans tracking query parameters and unwraps safe click-tracking redirects.
+/// Returns `0=NotUrl, 1=Kept, 2=Cleaned, 3=Plain`.
+#[no_mangle]
+pub unsafe extern "C" fn zeus_utils_clean_url(
+    input_ptr: *const u8,
+    input_len: usize,
+    out_ptr: *mut u8,
+    out_cap: usize,
+    out_written: *mut usize,
+    out_stripped: *mut usize,
+) -> i32 {
+    if !out_written.is_null() {
+        *out_written = 0;
+    }
+    if !out_stripped.is_null() {
+        *out_stripped = 0;
+    }
+    let Some(raw) = read_utf8_slice(input_ptr, input_len) else { return 0 };
+    let res = crate::url::clean_url(raw);
+    let written = write_utf8_buf(&res.cleaned, out_ptr, out_cap);
+    if !out_written.is_null() {
+        *out_written = written;
+    }
+    if !out_stripped.is_null() {
+        *out_stripped = res.stripped_count;
+    }
+    res.status as i32
+}
+
+/// Parses OpenCode (0), Copilot (1), or Cursor (2) local log lines into compact TSV rows:
+/// `timestamp\tmodel\tproject\tinput\toutput\tcache_write\tcache_read`.
+#[no_mangle]
+pub unsafe extern "C" fn zeus_utils_parse_agent_logs(
+    provider_kind: i32,
+    input_ptr: *const u8,
+    input_len: usize,
+    out_ptr: *mut u8,
+    out_cap: usize,
+) -> usize {
+    let provider = match provider_kind {
+        0 => crate::agents::AgentProviderKind::OpenCode,
+        1 => crate::agents::AgentProviderKind::Copilot,
+        2 => crate::agents::AgentProviderKind::Cursor,
+        _ => return 0,
+    };
+    let Some(text) = read_utf8_slice(input_ptr, input_len) else { return 0 };
+    let tsv = crate::agents::parse_agent_logs_tsv(provider, text);
+    write_utf8_buf(&tsv, out_ptr, out_cap)
+}
+

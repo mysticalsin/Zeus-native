@@ -1300,6 +1300,14 @@
       "scope": "Own-process verification of the Rust zeus-utils Wave 2 C-ABI bridge (fan curve DSP with hysteresis and thermal safety auto-restore, 60-sample telemetry ring buffer and network session accumulators, sustained multi-condition alert engine with memory pressure and low disk space) plus default-off and import-protection guarantees for all Wave 2 Sound, Fan, Display, and Keep Awake switches. Zero TCC prompts or hardware."
     },
     {
+      "id": "native-Wave3ToolsAndAgentsProofTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "Wave3ToolsAndAgentsProofTests",
+      "file": "Tests/ZeusAppTests/Wave3ToolsAndAgentsProofTests.swift",
+      "scope": "Own-process verification of the Rust zeus-utils Wave 3 C-ABI bridge (instant calculator, unit converter, emoji search, expanded tracking URL cleaner with redirect unwrapping, and multi-provider agent log parser) plus default-off and import-protection guarantees for all Wave 3 Clipboard, Shelf, Finder, Quick Panel, and Notch Downloads switches. Zero TCC prompts or hardware."
+    },
+    {
       "id": "native-ActCanopyGuardsTests",
       "kind": "native-fixture",
       "tier": "native-integration",
@@ -9300,6 +9308,21 @@
             {
               "file": "Tests/ZeusAppTests/Wave2TelemetryAndDisplayProofTests.swift",
               "function": "everyWave2SwitchDefaultsOffAndIsImportProtected"
+            }
+          ]
+        },
+        {
+          "id": "F13.wave3-clipboard-everyday-agents-proofs",
+          "check": "native-Wave3ToolsAndAgentsProofTests",
+          "acceptance": "Rust zeus-utils Wave 3 C-ABI bridge round-trips calculator, unit conversion, emoji search, tracking URL cleaning with redirect unwrapping, and multi-provider agent log parsing, and every Wave 3 Clipboard, Shelf, Finder, Quick Panel, and Notch Downloads switch defaults to false and stays blocked on settings import.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/Wave3ToolsAndAgentsProofTests.swift",
+              "function": "rustCalcUnitsEmojiURLAndAgentLogBridgeRoundTrip"
+            },
+            {
+              "file": "Tests/ZeusAppTests/Wave3ToolsAndAgentsProofTests.swift",
+              "function": "everyWave3SwitchDefaultsOffAndIsImportProtected"
             }
           ]
         },

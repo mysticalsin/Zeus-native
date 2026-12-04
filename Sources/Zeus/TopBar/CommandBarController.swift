@@ -102,6 +102,19 @@ final class CommandBarController {
         let priorPID = frontAppPID
         close()
         switch item.category {
+        case .calculator:
+            if let topBar { ScreenUtilitiesController.copyPlainString(item.payload, topBar: topBar) }
+        case .window:
+            if let pid = pid_t(item.payload), pid > 0 {
+                NSRunningApplication(processIdentifier: pid)?.activate(options: [.activateAllWindows])
+                if AccessibilityGate.trusted {
+                    Self.raiseWindow(pid: pid, title: item.title)
+                }
+            }
+        case .emoji:
+            if let topBar { ScreenUtilitiesController.pasteTextDirect(item.payload, topBar: topBar, targetPID: priorPID) }
+        case .script:
+            runSavedScript(id: item.payload, topBar: topBar)
         case .application:
             let url = URL(fileURLWithPath: item.payload)
             NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
@@ -140,6 +153,20 @@ final class CommandBarController {
 
     private func runQuickAction(id: String, topBar: TopBarModel?, priorPID: pid_t) {
         switch id {
+        case "quickPanel":
+            if let topBar { QuickPanelController.shared.open(topBar: topBar) }
+        case "floatingShelf":
+            if let topBar { FloatingShelfController.shared.open(topBar: topBar) }
+        case "quickToggles":
+            if let topBar { QuickUtilitiesController.shared.openQuickToggles(topBar: topBar) }
+        case "quitApps":
+            if let topBar { QuickUtilitiesController.shared.openQuitApps(topBar: topBar) }
+        case "ejectDisks":
+            QuickUtilitiesController.shared.ejectExternalDisks { msg in topBar?.show(.hint(msg)) }
+        case "emptyTrash":
+            QuickUtilitiesController.shared.emptyTrashConfirmed { msg in topBar?.show(.hint(msg)) }
+        case "lockScreen":
+            QuickUtilitiesController.shared.lockScreen()
         case "appSwitcher":
             AppWindowSwitcherController.shared.open()
         case "ocr":
@@ -223,6 +250,83 @@ final class CommandBarController {
         }
     }
 
+    private func runSavedScript(id: String, topBar: TopBarModel?) {
+        guard let script = savedScripts().first(where: { $0.id.uuidString == id }) else { return }
+        if script.requiresConfirmation {
+            let alert = NSAlert()
+            alert.messageText = "Run \"\(script.name)\"?"
+            alert.informativeText = script.command
+            alert.addButton(withTitle: "Run")
+            alert.addButton(withTitle: "Cancel")
+            guard alert.runModal() == .alertFirstButtonReturn else { return }
+        }
+        let cmd = script.command
+        let name = script.name
+        Task.detached(priority: .userInitiated) {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/bin/zsh")
+            process.arguments = ["-lc", cmd]
+            process.standardOutput = FileHandle.nullDevice
+            process.standardError = FileHandle.nullDevice
+            let status: Int32 = await withCheckedContinuation { cont in
+                process.terminationHandler = { p in cont.resume(returning: p.terminationStatus) }
+                do { try process.run() } catch {
+                    process.terminationHandler = nil
+                    cont.resume(returning: -1)
+                }
+            }
+            await MainActor.run {
+                topBar?.show(.hint(status == 0 ? "Ran \(name)." : "\(name) exited with \(status)."))
+            }
+        }
+    }
+
+    private static var savedScriptsURL: URL {
+        ZeusPaths.supportDirectory.appendingPathComponent("saved-scripts.json")
+    }
+
+    func savedScripts() -> [CommandBarEngine.SavedScript] {
+        guard let data = try? Data(contentsOf: Self.savedScriptsURL),
+              let list = try? JSONDecoder().decode([CommandBarEngine.SavedScript].self, from: data) else { return [] }
+        return list
+    }
+
+    func saveScript(name: String, command: String, requiresConfirmation: Bool = true) {
+        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedCmd = command.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedName.isEmpty, !trimmedCmd.isEmpty else { return }
+        var current = savedScripts()
+        current.removeAll { $0.name.caseInsensitiveCompare(trimmedName) == .orderedSame }
+        current.append(CommandBarEngine.SavedScript(name: trimmedName, command: trimmedCmd, requiresConfirmation: requiresConfirmation))
+        guard let data = try? JSONEncoder().encode(current) else { return }
+        TopBarServices.writeOwnerOnlyAtomic(data, to: Self.savedScriptsURL)
+    }
+
+    func deleteScript(id: UUID) {
+        var current = savedScripts()
+        current.removeAll { $0.id == id }
+        if let data = try? JSONEncoder().encode(current) {
+            TopBarServices.writeOwnerOnlyAtomic(data, to: Self.savedScriptsURL)
+        }
+    }
+
+    private static func raiseWindow(pid: pid_t, title: String) {
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, 0.15)
+        var rawWins: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &rawWins) == .success,
+              let wins = rawWins as? [AXUIElement] else { return }
+        for win in wins {
+            var rawTitle: CFTypeRef?
+            let winTitle = (AXUIElementCopyAttributeValue(win, kAXTitleAttribute as CFString, &rawTitle) == .success
+                ? rawTitle as? String : nil) ?? ""
+            if winTitle == title {
+                _ = AXUIElementPerformAction(win, kAXRaiseAction as CFString)
+                break
+            }
+        }
+    }
+
     private func rebuildIndex(topBar: TopBarModel) {
         var items: [CommandBarEngine.Item] = Self.builtInActions()
         if let cachedApps {
@@ -287,11 +391,54 @@ final class CommandBarController {
                 payload: String(port.pid)
             )
         })
+        items.append(contentsOf: Self.openWindowItems())
+        items.append(contentsOf: savedScripts().map { script in
+            CommandBarEngine.Item(
+                id: "script:\(script.id.uuidString)",
+                category: .script,
+                title: script.name,
+                subtitle: script.command,
+                keywords: "\(script.name) \(script.command) script shell",
+                symbol: "terminal",
+                payload: script.id.uuidString
+            )
+        })
         if AccessibilityGate.trusted, frontAppPID > 0, frontAppPID != ProcessInfo.processInfo.processIdentifier {
             let menus = readFrontAppMenuItems(pid: frontAppPID)
             items.append(contentsOf: menus)
         }
         baseItems = items
+    }
+
+    private static func openWindowItems() -> [CommandBarEngine.Item] {
+        let ownPID = ProcessInfo.processInfo.processIdentifier
+        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else {
+            return []
+        }
+        var out: [CommandBarEngine.Item] = []
+        var seen = Set<String>()
+        for entry in list {
+            let layer = (entry[kCGWindowLayer as String] as? NSNumber)?.intValue ?? -1
+            guard layer == 0,
+                  let pid = (entry[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value,
+                  pid != ownPID,
+                  let owner = entry[kCGWindowOwnerName as String] as? String, !owner.isEmpty else { continue }
+            let rawTitle = (entry[kCGWindowName as String] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let title = rawTitle.isEmpty ? owner : rawTitle
+            let dedupKey = "\(pid):\(title)"
+            guard seen.insert(dedupKey).inserted else { continue }
+            out.append(CommandBarEngine.Item(
+                id: "win:\(dedupKey)",
+                category: .window,
+                title: title,
+                subtitle: owner,
+                keywords: "\(owner) \(title) window switch",
+                symbol: "macwindow",
+                payload: String(pid)
+            ))
+            if out.count >= 40 { break }
+        }
+        return out
     }
 
     @ObservationIgnored private var portsRefreshInFlight = false
@@ -323,7 +470,38 @@ final class CommandBarController {
     }
 
     private func refreshResults() {
-        results = CommandBarEngine.search(query, in: baseItems + spotlightItems, limit: 24)
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        var dynamic: [CommandBarEngine.Item] = []
+        if !trimmed.isEmpty, let calc = ZeusRustToolsBridge.evaluateQuery(trimmed) {
+            dynamic.append(CommandBarEngine.Item(
+                id: "calc:\(calc.formatted)",
+                category: .calculator,
+                title: calc.formatted,
+                subtitle: "\(calc.detail) (Enter to copy)",
+                keywords: trimmed,
+                symbol: "equal.circle.fill",
+                payload: calc.formatted
+            ))
+        }
+        let lower = trimmed.lowercased()
+        let wantsEmoji = lower == "emoji" || lower.hasPrefix("emoji ")
+            || (trimmed.hasPrefix(":") && trimmed.count >= 2 && !trimmed.dropFirst().allSatisfy(\.isNumber))
+        if wantsEmoji {
+            let emojiHits = ZeusRustToolsBridge.searchEmoji(trimmed, limit: 8)
+            for hit in emojiHits {
+                dynamic.append(CommandBarEngine.Item(
+                    id: "emoji:\(hit.id)",
+                    category: .emoji,
+                    title: "\(hit.glyph) \(hit.name)",
+                    subtitle: "\(hit.category) (Enter to paste)",
+                    keywords: "\(trimmed) \(hit.name) \(hit.category) emoji",
+                    symbol: "face.smiling",
+                    payload: hit.glyph
+                ))
+            }
+        }
+        let baseHits = CommandBarEngine.search(query, in: baseItems + spotlightItems, limit: 24)
+        results = Array((dynamic + baseHits).prefix(24))
         if selectedIndex >= results.count { selectedIndex = max(0, results.count - 1) }
     }
 
@@ -533,6 +711,13 @@ final class CommandBarController {
             .init(id: "act:desktop", category: .action, title: "Toggle Desktop icons", subtitle: "Hide or show icons on Desktop", keywords: "desktop icons hide clean", symbol: "menubar.dock.rectangle", payload: "desktopIcons"),
             .init(id: "act:awake", category: .action, title: "Toggle Keep Awake", subtitle: "Keep Mac awake", keywords: "insomnia awake caffeine", symbol: "cup.and.saucer", payload: "keepAwake"),
             .init(id: "act:muteOut", category: .action, title: "Toggle output mute", subtitle: "Mute or unmute speakers", keywords: "volume speaker mute", symbol: "speaker.slash", payload: "outputMute"),
+            .init(id: "act:quickPanel", category: .action, title: "Quick Panel", subtitle: "Open favorites utility palette", keywords: "quick panel palette tools favorites", symbol: "bolt.square", payload: "quickPanel"),
+            .init(id: "act:floatingShelf", category: .action, title: "Floating Drop Shelf", subtitle: "Near-cursor file, text, and link tray", keywords: "shelf drop tray park share", symbol: "tray.and.arrow.down", payload: "floatingShelf"),
+            .init(id: "act:quickToggles", category: .action, title: "Quick Toggles", subtitle: "Dark mode, hidden files, icons, mute, disks, Trash, lock", keywords: "toggles quick dark hidden desktop eject trash lock", symbol: "switch.2", payload: "quickToggles"),
+            .init(id: "act:quitApps", category: .action, title: "Quit Apps Manager", subtitle: "Quit individual apps, keep frontmost, or manage exclusions", keywords: "quit apps list close exclusions", symbol: "xmark.app", payload: "quitApps"),
+            .init(id: "act:ejectDisks", category: .action, title: "Eject external disks", subtitle: "Safely unmount removable volumes", keywords: "eject unmount usb disk drive", symbol: "eject.fill", payload: "ejectDisks"),
+            .init(id: "act:emptyTrash", category: .action, title: "Empty Trash", subtitle: "Ask before emptying Trash", keywords: "trash empty delete bin", symbol: "trash", payload: "emptyTrash"),
+            .init(id: "act:lockScreen", category: .action, title: "Lock screen", subtitle: "Lock this Mac right now", keywords: "lock screen sleep security", symbol: "lock.fill", payload: "lockScreen"),
             .init(id: "act:ports", category: .action, title: "Scan listening ports", subtitle: "Inspect active TCP ports in Features", keywords: "ports lsof network kill listen", symbol: "network", payload: "portsRefresh"),
         ]
     }
@@ -573,7 +758,7 @@ private struct CommandBarView: View {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(Theme.cloudSecondary)
-                TextField("Search apps, menus, files, snippets, clipboard, :ports, actions...", text: Binding(
+                TextField("Search apps, windows, math, units, emoji, files, snippets, :ports...", text: Binding(
                     get: { controller.query },
                     set: { controller.query = $0 }
                 ))
