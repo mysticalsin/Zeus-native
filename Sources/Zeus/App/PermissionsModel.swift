@@ -543,6 +543,10 @@ enum Automation {
     /// The person answered. This is newer than every check that started before the prompt.
     static func promptAnswered(_ bundleID: String, _ code: OSStatus) {
         perform(apply(bundleID, .promptAnswered(code: Int32(code), now: now)), for: bundleID)
+        DispatchQueue.main.async {
+            onCacheUpdated?()
+            NotificationCenter.default.post(name: Self.cacheUpdatedNotification, object: bundleID)
+        }
     }
 
     private static func scheduleCheck(_ bundleID: String) {
@@ -562,9 +566,14 @@ enum Automation {
             }
             let effects = apply(bundleID, .checkEnded(generation: generation, code: answered ? Int32(box.value) : nil, now: now))
             perform(effects, for: bundleID)
-            if let onCacheUpdated { DispatchQueue.main.async { onCacheUpdated() } }
+            DispatchQueue.main.async {
+                onCacheUpdated?()
+                NotificationCenter.default.post(name: Self.cacheUpdatedNotification, object: bundleID)
+            }
         }
     }
+
+    static let cacheUpdatedNotification = Notification.Name("zeus.automation.cacheUpdated")
 
     /// Prompting path: only from an explicit Allow click (may block until the person answers).
     private static func promptStatus(_ bundleID: String) -> OSStatus {

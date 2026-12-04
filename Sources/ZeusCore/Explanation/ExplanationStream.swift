@@ -104,12 +104,24 @@ public enum ExplanationWire {
         let allowTarget = profile.candidateIDs != nil
         var allowAxis = false
         if case .v3 = profile { allowAxis = true }
-        let root = try object(value, required: ["version", "sessionID", "turnID", "sceneID", "sequence", "baseRevision", "revision", "beatID", "speech", "cues", "isFinal"])
+        let rootOptional: Set<String> = allowTarget ? ["proposals"] : []
+        let root = try object(value, required: ["version", "sessionID", "turnID", "sceneID", "sequence", "baseRevision", "revision", "beatID", "speech", "cues", "isFinal"], optional: rootOptional)
         _ = try object(root["speech"]!, required: ["chunkID", "text"])
         for cue in try array(root["cues"]!, maximum: ExplanationLimits.cuesPerEvent) {
             let c = try object(cue, required: ["id", "anchor", "operations"])
             _ = try object(c["anchor"]!, required: ["kind"], optional: ["wordIndex"])
             for operation in try array(c["operations"]!, maximum: ExplanationLimits.operationsPerEvent) { try operationSchema(operation, allowTarget: allowTarget, allowAxis: allowAxis) }
+        }
+        if let rawProposals = root["proposals"] {
+            for proposal in try array(rawProposals, maximum: PointingProposalDraft.maxPerEvent) {
+                let p = try object(proposal, required: ["id", "kind", "tool", "arguments", "summary"], optional: ["targetID"])
+                guard case .object(let args) = p["arguments"]!, args.count <= 4 else {
+                    throw ExplanationFailure.invalid("invalid proposal arguments")
+                }
+                for value in args.values {
+                    guard case .string = value else { throw ExplanationFailure.invalid("proposal argument must be string") }
+                }
+            }
         }
     }
 

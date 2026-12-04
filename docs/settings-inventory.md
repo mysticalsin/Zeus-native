@@ -4,9 +4,9 @@ Source: a reference app (build 26) from app-71mb.dmg, studied on the box: the fr
 
 Sidebar (the reference app order): General, Appearance, Notifications, Sounds, Voice, Dictation, Shortcut, Integrations, Permissions, Privacy, Interview, iPhone, Diagnostics, License. The Assistant (ChatGPT sign-in) strings exist but have no sidebar icon in 0.3.1.
 
-**Coverage:** 218 of 218 the reference app options are in Zeus Settings with a matching control (100% of all, 100% of the 218 in scope). 207 are wired to real behaviour (94%). 11 are labelled stubs with a TODO. 0 are excluded.
+**Coverage:** 236 of 236 the reference app options are in Zeus Settings with a matching control (100% of all, 100% of the 236 in scope). 225 are wired to real behaviour (95%). 11 are labelled stubs with a TODO. 0 are excluded.
 
-**Before this round:** has 19, partial 27, missing 167.
+**Before this round:** has 19, partial 27, missing 185.
 
 Status key: **live** wired this round, **custom** an existing hand-built Zeus row, **stub** stored, exported and labelled "Coming" with a TODO, **excluded** not built on purpose.
 
@@ -80,11 +80,11 @@ Status key: **live** wired this round, **custom** an existing hand-built Zeus ro
 | Everyday lights | Case-key lights (Caps Lock and Shift) | toggle | on | Caps Lock flashes the outline. | partial | live | `lights.capsLock` | Caps Lock flash and the Shift-held-alone crest, both live (Shift needs Accessibility access). |
 | Everyday lights | Shortcut peeks (cut, undo, save, print...) | toggle | on | Shows cards for command shortcuts. Requires Accessibility access. | missing | live | `lights.shortcutPeeks` | Key monitoring waits until Accessibility access is granted in Settings > Permissions. |
 | Everyday lights | Green gauge when plugged in | toggle | on | Charge level outline on power changes. | partial | live | `lights.battery` | Gates charging and low-battery cues. |
-| Everyday lights | Volume HUD in the notch | toggle | on | Level glow and wings when output volume changes. | live | live | `lights.hud.volume` | CoreAudio listener; no permission needed. |
+| Everyday lights | Volume HUD in the notch | toggle | off | Level glow and wings when output volume changes. | live | live | `lights.hud.volume` | CoreAudio listener; no permission needed. |
 | Everyday lights | Brightness HUD in the notch | toggle | on | Level glow when built-in brightness changes. | live | live | `lights.hud.brightness` | DisplayServices polling; keys accelerate when Accessibility is on. |
 | Everyday lights | Keyboard backlight HUD | toggle | on | Level glow when keyboard illumination changes. | live | live | `lights.hud.keyboard` | Skipped on Macs without a backlight. |
 | Everyday lights | Mute pulse in the notch | toggle | on | Dim slash pulse when output is muted. | live | live | `lights.hud.mute` |  |
-| Everyday lights | Replace macOS volume and brightness HUD | toggle | on | Needs Accessibility in Settings > Permissions. Without it, both HUDs can show. | live | live | `lights.hud.replaceSystem` | CGEventTap consumes media keys when trusted. |
+| Everyday lights | Replace macOS volume and brightness HUD | toggle | off | Needs Accessibility in Settings > Permissions. Without it, both HUDs can show. | live | live | `lights.hud.replaceSystem` | CGEventTap consumes media keys when trusted. |
 | Everyday lights | Screen-edge glow on volume, brightness and keyboard-backlight HUDs | toggle | on | A glow runs around every screen edge and joins the notch, filled to the level. | missing | live | `lights.hud.screenEdge` | P0 item G. Click-through overlay above the menu bar on every display; fades in 120 ms, holds, fades out after about 1.2 s idle; respects Reduce Motion and Reduce Transparency. |
 | Everyday lights | Ignore mic conflicts (debug) | toggle | - | For QA environments where Core Audio keeps reporting a stale recorder. | has | stub | `wake.ignoreMicConflicts` | Item 6 (Hey Zeus). Never shown. Read only in DEBUG builds (WakeWordController); release builds always keep the call guard. |
 | Everyday lights | Incoming rain alert | toggle | on | "Rain in X min" pill before a shower. | partial | live | `lights.rain` | Uses hourly forecast timing; suppresses repeat alerts for three hours after a shower starts. |
@@ -338,6 +338,29 @@ Status key: **live** wired this round, **custom** an existing hand-built Zeus ro
 | Fling | Flick sensitivity | segmented | - | How fast a drag must be to count as a flick toward a nearby Mac. | missing | live | `fling.flickSensitivity` | Zeus addition. 1800, 1200 or 800 points per second over the last 80 ms. |
 | Fling | Open received links in the browser | toggle | - | A link from a paired Mac opens in your browser when it arrives. Only http and https links. | missing | live | `fling.openLinks` | Zeus addition. A link from a Mac that is not paired is kept as a file and never opened. |
 | Fling | Paired Macs | button | - | The Macs you paired. Remove one and it must pair again before it can send. | missing | custom | `fling.pairedMacs` | Zeus addition. Hand-built list on the Shelf page; Remove deletes the key from the Keychain. |
+
+## Agents
+
+| Group | Reference option | Control | Reference default | What it does | Zeus before | Zeus now | Zeus id | Note |
+|---|---|---|---|---|---|---|---|---|
+| Utilities | Auto-clear clipboard | toggle | - | Clears the system pasteboard after the chosen time if nothing newer was copied. Off until turned on. | missing | live | `clipboard.autoClear` | Zeus addition. ChangeCount-safe auto-clear; off by default and never enabled by import. |
+| Utilities | Clear clipboard after | menu | - | How long a copied item stays on the pasteboard while auto-clear is on. | missing | live | `clipboard.autoClearMinutes` | Zeus addition. Applies only while clipboard.autoClear is on. |
+| Utilities | Clean tracking parameters on paste | toggle | - | Strips utm and click-tracking query fields from http and https links when copying plain text. | missing | live | `clipboard.cleanLinks` | Zeus addition. Off by default. |
+| Utilities | Lower speaker volume when headphones unplug | toggle | - | Drops Mac speaker volume to 40% when headphones disconnect. | missing | live | `audio.headphoneQuiet` | Zeus addition. Off by default. |
+| Utilities | Block accidental Apple Music launches | toggle | - | Stops media keys and Bluetooth devices from auto-launching Apple Music when no player is running. | missing | live | `music.blockAutoLaunch` | Zeus addition. Off by default; includes timed escape hatch. |
+| Utilities | Turn Bluetooth off during sleep | toggle | - | Powers Bluetooth off when sleeping and restores it on wake; stays on in clamshell mode with Bluetooth input. | missing | live | `bluetooth.offDuringSleep` | Zeus addition. Off by default; clamshell HID guarded. |
+| Utilities | Brightness keys follow pointer display | toggle | - | Steps hardware brightness on the display under the pointer using DisplayServices or DDC/CI. | missing | live | `display.cursorKeys` | Zeus addition. Off by default. |
+| Utilities | Dock window previews | toggle | - | Shows a clickable window strip when hovering a running app on the Dock. | missing | live | `dock.preview` | Zeus addition. Off by default; needs Accessibility. |
+| Utilities | Dock icon click and scroll actions | toggle | - | Middle-click quits, scroll down minimizes, scroll up raises or hides the Dock app. | missing | live | `dock.clickActions` | Zeus addition. Off by default; needs Accessibility. |
+| Utilities | Reverse external mouse scroll wheel | toggle | - | Flips notched external mouse wheel direction while keeping trackpad gestures native. | missing | live | `mouse.reverseWheel` | Zeus addition. Off by default; dedicated event tap thread. |
+| Utilities | Smooth external mouse wheel | toggle | - | Smooths notched external mouse wheel stepping while leaving trackpad native. | missing | live | `mouse.smoothScroll` | Zeus addition. Off by default. |
+| Utilities | Linear mouse acceleration | toggle | - | Applies a linear response curve to external mouse movement. | missing | live | `mouse.linearAccel` | Zeus addition. Off by default. |
+| Utilities | Mouse side buttons for Back and Forward | toggle | - | Maps external mouse buttons 3 and 4 to Command+[ and Command+]. | missing | live | `mouse.sideButtons` | Zeus addition. Off by default. |
+| Utilities | Debounce unintended double-clicks | toggle | - | Drops accidental mouse switch bounces within 45 ms. | missing | live | `mouse.debounce` | Zeus addition. Off by default. |
+| Utilities | Finder cut and paste | toggle | - | Rewrites Command+X and Command+V in Finder file lists into Move, leaving text fields untouched. | missing | live | `finder.cutPaste` | Zeus addition. Off by default; AX text-field safe. |
+| Utilities | Disk image (.dmg) install action on Shelf | toggle | - | Enables the explicit Install app from DMG action on Shelf disk images with rollback preservation. | missing | live | `finder.dmgInstall` | Zeus addition. Off by default. |
+| Utilities | Machine load, GPU, fan, and network alerts | toggle | - | Raises notch alerts on sustained high CPU/GPU load, high fan speed, heat, or lost network. | missing | live | `machine.alerts` | Zeus addition. Off by default. |
+| Utilities | Camera preview window | toggle | - | Opens the live camera mirror preview. Off at launch; asks macOS for Camera only after you turn it on. | missing | live | `camera.preview` | Zeus addition. Off by default and never enabled by import. |
 
 ## Zeus additions beyond the reference app
 

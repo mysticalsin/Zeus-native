@@ -315,8 +315,11 @@ struct NotchView: View {
             // changes the open panel's height.
             .animation(TopBarStyle.pageSpring, value: panelHeightKey)
             .modifier(AnimatedNotchWidth(width: size(for: model.presentation).width))
-            .animation(Self.wingsSpring, value: closedWidthKey)
+            // Inner modifier wins when presentation and closedWidthKey change together, so closing
+            // always uses Canopy's close motion (or snaps under Reduce Motion), while staying closed
+            // still eases wing changes with wingsSpring.
             .animation(open ? TopBarStyle.openSpring : TopBarStyle.closeMotion, value: model.presentation)
+            .animation(Self.wingsSpring, value: closedWidthKey)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .padding(.top, topOffset)
             // The drop changes with the presentation (the open panel is flush with the top), so it moves with
@@ -438,8 +441,8 @@ struct NotchView: View {
             }
         }
         .overlay(alignment: .top) {
-            // Beside the existing lights. The round mark stays in this panel.
-            if let topBar {
+            // Beside the existing lights on the closed top bar. The round mark stays in this panel.
+            if let topBar, model.presentation == .closed {
                 PTTIndicatorOverlay(
                     held: topBar.talkHeld,
                     listening: topBar.micListening,
@@ -476,9 +479,9 @@ struct NotchView: View {
                 peekBar
                 if let approval = model.approval {
                     ApprovalBody(approval: approval, compact: true)
-                        .transition(.opacity.animation(.easeOut(duration: 0.2).delay(0.12)))
+                        .transition(Motion.reduced ? .identity : .opacity.animation(.easeOut(duration: 0.2).delay(0.12)))
                 } else if let completion = model.completion {
-                    CompletionCardView(completion: completion) { model.completion = nil }
+                    CompletionCardView(completion: completion) { model.completion = nil; NotchControllerBridge.closePeek() }
                         .transition(.opacity.combined(with: .offset(y: -4)).animation(Motion.reducible(Motion.peekContent)))
                 } else if let failure = model.failure {
                     AgentTroubleCard(kind: .failed, sessionID: failure.sessionID, agent: failure.agent, project: failure.project, reason: failure.reason) {
@@ -521,8 +524,8 @@ struct NotchView: View {
                 }
             }
             // Glance: tabs and cards fade in with the body, no slide or scale; on close they shrink
-            // into the notch with the body (parity/N8-glance.mp4).
-            .transition(.asymmetric(
+            // into the notch with the body (parity/N8-glance.mp4). Reduce Motion snaps immediately.
+            .transition(Motion.reduced ? .identity : .asymmetric(
                 insertion: .opacity.animation(TopBarStyle.openSpring),
                 removal: .opacity.combined(with: .scale(scale: 0.2, anchor: .top)).animation(TopBarStyle.closeMotion)))
         }
@@ -740,7 +743,7 @@ private struct ApprovalBody: View {
                 }
                 HStack(spacing: 8) {
                     if !preview {
-                        Text(MeetingState.hideDetails ? "Details hidden (Settings > Privacy)" : CommandDisplay.plain(approval.command))
+                        Text(MeetingState.hideDetails ? (MeetingState.active ? "Details hidden (Meeting mode)" : "Details hidden (Settings > Privacy)") : CommandDisplay.plain(approval.command))
                             .accessibilityLabel(MeetingState.hideDetails ? "Details hidden" : approval.command)
                             .font(.system(size: 12, weight: .medium, design: .monospaced))
                             .foregroundStyle(Theme.cloudPrimary)

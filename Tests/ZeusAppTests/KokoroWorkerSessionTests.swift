@@ -12,7 +12,10 @@ import Glibc
 @testable import Zeus
 #endif
 
-@Suite("Bounded local voice worker")
+// Serialized because several tests intentionally block cooperative threads (Thread.sleep /
+// DispatchSemaphore) or spawn Python workers on the shared default launch queue; running all
+// 28 tests in parallel starves Swift's 3-core cooperative pool on hosted CI runners.
+@Suite("Bounded local voice worker", .serialized)
 struct KokoroWorkerSessionTests {
     private enum FixturePython {
         enum SelectionFailure: Error, Equatable { case absolutePathRequired, executableFileRequired }

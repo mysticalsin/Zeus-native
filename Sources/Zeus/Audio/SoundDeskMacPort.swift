@@ -12,15 +12,34 @@ struct SoundDeskSnapshot: Equatable {
 /// Writes sound-desk effects on this Mac, then lets the desk read the result back.
 ///
 /// Input mute and input gain use the default input's own properties. The mute word still comes from a
-/// later switch read, not from a gain of zero. Per-app level is refused: a level past unity needs a
-/// process tap, and this file does not open one. A route is attempted on the process output list and
-/// reported refused when the device does not take it.
+/// later switch read, not from a gain of zero. Per-app level routes through the injected equaliser
+/// handler when present (0 to 200% soft-limited); without one it is refused so tests never open a tap.
+/// A route is attempted on the process output list and reported refused when the device does not take it.
 struct SoundDeskMacPort: SoundDeskPort {
+    var applyAppGain: (@MainActor @Sendable (String, Double) -> Bool)?
+    var applyAppRoute: (@MainActor @Sendable (String, String?) -> Bool)?
+
+    init(
+        applyAppGain: (@MainActor @Sendable (String, Double) -> Bool)? = nil,
+        applyAppRoute: (@MainActor @Sendable (String, String?) -> Bool)? = nil
+    ) {
+        self.applyAppGain = applyAppGain
+        self.applyAppRoute = applyAppRoute
+    }
+
     func perform(_ effect: SoundDesk.Effect) -> SoundDeskPortAnswer {
         switch effect {
-        case .applyGain:
-            return SoundDeskPortAnswer(accepted: false)
+        case .applyGain(let id, let unit):
+            guard let applyAppGain, Thread.isMainThread else {
+                return SoundDeskPortAnswer(accepted: false)
+            }
+            let accepted = MainActor.assumeIsolated { applyAppGain(id, unit) }
+            return SoundDeskPortAnswer(accepted: accepted)
         case .routeApp(let id, let uid):
+            if let applyAppRoute, Thread.isMainThread {
+                let accepted = MainActor.assumeIsolated { applyAppRoute(id, uid) }
+                if accepted { return SoundDeskPortAnswer(accepted: true) }
+            }
             return SoundDeskPortAnswer(accepted: route(id: id, uid: uid))
         case .writeInputMute(let muted):
             return SoundDeskPortAnswer(accepted: writeMute(muted))

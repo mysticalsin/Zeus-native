@@ -121,6 +121,15 @@ struct TodayPage: View {
                 Text(Self.dayTitle())
                     .font(TopBarStyle.label(13, .bold)).foregroundStyle(Theme.cloudPrimary)
                 Spacer()
+                if topBar.calendarAccess == .unknown, !TopBarStyle.isSnapshot {
+                    Button("Allow Calendar") { topBar.requestCalendarAccess() }
+                        .buttonStyle(PressableStyle())
+                        .font(TopBarStyle.label(10, .semibold))
+                        .foregroundStyle(Theme.storm)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(Capsule().fill(Theme.bolt))
+                }
                 if let name = today.vaultName {
                     Label(name, systemImage: "diamond.fill").labelStyle(.titleAndIcon)
                         .font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudQuiet)
@@ -129,15 +138,25 @@ struct TodayPage: View {
             if events.isEmpty && todos.isEmpty && (today.summary?.isEmpty ?? true) {
                 if loading {
                     GlanceEmpty(symbol: "hourglass", text: "Reading your day…")
+                } else if topBar.calendarAccess == .unknown {
+                    VStack(spacing: 8) {
+                        GlanceEmpty(symbol: "calendar", tint: Theme.bolt,
+                                    text: "Allow Calendar to show your agenda here.",
+                                    button: "Allow Calendar") { topBar.requestCalendarAccess() }
+                    }
                 } else if topBar.calendarAccess == .denied {
                     VStack(spacing: 8) {
                         GlanceEmpty(symbol: "calendar.badge.exclamationmark", tint: Theme.ember,
                                     text: "Calendar is off, so events can't show here. Turn it on in Settings, Permissions.",
                                     button: "Open Permissions") { topBar.openPermissions() }
                     }
+                } else if today.vault == nil {
+                    GlanceEmpty(symbol: "sun.max.fill", tint: Theme.bolt,
+                                text: "No events today. Connect a notes folder to see tasks here.",
+                                button: "Connect notes") { topBar.openSettings() }
                 } else {
                     GlanceEmpty(symbol: "sun.max.fill", tint: Theme.bolt,
-                                text: today.vault == nil ? "A clear day. Connect your notes in Settings to see their tasks here." : "A clear day. Nothing due, no events.")
+                                text: "A clear day. Nothing due, no events.")
                 }
             } else {
                 PageScroll(.vertical) {

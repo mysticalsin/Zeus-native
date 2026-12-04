@@ -1,7 +1,7 @@
 import Foundation
 import ZeusCore
 
-/// Puts an earbud connect or disconnect on the closed notch and says the sentence.
+/// Puts an earbud connect, disconnect, or battery level update on the closed notch and says the sentence.
 /// The TopBar offer asks Canopy. A refusal leaves the notch unchanged. A blank device id is dropped.
 @MainActor
 final class EarbudsNotchPresenter {
@@ -10,16 +10,22 @@ final class EarbudsNotchPresenter {
     var hideDetails: () -> Bool = { false }
     private var canopy = CanopyNotchOffer()
 
-    func present(_ facts: EarbudsCueFacts, id: String, speak: Bool) {
-        let line = EarbudsNotchCue.make(facts, hideDetails: hideDetails())
-        let notchCue = NotchCue.earbuds(text: line.text, connected: line.connected)
+    func updateStatus(_ facts: EarbudsCueFacts?) {
+        topBar?.updateEarbuds(facts, hideDetails: hideDetails())
+    }
+
+    func present(_ facts: EarbudsCueFacts, id: String, speak: Bool, kind: EarbudsCueShow.Kind? = nil) {
+        let hidden = hideDetails()
+        topBar?.updateEarbuds(facts.connected ? facts : nil, hideDetails: hidden)
+        let line = EarbudsNotchCue.make(facts, hideDetails: hidden)
+        let notchCue = NotchCue.earbuds(facts, hideDetails: hidden)
         guard let topBar, topBar.canShowOnNotch(notchCue) else { return }
-        let kind: EarbudsCueShow.Kind = facts.connected ? .connected : .disconnected
-        let request = EarbudsCueShow(id: id, name: facts.name, kind: kind)
+        let resolvedKind: EarbudsCueShow.Kind = kind ?? (facts.connected ? .connected : .disconnected)
+        let request = EarbudsCueShow(id: id, name: facts.name, kind: resolvedKind)
         let decision = canopy.offer(request, visible: occupant(topBar.cue))
         guard decision.shown else { return }
         topBar.show(notchCue)
-        if speak, !line.spoken.isEmpty { say(line.spoken) }
+        if speak, resolvedKind != .levels, !line.spoken.isEmpty { say(line.spoken) }
     }
 
     private func occupant(_ cue: NotchCue?) -> EarbudsCueOccupant {

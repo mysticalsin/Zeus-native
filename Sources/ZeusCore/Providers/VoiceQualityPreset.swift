@@ -355,7 +355,7 @@ public enum VoiceQualityPreset: String, Sendable, CaseIterable, Equatable {
 /// That happens when the user selected it and a key exists. Automatic stays `zeus.synthetic`.
 public enum VoiceQualityRoute {
     public static func selection(choice: PersonaSpeakChoice, keys: PersonaSpeakKeys, preset: VoiceQualityPreset?, providerFailed: Bool = false) -> VoiceQualitySelection {
-        guard let preset else { return .synthetic }
+        guard choice != .automatic, let preset else { return .synthetic }
         let steps = PersonaSpeakRoute.chain(choice: choice, keys: keys, providerFailed: providerFailed)
         guard steps.first == preset.routeStep else { return .synthetic }
         return .preset(preset)

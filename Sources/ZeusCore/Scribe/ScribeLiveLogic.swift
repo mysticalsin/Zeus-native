@@ -514,6 +514,7 @@ public enum ScribeCloudDisclosure {
         switch engine {
         case .elevenLabs: provider = "ElevenLabs"
         case .openAI: provider = "OpenAI"
+        case .gemini: provider = "Google Gemini"
         default: provider = "a cloud service"
         }
         return "Meeting audio is sent to \(provider) to be transcribed, because that's your dictation engine. Choose an on-device engine in Dictation settings to keep it on this Mac."

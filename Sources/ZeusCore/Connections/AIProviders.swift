@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 /// Every AI Zeus can follow, hand work to, or answer with. Detection only looks for files, so
 /// finding one never starts a paid call.

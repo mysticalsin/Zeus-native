@@ -1,5 +1,6 @@
 import Foundation
 import ZeusCore
+import ZeusWhisperKit
 
 /// How the bridge talks back. `ScribeTranscriber` has no back-channel, so the controller hands these in.
 /// All of them may be called from any thread; the controller hops to the main actor.
@@ -675,6 +676,7 @@ actor ScribeEngineHub {
             FasterWhisperEngine(),
             ElevenLabsScribeEngine(),
             OpenAITranscribeEngine(),
+            GeminiTranscribeEngine(),
         ]
         return TranscriptionRouter(engines: engines)
     }

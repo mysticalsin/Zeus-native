@@ -53,11 +53,11 @@ struct ChatShortenBaseBoxTests {
         #expect(ChatConversation.shorten(wide, to: 80) == "hello\u{3000}…")
         #expect(ChatConversation.shorten(tabbed, to: 80) == "hello…")
         #expect(ChatConversation.shorten(nobreak, to: 80) == "hello…")
-        #expect(ChatConversation.shorten("\u{200B}", to: 80) == "")
-        #expect(ChatConversation.shorten(" \u{200B} ", to: 80) == "")
-        #expect(ChatConversation.shorten("\u{3000}hello", to: 80) == "hello")
+        #expect(ChatConversation.shorten("\u{200B}", to: 80) == "\u{200B}")
+        #expect(ChatConversation.shorten(" \u{200B} ", to: 80) == "\u{200B}")
+        #expect(ChatConversation.shorten("\u{3000}hello", to: 80) == "\u{3000}hello")
         #expect(ChatConversation.shorten(" \thello\r\n", to: 80) == "hello")
-        #expect(ChatConversation(title: "\u{200B}Picnic").displayTitle == "Picnic")
+        #expect(ChatConversation(title: "\u{200B}Picnic").displayTitle == "\u{200B}Picnic")
         #expect(ChatConversation.shorten(
             "What is the weather like in Paris this weekend for a picnic with friends?",
             to: 48

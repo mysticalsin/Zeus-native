@@ -9,6 +9,7 @@ struct ShelfBrainMenu: View {
     /// The Shelf item and Fling, when Fling is on: adds a "Fling to" submenu with the nearby Macs and AirDrop.
     var item: TopBarModel.ShelfItem?
     var fling: (any FlingSending)?
+    var onMessage: (@MainActor @Sendable (String) -> Void)?
 
     var body: some View {
         if let item, let fling, fling.isEnabled {
@@ -17,6 +18,15 @@ struct ShelfBrainMenu: View {
                     Button(peer.name) { fling.send([item], to: .peer(id: peer.id), gesture: .menu) }
                 }
                 Button("AirDrop") { fling.send([item], to: .airDrop, gesture: .menu) }
+            }
+            Divider()
+        }
+        if url.pathExtension.lowercased() == "dmg", SettingsStore.shared.bool(DMGInstallPolicy.settingID) {
+            Button("Install app from DMG...") {
+                let notify = onMessage
+                FinderUtilityController.shared.installDMG(at: url) { message in
+                    notify?(message)
+                }
             }
             Divider()
         }

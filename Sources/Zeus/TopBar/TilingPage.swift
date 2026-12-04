@@ -75,6 +75,10 @@ private struct TilingControls: View {
             Image(systemName: "rectangle.split.2x2.fill").font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.accent)
             Text("Tiling").font(TopBarStyle.label(12, .semibold)).foregroundStyle(Theme.cloudPrimary)
             Spacer(minLength: 0)
+            if !TopBarStyle.isSnapshot {
+                GlyphButton(symbol: "arrow.up.left.and.arrow.down.right", size: 10,
+                            label: "Fill window without a new Space") { _ = tiling.fillFocusedWindow() }
+            }
             if phase == .running || phase == .paused {
                 GlyphButton(symbol: phase == .paused ? "play.fill" : "pause.fill", size: 10,
                             label: phase == .paused ? "Resume tiling" : "Pause tiling") { tiling.togglePause() }

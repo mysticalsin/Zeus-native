@@ -31,7 +31,7 @@ public enum GlanceSettingsSnapshotMapping {
             return "integrations"
         case "murmur", "murmure dictation":
             return "murmure"
-        case "stickies", "routines", "keepawake", "assistant", "intelligence", "interview":
+        case "stickies", "routines", "keepawake", "assistant", "intelligence", "interview", "utilities":
             return "features"
         default:
             return titleMatch(key)

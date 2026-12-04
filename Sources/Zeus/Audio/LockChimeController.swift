@@ -25,7 +25,9 @@ final class LockChimeController {
     private var builtIn: [ChimeEvent: AVAudioPCMBuffer] = [:]
     private var chosen: [ChimeEvent: AVAudioPCMBuffer] = [:]
     private var tokens: [(NotificationCenter, NSObjectProtocol)] = []
+    private var lidMonitor: LidMonitor?
     private var loadGeneration = 0
+    private var playGeneration = 0
     private let log = Logger(subsystem: "app.zeus.mac", category: "chime")
     nonisolated private static let fileLog = Logger(subsystem: "app.zeus.mac", category: "chime")
 
@@ -48,10 +50,19 @@ final class LockChimeController {
         let distributed = DistributedNotificationCenter.default()
         watch(distributed, Notification.Name("com.apple.screenIsLocked"), .sessionLocked)
         watch(distributed, Notification.Name("com.apple.screenIsUnlocked"), .sessionUnlocked)
+        let configToken = NotificationCenter.default.addObserver(
+            forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.handleEngineConfigurationChange() }
+        }
+        tokens.append((NotificationCenter.default, configToken))
+        syncLidMonitor()
     }
 
     func stop() {
         loadGeneration &+= 1
+        playGeneration &+= 1
+        lidMonitor?.stop()
+        lidMonitor = nil
         for (center, token) in tokens { center.removeObserver(token) }
         tokens.removeAll()
         player.stop()
@@ -60,11 +71,27 @@ final class LockChimeController {
         started = false
     }
 
+    private func syncLidMonitor() {
+        if settings.enabled {
+            guard lidMonitor == nil else { return }
+            let lid = LidMonitor()
+            lid.onChange = { [weak self] closed in
+                self?.handle(closed ? .willSleep : .didWake)
+            }
+            lid.start()
+            lidMonitor = lid
+        } else {
+            lidMonitor?.stop()
+            lidMonitor = nil
+        }
+    }
+
     /// Settings changed. A new file is read here, not while the Mac is going to sleep.
     func reload() {
         let next = ChimeSettingsPersistence.load(defaults: .standard)
         let sameFiles = next.close == settings.close && next.open == settings.open
         settings = next
+        if started { syncLidMonitor() }
         if !sameFiles { installChosenFiles() }
     }
 
@@ -75,10 +102,11 @@ final class LockChimeController {
             settings = ChimeSettingsPersistence.load(defaults: .standard)
             installChosenFiles()
         }
-        startPlayback(event, obeySettings: true)
+        startPlayback(event, obeySettings: false)
     }
 
-    func chooseFile(for event: ChimeEvent) {
+    @discardableResult
+    func chooseFile(for event: ChimeEvent) -> String? {
         let panel = NSOpenPanel()
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
@@ -86,22 +114,23 @@ final class LockChimeController {
         panel.allowedContentTypes = [.audio]
         panel.prompt = "Choose sound"
         panel.message = "Zeus reads this file when it plays. The file stays where it is."
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard panel.runModal() == .OK, let url = panel.url else { return nil }
         guard case .success = ChimeFileAccess.measureRegularFile(at: url.path) else {
             log.error("chosen chime file is not a regular audio file. Keeping the built-in chime.")
-            return
+            return "Choose a local audio file on this Mac."
         }
         let seconds = Self.duration(of: url)
         let stored = ChimeSettingsImport.storedPath(path: url.path, readable: true, seconds: seconds)
         guard !stored.isEmpty else {
             log.error("chosen chime file is not a short regular audio file. Keeping the built-in chime.")
-            return
+            return "Choose a short readable audio file (under \(Int(ChimeAudioLimits.maxSeconds)) seconds)."
         }
         let bookmark = (try? url.bookmarkData(options: [.withSecurityScope, .securityScopeAllowOnlyReadAccess]))
             ?? (try? url.bookmarkData())
         ChimeSettingsPersistence.saveBookmark(bookmark, event: event, defaults: .standard)
         SettingsStore.shared.set(ChimeSettingsKey.pathID(event), stored)
         reload()
+        return nil
     }
 
     /// Header length only. Zero when the file cannot be read as audio, so it is not stored.
@@ -134,20 +163,37 @@ final class LockChimeController {
     private func handle(_ signal: ChimeSignal) {
         switch debouncer.receive(signal, at: ProcessInfo.processInfo.systemUptime) {
         case .play(let event): startPlayback(event, obeySettings: true)
-        case .cancel: player.stop()
+        case .cancel:
+            playGeneration &+= 1
+            player.stop()
+            if engine.isRunning { engine.stop() }
         case .none: break
+        }
+    }
+
+    private func handleEngineConfigurationChange() {
+        playGeneration &+= 1
+        player.stop()
+        if engine.isRunning { engine.stop() }
+        if graphReady {
+            engine.disconnectNodeOutput(player)
+            engine.detach(player)
+            graphReady = false
         }
     }
 
     // MARK: Audio
 
     private func startPlayback(_ event: ChimeEvent, obeySettings: Bool) {
-        if obeySettings, !ChimePlaybackGate.allows(
-            enabled: settings.enabled,
-            focusActive: Self.focusIsActive,
-            soundFeedback: ExtraPreferences.shared.soundsOn,
-            meeting: MeetingState.active,
-            focusKnown: Self.focusIsKnown) { return }
+        if obeySettings {
+            let focus = Self.readFocusState()
+            if !ChimePlaybackGate.allows(
+                enabled: settings.enabled,
+                focusActive: focus.active,
+                soundFeedback: ExtraPreferences.shared.soundsOn,
+                meeting: MeetingState.active,
+                focusKnown: focus.known) { return }
+        }
         guard let buffer = chosen[event] ?? builtIn[event], prepareEngine() else { return }
         player.volume = Float(min(max(settings.volume, 0), 1))
         if !engine.isRunning {
@@ -156,19 +202,29 @@ final class LockChimeController {
                 return
             }
         }
-        player.scheduleBuffer(buffer, at: nil, options: .interrupts, completionHandler: nil)
+        playGeneration &+= 1
+        let generation = playGeneration
+        player.scheduleBuffer(buffer, at: nil, options: .interrupts, completionCallbackType: .dataPlayedBack) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self, self.playGeneration == generation else { return }
+                self.player.stop()
+                if self.engine.isRunning { self.engine.stop() }
+            }
+        }
         player.play()
     }
 
-    /// Focus status, only when Zeus may already read it. This does not ask for permission.
-    /// Unknown status fails quiet: `focusIsKnown` is false and the gate does not play.
-    private static var focusIsKnown: Bool {
-        INFocusStatusCenter.default.authorizationStatus == .authorized
-    }
-
-    private static var focusIsActive: Bool {
-        guard focusIsKnown else { return false }
-        return INFocusStatusCenter.default.focusStatus.isFocused == true
+    /// Reads Focus status without ever prompting. When Focus permission has not been requested,
+    /// checks the local Focus store read-only; if still unavailable, default-on chimes stay audible.
+    private static func readFocusState() -> (known: Bool, active: Bool) {
+        if INFocusStatusCenter.default.authorizationStatus == .authorized {
+            return (true, INFocusStatusCenter.default.focusStatus.isFocused == true)
+        }
+        switch MenuBarFocusReader.currentState() {
+        case .on: return (true, true)
+        case .off: return (true, false)
+        case .unknown: return (true, false)
+        }
     }
 
     private func storeBuiltIn() {
@@ -255,6 +311,7 @@ final class LockChimeController {
     }
 
     private nonisolated static func storeRefreshedBookmark(_ url: URL, stale: Bool, event: ChimeEvent) {
+        guard stale else { return }
         let fresh = (try? url.bookmarkData(options: [.withSecurityScope, .securityScopeAllowOnlyReadAccess]))
             ?? (try? url.bookmarkData())
         guard let replacement = ChimeBookmark.replacement(stale: stale, refreshed: fresh) else { return }
@@ -293,8 +350,11 @@ final class LockChimeController {
         var clientDescription = client.streamDescription.pointee
         let propertySize = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
         guard ExtAudioFileSetProperty(extended, kExtAudioFileProperty_ClientDataFormat, propertySize, &clientDescription) == noErr else { return nil }
-        guard let buffer = AVAudioPCMBuffer(pcmFormat: client, frameCapacity: AVAudioFrameCount(frames)) else { return nil }
-        var count = UInt32(frames)
+        let maxClientFrames = Int((ChimeAudioLimits.maxSeconds * ChimeTone.sampleRate).rounded(.up))
+        let resampled = Int((Double(frames) * ChimeTone.sampleRate / format.mSampleRate).rounded(.up)) + 16
+        let capacity = min(maxClientFrames, max(frames, resampled))
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: client, frameCapacity: AVAudioFrameCount(capacity)) else { return nil }
+        var count = UInt32(capacity)
         guard ExtAudioFileRead(extended, &count, buffer.mutableAudioBufferList) == noErr, count > 0 else { return nil }
         buffer.frameLength = count
         return buffer

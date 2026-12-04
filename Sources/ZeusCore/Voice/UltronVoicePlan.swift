@@ -11,24 +11,23 @@ public enum UltronVoicePlan {
         case system
     }
 
-    /// Default order is the local voice. A cloud key does not change it.
+    /// Default order: ElevenLabs when a valid key is saved, else local Kokoro, else the Mac voice.
     public static func preferred(kokoroReady: Bool, elevenLabsKeyValid: Bool) -> Engine {
-        _ = elevenLabsKeyValid
+        if elevenLabsKeyValid { return .elevenLabs }
         return kokoroReady ? .kokoro : .system
     }
 
     /// The engine a launch starts on. Only an explicit owner pick (`voice.engine.userSelected`) beats the
-    /// local default. A saved key is not a pick.
+    /// default order (ElevenLabs when a valid key is saved, else Kokoro, else the Mac voice).
     public static func initialEngine(stored: Engine?, userSelected: Bool, kokoroReady: Bool, elevenLabsKeyValid: Bool) -> Engine {
         if let stored, userSelected { return stored }
         return preferred(kokoroReady: kokoroReady, elevenLabsKeyValid: elevenLabsKeyValid)
     }
 
-    /// The provider shown in Settings when the owner never picked one. A key does not select a cloud voice.
+    /// The provider shown in Settings when the owner never picked one.
     public static func defaultProvider(kokoroReady: Bool, elevenLabsKeyValid: Bool) -> VoiceTTSProvider {
         _ = kokoroReady
-        _ = elevenLabsKeyValid
-        return .kokoro
+        return elevenLabsKeyValid ? .elevenLabs : .kokoro
     }
 
     /// How long ElevenLabs stays out of the chain after a failed request: a bad key or empty credits

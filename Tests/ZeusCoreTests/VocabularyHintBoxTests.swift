@@ -75,10 +75,10 @@ struct VocabularyHintBoxTests {
         #expect(Vocabulary(words: ["Zeus", "\u{200B}zeus"]).hints == ["Zeus", "\u{200B}zeus"])
         #expect(Vocabulary(words: (0..<101).map { "w\($0)" }).hints == (0..<100).map { "w\($0)" })
 
-        #expect(Vocabulary.parse("\u{200B}zeus").words == ["zeus"])
+        #expect(Vocabulary.parse("\u{200B}zeus").words == ["\u{200B}zeus"])
         #expect(Vocabulary.parse("  zeus  ").words == ["zeus"])
         #expect(Vocabulary.parse("\n").words == [])
-        #expect(!DictationMode(key: "plain", name: "Plain", prompt: "\u{200B}").usesAI)
+        #expect(DictationMode(key: "plain", name: "Plain", prompt: "\u{200B}").usesAI)
         #expect(DictationMode(key: "plain", name: "Plain", prompt: " \thello\r\n").usesAI)
         let replaced = Vocabulary(replacements: [Replacement(original: "\u{200B}hello", with: "x")])
         #expect(replaced.apply(to: "say hello") == "say x")

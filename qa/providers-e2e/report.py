@@ -116,10 +116,13 @@ def stage_package(root: Path, work: Path) -> Path:
         (sources / path.name).symlink_to(path)
     for name in ("VoiceTTSProvider.swift", "VoiceProviderKeychain.swift"):
         (sources / name).symlink_to(root / "Sources" / "ZeusCore" / "Voice" / name)
-    for name in ("VoiceProviderE2EJourneyTests.swift", "VoiceProviderLiveContractTests.swift"):
-        source = root / "Tests" / "ZeusCoreTests" / name
+    for relative in (
+        Path("Tests/ZeusCoreTests/VoiceProviderE2EJourneyTests.swift"),
+        Path("Tests/ZeusAppTests/VoiceProviderLiveContractTests.swift"),
+    ):
+        source = root / relative
         if source.exists():
-            (tests / name).symlink_to(source)
+            (tests / source.name).symlink_to(source)
     (package / "Package.swift").write_text(
         "// swift-tools-version: 6.0\nimport PackageDescription\n"
         "let package = Package(name: \"providers-e2e\", targets: [\n"

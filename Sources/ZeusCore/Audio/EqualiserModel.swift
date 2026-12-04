@@ -123,6 +123,7 @@ extension AppSoundSettings {
         gains.append(contentsOf: [Double](repeating: 0, count: EqualiserParameters.bandCount - gains.count))
         copy.gainsDB = gains
         copy.volume = volume.isNaN ? 1 : min(max(volume, 0), 1)
+        copy.boost = boost.isFinite ? min(max(boost, 1), EqualiserParameters.boostCeiling) : 1
         return copy
     }
 
@@ -130,13 +131,13 @@ extension AppSoundSettings {
     public var isNeutral: Bool {
         guard shapes else { return true }
         let settings = clamped()
-        return settings.volume == 1 && settings.gainsDB.allSatisfy { $0 == 0 }
+        return settings.volume == 1 && settings.boost == 1 && settings.gainsDB.allSatisfy { $0 == 0 }
     }
 
     /// What the render callback gets for this app. With the switch off it is a bypass.
     public var parameters: EqualiserParameters {
         let settings = clamped()
-        return EqualiserParameters(gainsDB: settings.gainsDB, volume: settings.volume, bypass: !shapes)
+        return EqualiserParameters(gainsDB: settings.gainsDB, volume: settings.volume, bypass: !shapes, boost: settings.boost)
     }
 }
 

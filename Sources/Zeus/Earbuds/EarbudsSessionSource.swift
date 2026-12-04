@@ -97,6 +97,8 @@ final class LiveEarbudsSessionSource: EarbudsSessionReading, @unchecked Sendable
         self.install = install
     }
 
+    deinit { stop() }
+
     /// The source that registers the four system names. Tests do not call this.
     static func live() -> LiveEarbudsSessionSource {
         LiveEarbudsSessionSource(install: EarbudsSessionHardware.install)

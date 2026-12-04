@@ -126,10 +126,10 @@ struct MenuBarSoundTests {
         #expect(MenuBarSoundSwitches.allOn.apps)
     }
 
-    @Test func aMissingStoredChoiceStaysOn() {
-        #expect(MenuBarSoundSwitches.resolved(microphone: nil, apps: nil) == .allOn)
-        let stored = MenuBarSoundSwitches.resolved(microphone: false, apps: nil)
-        #expect(stored == MenuBarSoundSwitches(microphone: false, apps: true))
+    @Test func aMissingStoredChoiceStaysOff() {
+        #expect(MenuBarSoundSwitches.resolved(microphone: nil, apps: nil) == .allOff)
+        let stored = MenuBarSoundSwitches.resolved(microphone: true, apps: nil)
+        #expect(stored == MenuBarSoundSwitches(microphone: true, apps: false))
         #expect(MenuBarSoundLane.microphone.storageKey == "sound.menuBar.microphone")
         #expect(MenuBarSoundLane.apps.storageKey == "sound.menuBar.apps")
     }

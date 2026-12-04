@@ -1,3 +1,4 @@
+import AppKit
 import CoreGraphics
 import Foundation
 import Testing
@@ -432,5 +433,70 @@ struct TalkVisualTurnTests {
             _ = await ultron.runScriptedTurn(transcript: "does it work", screenshots: [], replay: (id: "claude", events: events))
             #expect(log.events.filter { $0.hasPrefix("line ") } == ["line Fine, that works."])
         }
+    }
+
+    @Test func explainAskRouteTablesDispatchAcrossAllShardsThroughExplainHost() {
+        _ = NSApplication.shared
+        let totalRoutes =
+            VoiceTurnController.explainAskRoutesGroup1.count
+            + VoiceTurnController.explainAskRoutesGroup3.count
+            + VoiceTurnController.explainAskRoutesGroup4.count
+            + VoiceTurnController.explainAskRoutesGroup5.count
+            + VoiceTurnController.explainAskRoutesGroup6.count
+        #expect(totalRoutes >= 450, "all five explain-ask route tables must remain populated")
+
+        let priorSpeakReplies = SettingsStore.shared.string("voice.speakReplies")
+        SettingsStore.shared.set("voice.speakReplies", "true")
+
+        let log = TurnLog()
+        let host = controller(consent: true, log: log)
+        host.seams = .silent()
+        defer {
+            host.clearDrawingForNewTurn()
+            host.buddy.idle()
+            host.buddy.stop()
+            SettingsStore.shared.set("voice.speakReplies", priorSpeakReplies)
+        }
+
+        // Shard 1 (VoiceTurnExplainCards1, Group 3): spoken + drawn via deliverExplainPlan.
+        let shard1 = host.answerExplainAsk(in: VoiceTurnController.explainAskRoutesGroup3, transcript: "is caps lock on", speak: true)
+        #expect(shard1 != nil)
+        #expect(shard1?.spoken == "Caps Lock is on." || shard1?.spoken == "Caps Lock is off.")
+        #expect(log.events.contains { $0.hasPrefix("begin marks=") })
+        #expect(log.events.contains("reveal 0"))
+        #expect(log.events.contains { $0.hasPrefix("line Caps Lock is ") })
+
+        // Shard 2 (VoiceTurnExplainCards2, Group 6): silent mode draws without speaking.
+        log.events.removeAll()
+        let shard2 = host.answerExplainAsk(in: VoiceTurnController.explainAskRoutesGroup6, transcript: "how is proactive set", speak: false)
+        #expect(shard2 != nil)
+        #expect(!(shard2?.spoken.isEmpty ?? true))
+        #expect(log.events.contains { $0.hasPrefix("begin marks=") })
+        #expect(log.events.contains("reveal 0"))
+        #expect(!log.events.contains { $0.hasPrefix("line ") }, "speak: false must not invoke the speaker")
+
+        // Shard 3 (VoiceTurnExplainCards3, Group 6): clipboard text/files route.
+        log.events.removeAll()
+        let shard3 = host.answerExplainAsk(in: VoiceTurnController.explainAskRoutesGroup6, transcript: "how many clipboard text items", speak: true)
+        #expect(shard3 != nil)
+        #expect(!(shard3?.spoken.isEmpty ?? true))
+        #expect(log.events.contains { $0.hasPrefix("begin marks=") })
+        #expect(log.events.contains("reveal 0"))
+        #expect(log.events.contains { $0.hasPrefix("line ") })
+
+        // Shard 4 (VoiceTurnExplainCards4, Group 6): equaliser stop button route.
+        log.events.removeAll()
+        let shard4 = host.answerExplainAsk(in: VoiceTurnController.explainAskRoutesGroup6, transcript: "what does the equaliser stop button say", speak: true)
+        #expect(shard4 != nil)
+        #expect(!(shard4?.spoken.isEmpty ?? true))
+        #expect(log.events.contains { $0.hasPrefix("begin marks=") })
+        #expect(log.events.contains("reveal 0"))
+        #expect(log.events.contains { $0.hasPrefix("line ") })
+
+        // Unmatched transcript returns nil without triggering draw or speech.
+        log.events.removeAll()
+        let miss = host.answerExplainAsk(in: VoiceTurnController.explainAskRoutesGroup6, transcript: "completely unrelated prompt", speak: true)
+        #expect(miss == nil)
+        #expect(log.events.isEmpty)
     }
 }

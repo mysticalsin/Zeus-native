@@ -47,10 +47,11 @@ public struct MenuBarAppSwitcherChoice: Equatable, Sendable {
     public init(enabled: Bool) { self.enabled = enabled }
 
     public static let on = Self(enabled: true)
+    public static let off = Self(enabled: false)
 
-    /// A missing stored choice stays on.
+    /// A missing stored choice stays off until turned on.
     public static func resolved(stored: Bool?) -> Self {
-        Self(enabled: stored ?? true)
+        Self(enabled: stored ?? false)
     }
 }
 

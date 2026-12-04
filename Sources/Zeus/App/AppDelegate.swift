@@ -2,6 +2,7 @@ import AppKit
 import Carbon.HIToolbox
 import SwiftUI
 import ZeusCore
+import ZeusWhisperKit
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -112,6 +113,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        avatarFeedTimer?.invalidate()
+        avatarFeedTimer = nil
+        sensitiveCueTask?.cancel()
+        sensitiveCueTask = nil
+        if let observer = talkChordDefaultsObserver { NotificationCenter.default.removeObserver(observer); talkChordDefaultsObserver = nil }
+        if let observer = pointingSettingsObserver { NotificationCenter.default.removeObserver(observer); pointingSettingsObserver = nil }
+        if let observer = tilingSettingsObserver { NotificationCenter.default.removeObserver(observer); tilingSettingsObserver = nil }
+        cancelTalkChordVoiceOverWatch?()
+        cancelTalkChordVoiceOverWatch = nil
         // The sound readout's timer goes with the process. The icon itself is the status item.
         menuBarSound?.stop()
         // Quitting while Zeus listens or speaks must not leave the Mac's output at the lowered volume.
@@ -122,6 +132,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         equaliser?.shutdown()
         // The copy readout's timer goes with the process. The icon itself is the status item.
         menuBarClipboard?.stop()
+        topBarServices?.stop()
+        if on(.facePresence) { FacePresenceController.shared.stop() }
+        if on(.notchUI) { notch.stop() }
+        if on(.buddy) { buddy.stop() }
         if on(.lockChimes) { LockChimeController.shared.stop() }
         // Tiling removes its key tap, observers and overlays. It never moves a window on the way out. The controller
         // is not even made when the service is denied.
@@ -144,6 +158,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menuBarBrightness?.stop()
         // menuBarTrueTone: the True Tone watch ends with the process. The icon stays the status item.
         menuBarTrueTone?.stop()
+        MusicLaunchBlockerController.shared.stop()
+        SleepBluetoothController.shared.stop()
+        DockUtilityController.shared.stop()
+        MouseUtilityController.shared.stop()
+        FinderUtilityController.shared.stop()
+        CameraPreviewController.shared.close()
+        QuickUtilitiesController.shared.stopCleaningLock()
+        QuickUtilitiesController.shared.closeRadialMenu()
+        QuickUtilitiesController.shared.closeScratchpad()
+        CommandBarController.shared.close()
+        ScreenUtilitiesController.shared.cancelOCRSelection()
+        DisplayDeskController.shared.stop()
+        GeminiVoiceStudio.shared.stopAudio()
+        GeminiLiveController.shared.stop()
+        MachineGlanceModel.shared.stopAll()
     }
 
     /// A voice saved outside the app (a script, another ZEUS) is picked up when the app comes forward.
@@ -274,7 +303,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Teleprompter under the camera, hidden from screen shares while it runs.
         if on(.teleprompter) {
             teleprompter = TeleprompterController(topBar: topBar)
-            teleprompter.setPrivate = { [weak self] hidden in self?.teleprompterPrivate = hidden }
+            teleprompter.setPrivate = { [weak self] hidden in
+                self?.teleprompterPrivate = hidden
+                ZeusWindowSharing.refreshFromAppState(teleprompterSessionHidden: hidden)
+            }
             teleprompter.start()
         }
         if on(.prompterWatcher) {
@@ -296,6 +328,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Insomnia: undo a lid-closed session a crash left behind, and read whether the admin rule is set up.
         if on(.insomniaLaunch), !TopBarStyle.isSnapshot { InsomniaController.shared.launch() }
         topBar.openSettings = { [weak self] in self?.showSettings() }
+        DeepLinks.openSettings = { [weak self] section in
+            let key = section?.lowercased()
+            self?.showSettings(GSSection.allCases.first { $0.rawValue.lowercased() == key && $0.isShown }
+                ?? section.flatMap(GSSection.matching).flatMap { $0.isShown ? $0 : nil })
+        }
         topBar.openPermissions = { [weak self] in self?.showPermissions() }
         // Typed chat: one store behind the notch Chat tab and the floating window.
         if on(.chatBrain) {
@@ -355,7 +392,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if on(.voiceTurn) { FastActions.shared.topBar = topBar }
         if on(.appIndex) { AppIndex.shared.start() }
         if on(.projectScanner) { ProjectScanner.shared.start() }
-        if on(.topBarServices) { topBarServices.onTimerFinished = { [weak self] in self?.voice?.timerFinished() } }
+        if on(.topBarServices) {
+            topBarServices.onTimerFinished = { [weak self] in self?.voice?.timerFinished() }
+            // Each opt-in utility defaults to off and installs zero hooks or permission prompts while off.
+            SleepBluetoothController.shared.launch()
+            MusicLaunchBlockerController.shared.hasActiveMedia = { [weak self] in
+                self?.topBar.nowPlaying?.isPlaying == true
+            }
+            MusicLaunchBlockerController.shared.sync()
+            DockUtilityController.shared.sync()
+            MouseUtilityController.shared.sync()
+            FinderUtilityController.shared.sync()
+            MachineGlanceModel.shared.syncBackgroundAlerts(topBar: topBar)
+        }
         if on(.macControl) { startMacControl() }
         if on(.avatarFeed) { startAvatarFeed() }
         if on(.shortcuts) { registerShortcuts() }
@@ -370,8 +419,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             IntelligenceCenter.shared.onDecided = { [weak self] engine, intent in self?.topBar.show(.decided(engine: engine, summary: intent)) }
         }
         notch.allowKeyboard { [weak self] in
-            guard let tab = self?.notch.topBar?.selectedTab else { return false }
-            return (tab == .todo || tab == .reminders || tab == .chat) && self?.notch.model.presentation == .panel
+            guard self?.notch.model.presentation == .panel,
+                  let tab = self?.notch.topBar?.selectedTab else { return false }
+            if tab == .recordly { return RecordlyController.shared.isCountingDown }
+            return tab == .todo || tab == .reminders || tab == .chat || tab == .clipboard
+                || tab == .home || tab == .calendar || tab == .scribe
         }
         AgentHub.shared.notch = notch
         if on(.notificationPeeker) {
@@ -1104,6 +1156,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         commands.onDebugOpenSettings = { [weak self] sectionName -> Bool in
             guard let self else { return false }
             self.panel?.close()
+            if self.notch.model.presentation == .panel { self.notch.show(.closed) }
             if let sectionName, !sectionName.isEmpty {
                 guard let section = GSSection.matching(sectionName) else {
                     return false
@@ -1139,6 +1192,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.topBar.selectedTab = tab
             self.notch.show(.panel)
             return true
+        }
+        commands.onTopBar = { [weak self] in
+            self?.topBar
+        }
+        commands.onNotchVisibility = { [weak self] open in
+            self?.notch.show(open ? .panel : .closed)
         }
         commands.onDebugHUDState = { [weak self] in
             self?.topBar.hudStateJSON() ?? "{}"
@@ -1187,8 +1246,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         commands.onDebugHandsLive = { [weak self] in
             guard let self else { return "FAIL no app" }
+            defer {
+                self.buddy.idle()
+                self.buddy.hideCaptionNow()
+                AvatarStatus.shared.set(\.turn, .idle)
+            }
             return HandsLive.run { cue in
-                let point = CGPoint(x: cue.x, y: cue.y)
+                let screenHeight = NSScreen.screens.first?.frame.maxY ?? 0
+                let point = CGPoint(x: CGFloat(cue.x), y: screenHeight > 0 ? screenHeight - CGFloat(cue.y) : CGFloat(cue.y))
                 self.buddy.point(to: point, label: cue.label)
             } onPreview: { preview in
                 self.notch.model.workBehind = preview
@@ -1297,7 +1362,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.topBar.show(.hint("A link asked Zeus to start dictation. Press the dictation key or mic here to begin."))
         }
         DeepLinks.openSettings = { [weak self] section in
-            self?.showSettings(GSSection.allCases.first { $0.rawValue.lowercased() == section && $0.isShown })
+            let key = section?.lowercased()
+            self?.showSettings(GSSection.allCases.first { $0.rawValue.lowercased() == key && $0.isShown }
+                ?? section.flatMap(GSSection.matching).flatMap { $0.isShown ? $0 : nil })
         }
         DeepLinks.handle(urls)
     }
@@ -1411,7 +1478,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func pointingController() -> PointingController {
         if let pointing { return pointing }
-        let acquire: () throws -> Void = { [weak self] in
+        let acquireMic: () throws -> Void = { [weak self] in
             guard let self, !self.topBar.isDictating, self.voice?.isListening != true,
                   !ScribeController.shared.phase.isActive,
                   ![RecordlyController.Phase.starting, .recording, .stopping].contains(RecordlyController.shared.phase) else {
@@ -1421,9 +1488,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             WakeWordController.shared.talkKeyHeld = true
             ExplanationAudioArbitration.onTakeover = { [weak self] in self?.pointing?.interrupt() }
         }
-        let release = {
+        let releaseMic = {
             ExplanationAudioArbitration.onTakeover = nil
             WakeWordController.shared.talkKeyHeld = false
+        }
+        // TTS playback takes audio arbitration without lighting the push-to-talk hold indicator.
+        let acquireAudio: () throws -> Void = { [weak self] in
+            guard let self, !self.topBar.isDictating, self.voice?.isListening != true,
+                  !ScribeController.shared.phase.isActive,
+                  ![RecordlyController.Phase.starting, .recording, .stopping].contains(RecordlyController.shared.phase) else {
+                throw ExplanationMicrophoneError.busy
+            }
+            self.voice?.stopSpeaking()
+            ExplanationAudioArbitration.onTakeover = { [weak self] in self?.pointing?.interrupt() }
+        }
+        let releaseAudio = {
+            ExplanationAudioArbitration.onTakeover = nil
         }
         let providers = PointingProviders(
             anyLLM: { (AIConnections.shared.anyLLM, AIConnections.shared.anyLLMCredential()) },
@@ -1431,7 +1511,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             anyLLMComplete: { AIConnections.shared.anyLLM.isComplete })
         // In memory only: a desktop session is never written to disk.
         let controller = ExplanationController(provider: providers.model, speechProvider: providers.speech,
-            microphone: ExplanationMicrophone(acquire: acquire, release: release), acquireAudio: acquire, releaseAudio: release)
+            microphone: ExplanationMicrophone(acquire: acquireMic, release: releaseMic), acquireAudio: acquireAudio, releaseAudio: releaseAudio)
+        controller.reduceMotion = Motion.reduced
         controller.localInput = dictation?.whisperKit
         let marker = PointingController.Marker(
             listen: { [weak self] in self?.buddy.listen() },
@@ -1441,6 +1522,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let pointing = PointingController(explanation: controller, marker: marker,
             prepare: { await providers.prepareTurn() },
             recordAudio: { providers.recordFirstAudio(secondsSinceRelease: $0) })
+        pointing.say = { [weak self] text in self?.voice?.say(text) }
+        controller.microphone.onLevelChanged = { [weak self] level in
+            guard let self else { return }
+            self.topBar.micLevel = level
+            self.buddy.model.audioLevel = level > 0 ? level : nil
+        }
+        pointing.onPTTStateChanged = { [weak self] held, listening in
+            guard let self else { return }
+            if self.topBar.talkHeld != held { self.topBar.talkHeld = held }
+            if self.topBar.micListening != listening { self.topBar.micListening = listening }
+            if !held && !listening {
+                self.topBar.micLevel = 0
+                self.buddy.model.audioLevel = nil
+            }
+        }
         pointing.onNotice = { [weak self] notice in
             switch notice {
             case .hint(let text): self?.topBar.show(.hint(text))
@@ -1454,6 +1550,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         buddy.onPointingClick = { [weak pointing] point in
             if WalkthroughController.shared.isRunning { return true }
             return pointing?.guideClick(at: point) ?? false
+        }
+        buddy.onPointingReturnedHome = { [weak pointing] in
+            pointing?.guideReturnedHome()
         }
         return pointing
     }
@@ -1606,12 +1705,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         let stop = menu.addItem(withTitle: "Stop Speaking", action: #selector(stopSpeakingFromMenu), keyEquivalent: "")
         stop.target = self
-        stop.isEnabled = voice?.isSpeaking == true || explanation?.isBusy == true
+        stop.isEnabled = voice?.isSpeaking == true
+            || explanation?.isBusy == true
+            || pointing?.explanation.isBusy == true
+            || (pointing != nil && pointing?.state != .idle)
+            || pointing?.explanation.overlayVisible == true
         menu.autoenablesItems = false
         menu.addItem(.separator())
         menu.addItem(ScreenShareQuickToggle.menuItem(target: self, action: #selector(toggleScreenShareFromMenu)))
         ScreenShareQuickToggle.installCatcher(on: menu)
         menu.addItem(.separator())
+        if let menuBarMeters {
+            for item in menuBarMeters.menuItems() { menu.addItem(item) }
+            menu.addItem(.separator())
+        }
         if let menuBarSound {
             for item in menuBarSound.menuItems() { menu.addItem(item) }
             menu.addItem(.separator())
@@ -1653,7 +1760,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard on(.teleprompter) else { return }
         PrompterHub.shared.toggle()
     }
-    @objc private func stopSpeakingFromMenu() { explanation?.stop(); voice?.stopSpeaking() }
+    @objc private func stopSpeakingFromMenu() { pointing?.interrupt(); explanation?.stop(); voice?.stopSpeaking() }
     @objc private func openSettingsFromMenu() { showSettings() }
     @objc private func toggleScreenShareFromMenu() {
         guard ScreenShareQuickToggle.allowMenuAction() else { return }
@@ -1766,6 +1873,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func showSettings(_ section: GSSection? = nil) {
         guard on(.settingsWindow) else { return }
         panel.close()
+        if notch.model.presentation == .panel { notch.show(.closed) }
         glanceSettings.show(section)
     }
 
@@ -1788,6 +1896,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func showPermissions() {
         guard on(.settingsWindow) else { return }
         panel.close()
+        if notch.model.presentation == .panel { notch.show(.closed) }
         permissions.refresh()
         glanceSettings.show(.permissions)
     }
@@ -1803,6 +1912,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let agentsAwake = KeepAwake(kind: .system)
     private let notificationPeeker = NotificationPeeker()
     private var menuBarBadgeHost: NSHostingView<MenuBarUpdateBadge>?
+    private var avatarFeedTimer: Timer?
 
     /// Builds the equaliser with its live ports and runs the launch housekeeping. Only the owner's own stored switch
     /// starts it, so a switch left on carries over and one left off leaves no listener, no tap and no prompt.
@@ -1828,6 +1938,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             observesSystem: true)
         controller.launch(switchOn: SettingsStore.shared.bool("audio.equaliser"))
         equaliser = controller
+        SoundDeskModel.shared.bindEqualiser(controller)
     }
 
     /// Actions and live facts behind catalog rows (Settings, generated from the Glance inventory).
@@ -1852,6 +1963,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 LockChimeController.shared.reload()
             case AudioSpectrumService.sensitivityKey: AudioSpectrumService.shared.sensitivityChanged()
             case "screen.roundBottomCorners", "screen.cornerRadius": ScreenCornerOverlay.shared.settingsChanged()
+            case MusicLaunchBlockerPolicy.settingID: MusicLaunchBlockerController.shared.sync()
+            case SleepBluetoothPolicy.settingID: SleepBluetoothController.shared.sync()
+            case DockUtilityPolicy.previewSettingID, DockUtilityPolicy.clickActionsSettingID:
+                DockUtilityController.shared.sync()
+            case MouseUtilityTransform.reverseWheelSettingID,
+                 MouseUtilityTransform.smoothScrollSettingID,
+                 MouseUtilityTransform.linearAccelSettingID,
+                 MouseUtilityTransform.sideButtonsSettingID,
+                 MouseUtilityTransform.debounceSettingID:
+                MouseUtilityController.shared.sync()
+            case FinderCutPastePolicy.settingID:
+                FinderUtilityController.shared.sync()
+            case SystemTelemetryAlerts.alertsSettingID:
+                MachineGlanceModel.shared.syncBackgroundAlerts(topBar: self?.topBar)
+            case ClipboardAutoClearPolicy.enabledSettingID, ClipboardAutoClearPolicy.durationSettingID:
+                self?.topBarServices?.syncClipboardAutoClear()
+            case CameraPreviewController.settingID:
+                CameraPreviewController.shared.sync()
             default: break
             }
         }
@@ -1957,10 +2086,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         feedTicks += 1
         if now.timeIntervalSince(lastMeetingCheck) >= 2 {
             lastMeetingCheck = now
-            MeetingState.refresh(ownMicInUse: topBar.isDictating || AvatarStatus.shared.current == .listening)
+            let ownMic = topBar.isDictating
+                || AvatarStatus.shared.current == .listening
+                || WakeWordController.shared.listening
+                || ScribeController.shared.isRecording
+                || GeminiLiveController.shared.isRunning
+                || ((PolyglotController.shared.isListening || PolyglotController.shared.isStarting)
+                    && PolyglotController.shared.activeSource != .system)
+            MeetingState.refresh(ownMicInUse: ownMic)
             earbudsWatch.poll()
             let agents = Dictionary(grouping: notch.model.sessions, by: \.agent).map { "\($0.key) · \($0.value.count)" }.sorted()
-            options.statusOverrides["diag.agents"] = agents.isEmpty ? (false, "None yet") : (true, agents.joined(separator: ", "))
+            let nextAgents: (Bool, String) = agents.isEmpty ? (false, "None yet") : (true, agents.joined(separator: ", "))
+            let currentAgents = options.statusOverrides["diag.agents"]
+            if currentAgents?.0 != nextAgents.0 || currentAgents?.1 != nextAgents.1 {
+                options.statusOverrides["diag.agents"] = nextAgents
+            }
         }
         let show = SettingsStore.shared.bool(ZeusScreenSharePolicy.showInSharingKey)
         let policyHidden = !ZeusScreenSharePolicy.zeusSurfacesVisible(
@@ -1970,8 +2110,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
         if policyHidden != lastHidden {
             lastHidden = policyHidden
+            ZeusWindowSharing.refreshFromAppState(teleprompterSessionHidden: teleprompterPrivate)
         }
-        ZeusWindowSharing.refreshFromAppState(teleprompterSessionHidden: teleprompterPrivate)
     }
 
     /// Puts the Carbon registration that takes Control-Option-Space in step with the chord the clash rule allows right now, and
@@ -2046,6 +2186,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         earbudsWatch.present = { [weak self] facts, id, speak in
             self?.earbudsNotch.present(facts, id: id, speak: speak)
         }
+        earbudsWatch.presentLevels = { [weak self] facts, id in
+            self?.earbudsNotch.present(facts, id: id, speak: false, kind: .levels)
+        }
+        earbudsWatch.onStatus = { [weak self] facts in
+            self?.earbudsNotch.updateStatus(facts)
+        }
         WalkthroughController.shared.buddy = buddy
         WalkthroughController.shared.say = { [weak self] text in self?.voice.walkthroughSaid(text) }
         AnnotationController.shared.onMark = { [weak self] prompt, shots in
@@ -2063,6 +2209,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// One feed tick, then the next one: 4 Hz while something is live (voice, approval,
     /// prompter), 1 Hz when ZEUS is idle, so an idle Mac wakes it a quarter as often.
     private func scheduleAvatarFeed(after interval: TimeInterval) {
+        avatarFeedTimer?.invalidate()
         let feed = Timer.scheduledTimer(withTimeInterval: interval, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
@@ -2075,19 +2222,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 avatar.set(\.prompting, phase == .countdown || phase == .rolling || phase == .paused)
                 self.feedExtras()
                 // Assign only on change: an equal write still wakes every observing view.
-                let listening = self.voice?.isListening ?? false
+                let pointingHeld = self.pointing?.state == .listening || self.pointing?.state == .drawing
+                let pointingListening = self.pointing?.explanation.microphone.state == .listening
+                if let pointingController = self.pointing?.explanation {
+                    let reduced = Motion.reduced
+                    if pointingController.reduceMotion != reduced { pointingController.reduceMotion = reduced }
+                }
+                let listening = (self.voice?.isListening ?? false) || pointingListening
                 if self.topBar.micListening != listening { self.topBar.micListening = listening }
                 let level = Double(self.buddy.model.audioLevel ?? 0)
                 if self.topBar.micLevel != level { self.topBar.micLevel = level }
-                let held = WakeWordController.shared.talkKeyHeld
+                let held = WakeWordController.shared.talkKeyHeld || pointingHeld
                 if self.topBar.talkHeld != held { self.topBar.talkHeld = held }
             }
         }
         feed.tolerance = interval * 0.4
+        avatarFeedTimer = feed
     }
 
     private var feedIsLive: Bool {
         (voice?.isSpeaking ?? false) || (voice?.isListening ?? false) || WakeWordController.shared.talkKeyHeld
+            || pointing?.state == .listening || pointing?.state == .drawing
+            || (pointing?.explanation.isBusy ?? false)
             || topBar.isDictating || notch.model.approval != nil
             || [.countdown, .rolling, .paused].contains(topBar.roll.phase)
     }

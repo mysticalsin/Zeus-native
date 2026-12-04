@@ -33,6 +33,7 @@ final class DriveController {
 
     /// The Privacy menu speaks how much Zeus may drive. It does not start a drive.
     static var speakDrive: () -> Void = {}
+    private var overlayHideTask: Task<Void, Never>?
 
     /// Runs the plan; returns what to say when it did not finish.
     func perform(_ plan: DrivePlan, screenshots: [ScreenShot]) async -> String? {
@@ -44,6 +45,8 @@ final class DriveController {
         let plan = plan.labelled { AXSnapshotter.shared.model(for: $0) }
         if let refusal = plan.refusal { log("refused: \(refusal.kind.rawValue)"); return refusal.message }
         // Reserve the controller before the approval await; two approved plans must never share a run.
+        overlayHideTask?.cancel()
+        overlayHideTask = nil
         isDriving = true
         cancelled = false
         clipboardText = nil
@@ -52,9 +55,14 @@ final class DriveController {
             clipboardText = nil
             stopEscWatch()
             hideSpark()
-            Task { @MainActor in
+            overlayHideTask?.cancel()
+            overlayHideTask = Task { @MainActor [weak self] in
                 try? await Task.sleep(for: .milliseconds(600))
-                if !self.isDriving { MarkModel.shared.trail = []; MarkOverlay.shared.hide() }
+                guard !Task.isCancelled, let self, !self.isDriving else { return }
+                MarkModel.shared.trail = []
+                if MarkModel.shared.strokes.isEmpty, !MarkOverlay.shared.capturesMouse {
+                    MarkOverlay.shared.hide()
+                }
             }
         }
         let autonomy = Self.autonomy

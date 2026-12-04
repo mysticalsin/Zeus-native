@@ -93,7 +93,8 @@ final class CursorPresenceController {
     }
 
     private func wake() {
-        guard let link = displayLink, link.isPaused else { return }
+        guard let panel, let link = displayLink, link.isPaused else { return }
+        if panel.frame.insetBy(dx: -18, dy: -18).contains(NSEvent.mouseLocation) { return }
         lastTimestamp = 0
         link.isPaused = false
     }
@@ -108,6 +109,10 @@ final class CursorPresenceController {
     /// Coalesced to the display refresh (the display link), never a separate free-running timer.
     @objc private func tick(_ link: CADisplayLink) {
         guard let panel else { link.invalidate(); displayLink = nil; return }
+        if panel.frame.insetBy(dx: -18, dy: -18).contains(NSEvent.mouseLocation) {
+            link.isPaused = true
+            return
+        }
         let now = link.timestamp
         let dt = lastTimestamp == 0 ? 1.0 / 60 : min(now - lastTimestamp, 0.05)
         lastTimestamp = now

@@ -38,10 +38,10 @@ struct MenuBarMetersTests {
         #expect(MenuBarMeterSwitches.allOn.cpu)
     }
 
-    @Test func aMissingStoredChoiceStaysOn() {
-        #expect(MenuBarMeterSwitches.resolved(cpu: nil, memory: nil, battery: nil) == .allOn)
+    @Test func aMissingStoredChoiceStaysOff() {
+        #expect(MenuBarMeterSwitches.resolved(cpu: nil, memory: nil, battery: nil) == .allOff)
         let stored = MenuBarMeterSwitches.resolved(cpu: false, memory: nil, battery: true)
-        #expect(stored == MenuBarMeterSwitches(cpu: false, memory: true, battery: true))
+        #expect(stored == MenuBarMeterSwitches(cpu: false, memory: false, battery: true))
         #expect(MenuBarMeter.cpu.storageKey == "meters.menuBar.cpu")
         #expect(MenuBarMeter.memory.storageKey == "meters.menuBar.memory")
         #expect(MenuBarMeter.battery.storageKey == "meters.menuBar.battery")

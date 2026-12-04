@@ -48,8 +48,8 @@ struct MenuBarFocusTests {
         #expect(MenuBarFocusChoice(enabled: false) == MenuBarFocusChoice.resolved(stored: false))
     }
 
-    @Test func aMissingStoredChoiceStaysOn() {
-        #expect(MenuBarFocusChoice.resolved(stored: nil) == .on)
+    @Test func aMissingStoredChoiceStaysOff() {
+        #expect(MenuBarFocusChoice.resolved(stored: nil) == .off)
         #expect(MenuBarFocusChoice.resolved(stored: true) == .on)
         #expect(MenuBarFocusChoice.on.enabled)
         #expect(MenuBarFocus.storageKey == "focus.menuBar")

@@ -91,6 +91,7 @@ struct PointingControllerTests {
         controller.handle(.began); controller.handle(.began)
         #expect(calls.begins == 1)
         controller.handle(.cancelled)
+        drain()
     }
 
     @Test func deniedScreenRecordingShowsOneNoticeAndNeverCaptures() async {
@@ -98,9 +99,11 @@ struct PointingControllerTests {
         controller.handle(.began)
         await settle { !calls.notices.isEmpty }
         controller.handle(.cancelled)
+        drain()
         controller.handle(.began)
         await settle { controller.metrics.captureAttempts >= 0 && calls.begins == 2 }
         controller.handle(.cancelled)
+        drain()
         let permission = calls.notices.compactMap { notice -> String? in
             if case .permission(_, let pane) = notice { return pane } else { return nil }
         }
@@ -148,6 +151,7 @@ struct PointingControllerTests {
         controller.handle(.began)
         await settle { !calls.notices.isEmpty }
         controller.handle(.cancelled)
+        drain()
         for notice in calls.notices {
             switch notice {
             case .hint(let text), .permission(let text, _): #expect(!text.contains("—"))
@@ -192,6 +196,7 @@ struct PointingControllerTests {
         controller.handle(.began)
         #expect(controller.state == .listening && calls.begins == 2)
         controller.handle(.cancelled)
+        drain()
     }
 
     @Test func aTimedOutHoldSendsTheTurnAndExplainsWhy() {
@@ -204,6 +209,7 @@ struct PointingControllerTests {
         }
         #expect(hints.contains { $0.contains("never reported being released") && !$0.contains("—") })
         controller.interrupt()
+        drain()
     }
 
     @Test func aCancelledTurnLogsExactlyOneTraceLine() {

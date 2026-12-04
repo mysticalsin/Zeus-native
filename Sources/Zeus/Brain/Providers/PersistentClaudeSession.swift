@@ -129,7 +129,8 @@ final class PersistentClaudeRunner: @unchecked Sendable {
     }
 
     private func route(_ line: Data) {
-        let isResult = (try? JSONDecoder().decode(JSONValue.self, from: line))?["type"]?.stringValue == "result"
+        let messageType = (try? JSONDecoder().decode(JSONValue.self, from: line))?["type"]?.stringValue
+        let isResult = messageType == "result"
         var parser: StreamJSONParser?
         lock.lock()
         if ghostResults > 0 {
@@ -138,7 +139,7 @@ final class PersistentClaudeRunner: @unchecked Sendable {
             return
         }
         parser = active?.parser
-        if parser != nil { turnSawOutput = true }
+        if parser != nil, messageType != "system" { turnSawOutput = true }
         if isResult { active = nil }
         lock.unlock()
         parser?.handle(line)
@@ -174,6 +175,7 @@ final class PersistentClaudeSession: @unchecked Sendable {
         let slotName = deep ? "deep" : "fast"
         return lock.withLock {
             let existing = runners[slotName]
+            if let existing, existing.isBusy { return nil }
             let slot = existing.map {
                 PersistentCLIPolicy.Slot(launchKey: $0.launchKey, turnsServed: $0.turnsServed, startedAt: $0.startedAt, alive: $0.isAlive,
                     carriedImage: $0.carriedImage)

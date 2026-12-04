@@ -110,14 +110,18 @@ struct ZeusVoiceCards: View {
     private var designer: VoiceDesignModel { VoiceDesignModel.shared }
     private var testModel: VoiceTestModel { VoiceTestModel.shared }
     private var preview: VoicePreviewModel { VoicePreviewModel.shared }
+    private var geminiStudio: GeminiVoiceStudio { GeminiVoiceStudio.shared }
+    private var geminiLive: GeminiLiveController { GeminiLiveController.shared }
     static let automaticTitle = VoiceChoiceAsk.automatic
     /// Re-read every 30 seconds and on appear, so the OpenAI note and picker flip at the shutdown instant with the window open.
     @State private var now = Date()
+    @State private var geminiStudioExpanded = false
+    @State private var hasGeminiDotEnv = false
     private var openAINote: String? { OpenAISpeechRetirement.settingsNote(model: voice.openAIModel, baseURL: voice.openAIBaseURL, at: now) }
 
     var body: some View {
         GSCard {
-            GSRow(symbol: "key", title: "ElevenLabs key", text: voice.elevenKeySaved ? "Saved in Keychain. Zeus uses ElevenLabs only when you pick it below." : "Optional cloud voice. Create a key at elevenlabs.io, then paste it here. Stored only in your Keychain. A saved key does not select this voice.") {
+            GSRow(symbol: "key", title: "ElevenLabs key", text: voice.elevenKeySaved ? "Saved in Keychain." : "Stored only in your Keychain.") {
                 HStack(spacing: 10) {
                     SecureField(voice.elevenKeySaved ? "Saved" : "Paste a key", text: Binding(get: { voice.elevenKeyDraft }, set: { voice.elevenKeyDraft = $0 }))
                         .textFieldStyle(.plain)
@@ -262,7 +266,7 @@ struct ZeusVoiceCards: View {
                 }
             }
             GSDivider()
-            GSRow(symbol: "key", title: "Gemini TTS key", text: voice.geminiKeySaved ? "Saved in Keychain." : "Optional Google voice. Create a key in Google AI Studio, then paste it here. Stored only in your Keychain.") {
+            GSRow(symbol: "key", title: "Gemini Audio key", text: voice.geminiKeySaved ? "Saved in Keychain." : "Stored only in your Keychain.") {
                 HStack(spacing: 10) {
                     SecureField(voice.geminiKeySaved ? "Saved" : "Paste a key", text: Binding(get: { voice.geminiKeyDraft }, set: { voice.geminiKeyDraft = $0 }))
                         .textFieldStyle(.plain)
@@ -271,35 +275,124 @@ struct ZeusVoiceCards: View {
                         .padding(.horizontal, 10).frame(width: 200, height: 30)
                         .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(GS.window))
                         .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(GS.buttonStroke, lineWidth: 1))
-                        .accessibilityLabel("Gemini TTS key")
+                        .accessibilityLabel("Gemini Audio key")
                         .onSubmit { voice.saveGeminiKey() }
                     Button("Save key") { voice.saveGeminiKey() }.buttonStyle(GSButtonStyle()).disabled(voice.geminiKeyDraft.isEmpty)
+                    if !voice.geminiKeySaved && hasGeminiDotEnv {
+                        Button("Use ~/.gemini/.env") { _ = GeminiTTSVoice.importKeyFromGeminiDotEnv() }
+                            .buttonStyle(GSButtonStyle())
+                    }
                     if voice.geminiKeySaved { Button("Clear") { voice.removeGeminiKey() }.buttonStyle(GSButtonStyle()) }
                 }
             }
             if voice.geminiKeySaved {
+                geminiAudioRows
+            }
+            GSDivider()
+            GSRow(symbol: "key", title: "Google Cloud TTS key", text: voice.googleCloudKeySaved ? "Saved in Keychain." : "Stored only in your Keychain.") {
+                HStack(spacing: 10) {
+                    SecureField(voice.googleCloudKeySaved ? "Saved" : "Paste a key", text: Binding(get: { voice.googleCloudKeyDraft }, set: { voice.googleCloudKeyDraft = $0 }))
+                        .textFieldStyle(.plain)
+                        .snapshotSafeText(voice.googleCloudKeyDraft, placeholder: voice.googleCloudKeySaved ? "Saved" : "Paste a key", secure: true)
+                        .font(OB.font(13.5)).foregroundStyle(GS.text)
+                        .padding(.horizontal, 10).frame(width: 200, height: 30)
+                        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(GS.window))
+                        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(GS.buttonStroke, lineWidth: 1))
+                        .accessibilityLabel("Google Cloud TTS key")
+                        .onSubmit { voice.saveGoogleCloudKey() }
+                    Button("Save key") { voice.saveGoogleCloudKey() }.buttonStyle(GSButtonStyle()).disabled(voice.googleCloudKeyDraft.isEmpty)
+                    if voice.googleCloudKeySaved { Button("Clear") { voice.removeGoogleCloudKey() }.buttonStyle(GSButtonStyle()) }
+                }
+            }
+            if voice.googleCloudKeySaved {
                 GSDivider()
-                GSRow(symbol: "person.wave.2", title: "Gemini voice", text: "Thirty Google voices. Preview speaks one short sentence with your key.") {
-                    voicePicker(provider: .gemini, voices: GeminiVoiceCatalog.voices,
-                                selected: voice.geminiVoice, label: "Gemini voice") { voice.geminiVoice = $0 }
+                GSRow(symbol: "person.wave.2", title: "Google Cloud voice") {
+                    let options = voice.googleCloudVoiceOptions
+                    HStack(spacing: 8) {
+                        GSPopup(
+                            selection: Binding(
+                                get: { options.first { $0.id == voice.googleCloudVoice }?.name ?? voice.googleCloudVoice },
+                                set: { name in
+                                    if let item = options.first(where: { $0.name == name }) {
+                                        voice.googleCloudVoice = item.id
+                                    }
+                                }
+                            ),
+                            options: options.map(\.name),
+                            label: "Google Cloud voice"
+                        )
+                        Button(preview.isActive(.googleCloud, voice.googleCloudVoice) ? (preview.loading ? "Loading" : "Stop") : "Preview") {
+                            preview.toggle(.googleCloud, voice: voice.googleCloudVoice)
+                        }
+                        .buttonStyle(GSButtonStyle())
+                        .accessibilityLabel("Google Cloud voice preview")
+                        if voice.loadingGoogleCloudLibrary {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            Button("Load voices") { Task { await voice.loadGoogleCloudLibrary() } }
+                                .buttonStyle(GSButtonStyle())
+                        }
+                    }
+                }
+                if let line = voice.googleCloudLibraryMessage {
+                    GSInfo(text: line)
                 }
             }
             if let line = preview.message {
                 GSInfo(text: line)
             }
-            if voice.elevenKeySaved {
+            if voice.elevenKeySaved || ElevenLabsVoice.hasWorkerRoute {
+                GSDivider()
+                GSRow(symbol: "person.badge.key", title: "ElevenLabs voice ID") {
+                    HStack(spacing: 8) {
+                        TextField("Paste Ultron or custom voice ID", text: Binding(get: { voice.elevenVoiceDraft }, set: { voice.elevenVoiceDraft = $0 }))
+                            .textFieldStyle(.plain)
+                            .snapshotSafeText(voice.elevenVoiceDraft, placeholder: "Paste Ultron or custom voice ID")
+                            .font(OB.font(13.5)).foregroundStyle(GS.text)
+                            .padding(.horizontal, 10).frame(width: 210, height: 30)
+                            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(GS.window))
+                            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(GS.buttonStroke, lineWidth: 1))
+                            .accessibilityIdentifier("settings.voice.elevenLabsVoiceID")
+                            .accessibilityLabel("ElevenLabs voice ID")
+                            .onSubmit { voice.saveElevenVoiceDraft() }
+                        Button("Save") { voice.saveElevenVoiceDraft() }
+                            .buttonStyle(GSButtonStyle())
+                            .disabled(voice.elevenVoiceDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        if voice.hasDesignedVoice {
+                            Button("Reset") { voice.resetElevenVoiceToDefault() }
+                                .buttonStyle(GSButtonStyle())
+                        }
+                    }
+                }
                 GSDivider()
                 GSRow(symbol: "person.wave.2", title: "ElevenLabs voice") {
-                    if voice.loadingLibrary {
-                        ProgressView().controlSize(.small)
-                    } else if voice.library.isEmpty {
-                        HStack(spacing: 8) {
-                            Button("Load voices") { Task { await voice.loadLibrary() } }.buttonStyle(GSButtonStyle())
+                    let options = voice.elevenVoiceOptions
+                    HStack(spacing: 8) {
+                        GSPopup(
+                            selection: Binding(
+                                get: { options.first { $0.id == voice.elevenVoiceID }?.name ?? voice.elevenVoiceID },
+                                set: { name in
+                                    if let item = options.first(where: { $0.name == name }) {
+                                        voice.setElevenVoice(item.id)
+                                    }
+                                }
+                            ),
+                            options: options.map(\.name),
+                            label: "ElevenLabs voice"
+                        )
+                        Button(preview.isActive(.elevenLabs, voice.elevenVoiceID) ? (preview.loading ? "Loading" : "Stop") : "Preview") {
+                            preview.toggle(.elevenLabs, voice: voice.elevenVoiceID)
                         }
-                    } else {
-                        GSPopup(selection: Binding(get: { voice.library.first { $0.id == voice.elevenVoiceID }?.name ?? voice.elevenVoiceID },
-                                                   set: { name in if let item = voice.library.first(where: { $0.name == name }) { voice.setElevenVoice(item.id) } }),
-                                options: voice.library.map(\.name), label: "ElevenLabs voice")
+                        .buttonStyle(GSButtonStyle())
+                        .accessibilityLabel("ElevenLabs voice preview")
+                        if voice.elevenKeySaved {
+                            if voice.loadingLibrary {
+                                ProgressView().controlSize(.small)
+                            } else {
+                                Button("Load voices") { Task { await voice.loadLibrary() } }
+                                    .buttonStyle(GSButtonStyle())
+                            }
+                        }
                     }
                 }
                 if let line = voice.libraryMessage {
@@ -344,10 +437,15 @@ struct ZeusVoiceCards: View {
         }
         .onAppear {
             now = Date()
+            hasGeminiDotEnv = GeminiTTSVoice.dotEnvFileExists()
             publishUseButtons()
             publishKokoroButtons()
         }
-        .onDisappear { UseButtonVoice.close(); KokoroButtonVoice.close() }
+        .onDisappear {
+            UseButtonVoice.close()
+            KokoroButtonVoice.close()
+            GeminiVoiceStudio.shared.stopAudio()
+        }
         .onChange(of: useToken) { publishUseButtons() }
         .onChange(of: kokoroToken) { publishKokoroButtons() }
         .onReceive(Timer.publish(every: 30, on: .main, in: .common).autoconnect()) { now = $0 }
@@ -356,6 +454,11 @@ struct ZeusVoiceCards: View {
                 GSPopup(selection: Binding(get: { SpeechEngineBoard.shared.pickerTitle(settings.engine) },
                                            set: { title in SpeechEngineBoard.shared.choose(pickerTitle: title) }),
                         options: TranscriptionEngineKind.allCases.map { SpeechEngineBoard.shared.pickerTitle($0) }, label: "Speech to text engine")
+            }
+            if settings.engine == .gemini {
+                GSDivider()
+                GSToggleRow(symbol: "wand.and.stars", title: "Smart cleanup",
+                            isOn: Binding(get: { voice.geminiSmartTranscribe }, set: { voice.geminiSmartTranscribe = $0 }))
             }
             GSDivider()
             GSLinkRow(symbol: "waveform", title: "Use for voice commands too", destination: .dictation, navigation: navigation)
@@ -399,6 +502,283 @@ struct ZeusVoiceCards: View {
     private func publishUseButtons() {
         let parts = useParts()
         UseButtonVoice.sync(use: parts.use, hear: parts.hear)
+    }
+
+    @ViewBuilder private var geminiAudioRows: some View {
+        GSDivider()
+        GSRow(symbol: "cpu", title: "Model") {
+            GSPopup(
+                selection: Binding(
+                    get: { voice.geminiModel.title },
+                    set: { title in
+                        if let pick = GeminiTTSModel.allCases.first(where: { $0.title == title }) {
+                            voice.geminiModel = pick
+                        }
+                    }
+                ),
+                options: GeminiTTSModel.allCases.map(\.title),
+                label: "Gemini TTS model"
+            )
+        }
+        GSDivider()
+        GSRow(symbol: "person.wave.2", title: "Voice") {
+            let pickerVoices: [CatalogVoice] = {
+                if GeminiVoiceCatalog.voices.contains(where: { $0.id == voice.geminiVoice }) {
+                    return GeminiVoiceCatalog.voices
+                }
+                return [CatalogVoice(voice.geminiVoice, voice.geminiVoiceLabel ?? "Custom voice")] + GeminiVoiceCatalog.voices
+            }()
+            voicePicker(
+                provider: .gemini,
+                voices: pickerVoices,
+                selected: voice.geminiVoice,
+                label: "Gemini voice"
+            ) { chosen in
+                if GeminiVoiceCatalog.voices.contains(where: { $0.id == chosen }) {
+                    voice.selectGeminiVoice(id: chosen, displayName: nil)
+                } else {
+                    voice.selectGeminiVoice(id: chosen, displayName: voice.geminiVoiceLabel)
+                }
+            }
+        }
+        GSDivider()
+        GSRow(symbol: "slider.horizontal.3", title: "Tone") {
+            GSPopup(
+                selection: Binding(
+                    get: { voice.geminiFactors.tone.title },
+                    set: { title in
+                        if let pick = GeminiVoiceFactors.Tone.allCases.first(where: { $0.title == title }) {
+                            voice.geminiFactors.tone = pick
+                        }
+                    }
+                ),
+                options: GeminiVoiceFactors.Tone.allCases.map(\.title),
+                label: "Gemini delivery tone"
+            )
+        }
+        GSDivider()
+        GSRow(symbol: "speedometer", title: "Pace") {
+            GSPopup(
+                selection: Binding(
+                    get: { voice.geminiFactors.pace.title },
+                    set: { title in
+                        if let pick = GeminiVoiceFactors.Pace.allCases.first(where: { $0.title == title }) {
+                            voice.geminiFactors.pace = pick
+                        }
+                    }
+                ),
+                options: GeminiVoiceFactors.Pace.allCases.map(\.title),
+                label: "Gemini delivery pace"
+            )
+        }
+        GSDivider()
+        GSRow(symbol: "globe", title: "Accent") {
+            TextField("British, Australian\u{2026}", text: Binding(
+                get: { voice.geminiFactors.accent },
+                set: { voice.geminiFactors.accent = $0 }
+            ))
+            .textFieldStyle(.plain)
+            .snapshotSafeText(voice.geminiFactors.accent, placeholder: "British, Australian\u{2026}")
+            .font(OB.font(13.5)).foregroundStyle(GS.text)
+            .padding(.horizontal, 10).frame(width: 200, height: 30)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(GS.window))
+            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(GS.buttonStroke, lineWidth: 1))
+            .accessibilityLabel("Gemini accent or dialect")
+        }
+        GSDivider()
+        GSRow(symbol: "text.quote", title: "Direction") {
+            TextField("Close mic, slight smile", text: Binding(
+                get: { voice.geminiFactors.customStyle },
+                set: { voice.geminiFactors.customStyle = $0 }
+            ))
+            .textFieldStyle(.plain)
+            .snapshotSafeText(voice.geminiFactors.customStyle, placeholder: "Close mic, slight smile")
+            .font(OB.font(13.5)).foregroundStyle(GS.text)
+            .padding(.horizontal, 10).frame(width: 240, height: 30)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(GS.window))
+            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(GS.buttonStroke, lineWidth: 1))
+            .accessibilityLabel("Gemini delivery direction")
+        }
+        GSDivider()
+        GSToggleRow(
+            symbol: "waveform.and.magnifyingglass",
+            title: "Inline vocal tags",
+            isOn: Binding(
+                get: { voice.geminiFactors.allowInlineVocalTags },
+                set: { voice.geminiFactors.allowInlineVocalTags = $0 }
+            )
+        )
+        GSDivider()
+        GSRow(symbol: "bolt.horizontal.circle", title: "Live model", text: geminiLive.state == .idle ? "" : geminiLive.statusMessage) {
+            HStack(spacing: 8) {
+                GSPopup(
+                    selection: Binding(
+                        get: { voice.geminiLiveModel.title },
+                        set: { title in
+                            if let pick = GeminiLiveProtocol.Model.allCases.first(where: { $0.title == title }) {
+                                voice.geminiLiveModel = pick
+                            }
+                        }
+                    ),
+                    options: GeminiLiveProtocol.Model.allCases.map(\.title),
+                    label: "Gemini Live model"
+                )
+                Button(geminiLive.isRunning ? "Stop Live" : "Start Live") {
+                    if geminiLive.isRunning {
+                        geminiLive.stop()
+                    } else {
+                        Task { @MainActor in
+                            _ = await VoicePermissions.ensure(explicit: true)
+                            guard VoicePermissions.mic == .authorized else { return }
+                            _ = geminiLive.start(model: voice.geminiLiveModel, voice: voice.geminiVoice)
+                        }
+                    }
+                }
+                .buttonStyle(GSButtonStyle(prominent: !geminiLive.isRunning))
+                .disabled(!voice.geminiKeySaved && !geminiLive.isRunning)
+            }
+        }
+        GSDivider()
+        GSRow(symbol: "wand.and.stars", title: "Voice Studio") {
+            Button(geminiStudioExpanded ? "Hide" : "Open") {
+                geminiStudioExpanded.toggle()
+            }
+            .buttonStyle(GSButtonStyle())
+        }
+        if geminiStudioExpanded {
+            geminiStudioRows
+        }
+    }
+
+    private static let studioGenderOptions = ["Any", "Female", "Male", "Neutral"]
+    private static let studioPitchOptions = ["Any", "Low", "Medium", "High"]
+
+    @ViewBuilder private var geminiStudioRows: some View {
+        GSDivider()
+        GSRow(symbol: "sparkles", title: "Design voice") {
+            HStack(spacing: 8) {
+                TextField("Name", text: Binding(get: { geminiStudio.designName }, set: { geminiStudio.designName = $0 }))
+                    .textFieldStyle(.plain)
+                    .snapshotSafeText(geminiStudio.designName, placeholder: "Name")
+                    .font(OB.font(13)).foregroundStyle(GS.text)
+                    .padding(.horizontal, 8).frame(width: 120, height: 30)
+                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(GS.window))
+                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(GS.buttonStroke, lineWidth: 1))
+                    .accessibilityLabel("Custom Gemini voice name")
+                TextField("Warm British baritone, 30s", text: Binding(get: { geminiStudio.designPrompt }, set: { geminiStudio.designPrompt = $0 }))
+                    .textFieldStyle(.plain)
+                    .snapshotSafeText(geminiStudio.designPrompt, placeholder: "Warm British baritone, 30s")
+                    .font(OB.font(13)).foregroundStyle(GS.text)
+                    .padding(.horizontal, 8).frame(width: 210, height: 30)
+                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(GS.window))
+                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(GS.buttonStroke, lineWidth: 1))
+                    .accessibilityLabel("Custom Gemini voice description")
+                Button("Design") { geminiStudio.designVoice() }
+                    .buttonStyle(GSButtonStyle(prominent: true))
+                    .disabled(geminiStudio.busy || geminiStudio.designPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+        }
+        GSDivider()
+        GSRow(symbol: "slider.vertical.3", title: "Remix \(voice.geminiVoiceDisplayName)") {
+            HStack(spacing: 8) {
+                TextField("Lower, warmer, slightly slower", text: Binding(get: { geminiStudio.remixInstruction }, set: { geminiStudio.remixInstruction = $0 }))
+                    .textFieldStyle(.plain)
+                    .snapshotSafeText(geminiStudio.remixInstruction, placeholder: "Lower, warmer, slightly slower")
+                    .font(OB.font(13)).foregroundStyle(GS.text)
+                    .padding(.horizontal, 8).frame(width: 220, height: 30)
+                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(GS.window))
+                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(GS.buttonStroke, lineWidth: 1))
+                    .accessibilityLabel("Voice remix instruction")
+                Button("Remix") { geminiStudio.remixCurrentVoice() }
+                    .buttonStyle(GSButtonStyle())
+                    .disabled(geminiStudio.busy || geminiStudio.remixInstruction.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+        }
+        GSDivider()
+        GSRow(symbol: "magnifyingglass", title: "Voice library") {
+            HStack(spacing: 8) {
+                TextField("warm, calm, british", text: Binding(get: { geminiStudio.libraryQuery }, set: { geminiStudio.libraryQuery = $0 }))
+                    .textFieldStyle(.plain)
+                    .snapshotSafeText(geminiStudio.libraryQuery, placeholder: "warm, calm, british")
+                    .font(OB.font(13)).foregroundStyle(GS.text)
+                    .padding(.horizontal, 8).frame(width: 170, height: 30)
+                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(GS.window))
+                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(GS.buttonStroke, lineWidth: 1))
+                    .accessibilityLabel("Search Gemini voice library")
+                    .onSubmit { if !geminiStudio.busy { geminiStudio.searchLibrary() } }
+                Button("Search") { geminiStudio.searchLibrary() }
+                    .buttonStyle(GSButtonStyle())
+                    .disabled(geminiStudio.busy)
+                Button("Saved") { geminiStudio.loadCustomVoices() }
+                    .buttonStyle(GSButtonStyle())
+                    .disabled(geminiStudio.busy)
+            }
+        }
+        GSDivider()
+        GSRow(symbol: "line.3.horizontal.decrease.circle", title: "Filters") {
+            HStack(spacing: 8) {
+                GSPopup(
+                    selection: Binding(
+                        get: {
+                            Self.studioGenderOptions.first { $0.lowercased() == geminiStudio.libraryGender.lowercased() } ?? "Any"
+                        },
+                        set: { pick in
+                            geminiStudio.libraryGender = pick == "Any" ? "" : pick.lowercased()
+                        }
+                    ),
+                    options: Self.studioGenderOptions,
+                    label: "Voice gender filter"
+                )
+                GSPopup(
+                    selection: Binding(
+                        get: {
+                            Self.studioPitchOptions.first { $0.lowercased() == geminiStudio.libraryPitch.lowercased() } ?? "Any"
+                        },
+                        set: { pick in
+                            geminiStudio.libraryPitch = pick == "Any" ? "" : pick.lowercased()
+                        }
+                    ),
+                    options: Self.studioPitchOptions,
+                    label: "Voice pitch filter"
+                )
+            }
+        }
+        if let message = geminiStudio.statusMessage {
+            GSInfo(text: message)
+        }
+        ForEach(geminiStudio.customVoices.prefix(8)) { record in
+            GSDivider()
+            GSRow(symbol: "waveform", title: record.displayName, text: record.summaryLine) {
+                HStack(spacing: 8) {
+                    let isPlaying = geminiStudio.playingID == record.id || preview.isActive(.gemini, record.id)
+                    Button(isPlaying ? "Stop" : "Play") { geminiStudio.togglePreview(record) }
+                        .buttonStyle(GSButtonStyle())
+                    Button(voice.geminiVoice == record.id ? "Selected" : "Use") { geminiStudio.useVoice(record) }
+                        .buttonStyle(GSButtonStyle(prominent: voice.geminiVoice != record.id))
+                        .disabled(voice.geminiVoice == record.id)
+                    if record.id.hasPrefix("voice_") {
+                        Button("Delete") { geminiStudio.deleteVoice(record) }
+                            .buttonStyle(GSButtonStyle())
+                            .disabled(geminiStudio.busy)
+                    }
+                }
+            }
+        }
+        ForEach(geminiStudio.libraryVoices.prefix(10)) { record in
+            GSDivider()
+            GSRow(symbol: "person.wave.2", title: record.displayName, text: record.summaryLine) {
+                HStack(spacing: 8) {
+                    Button(preview.isActive(.gemini, record.id) ? "Stop" : "Preview") {
+                        geminiStudio.stopAudio()
+                        preview.toggle(.gemini, voice: record.id)
+                    }
+                        .buttonStyle(GSButtonStyle())
+                    Button(voice.geminiVoice == record.id ? "Selected" : "Use") { geminiStudio.useVoice(record) }
+                        .buttonStyle(GSButtonStyle(prominent: voice.geminiVoice != record.id))
+                        .disabled(voice.geminiVoice == record.id)
+                }
+            }
+        }
     }
 
     @ViewBuilder private var designRows: some View {

@@ -185,6 +185,86 @@ extension FlingSecurityTests {
             try await Task.sleep(nanoseconds: 300_000_000)
         }
     }
+
+    /// After three dropped pairings inside the mute window, a fourth attempt is muted without showing a code.
+    @Test func fourthAttemptAfterThreeDropsIsMuted() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("fling-sec-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let b = Node("Beta", parent: dir)
+        defer { b.endpoint.stop() }
+        let pairPort = try #require(await b.pairPort())
+        for round in 0..<3 {
+            let a = Node("Alpha\(round)", parent: dir)
+            a.endpoint.pair(with: .direct(port: nil, pairPort: pairPort))
+            _ = try #require(await b.wait("a code in round \(round)") { e -> Bool? in
+                guard case .pairCode(_, _, let peer, _) = e, peer == a.id else { return nil }
+                return true
+            })
+            a.endpoint.stop()
+            _ = await b.wait("the drop in round \(round)") { e -> Bool? in
+                if case .pairEnded(.failed(.connectionLost)) = e { return true } else { return nil }
+            }
+            try await Task.sleep(nanoseconds: 200_000_000)
+        }
+
+        let markB = b.events.count
+        let fourth = Node("Delta", parent: dir)
+        defer { fourth.endpoint.stop() }
+        fourth.endpoint.pair(with: .direct(port: nil, pairPort: pairPort))
+        try await Task.sleep(nanoseconds: 800_000_000)
+        #expect(!b.events.dropFirst(markB).contains { if case .pairCode = $0 { true } else { false } })
+        #expect(!fourth.events.contains { if case .pairCode = $0 { true } else { false } })
+    }
+
+    /// Three post-hello malformed frames count as pairing failures and mute a fourth pairing attempt.
+    @Test func threePostHelloMalformedFramesMuteFourthAttempt() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("fling-sec-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let b = Node("Beta", parent: dir)
+        defer { b.endpoint.stop() }
+        let pairPort = try #require(await b.pairPort())
+        let queue = DispatchQueue(label: "fling-malformed-test")
+
+        for round in 0..<3 {
+            let params = NWParameters.tcp
+            params.requiredInterfaceType = .loopback
+            let conn = NWConnection(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: pairPort)!, using: params)
+            conn.start(queue: queue)
+            let hello = try FlingWire.encode(.hello(FlingHello(id: "bad-\(round)", name: "Bad\(round)", model: "Mac-test")))
+            let malformed = FlingWire.encode(type: .pairCommit, payload: Data("not-valid-json".utf8))
+            var payload = hello
+            payload.append(malformed)
+            conn.send(content: payload, completion: .contentProcessed { _ in })
+            let targetCount = round + 1
+            let deadline = Date().addingTimeInterval(10)
+            while Date() < deadline {
+                let rejects = b.events.filter {
+                    if case .rejected(let reason, let via) = $0, reason == "malformed", via == "pairing" { return true }
+                    return false
+                }.count
+                if rejects >= targetCount { break }
+                try await Task.sleep(nanoseconds: 25_000_000)
+            }
+            conn.cancel()
+            try await Task.sleep(nanoseconds: 150_000_000)
+        }
+
+        let malformedCount = b.events.filter {
+            if case .rejected(let reason, let via) = $0, reason == "malformed", via == "pairing" { return true }
+            return false
+        }.count
+        #expect(malformedCount >= 3)
+
+        let markB = b.events.count
+        let fourth = Node("Gamma", parent: dir)
+        defer { fourth.endpoint.stop() }
+        fourth.endpoint.pair(with: .direct(port: nil, pairPort: pairPort))
+        try await Task.sleep(nanoseconds: 800_000_000)
+        #expect(!b.events.dropFirst(markB).contains { if case .pairCode = $0 { true } else { false } })
+        #expect(!fourth.events.contains { if case .pairCode = $0 { true } else { false } })
+    }
 }
 
 final class Counter: @unchecked Sendable {
@@ -304,6 +384,37 @@ struct FlingSecurityAppTests {
         #expect(throws: (any Error).self) { try sink.commitLink(name: "site", link: "https://example.com") }
         let visible = (try? FileManager.default.contentsOfDirectory(atPath: dir.appendingPathComponent("Stack").path)) ?? []
         #expect(visible.isEmpty, "nothing was moved or written into the stack folder: \(visible)")
+    }
+
+    /// With Receive while the notch is closed off, closing the notch pauses visibility and browsing; opening restores them.
+    @Test func receiveInBackgroundOffTurnsVisibilityOffWhenNotchClosed() async throws {
+        let transport = FakeTransport()
+        var notchOpen = false
+        let s = FlingService(
+            model: model(),
+            transport: transport,
+            setting: { id in
+                switch id {
+                case "fling.enabled": return "true"
+                case "fling.visibility": return "Paired only"
+                case "fling.receiveInBackground": return "false"
+                default: return SettingsCatalog.option(id)?.defaultValue ?? ""
+                }
+            },
+            downloadsGranted: { true }
+        )
+        s.notchIsOpen = { notchOpen }
+        s.reconfigure()
+        await settle { s.eventsAreFlowing }
+        let closedSettings = try #require(transport.appliedSettings.last)
+        #expect(closedSettings.visibility == .off)
+        #expect(!closedSettings.browseNearby)
+
+        notchOpen = true
+        s.reconfigure()
+        let openSettings = try #require(transport.appliedSettings.last)
+        #expect(openSettings.visibility == .pairedOnly)
+        #expect(openSettings.browseNearby)
     }
 }
 

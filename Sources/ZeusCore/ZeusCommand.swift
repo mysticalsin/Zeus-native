@@ -4,7 +4,7 @@ import Foundation
 /// that `zeus-hook` uses. `kind` tells it apart from agent hook events.
 public struct ZeusCommand: Codable, Equatable, Sendable {
     public enum Op: String, Codable, Sendable, CaseIterable {
-        case ask, listen, say, status, tasks, cancel, todo, browse, code, research, term, debug
+        case ask, listen, say, stop, status, tasks, cancel, todo, browse, code, research, term, voice, stt, utility, settings, debug
     }
 
     public static let kindValue = "zeus.command"
@@ -18,7 +18,7 @@ public struct ZeusCommand: Codable, Equatable, Sendable {
     public let deep: Bool
     /// Speak the answer aloud as well as returning it.
     public let speak: Bool
-    /// `listen` only: how long to listen.
+    /// `listen` / `stt listen`: how long to listen.
     public let seconds: Double?
     /// `code` and `term`: the project to work in (`--in`), by name or path.
     public let project: String?
@@ -109,11 +109,24 @@ public enum ZeusCLI {
       zeus ask "<request>"                 the same, for requests that start with a command word
       zeus browse "<goal>" [--separate]    work through a website on its own in your Chrome, step by step
                                            (--separate: in the separate browser-use browser instead)
-      zeus code "<task>" [--in <project>] [--tool codex]   start a coding agent in a terminal, in that project
+      zeus code "<task>" [--in <project>] [--tool gemini]  start a coding agent in a terminal, in that project
       zeus research "<question>" [--deep]  search the web, speak a short answer, save the full report
       zeus term [<project>]                open a terminal (in that project)
       zeus listen [--seconds N]            start a voice turn now, as if the talk key were held (6 s)
       zeus say "<text>"                    speak text with ZEUS's current voice
+      zeus stop                            stop active speech or Gemini Live voice right now
+      zeus voice status                    show active TTS provider, voice, Gemini 3.8 model & factors
+      zeus voice set [options]             set TTS provider/voice/model/tone/pace/accent/style/inline-tags/live-model
+      zeus voice speak "<text>" [options]  speak text with optional Gemini 3.8 voice/tone/pace/accent/style override
+      zeus voice render "<text>" --out <p> render TTS audio to a WAV file
+      zeus voice studio <subcommand>       list, search, design, remix, use, or delete Gemini 3.8 voices
+      zeus voice live <start|stop|send|status>  control Gemini 3.8 Live bidirectional voice session
+      zeus stt status                      show active STT engine, language, smart cleanup & ready engines
+      zeus stt listen [--seconds N] [opts] capture mic speech and return only the transcript
+      zeus stt file <audio-path> [opts]    transcribe an audio file with Zeus's STT engine and return text
+      zeus stt set [options]               set STT engine, language, voice-turn routing, or Gemini smart cleanup
+      zeus utility <list|action ...>       run Zeus Mac utilities (dark-mode, keep-awake, mic-mute, ocr, ports, notch...)
+      zeus settings <list|get|set ...>     read or update non-privileged Zeus preferences (brain, voice, dictation)
       zeus status                          is ZEUS up, which brain and voice, what is running
       zeus tasks                           recent CLI tasks
       zeus cancel <id|all>                 cancel a running task
@@ -121,6 +134,7 @@ public enum ZeusCLI {
       zeus todo list                       the open to-dos
       zeus todo done <n|words>             tick one off (number from the list, or words from it)
       zeus todo remove <n|words>           delete one
+      zeus mcp                             run the stdio MCP server for Gemini CLI & MCP clients
       zeus debug <subcommand>              internal test hooks (\(DebugSubcommandCatalog.list))
       zeus insomnia-guard [--verbose]      lid-closed backstop (launchd runs it): restores sleep if Zeus is gone
 
@@ -130,6 +144,8 @@ public enum ZeusCLI {
 
     /// The longest `zeus listen --seconds` accepted (an hour); "inf" and huge values are refused.
     public static let maxListenSeconds: Double = 3600
+
+    private static let passthroughFlagOps: Set<String> = ["debug", "voice", "stt", "utility", "settings"]
 
     public static func parse(_ arguments: [String], id: String = UUID().uuidString) throws -> ZeusCLIInvocation {
         var json = false, deep = false, quiet = false, separate = false
@@ -165,7 +181,9 @@ public enum ZeusCLI {
                 continue
             default:
                 if argument.hasPrefix("--") {
-                    if words.first == "debug" || arguments.first == "debug" {
+                    if let firstWord = words.first, passthroughFlagOps.contains(firstWord) {
+                        words.append(argument)
+                    } else if let firstArg = arguments.first, passthroughFlagOps.contains(firstArg) {
                         words.append(argument)
                     } else {
                         throw ZeusCLIError.usage("unknown option \(argument)")
@@ -205,6 +223,28 @@ public enum ZeusCLI {
             if project != nil, !text.isEmpty { throw ZeusCLIError.usage("term takes one project, either as an argument or with --in") }
         case .cancel:
             if text.isEmpty { throw ZeusCLIError.usage("cancel needs a task id (from zeus tasks) or all") }
+        case .voice:
+            let sub = rest.first?.lowercased() ?? ""
+            guard ["status", "set", "speak", "render", "studio", "live"].contains(sub) else {
+                throw ZeusCLIError.usage("voice takes status, set, speak, render, studio, or live")
+            }
+        case .stt:
+            let sub = rest.first?.lowercased() ?? ""
+            guard ["status", "listen", "file", "set"].contains(sub) else {
+                throw ZeusCLIError.usage("stt takes status, listen, file <path>, or set")
+            }
+            if sub == "file", rest.count < 2 {
+                throw ZeusCLIError.usage("stt file needs an audio path")
+            }
+        case .utility:
+            if text.isEmpty { throw ZeusCLIError.usage("utility needs list or an action name (e.g. dark-mode, keep-awake, ocr, ports, notch)") }
+        case .settings:
+            let sub = rest.first?.lowercased() ?? ""
+            guard ["list", "get", "set"].contains(sub) else {
+                throw ZeusCLIError.usage("settings takes list, get <key>, or set <key> <value>")
+            }
+            if sub == "get", rest.count < 2 { throw ZeusCLIError.usage("settings get needs a key") }
+            if sub == "set", rest.count < 3 { throw ZeusCLIError.usage("settings set needs <key> <value>") }
         case .debug:
             if text.isEmpty { throw ZeusCLIError.usage("debug needs a subcommand, e.g. open-settings, onboarding, screenshot, tab, animate") }
         case .todo:
@@ -213,7 +253,7 @@ public enum ZeusCLI {
             if !["add", "list", "done", "remove"].contains(sub) { throw ZeusCLIError.usage("todo takes add \"<text>\", list, done <n|words> or remove <n|words>") }
             if sub == "done" || sub == "remove", rest.count < 2 { throw ZeusCLIError.usage("todo \(sub) needs a number from zeus todo list or words from the title") }
             if sub == "list", rest.count > 1 { throw ZeusCLIError.usage("todo list takes no text") }
-        case .status, .tasks, .listen:
+        case .status, .tasks, .listen, .stop:
             if !text.isEmpty { throw ZeusCLIError.usage("\(op.rawValue) takes no text") }
         }
         if separate, op != .browse { throw ZeusCLIError.usage("--separate only goes with browse") }
@@ -222,17 +262,27 @@ public enum ZeusCLI {
         // Up to 25 steps, each a short brain call, plus time for Tony to approve risky steps.
         case .browse: 1_200
         case .listen: (seconds ?? 6) + 150
+        case .stt: (seconds ?? 6) + 120
+        case .voice: 90
         // Opening a terminal is quick; research waits for the whole report.
         case .code, .term: 20
         case .research: deep ? 600 : 240
+        case .utility: 45
         case .debug: 30
         default: 10
         }
         // `zeus term zeus` names the project as the argument.
         if op == .term, project == nil, !text.isEmpty { project = text }
         let normalizedText: String? = {
-            guard op == .debug, !text.isEmpty else { return text.isEmpty ? nil : text }
-            return Self.normalizeDebugText(text)
+            if text.isEmpty { return nil }
+            switch op {
+            case .debug: return Self.normalizeDebugText(text)
+            case .stt: return Self.encodeSTTTokens(rest)
+            case .voice: return Self.encodeVoiceTokens(rest)
+            case .utility: return Self.encodeUtilityTokens(rest)
+            case .settings: return Self.encodeSettingsTokens(rest)
+            default: return text
+            }
         }()
         let command = ZeusCommand(id: id, op: op, text: op == .term ? nil : normalizedText, deep: deep,
                                   speak: !quiet, seconds: seconds, project: project,
@@ -248,6 +298,70 @@ public enum ZeusCLI {
         guard sub == "dictate-file" || sub == "wake-file" else { return text }
         let path = DebugAudioPath.resolve(ZeusCommandBox.trimmedText(parts[1]))
         return "\(parts[0]) \(path)"
+    }
+
+    static func encodeSTTTokens(_ tokens: [String]) -> String {
+        let sub = tokens.first?.lowercased() ?? ""
+        if sub == "file" {
+            var payload = ZeusSubcommandPayload.fromCLITokens(tokens, positionalKey: "path")
+            var fields = payload.fields
+            if let path = fields["path"] {
+                fields["path"] = DebugAudioPath.resolve(ZeusCommandBox.trimmedText(path))
+            }
+            payload = ZeusSubcommandPayload(subcommand: sub, fields: fields)
+            return payload.encode()
+        }
+        return ZeusSubcommandPayload.fromCLITokens(tokens).encode()
+    }
+
+    static func encodeVoiceTokens(_ tokens: [String]) -> String {
+        let sub = tokens.first?.lowercased() ?? ""
+        switch sub {
+        case "speak", "render":
+            var payload = ZeusSubcommandPayload.fromCLITokens(tokens, positionalKey: "text")
+            if sub == "render", let out = payload.fields["out"] {
+                var fields = payload.fields
+                fields["out"] = DebugAudioPath.resolve(ZeusCommandBox.trimmedText(out))
+                payload = ZeusSubcommandPayload(subcommand: sub, fields: fields)
+            }
+            return payload.encode()
+        case "studio":
+            guard tokens.count >= 2 else { return "studio" }
+            let action = tokens[1].lowercased()
+            let subPayload = ZeusSubcommandPayload.fromCLITokens(Array(tokens.dropFirst()))
+            var fields = subPayload.fields
+            fields["action"] = action
+            if action == "search", let arg = fields["arg"], fields["query"] == nil { fields["query"] = arg }
+            if action == "design", let arg = fields["arg"], fields["prompt"] == nil { fields["prompt"] = arg }
+            if action == "remix", let arg = fields["arg"], fields["instruction"] == nil { fields["instruction"] = arg }
+            if (action == "use" || action == "delete"), let arg = fields["arg"], fields["voice_id"] == nil { fields["voice_id"] = arg }
+            return ZeusSubcommandPayload(subcommand: "studio", fields: fields).encode()
+        case "live":
+            guard tokens.count >= 2 else { return "live" }
+            let action = tokens[1].lowercased()
+            let subPayload = ZeusSubcommandPayload.fromCLITokens(Array(tokens.dropFirst()), positionalKey: action == "send" ? "text" : nil)
+            var fields = subPayload.fields
+            fields["action"] = action
+            return ZeusSubcommandPayload(subcommand: "live", fields: fields).encode()
+        default:
+            return ZeusSubcommandPayload.fromCLITokens(tokens).encode()
+        }
+    }
+
+    static func encodeUtilityTokens(_ tokens: [String]) -> String {
+        ZeusSubcommandPayload.fromCLITokens(tokens, positionalKey: "value").encode()
+    }
+
+    static func encodeSettingsTokens(_ tokens: [String]) -> String {
+        let sub = tokens.first?.lowercased() ?? ""
+        var fields: [String: String] = [:]
+        if sub == "get", tokens.count >= 2 {
+            fields["key"] = tokens[1]
+        } else if sub == "set", tokens.count >= 3 {
+            fields["key"] = tokens[1]
+            fields["value"] = tokens.dropFirst(2).joined(separator: " ")
+        }
+        return ZeusSubcommandPayload(subcommand: sub, fields: fields).encode()
     }
 
     public static func render(_ reply: ZeusCommandReply, op: ZeusCommand.Op) -> String {

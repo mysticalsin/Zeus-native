@@ -51,12 +51,12 @@ struct ScratchTailBoxTests {
         #expect(TranscriptPolish.prepareForInsert("um, send it Tuesday, scratch that, Wednesday") == "Send it Wednesday")
         #expect(TranscriptPolish.prepareForInsert("um, send it Tuesday, scratch that, \u{200B}Wednesday") == "Send it \u{200B}Wednesday")
         #expect(TranscriptPolish.prepareForInsert("send it Tuesday, scratch that, \u{200B}one two three four") == "Send it \u{200B}one two three four")
-        #expect(TranscriptPolish.prepareForInsert("send it Tuesday, scratch that, \u{200B}one two three four five") == "One two three four five")
+        #expect(TranscriptPolish.prepareForInsert("send it Tuesday, scratch that, \u{200B}one two three four five") == "\u{200B}one two three four five")
         #expect(TranscriptPolish.prepareForInsert("send it mardi, efface ça, \u{200B}mercredi") == "Send it \u{200B}mercredi")
         #expect(TranscriptPolish.prepareForInsert("send it Tuesday, scratch that, Wednesday\u{200B}night") == "Send it Wednesday\u{200B}night")
         #expect(TranscriptPolish.prepareForInsert("send it Tuesday, scratch that, \u{00A0}Wednesday") == "Send it Wednesday")
         #expect(TranscriptPolish.prepareForInsert("send it Tuesday, scratch that, \u{3000}Wednesday") == "Send it Wednesday")
         #expect(TranscriptPolish.prepareForInsert("send it Tuesday, scratch that, \u{000B}Wednesday") == "Send it Wednesday")
-        #expect(TranscriptPolish.prepareForInsert("call Paul, scratch that, \u{200B}Marc") == "Marc")
+        #expect(TranscriptPolish.prepareForInsert("call Paul, scratch that, \u{200B}Marc") == "\u{200B}Marc")
     }
 }

@@ -15,22 +15,28 @@ public enum BiquadKind: String, Sendable, Codable, CaseIterable {
 public struct EqualiserParameters: Sendable, Equatable {
     /// Ten octave bands, 31.5 Hz to 16 kHz.
     public static let bandCount = 10
+    /// Maximum post-unity volume boost (200%).
+    public static let boostCeiling: Double = 2
 
     public var gainsDB: [Double]
     /// 0 is silent, 1 is unchanged.
     public var volume: Double
     public var bypass: Bool
+    /// Post-unity multiplier from 1 to 2, soft-limited in the render kernel.
+    public var boost: Double
 
     public static let flat = EqualiserParameters()
 
     public init(
         gainsDB: [Double] = [Double](repeating: 0, count: EqualiserParameters.bandCount),
         volume: Double = 1,
-        bypass: Bool = false
+        bypass: Bool = false,
+        boost: Double = 1
     ) {
         self.gainsDB = gainsDB
         self.volume = volume
         self.bypass = bypass
+        self.boost = boost
     }
 }
 
@@ -44,6 +50,8 @@ public struct AppSoundSettings: Sendable, Codable, Equatable, Hashable {
     /// The "Shape this app" switch. Off means the app is never tapped.
     public var shapes: Bool
     public var lastUsed: Date
+    /// Post-unity volume boost from 1 (100%) to 2 (200%), soft-limited in the kernel.
+    public var boost: Double
 
     public init(
         bundleID: String,
@@ -51,7 +59,8 @@ public struct AppSoundSettings: Sendable, Codable, Equatable, Hashable {
         gainsDB: [Double] = [Double](repeating: 0, count: EqualiserParameters.bandCount),
         volume: Double = 1,
         shapes: Bool = false,
-        lastUsed: Date = Date(timeIntervalSince1970: 0)
+        lastUsed: Date = Date(timeIntervalSince1970: 0),
+        boost: Double = 1
     ) {
         self.bundleID = bundleID
         self.displayName = displayName
@@ -59,6 +68,35 @@ public struct AppSoundSettings: Sendable, Codable, Equatable, Hashable {
         self.volume = volume
         self.shapes = shapes
         self.lastUsed = lastUsed
+        self.boost = boost
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case bundleID, displayName, gainsDB, volume, shapes, lastUsed, boost
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        bundleID = try container.decode(String.self, forKey: .bundleID)
+        displayName = try container.decode(String.self, forKey: .displayName)
+        gainsDB = try container.decode([Double].self, forKey: .gainsDB)
+        volume = try container.decode(Double.self, forKey: .volume)
+        shapes = try container.decode(Bool.self, forKey: .shapes)
+        lastUsed = try container.decode(Date.self, forKey: .lastUsed)
+        boost = try container.decodeIfPresent(Double.self, forKey: .boost) ?? 1
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(bundleID, forKey: .bundleID)
+        try container.encode(displayName, forKey: .displayName)
+        try container.encode(gainsDB, forKey: .gainsDB)
+        try container.encode(volume, forKey: .volume)
+        try container.encode(shapes, forKey: .shapes)
+        try container.encode(lastUsed, forKey: .lastUsed)
+        if boost != 1 {
+            try container.encode(boost, forKey: .boost)
+        }
     }
 }
 
@@ -169,4 +207,33 @@ public protocol EqualiserControlling: AnyObject {
     func forget(bundleID: String)
     /// Start again after a stop.
     func tryAgain()
+}
+
+/// Where the ten octave bands sit and how wide each is: a low shelf at the bottom, a high shelf at the top, peaking
+/// between. The shelves use Q 0.71 and the peaks Q 1.41.
+public enum EqualiserBandLayout {
+    /// ISO 266 octave centres, in hertz.
+    public static let tenBandFrequencies: [Double] = [31.5, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]
+    public static let shelfQ = 0.71
+    public static let peakQ = 1.41
+
+    public static func frequency(at index: Int, count: Int) -> Double {
+        if count == tenBandFrequencies.count, tenBandFrequencies.indices.contains(index) {
+            return tenBandFrequencies[index]
+        }
+        guard count > 1 else { return 1000 }
+        let low = tenBandFrequencies[0]
+        let high = tenBandFrequencies[tenBandFrequencies.count - 1]
+        return low * pow(high / low, Double(index) / Double(count - 1))
+    }
+
+    public static func kind(at index: Int, count: Int) -> BiquadKind {
+        if count > 1, index == 0 { return .lowShelf }
+        if count > 1, index == count - 1 { return .highShelf }
+        return .peaking
+    }
+
+    public static func q(for kind: BiquadKind) -> Double {
+        kind == .peaking ? peakQ : shelfQ
+    }
 }

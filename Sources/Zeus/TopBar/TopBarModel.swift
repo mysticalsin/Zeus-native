@@ -167,7 +167,14 @@ final class TopBarModel {
     var weatherPlace = ""
     var weatherError: String?
     var battery: Battery?
+    /// Connected Bluetooth earbuds and their battery levels for the top bar and Music page.
+    var earbudsStatus: TopBarEarbudsStatus?
     var clipboard = ClipboardHistory()
+
+    func updateEarbuds(_ facts: EarbudsCueFacts?, hideDetails: Bool = false) {
+        let next = facts.flatMap { TopBarEarbudsStatus(facts: $0, hideDetails: hideDetails) }
+        if earbudsStatus != next { earbudsStatus = next }
+    }
     var shelf: [ShelfItem] = []
     /// Where Fling items are saved (`shelf.json`). Nil in tests and snapshots that do not persist.
     @ObservationIgnored var shelfPersistence: FlingShelfPersistence?
@@ -586,6 +593,7 @@ final class TopBarModel {
             try? await Task.sleep(for: .seconds(newCue.duration))
             guard !Task.isCancelled else { return }
             self?.cue = nil
+            self?.volumeSteady = nil
         }
     }
 
@@ -621,7 +629,7 @@ final class TopBarModel {
     /// and adds a limit echo when the same direction hits 0 or 1 again.
     func presentSystemHUD(_ kind: SystemHUDKind, value: Double, muted: Bool, ignoreSettings: Bool = false) {
         // Volume yellow HUD stays off via lights.hud.volume (prefs + catalog default false).
-        // Do not clear volumeSteady here — that churned Observation while volume keys repeated.
+        // Do not clear volumeSteady here, as that churned Observation while volume keys repeated.
         let cue: NotchCue = switch kind {
         case .volume: .volume(value, muted: muted)
         case .brightness: .brightness(value)

@@ -135,7 +135,7 @@ final class AboutYouWindow: NSObject, NSWindowDelegate {
                               styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
         window.title = "Teach Zeus About You"
         window.titlebarAppearsTransparent = true
-        window.isMovableByWindowBackground = true
+        window.isMovableByWindowBackground = false
         window.isReleasedWhenClosed = false
         window.backgroundColor = NSColor(Theme.storm)
         window.delegate = self

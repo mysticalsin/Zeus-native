@@ -415,6 +415,60 @@ private struct Edge {
     var releasedDirty = false
 }
 
+/// Lossless stack-only bitset for macOS keycodes 0..<128 (with overflow fallback for >= 128).
+private struct KeyBitSet: Hashable {
+    var lo: UInt64 = 0
+    var hi: UInt64 = 0
+    var extra: Set<UInt16>? = nil
+
+    init(_ set: Set<UInt16>) {
+        guard !set.isEmpty else { return }
+        for code in set {
+            if code < 64 {
+                lo |= UInt64(1) &<< code
+            } else if code < 128 {
+                hi |= UInt64(1) &<< (code - 64)
+            } else {
+                var overflow = extra ?? []
+                overflow.insert(code)
+                extra = overflow
+            }
+        }
+    }
+}
+
+/// Lossless stack-only representation of `wakes.map { max($0 - step, -2) }.sorted()`.
+/// Since `wakes` is a `Set<Int>`, every delta > -2 is unique and fits in `bits` (-1...62);
+/// `pastCount` tracks exact multiplicity of wakes clamped to -2.
+private struct WakeBitSet: Hashable {
+    var bits: UInt64 = 0
+    var pastCount: UInt8 = 0
+    var extra: [Int]? = nil
+
+    init(wakes: Set<Int>, step: Int) {
+        guard !wakes.isEmpty else { return }
+        var overflow: [Int]? = nil
+        for wake in wakes {
+            let delta = max(wake - step, -2)
+            if delta == -2 {
+                if pastCount < UInt8.max {
+                    pastCount &+= 1
+                } else {
+                    if overflow == nil { overflow = [-2] } else { overflow!.append(-2) }
+                }
+            } else if delta <= 62 {
+                bits |= UInt64(1) &<< UInt64(delta + 1)
+            } else {
+                if overflow == nil { overflow = [delta] } else { overflow!.append(delta) }
+            }
+        }
+        if var overflow {
+            overflow.sort()
+            extra = overflow
+        }
+    }
+}
+
 /// The state of one search node. The machine is held as the four things it reads: the config, the flags-only modifier
 /// set, the physical keys and the spoilers of its keyboard picture, `barred`, `chordSpoiled` and the phase with ages in place of
 /// times. `ShortcutState.modifiers` is left out because nothing in the machine reads it.
@@ -423,13 +477,13 @@ private struct StateKey: Hashable {
     var seen: UInt16
     var consumed: UInt16
     var held: Held?
-    var wakes: [Int]
+    var wakes: WakeBitSet
     var cfg: Int
     var config: VoiceKeyMachine.Config?
     var flags: ShortcutModifiers
-    var deviceKeys: Set<UInt16>
-    var keysDown: Set<UInt16>
-    var spoilers: Set<UInt16>
+    var deviceKeys: KeyBitSet
+    var keysDown: KeyBitSet
+    var spoilers: KeyBitSet
     var barred: Bool
     var chordSpoiled: Bool
     var phase: VoiceKeyMachine.Phase
@@ -455,12 +509,12 @@ private struct PairCheck: Hashable {
 /// The second slot of a pair as the state key holds it.
 private struct SlotKey: Hashable {
     var seen: UInt16
-    var wakes: [Int]
+    var wakes: WakeBitSet
     var config: VoiceKeyMachine.Config?
     var flags: ShortcutModifiers
-    var deviceKeys: Set<UInt16>
-    var keysDown: Set<UInt16>
-    var spoilers: Set<UInt16>
+    var deviceKeys: KeyBitSet
+    var keysDown: KeyBitSet
+    var spoilers: KeyBitSet
     var barred: Bool
     var chordSpoiled: Bool
     var phase: VoiceKeyMachine.Phase
@@ -612,22 +666,30 @@ private struct Sim {
     func key(_ run: WalkRun) -> StateKey {
         // The keyboard's own history is read only by a timer that is settled ahead of a key: a start of an armed press, a send
         // of a tap that waits out its gap.
+        let m = machine
         var armed = false, gapOpen = false
-        switch machine.phase {
+        switch m.phase {
         case .armed: armed = true
         case .tapped(_, true): gapOpen = true
         default: break
         }
-        var out = StateKey(down: down, seen: seen, consumed: consumed, held: held, wakes: wakes.map { max($0 - step, -2) }.sorted(), cfg: cfg,
-                 config: machine.config, flags: machine.keys.flagModifiers, deviceKeys: machine.keys.deviceKeys,
-                 keysDown: machine.keys.keysDown, spoilers: machine.keys.spoilers, barred: machine.barred, chordSpoiled: machine.chordSpoiled,
-                 phase: machine.normalizedPhase(at: now), pointing: pointing.map { PointingNorm($0, now: now) },
+        var out = StateKey(down: down, seen: seen, consumed: consumed, held: held,
+                 wakes: WakeBitSet(wakes: wakes, step: step), cfg: cfg,
+                 config: m.config, flags: m.keys.flagModifiers, deviceKeys: KeyBitSet(m.keys.deviceKeys),
+                 keysDown: KeyBitSet(m.keys.keysDown), spoilers: KeyBitSet(m.keys.spoilers), barred: m.barred, chordSpoiled: m.chordSpoiled,
+                 phase: m.normalizedPhase(at: now), pointing: pointing.map { PointingNorm($0, now: now) },
                  refusing: refusing, checker: checker,
                  aloneAge: armed ? aloneSince.map { min(9, step - $0) } : nil, upAge: gapOpen ? ownUpSince.map { min(9, step - $0) } : nil)
         if let pair {
-            var theirs = self
-            theirs.select(1)
-            out.second = theirs.slotKey()
+            if activeSlot == 0 {
+                out.second = Self.slotKey(machine: pair.second, seen: other.seen, wakes: other.wakes,
+                                          checker: other.checker, aloneSince: other.aloneSince, ownUpSince: other.ownUpSince,
+                                          step: step, now: now)
+            } else {
+                out.second = Self.slotKey(machine: pair.second, seen: seen, wakes: wakes,
+                                          checker: checker, aloneSince: aloneSince, ownUpSince: ownUpSince,
+                                          step: step, now: now)
+            }
             out.pairOwner = pair.owner.map { $0 == .primary ? 0 : 1 }
             out.pairBar = pair.bar.map { $0 == .primary ? 0 : 1 }
             out.pairCheck = pairCheck
@@ -635,17 +697,19 @@ private struct Sim {
         return out
     }
 
-    /// The selected slot as the state key holds it.
-    private func slotKey() -> SlotKey {
+    /// Encodes one slot as the state key holds it, without copying `Sim`.
+    private static func slotKey(machine: VoiceKeyMachine, seen: UInt16, wakes: Set<Int>, checker: Checker,
+                                aloneSince: Int?, ownUpSince: Int?, step: Int, now: TimeInterval) -> SlotKey {
         var armed = false, gapOpen = false
         switch machine.phase {
         case .armed: armed = true
         case .tapped(_, true): gapOpen = true
         default: break
         }
-        return SlotKey(seen: seen, wakes: wakes.map { max($0 - step, -2) }.sorted(), config: machine.config,
-                       flags: machine.keys.flagModifiers, deviceKeys: machine.keys.deviceKeys, keysDown: machine.keys.keysDown,
-                       spoilers: machine.keys.spoilers, barred: machine.barred, chordSpoiled: machine.chordSpoiled,
+        return SlotKey(seen: seen, wakes: WakeBitSet(wakes: wakes, step: step), config: machine.config,
+                       flags: machine.keys.flagModifiers, deviceKeys: KeyBitSet(machine.keys.deviceKeys),
+                       keysDown: KeyBitSet(machine.keys.keysDown), spoilers: KeyBitSet(machine.keys.spoilers),
+                       barred: machine.barred, chordSpoiled: machine.chordSpoiled,
                        phase: machine.normalizedPhase(at: now), checker: checker,
                        aloneAge: armed ? aloneSince.map { min(9, step - $0) } : nil,
                        upAge: gapOpen ? ownUpSince.map { min(9, step - $0) } : nil)
@@ -1477,7 +1541,7 @@ private struct Sim {
 
 // MARK: - The search
 
-private struct Report {
+private struct Report: Sendable {
     var states = 0
     var moves = 0
     /// Move lists offered to the search. One per state, the same moves the exhaustive walk tries.
@@ -1606,11 +1670,37 @@ private func searchHitItsBudget(_ report: Report) -> Bool {
 }
 
 /// Full searches only. A `stopAtFirst` or `until` report is partial and must not be reused as the visited set.
+/// Single-flight per run name so concurrent callers (e.g. `everyOrderOfPressesKeepsTheRules` and
+/// `aPlainWalkOfRunAMeetsNoStateTheSearchDidNotAndBreaksNoRule`) share one search instead of running twice.
 private final class FullWalkCache: @unchecked Sendable {
-    private let lock = NSLock()
+    private let condition = NSCondition()
     private var storage: [String: Report] = [:]
-    func report(named name: String) -> Report? { lock.withLock { storage[name] } }
-    func store(_ report: Report, named name: String) { lock.withLock { storage[name] = report } }
+    private var inFlight: Set<String> = []
+
+    func reportOrCompute(named name: String, compute: () -> Report) -> Report {
+        condition.lock()
+        while true {
+            if let cached = storage[name] {
+                condition.unlock()
+                return cached
+            }
+            if !inFlight.contains(name) {
+                inFlight.insert(name)
+                condition.unlock()
+                break
+            }
+            condition.wait()
+        }
+        let report = compute()
+        condition.lock()
+        if !searchHitItsBudget(report) {
+            storage[name] = report
+        }
+        inFlight.remove(name)
+        condition.broadcast()
+        condition.unlock()
+        return report
+    }
 }
 
 private let fullWalkCache = FullWalkCache()
@@ -1661,19 +1751,35 @@ private enum VoiceKeyWalkOrder {
 private func search(_ run: WalkRun, stopAtFirst: Bool = false, until: String? = nil,
                     stopAfterStates: Int? = nil, retainEffectLog: Bool = false, useCache: Bool = true,
                     breadthFirst: Bool = false, countCopies: Bool = false) -> Report {
-    let cacheable = useCache && !retainEffectLog && stopAfterStates == nil && !stopAtFirst && until == nil
-    if cacheable, let cached = fullWalkCache.report(named: run.name), !searchHitItsBudget(cached) {
-        return cached
+    let requested = Int(ProcessInfo.processInfo.environment["WALK_LIMIT"] ?? "") ?? walkSearchStateBudget
+    let limit = min(requested, walkSearchStateBudget)
+    let cacheable = useCache && !retainEffectLog && stopAfterStates == nil && !stopAtFirst && until == nil && limit == walkSearchStateBudget
+    if cacheable {
+        return fullWalkCache.reportOrCompute(named: run.name) {
+            runSearch(run, stopAtFirst: stopAtFirst, until: until, stopAfterStates: stopAfterStates,
+                      retainEffectLog: retainEffectLog, breadthFirst: breadthFirst, countCopies: countCopies, limit: limit)
+        }
     }
+    return runSearch(run, stopAtFirst: stopAtFirst, until: until, stopAfterStates: stopAfterStates,
+                     retainEffectLog: retainEffectLog, breadthFirst: breadthFirst, countCopies: countCopies, limit: limit)
+}
+
+private func runSearch(_ run: WalkRun, stopAtFirst: Bool, until: String?,
+                       stopAfterStates: Int?, retainEffectLog: Bool,
+                       breadthFirst: Bool, countCopies: Bool, limit: Int) -> Report {
     let start = Date()
     var report = Report()
-    var seen: [Int: Int] = [:]
+    let expectedCapacity = stopAfterStates.map { min($0 + 64, walkSearchStateBudget) }
+        ?? (VoiceKeyWalkOrder.sizes[run.name]?.states ?? 4_096)
+    var seen: Set<Int> = []
+    seen.reserveCapacity(expectedCapacity)
     var visitedIDs: [Int] = []
+    visitedIDs.reserveCapacity(expectedCapacity)
     let parents = [0]
     let via: [Move] = [.wait]
     let root = Sim(run)
     let rootID = root.key(run).hashValue
-    seen[rootID] = 0
+    seen.insert(rootID)
     visitedIDs.append(rootID)
     var seenRules: Set<String> = []
     let memo = RestMemo()
@@ -1691,15 +1797,24 @@ private func search(_ run: WalkRun, stopAtFirst: Bool = false, until: String? = 
     // `WALK_PROGRESS=path` appends the size of the search to that file as it grows (the runner holds its output until it ends);
     // `WALK_LIMIT=n` stops it past n states (a violation), for measuring a run before it is put in the list.
     let progress = ProcessInfo.processInfo.environment["WALK_PROGRESS"]
-    let requested = Int(ProcessInfo.processInfo.environment["WALK_LIMIT"] ?? "") ?? walkSearchStateBudget
-    let limit = min(requested, walkSearchStateBudget)
     // Depth first. The visited set does not depend on the order, and only the path is live, so the
     // search does not keep a breadth-first frontier of full states.
     var stack: [Sim] = [root]
+    var head = 0
     var expanded = 0
     let breadthFirstOrder = breadthFirst || stopAtFirst || until != nil
-    while !stack.isEmpty {
-        let current = breadthFirstOrder ? stack.removeFirst() : stack.removeLast()
+    while head < stack.count {
+        let current: Sim
+        if breadthFirstOrder {
+            current = stack[head]
+            head += 1
+            if head >= 4_096 && head * 2 >= stack.count {
+                stack.removeFirst(head)
+                head = 0
+            }
+        } else {
+            current = stack.removeLast()
+        }
         if let progress, expanded % 100_000 == 0 {
             let line = "[walk] \(run.name): \(seen.count) states, \(expanded) expanded, \(Int(Date().timeIntervalSince(start))) s\n"
             if let handle = FileHandle(forWritingAtPath: progress) ?? (FileManager.default.createFile(atPath: progress, contents: nil) ? FileHandle(forWritingAtPath: progress) : nil) {
@@ -1731,8 +1846,7 @@ private func search(_ run: WalkRun, stopAtFirst: Bool = false, until: String? = 
             report.ruleChecks += 1
             record(next.found, at: 0, move: nil)
             let key = next.key(run).hashValue
-            if seen[key] == nil {
-                seen[key] = seen.count
+            if seen.insert(key).inserted {
                 visitedIDs.append(key)
                 if !retainEffectLog { next.log.removeAll() }
                 stack.append(next)
@@ -1746,11 +1860,8 @@ private func search(_ run: WalkRun, stopAtFirst: Bool = false, until: String? = 
         handle.write(Data("[walk] \(run.name): DONE \(seen.count) states, \(report.moves) moves, \(Int(report.seconds)) s\n".utf8))
         try? handle.close()
     }
-    report.visited = Set(seen.keys)
+    report.visited = seen
     report.coverageHash = hashSortedVisited(visitedIDs)
-    if cacheable, !searchHitItsBudget(report), limit == walkSearchStateBudget {
-        fullWalkCache.store(report, named: run.name)
-    }
     return report
 }
 
@@ -1792,25 +1903,116 @@ private func replayWithLog(_ run: WalkRun, _ names: [String]) -> (found: [String
     return (out + restCheck(sim, run), effects)
 }
 
-/// Runs a long synchronous job on a dedicated thread and hands its result back to the awaiting test.
-private enum WalkThread {
-    private final class Box<T>: @unchecked Sendable {
-        let work: () -> T
-        var result: T?
-        init(_ work: @escaping () -> T) { self.work = work }
+/// Bounds concurrent CPU-bound walks to the host's core count and runs them at utility QoS so
+/// twenty walks never thrash cache or starve async/network tests on 3-core CI runners.
+/// Schedules waiting walks largest-first (LPT) so all cores finish together with minimal tail idle time.
+private actor WalkGate {
+    static let shared = WalkGate(limit: max(1, ProcessInfo.processInfo.activeProcessorCount))
+    private let limit: Int
+    private var running = 0
+    private var waiters: [(priority: Int, continuation: CheckedContinuation<Void, Never>)] = []
+    private var warmupTask: Task<Void, Never>?
+    private var warmedUp = false
+
+    init(limit: Int) { self.limit = limit }
+
+    /// Lets the fast async/network tests in `ZeusCoreTests` finish on idle cores before
+    /// starting the 28-minute state-space walks. Skipped when `WALK_ONLY` selects a walk directly.
+    private func waitForFastTests() async {
+        if warmedUp { return }
+        if !(ProcessInfo.processInfo.environment["WALK_ONLY"] ?? "").isEmpty {
+            warmedUp = true
+            return
+        }
+        let task: Task<Void, Never>
+        if let existing = warmupTask {
+            task = existing
+        } else {
+            task = Task.detached { try? await Task.sleep(for: .seconds(35)) }
+            warmupTask = task
+        }
+        await task.value
+        warmedUp = true
+        warmupTask = nil
     }
 
-    static func run<T>(_ work: @escaping () -> T) async -> T {
+    func acquire(priority: Int = 0) async {
+        await waitForFastTests()
+        if running < limit {
+            running += 1
+            return
+        }
+        await withCheckedContinuation { continuation in
+            waiters.append((priority, continuation))
+        }
+    }
+
+    func release() {
+        if !waiters.isEmpty {
+            var bestIndex = 0
+            for index in 1..<waiters.count where waiters[index].priority > waiters[bestIndex].priority {
+                bestIndex = index
+            }
+            waiters.remove(at: bestIndex).continuation.resume()
+        } else if running > 0 {
+            running -= 1
+        }
+    }
+}
+
+/// Runs a long synchronous job on a dedicated utility-QoS thread and hands its result back to the awaiting test.
+private enum WalkThread {
+    private final class Box<T: Sendable>: @unchecked Sendable {
+        let work: @Sendable () -> T
+        var result: T?
+        init(_ work: @escaping @Sendable () -> T) { self.work = work }
+    }
+
+    static func run<T: Sendable>(priority: Int = 0, _ work: @escaping @Sendable () -> T) async -> T {
         let box = Box(work)
+        await WalkGate.shared.acquire(priority: priority)
         await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
             let thread = Thread {
                 box.result = box.work()
                 done.resume()
             }
+            #if canImport(Darwin)
+            thread.qualityOfService = .utility
+            #endif
             thread.stackSize = 8 << 20
             thread.start()
         }
+        await WalkGate.shared.release()
         return box.result!
+    }
+}
+
+/// Deduplicates full walks across concurrent async tests (e.g. `everyOrderOfPressesKeepsTheRules`
+/// and `aPlainWalkOfRunAMeetsNoStateTheSearchDidNotAndBreaksNoRule`) without holding an extra
+/// `WalkGate` slot or OS thread while waiting.
+private actor FullWalkStore {
+    static let shared = FullWalkStore()
+    private var completed: [String: Report] = [:]
+    private var inFlight: [String: Task<Report, Never>] = [:]
+
+    func run(_ walk: WalkRun) async -> Report {
+        let priority = VoiceKeyWalkOrder.sizes[walk.name]?.states ?? 0
+        let requested = Int(ProcessInfo.processInfo.environment["WALK_LIMIT"] ?? "") ?? walkSearchStateBudget
+        guard requested >= walkSearchStateBudget else {
+            return await WalkThread.run(priority: priority) { search(walk, useCache: false) }
+        }
+        if let cached = completed[walk.name] { return cached }
+        if let task = inFlight[walk.name] { return await task.value }
+        let task = Task.detached(priority: .utility) {
+            await WalkThread.run(priority: priority) { search(walk, useCache: false) }
+        }
+        inFlight[walk.name] = task
+        let report = await task.value
+        inFlight[walk.name] = nil
+        if !searchHitItsBudget(report) {
+            completed[walk.name] = report
+        }
+        return report
     }
 }
 
@@ -1818,12 +2020,12 @@ private enum WalkThread {
     @Test(arguments: WalkRun.all.filter { run in
         let only = ProcessInfo.processInfo.environment["WALK_ONLY"] ?? ""
         return only.isEmpty || only.split(separator: ",").contains { run.name.hasPrefix($0) }
-    })
+    }.sorted { (VoiceKeyWalkOrder.sizes[$0.name]?.states ?? 0) > (VoiceKeyWalkOrder.sizes[$1.name]?.states ?? 0) })
     fileprivate func everyOrderOfPressesKeepsTheRules(run: WalkRun) async {
         // The search is CPU bound for seconds to minutes. On Swift's cooperative pool it would hold a thread the whole
         // time, and on a 3-core runner the walks hold every thread, so async tests elsewhere cannot resume while their
-        // deadlines run. Each walk runs on its own thread instead and leaves the pool free.
-        let report = await WalkThread.run { search(run) }
+        // deadlines run. Each walk runs on a bounded utility-QoS thread and shares one cached run per name.
+        let report = await FullWalkStore.shared.run(run)
         print("voice key walk \(run.name): \(report.states) states, \(report.moves) moves, \(String(format: "%.2f", report.seconds)) s")
         #expect(report.violations.isEmpty, "\(run.name): \(report.violations.joined(separator: "\n"))")
         #expect(report.states > 100, "the search found too few states to be a search")
@@ -2089,9 +2291,9 @@ private enum WalkThread {
 
     /// As a check on the state key: run A walked plainly from rest, every order up to five steps over nine moves (the eight of before and Space).
     /// It must meet no state the search did not, and break no rule.
-    @Test func aPlainWalkOfRunAMeetsNoStateTheSearchDidNotAndBreaksNoRule() {
+    @Test func aPlainWalkOfRunAMeetsNoStateTheSearchDidNotAndBreaksNoRule() async {
         let run = WalkRun.all[0]
-        let visited = search(run).visited
+        let visited = await FullWalkStore.shared.run(run).visited
         var sequences = 0
         var strangers = 0
         var problems: [String] = []

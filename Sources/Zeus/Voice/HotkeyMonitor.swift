@@ -61,7 +61,7 @@ enum KeyListenAccess {
 /// invisible to them). Pure so the message and startup check are unit-testable.
 enum KeyAccessNotice {
     static func cue(granted: Bool) -> (text: String, pane: String)? {
-        granted ? nil : ("Hold Control + Option to talk. That needs Accessibility or Input Monitoring.", "Privacy_Accessibility")
+        granted ? nil : ("Hold Right Option (or Control + Option) to talk. That needs Accessibility or Input Monitoring.", "Privacy_Accessibility")
     }
 }
 

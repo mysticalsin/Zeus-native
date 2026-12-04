@@ -72,7 +72,7 @@ final class InsomniaController {
         self.guardian = guardian
         self.installer = installer
         let defaults = UserDefaults.standard
-        lidClosedMode = defaults.object(forKey: "insomnia.lidClosed") as? Bool ?? true
+        lidClosedMode = defaults.object(forKey: "insomnia.lidClosed") as? Bool ?? false
         freezeBundleIDs = defaults.stringArray(forKey: "insomnia.freeze") ?? []
         hotspotSSID = defaults.string(forKey: "insomnia.hotspotSSID") ?? ""
         nudgeAgents = defaults.object(forKey: "insomnia.nudge") as? Bool ?? false

@@ -51,12 +51,12 @@ private enum ControllerTurn {
     }
 }
 
-/// Runs after the turn function has returned, so AppKit can service the main queue without
-/// overlapping an exclusive borrow that function still holds. `async` on the main queue does not
-/// run the block before the caller returns.
-@MainActor
-private func afterTurn(_ work: @escaping @MainActor () -> Void) {
-    DispatchQueue.main.async {
+/// Runs after the turn function has returned, so AppKit can service the main run loop without
+/// overlapping an exclusive borrow that function still holds. Scheduling on `RunLoop.main` in
+/// `.common` modes never executes synchronously before the caller returns and also drains cleanly
+/// under both AppKit event tracking and test `RunLoop.current.run(until:)` loops.
+private nonisolated func afterTurn(_ work: @escaping @MainActor @Sendable () -> Void) {
+    RunLoop.main.perform(inModes: [.common]) {
         MainActor.assumeIsolated(work)
     }
 }
@@ -77,6 +77,20 @@ enum PointingTimers {
         timer.tolerance = interval / 4
         RunLoop.main.add(timer, forMode: .common)
         return timer
+    }
+
+    nonisolated static func observeMouseDrag(
+        onDrag: @escaping @MainActor @Sendable (CGPoint) -> Void,
+        onUp: @escaping @MainActor @Sendable (CGPoint) -> Void
+    ) -> Any? {
+        NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDragged, .leftMouseUp]) { event in
+            let type = event.type
+            let location = NSEvent.mouseLocation
+            MainActor.assumeIsolated {
+                if type == .leftMouseDragged { onDrag(location) }
+                else if type == .leftMouseUp { onUp(location) }
+            }
+        }
     }
 }
 
@@ -156,6 +170,8 @@ final class PointingController {
     let hotkey = PointingHotkeyMonitor()
     let textEntry = PointingTextEntry()
     let watcher = PointingTargetWatcher()
+    let confirmationCard = PointingConfirmationCardController()
+    let actionSink = LivePointingActionSink()
 
     /// Mutable turn state lives here, not in stored properties. The capture task suspends at
     /// `await` and the self-test resumes on the main queue; a stored `metrics` or `session`
@@ -168,12 +184,17 @@ final class PointingController {
         var trace = PointingTrace()
         var candidatesForTest: [PointingTargetCandidate] = []
         var onNotice: ((PointingNotice) -> Void)?
+        var say: (@MainActor (String) -> Void)?
+        var onPTTStateChanged: (@MainActor (Bool, Bool) -> Void)?
         var attempt: UUID?
         var prepareTask: Task<[PointingProviderPath], Never>?
         var captureTask: Task<Void, Never>?
         var work: Task<Void, Never>?
         var sampler: Timer?
+        var mouseDragMonitor: Any?
         var dwellProbes: [Task<(CGPoint, PointingRawTarget?), Never>] = []
+        var liveDwellTargets: [(point: CGPoint, target: PointingRawTarget)] = []
+        var admittedProposalsThisTurn = 0
         var inkOwner = false
         var strokeCount = 0
         var flightLaunched = false
@@ -186,6 +207,7 @@ final class PointingController {
         var systemObservers: [NSObjectProtocol] = []
         /// A stroke publish can spin the run loop back into `sample` while this call still holds the ink.
         var insideSample = false
+        var hitTestHidInk = false
         /// Every state the session has entered, including ones that last only for the admitting call.
         var states: [PointingSession.State] = [.idle]
     }
@@ -195,7 +217,10 @@ final class PointingController {
         set {
             let before = turnMemory.pointer.pointee.session.state
             turnMemory.pointer.pointee.session = newValue
-            if newValue.state != before { turnMemory.pointer.pointee.states.append(newValue.state) }
+            if newValue.state != before {
+                turnMemory.pointer.pointee.states.append(newValue.state)
+                ExplanationScreenServices.ignoreMouseClicksForGuide = (newValue.state == .guiding)
+            }
         }
     }
     /// States visited this process, including a speaking step that guiding replaces in the same call.
@@ -220,6 +245,14 @@ final class PointingController {
         get { turnMemory.pointer.pointee.onNotice }
         set { turnMemory.pointer.pointee.onNotice = newValue }
     }
+    var say: (@MainActor (String) -> Void)? {
+        get { turnMemory.pointer.pointee.say }
+        set { turnMemory.pointer.pointee.say = newValue }
+    }
+    var onPTTStateChanged: (@MainActor (Bool, Bool) -> Void)? {
+        get { turnMemory.pointer.pointee.onPTTStateChanged }
+        set { turnMemory.pointer.pointee.onPTTStateChanged = newValue }
+    }
     private var attempt: UUID? {
         get { turnMemory.pointer.pointee.attempt }
         set { turnMemory.pointer.pointee.attempt = newValue }
@@ -240,9 +273,21 @@ final class PointingController {
         get { turnMemory.pointer.pointee.sampler }
         set { turnMemory.pointer.pointee.sampler = newValue }
     }
+    private var mouseDragMonitor: Any? {
+        get { turnMemory.pointer.pointee.mouseDragMonitor }
+        set { turnMemory.pointer.pointee.mouseDragMonitor = newValue }
+    }
     private var dwellProbes: [Task<(CGPoint, PointingRawTarget?), Never>] {
         get { turnMemory.pointer.pointee.dwellProbes }
         set { turnMemory.pointer.pointee.dwellProbes = newValue }
+    }
+    private var liveDwellTargets: [(point: CGPoint, target: PointingRawTarget)] {
+        get { turnMemory.pointer.pointee.liveDwellTargets }
+        set { turnMemory.pointer.pointee.liveDwellTargets = newValue }
+    }
+    private var admittedProposalsThisTurn: Int {
+        get { turnMemory.pointer.pointee.admittedProposalsThisTurn }
+        set { turnMemory.pointer.pointee.admittedProposalsThisTurn = newValue }
     }
     private var inkOwner: Bool {
         get { turnMemory.pointer.pointee.inkOwner }
@@ -303,21 +348,33 @@ final class PointingController {
         explanation.overlayLevel = .screenSaver // above open menus
         explanation.onSpeechStart = { [weak self] in self?.speechStarted() }
         explanation.onReveal = { [weak self] scene in self?.revealed(scene, fallback: false) }
+        explanation.onProposals = { [weak self] drafts in self?.handleLiveProposals(drafts) }
         explanation.onTurnEnded = { [weak self] error in self?.turnEnded(error) }
         explanation.onEmptyInput = { [weak self] in self?.emptyInput() }
         hotkey.onSignal = { [weak self] signal in self?.handle(signal) }
         textEntry.onSubmit = { [weak self] text in self?.submitText(text) }
+        confirmationCard.onAccept = { [weak self] id in self?.acceptConfirmation(id) }
+        confirmationCard.onDecline = { [weak self] id in self?.declineConfirmation(id) }
         explanation.onTranscriptFinal = { [weak self] in self?.mark(.transcriptFinal) }
         explanation.onRequestSent = { [weak self] in self?.mark(.requestSent) }
         explanation.onFirstValidBeat = { [weak self] in self?.mark(.firstValidBeat) }
         // A full-screen drawing panel is an AXGroup. Hide it for the hit test itself, or the
         // probe lands on the panel instead of the control underneath.
-        PointingTargetProbe.prepareHitTest = { [weak explanation] in
+        PointingTargetProbe.prepareHitTest = { [weak self, weak explanation] in
             explanation?.beginHitTestPassThrough()
+            if let self {
+                self.turnMemory.pointer.pointee.hitTestHidInk = self.inkOwner
+            }
             MarkOverlay.shared.hide()
         }
-        PointingTargetProbe.finishHitTest = { [weak explanation] in
+        PointingTargetProbe.finishHitTest = { [weak self, weak explanation] in
             explanation?.endHitTestPassThrough()
+            if let self, self.turnMemory.pointer.pointee.hitTestHidInk {
+                self.turnMemory.pointer.pointee.hitTestHidInk = false
+                if self.inkOwner {
+                    MarkOverlay.shared.show(capturingMouse: false)
+                }
+            }
         }
     }
 
@@ -325,9 +382,9 @@ final class PointingController {
     /// Anything still running that should not be once the session is idle. Empty means clean.
     var leaks: [String] {
         var found: [String] = []
-        if sampler != nil { found.append("sampler timer") }
+        if sampler != nil || mouseDragMonitor != nil { found.append("sampler timer") }
         if inkOwner || MarkOverlay.shared.capturesMouse { found.append("ink overlay") }
-        if prepareTask != nil || captureTask != nil || work != nil { found.append("pending task") }
+        if prepareTask != nil || captureTask != nil || work != nil || staleWork != nil { found.append("pending task") }
         if !dwellProbes.isEmpty { found.append("dwell probe") }
         if explanation.screenContext.isCapturing { found.append("capture in flight") }
         if explanation.overlayVisible { found.append("annotation overlay") }
@@ -341,10 +398,14 @@ final class PointingController {
         hotkey.stop()
         removeSystemObservers()
         textEntry.hide()
+        confirmationCard.hide()
+        PointingTargetProbe.prepareHitTest = nil
+        PointingTargetProbe.finishHitTest = nil
         let cancelID = attempt
         attempt = nil
         if let cancelID { inputs.cancel(cancelID) }
         halt(clearScreen: true)
+        onPTTStateChanged?(false, false)
         _ = session.send(.failure("stopped")); _ = session.send(.cleanedUp)
     }
 
@@ -376,40 +437,65 @@ final class PointingController {
         guard transition.changed else { return } // A second hold while holding is a no-op.
         let generation = session.generation
         let barge = transition.effects.contains(.stopOutput)
+        let freezeDrawing = barge && (transition.from == .speaking || explanation.phase == .speaking)
         if barge {
             metrics.stopLatency = 0
         }
         cancelTasks()
-        trace = PointingTrace(); candidatesForTest = []; strokeCount = 0
+        confirmationCard.hide()
+        trace = PointingTrace(); candidatesForTest = []; liveDwellTargets = []; admittedProposalsThisTurn = 0; strokeCount = 0
         metrics.releaseAt = nil; metrics.firstAudioAt = nil; metrics.flightStartAt = nil
         metrics.flightUsedFallback = false; metrics.lastFailure = nil
         flightLaunched = false
         beginSpans()
-        guard let id = inputs.begin() else {
+        if !freezeDrawing || !explanation.canInteract {
+            explanation.ensureDesktopHistory()
+        }
+        explanation.preserveFrozenOverlayOnNextListen = freezeDrawing
+        let beganID = inputs.begin()
+        explanation.preserveFrozenOverlayOnNextListen = false
+        guard let id = beganID else {
             fail("The microphone is busy. Try again in a moment.")
             return
         }
         attempt = id
+        let explanationOwnsListen = (explanation.inputAttemptID == id)
+        onPTTStateChanged?(true, true)
         let draw = services.drawWhileHeld()
         afterTurn { [weak self] in
             guard let self else { return }
             guard self.session.isCurrent(generation)
                 || (self.session.generation == generation + 1 && self.session.state == .processing) else { return }
             ExplanationAudioArbitration.yieldToNewCapture()
-            if barge {
-                self.halt(clearScreen: true)
-                self.explanation.stop()
-                self.marker.idle()
+            if freezeDrawing {
+                // Pressing the keys again during speech stops speech and freezes the drawing on that frame.
+                self.halt(clearScreen: false, resetPTT: false)
+                if !explanationOwnsListen {
+                    self.explanation.freezeSpeechAndKeepDrawing()
+                }
+                self.explanation.desktopTurn = nil
+            } else {
+                if barge {
+                    self.halt(clearScreen: true, resetPTT: false)
+                    if !explanationOwnsListen {
+                        self.explanation.stop()
+                    }
+                    self.marker.idle()
+                }
+                self.explanation.hideDesktopOverlayForNewHold()
             }
-            self.explanation.prepareDesktopSession()
-            self.explanation.desktopTurn = nil
-            self.explanation.screenContext.clear()
             self.textEntry.hide()
             self.stopWatching()
             self.marker.listen()
             if draw { self.startInk() }
             self.startSampling()
-            self.armCapture(generation: generation)
+            if !freezeDrawing { self.armCapture(generation: generation) }
+            else {
+                self.prepareTask = Task { @MainActor in
+                    guard await ControllerTurn.waitUntilIdle() else { return [] }
+                    return await self.prepare()
+                }
+            }
         }
     }
 
@@ -428,6 +514,7 @@ final class PointingController {
         endInkStroke()
         let transition = session.send(event)
         guard transition.to == .processing, transition.from != .processing else { return }
+        onPTTStateChanged?(false, false)
         let generation = session.generation
         metrics.releaseAt = services.now()
         let id = attempt
@@ -453,8 +540,14 @@ final class PointingController {
         attempt = nil
         let line = sealedCancelLine(.cancelled)
         _ = session.send(.cleanedUp)
+        let generation = session.generation
         afterTurn { [weak self] in
-            self?.releaseHold(line: line, cancelID: cancelID, clearScreen: true, stopExplanation: false, cancelScreen: false)
+            guard let self else { return }
+            guard self.session.isCurrent(generation) else {
+                if let cancelID { self.inputs.cancel(cancelID) }
+                return
+            }
+            self.releaseHold(line: line, cancelID: cancelID, clearScreen: true, stopExplanation: false, cancelScreen: false)
         }
     }
 
@@ -470,8 +563,14 @@ final class PointingController {
         let outcome: PointingTraceSpans.Outcome = transition.to == .cancelled ? .cancelled : .interrupted
         let line = sealedCancelLine(outcome)
         _ = session.send(.cleanedUp)
+        let generation = session.generation
         afterTurn { [weak self] in
-            self?.releaseHold(line: line, cancelID: cancelID, clearScreen: false, stopExplanation: true, cancelScreen: true)
+            guard let self else { return }
+            guard self.session.isCurrent(generation) else {
+                if let cancelID { self.inputs.cancel(cancelID) }
+                return
+            }
+            self.releaseHold(line: line, cancelID: cancelID, clearScreen: false, stopExplanation: true, cancelScreen: true)
         }
     }
 
@@ -488,11 +587,17 @@ final class PointingController {
             attempt = nil
             _ = session.send(.cleanedUp)
         }
+        let generation = session.generation
         let changed = transition.changed
-        let unchangedDisplay = !changed && event == .displaysChanged
+        let unchangedSystem = !changed && (event == .displaysChanged || event == .systemSleep || event == .systemWake)
         afterTurn { [weak self] in
-            self?.releaseSystem(line: line, cancelID: cancelID, stopExplanation: stopExplanation,
-                                changed: changed, unchangedDisplay: unchangedDisplay)
+            guard let self else { return }
+            guard self.session.isCurrent(generation) else {
+                if let cancelID { self.inputs.cancel(cancelID) }
+                return
+            }
+            self.releaseSystem(line: line, cancelID: cancelID, stopExplanation: stopExplanation,
+                               changed: changed, unchangedDisplay: unchangedSystem)
         }
     }
 
@@ -603,13 +708,29 @@ final class PointingController {
         attempt = nil
         guard !traceEmitted, !metrics.spans.isEmpty else {
             _ = session.send(.cleanedUp)
-            afterTurn { [weak self] in self?.finishFailure(message: message, line: nil, cancelID: cancelID) }
+            let generation = session.generation
+            afterTurn { [weak self] in
+                guard let self else { return }
+                guard self.session.isCurrent(generation) else {
+                    if let cancelID { self.inputs.cancel(cancelID) }
+                    return
+                }
+                self.finishFailure(message: message, line: nil, cancelID: cancelID)
+            }
             return
         }
         traceEmitted = true
         let line = metrics.spans.line(outcome: .failed)
         _ = session.send(.cleanedUp)
-        afterTurn { [weak self] in self?.finishFailure(message: message, line: line, cancelID: cancelID) }
+        let generation = session.generation
+        afterTurn { [weak self] in
+            guard let self else { return }
+            guard self.session.isCurrent(generation) else {
+                if let cancelID { self.inputs.cancel(cancelID) }
+                return
+            }
+            self.finishFailure(message: message, line: line, cancelID: cancelID)
+        }
     }
 
     private func finishFailure(message: String, line: String?, cancelID: UUID?) {
@@ -617,17 +738,23 @@ final class PointingController {
         explanation.stop()
         if let cancelID { inputs.cancel(cancelID) }
         marker.idle()
+        onPTTStateChanged?(false, false)
         onNotice?(.hint(message))
         if let line { services.log(line) }
     }
 
-    private func halt(clearScreen: Bool) {
+    private func halt(clearScreen: Bool, resetPTT: Bool = true) {
         // Drop the sampler and the capture task before any window call. Ordering a panel can
         // spin the run loop, and that must not start a capture while this turn is still tearing down.
         stopSampling()
         cancelTasks()
         stopInk()
         stopWatching()
+        if let pendingID = confirmationCard.activeCardID {
+            _ = actionTools.decline(pendingID)
+        }
+        confirmationCard.hide()
+        if resetPTT { onPTTStateChanged?(false, false) }
         explanation.desktopTurn = nil
         if clearScreen { explanation.screenContext.cancel(); explanation.screenContext.clear() }
     }
@@ -636,8 +763,10 @@ final class PointingController {
         prepareTask?.cancel(); prepareTask = nil
         captureTask?.cancel(); captureTask = nil
         work?.cancel(); work = nil
+        staleWork?.cancel(); staleWork = nil
         for probe in dwellProbes { probe.cancel() }
         dwellProbes = []
+        liveDwellTargets = []
     }
 
     // MARK: Capture and context
@@ -679,6 +808,28 @@ final class PointingController {
         }
     }
 
+    /// True when any probed control under the pointer is a password field. Refuses out loud without drawing or sending.
+    private func refuseSecureTargetIfNeeded(candidates: [PointingTargetCandidate], cancelID: UUID?) -> Bool {
+        let axCandidates = candidates.filter { $0.source != .pointerOnly && $0.source != .strokeBounds }
+        guard !axCandidates.isEmpty, axCandidates.contains(where: \.isSecure) else { return false }
+        let message = "That is a password field, so I won't look at it or act on it."
+        prepareTask = nil
+        captureTask = nil
+        work = nil
+        dwellProbes = []
+        attempt = nil
+        if let cancelID { inputs.cancel(cancelID) }
+        halt(clearScreen: true)
+        explanation.stop()
+        marker.idle()
+        onNotice?(.hint(message))
+        say?(message)
+        emitTrace(.cancelled)
+        _ = session.send(.failure(message))
+        _ = session.send(.cleanedUp)
+        return true
+    }
+
     private func finishTurn(generation: Int, attempt id: UUID?) async {
         let order = await prepareTask?.value ?? []
         guard session.isCurrent(generation) else { return }
@@ -694,12 +845,15 @@ final class PointingController {
             await captureAtPointer(generation: generation)
             guard session.isCurrent(generation) else { return }
         }
+        explanation.reduceMotion = Motion.reduced
         let turn = await buildTurn()
         guard session.isCurrent(generation) else { return }
+        if refuseSecureTargetIfNeeded(candidates: turn.context.candidates, cancelID: id) { return }
         // The tasks have finished. Leaving the handles set reports a pending task after the turn.
         prepareTask = nil
         captureTask = nil
         work = nil
+        dwellProbes = []
         guard let id else { return }
         explanation.desktopTurn = turn
         metrics.turns += 1; metrics.requestsSent += 1
@@ -716,6 +870,13 @@ final class PointingController {
         let mapper = ScreenCoordinateMapper(displays: displays.map { DisplayMap(id: Int($0.id), frame: $0.frame, scale: $0.scale) })
         let release = services.mouseLocation()
 
+        // Collect any live dwell probes started while the keys were held.
+        for task in dwellProbes {
+            let (pt, raw) = await task.value
+            if let raw { liveDwellTargets.append((pt, raw)) }
+        }
+        dwellProbes = []
+
         // Every probed point with where it came from and when (seconds from the first sample).
         let origin = trace.samples.first?.time ?? 0
         var points: [(point: CGPoint, source: PointingTargetCandidate.Source, time: Double)] = []
@@ -725,9 +886,15 @@ final class PointingController {
         }
         points.append((release, .axHitTest, max(0, (trace.samples.last?.time ?? origin) - origin)))
 
+        let cachedDwells = liveDwellTargets
         let probe = services.probe
         let raws: [PointingRawTarget?] = await withTaskGroup(of: (Int, PointingRawTarget?).self) { group in
             for (index, entry) in points.enumerated() {
+                if entry.source == .axDwell,
+                   let hit = cachedDwells.first(where: { hypot($0.point.x - entry.point.x, $0.point.y - entry.point.y) <= PointingTrace.dwellRadius }) {
+                    group.addTask { (index, hit.target) }
+                    continue
+                }
                 guard let quartz = mapper.convert(entry.point, from: .screen, to: .ax, context: MapContext()) else { continue }
                 group.addTask { (index, await probe(quartz)) }
             }
@@ -799,9 +966,19 @@ final class PointingController {
     private func startSampling() {
         stopSampling()
         sampler = PointingTimers.repeating(every: 1.0 / 30) { [weak self] in self?.sample() }
+        mouseDragMonitor = PointingTimers.observeMouseDrag(
+            onDrag: { [weak self] point in self?.ink(.leftMouseDragged, point) },
+            onUp: { [weak self] point in self?.ink(.leftMouseUp, point) }
+        )
     }
 
-    private func stopSampling() { sampler?.invalidate(); sampler = nil }
+    private func stopSampling() {
+        sampler?.invalidate(); sampler = nil
+        if let monitor = mouseDragMonitor {
+            NSEvent.removeMonitor(monitor)
+            mouseDragMonitor = nil
+        }
+    }
 
     /// One pointer reading while the keys are held. Also the injection point for the self-test.
     /// The pointer path itself is the ink: hovering draws, a pause starts a new shape, and nothing
@@ -821,10 +998,19 @@ final class PointingController {
             trace.beginStroke(id: "s\(strokeCount)"); strokeCount += 1
             _ = session.send(.strokeBegan)
         }
-        trace.add(PointerSample(time: now, x: location.x, y: location.y, displayID: display))
-        if step != .dropped, inkOwner {
-            let painted = inkTrail.smoothed
-            afterTurn { MarkModel.shared.strokes = painted }
+        if let dwell = trace.add(PointerSample(time: now, x: location.x, y: location.y, displayID: display)),
+           dwellProbes.count < 3,
+           let quartz = quartzPoint(fromScreen: CGPoint(x: dwell.at.x, y: dwell.at.y)) {
+            let dwellPoint = CGPoint(x: dwell.at.x, y: dwell.at.y)
+            let probe = services.probe
+            dwellProbes.append(Task { @MainActor in (dwellPoint, await probe(quartz)) })
+        }
+        if inkOwner {
+            let painted = step != .dropped ? inkTrail.smoothed : nil
+            afterTurn {
+                MarkModel.shared.pointerMarker = location
+                if let painted { MarkModel.shared.strokes = painted }
+            }
         }
     }
 
@@ -845,6 +1031,7 @@ final class PointingController {
         inkTrail.reset()
         MarkModel.shared.strokes = []
         MarkModel.shared.inkColor = PointingInkColor.current()
+        MarkModel.shared.pointerMarker = services.mouseLocation()
         // Click-through on purpose: the overlay never takes mouse events, so the app under the
         // pointer keeps focus and receives every click and drag while the keys are held.
         MarkOverlay.shared.show(capturingMouse: false)
@@ -856,6 +1043,7 @@ final class PointingController {
         MarkOverlay.shared.hide()
         MarkModel.shared.strokes = []
         MarkModel.shared.inkColor = nil
+        MarkModel.shared.pointerMarker = nil
         inkTrail.reset()
     }
 
@@ -896,7 +1084,7 @@ final class PointingController {
         explanation.screenContext.clear()
         cancelTasks()
         textEntry.hide(); stopWatching()
-        trace = PointingTrace(); candidatesForTest = []; strokeCount = 0
+        trace = PointingTrace(); candidatesForTest = []; admittedProposalsThisTurn = 0; strokeCount = 0
         metrics.releaseAt = nil; metrics.firstAudioAt = nil; metrics.flightStartAt = nil
         metrics.flightUsedFallback = false; metrics.stopLatency = nil; metrics.lastFailure = nil
         flightLaunched = false; attempt = nil
@@ -930,8 +1118,10 @@ final class PointingController {
         }
         await captureTask?.value
         guard session.isCurrent(generation) else { return }
+        explanation.reduceMotion = Motion.reduced
         let turn = await buildTurn()
         guard session.isCurrent(generation) else { return }
+        if refuseSecureTargetIfNeeded(candidates: turn.context.candidates, cancelID: nil) { return }
         explanation.desktopTurn = turn
         explanation.draft = text
         metrics.turns += 1; metrics.requestsSent += 1
@@ -939,6 +1129,7 @@ final class PointingController {
         prepareTask = nil
         captureTask = nil
         work = nil
+        dwellProbes = []
         explanation.submit()
         // `submit()` consumes the turn only when it can run; a leftover means it did not.
         if explanation.desktopTurn != nil {
@@ -988,6 +1179,7 @@ final class PointingController {
         case .ask(let message):
             hideMarks()
             onNotice?(.hint(message))
+            say?(message)
         }
     }
 
@@ -997,23 +1189,35 @@ final class PointingController {
         explanation.screenContext.clear()
     }
 
-    /// One more hit test at the original point. A control still there at a new spot is reported, not
-    /// re-ringed: the old scene is gone, so the user asks again and gets a fresh mark.
+    /// Looks once at the tracked control (or original point), hides the stale marks, and says aloud
+    /// that the window moved and to hold the keys and ask again.
     private func reResolve() {
         guard let quartz = watchedQuartzPoint else { return }
+        let movedFrame = watcher.currentFrame()
         let probe = services.probe
         staleWork?.cancel()
         staleWork = Task { [weak self] in
             let raw = await probe(quartz)
             guard !Task.isCancelled, let self, var current = self.stale else { return }
-            if let raw {
+            if let movedFrame {
+                _ = current.send(.resolved(x: movedFrame.minX, y: movedFrame.minY, width: movedFrame.width, height: movedFrame.height))
+                self.stale = current
+                let message = "The window moved. Hold the keys and ask again."
+                self.onNotice?(.hint(message))
+                self.say?(message)
+            } else if let raw {
                 _ = current.send(.resolved(x: raw.axFrame.minX, y: raw.axFrame.minY, width: raw.axFrame.width, height: raw.axFrame.height))
                 self.stale = current
-                self.onNotice?(.hint("That moved. Hold the keys and ask again to point at its new spot."))
+                let message = "The window moved. Hold the keys and ask again."
+                self.onNotice?(.hint(message))
+                self.say?(message)
             } else {
                 let action = current.send(.resolveFailed)
                 self.stale = current
-                if case .ask(let message) = action { self.onNotice?(.hint(message)) }
+                if case .ask(let message) = action {
+                    self.onNotice?(.hint(message))
+                    self.say?(message)
+                }
             }
             self.staleWork = nil
         }
@@ -1030,25 +1234,79 @@ final class PointingController {
     }
 
     /// The flight starts when a ring is admitted by real playback, which is never before first audio.
+    /// Later beats that reveal additional rings append those steps to the active guide plan.
     private func revealed(_ scene: ExplanationScene, fallback: Bool) {
         mark(.firstVisual)
         beatTick()
-        guard !flightLaunched, let capture = explanation.screenContext.annotationContext else { return }
+        guard let capture = explanation.screenContext.annotationContext else { return }
         let marks = scene.objects.values.filter { $0.space == .capture && $0.captureID == capture.geometry.captureID }
-        guard let ring = marks.filter({ $0.geometry.kind == .ring }).min(by: { $0.id < $1.id }),
-              let global = capture.geometry.globalPoint(fromImage: .init(x: ring.transform.position.x, y: ring.transform.position.y),
-                                                        current: capture.currentDisplay) else { return }
-        let raw = marks.filter { $0.geometry.kind == .label }.min(by: { $0.id < $1.id })?.text ?? "Here"
-        let caption = PointerGuideCaptionSplit.boltText(raw) ?? "Here"
-        let bolt = CGPoint(x: global.x, y: global.y)
-        startWatching(atGlobal: bolt)
-        if marker.flight(bolt, caption) {
-            flightLaunched = true
-            metrics.flightStartAt = services.now()
-            metrics.flightUsedFallback = fallback
-            admitLiveGuide(id: ring.id, bolt: bolt, caption: caption, imageCenter: ring.transform.position,
-                           radius: ring.geometry.radius ?? 22, capture: capture)
+        let rings = marks.filter { $0.geometry.kind == .ring }.sorted { $0.id < $1.id }
+        guard !rings.isEmpty else { return }
+        let labels = marks.filter { $0.geometry.kind == .label }.sorted { $0.id < $1.id }
+        let defaultCaption = PointerGuideCaptionSplit.boltText(labels.first?.text ?? "Here") ?? "Here"
+
+        var builtItems: [(id: String, bolt: CGPoint, ring: CGRect, caption: String)] = []
+        for (idx, ring) in rings.enumerated() {
+            guard let global = capture.geometry.globalPoint(fromImage: .init(x: ring.transform.position.x, y: ring.transform.position.y),
+                                                            current: capture.currentDisplay),
+                  let mapped = capture.geometry.globalRing(center: ring.transform.position, radius: ring.geometry.radius ?? 22,
+                                                           current: capture.currentDisplay) else { continue }
+            let rawCaption = ring.text ?? (idx < labels.count ? labels[idx].text : nil) ?? defaultCaption
+            let caption = PointerGuideCaptionSplit.boltText(rawCaption) ?? defaultCaption
+            let bolt = CGPoint(x: global.x, y: global.y)
+            let rect = CGRect(x: mapped.x, y: mapped.y, width: mapped.width, height: mapped.height)
+            builtItems.append((id: ring.id, bolt: bolt, ring: rect, caption: caption))
         }
+        guard let first = builtItems.first else { return }
+
+        if !flightLaunched {
+            startWatching(atGlobal: first.bolt)
+            if marker.flight(first.bolt, first.caption) {
+                flightLaunched = true
+                metrics.flightStartAt = services.now()
+                metrics.flightUsedFallback = fallback
+                admitLiveGuide(items: builtItems)
+            }
+        } else if session.state == .guiding,
+                  let plan = PointerGuideAdmission.steps(builtItems, reduceMotion: explanation.reduceMotion) {
+            session.appendGuideSteps(plan.steps)
+        }
+    }
+
+    private func handleLiveProposals(_ drafts: [PointingProposalDraft]) {
+        let candidates = candidatesForTest.map {
+            PointingProposalCandidate(id: $0.id, isSecure: $0.isSecure, label: $0.label ?? "")
+        }
+        let focusedSecure = candidatesForTest.contains { $0.isSecure }
+        let decisions = performProposals(drafts, candidates: candidates, focusedSecure: focusedSecure, sink: actionSink)
+        admittedProposalsThisTurn += decisions.filter {
+            if case .refused = $0 { return false }
+            return true
+        }.count
+        if case .confirming(let card) = actionTools.phase {
+            confirmationCard.show(card, near: services.mouseLocation())
+        } else if case .refused(let refusal) = actionTools.phase {
+            onNotice?(.hint(refusal.explanation))
+            if refusal.reason == .secureField { say?(refusal.explanation) }
+        }
+    }
+
+    private func acceptConfirmation(_ id: String) {
+        let focusedSecure = candidatesForTest.contains { $0.isSecure }
+        let phase = actionTools.accept(id, focusedFieldIsSecure: focusedSecure, sink: actionSink)
+        switch phase {
+        case .indicated(let indicator) where indicator.state == .done:
+            onNotice?(.hint(indicator.summary))
+        case .refused(let refusal):
+            onNotice?(.hint(refusal.explanation))
+            if refusal.reason == .secureField { say?(refusal.explanation) }
+        default:
+            break
+        }
+    }
+
+    private func declineConfirmation(_ id: String) {
+        _ = actionTools.decline(id)
     }
 
     /// The allowlist runs first. A refusal does not insert, copy, or open an app.
@@ -1056,12 +1314,20 @@ final class PointingController {
     func performProposals(_ drafts: [PointingProposalDraft], candidates: [PointingProposalCandidate],
                           focusedSecure: Bool, sink: any PointingActionSink) -> [PointingProposalDecision] {
         let decisions = PointingProposalGate.decide(
-            drafts, candidates: candidates, focusedFieldIsSecure: focusedSecure, admittedThisTurn: 0)
+            drafts, candidates: candidates, focusedFieldIsSecure: focusedSecure, admittedThisTurn: admittedProposalsThisTurn)
         for decision in decisions {
             _ = actionTools.offer(decision, sink: sink)
-            if case .proceed(let proposal, _) = decision, proposal.tool == .openApp,
-               let bundle = proposal.arguments["bundleID"] {
-                _ = services.openBundle(bundle)
+            switch decision {
+            case .proceed(let proposal, _) where proposal.tool == .openApp:
+                if let bundle = proposal.arguments["bundleID"] {
+                    _ = services.openBundle(bundle)
+                }
+            case .askHost(let proposal, let host):
+                if proposal.tool == .openURL, !host.isEmpty {
+                    onNotice?(.hint("Ready to open \(host)."))
+                }
+            default:
+                break
             }
         }
         return decisions
@@ -1082,16 +1348,43 @@ final class PointingController {
         return true
     }
 
-    private func admitLiveGuide(id: String, bolt: CGPoint, caption: String, imageCenter: ExplanationVector3,
-                                radius: Double, capture: ExplanationCaptureContext) {
+    /// Called when the companion finishes holding a guide target and begins its return flight, so `.guiding`
+    /// never remains latched for single-step highlights while preserving active multi-step walkthroughs.
+    func guideReturnedHome() {
+        guard session.state == .guiding else { return }
+        if let guide = session.guide, guide.steps.count > 1, guide.index < guide.steps.count {
+            return
+        }
+        _ = session.send(.turnCompleted)
+    }
+
+    private func admitLiveGuide(items: [(id: String, bolt: CGPoint, ring: CGRect, caption: String)]) {
         // Captions-only turns never play audio, so they are still processing when the ring appears.
         if session.state == .processing { _ = session.send(.firstPlaybackStart) }
         guard session.state == .speaking else { return }
-        guard let mapped = capture.geometry.globalRing(center: imageCenter, radius: radius, current: capture.currentDisplay) else { return }
-        let ring = CGRect(x: mapped.x, y: mapped.y, width: mapped.width, height: mapped.height)
-        guard let plan = PointerGuideAdmission.step(id: id, bolt: bolt, ring: ring, caption: caption, reduceMotion: explanation.reduceMotion) else { return }
+        guard let plan = PointerGuideAdmission.steps(items, reduceMotion: explanation.reduceMotion) else { return }
         _ = session.admitGuide(plan)
     }
+
+    /// Test seams for exercising stale target moves, live proposals, confirmation decline, and multi-beat guides.
+    func armStaleTargetForTest(axFrame: CGRect, quartzPoint: CGPoint) {
+        watchedQuartzPoint = quartzPoint
+        stale = PointingStaleTarget(x: axFrame.minX, y: axFrame.minY, width: axFrame.width, height: axFrame.height)
+    }
+
+    func handleLiveProposalsForTest(_ drafts: [PointingProposalDraft]) {
+        handleLiveProposals(drafts)
+    }
+
+    func declineConfirmationForTest(_ id: String) {
+        declineConfirmation(id)
+    }
+
+    func revealSceneForTest(_ scene: ExplanationScene, fallback: Bool = false) {
+        revealed(scene, fallback: fallback)
+    }
+
+    var activeGuidePlanForTest: PointerGuidePlan? { session.guide }
 
     private func turnEnded(_ error: Error?) {
         if let error {

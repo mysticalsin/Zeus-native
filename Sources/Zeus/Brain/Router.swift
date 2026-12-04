@@ -26,7 +26,18 @@ final class CLIEngineProvider: BrainProvider, @unchecked Sendable {
     }
 
     func healthCheck() async -> ProviderHealth {
-        FileManager.default.isExecutableFile(atPath: path) ? .ready(version: nil) : .notInstalled
+        guard FileManager.default.isExecutableFile(atPath: path) else { return .notInstalled }
+        if engine == .gemini {
+            let home = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".gemini")
+            let signedIn = AIConnectFlow.geminiSignedIn(
+                oauthCredentialsExist: FileManager.default.fileExists(atPath: home.appendingPathComponent("oauth_creds.json").path),
+                settings: try? Data(contentsOf: home.appendingPathComponent("settings.json")),
+                environment: ProcessInfo.processInfo.environment,
+                dotEnv: try? Data(contentsOf: home.appendingPathComponent(".env"))
+            )
+            return signedIn ? .ready(version: nil) : .notLoggedIn(hint: "Run `gemini` once to sign in with Google or set GEMINI_API_KEY.")
+        }
+        return .ready(version: nil)
     }
 
     func cancel(turn: UUID) async {

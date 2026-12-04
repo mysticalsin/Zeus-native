@@ -189,57 +189,76 @@ public struct ExplainShowcase: Equatable, Sendable {
         // The prefix check covers every request `plan` would draw, including one whose subject
         // is not long enough yet. Building the drawing here only to throw it away stalled the
         // speculative gate on every partial.
-        if let rewritten = screenDrawRequest(request) {
-            let drawn = normalized(rewritten)
-            return drawn == "explain" || drawn.hasPrefix("explain ")
-        }
         let key = normalized(request)
-        return key == "explain" || key.hasPrefix("explain ") || key.contains(" explain ")
-            || key.hasPrefix("show me how") || key.hasPrefix("walk me through")
+        if key == "explain" || key.hasPrefix("explain ") || key.contains(" explain ")
+            || key.hasPrefix("show me how") || key.hasPrefix("walk me through") {
+            return true
+        }
+        if let rewritten = screenDrawRequest(fromNormalized: key) {
+            return rewritten == "explain" || rewritten.hasPrefix("explain ")
+        }
+        return false
     }
+
+    private static let screenDrawLeadWords: Set<Substring> = [
+        "hey", "hi", "ok", "okay", "zeus", "please", "um", "uh",
+    ]
+
+    private static let screenDrawWrappers: [String] = [
+        "please draw on my screen",
+        "draw on my screen",
+        "please draw on the screen",
+        "draw on the screen",
+        "please draw on screen",
+        "draw on screen",
+        "please annotate on my screen",
+        "annotate on my screen",
+        "please annotate on the screen",
+        "annotate on the screen",
+        "please annotate",
+        "annotate",
+        "please draw",
+        "draw",
+    ]
 
     /// "draw on my screen how a car can fly" is the same local overlay as "explain how a car can fly".
     /// A settings question ("draw on screen is on") is not a drawing and stays nil.
     static func screenDrawRequest(_ request: String) -> String? {
-        let key = screenDrawKey(request)
-        let wrappers = [
-            "please draw on my screen",
-            "draw on my screen",
-            "please draw on the screen",
-            "draw on the screen",
-            "please draw on screen",
-            "draw on screen",
-            "please annotate on my screen",
-            "annotate on my screen",
-            "please annotate on the screen",
-            "annotate on the screen",
-            "please annotate",
-            "annotate",
-            "please draw",
-            "draw",
-        ]
-        for wrapper in wrappers {
-            guard key == wrapper || key.hasPrefix(wrapper + " ") else { continue }
-            if key == wrapper { return "explain" }
-            let rest = String(key.dropFirst(wrapper.count + 1))
+        screenDrawRequest(fromNormalized: normalized(request))
+    }
+
+    private static func screenDrawRequest(fromNormalized normalizedRequest: String) -> String? {
+        let key = screenDrawKey(fromNormalized: normalizedRequest)
+        guard key.hasPrefix("draw") || key.hasPrefix("annotate") || key.hasPrefix("please ") else {
+            return nil
+        }
+        for wrapper in screenDrawWrappers {
+            guard key.hasPrefix(wrapper) else { continue }
+            if key.count == wrapper.count { return "explain" }
+            let boundary = key.index(key.startIndex, offsetBy: wrapper.count)
+            guard key[boundary] == " " else { continue }
+            let rest = key[key.index(after: boundary)...]
             if isStatusRest(rest) { return nil }
             if rest.hasPrefix("how ") || rest.hasPrefix("why ") || rest.hasPrefix("what ") {
-                return "explain " + rest
+                return "explain \(rest)"
             }
-            return "explain how " + rest
+            return "explain how \(rest)"
         }
         return nil
     }
 
-    /// Drops a wake word so "hey clicky, draw on my screen…" matches the same leads.
-    private static func screenDrawKey(_ request: String) -> String {
-        var words = normalized(request).split(separator: " ").map(String.init)
-        let lead: Set<String> = ["hey", "hi", "ok", "okay", "zeus", "please", "um", "uh", "clicky", "heyclicky"]
-        while let first = words.first, lead.contains(first), words.count > 1 { words.removeFirst() }
-        return words.joined(separator: " ")
+    /// Drops a wake word so "hey zeus, draw on my screen…" matches the same leads.
+    private static func screenDrawKey(fromNormalized key: String) -> String {
+        var slice = key[...]
+        while let space = slice.firstIndex(of: " ") {
+            let first = slice[..<space]
+            guard screenDrawLeadWords.contains(first) else { break }
+            slice = slice[slice.index(after: space)...]
+        }
+        return String(slice)
     }
 
-    private static func isStatusRest(_ rest: String) -> Bool {
+    private static func isStatusRest(_ rest: Substring) -> Bool {
         rest == "on" || rest == "off" || rest == "settings" || rest == "enabled" || rest.hasPrefix("is ")
     }
 
@@ -456,6 +475,7 @@ public struct ExplainShowcase: Equatable, Sendable {
     }
 
     private static func normalized(_ request: String) -> String {
+        if let ascii = normalizedASCII(request) { return ascii }
         let folded = request.replacingOccurrences(of: "\u{2019}", with: "'")
             .replacingOccurrences(of: "\u{2018}", with: "'")
             .lowercased()
@@ -463,6 +483,48 @@ public struct ExplainShowcase: Equatable, Sendable {
             CharacterSet.alphanumerics.contains(scalar) ? Character(scalar) : " "
         }
         return String(spaced).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+
+    /// Exact ASCII equivalent of `normalized`: keeps 0-9 and a-z (folding A-Z), collapses any
+    /// other ASCII byte into a single space, trims ends, and returns nil on any non-ASCII byte.
+    private static func normalizedASCII(_ request: String) -> String? {
+        let utf8 = request.utf8
+        if utf8.isEmpty { return "" }
+        if let fast = utf8.withContiguousStorageIfAvailable({ src -> String? in
+            guard let base = src.baseAddress else { return "" }
+            for index in 0..<src.count where base[index] >= 128 {
+                return nil
+            }
+            let result = String(unsafeUninitializedCapacity: src.count) { dst in
+                guard let out = dst.baseAddress else { return 0 }
+                var written = 0
+                var pendingSpace = false
+                var started = false
+                for index in 0..<src.count {
+                    let byte = base[index]
+                    let isUpper = byte >= 65 && byte <= 90
+                    let isLower = byte >= 97 && byte <= 122
+                    let isDigit = byte >= 48 && byte <= 57
+                    if isUpper || isLower || isDigit {
+                        if pendingSpace {
+                            out[written] = 32
+                            written += 1
+                            pendingSpace = false
+                        }
+                        started = true
+                        out[written] = isUpper ? byte &+ 32 : byte
+                        written += 1
+                    } else if started {
+                        pendingSpace = true
+                    }
+                }
+                return written
+            }
+            return result
+        }) {
+            return fast
+        }
+        return nil
     }
 }
 

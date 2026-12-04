@@ -34,16 +34,19 @@ public struct MenuBarSoundSwitches: Equatable, Sendable {
     public var apps: Bool
 
     public static let allOn = MenuBarSoundSwitches(microphone: true, apps: true)
+    public static let allOff = MenuBarSoundSwitches(microphone: false, apps: false)
 
     public init(microphone: Bool, apps: Bool) {
         self.microphone = microphone
         self.apps = apps
     }
 
-    /// A missing stored value keeps that lane on.
+    /// A missing stored value leaves that lane off until turned on.
     public static func resolved(microphone: Bool?, apps: Bool?) -> MenuBarSoundSwitches {
-        MenuBarSoundSwitches(microphone: microphone ?? true, apps: apps ?? true)
+        MenuBarSoundSwitches(microphone: microphone ?? false, apps: apps ?? false)
     }
+
+    public var anyOn: Bool { microphone || apps }
 
     public func isOn(_ lane: MenuBarSoundLane) -> Bool {
         switch lane {

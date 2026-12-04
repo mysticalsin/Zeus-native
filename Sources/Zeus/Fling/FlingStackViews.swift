@@ -95,19 +95,32 @@ enum FlingStackDrag {
 struct FlingStackDragSource: NSViewRepresentable {
     let urls: [URL]
     let onClick: () -> Void
+    var excludeTopTrailing: CGSize = .zero
 
     func makeNSView(context: Context) -> DragView { DragView() }
 
     func updateNSView(_ view: DragView, context: Context) {
         view.urls = urls
         view.onClick = onClick
+        view.excludeTopTrailing = excludeTopTrailing
     }
 
     final class DragView: NSView, NSDraggingSource {
         var urls: [URL] = []
         var onClick: () -> Void = {}
+        var excludeTopTrailing: CGSize = .zero
         private var dragged = false
         override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+        override func hitTest(_ point: NSPoint) -> NSView? {
+            if excludeTopTrailing.width > 0, excludeTopTrailing.height > 0 {
+                let local = convert(point, from: superview)
+                let inTop = isFlipped ? local.y <= excludeTopTrailing.height : local.y >= bounds.maxY - excludeTopTrailing.height
+                if local.x >= bounds.maxX - excludeTopTrailing.width && inTop {
+                    return nil
+                }
+            }
+            return super.hitTest(point)
+        }
         func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation { FlingStackDrag.operationMask }
         override func mouseDown(with event: NSEvent) { dragged = false }
         override func mouseDragged(with event: NSEvent) {

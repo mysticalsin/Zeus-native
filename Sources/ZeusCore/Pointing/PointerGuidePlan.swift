@@ -87,6 +87,32 @@ public enum PointerGuideAdmission {
             caption: line)
         return PointerGuidePlan(steps: [step], reduceMotion: reduceMotion)
     }
+
+    /// Multiple resolved capture rings admitted as an ordered multi-step guide plan.
+    public static func steps(
+        _ items: [(id: String, bolt: CGPoint, ring: CGRect, caption: String)],
+        reduceMotion: Bool
+    ) -> PointerGuidePlan? {
+        var built: [PointerGuideStep] = []
+        var usedIDs: Set<String> = []
+        for (offset, item) in items.prefix(PointerGuidePlan.maxSteps).enumerated() {
+            let line = item.caption.split(whereSeparator: \.isNewline).first
+                .map { String($0).trimmingCharacters(in: .whitespacesAndNewlines) } ?? ""
+            guard (1...PointerGuidePlan.maxCaption).contains(line.count) else { continue }
+            guard item.ring.width > 0, item.ring.height > 0, item.bolt.x.isFinite, item.bolt.y.isFinite else { continue }
+            let rawID = item.id.range(of: #"^[A-Za-z0-9_-]{1,64}$"#, options: .regularExpression) != nil ? item.id : "step-\(offset)"
+            let safeID = usedIDs.contains(rawID) ? "\(rawID)-\(offset)" : rawID
+            usedIDs.insert(safeID)
+            built.append(PointerGuideStep(
+                id: safeID,
+                bolt: PointerGuidePoint(x: item.bolt.x, y: item.bolt.y),
+                ring: PointerGuideRect(x: item.ring.minX, y: item.ring.minY, width: item.ring.width, height: item.ring.height),
+                caption: line
+            ))
+        }
+        guard !built.isEmpty else { return nil }
+        return PointerGuidePlan(steps: built, reduceMotion: reduceMotion)
+    }
 }
 
 /// The steps from one model reply. Clicks move through them on device.
@@ -111,6 +137,19 @@ public struct PointerGuidePlan: Equatable, Sendable {
 
     public var current: PointerGuideStep? {
         steps.indices.contains(index) ? steps[index] : nil
+    }
+
+    /// Appends steps revealed in subsequent speech beats without resetting `index` or exceeding `maxSteps`.
+    public mutating func appendSteps(_ extra: [PointerGuideStep]) {
+        var existing = Set(steps.map(\.id))
+        for step in extra where steps.count < Self.maxSteps {
+            guard !existing.contains(step.id) else { continue }
+            guard step.ring.width > 0, step.ring.height > 0,
+                  step.bolt.x.isFinite, step.bolt.y.isFinite,
+                  (1...Self.maxCaption).contains(step.caption.count) else { continue }
+            existing.insert(step.id)
+            steps.append(step)
+        }
     }
 
     /// Bolt, ring and caption at `now`. Reduce Motion settles the bolt, shows the ring, and shows the whole caption.

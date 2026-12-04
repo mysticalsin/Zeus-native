@@ -198,7 +198,12 @@ final class SpeechInput: @unchecked Sendable {
 
     init(locale: Locale = .current) {
         recognizer = SFSpeechRecognizer(locale: locale) ?? SFSpeechRecognizer(locale: Locale(identifier: "en-US"))
-        // One on-device load for the process. Later utterances reuse this recognizer.
+    }
+
+    /// Loads the on-device speech model once after the person has already granted Speech permission.
+    /// Never called at launch, so startup never touches TCC.
+    func prewarmIfAuthorized() {
+        guard SFSpeechRecognizer.authorizationStatus() == .authorized else { return }
         if modelGate.prewarm(policy: .production) { warmOnDeviceRecognizer() }
     }
 
@@ -230,7 +235,7 @@ final class SpeechInput: @unchecked Sendable {
             guard Self.canRecognize(onDeviceSupported: activeRecognizer.supportsOnDeviceRecognition,
                                     serverAllowed: allowServerRecognition) else { throw InputError.onDeviceUnavailable }
         }
-        cancel()
+        resetCaptureForNewStart()
         // Fresh engine every turn (see the stored property's comment): avoids the second-turn
         // silent-audio bug from reusing a stopped engine's input node.
         let capture = captureEngineFactory()
@@ -611,7 +616,7 @@ final class SpeechInput: @unchecked Sendable {
         if !owned { newTask.cancel() }
     }
 
-    private static let maxErrorRestarts = 3
+    private static let maxErrorRestarts = 8
 
     /// Debug/E2E only (PLAN-QA7 P0 item J, "quiet hours": the Mac must make no sound 21:00-09:30
     /// BRT, Tony was woken by a prior round's audible mic/speaker checks). Swaps the live
@@ -749,7 +754,7 @@ final class SpeechInput: @unchecked Sendable {
     /// `waitForFinal: false` returns Apple's latest partial words at once (a local model makes the
     /// final text, so release must not wait for Apple's second pass).
     func stop(waitForFinal: Bool = true) async -> String {
-        defer { flushSTTLines(cancelled: false) }
+        defer { flushSTTLines(cancelled: false, externalTranscriber: !waitForFinal) }
         let (session, capture, owner) = lock.withLock { () -> (Int, Capture, Int) in
             stopRequested = true
             return (generation, takeCapture(), armedGeneration)
@@ -792,6 +797,21 @@ final class SpeechInput: @unchecked Sendable {
     }
 
     func cancel() { cancelTurn(ifSession: nil) }
+
+    /// Tears down any leftover engine or recognition task before `start()` creates a fresh one,
+    /// without calling `delivery.cancel()` on the fresh generation that `noteKeyDown()` just armed.
+    private func resetCaptureForNewStart() {
+        let (oldTask, capture) = lock.withLock { () -> (SFSpeechRecognitionTask?, Capture) in
+            stopRequested = true
+            defer { task = nil }
+            return (task, takeCapture())
+        }
+        beforeStopAudioForTesting?()
+        release(capture)
+        oldTask?.cancel()
+        finish()
+        flushSTTLines(cancelled: true)
+    }
 
     /// Cancels the current turn, or only session `only` when given: a newer turn is left alone.
     /// Returns whether a turn was cancelled.
@@ -1022,6 +1042,7 @@ final class SpeechInput: @unchecked Sendable {
     /// Loads the on-device model once, on silence, so the first real utterance does not pay for it.
     /// Nothing here asks for permission and nothing is sent off the Mac.
     private func warmOnDeviceRecognizer() {
+        guard SFSpeechRecognizer.authorizationStatus() == .authorized else { return }
         guard let recognizer, recognizer.supportsOnDeviceRecognition else { return }
         let request = SFSpeechAudioBufferRecognitionRequest()
         request.requiresOnDeviceRecognition = true
@@ -1066,12 +1087,12 @@ final class SpeechInput: @unchecked Sendable {
 
     /// Writes `stt-latency` and `stt-failure` into voice.log before returning.
     /// One generation writes once. Generation zero writes nothing.
-    private func flushSTTLines(cancelled: Bool) {
+    private func flushSTTLines(cancelled: Bool, externalTranscriber: Bool = false) {
         let lines: [STTVoiceLogLine]? = lock.withLock {
             guard sttGeneration > 0, !sttFlushed else { return nil }
             sttFlushed = true
             let transcript = latest.trimmingCharacters(in: .whitespacesAndNewlines)
-            let textLanded = !recognizesFlag || !transcript.isEmpty
+            let textLanded = !recognizesFlag || externalTranscriber || !transcript.isEmpty
             let failure = STTFlushLines.failureWord(cancelled: cancelled, textLanded: textLanded)
             sttAttempts += 1
             if failure != "none" { sttFailed += 1 }

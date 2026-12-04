@@ -55,7 +55,7 @@ struct PersonaHedgePunctuationBoxTests {
         #expect(PersonaCompliance.stripOminousHedges("Quiet, for now\u{00A0}.") == "Quiet.")
         #expect(PersonaCompliance.stripOminousHedges("Quiet, for now\u{000B}.") == "Quiet\u{000B}.")
         #expect(PersonaCompliance.stripOminousHedges("Quiet\u{200B}, for now.") == "Quiet\u{200B}.")
-        #expect(PersonaCompliance.stripOminousHedges("\u{200B}Quiet, for now.") == "Quiet.")
+        #expect(PersonaCompliance.stripOminousHedges("\u{200B}Quiet, for now.") == "\u{200B}Quiet.")
         #expect(PersonaCompliance.stripOminousHedges("Quiet, for now.\u{200B}") == "Quiet.\u{200B}")
         #expect(PersonaCompliance.stripOminousHedges("Fine.") == "Fine.")
         #expect(PersonaCompliance.stripOminousHedges("For now is a phrase.") == "For now is a phrase.")

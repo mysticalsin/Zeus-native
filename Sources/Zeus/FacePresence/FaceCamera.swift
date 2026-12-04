@@ -132,6 +132,7 @@ final class FaceCamera: NSObject, FaceFrameSource, @unchecked Sendable {
         session.addInput(input)
         session.addOutput(output)
         session.commitConfiguration()
+        Self.configureLowFrameRate(device)
         self.session = session
         self.delegate = delegate
 
@@ -172,6 +173,20 @@ final class FaceCamera: NSObject, FaceFrameSource, @unchecked Sendable {
         AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .front)
             ?? AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .unspecified)
             ?? AVCaptureDevice.default(for: .video)
+    }
+
+    /// Lowers the capture device frame rate toward 5 fps when supported so unused frames are never delivered.
+    private static func configureLowFrameRate(_ device: AVCaptureDevice) {
+        let targetRate: Double = 5
+        let ranges = device.activeFormat.videoSupportedFrameRateRanges
+        guard let range = ranges.min(by: { $0.minFrameRate < $1.minFrameRate }) else { return }
+        let chosen = max(range.minFrameRate, min(targetRate, range.maxFrameRate))
+        guard chosen > 0, chosen < 20 else { return }
+        let duration = CMTime(value: 1, timescale: CMTimeScale(max(1, Int32(chosen.rounded()))))
+        guard (try? device.lockForConfiguration()) != nil else { return }
+        defer { device.unlockForConfiguration() }
+        device.activeVideoMinFrameDuration = duration
+        device.activeVideoMaxFrameDuration = duration
     }
 
     /// Sample buffers arrive on the capture queue, off the main actor. The sampler is asked first, so a frame that

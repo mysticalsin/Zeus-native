@@ -42,11 +42,12 @@ struct FlingPaperView: View {
         .frame(width: FlingPaperController.paperSize.width, height: FlingPaperController.paperSize.height)
         .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.storm.opacity(0.96)))
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
-        .live { $0.overlay { FlingStackDragSource(urls: [url], onClick: { NSWorkspace.shared.open(url) }) } }
+        .live { $0.overlay { FlingStackDragSource(urls: [url], onClick: { NSWorkspace.shared.open(url) }, excludeTopTrailing: CGSize(width: 34, height: 34)) } }
         .overlay(alignment: .topTrailing) {
             Button(action: close) {
                 Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.cloudSecondary)
                     .frame(width: 22, height: 22).background(Circle().fill(Color.white.opacity(0.1)))
+                    .contentShape(Circle())
             }
             .buttonStyle(.plain).padding(6)
             .accessibilityLabel("Close \(url.lastPathComponent)")
@@ -60,6 +61,7 @@ struct FlingPaperView: View {
 @MainActor
 final class FlingPaperController {
     static let paperSize = CGSize(width: 180, height: 120)
+    static let maxOpenPapers = 12
 
     struct Paper {
         let id: UUID
@@ -82,11 +84,15 @@ final class FlingPaperController {
     }
 
     func show(urls: [URL], from peer: String) {
-        for url in urls {
+        for url in urls.prefix(Self.maxOpenPapers) {
+            while papers.count >= Self.maxOpenPapers, let oldest = papers.first {
+                close(oldest.id)
+            }
             let id = UUID()
             let panel = FlingPaperPanel(contentRect: CGRect(origin: .zero, size: Self.paperSize), styleMask: FlingPaperFlags.styleMask, backing: .buffered, defer: false)
             panel.level = FlingPaperFlags.level
             panel.collectionBehavior = FlingPaperFlags.collectionBehavior
+            panel.animationBehavior = .none
             panel.isOpaque = false
             panel.backgroundColor = .clear
             panel.hasShadow = true
@@ -98,6 +104,12 @@ final class FlingPaperController {
             panel.contentView = host
             panel.setContentSize(Self.paperSize)
             panel.setFrameOrigin(FlingGeometry.paperOrigin(index: placed, paper: Self.paperSize, in: area()))
+            let visibleInShare = ZeusWindowSharing.policy(
+                showInScreenSharing: SettingsStore.shared.bool(ZeusScreenSharePolicy.showInSharingKey),
+                meetingActive: MeetingState.active,
+                teleprompterSessionHidden: false
+            )
+            ZeusWindowSharing.apply(to: panel, visibleInShare: visibleInShare, surface: .zeusStandard)
             placed += 1
             papers.append(Paper(id: id, url: url, peer: peer, panel: panel))
             if present { panel.orderFrontRegardless() }
@@ -107,11 +119,15 @@ final class FlingPaperController {
     func close(_ id: UUID) {
         guard let index = papers.firstIndex(where: { $0.id == id }) else { return }
         papers[index].panel.orderOut(nil)
+        papers[index].panel.close()
         papers.remove(at: index)
     }
 
     func closeAll() {
-        for paper in papers { paper.panel.orderOut(nil) }
+        for paper in papers {
+            paper.panel.orderOut(nil)
+            paper.panel.close()
+        }
         papers.removeAll()
         placed = 0
     }

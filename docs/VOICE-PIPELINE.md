@@ -13,28 +13,18 @@ also used `AVSpeechSynthesizer.speak`, which bypasses any audio processing, so n
 
 ## Engine routing (`ZeusCore/Voice/UltronEngineRouter.swift`)
 
-`auto` (default) tries, in order: ElevenLabs (key or worker route), OpenAI voice, Kokoro (on this Mac), then the
-Mac voice. Owner decision 2026-11-16: ElevenLabs first, Kokoro as the failsafe with the same Ultron character
-(`am_michael`, same effect chain). An explicit pick in Settings still wins. Paused engines are skipped: a 401, 402 or
-quota failure pauses ElevenLabs for 15 minutes (persisted, it expires so ElevenLabs is retried after credits reset);
-a network error, first-audio timeout or rate limit pauses it for 60 seconds (timeouts and errors in memory only), so
-the rest of that reply and the next few go straight to Kokoro. ElevenLabs is never demoted for being slow; another
-cloud engine whose recent first-audio time is over 2.5 s drops behind a faster one.
-Chatterbox clones from a reference clip, so it is used only when chosen.
-Picking one engine in Settings makes it lead; the rest remain as fallbacks. The Mac voice is always last.
+`auto` (default) tries, in order: ElevenLabs (key or worker route, using your saved custom/Ultron voice ID or selected voice), Google Gemini 3.8 TTS, Google Cloud Text-to-Speech, Kokoro (on this Mac), then the Mac voice. With no cloud keys saved, `auto` stays strictly offline (Kokoro then the Mac voice). An explicit pick in Settings still wins and falls back to local Kokoro then the Mac voice. Paused engines are skipped: a 401, 402 or quota failure pauses ElevenLabs for 15 minutes (persisted, it expires so ElevenLabs is retried after credits reset); a network error, first-audio timeout or rate limit pauses it for 60 seconds (timeouts and errors in memory only), so the rest of that reply and the next few fail over to Google Voice or Kokoro. ElevenLabs is never demoted for being slow; another non-ElevenLabs engine whose recent first-audio time is over 2.5 s drops behind a faster one.
+OpenAI and Chatterbox are used only when explicitly chosen in Settings. The Mac voice is always last.
 Every spoken line logs `engine=... voice=... effect=75% reason=... first_audio_ms=...` (keys are never logged).
 
 ## Voices per engine
 
-- ElevenLabs: Voice Design from a text description (`VoiceDesigner`). The owner designs the voice in Settings > Voice
-  and stores only the voice id (Keychain account `elevenlabs.voice-id`); it is used whenever one is saved. Nothing
-  designs a voice automatically (it spends credits). With none saved the stock voice speaks. Delivery settings (take C: faster, fewer breaths): stability 0.6, similarity boost 0.85, style 0.3, speaker boost on, speed 1.0. The default model stays `eleven_flash_v2_5` for latency. Take C was auditioned on `eleven_multilingual_v2`, which is the Studio quality choice (Settings > Voice > Voice quality); pick Studio if the fast model sounds off. Nothing switches models on its own. Delivery settings depend on the personality only, so plain on Studio uses plain's own settings and Ultron on Studio uses take C.
-- OpenAI: model `gpt-4o-mini-tts`, voice `onyx`, with tone instructions (sent only to gpt-4o models), raw 24 kHz
-  PCM streamed while it downloads.
+- ElevenLabs: Paste your custom/Ultron voice ID in Settings > Voice (`ElevenLabs voice ID`, stored in Keychain `elevenlabs.voice-id`), load and pick any voice from your ElevenLabs account library, choose a stock premade voice, or design an original voice with `VoiceDesigner`. Nothing designs a voice automatically (it spends credits). With none saved the stock voice (`JBFqnCBsd6RMkjVDRZzb`) speaks. Delivery settings (take C: faster, fewer breaths): stability 0.6, similarity boost 0.85, style 0.3, speaker boost on, speed 1.0. The default model stays `eleven_flash_v2_5` for latency, with Studio (`eleven_multilingual_v2`) selectable in Voice quality.
+- Google Gemini 3.8 TTS: AI Studio key (`gemini-tts.api-key`), 30 prebuilt voices, Extended Voice Library, Voice Studio custom voices (`voice_...`), and structured delivery factors (`GeminiVoiceFactors`).
+- Google Cloud Text-to-Speech: API key (`google-cloud-tts.api-key`), Neural2 / WaveNet / Chirp HD / Chirp 3 HD voices (defaults to `en-US-Neural2-D`), 24 kHz LINEAR16 played through the Ultron effect chain.
+- OpenAI: model `gpt-4o-mini-tts`, voice `onyx`, with tone instructions (sent only to gpt-4o models), raw 24 kHz PCM streamed while it downloads (explicit pick only).
 - Kokoro: `am_michael` at speed 0.88, rendered per sentence.
-- Mac voice: the deepest male voice installed (`UltronSystemVoicePick`: premium and enhanced first, never Samantha,
-  never a female or novelty voice), rate 0.92 of normal, pitch 0.82, rendered to buffers with
-  `AVSpeechSynthesizer.write` and played through the same effect chain.
+- Mac voice: the deepest male voice installed (`UltronSystemVoicePick`: premium and enhanced first, never Samantha, never a female or novelty voice), rate 0.92 of normal, pitch 0.82, rendered to buffers with `AVSpeechSynthesizer.write` and played through the same effect chain.
 
 ## Effect chain (`Sources/Zeus/Voice/UltronAudioChain.swift`)
 

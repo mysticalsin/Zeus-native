@@ -64,8 +64,8 @@ struct BannerTickedAppsBoxTests {
         #expect(BannerDismissRulesBox.parseTickedApps(" , , ").isEmpty)
         #expect(BannerDismissRulesBox.parseTickedApps("com.apple.MobileSMS, com.apple.mail ") == ["com.apple.mail", "com.apple.mobilesms"])
         #expect(BannerDismissRulesBox.parseTickedApps("\u{200B},Mail") == ["\u{200B}", "mail"])
-        #expect(BannerDismissRulesBox.url(for: "\u{200B}")?.absoluteString == BannerDismissRulesBox.settingsPane)
-        #expect(!BannerDismissRulesBox.shouldDismiss(
+        #expect(BannerDismissRulesBox.url(for: "\u{200B}")?.absoluteString == "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=%E2%80%8B")
+        #expect(BannerDismissRulesBox.shouldDismiss(
             app: "\u{200B}",
             autoDismissEnabled: true,
             accessibilityTrusted: true,

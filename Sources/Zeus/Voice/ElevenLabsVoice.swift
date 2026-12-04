@@ -81,11 +81,17 @@ struct ElevenLabsVoice: Sendable {
         return "ElevenLabs key rejected, using the offline voice"
     }
 
+    /// Keeps only ASCII alphanumeric, hyphen, and underscore characters so voice IDs are always safe URL path segments.
+    static func sanitizedVoiceID(_ raw: String) -> String {
+        raw.filter { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") }
+    }
+
     /// The voice picked or designed in Settings, read on each request so a new choice applies to the
     /// next sentence without restarting. Nil when none was saved.
     static func savedVoiceID() -> String? {
-        let saved = Keychain.fresh("elevenlabs.voice-id")?.filter { $0.isLetter || $0.isNumber }
-        return saved?.isEmpty == false ? saved : nil
+        guard let raw = Keychain.fresh("elevenlabs.voice-id") else { return nil }
+        let saved = sanitizedVoiceID(raw)
+        return saved.isEmpty ? nil : saved
     }
 
     var engineName: String {
@@ -95,6 +101,9 @@ struct ElevenLabsVoice: Sendable {
 
     /// The first route ZEUS tries.
     static func load() -> ElevenLabsVoice? { loadRoutes().first }
+
+    /// True when a worker `/tts` route is saved in the cached Keychain store (no synchronous `SecItemCopyMatching`).
+    static var hasWorkerRoute: Bool { loadWorker(voice: nil) != nil }
 
     /// True when a key or a worker route exists. Cheap enough to ask before every reply.
     static var hasRoute: Bool { !loadRoutes().isEmpty }
@@ -120,20 +129,28 @@ struct ElevenLabsVoice: Sendable {
         return nil
     }
 
-    func request(for text: String, model: String = ElevenLabsVoice.model) -> URLRequest {
+    func request(for text: String, model: String = ElevenLabsVoice.model, voiceOverride: String? = nil,
+                 savedVoice: () -> String? = ElevenLabsVoice.savedVoiceID,
+                 personality: ZeusPersonality = .current()) -> URLRequest {
+        let cleanedOverride = voiceOverride.map(Self.sanitizedVoiceID)
+        let explicitVoice = cleanedOverride?.isEmpty == false ? cleanedOverride : nil
+        let resolvedVoice = explicitVoice ?? savedVoice().map(Self.sanitizedVoiceID).flatMap { $0.isEmpty ? nil : $0 }
         switch route {
         case .direct(let apiKey):
-            let voice = Self.savedVoiceID() ?? voiceID ?? Self.defaultVoiceID
-            var components = URLComponents(string: "https://api.elevenlabs.io/v1/text-to-speech/\(voice)/stream")!
+            let candidate = resolvedVoice ?? voiceID.map(Self.sanitizedVoiceID).flatMap({ $0.isEmpty ? nil : $0 }) ?? Self.defaultVoiceID
+            let voice = candidate.isEmpty ? Self.defaultVoiceID : candidate
+            var components = URLComponents(string: "https://api.elevenlabs.io/v1/text-to-speech/\(voice)/stream")
+                ?? URLComponents(string: "https://api.elevenlabs.io/v1/text-to-speech/\(Self.defaultVoiceID)/stream")!
             components.queryItems = [URLQueryItem(name: "output_format", value: Self.pcmOutputFormat),
                                      URLQueryItem(name: "optimize_streaming_latency", value: "3")]
-            var request = URLRequest(url: components.url!)
+            let url = components.url ?? URL(string: "https://api.elevenlabs.io/v1/text-to-speech/\(Self.defaultVoiceID)/stream")!
+            var request = URLRequest(url: url)
             request.httpMethod = "POST"
             request.timeoutInterval = 15
             request.setValue(apiKey, forHTTPHeaderField: "xi-api-key")
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.setValue("audio/pcm", forHTTPHeaderField: "Accept")
-            request.httpBody = try? JSONSerialization.data(withJSONObject: Self.speechBody(text: text, personality: .current(), model: model))
+            request.httpBody = try? JSONSerialization.data(withJSONObject: Self.speechBody(text: text, personality: personality, model: model))
             return request
         case .worker(let url, let token):
             var request = URLRequest(url: url.appendingPathComponent("tts"))
@@ -142,9 +159,21 @@ struct ElevenLabsVoice: Sendable {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             var body: [String: String] = ["text": text, "provider": "elevenlabs"]
-            if let voice = Self.savedVoiceID() ?? voiceID { body["voice"] = voice }
+            if let voice = resolvedVoice ?? voiceID { body["voice"] = voice }
             request.httpBody = try? JSONSerialization.data(withJSONObject: body)
             return request
+        }
+    }
+
+    /// Raw 24 kHz 16-bit mono PCM for a short preview sentence, or nil on failure.
+    static func renderPCM(_ text: String, voice: String? = nil, session: URLSession = .shared) async -> Data? {
+        guard let route = loadRoutes().first else { return nil }
+        do {
+            let (data, response) = try await session.data(for: route.request(for: text, voiceOverride: voice))
+            guard let http = response as? HTTPURLResponse, http.statusCode == 200, !data.isEmpty else { return nil }
+            return data
+        } catch {
+            return nil
         }
     }
 }

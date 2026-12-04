@@ -75,13 +75,13 @@ struct ChunkerBufferBoxTests {
         #expect(chunker.feed("Next. ") == ["Next."])
         #expect(chunker.flush() == nil)
         #expect(chunker.feed("\u{200B}") == [])
-        #expect(chunker.flush() == nil)
+        #expect(chunker.flush() == "\u{200B}")
         #expect(fed("Hi") == [])
         #expect(flushed("Hi") == "Hi")
         #expect(flushed(" Hi ") == "Hi")
-        #expect(flushed("\u{200B}") == nil)
+        #expect(flushed("\u{200B}") == "\u{200B}")
         #expect(fed("Hi. \u{200B}") == ["Hi."])
-        #expect(flushed("Hi. \u{200B}") == nil)
+        #expect(flushed("Hi. \u{200B}") == "\u{200B}")
     }
 
     /// The line in `feed` keeps `rest` when the trimmed copy is non-empty, and clears it when that copy is empty.

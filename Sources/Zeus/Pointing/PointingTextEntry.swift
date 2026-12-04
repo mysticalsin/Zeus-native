@@ -32,8 +32,10 @@ private struct PointingTextEntryView: View {
 
 /// Can take keys without activating Zeus, so typing never steals focus from the app being asked about.
 private final class PointingTextPanel: NSPanel {
+    var onCancel: (() -> Void)?
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
+    override func cancelOperation(_ sender: Any?) { onCancel?() }
 }
 
 /// The small box that opens on a double tap of Control. Return sends, Esc or clicking away closes.
@@ -53,10 +55,11 @@ final class PointingTextEntry {
         model.text = ""
         let view = PointingTextEntryView(model: model, submit: { [weak self] in self?.send() },
                                          cancel: { [weak self] in self?.hide() })
-        let host = NSHostingView(rootView: view)
+        let host = FirstMouseHostingView(rootView: view)
         let size = host.fittingSize
         let created = PointingTextPanel(contentRect: NSRect(origin: .zero, size: size),
                                         styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        created.onCancel = { [weak self] in self?.hide() }
         created.contentView = host
         created.isOpaque = false
         created.backgroundColor = .clear

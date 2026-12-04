@@ -43,6 +43,7 @@ final class RecorderPill {
     private weak var topBar: TopBarModel?
     private var hideTask: Task<Void, Never>?
     private var tracking = false
+    private var visibilityGeneration = 0
 
     static func markStarted(_ date: Date) { RecorderPillView.startedAt = date }
 
@@ -84,15 +85,18 @@ final class RecorderPill {
     }
 
     private func show(_ topBar: TopBarModel) {
+        visibilityGeneration &+= 1
         let panel = self.panel ?? makePanel(topBar)
         self.panel = panel
         placePanel(panel)
         if !panel.isVisible {
             panel.alphaValue = 0
             panel.orderFrontRegardless()
-            NSAnimationContext.runAnimationGroup({ $0.duration = Motion.reduced ? 0 : 0.16
-                panel.animator().alphaValue = 1 }, completionHandler: nil)
         }
+        NSAnimationContext.runAnimationGroup({
+            $0.duration = Motion.reduced ? 0 : 0.16
+            panel.animator().alphaValue = 1
+        }, completionHandler: nil)
     }
 
     private func placePanel(_ panel: NSPanel) {
@@ -116,8 +120,13 @@ final class RecorderPill {
             return
         }
         CursorPresenceController.shared.stop()
-        NSAnimationContext.runAnimationGroup({ $0.duration = 0.14; panel.animator().alphaValue = 0 }) { [weak panel] in
-            MainActor.assumeIsolated { panel?.orderOut(nil) }
+        visibilityGeneration &+= 1
+        let gen = visibilityGeneration
+        NSAnimationContext.runAnimationGroup({ $0.duration = Motion.reduced ? 0 : 0.14; panel.animator().alphaValue = 0 }) { [weak self, weak panel] in
+            MainActor.assumeIsolated {
+                guard self?.visibilityGeneration == gen else { return }
+                panel?.orderOut(nil)
+            }
         }
     }
 
@@ -131,7 +140,7 @@ final class RecorderPill {
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
-        let hosting = NSHostingView(rootView: RecorderPillView(topBar: topBar))
+        let hosting = FirstMouseHostingView(rootView: RecorderPillView(topBar: topBar))
         hosting.sizingOptions = []
         panel.contentView = hosting
         return panel

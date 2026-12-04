@@ -194,5 +194,6 @@ private struct AboutNoticesSheet: View {
         }
         .frame(width: 640, height: 520)
         .background(GS.panel)
+        .onExitCommand { dismiss() }
     }
 }

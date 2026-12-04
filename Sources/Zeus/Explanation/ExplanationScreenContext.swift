@@ -74,8 +74,8 @@ struct ExplanationScreenServices {
 /// independently when the desktop lease expires or cannot be observed safely.
 @MainActor @Observable
 final class ExplanationScreenContext {
-    static let maximumImageEdge = 2048
-    static let maximumImageBytes = 8 * 1024 * 1024
+    nonisolated static let maximumImageEdge = 2048
+    nonisolated static let maximumImageBytes = 8 * 1024 * 1024
     static let annotationLifetime: TimeInterval = 5
 
     /// How long an annotation lease lasts. Chat keeps `.standard` (5 s, never renewed). A desktop
@@ -431,11 +431,18 @@ extension ExplanationScreenServices {
         configuration.showsCursor = false
         let filter = SCContentFilter(display: display, excludingApplications: own, exceptingWindows: [])
         let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration)
-        guard let jpeg = NSBitmapImageRep(cgImage: image).representation(using: .jpeg, properties: [.compressionFactor: 0.8]) else {
+        let jpeg: Data? = await Task.detached(priority: .userInitiated) {
+            NSBitmapImageRep(cgImage: image).representation(using: .jpeg, properties: [.compressionFactor: 0.8])
+        }.value
+        guard let jpeg else {
             throw ExplanationScreenContextFailure.unavailable
         }
         return Image(jpeg: jpeg, width: image.width, height: image.height)
     }
+
+    /// True while a guided pointing step is waiting for the user to click the ringed control:
+    /// clicks elsewhere do nothing, while scrolling, dragging, sleep/wake, or window movement still invalidate.
+    @MainActor static var ignoreMouseClicksForGuide = false
 
     private static func observeLiveChanges(_ changed: @escaping @MainActor @Sendable () -> Void) -> ExplanationScreenObservation? {
         // Mouse-only passive observation requests no AX/Input Monitoring permission and never
@@ -443,10 +450,17 @@ extension ExplanationScreenServices {
         guard let mouse = NSEvent.addGlobalMonitorForEvents(
             matching: [.scrollWheel, .leftMouseDown, .rightMouseDown, .otherMouseDown,
                        .leftMouseDragged, .rightMouseDragged, .otherMouseDragged],
-            handler: { _ in MainActor.assumeIsolated { changed() } }) else { return nil }
+            handler: { event in
+                let isClick = event.type == .leftMouseDown || event.type == .rightMouseDown || event.type == .otherMouseDown
+                MainActor.assumeIsolated {
+                    if isClick && ignoreMouseClicksForGuide { return }
+                    changed()
+                }
+            }) else { return nil }
         let workspace = NSWorkspace.shared.notificationCenter
         let workspaceTokens = [NSWorkspace.didActivateApplicationNotification,
             NSWorkspace.activeSpaceDidChangeNotification, NSWorkspace.screensDidSleepNotification,
+            NSWorkspace.willSleepNotification, NSWorkspace.didWakeNotification,
             NSWorkspace.sessionDidResignActiveNotification].map { name in
                 workspace.addObserver(forName: name, object: nil, queue: .main) { _ in
                     MainActor.assumeIsolated { changed() }

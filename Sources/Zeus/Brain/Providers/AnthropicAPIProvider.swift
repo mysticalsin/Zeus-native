@@ -70,7 +70,7 @@ final class AnthropicAPIProvider: BrainProvider, @unchecked Sendable {
                 messages.append(["role": "user", "content": exchange.user])
                 messages.append(["role": "assistant", "content": exchange.assistant])
             }
-            messages.append(["role": "user", "content": CLIEngineProvider.prompt(for: request)])
+            messages.append(["role": "user", "content": request.transcript])
             let fastModel = ModelCap.httpModel(.anthropic, tier: .fast) ?? "claude-haiku-4-5"
             let deepModel = ModelCap.httpModel(.anthropic, tier: .deep) ?? "claude-sonnet-4-5"
             // Deep answers keep one plain try on Sonnet; spoken answers try the lean Haiku first.
@@ -165,7 +165,7 @@ final class AnthropicAPIProvider: BrainProvider, @unchecked Sendable {
                             ? "Anthropic answer was cut off: the stream ended early."
                             : "Anthropic stream ended without an answer.")
                     }
-                    if stopReason == "max_tokens" {
+                    if stopReason == "max_tokens", !sawText {
                         throw ProviderError.failed("Anthropic answer was cut off: it hit the length limit.")
                     }
                     let totalMs = Int(Date().timeIntervalSince(started) * 1000)

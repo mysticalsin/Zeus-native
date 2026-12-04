@@ -7,28 +7,37 @@ enum DisplayBrightness {
     private typealias Getter = @convention(c) (UInt32, UnsafeMutablePointer<Float>) -> Int32
     private typealias Setter = @convention(c) (UInt32, Float) -> Int32
 
-    private nonisolated(unsafe) static let getter: Getter? = {
+    private static let getter: Getter? = {
         guard let handle = dlopen("/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices", RTLD_LAZY),
               let symbol = dlsym(handle, "DisplayServicesGetBrightness") else { return nil }
         return unsafeBitCast(symbol, to: Getter.self)
     }()
 
-    private nonisolated(unsafe) static let setter: Setter? = {
+    private static let setter: Setter? = {
         guard let handle = dlopen("/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices", RTLD_LAZY),
               let symbol = dlsym(handle, "DisplayServicesSetBrightness") else { return nil }
         return unsafeBitCast(symbol, to: Setter.self)
     }()
 
     static func main() -> Double? {
+        level(of: CGMainDisplayID())
+    }
+
+    static func level(of displayID: CGDirectDisplayID) -> Double? {
         guard let getter else { return nil }
         var value: Float = 0
-        guard getter(CGMainDisplayID(), &value) == 0 else { return nil }
+        guard getter(displayID, &value) == 0 else { return nil }
         return Double(value)
     }
 
     static func set(_ value: Double) {
-        guard let setter else { return }
-        _ = setter(CGMainDisplayID(), Float(max(0, min(1, value))))
+        _ = set(value, on: CGMainDisplayID())
+    }
+
+    @discardableResult
+    static func set(_ value: Double, on displayID: CGDirectDisplayID) -> Bool {
+        guard let setter else { return false }
+        return setter(displayID, Float(max(0, min(1, value)))) == 0
     }
 
     static func step(direction: Int, fine: Bool) {
@@ -48,13 +57,13 @@ enum KeyboardBacklight {
         return create()
     }()
 
-    private nonisolated(unsafe) static let getter: Getter? = {
+    private static let getter: Getter? = {
         guard let handle = dlopen("/System/Library/PrivateFrameworks/CoreBrightness.framework/CoreBrightness", RTLD_LAZY),
               let symbol = dlsym(handle, "KeyboardBrightnessClientGetBrightness") else { return nil }
         return unsafeBitCast(symbol, to: Getter.self)
     }()
 
-    private nonisolated(unsafe) static let setter: Setter? = {
+    private static let setter: Setter? = {
         guard let handle = dlopen("/System/Library/PrivateFrameworks/CoreBrightness.framework/CoreBrightness", RTLD_LAZY),
               let symbol = dlsym(handle, "KeyboardBrightnessClientSetBrightness") else { return nil }
         return unsafeBitCast(symbol, to: Setter.self)

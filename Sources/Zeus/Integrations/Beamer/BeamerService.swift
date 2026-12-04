@@ -5,6 +5,13 @@ import ZeusCore
 
 /// The real Mac behind `BeamerClient`.
 struct SystemBeamerEnvironment: BeamerEnvironment {
+    /// Background polling must never raise an Automation TCC prompt on launch; explicit user commands may.
+    let allowAutomationPrompt: Bool
+
+    init(allowAutomationPrompt: Bool = false) {
+        self.allowAutomationPrompt = allowAutomationPrompt
+    }
+
     var isInstalled: Bool {
         NSWorkspace.shared.urlForApplication(withBundleIdentifier: BeamerFiles.bundleID) != nil
             || FileManager.default.fileExists(atPath: BeamerFiles.appPath)
@@ -19,6 +26,9 @@ struct SystemBeamerEnvironment: BeamerEnvironment {
 
     /// osascript with a 6 second ceiling, so a menu that never answers cannot hang Zeus.
     func runScript(_ source: String) -> String? {
+        if !allowAutomationPrompt, source.contains("System Events"), !Automation.allowed("com.apple.systemevents") {
+            return nil
+        }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
         process.arguments = ["-e", source]
@@ -102,11 +112,20 @@ final class BeamerModel {
     @ObservationIgnored private var operations = OverlapCounter()
     @ObservationIgnored var onCrossing: ((Bool) -> Void)?
     @ObservationIgnored private let client: BeamerClient
+    @ObservationIgnored private let commandClient: BeamerClient
     @ObservationIgnored private var viewers = 0
     @ObservationIgnored private var loop: Task<Void, Never>?
     @ObservationIgnored private var lastCrossed: Bool?
 
-    init(client: BeamerClient = BeamerClient(environment: SystemBeamerEnvironment())) { self.client = client }
+    init(client: BeamerClient? = nil) {
+        if let client {
+            self.client = client
+            self.commandClient = client
+        } else {
+            self.client = BeamerClient(environment: SystemBeamerEnvironment(allowAutomationPrompt: false))
+            self.commandClient = BeamerClient(environment: SystemBeamerEnvironment(allowAutomationPrompt: true))
+        }
+    }
 
     var downloadedImage: URL? { BeamerInstaller.downloadedImage() }
 
@@ -122,7 +141,7 @@ final class BeamerModel {
 
     @discardableResult
     func perform(_ command: BeamerCommand) async -> BeamerOutcome {
-        let client = self.client
+        let client = self.commandClient
         beginOperation()
         let outcome = await Task.detached { client.perform(command) }.value
         endOperation()

@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import ZeusCore
+import ZeusWhisperKit
 
 /// Every engine's state on this Mac, for the Engine picker in Settings › Murmure and Dictation,
 /// and the one-click actions behind it. Downloads go through each engine's existing path
@@ -30,7 +31,7 @@ final class SpeechEngineBoard {
         if let state = states[kind] { return state }
         switch kind {
         case .apple: return .ready
-        case .elevenLabs, .openAI: return CloudKeys.has(kind) ? .ready : .needsKey
+        case .elevenLabs, .openAI, .gemini: return CloudKeys.has(kind) ? .ready : .needsKey
         case .appleAnalyzer: return AppleAnalyzerEngine.isSupportedOS ? .notDownloaded : .needsNewerMacOS
         default: return .notDownloaded
         }

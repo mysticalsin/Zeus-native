@@ -15,6 +15,7 @@ final class MarkModel {
         var trail: [CGPoint] = []
         var caption = ""
         var inkColor: Color?
+        var pointerMarker: CGPoint?
         var pins: [MarkPin] = []
     }
 
@@ -60,6 +61,18 @@ final class MarkModel {
         set {
             _$observationRegistrar.withMutation(of: self, keyPath: \.inkColor) {
                 memory.pointer.pointee.inkColor = newValue
+            }
+        }
+    }
+    /// Active pointer ring in global AppKit points while pointing keys are held.
+    var pointerMarker: CGPoint? {
+        get {
+            _$observationRegistrar.access(self, keyPath: \.pointerMarker)
+            return memory.pointer.pointee.pointerMarker
+        }
+        set {
+            _$observationRegistrar.withMutation(of: self, keyPath: \.pointerMarker) {
+                memory.pointer.pointee.pointerMarker = newValue
             }
         }
     }
@@ -232,6 +245,9 @@ final class MarkOverlay {
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false
+        panel.animationBehavior = .none
+        panel.hidesOnDeactivate = false
+        panel.isReleasedWhenClosed = false
         panel.level = .screenSaver
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         panel.setAccessibilityElement(false)
@@ -291,6 +307,9 @@ private final class MarkPanel: NSPanel {
 
 private final class MarkCaptureView: NSView {
     weak var owner: MarkOverlay?
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        bounds.contains(convert(point, from: superview)) ? self : nil
+    }
     override func mouseDown(with event: NSEvent) { owner?.mouse(.leftMouseDown) }
     override func mouseDragged(with event: NSEvent) { owner?.mouse(.leftMouseDragged) }
     override func mouseUp(with event: NSEvent) { owner?.mouse(.leftMouseUp) }
@@ -299,7 +318,6 @@ private final class MarkCaptureView: NSView {
 
 private struct MarkCanvas: View {
     let screen: MarkScreen
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     private var model: MarkModel { .shared }
 
@@ -308,35 +326,66 @@ private struct MarkCanvas: View {
         // stroke would stay at whatever was on screen when the panel was built.
         let strokes = model.strokes
         let trail = model.trail
-        let ink = model.inkColor ?? Theme.bolt
+        let ink = model.inkColor ?? Theme.accent
+        let pointer = model.pointerMarker
         let pins = model.pins
-        let stroke = PointingInkVariant.resolve(reduceMotion: reduceMotion, reduceTransparency: reduceTransparency).stroke
-        Canvas { context, _ in
-            func local(_ p: CGPoint) -> CGPoint { MarkLayout.local(p, on: screen) }
-            for drawn in strokes where drawn.count > 1 {
-                var path = Path()
-                path.addLines(drawn.map(local))
-                if stroke.haloWidth > 0, stroke.haloOpacity > 0 {
-                    context.stroke(path, with: .color(ink.opacity(stroke.haloOpacity)),
-                                   style: StrokeStyle(lineWidth: CGFloat(stroke.haloWidth), lineCap: .round, lineJoin: .round))
-                }
-                context.stroke(path, with: .color(ink.opacity(stroke.coreOpacity)),
-                               style: StrokeStyle(lineWidth: CGFloat(stroke.coreWidth), lineCap: .round, lineJoin: .round))
+        let reduced = Motion.reduced
+        let variant = PointingInkVariant.resolve(reduceMotion: reduced, reduceTransparency: reduceTransparency)
+        let stroke = variant.stroke
+        let markerStyle = variant.marker
+        let markerSpring: Animation? = {
+            guard !reduced else { return nil }
+            switch markerStyle.motion {
+            case .still: return nil
+            case .spring(let response, let damping): return .spring(response: response, dampingFraction: damping)
             }
-            if trail.count > 1 {
-                for i in 1..<trail.count {
-                    var segment = Path()
-                    segment.move(to: local(trail[i - 1]))
-                    segment.addLine(to: local(trail[i]))
-                    let fade = Double(i) / Double(trail.count)
-                    let sample = PointingInkVariant.trail(place: fade, reduceMotion: reduceMotion, reduceTransparency: reduceTransparency)
-                    context.stroke(segment, with: .color(Theme.bolt.opacity(sample.opacity)),
-                                   style: StrokeStyle(lineWidth: CGFloat(sample.width), lineCap: .round))
+        }()
+        ZStack(alignment: .topLeading) {
+            Canvas { context, _ in
+                func local(_ p: CGPoint) -> CGPoint { MarkLayout.local(p, on: screen) }
+                for drawn in strokes where drawn.count > 1 {
+                    var path = Path()
+                    path.addLines(drawn.map(local))
+                    if stroke.haloWidth > 0, stroke.haloOpacity > 0 {
+                        context.stroke(path, with: .color(ink.opacity(stroke.haloOpacity)),
+                                       style: StrokeStyle(lineWidth: CGFloat(stroke.haloWidth), lineCap: .round, lineJoin: .round))
+                    }
+                    context.stroke(path, with: .color(ink.opacity(stroke.coreOpacity)),
+                                   style: StrokeStyle(lineWidth: CGFloat(stroke.coreWidth), lineCap: .round, lineJoin: .round))
                 }
-                if let head = trail.last {
-                    let p = local(head)
-                    context.fill(Path(ellipseIn: CGRect(x: p.x - 7, y: p.y - 7, width: 14, height: 14)), with: .color(Theme.bolt))
+                if trail.count > 1 {
+                    for i in 1..<trail.count {
+                        var segment = Path()
+                        segment.move(to: local(trail[i - 1]))
+                        segment.addLine(to: local(trail[i]))
+                        let fade = Double(i) / Double(trail.count)
+                        let sample = PointingInkVariant.trail(place: fade, reduceMotion: reduced, reduceTransparency: reduceTransparency)
+                        context.stroke(segment, with: .color(Theme.bolt.opacity(sample.opacity)),
+                                       style: StrokeStyle(lineWidth: CGFloat(sample.width), lineCap: .round))
+                    }
+                    if let head = trail.last {
+                        let p = local(head)
+                        context.fill(Path(ellipseIn: CGRect(x: p.x - 7, y: p.y - 7, width: 14, height: 14)), with: .color(Theme.bolt))
+                    }
                 }
+            }
+            if let pointer, screen.frame.contains(pointer) {
+                let p = MarkLayout.local(pointer, on: screen)
+                ZStack {
+                    if !reduced, markerStyle.glowRadius > 0 {
+                        Circle()
+                            .stroke(ink.opacity(0.28), lineWidth: CGFloat(markerStyle.ringWidth) + 2)
+                            .frame(width: 24, height: 24)
+                    }
+                    Circle()
+                        .stroke(ink.opacity(markerStyle.ringOpacity), lineWidth: CGFloat(markerStyle.ringWidth))
+                        .frame(width: 20, height: 20)
+                    Circle()
+                        .fill(ink.opacity(markerStyle.ringOpacity))
+                        .frame(width: 5, height: 5)
+                }
+                .position(x: p.x, y: p.y)
+                .animation(Motion.reduced ? nil : markerSpring, value: p)
             }
         }
         .allowsHitTesting(false)

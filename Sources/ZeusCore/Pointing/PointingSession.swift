@@ -72,6 +72,13 @@ public struct PointingSession: Equatable, Sendable {
         return send(.guidanceAdmitted)
     }
 
+    /// Appends rings revealed in later speech beats to the active guide without resetting the current step.
+    public mutating func appendGuideSteps(_ extra: [PointerGuideStep]) {
+        guard state == .guiding, var plan = guide else { return }
+        plan.appendSteps(extra)
+        guide = plan
+    }
+
     /// A click on the current ring. A miss leaves the step where it is.
     @discardableResult
     public mutating func guideClick(at point: PointerGuidePoint) -> Transition {

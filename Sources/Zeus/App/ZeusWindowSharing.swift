@@ -85,6 +85,7 @@ enum ZeusWindowSharing {
         TilingFocusBorder.shared.applyScreenSharePolicy(visibleInShare: visible)
         TilingKeySheet.shared.applyScreenSharePolicy(visibleInShare: visible)
         PolyglotCaptionBridge.shared?.applyScreenSharePolicy(visibleInShare: visible)
+        TalkVisualPresenterBridge.shared?.applyScreenSharePolicy(visibleInShare: visible)
     }
 
     static func refreshFromAppState(teleprompterSessionHidden: Bool = false, force: Bool = false) {
@@ -247,4 +248,9 @@ enum PolyglotCaptionBridge {
 @MainActor
 protocol PolyglotCaptionSharing: AnyObject {
     func applyScreenSharePolicy(visibleInShare: Bool)
+}
+
+@MainActor
+enum TalkVisualPresenterBridge {
+    static weak var shared: TalkVisualPresenter?
 }

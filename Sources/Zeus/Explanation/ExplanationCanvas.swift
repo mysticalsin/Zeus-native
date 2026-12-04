@@ -196,6 +196,7 @@ struct ExplanationCanvasLayout {
     let viewport: CGRect
     let canvasBounds: CGRect
     let isValid: Bool
+    let reduceMotion: Bool
     private(set) var captureImageTransform: CGAffineTransform? = nil
     private(set) var captureImageSize: CGSize? = nil
     private(set) var captureImageClip: CGRect? = nil
@@ -203,8 +204,9 @@ struct ExplanationCanvasLayout {
     private(set) var hiddenLabelIDs: [String] = []
 
     init(scene: ExplanationScene, size: CGSize, registry: ExplanationRegistry = .empty,
-         captureContext: ExplanationCaptureContext? = nil, viewportID: UUID = UUID(), reduceMotion _: Bool = false,
+         captureContext: ExplanationCaptureContext? = nil, viewportID: UUID = UUID(), reduceMotion: Bool = false,
          captureTransform: ExplanationCaptureDrawingTransform? = nil) {
+        self.reduceMotion = reduceMotion
         viewport = CGRect(origin: .zero, size: size)
         guard size.width.isFinite, size.height.isFinite, size.width >= 1, size.height >= 1,
               (try? ExplanationSceneReducer.validate(scene, registry: registry)) != nil,
@@ -430,13 +432,16 @@ enum ExplanationCanvasPainter {
             let fill = ExplanationRenderPalette.color(object.style.fill)
             let stroke = ExplanationRenderPalette.color(object.style.stroke)
             let width = ExplanationCanvasLayout.strokeWidth(item)
+            let isFlowArrow = kind == .arrow || kind == .connector
+            let dashed = (object.style.dashed || kind == .region) && !(layout.reduceMotion && isFlowArrow)
             let style = StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round,
-                                   dash: object.style.dashed || kind == .region ? [6, 5] : [])
+                                   dash: dashed ? [6, 5] : [])
             if item.reveal <= 0 { continue }
             if !item.linePoints.isEmpty {
-                let visible = ExplanationCanvasLayout.revealed(item.linePoints, fraction: item.reveal)
+                let revealFraction = (layout.reduceMotion && isFlowArrow) ? 1.0 : item.reveal
+                let visible = ExplanationCanvasLayout.revealed(item.linePoints, fraction: revealFraction)
                 ctx.stroke(ExplanationCanvasLayout.polyline(visible), with: .color(stroke), style: style)
-                if kind == .arrow || kind == .connector, visible.count >= 2 {
+                if isFlowArrow, visible.count >= 2 {
                     let tip = visible[visible.count - 1], before = visible[visible.count - 2]
                     let angle = atan2(tip.y - before.y, tip.x - before.x)
                     let length = min(hypot(tip.x - before.x, tip.y - before.y), max(8, min(18, width * 3)))

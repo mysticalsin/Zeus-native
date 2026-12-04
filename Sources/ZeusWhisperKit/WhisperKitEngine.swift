@@ -6,8 +6,8 @@ import ZeusCore
 /// CoreML weights argmaxinc/whisperkit-coreml MIT, OpenAI Whisper weights MIT). The model
 /// (about 632 MB) downloads only when the person clicks Download in Settings, into
 /// ~/Library/Application Support/Zeus/models/whisperkit, and is prewarmed the first time it is used.
-final class WhisperKitEngine: TranscriptionEngine, @unchecked Sendable {
-    let kind = TranscriptionEngineKind.whisperKit
+public final class WhisperKitEngine: TranscriptionEngine, @unchecked Sendable {
+    public let kind = TranscriptionEngineKind.whisperKit
     private let store: WhisperKitModelStore
     private let machine: WhisperKitDownloadMachine
     private let lock = NSLock()
@@ -15,24 +15,24 @@ final class WhisperKitEngine: TranscriptionEngine, @unchecked Sendable {
     private var preparedPipe: PipeBox?
     private var decoding = false
 
-    init(store: WhisperKitModelStore = WhisperKitModelStore(),
-         downloader: any WhisperKitModelDownloader = HubModelDownloader()) {
+    public init(store: WhisperKitModelStore = WhisperKitModelStore(),
+                downloader: any WhisperKitModelDownloader = HubModelDownloader()) {
         self.store = store
         machine = WhisperKitDownloadMachine(store: store, downloader: downloader)
     }
 
     /// The shared instance the picker and the controller use for the real model location.
-    var isDownloaded: Bool { store.isDownloaded }
-    var modelFolder: URL { store.modelFolder }
+    public var isDownloaded: Bool { store.isDownloaded }
+    public var modelFolder: URL { store.modelFolder }
 
-    func availability() async -> EngineAvailability {
+    public func availability() async -> EngineAvailability {
         if case .downloading(let fraction) = machine.state { return .downloading(fraction) }
         return store.isDownloaded ? .ready : .notDownloaded
     }
 
     /// Downloads the model (progress 0...0.9), then loads and prewarms it (to 1) so the first
     /// dictation is quick and the tokenizer is cached for offline use.
-    func prepare(progress report: (@Sendable (Double) -> Void)?) async throws {
+    public func prepare(progress report: (@Sendable (Double) -> Void)?) async throws {
         if !store.isDownloaded {
             let end = await machine.start { report?($0 * 0.9) }
             switch end {
@@ -47,19 +47,19 @@ final class WhisperKitEngine: TranscriptionEngine, @unchecked Sendable {
         report?(1)
     }
 
-    func cancelDownload() { machine.cancel() }
+    public func cancelDownload() { machine.cancel() }
 
     /// The Whisper prompt for the vocabulary: Zeus builds the same short sentence for every Whisper engine.
-    static func prompt(for hints: [String]) -> String { DictationVocabularyPrompt.whisperPrompt(terms: hints) }
+    public static func prompt(for hints: [String]) -> String { DictationVocabularyPrompt.whisperPrompt(terms: hints) }
 
     /// Prompt token ids for the decoder, special tokens dropped (the decoder adds its own).
-    static func promptTokens(_ prompt: String, encode: (String) -> [Int], specialTokenBegin: Int) -> [Int]? {
+    public static func promptTokens(_ prompt: String, encode: (String) -> [Int], specialTokenBegin: Int) -> [Int]? {
         guard !prompt.isEmpty else { return nil }
         let tokens = encode(" " + prompt).filter { $0 < specialTokenBegin }
         return tokens.isEmpty ? nil : tokens
     }
 
-    func transcribe(samples: [Float], hints: [String], language: String?) async throws -> String {
+    public func transcribe(samples: [Float], hints: [String], language: String?) async throws -> String {
         guard !samples.isEmpty else { throw TranscriptionError.noSpeech }
         guard store.isDownloaded else { throw TranscriptionError.notReady(kind) }
         try claimInference()
@@ -71,11 +71,11 @@ final class WhisperKitEngine: TranscriptionEngine, @unchecked Sendable {
     /// Files on disk are not sufficient: Argmax 1.1.1 may fetch a missing/invalid
     /// tokenizer even with download:false. This path admits only a fully loaded,
     /// privately owned instance. It never creates, prepares, joins a load, or downloads.
-    func availabilityWithoutLoading() -> EngineAvailability {
+    public func availabilityWithoutLoading() -> EngineAvailability {
         lock.withLock { preparedPipe == nil ? .notDownloaded : .ready }
     }
 
-    func transcribeWithoutLoading(samples: [Float], hints: [String], language: String?) async throws -> String {
+    public func transcribeWithoutLoading(samples: [Float], hints: [String], language: String?) async throws -> String {
         try Task.checkCancellation()
         guard !samples.isEmpty else { throw TranscriptionError.noSpeech }
         let ready = try lock.withLock { () throws -> PipeBox in
@@ -152,10 +152,10 @@ final class WhisperKitEngine: TranscriptionEngine, @unchecked Sendable {
 /// WhisperKit is not Sendable; the engine only ever uses one instance, one transcription at a time.
 private struct PipeBox: @unchecked Sendable { let pipe: WhisperKit }
 
-enum WhisperKitEngineError: LocalizedError {
+public enum WhisperKitEngineError: LocalizedError {
     case download(String)
     case busy
-    var errorDescription: String? {
+    public var errorDescription: String? {
         switch self {
         case .download(let message): "The WhisperKit download did not finish: \(message)"
         case .busy: "WhisperKit is already transcribing. Wait for the current transcription to finish."
@@ -164,8 +164,9 @@ enum WhisperKitEngineError: LocalizedError {
 }
 
 /// The real downloader: WhisperKit's Hugging Face client, fetching only the turbo variant.
-struct HubModelDownloader: WhisperKitModelDownloader {
-    func download(into store: WhisperKitModelStore, progress: @escaping @Sendable (Double) -> Void) async throws {
+public struct HubModelDownloader: WhisperKitModelDownloader {
+    public init() {}
+    public func download(into store: WhisperKitModelStore, progress: @escaping @Sendable (Double) -> Void) async throws {
         _ = try await WhisperKit.download(variant: WhisperKitModelStore.variant, downloadBase: store.root,
                                           from: WhisperKitModelStore.repo) { update in
             progress(update.fractionCompleted)

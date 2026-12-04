@@ -28,6 +28,8 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
     /// first sentence reuses.
     nonisolated(unsafe) static var elevenLabsSession: URLSession = TTSHTTP.makeSession()
     nonisolated(unsafe) static var openAISession: URLSession = TTSHTTP.makeSession()
+    nonisolated(unsafe) static var geminiSession: URLSession = TTSHTTP.makeSession()
+    nonisolated(unsafe) static var googleCloudSession: URLSession = TTSHTTP.makeSession()
 
     struct Played: Equatable {
         var engine: UltronEngine
@@ -52,6 +54,7 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
     var attemptOverride: (@MainActor (String) async -> String?)?
     private var pump: Task<Void, Never>?
     private var pumpToken: UUID?
+    private var directGeminiTask: Task<String?, Never>?
     private var systemRendering = false
     private var prewarmed: UltronEngine?
     /// When the audio for the line now playing was first ready. Speech-start is measured to this.
@@ -64,6 +67,7 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
     private(set) var lastElevenModel: String?
     private var lastElevenStatus: Int?
     private var systemVoices: [String: AVSpeechSynthesisVoice?] = [:]
+    nonisolated(unsafe) private var talkKeyObserver: NSObjectProtocol?
 
     /// Apple's own default speaking rate: the premium voices are tuned for it.
     nonisolated static let systemRate = AVSpeechUtteranceDefaultSpeechRate
@@ -73,11 +77,17 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
 
     init(languageCode: String) {
         voice = Self.bestVoice(for: languageCode)
-        NotificationCenter.default.addObserver(forName: Self.talkKeyPressed, object: nil, queue: .main) { [weak self] _ in
+        talkKeyObserver = NotificationCenter.default.addObserver(forName: Self.talkKeyPressed, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.prewarm() }
         }
         let fallback = voice.map { "\($0.name) \(Self.qualityName($0.quality))" } ?? "none found"
         NSLog("[ZEUS] voice: ready engines=%@ fallback=system %@", VoiceSettings.shared.routeDecisions().map(\.engine.logName).joined(separator: ","), fallback)
+    }
+
+    deinit {
+        if let talkKeyObserver {
+            NotificationCenter.default.removeObserver(talkKeyObserver)
+        }
     }
 
     nonisolated static func qualityName(_ quality: AVSpeechSynthesisVoiceQuality) -> String {
@@ -91,7 +101,7 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
     var systemVoiceName: String { voice?.name ?? "default" }
 
     var isSpeaking: Bool {
-        ProviderSentencePump.isSpeaking(synthesizer: synthesizer.isSpeaking, pump: pump != nil, chainPlaying: chain.isPlaying, systemRendering: systemRendering, providerPlaying: ProviderPlaybackGate.shared.isPlaying)
+        ProviderSentencePump.isSpeaking(synthesizer: synthesizer.isSpeaking, pump: pump != nil || directGeminiTask != nil, chainPlaying: chain.isPlaying, systemRendering: systemRendering, providerPlaying: ProviderPlaybackGate.shared.isPlaying)
     }
 
     var engineDescription: String {
@@ -167,6 +177,10 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
             Task.detached { await TTSHTTP.warmElevenLabs() }
         case .openAI:
             Task.detached { await TTSHTTP.warmOpenAI() }
+        case .gemini:
+            Task.detached { await TTSHTTP.warmGemini() }
+        case .googleCloud:
+            Task.detached { await TTSHTTP.warmGoogleCloud() }
         case .kokoro:
             guard prewarmed != decision.engine else { return }
             let (name, speed) = (settings.kokoroVoice, settings.kokoroSpeed)
@@ -190,6 +204,8 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
         pump?.cancel()
         pump = nil
         pumpToken = nil
+        directGeminiTask?.cancel()
+        directGeminiTask = nil
         chain.stop()
         synthesizer.stopSpeaking(at: .immediate)
         PluginAudioPlay.stop()
@@ -205,46 +221,89 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
         lineOnStart = onStart
         lineBase = chain.ledger.scheduled
         defer { lineOnStart = nil }
+        if let attemptOverride {
+            guard let voiceName = await attemptOverride(text) else { return nil }
+            return played(.system, voice: voiceName, reason: "test override", began: began, settings: settings)
+        }
         let personaVoice = PersonaSpeakRoute.resolvedVoiceID(for: PersonaCatalog.current())
         let steps = Self.personaSteps(settings)
+        let routeReason = settings.engineAuto ? "auto" : "chosen in Settings"
         VoiceLog.log("speak", PersonaSpeakRoute.logLine(voiceID: personaVoice, steps: steps))
+        var attemptedKokoroVoices: Set<String> = []
         for step in steps {
             if Task.isCancelled { return nil }
             audioReadyAt = nil
             switch step {
             case .synthetic:
-                guard settings.kokoroReady, !settings.isProviderPaused(.kokoro) else { continue }
-                guard await speakKokoro(text, voice: settings.kokoroVoice, speed: settings.kokoroSpeed, began: began) else { continue }
-                return played(.kokoro, voice: personaVoice, reason: "zeus.synthetic local voice", began: began, settings: settings)
+                if settings.kokoroReady, !settings.isProviderPaused(.kokoro) {
+                    let voice = UltronCloudVoice.kokoroVoice
+                    attemptedKokoroVoices.insert(voice)
+                    if await speakKokoro(text, voice: voice, speed: UltronCloudVoice.kokoroSpeed, began: began) {
+                        settings.clearProviderPause(.kokoro)
+                        return played(.kokoro, voice: personaVoice, reason: "zeus.synthetic local voice", began: began, settings: settings)
+                    }
+                    let hasDistinctKokoroFallback = steps.contains(.kokoro) && settings.kokoroVoice != voice
+                    if !hasDistinctKokoroFallback, Self.countsAsFailure() { settings.noteProviderFailure(.kokoro, reason: .missingModel) }
+                } else if !steps.contains(.kokoro), let voiceName = await speakSystem(text) {
+                    return played(.system, voice: personaVoice, reason: "zeus.synthetic local voice (\(voiceName))", began: began, settings: settings)
+                }
             case .kokoro:
-                guard await speakKokoro(text, voice: settings.kokoroVoice, speed: settings.kokoroSpeed, began: began) else { continue }
-                return played(.kokoro, voice: settings.kokoroVoice, reason: "Kokoro", began: began, settings: settings)
+                let voice = settings.kokoroVoice
+                guard settings.kokoroReady, !settings.isProviderPaused(.kokoro),
+                      !attemptedKokoroVoices.contains(voice) else { continue }
+                attemptedKokoroVoices.insert(voice)
+                guard await speakKokoro(text, voice: voice, speed: settings.kokoroSpeed, began: began) else {
+                    if Self.countsAsFailure() { settings.noteProviderFailure(.kokoro, reason: .missingModel) }
+                    continue
+                }
+                settings.clearProviderPause(.kokoro)
+                return played(.kokoro, voice: voice, reason: "Kokoro", began: began, settings: settings)
             case .mac:
                 guard let voiceName = await speakSystem(text) else { continue }
                 return played(.system, voice: voiceName, reason: "Mac voice offline fallback", began: began, settings: settings)
             case .chatterbox:
                 guard await speakChatterbox(text, began: began) else { continue }
                 return played(.chatterbox, voice: "reference", reason: "chosen in Settings", began: began, settings: settings)
-            case .elevenLabs, .googleCloud:
-                switch await PluginVoiceBridge.speak(text) {
-                case .passthrough:
-                    if step == .elevenLabs, let voiceName = await attempt(.elevenLabs, text, settings: settings, began: began) {
-                        return played(.elevenLabs, voice: voiceName, reason: "chosen in Settings", began: began, settings: settings)
+            case .elevenLabs:
+                if VoiceProviderE2E.isEnabled() {
+                    switch await PluginVoiceBridge.speak(text) {
+                    case .spoken(let engine, let voice, let reason, let firstAudioMs):
+                        armLineStart()
+                        if let firstAudioMs { settings.recordFirstAudio(engine, ms: firstAudioMs) }
+                        logSpoken(engine: engine, voice: voice, reason: reason, firstAudioMs: firstAudioMs)
+                        return Played(engine: engine, voice: voice, reason: reason, firstAudioMs: firstAudioMs)
+                    case .localFallback:
+                        continue
+                    case .passthrough:
+                        break
                     }
-                case .spoken(let engine, let voice, let reason, let firstAudioMs):
-                    armLineStart()
-                    if let firstAudioMs { settings.recordFirstAudio(engine, ms: firstAudioMs) }
-                    logSpoken(engine: engine, voice: voice, reason: reason, firstAudioMs: firstAudioMs)
-                    return Played(engine: engine, voice: voice, reason: reason, firstAudioMs: firstAudioMs)
-                case .localFallback:
-                    break
+                }
+                if let voiceName = await attempt(.elevenLabs, text, settings: settings, began: began) {
+                    return played(.elevenLabs, voice: voiceName, reason: routeReason, began: began, settings: settings)
+                }
+            case .googleCloud:
+                if VoiceProviderE2E.isEnabled() {
+                    switch await PluginVoiceBridge.speak(text) {
+                    case .spoken(let engine, let voice, let reason, let firstAudioMs):
+                        armLineStart()
+                        if let firstAudioMs { settings.recordFirstAudio(engine, ms: firstAudioMs) }
+                        logSpoken(engine: engine, voice: voice, reason: reason, firstAudioMs: firstAudioMs)
+                        return Played(engine: engine, voice: voice, reason: reason, firstAudioMs: firstAudioMs)
+                    case .localFallback:
+                        continue
+                    case .passthrough:
+                        break
+                    }
+                }
+                if let voiceName = await attempt(.googleCloud, text, settings: settings, began: began) {
+                    return played(.googleCloud, voice: voiceName, reason: routeReason, began: began, settings: settings)
                 }
             case .openAI:
                 guard let voiceName = await attempt(.openAI, text, settings: settings, began: began) else { continue }
                 return played(.openAI, voice: voiceName, reason: "chosen in Settings", began: began, settings: settings)
             case .gemini:
                 guard let voiceName = await attempt(.gemini, text, settings: settings, began: began) else { continue }
-                return played(.gemini, voice: voiceName, reason: "chosen in Settings", began: began, settings: settings)
+                return played(.gemini, voice: voiceName, reason: routeReason, began: began, settings: settings)
             }
         }
         return nil
@@ -265,10 +324,10 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
             }
         }
         let keys = PersonaSpeakKeys(
-            elevenLabs: settings.elevenKeySaved && !settings.isProviderPaused(.elevenLabs),
+            elevenLabs: ElevenLabsVoice.hasRoute && !settings.isProviderPaused(.elevenLabs),
             openAI: settings.openAIKeySaved && !settings.openAIRetired() && !settings.isProviderPaused(.openAICompatible),
             gemini: settings.geminiKeySaved && !settings.isProviderPaused(.gemini),
-            googleCloud: Keychain.get(VoiceTTSProvider.googleCloud.keychainAccount) != nil,
+            googleCloud: settings.googleCloudKeySaved && !settings.isProviderPaused(.googleCloud),
             kokoroReady: settings.kokoroReady && !settings.isProviderPaused(.kokoro))
         return PersonaSpeakRoute.chain(choice: choice, keys: keys, providerFailed: false)
     }
@@ -305,7 +364,14 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
                 settings.clearProviderPause(.gemini)
                 return voice
             }
-            if Self.countsAsFailure() { settings.noteProviderFailure(.gemini, reason: .offline) }
+            if Self.countsAsFailure(), !settings.isProviderPaused(.gemini) { settings.noteProviderFailure(.gemini, reason: .offline) }
+            return nil
+        case .googleCloud:
+            if let voice = await speakGoogleCloud(text, began: began) {
+                settings.clearProviderPause(.googleCloud)
+                return voice
+            }
+            if Self.countsAsFailure(), !settings.isProviderPaused(.googleCloud) { settings.noteProviderFailure(.googleCloud, reason: .offline) }
             return nil
         case .kokoro:
             if await speakKokoro(text, voice: settings.kokoroVoice, speed: settings.kokoroSpeed, began: began) {
@@ -358,6 +424,7 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
         case .elevenLabs: lastElevenModel
         case .openAI: OpenAITTSVoice.config()?.model
         case .gemini: GeminiTTSVoice.config()?.model
+        case .googleCloud: "google-cloud-tts"
         default: nil
         }
         VoiceLatency.shared.setSpeech(engine: engine.logName, voice: voice, model: model, reason: reason,
@@ -411,43 +478,93 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
         return nil
     }
 
-    /// One ElevenLabs route. Nil when it produced no audio: refused, unreachable, cancelled or past the deadline.
-    private func streamElevenLabs(_ route: ElevenLabsVoice, text: String, began: Date, model: String, feeder: PCMStreamFeeder) async -> String? {
+    /// Reads HTTP response bytes completely off the main actor, coalescing 50 ms PCM chunks before hopping back.
+    private nonisolated static func collectPCMStream(
+        session: URLSession,
+        request: URLRequest,
+        chunkBytes: Int,
+        began: Date?,
+        deadline: Date?,
+        onChunk: @escaping @Sendable (Data) async -> Bool
+    ) async -> (status: Int, errorBody: Data, timedOutBeforeFirstAudio: Bool, threw: Bool) {
         do {
-            let (bytes, response) = try await Self.elevenLabsSession.bytes(for: route.request(for: text, model: model))
-            if let http = response as? HTTPURLResponse, http.statusCode != 200 {
-                lastElevenStatus = http.statusCode
+            let (bytes, response) = try await session.bytes(for: request)
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 200
+            if status != 200 {
                 var body = Data()
-                for try await byte in bytes { body.append(byte); if body.count > 8_192 { break } }
-                if ElevenLabsVoice.isKeyRejection(http.statusCode) {
-                    VoiceSettings.shared.noteElevenLabsKeyRejected(status: http.statusCode, body: body)
+                for try await byte in bytes {
+                    body.append(byte)
+                    if body.count > 8_192 { break }
                 }
-                return nil
+                return (status, body, false, false)
             }
             var chunk = Data()
-            chunk.reserveCapacity(Self.pcmChunkBytes)
+            chunk.reserveCapacity(chunkBytes)
+            var deliveredAny = false
             for try await byte in bytes {
-                if Task.isCancelled { feeder.discard(); return feeder.scheduledAny ? Self.routeVoice(route) : nil }
-                if !feeder.receivedAny,
-                   !ElevenLabsFailsafe.shouldPushPartialChunk(remaining: ElevenLabsFailsafe.firstAudioRemaining(began: began, now: Date())) {
-                    // Too late: a fragment is not a reply. Drop it so Kokoro speaks the whole sentence.
-                    feeder.discard()
-                    return nil
+                if Task.isCancelled { return (status, Data(), false, false) }
+                if !deliveredAny {
+                    if let began, !ElevenLabsFailsafe.shouldPushPartialChunk(remaining: ElevenLabsFailsafe.firstAudioRemaining(began: began, now: Date())) {
+                        return (status, Data(), true, false)
+                    }
+                    if let deadline, Date() > deadline {
+                        return (status, Data(), true, false)
+                    }
                 }
                 chunk.append(byte)
-                if chunk.count >= Self.pcmChunkBytes {
-                    feeder.push(chunk)
+                if chunk.count >= chunkBytes {
+                    let payload = chunk
                     chunk.removeAll(keepingCapacity: true)
+                    deliveredAny = true
+                    if !(await onChunk(payload)) { return (status, Data(), false, false) }
                 }
             }
-            if SpeechAttemptPolicy.mayPlay(cancelled: Task.isCancelled) {
-                feeder.push(chunk)
-                feeder.finish()
-            } else {
-                feeder.discard()
+            if !chunk.isEmpty, !Task.isCancelled {
+                deliveredAny = true
+                _ = await onChunk(chunk)
             }
+            return (status, Data(), false, false)
         } catch {
+            return (0, Data(), false, true)
+        }
+    }
+
+    private nonisolated static func fetchOpenAIAudio(session: URLSession, request: URLRequest) async -> Data? {
+        guard let (data, response) = try? await session.data(for: request),
+              (response as? HTTPURLResponse)?.statusCode == 200, !data.isEmpty else { return nil }
+        return data
+    }
+
+    /// One ElevenLabs route. Nil when it produced no audio: refused, unreachable, cancelled or past the deadline.
+    private func streamElevenLabs(_ route: ElevenLabsVoice, text: String, began: Date, model: String, feeder: PCMStreamFeeder) async -> String? {
+        let request = route.request(for: text, model: model)
+        let session = Self.elevenLabsSession
+        let chunkBytes = Self.pcmChunkBytes
+        let result = await Self.collectPCMStream(session: session, request: request, chunkBytes: chunkBytes, began: began, deadline: nil) { chunk in
+            await MainActor.run {
+                guard !Task.isCancelled else { feeder.discard(); return false }
+                feeder.push(chunk)
+                return true
+            }
+        }
+        if result.status != 0, result.status != 200 {
+            lastElevenStatus = result.status
+            if ElevenLabsVoice.isKeyRejection(result.status) {
+                VoiceSettings.shared.noteElevenLabsKeyRejected(status: result.status, body: result.errorBody)
+            }
+            return nil
+        }
+        if result.timedOutBeforeFirstAudio {
+            // Too late: a fragment is not a reply. Drop it so Kokoro speaks the whole sentence.
+            feeder.discard()
+            return nil
+        }
+        if result.threw {
             if Task.isCancelled { feeder.discard() } else { feeder.finish() }
+        } else if SpeechAttemptPolicy.mayPlay(cancelled: Task.isCancelled) {
+            feeder.finish()
+        } else {
+            feeder.discard()
         }
         return feeder.scheduledAny ? Self.routeVoice(route) : nil
     }
@@ -465,41 +582,35 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
         let deadline = began.addingTimeInterval(VoiceTTSChain.firstAudioTimeout)
         let feeder = PCMStreamFeeder(chain: chain) { [weak self] in self?.markAudioReady() }
         feeder.process = { [weak self] samples, rate in self?.speechOutput.process(samples, sampleRate: rate) ?? samples }
+        let session = Self.openAISession
+        let chunkBytes = Self.pcmChunkBytes
         let attempt = Task { () -> String? in
-            do {
-                let (bytes, response) = try await Self.openAISession.bytes(for: prepared.request)
-                guard (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
-                if prepared.rawPCM {
-                    var chunk = Data()
-                    for try await byte in bytes {
-                        if Task.isCancelled { feeder.discard(); break }
-                        if !feeder.receivedAny, Date() > deadline { break }
-                        chunk.append(byte)
-                        if chunk.count >= Self.pcmChunkBytes {
-                            feeder.push(chunk)
-                            chunk.removeAll(keepingCapacity: true)
-                        }
-                    }
-                    if SpeechAttemptPolicy.mayPlay(cancelled: Task.isCancelled) {
+            if prepared.rawPCM {
+                let result = await Self.collectPCMStream(session: session, request: prepared.request, chunkBytes: chunkBytes, began: nil, deadline: deadline) { chunk in
+                    await MainActor.run {
+                        guard !Task.isCancelled else { feeder.discard(); return false }
                         feeder.push(chunk)
-                        feeder.finish()
-                    } else {
-                        feeder.discard()
+                        return true
                     }
-                    return feeder.scheduledAny ? prepared.voice : nil
                 }
-                var body = Data()
-                for try await byte in bytes { body.append(byte) }
-                let url = FileManager.default.temporaryDirectory.appendingPathComponent("zeus-openai-tts-\(UUID().uuidString).wav")
-                try body.write(to: url)
-                guard SpeechAttemptPolicy.mayPlay(cancelled: Task.isCancelled) else { try? FileManager.default.removeItem(at: url); return nil }
-                guard chain.scheduleFile(url) else { return nil }
-                markAudioReady()
-                return prepared.voice
-            } catch {
-                feeder.discard()
-                return nil
+                guard result.status == 200, !result.timedOutBeforeFirstAudio, !result.threw else {
+                    feeder.discard()
+                    return nil
+                }
+                if SpeechAttemptPolicy.mayPlay(cancelled: Task.isCancelled) {
+                    feeder.finish()
+                } else {
+                    feeder.discard()
+                }
+                return feeder.scheduledAny ? prepared.voice : nil
             }
+            guard let body = await Self.fetchOpenAIAudio(session: session, request: prepared.request) else { return nil }
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("zeus-openai-tts-\(UUID().uuidString).wav")
+            guard (try? body.write(to: url)) != nil else { return nil }
+            guard SpeechAttemptPolicy.mayPlay(cancelled: Task.isCancelled) else { try? FileManager.default.removeItem(at: url); return nil }
+            guard chain.scheduleFile(url) else { return nil }
+            markAudioReady()
+            return prepared.voice
         }
         let timer = Task {
             try? await Task.sleep(for: .seconds(VoiceTTSChain.firstAudioTimeout))
@@ -510,23 +621,254 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
         return voice
     }
 
-    /// Gemini returns the whole sentence as base64 PCM, so it is decoded and scheduled in one piece.
-    private func speakGemini(_ text: String, began: Date) async -> String? {
-        guard let config = GeminiTTSVoice.config(),
-              let request = GeminiTTSRequest.makeRequest(text: text, config: config, timeout: 20) else { return nil }
+    /// Reads Gemini 3.8 TTS Interactions API SSE (`stream: true`) completely off the main actor,
+    /// pushing decoded 24 kHz PCM chunks as they arrive and falling back to unary JSON if the server responds non-SSE.
+    private nonisolated static func collectGeminiAudioStream(
+        session: URLSession,
+        request: URLRequest,
+        deadline: Date,
+        onChunk: @escaping @Sendable (Data) async -> Bool
+    ) async -> (status: Int, deliveredAny: Bool, timedOutBeforeFirstAudio: Bool, threw: Bool) {
+        var deliveredAny = false
+        var pendingByte: UInt8?
+        let maxSSELineBytes = 4 * 1024 * 1024
+        let maxUnaryBytes = 16 * 1024 * 1024
+        func emitAligned(_ raw: Data) async -> Bool {
+            var aligned = Data()
+            if let carry = pendingByte {
+                aligned.reserveCapacity(raw.count + 1)
+                aligned.append(carry)
+                aligned.append(raw)
+                pendingByte = nil
+            } else {
+                aligned = raw
+            }
+            if aligned.count % 2 == 1 {
+                pendingByte = aligned.removeLast()
+            }
+            guard !aligned.isEmpty else { return true }
+            deliveredAny = true
+            return await onChunk(aligned)
+        }
+        do {
+            let (bytes, response) = try await session.bytes(for: request)
+            let http = response as? HTTPURLResponse
+            let status = http?.statusCode ?? 200
+            guard status == 200 else {
+                return (status, false, false, false)
+            }
+            let contentType = http?.value(forHTTPHeaderField: "Content-Type")?.lowercased() ?? ""
+            if contentType.contains("text/event-stream") {
+                var parser = GeminiTTSStreamParser()
+                var lineBuffer = Data()
+                lineBuffer.reserveCapacity(4_096)
+                for try await byte in bytes {
+                    if Task.isCancelled { return (status, deliveredAny, false, false) }
+                    if !deliveredAny, Date() > deadline {
+                        return (status, false, true, false)
+                    }
+                    if byte == 0x0A {
+                        let line = String(decoding: lineBuffer, as: UTF8.self)
+                        lineBuffer.removeAll(keepingCapacity: true)
+                        if let event = parser.feedLine(line) {
+                            switch event {
+                            case .audio(let pcm):
+                                if !(await emitAligned(pcm)) { return (status, deliveredAny, false, false) }
+                            case .completed:
+                                return (status, deliveredAny, false, false)
+                            case .error:
+                                return (500, deliveredAny, false, false)
+                            }
+                        }
+                    } else {
+                        if lineBuffer.count >= maxSSELineBytes {
+                            return (500, deliveredAny, false, false)
+                        }
+                        lineBuffer.append(byte)
+                    }
+                }
+                if !lineBuffer.isEmpty, let event = parser.feedLine(String(decoding: lineBuffer, as: UTF8.self)) {
+                    switch event {
+                    case .audio(let pcm):
+                        _ = await emitAligned(pcm)
+                    case .completed:
+                        return (status, deliveredAny, false, false)
+                    case .error:
+                        return (500, deliveredAny, false, false)
+                    }
+                }
+                if let event = parser.finish() {
+                    switch event {
+                    case .audio(let pcm):
+                        _ = await emitAligned(pcm)
+                    case .completed:
+                        break
+                    case .error:
+                        return (500, deliveredAny, false, false)
+                    }
+                }
+                return (status, deliveredAny, false, false)
+            } else {
+                // Proxy or server returned a unary JSON envelope: decode once off-main.
+                var full = Data()
+                for try await byte in bytes {
+                    if Task.isCancelled { return (status, false, false, false) }
+                    if full.count >= maxUnaryBytes { return (500, false, false, false) }
+                    full.append(byte)
+                }
+                if let pcm = GeminiTTSRequest.pcm(fromResponse: full), !pcm.isEmpty {
+                    _ = await emitAligned(pcm)
+                }
+                return (status, deliveredAny, false, false)
+            }
+        } catch {
+            return (0, deliveredAny, false, true)
+        }
+    }
+
+    /// Streams Gemini 3.8 Flash / Flash-Lite TTS with `speech_metadata.style` factors off the main actor.
+    func speakGeminiDirect(
+        _ text: String,
+        voice: String? = nil,
+        model: GeminiTTSModel? = nil,
+        factors: GeminiVoiceFactors? = nil
+    ) async -> String? {
+        directGeminiTask?.cancel()
+        ExplanationAudioArbitration.yieldToNewCapture()
+        chain.muted = false
+        let task = Task<String?, Never> { @MainActor [weak self] in
+            guard let self else { return nil }
+            return await self.speakGemini(text, began: Date(), voiceOverride: voice, modelOverride: model, factorsOverride: factors)
+        }
+        directGeminiTask = task
+        let result = await task.value
+        if directGeminiTask == task { directGeminiTask = nil }
+        return result
+    }
+
+    private func speakGemini(
+        _ text: String,
+        began: Date,
+        voiceOverride: String? = nil,
+        modelOverride: GeminiTTSModel? = nil,
+        factorsOverride: GeminiVoiceFactors? = nil
+    ) async -> String? {
+        let prepared = GeminiTTSVoice.preparedText(text, factorsOverride: factorsOverride)
+        guard let config = GeminiTTSVoice.config(
+            stream: true,
+            voiceOverride: voiceOverride,
+            modelOverride: modelOverride,
+            factorsOverride: factorsOverride
+        ),
+              let request = GeminiTTSRequest.makeRequest(text: prepared, config: config, timeout: 25) else { return nil }
+        let deadline = began.addingTimeInterval(VoiceTTSChain.firstAudioTimeout + 4)
         let feeder = PCMStreamFeeder(chain: chain) { [weak self] in self?.markAudioReady() }
         feeder.process = { [weak self] samples, rate in self?.speechOutput.process(samples, sampleRate: rate) ?? samples }
-        do {
-            let (data, response) = try await Self.urlSession.data(for: request)
-            guard (response as? HTTPURLResponse)?.statusCode == 200, let pcm = GeminiTTSRequest.pcm(fromResponse: data) else { return nil }
-            guard SpeechAttemptPolicy.mayPlay(cancelled: Task.isCancelled) else { return nil }
-            feeder.push(pcm)
-            feeder.finish()
+        let session = Self.urlSession === URLSession.shared ? Self.geminiSession : Self.urlSession
+        let attempt = Task { () -> String? in
+            let result = await Self.collectGeminiAudioStream(session: session, request: request, deadline: deadline) { chunk in
+                await MainActor.run {
+                    guard !Task.isCancelled else { feeder.discard(); return false }
+                    feeder.push(chunk)
+                    return true
+                }
+            }
+            if result.status == 401 || result.status == 403 {
+                if Self.countsAsFailure() { VoiceSettings.shared.noteProviderFailure(.gemini, reason: .http401) }
+                feeder.discard()
+                return nil
+            }
+            if result.status == 429 {
+                if Self.countsAsFailure() { VoiceSettings.shared.noteProviderFailure(.gemini, reason: .quota) }
+                feeder.discard()
+                return nil
+            }
+            if result.timedOutBeforeFirstAudio {
+                feeder.discard()
+                return nil
+            }
+            if result.threw || result.status != 200 {
+                if Task.isCancelled || !result.deliveredAny {
+                    feeder.discard()
+                    return nil
+                }
+                feeder.finish()
+                return feeder.scheduledAny ? config.voice : nil
+            }
+            if SpeechAttemptPolicy.mayPlay(cancelled: Task.isCancelled) {
+                feeder.finish()
+            } else {
+                feeder.discard()
+            }
             return feeder.scheduledAny ? config.voice : nil
+        }
+        let timer = Task {
+            try? await Task.sleep(for: .seconds(VoiceTTSChain.firstAudioTimeout + 4))
+            guard !Task.isCancelled else { return }
+            if !feeder.receivedAny { attempt.cancel() }
+        }
+        let voice = await withTaskCancellationHandler {
+            await attempt.value
+        } onCancel: {
+            attempt.cancel()
+            timer.cancel()
+        }
+        timer.cancel()
+        return voice
+    }
+
+    private nonisolated static func fetchGoogleCloudPCM(
+        session: URLSession,
+        request: URLRequest
+    ) async -> (status: Int, pcm: Data?) {
+        do {
+            let (data, response) = try await session.data(for: request)
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            guard (200...299).contains(status) else { return (status, nil) }
+            return (status, GoogleCloudTTSAdapter.pcm(fromResponse: data))
         } catch {
-            feeder.discard()
+            return (0, nil)
+        }
+    }
+
+    private func speakGoogleCloud(_ text: String, began: Date) async -> String? {
+        _ = began
+        let timeoutSeconds = VoiceTTSChain.firstAudioTimeout + 4
+        guard let built = GoogleCloudTTSVoice.makeRequest(text: text, timeout: timeoutSeconds) else { return nil }
+        let session = Self.urlSession === URLSession.shared ? Self.googleCloudSession : Self.urlSession
+        let request = built.request
+        let voiceID = built.voice
+        let fetch = Task.detached(priority: .userInitiated) {
+            await Self.fetchGoogleCloudPCM(session: session, request: request)
+        }
+        let timer = Task {
+            try? await Task.sleep(for: .seconds(timeoutSeconds))
+            guard !Task.isCancelled else { return }
+            fetch.cancel()
+        }
+        let outcome = await withTaskCancellationHandler {
+            await fetch.value
+        } onCancel: {
+            fetch.cancel()
+            timer.cancel()
+        }
+        timer.cancel()
+        if outcome.status == 401 || outcome.status == 403 {
+            if Self.countsAsFailure() { VoiceSettings.shared.noteProviderFailure(.googleCloud, reason: .http401) }
             return nil
         }
+        if outcome.status == 429 {
+            if Self.countsAsFailure() { VoiceSettings.shared.noteProviderFailure(.googleCloud, reason: .quota) }
+            return nil
+        }
+        guard let pcm = outcome.pcm, !pcm.isEmpty, SpeechAttemptPolicy.mayPlay(cancelled: Task.isCancelled) else {
+            return nil
+        }
+        let feeder = PCMStreamFeeder(chain: chain) { [weak self] in self?.markAudioReady() }
+        feeder.process = { [weak self] samples, rate in self?.speechOutput.process(samples, sampleRate: rate) ?? samples }
+        feeder.push(pcm)
+        feeder.finish()
+        return feeder.scheduledAny ? voiceID : nil
     }
 
     private func speakKokoro(_ text: String, voice: String, speed: Double, began: Date) async -> Bool {
@@ -628,6 +970,11 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
                 }
             case .gemini:
                 if let url = await GeminiTTSVoice.render(text, session: Self.urlSession), (try? VoiceWAVPlayback.writeProcessedCopy(from: url, to: destination)) != nil {
+                    try? FileManager.default.removeItem(at: url)
+                    return true
+                }
+            case .googleCloud:
+                if let url = await GoogleCloudTTSVoice.render(text, session: Self.urlSession), (try? VoiceWAVPlayback.writeProcessedCopy(from: url, to: destination)) != nil {
                     try? FileManager.default.removeItem(at: url)
                     return true
                 }
@@ -734,6 +1081,8 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
         switch engine {
         case "elevenlabs": lastElevenModel ?? ElevenLabsQuality.fastModel
         case "openai": OpenAITTSVoice.config()?.model ?? "-"
+        case "gemini": VoiceSettings.shared.geminiModel.rawValue
+        case "googlecloud": "google-cloud-tts"
         default: "-"
         }
     }

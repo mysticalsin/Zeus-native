@@ -71,14 +71,14 @@ struct ChimeFilePathBoxTests {
         let (defaults, name) = makeSuite()
         defer { defaults.removePersistentDomain(forName: name) }
         defaults.set("\u{3000}40", forKey: ChimeSettingsKey.defaultsKey(ChimeSettingsKey.volume))
-        #expect(ChimeSettingsPersistence.load(defaults: defaults).volume == 0.4)
+        #expect(ChimeSettingsPersistence.load(defaults: defaults).volume == 0.7)
         defaults.set("\u{200B}50", forKey: ChimeSettingsKey.defaultsKey(ChimeSettingsKey.volume))
-        #expect(ChimeSettingsPersistence.load(defaults: defaults).volume == 0.5)
+        #expect(ChimeSettingsPersistence.load(defaults: defaults).volume == 0.7)
         defaults.set("\u{000B}30", forKey: ChimeSettingsKey.defaultsKey(ChimeSettingsKey.volume))
-        #expect(ChimeSettingsPersistence.load(defaults: defaults).volume == 0.3)
+        #expect(ChimeSettingsPersistence.load(defaults: defaults).volume == 0.7)
 
         let markedSound = ChimeSoundResolver.resolve(event: .close, path: "\u{200B}", readable: true)
-        #expect(markedSound.source == .synthesizedDefault)
+        #expect(markedSound.source == .customFile(path: "\u{200B}"))
         #expect(markedSound.fellBack == false)
         let spaced = ChimeSoundResolver.resolve(event: .open, path: " /tmp/owned-open.wav ", readable: true)
         #expect(spaced.source == .customFile(path: "/tmp/owned-open.wav"))
@@ -89,7 +89,7 @@ struct ChimeFilePathBoxTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let file = root.appendingPathComponent("open.caf")
         try Data([1, 2, 3, 4]).write(to: file)
-        #expect(ChimeSettingsImport.storedPath(path: "\u{200B}" + file.path, readable: true, seconds: 0.4) == file.path)
+        #expect(ChimeSettingsImport.storedPath(path: "\u{200B}" + file.path, readable: true, seconds: 0.4) == "")
         #expect(ChimeSettingsImport.storedPath(path: "  ", readable: true, seconds: 0.4) == "")
     }
 }

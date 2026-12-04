@@ -107,7 +107,16 @@ struct EqualiserCardActions {
 
     func setVolume(of row: EqualiserRow, percent: Double) {
         var settings = row.settings
-        settings.volume = percent.isNaN ? 1 : min(max(percent, 0), 100) / 100
+        if percent.isNaN {
+            settings.volume = 1
+            settings.boost = 1
+        } else if percent <= 100 {
+            settings.volume = min(max(percent, 0), 100) / 100
+            settings.boost = 1
+        } else {
+            settings.volume = 1
+            settings.boost = min(SoundDesk.boostCeiling, percent / 100)
+        }
         controller.update(settings.clamped())
     }
 
@@ -258,10 +267,14 @@ private struct EqualiserAppRow: View {
                     .toggleStyle(GSToggleStyle()).labelsHidden()
                 OBTickSlider(
                     value: Binding(
-                        get: { (row.settings.clamped().volume * 100).rounded() },
+                        get: {
+                            let c = row.settings.clamped()
+                            let effective = c.volume < 1 ? c.volume : c.boost
+                            return (effective * 100).rounded()
+                        },
                         set: { actions?.setVolume(of: row, percent: $0) }),
-                    range: 0...100, step: 10)
-                    .frame(width: 130).environment(\.ob, OB.Palette.settings)
+                    range: 0...(SoundDesk.boostCeiling * 100), step: 10)
+                    .frame(width: 144).environment(\.ob, OB.Palette.settings)
                     .accessibilityLabel("Volume for \(row.displayName)")
                 disclosure
             }

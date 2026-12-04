@@ -3,7 +3,9 @@ import contextlib
 import io
 import importlib.util
 import json
+import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -17,98 +19,116 @@ gate = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(gate)
 
 
+def _copy_fixture_tree(src: Path, dst: Path, hardlink_portable: bool = False):
+    """Clone the immutable class fixture into a fresh per-test root; portable packages use read-only hardlinks."""
+    dst.mkdir(parents=True, exist_ok=True)
+    for root_str, dirs, files in os.walk(src):
+        rel = Path(root_str).relative_to(src)
+        target_dir = dst / rel
+        target_dir.mkdir(parents=True, exist_ok=True)
+        in_portable = hardlink_portable and len(rel.parts) >= 3 and rel.parts[0] == "zeus-check-feature-map" and rel.parts[1].startswith("portable-")
+        for name in files:
+            s = Path(root_str) / name
+            t = target_dir / name
+            if in_portable:
+                os.link(s, t)
+            else:
+                shutil.copy2(s, t)
+
+
 class RequiredGateTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        # Hashing every tracked file takes seconds, and each test froze its own identical copy. Freeze it
-        # once for the class: still one fixed snapshot per test, and no test edits a tracked file.
-        cls.snapshot_output = tempfile.TemporaryDirectory(prefix="zeus-gate-snapshot-")
-        cls.addClassCleanup(cls.snapshot_output.cleanup)
+        # Hashing every tracked file and building 25 portable packages per test repeats identical work ~2,500 times.
+        # Build one immutable baseline fixture and one read-only expected portable package per (group, platform) once
+        # for the class: every test still mutates an isolated copy and runs full real manifest/hash/tamper checks.
+        cls.class_tmp = tempfile.TemporaryDirectory(prefix="zeus-gate-class-")
+        cls.addClassCleanup(cls.class_tmp.cleanup)
+        base = Path(cls.class_tmp.name)
+        cls.snapshot_output = base / "snapshot"
+        cls.snapshot_output.mkdir()
         policy = gate.policy_modules()
-        cls.frozen_snapshot = policy[1].source_snapshot(policy[0], Path(cls.snapshot_output.name))
+        cls.frozen_snapshot = policy[1].source_snapshot(policy[0], cls.snapshot_output)
+        cls.expected_root = base / "expected"
+        cls.expected_root.mkdir()
+        cls.expected_packages = {}
+        cls.real_prepare = policy[2].prepare
 
-    def setUp(self):
-        self.temporary = tempfile.TemporaryDirectory(prefix="zeus-gate-")
-        self.addCleanup(self.temporary.cleanup)
-        self.inputs = Path(self.temporary.name)
-        self.sha = "a" * 40
-        self.head = "b" * 40
-        # Freeze only the source-snapshot provider for unit isolation while other agents edit.
-        # The gate still compares every manifest/hash and regenerates real portable packages.
-        policy = gate.policy_modules()
-        self.source_snapshot = self.frozen_snapshot
-        provider = patch.object(gate, "policy_modules", return_value=policy)
-        provider.start()
-        self.addCleanup(provider.stop)
-        source_provider = patch.object(policy[1], "source_snapshot", return_value=self.source_snapshot)
-        source_provider.start()
-        self.addCleanup(source_provider.stop)
-        # Native stream parsing has its own real-parser suite. Aggregate fixtures
-        # isolate that boundary but retain receipt identity, artifact and guard checks.
-        self.native_validator = gate.native_evidence_module()
-        native_provider = patch.object(self.native_validator, "validate_receipt", side_effect=self.verify_native_fixture, create=True)
-        self.native_receipt_mock = native_provider.start()
-        self.addCleanup(native_provider.stop)
-        self.needs = {job: {"result": "success"} for job in gate.REQUIRED}
+        def cached_prepare(output, group, *, platform_name=None):
+            plat = platform_name or ("linux" if sys.platform.startswith("linux") else sys.platform)
+            key = (group, plat)
+            cached = cls.expected_packages.get(key)
+            if cached is None:
+                slot = cls.expected_root / f"{plat}-{group}"
+                slot.mkdir(parents=True, exist_ok=True)
+                cached = cls.real_prepare(slot, group, platform_name=plat)
+                for p in cached.rglob("*"):
+                    if p.is_file():
+                        os.chmod(p, 0o444)
+                cls.expected_packages[key] = cached
+            return cached
+
+        cls.cached_prepare = staticmethod(cached_prepare)
+        cls.sha = "a" * 40
+        cls.head = "b" * 40
+        cls.template_inputs = base / "template-inputs"
+        cls.template_inputs.mkdir()
+        with patch.object(gate, "policy_modules", return_value=policy), \
+             patch.object(policy[1], "source_snapshot", return_value=cls.frozen_snapshot):
+            cls.frozen_policy = gate.load_policy()
+            cls._build_template(cls.template_inputs, policy)
+
+    @classmethod
+    def _build_template(cls, inputs: Path, policy):
+        repo, contracts, portable = policy
+        native_validator = gate.native_evidence_module()
+        _, _, _, feature_map, definitions, registry = cls.frozen_policy
         for job, checks in gate.REQUIRED.items():
-            root = self.inputs / f"zeus-check-{job}"
+            root = inputs / f"zeus-check-{job}"
             root.mkdir()
             if job == "feature-map":
-                self.write(root / "result.json", self.make_feature_result(root))
+                result = cls._make_feature_result_into(root, repo, contracts, portable, native_validator, feature_map, definitions, registry)
+                (root / "result.json").write_text(json.dumps(result))
                 files = ["result.json"]
             else:
                 for check in checks:
                     (root / f"{check}.log").write_text("command passed\n")
-                lines = {"app": "Test run with 2 tests in 1 suite passed", "extension": "# tests 3\n# pass 3\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0",
+                lines = {"app": "Test run with 2 tests in 1 suite passed",
+                         "extension": "# tests 3\n# pass 3\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0",
                          "release-scripts": "Ran 13 tests in 1.0s\nOK"}
                 (root / "test.log").write_text(lines[job] + "\n")
                 if job == "app":
                     (root / "build.log").write_text("Build complete! (1.0s)\n")
                     (root / "bundle.log").write_text("Build complete! (1.0s)\nBuilt build/Zeus.app\n")
-                    self.make_native_fixture(root)
+                    kinds = native_validator.NATIVE_KINDS
+                    cases = [case for feature in feature_map["features"] for obligation in feature["obligations"]
+                             if definitions[obligation["check"]]["kind"] in kinds for case in obligation["cases"]]
+                    cases += [row["guard"] for row in registry if row["check"] in definitions and definitions[row["check"]]["kind"] in kinds]
+                    cases = list({(case["file"], case["function"]): case for case in cases}.values())
+                    folder = root / "native-evidence"
+                    folder.mkdir()
+                    (folder / "result.json").write_text(json.dumps({
+                        "tested_sha": cls.sha, "head_sha": cls.head,
+                        "metrics": {"tests": len(cases), "passed_cases": cases},
+                    }))
                 if job == "extension":
-                    policy = gate.load_object(Path(gate.__file__).resolve().parents[2] / "qa/extension-regressions.json")
-                    names = policy["required_tests"]
+                    ext_policy = gate.load_object(Path(gate.__file__).resolve().parents[2] / "qa/extension-regressions.json")
+                    names = ext_policy["required_tests"]
                     log = "".join(f"ok {index} - {name}\n" for index, name in enumerate(names, 1))
                     log += f"# tests {len(names)}\n# pass {len(names)}\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n"
                     (root / "test.log").write_text(log)
-                    self.write(root / "audit.log", {"auditReportVersion": 2, "metadata": {"vulnerabilities": {
-                        "info": 0, "low": 0, "moderate": 0, "high": 0, "critical": 0, "total": 0}}})
+                    (root / "audit.log").write_text(json.dumps({"auditReportVersion": 2, "metadata": {"vulnerabilities": {
+                        "info": 0, "low": 0, "moderate": 0, "high": 0, "critical": 0, "total": 0}}}))
                 files = sorted(gate.job_artifacts(job))
-            self.write(root / "job.json", {
-                "schema_version": 1, "job": job, "tested_sha": self.sha, "expected_sha": self.sha,
-                "head_sha": self.head, "run_id": "42", "run_attempt": "1",
+            (root / "job.json").write_text(json.dumps({
+                "schema_version": 1, "job": job, "tested_sha": cls.sha, "expected_sha": cls.sha,
+                "head_sha": cls.head, "run_id": "42", "run_attempt": "1",
                 "checks": {check: "success" for check in checks},
                 "files": {name: {"sha256": gate.digest(root / name), "bytes": (root / name).stat().st_size} for name in files},
-            })
+            }))
 
-    def make_native_fixture(self, root):
-        _, _, _, feature_map, definitions, registry = gate.load_policy()
-        kinds = self.native_validator.NATIVE_KINDS
-        cases = [case for feature in feature_map["features"] for obligation in feature["obligations"]
-                 if definitions[obligation["check"]]["kind"] in kinds for case in obligation["cases"]]
-        cases += [row["guard"] for row in registry if row["check"] in definitions and definitions[row["check"]]["kind"] in kinds]
-        cases = list({(case["file"], case["function"]): case for case in cases}.values())
-        folder = root / "native-evidence"
-        folder.mkdir()
-        self.write(folder / "result.json", {"tested_sha": self.sha, "head_sha": self.head,
-                                          "metrics": {"tests": len(cases), "passed_cases": cases}})
-
-    def verify_native_fixture(self, root, expected_sha, head_sha, definitions, repo):
-        value = json.loads((root / "result.json").read_text())
-        if value["tested_sha"] != expected_sha or value["head_sha"] != head_sha:
-            raise ValueError("native fixture belongs to another tested/head SHA")
-        return value["metrics"]
-
-    def update_native(self, change):
-        path = self.root("app") / "native-evidence/result.json"
-        value = json.loads(path.read_text())
-        change(value)
-        self.write(path, value)
-        self.refresh_file("app", "native-evidence/result.json")
-
-    def make_feature_result(self, root):
-        repo, contracts, portable, feature_map, definitions, registry = gate.load_policy()
+    @classmethod
+    def _make_feature_result_into(cls, root, repo, contracts, portable, native_validator, feature_map, definitions, registry):
         functions = {ident: set() for ident in ["closed-loop-selftests", *definitions]}
         functions["closed-loop-selftests"].add("test_synthetic_contract")
         for feature in feature_map["features"]:
@@ -123,14 +143,21 @@ class RequiredGateTests(unittest.TestCase):
                    "tests": 0, "suites": 0, "passed_functions": [], "artifacts": []}
             if kind == "unimplemented":
                 row.update(status="unimplemented", reason=definition["reason"])
-            elif kind not in self.native_validator.NATIVE_KINDS and kind != "trusted-native-fixture":
+            elif kind not in native_validator.NATIVE_KINDS and kind != "trusted-native-fixture":
                 folder = root / ident
                 folder.mkdir()
                 names = sorted(functions[ident])
                 row.update(status="passed", command=["swift", "test"], exit_code=0, tests=len(names),
                            suites=1, passed_functions=names)
                 if kind == "portable":
-                    package = portable.prepare(folder, definition["group"])
+                    cached = cls.cached_prepare(folder, definition["group"])
+                    package = folder / definition["group"]
+                    for r_str, _, fns in os.walk(cached):
+                        rel = Path(r_str).relative_to(cached)
+                        dst_dir = package / rel
+                        dst_dir.mkdir(parents=True, exist_ok=True)
+                        for fn in fns:
+                            os.link(os.path.join(r_str, fn), dst_dir / fn)
                     row["package"] = str(package.relative_to(root))
                     row["artifacts"].append({"path": str((package / "validation-manifest.json").relative_to(root)),
                                              "sha256": gate.digest(package / "validation-manifest.json")})
@@ -152,14 +179,58 @@ class RequiredGateTests(unittest.TestCase):
             checks.append(row)
         by_id = {check["id"]: check for check in checks}
         source_manifest = contracts.source_snapshot(repo, root)
-        self.write(root / "source-manifest.json", source_manifest)
-        return {"schema_version": 1, "status": "passed", "mode": "development", "tested_sha": self.sha,
-                "head_sha": self.head, "source_snapshot_sha256": source_manifest["sha256"], "release_ready": False,
+        (root / "source-manifest.json").write_text(json.dumps(source_manifest))
+        return {"schema_version": 1, "status": "passed", "mode": "development", "tested_sha": cls.sha,
+                "head_sha": cls.head, "source_snapshot_sha256": source_manifest["sha256"], "release_ready": False,
                 "platform": "linux" if sys.platform.startswith("linux") else "darwin",
                 "source_manifest": {"path": "source-manifest.json", "sha256": gate.digest(root / "source-manifest.json")},
                 "map_sha256": gate.digest(repo / "qa/feature-map.json"), "registry_sha256": gate.digest(repo / "qa/regressions.json"),
                 "checks": checks, "features": contracts.evaluate_features(feature_map, by_id, root),
                 "totals": {"tests": sum(check["tests"] for check in checks)}}
+
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory(prefix="zeus-gate-")
+        self.addCleanup(self.temporary.cleanup)
+        self.inputs = Path(self.temporary.name)
+        self.sha = RequiredGateTests.sha
+        self.head = RequiredGateTests.head
+        # Freeze only the source-snapshot, immutable policy, and expected-package providers for unit isolation.
+        # The gate still compares every manifest/hash and runs real manifest_matches across every portable package.
+        policy = self.frozen_policy[:3]
+        self.source_snapshot = self.frozen_snapshot
+        provider = patch.object(gate, "policy_modules", return_value=policy)
+        provider.start()
+        self.addCleanup(provider.stop)
+        load_provider = patch.object(gate, "load_policy", return_value=self.frozen_policy)
+        load_provider.start()
+        self.addCleanup(load_provider.stop)
+        source_provider = patch.object(policy[1], "source_snapshot", return_value=self.source_snapshot)
+        source_provider.start()
+        self.addCleanup(source_provider.stop)
+        prepare_provider = patch.object(policy[2], "prepare", side_effect=self.cached_prepare)
+        prepare_provider.start()
+        self.addCleanup(prepare_provider.stop)
+        # Native stream parsing has its own real-parser suite. Aggregate fixtures
+        # isolate that boundary but retain receipt identity, artifact and guard checks.
+        self.native_validator = gate.native_evidence_module()
+        native_provider = patch.object(self.native_validator, "validate_receipt", side_effect=self.verify_native_fixture, create=True)
+        self.native_receipt_mock = native_provider.start()
+        self.addCleanup(native_provider.stop)
+        self.needs = {job: {"result": "success"} for job in gate.REQUIRED}
+        _copy_fixture_tree(self.template_inputs, self.inputs, hardlink_portable=True)
+
+    def verify_native_fixture(self, root, expected_sha, head_sha, definitions, repo):
+        value = json.loads((root / "result.json").read_text())
+        if value["tested_sha"] != expected_sha or value["head_sha"] != head_sha:
+            raise ValueError("native fixture belongs to another tested/head SHA")
+        return value["metrics"]
+
+    def update_native(self, change):
+        path = self.root("app") / "native-evidence/result.json"
+        value = json.loads(path.read_text())
+        change(value)
+        self.write(path, value)
+        self.refresh_file("app", "native-evidence/result.json")
 
     def write(self, path, value):
         path.write_text(json.dumps(value))

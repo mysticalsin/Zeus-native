@@ -460,7 +460,7 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
                 backing: .buffered, defer: false)
             window.titleVisibility = .hidden
             window.titlebarAppearsTransparent = true
-            window.isMovableByWindowBackground = true
+            window.isMovableByWindowBackground = false
             window.isReleasedWhenClosed = false
             window.title = "Welcome to Zeus"
             window.delegate = self

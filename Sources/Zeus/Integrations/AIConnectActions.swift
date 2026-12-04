@@ -107,7 +107,8 @@ extension AIConnections {
             answer = AIConnectFlow.geminiSignedIn(
                 oauthCredentialsExist: FileManager.default.fileExists(atPath: home.appendingPathComponent("oauth_creds.json").path),
                 settings: try? Data(contentsOf: home.appendingPathComponent("settings.json")),
-                environment: ProcessInfo.processInfo.environment)
+                environment: ProcessInfo.processInfo.environment,
+                dotEnv: try? Data(contentsOf: home.appendingPathComponent(".env")))
         } else if let arguments = AIConnectFlow.statusArguments(provider), let path = detections[provider]?.cliPath {
             let result = await Self.run(path, arguments, timeout: 10)
             answer = AIConnectFlow.signedIn(provider, exitCode: result.status, output: result.output)

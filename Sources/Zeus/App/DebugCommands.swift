@@ -1,5 +1,6 @@
 import AppKit
 import ZeusCore
+import ZeusWhisperKit
 
 /// `Zeus --ask "question"`: one brain turn from the command line (with screenshots if Screen
 /// Recording is granted), printing tags and text. Exercises the same path as a voice turn.

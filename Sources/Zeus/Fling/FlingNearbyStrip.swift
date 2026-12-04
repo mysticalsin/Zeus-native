@@ -135,6 +135,11 @@ private struct FlingAvatar: View {
             if peer.paired && !topBar.shelf.isEmpty {
                 Button("Send the Shelf (\(topBar.shelf.count))") { fling.send(topBar.shelf, to: .peer(id: peer.id), gesture: .menu) }
             }
+            if peer.paired,
+               let copied = NSPasteboard.general.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines),
+               FlingLinkPolicy.urlToOpen(copied) != nil {
+                Button("Send copied link") { fling.sendLink(copied, to: .peer(id: peer.id), gesture: .menu) }
+            }
         }
     }
 }
@@ -235,7 +240,7 @@ struct FlingPickerMenu: View {
 @MainActor
 final class FlingFlickTracker {
     private var samples: [FlickSample] = []
-    private let sensitivity: FlickSensitivity
+    var sensitivity: FlickSensitivity
 
     init(sensitivity: FlickSensitivity) { self.sensitivity = sensitivity }
 
@@ -243,8 +248,8 @@ final class FlingFlickTracker {
     func add(_ point: CGPoint, at time: TimeInterval) { samples.append(FlickSample(time: time, point: point)) }
 
     /// `peerCount` is the number of paired Macs a flick may reach.
-    func finish(peerCount: Int) -> FlickOutcome {
-        let outcome = FlingFlick.classify(samples: samples, sensitivity: sensitivity, peers: peerCount)
+    func finish(peerCount: Int, sensitivity override: FlickSensitivity? = nil) -> FlickOutcome {
+        let outcome = FlingFlick.classify(samples: samples, sensitivity: override ?? sensitivity, peers: peerCount)
         samples = []
         return outcome
     }
@@ -269,6 +274,7 @@ enum FlingFlickAction {
 struct FlingFlickHandle: View {
     let items: [TopBarModel.ShelfItem]
     let fling: any FlingSending
+    let sensitivity: FlickSensitivity
     @State private var tracker: FlingFlickTracker
     @State private var offset = CGSize.zero
     @State private var gone = false
@@ -277,6 +283,7 @@ struct FlingFlickHandle: View {
     init(items: [TopBarModel.ShelfItem], fling: any FlingSending, sensitivity: FlickSensitivity) {
         self.items = items
         self.fling = fling
+        self.sensitivity = sensitivity
         _tracker = State(initialValue: FlingFlickTracker(sensitivity: sensitivity))
     }
 
@@ -292,7 +299,7 @@ struct FlingFlickHandle: View {
                 .onEnded { value in
                     tracker.add(value.location, at: ProcessInfo.processInfo.systemUptime)
                     let peers = fling.nearby.filter(\.paired)
-                    let outcome = tracker.finish(peerCount: peers.count)
+                    let outcome = tracker.finish(peerCount: peers.count, sensitivity: sensitivity)
                     FlingFlickAction.perform(outcome, items: items, peers: peers, fling: fling, openPicker: { picker = true })
                     if case .send = outcome {
                         // Fly off along the flick, never further than 240 points; Reduce Motion only fades.

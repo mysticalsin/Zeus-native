@@ -73,6 +73,10 @@ final class NotchController {
     private var hoverMonitor: Any?
     private var localHoverMonitor: Any?
     private var dragMonitors: [Any] = []
+    private var systemObservers: [(NotificationCenter, NSObjectProtocol)] = []
+    private var trackingAnyMenu = false
+    private var menuDismissGraceUntil: Date = .distantPast
+    private var started = false
     private var dragChangeCount = 0
     private var hoverTask: Task<Void, Never>?
     /// An agent card asked to peek while a dwell was running or the panel was open.
@@ -83,6 +87,9 @@ final class NotchController {
     /// Alerts kept off the stack so `isEmpty` does not flip during the expand.
     private var heldAlerts: [AlertItem] = []
     private var hoverArmed: Bool { hoverTask != nil || model.hoverExpandArmed }
+    private var hasAttachedPopover: Bool {
+        panels.contains { $0.panel.childWindows?.contains(where: \.isVisible) == true }
+    }
     /// Injectable for non-capturing app tests. Pinning applies only to the Polyglot page.
     var isPolyglotPinned: () -> Bool = { PolyglotController.shared.isPinned }
     /// The pin rules live in ZeusCore; this only reports the current facts.
@@ -97,8 +104,11 @@ final class NotchController {
     }
 
     func start() {
+        guard !started else { return }
+        started = true
         NotchControllerBridge.controller = self
         build()
+        observeMenus()
         hoverMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved]) { [weak self] _ in
             MainActor.assumeIsolated { self?.mouseMoved() }
         }
@@ -119,28 +129,32 @@ final class NotchController {
         } as Any)
         // Click mode: the global monitor misses clicks while a Zeus window is frontmost.
         dragMonitors.append(NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown]) { [weak self] event in
-            MainActor.assumeIsolated { _ = self?.openOnClick() }
+            MainActor.assumeIsolated {
+                if self?.openOnClick() == true { return }
+                self?.localClickedOutside(event)
+            }
             return event
         } as Any)
         dragMonitors.append(NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDragged]) { [weak self] _ in
             MainActor.assumeIsolated { self?.mouseDragged() }
         } as Any)
-        NotificationCenter.default.addObserver(
+        systemObservers.append((NotificationCenter.default, NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.refreshDisplays(force: true) }
-        }
+        }))
         // Lock, unlock, wake and Space changes can leave the windows behind or on the wrong display.
         let workspace = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.activeSpaceDidChangeNotification, NSWorkspace.didWakeNotification, NSWorkspace.screensDidWakeNotification] {
-            workspace.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+            systemObservers.append((workspace, workspace.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.refreshDisplays(force: false) }
-            }
+            }))
         }
+        let distributed = DistributedNotificationCenter.default()
         for name in ["com.apple.screenIsUnlocked", "com.apple.screenIsLocked"] {
-            DistributedNotificationCenter.default().addObserver(forName: Notification.Name(name), object: nil, queue: .main) { [weak self] _ in
+            systemObservers.append((distributed, distributed.addObserver(forName: Notification.Name(name), object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.refreshDisplays(force: false) }
-            }
+            }))
         }
         // Stalled agents: a quiet check every 20 seconds, nothing while no session works.
         let timer = Timer(timeInterval: 20, repeats: true) { [weak self] _ in
@@ -149,6 +163,48 @@ final class NotchController {
         timer.tolerance = 5
         RunLoop.main.add(timer, forMode: .common)
         stallTimer = timer
+    }
+
+    private func observeMenus() {
+        let center = NotificationCenter.default
+        systemObservers.append((center, center.addObserver(
+            forName: NSMenu.didBeginTrackingNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.trackingAnyMenu = true
+                self.closeTask?.cancel()
+                self.closeTask = nil
+            }
+        }))
+        systemObservers.append((center, center.addObserver(
+            forName: NSMenu.didEndTrackingNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.trackingAnyMenu = false
+                self.menuDismissGraceUntil = Date().addingTimeInterval(0.6)
+            }
+        }))
+    }
+
+    func stop() {
+        started = false
+        hoverTask?.cancel(); hoverTask = nil
+        alertWake?.cancel(); alertWake = nil
+        for task in snoozeTasks.values { task.cancel() }
+        snoozeTasks.removeAll()
+        stallTimer?.invalidate(); stallTimer = nil
+        panelWatch?.invalidate(); panelWatch = nil
+        if let hoverMonitor { NSEvent.removeMonitor(hoverMonitor) }
+        if let localHoverMonitor { NSEvent.removeMonitor(localHoverMonitor) }
+        hoverMonitor = nil; localHoverMonitor = nil
+        for monitor in dragMonitors { NSEvent.removeMonitor(monitor) }
+        dragMonitors.removeAll()
+        for (center, token) in systemObservers { center.removeObserver(token) }
+        systemObservers.removeAll()
+        for entry in panels { entry.panel.orderOut(nil); entry.panel.close() }
+        panels.removeAll()
     }
 
     /// QA screencapture: `.none` excludes the notch from local capture; briefly use `.readOnly` instead.
@@ -206,7 +262,15 @@ final class NotchController {
         // NotchView animates width and height on their own springs (Glance's height leads on open).
         model.heightPresentation = presentation
         model.presentation = presentation
-        if presentation != .panel { model.picker = nil }
+        if presentation != .panel {
+            model.picker = nil
+            if topBar?.tabEditing == true { topBar?.endTabEditing() }
+            if topBar?.homeCustomizing == true { topBar?.endHomeCustomize() }
+            for entry in panels where entry.panel.isKeyWindow {
+                entry.panel.orderOut(nil)
+                entry.panel.orderFrontRegardless()
+            }
+        }
         if presentation != .peek {
             model.recap = nil
             if model.selectionEdit != nil { HandsHUD.shared.dismiss() }
@@ -284,6 +348,7 @@ final class NotchController {
                 if self.model.presentation == .peek { self.refreshClickThrough() } else { self.mouseMoved() }
             }
         }
+        timer.tolerance = 0.05
         RunLoop.main.add(timer, forMode: .common)
         panelWatch = timer
     }
@@ -546,10 +611,6 @@ final class NotchController {
                 }
             }
         case .panel:
-            // The teleprompter stays up while you read, wherever the pointer goes; so does the picker.
-            if topBar?.prompterActive == true || model.picker != nil { return }
-            // A menu from the ... button is open: keep the panel up until it closes.
-            if topBar?.menuOpen == true { return }
             let mouse = NSEvent.mouseLocation
             let top = screen.frame.maxY
             let centre = anchorFrame(screen)
@@ -570,8 +631,16 @@ final class NotchController {
                 : abs(mouse.x - centre.midX) <= size.width / 2 && mouse.y >= top - size.height
             if PointerZone.shared.overNotchPanel != over { PointerZone.shared.overNotchPanel = over }
             // The window spans the screen: it takes the mouse only over the notch's shape, so clicks
-            // beside or below it reach the app underneath.
+            // beside or below it reach the app underneath, even while kept open by prompter/menu/editing.
             setIgnoresMouse(!over)
+            // Keep the panel up while reading the teleprompter, using the picker, counting down, editing, or tracking a menu/popover.
+            if topBar?.prompterActive == true || model.picker != nil
+                || RecordlyController.shared.isCountingDown || RecordlyController.shared.phase == .starting
+                || topBar?.menuOpen == true || trackingAnyMenu || Date() < menuDismissGraceUntil
+                || hasAttachedPopover || topBar?.tabEditing == true || topBar?.homeCustomizing == true {
+                closeTask?.cancel(); closeTask = nil
+                return
+            }
             guard outside else { closeTask?.cancel(); closeTask = nil; return }
             // VoiceOver moves its own cursor, not the pointer: a pointer outside the panel says nothing about where
             // the person is, so the panel stays until a click outside or the notch closes it.
@@ -630,6 +699,10 @@ final class NotchController {
         let zone = NotchFootprintRules.clickZone(footprint, screenFrame: anchorFrame(screen), topOffset: topOffset)
         guard NotchOpenRules.opensOnClick(trigger: Self.openTrigger, panelIsOpen: model.presentation == .panel,
                                           point: NSEvent.mouseLocation, zone: zone) else { return false }
+        if model.presentation == .peek, model.canStopAll, !clickThrough,
+           NSEvent.mouseLocation.x > anchorFrame(screen).midX {
+            return false
+        }
         show(.panel)
         return true
     }
@@ -645,8 +718,20 @@ final class NotchController {
 
     /// With auto-hide off the panel stays open until a click elsewhere (global monitors only see other apps).
     private func clickedOutside() {
-        guard model.presentation == .panel, !SettingsStore.shared.bool("notch.autoHide"), topBar?.prompterActive != true, model.picker == nil else { return }
+        guard model.presentation == .panel, !SettingsStore.shared.bool("notch.autoHide"),
+              topBar?.prompterActive != true, model.picker == nil,
+              topBar?.menuOpen != true, !trackingAnyMenu, Date() >= menuDismissGraceUntil,
+              !hasAttachedPopover, topBar?.tabEditing != true, topBar?.homeCustomizing != true else { return }
         dismissAutomatically()
+    }
+
+    private func localClickedOutside(_ event: NSEvent) {
+        guard model.presentation == .panel else { return }
+        let clickedOwnPanel = panels.contains {
+            $0.panel === event.window || ($0.panel.childWindows?.contains(where: { $0 === event.window }) ?? false)
+        }
+        guard !clickedOwnPanel else { return }
+        clickedOutside()
     }
 
     /// Settings > Appearance > Notch behavior.

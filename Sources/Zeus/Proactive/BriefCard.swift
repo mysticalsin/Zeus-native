@@ -8,10 +8,12 @@ import ZeusCore
 final class BriefCardWindow {
     private var panel: BriefPanel?
     private var dismissal: DispatchWorkItem?
+    private var visibilityGeneration = 0
 
     func show(_ brief: MorningBrief) {
+        visibilityGeneration &+= 1
         let panel = self.panel ?? makePanel()
-        panel.contentView = NSHostingView(rootView: BriefCardView(brief: brief, dismiss: { [weak self] in self?.hide() }))
+        panel.contentView = FirstMouseHostingView(rootView: BriefCardView(brief: brief, dismiss: { [weak self] in self?.hide() }))
         let size = panel.contentView?.fittingSize ?? CGSize(width: 420, height: 220)
         let screen = NSScreen.screens.first { $0.safeAreaInsets.top > 0 } ?? NSScreen.main
         if let screen {
@@ -21,7 +23,7 @@ final class BriefCardWindow {
         panel.alphaValue = 0
         panel.orderFrontRegardless()
         panel.makeKey()
-        NSAnimationContext.runAnimationGroup { $0.duration = 0.25; panel.animator().alphaValue = 1 }
+        NSAnimationContext.runAnimationGroup { $0.duration = Motion.reduced ? 0 : 0.25; panel.animator().alphaValue = 1 }
         NSAccessibility.post(element: panel, notification: .announcementRequested, userInfo: [
             .announcement: "\(brief.greeting). \(brief.summary)",
             .priority: NSAccessibilityPriorityLevel.medium.rawValue,
@@ -38,8 +40,13 @@ final class BriefCardWindow {
         dismissal?.cancel()
         dismissal = nil
         guard let panel else { return }
-        NSAnimationContext.runAnimationGroup({ $0.duration = 0.2; panel.animator().alphaValue = 0 }, completionHandler: {
-            MainActor.assumeIsolated { panel.orderOut(nil) }
+        visibilityGeneration &+= 1
+        let gen = visibilityGeneration
+        NSAnimationContext.runAnimationGroup({ $0.duration = Motion.reduced ? 0 : 0.2; panel.animator().alphaValue = 0 }, completionHandler: { [weak self, weak panel] in
+            MainActor.assumeIsolated {
+                guard self?.visibilityGeneration == gen else { return }
+                panel?.orderOut(nil)
+            }
         })
     }
 
@@ -47,6 +54,8 @@ final class BriefCardWindow {
         let panel = BriefPanel(contentRect: CGRect(x: 0, y: 0, width: 420, height: 220),
                                styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.level = .statusBar
+        panel.hidesOnDeactivate = false
+        panel.isReleasedWhenClosed = false
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = true

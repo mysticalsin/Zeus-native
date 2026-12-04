@@ -100,36 +100,7 @@ public enum BiquadDesign {
     }
 }
 
-// MARK: - Band layout
-
-/// Where the ten octave bands sit and how wide each is: a low shelf at the bottom, a high shelf at the top, peaking
-/// between. The shelves use Q 0.71 and the peaks Q 1.41.
-public enum EqualiserBandLayout {
-    /// ISO 266 octave centres, in hertz.
-    public static let tenBandFrequencies: [Double] = [31.5, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]
-    public static let shelfQ = 0.71
-    public static let peakQ = 1.41
-
-    public static func frequency(at index: Int, count: Int) -> Double {
-        if count == tenBandFrequencies.count, tenBandFrequencies.indices.contains(index) {
-            return tenBandFrequencies[index]
-        }
-        guard count > 1 else { return 1000 }
-        let low = tenBandFrequencies[0]
-        let high = tenBandFrequencies[tenBandFrequencies.count - 1]
-        return low * pow(high / low, Double(index) / Double(count - 1))
-    }
-
-    public static func kind(at index: Int, count: Int) -> BiquadKind {
-        if count > 1, index == 0 { return .lowShelf }
-        if count > 1, index == count - 1 { return .highShelf }
-        return .peaking
-    }
-
-    public static func q(for kind: BiquadKind) -> Double {
-        kind == .peaking ? peakQ : shelfQ
-    }
-}
+// EqualiserBandLayout lives in EqualiserTypes.swift (pure Foundation).
 
 // MARK: - Cascade
 
@@ -305,20 +276,30 @@ public struct EqualiserTarget: Sendable, Equatable {
     public static let maxBands = 16
     /// The limits of a band gain in decibels.
     public static let gainLimitDB = 12.0
+    /// Maximum post-unity volume boost (200%).
+    public static let boostCeiling = 2.0
 
     public var gains: SIMD16<Double>
     /// 0 to 1.
     public var volume: Double
     public var bypass: Bool
+    /// 1 to 2. Multiplied onto linear volume and caught by the soft limiter.
+    public var boost: Double
 
-    public init(gains: SIMD16<Double> = SIMD16<Double>(repeating: 0), volume: Double = 1, bypass: Bool = false) {
+    public init(
+        gains: SIMD16<Double> = SIMD16<Double>(repeating: 0),
+        volume: Double = 1,
+        bypass: Bool = false,
+        boost: Double = 1
+    ) {
         self.gains = gains
         self.volume = volume
         self.bypass = bypass
+        self.boost = boost
     }
 
     /// The parameters with every gain clamped to plus or minus 12 dB (a gain that is not a number becomes 0), the
-    /// volume clamped to 0...1 (not a number becomes 1), missing bands flat and extra bands dropped.
+    /// volume clamped to 0...1 (not a number becomes 1), boost clamped to 1...2, missing bands flat and extra bands dropped.
     init(sanitising parameters: EqualiserParameters) {
         var block = SIMD16<Double>(repeating: 0)
         for index in 0..<min(Self.maxBands, parameters.gainsDB.count) {
@@ -326,7 +307,8 @@ public struct EqualiserTarget: Sendable, Equatable {
             block[index] = gain.isFinite ? min(Self.gainLimitDB, max(-Self.gainLimitDB, gain)) : 0
         }
         let volume = parameters.volume.isFinite ? min(1, max(0, parameters.volume)) : 1
-        self.init(gains: block, volume: volume, bypass: parameters.bypass)
+        let boost = parameters.boost.isFinite ? min(Self.boostCeiling, max(1, parameters.boost)) : 1
+        self.init(gains: block, volume: volume, bypass: parameters.bypass, boost: boost)
     }
 }
 
@@ -589,7 +571,7 @@ public final class EqualiserKernel: @unchecked Sendable {
         let preampTarget = pow(10, GainStaging.preampDB(gains: smoothed, count: bandCount) / 20)
         let preampStart = preampLinear
         let preampSlope = (preampTarget - preampStart) / Double(chunk)
-        let volumeTarget = GainStaging.linear(volume: target.volume)
+        let volumeTarget = GainStaging.linear(volume: target.volume) * target.boost
         let volumeStep = 1 / (Self.volumeRampSeconds * sampleRate)
         var volume = volumeLinear
         for frame in 0..<chunk {
