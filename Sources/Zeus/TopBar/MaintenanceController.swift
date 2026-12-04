@@ -2,13 +2,35 @@ import AppKit
 import Darwin
 import Foundation
 import Observation
+import SwiftUI
 import ZeusCore
 
-/// Strictly on-demand macOS Maintenance utilities:
-/// - Active listening TCP ports (`lsof`) + safe `SIGTERM` stop
-/// - Homebrew outdated packages (`brew outdated --json=v2`) + explicit upgrade
-/// - Trash-only app cleaner & uninstaller (`FileManager.trashItem`, never `rm -rf`)
-/// - On-demand Sparkle HTTPS app update scanner
+private final class MaintenanceRedirectGuard: NSObject, URLSessionTaskDelegate, Sendable {
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest,
+        completionHandler: @escaping (URLRequest?) -> Void
+    ) {
+        guard let url = request.url,
+              url.scheme?.lowercased() == "https",
+              let host = url.host,
+              !ExpiringLinkPolicy.isDisallowedMetadataHost(host) else {
+            completionHandler(nil)
+            return
+        }
+        completionHandler(request)
+    }
+}
+
+/// Strictly on-demand macOS App Management Suite (#57-#62):
+/// - #57 Unified App Updates (Mac App Store, Homebrew, Sparkle HTTPS appcasts, GitHub Releases)
+/// - #58 Cleaner (Rust symlink-safe caches, logs, orphaned containers + opt-in reminder, Trash-only)
+/// - #59 Messaging Downloads (Rust symlink-safe attachment scanner, reveal & Trash-only)
+/// - #60 App Uninstaller (installed app browser + 11-bucket Rust leftover preview sheet, Trash-only)
+/// - #61 Full Homebrew Manager (search, installed, install, upgrade / upgrade all, uninstall)
+/// - #62 Port Manager (TCP + UDP listeners, batched `ps` paths, search, Stop & confirmed Force Kill)
 ///
 /// Nothing here runs at launch, polls in the background, or touches the network until explicitly invoked.
 @MainActor
@@ -16,52 +38,181 @@ import ZeusCore
 final class MaintenanceController {
     static let shared = MaintenanceController()
 
-    private(set) var ports: [MaintenanceModels.ListeningPort] = []
-    private(set) var brewOutdated: [MaintenanceModels.BrewOutdatedItem] = []
-    private(set) var appUpdates: [MaintenanceModels.AppUpdateNotice] = []
+    enum Tab: String, CaseIterable, Identifiable {
+        case updates = "Updates"
+        case cleaner = "Cleaner"
+        case messages = "Messages"
+        case uninstaller = "Uninstaller"
+        case homebrew = "Homebrew"
+        case ports = "Ports"
+
+        var id: String { rawValue }
+        var symbol: String {
+            switch self {
+            case .updates: return "arrow.down.circle"
+            case .cleaner: return "sparkles"
+            case .messages: return "message"
+            case .uninstaller: return "trash"
+            case .homebrew: return "shippingbox"
+            case .ports: return "network"
+            }
+        }
+    }
+
+    // Shared status & window state
+    private(set) var windowVisible = false
+    var activeTab: Tab = .updates
     private(set) var busyMessage: String?
     private(set) var lastStatus: String?
 
-    // MARK: Ports
+    // #62 Ports
+    private(set) var ports: [MaintenanceModels.ListeningPort] = []
+
+    // #61 Homebrew
+    private(set) var brewOutdated: [MaintenanceModels.BrewOutdatedItem] = []
+    private(set) var brewInstalled: [MaintenanceModels.BrewInstalledItem] = []
+    private(set) var brewSearchResults: [MaintenanceModels.BrewSearchItem] = []
+
+    // #57 Unified Updates
+    private(set) var appUpdates: [MaintenanceModels.AppUpdateNotice] = []
+
+    // #58 Cleaner
+    private(set) var cleanerCandidates: [MaintenanceModels.CleanerCandidate] = []
+    var cleanerMinAgeDays: Int = 30
+
+    // #59 Messaging Downloads
+    private(set) var messagingDownloads: [MaintenanceModels.MessagingDownloadItem] = []
+    var messagingMinAgeDays: Int = 7
+    var messagingMinMegabytes: Int = 1
+
+    // #60 App Uninstaller
+    private(set) var installedApps: [MaintenanceModels.InstalledAppSummary] = []
+    private(set) var pendingUninstallApp: MaintenanceModels.InstalledAppSummary?
+    private(set) var pendingUninstallLeftovers: [MaintenanceModels.AppLeftoverItem] = []
+
+    @ObservationIgnored private var managerWindow: NSWindow?
+    @ObservationIgnored private var windowCloseObserver: NSObjectProtocol?
+    @ObservationIgnored private var cleanerReminderTimer: Timer?
+    @ObservationIgnored private var brewBusy = false
+
+    // MARK: App Management Window
+
+    func openWindow(tab: Tab = .updates) {
+        guard !TopBarStyle.isSnapshot else { return }
+        activeTab = tab
+        let size = NSSize(width: 820, height: 560)
+        let screen = NSScreen.main
+        let origin = screen.map {
+            NSPoint(x: $0.visibleFrame.midX - size.width / 2, y: $0.visibleFrame.midY - size.height / 2)
+        } ?? NSPoint(x: 220, y: 180)
+        let win = managerWindow ?? makeWindow(frame: NSRect(origin: origin, size: size))
+        managerWindow = win
+        if let windowCloseObserver { NotificationCenter.default.removeObserver(windowCloseObserver) }
+        windowCloseObserver = NotificationCenter.default.addObserver(
+            forName: NSWindow.willCloseNotification,
+            object: win,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.windowVisible = false }
+        }
+        win.title = "Zeus App Management"
+        win.contentView = NSHostingView(rootView: AppManagementWindowView(controller: self))
+        ZeusWindowSharing.apply(to: win, visibleInShare: false, surface: .zeusStandard)
+        NSApp.activate(ignoringOtherApps: true)
+        win.makeKeyAndOrderFront(nil)
+        windowVisible = true
+    }
+
+    func closeWindow() {
+        windowVisible = false
+        if let windowCloseObserver { NotificationCenter.default.removeObserver(windowCloseObserver) }
+        windowCloseObserver = nil
+        managerWindow?.orderOut(nil)
+    }
+
+    private func makeWindow(frame: NSRect) -> NSWindow {
+        let win = NSWindow(
+            contentRect: frame,
+            styleMask: [.titled, .closable, .resizable, .miniaturizable],
+            backing: .buffered,
+            defer: false
+        )
+        win.isReleasedWhenClosed = false
+        win.minSize = NSSize(width: 720, height: 480)
+        return win
+    }
+
+    // MARK: #62 Ports (TCP + UDP, batched ps paths, Stop & confirmed Force Kill)
 
     func refreshPorts(completion: (@MainActor @Sendable ([MaintenanceModels.ListeningPort]) -> Void)? = nil) {
-        Task.detached(priority: .userInitiated) {
-            let output = await Self.runCommand("/usr/sbin/lsof", ["-iTCP", "-sTCP:LISTEN", "-n", "-P", "-F", "pcn"]) ?? ""
-            let parsed = MaintenanceModels.parseLsofPorts(output)
+        Task.detached(priority: .userInitiated) { [weak self] in
+            let output = await Self.runCommand("/usr/sbin/lsof", ["-nP", "-iTCP", "-sTCP:LISTEN", "-iUDP", "-F", "pcnPt"]) ?? ""
+            var parsed = MaintenanceModels.parseLsofPorts(output)
+            let uniquePIDs = Array(Set(parsed.map(\.pid))).sorted()
+            if !uniquePIDs.isEmpty {
+                let pidArg = uniquePIDs.map(String.init).joined(separator: ",")
+                if let psOut = await Self.runCommand("/bin/ps", ["-p", pidArg, "-o", "pid=,args="]) {
+                    parsed = MaintenanceModels.attachCommandLines(to: parsed, psOutput: psOut)
+                }
+            }
+            let finalPorts = parsed
             await MainActor.run {
-                self.ports = parsed
-                completion?(parsed)
+                self?.ports = finalPorts
+                completion?(finalPorts)
             }
         }
     }
 
     @discardableResult
     func stopPort(pid: Int32) -> Bool {
+        sendSignal(SIGTERM, toPortPID: pid, verb: "stop")
+    }
+
+    @discardableResult
+    func forceKillPort(pid: Int32) -> Bool {
         guard let item = ports.first(where: { $0.pid == pid }), item.canSafelyStop else {
             lastStatus = "Cannot safely stop PID \(pid)."
             return false
         }
-        if Darwin.kill(pid, SIGTERM) != 0 {
-            let reason = String(cString: strerror(errno))
-            lastStatus = "Could not stop \(item.processName) (PID \(pid)): \(reason)."
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "Force quit \(item.processName)?"
+        alert.informativeText = "Send SIGKILL to PID \(pid) listening on \(item.protocolKind.rawValue) :\(item.port). Unsaved work in that process will be lost."
+        alert.addButton(withTitle: "Force Kill")
+        alert.addButton(withTitle: "Cancel")
+        guard alert.runModal() == .alertFirstButtonReturn else {
+            lastStatus = "Cancelled force kill for \(item.processName)."
             return false
         }
-        lastStatus = "Sent stop signal to \(item.processName) (PID \(pid))."
+        return sendSignal(SIGKILL, toPortPID: pid, verb: "force kill")
+    }
+
+    private func sendSignal(_ sig: Int32, toPortPID pid: Int32, verb: String) -> Bool {
+        guard let item = ports.first(where: { $0.pid == pid }), item.canSafelyStop else {
+            lastStatus = "Cannot safely \(verb) PID \(pid)."
+            return false
+        }
+        if Darwin.kill(pid, sig) != 0 {
+            let reason = String(cString: strerror(errno))
+            lastStatus = "Could not \(verb) \(item.processName) (PID \(pid)): \(reason)."
+            return false
+        }
+        lastStatus = "Sent \(sig == SIGKILL ? "force kill" : "stop") signal to \(item.processName) (PID \(pid))."
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
             self?.refreshPorts()
         }
         return true
     }
 
-    // MARK: Homebrew
+    // MARK: #61 Full Homebrew Manager
 
     func checkHomebrew(preservingStatus: String? = nil) {
         busyMessage = "Checking Homebrew..."
-        Task.detached(priority: .userInitiated) {
+        Task.detached(priority: .userInitiated) { [weak self] in
             guard let brew = Self.locateBrew() else {
                 await MainActor.run {
-                    self.busyMessage = nil
-                    self.lastStatus = preservingStatus ?? "Homebrew is not installed on this Mac."
+                    self?.busyMessage = nil
+                    self?.lastStatus = preservingStatus ?? "Homebrew is not installed on this Mac."
                 }
                 return
             }
@@ -69,6 +220,7 @@ final class MaintenanceController {
             let ok = result?.status == 0
             let parsed = ok ? MaintenanceModels.parseBrewOutdated(result?.data ?? Data()) : []
             await MainActor.run {
+                guard let self else { return }
                 self.brewOutdated = parsed
                 self.busyMessage = nil
                 if let preservingStatus {
@@ -82,23 +234,154 @@ final class MaintenanceController {
         }
     }
 
-    func upgradeBrewItem(_ item: MaintenanceModels.BrewOutdatedItem) {
-        busyMessage = "Upgrading \(item.name)..."
-        Task.detached(priority: .userInitiated) {
+    func loadInstalledBrew(preservingStatus: String? = nil) {
+        busyMessage = "Loading installed Homebrew packages..."
+        Task.detached(priority: .userInitiated) { [weak self] in
             guard let brew = Self.locateBrew() else {
                 await MainActor.run {
-                    self.busyMessage = nil
-                    self.lastStatus = "Homebrew is not installed on this Mac."
+                    self?.busyMessage = nil
+                    self?.lastStatus = preservingStatus ?? "Homebrew is not installed on this Mac."
+                }
+                return
+            }
+            async let fOut = Self.runCommand(brew, ["list", "--formula", "--versions"])
+            async let cOut = Self.runCommand(brew, ["list", "--cask", "--versions"])
+            let formulae = MaintenanceModels.parseBrewInstalledLines(await fOut ?? "", kind: .formula)
+            let casks = MaintenanceModels.parseBrewInstalledLines(await cOut ?? "", kind: .cask)
+            let combined = (formulae + casks).sorted {
+                $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
+            }
+            await MainActor.run {
+                guard let self else { return }
+                self.brewInstalled = combined
+                self.busyMessage = nil
+                self.lastStatus = preservingStatus ?? "\(combined.count) Homebrew packages installed."
+            }
+        }
+    }
+
+    func searchBrew(query: String) {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard MaintenanceModels.validateBrewPackageName(trimmed) else {
+            lastStatus = "Enter a valid Homebrew package name."
+            return
+        }
+        busyMessage = "Searching Homebrew for \(trimmed)..."
+        Task.detached(priority: .userInitiated) { [weak self] in
+            guard let brew = Self.locateBrew() else {
+                await MainActor.run {
+                    self?.busyMessage = nil
+                    self?.lastStatus = "Homebrew is not installed on this Mac."
+                }
+                return
+            }
+            async let fOut = Self.runCommand(brew, ["search", "--formula", trimmed])
+            async let cOut = Self.runCommand(brew, ["search", "--cask", trimmed])
+            let formulae = MaintenanceModels.parseBrewSearchOutput(await fOut ?? "", kind: .formula, limit: 40)
+            let casks = MaintenanceModels.parseBrewSearchOutput(await cOut ?? "", kind: .cask, limit: 40)
+            let combined = formulae + casks
+            await MainActor.run {
+                guard let self else { return }
+                self.brewSearchResults = combined
+                self.busyMessage = nil
+                self.lastStatus = combined.isEmpty ? "No Homebrew matches for \(trimmed)." : "Found \(combined.count) Homebrew packages."
+            }
+        }
+    }
+
+    func installBrewPackage(name: String, kind: MaintenanceModels.BrewOutdatedItem.Kind) {
+        guard !brewBusy else {
+            lastStatus = "Wait for the current Homebrew task to finish."
+            return
+        }
+        guard MaintenanceModels.validateBrewPackageName(name) else {
+            lastStatus = "Invalid Homebrew package name."
+            return
+        }
+        brewBusy = true
+        busyMessage = "Installing \(name)..."
+        Task.detached(priority: .userInitiated) { [weak self] in
+            guard let brew = Self.locateBrew() else {
+                await MainActor.run {
+                    self?.brewBusy = false
+                    self?.busyMessage = nil
+                    self?.lastStatus = "Homebrew is not installed on this Mac."
+                }
+                return
+            }
+            let args = kind == .cask ? ["install", "--cask", name] : ["install", name]
+            let result = await Self.runCommandResult(brew, args)
+            let msg = result?.status == 0 ? "Installed \(name)." : "Install failed for \(name)."
+            await MainActor.run {
+                guard let self else { return }
+                self.brewBusy = false
+                self.busyMessage = nil
+                self.lastStatus = msg
+                self.loadInstalledBrew(preservingStatus: msg)
+            }
+        }
+    }
+
+    func uninstallBrewPackage(name: String, kind: MaintenanceModels.BrewOutdatedItem.Kind) {
+        guard !brewBusy else {
+            lastStatus = "Wait for the current Homebrew task to finish."
+            return
+        }
+        guard MaintenanceModels.validateBrewPackageName(name) else {
+            lastStatus = "Invalid Homebrew package name."
+            return
+        }
+        brewBusy = true
+        busyMessage = "Uninstalling \(name)..."
+        Task.detached(priority: .userInitiated) { [weak self] in
+            guard let brew = Self.locateBrew() else {
+                await MainActor.run {
+                    self?.brewBusy = false
+                    self?.busyMessage = nil
+                    self?.lastStatus = "Homebrew is not installed on this Mac."
+                }
+                return
+            }
+            let args = kind == .cask ? ["uninstall", "--cask", name] : ["uninstall", name]
+            let result = await Self.runCommandResult(brew, args)
+            let msg = result?.status == 0 ? "Uninstalled \(name)." : "Uninstall failed for \(name)."
+            await MainActor.run {
+                guard let self else { return }
+                self.brewBusy = false
+                self.busyMessage = nil
+                self.lastStatus = msg
+                self.loadInstalledBrew(preservingStatus: msg)
+            }
+        }
+    }
+
+    func upgradeBrewItem(_ item: MaintenanceModels.BrewOutdatedItem) {
+        guard !brewBusy else {
+            lastStatus = "Wait for the current Homebrew task to finish."
+            return
+        }
+        guard MaintenanceModels.validateBrewPackageName(item.name) else {
+            lastStatus = "Invalid Homebrew package name."
+            return
+        }
+        brewBusy = true
+        busyMessage = "Upgrading \(item.name)..."
+        Task.detached(priority: .userInitiated) { [weak self] in
+            guard let brew = Self.locateBrew() else {
+                await MainActor.run {
+                    self?.brewBusy = false
+                    self?.busyMessage = nil
+                    self?.lastStatus = "Homebrew is not installed on this Mac."
                 }
                 return
             }
             let args = item.kind == .cask ? ["upgrade", "--cask", item.name] : ["upgrade", item.name]
             let result = await Self.runCommandResult(brew, args)
             let ok = result?.status == 0
-            let statusMessage = ok
-                ? "Upgraded \(item.name)."
-                : "Upgrade failed for \(item.name)."
+            let statusMessage = ok ? "Upgraded \(item.name)." : "Upgrade failed for \(item.name)."
             await MainActor.run {
+                guard let self else { return }
+                self.brewBusy = false
                 self.busyMessage = nil
                 self.lastStatus = statusMessage
                 self.checkHomebrew(preservingStatus: statusMessage)
@@ -106,103 +389,53 @@ final class MaintenanceController {
         }
     }
 
-    // MARK: Trash-only Cleaner & Uninstaller
-
-    /// Lists existing user cache/leftover paths for a chosen `.app` bundle (strictly confined to ~/Library).
-    func scanLeftovers(forAppAt appURL: URL) -> [URL] {
-        guard let bundle = Bundle(url: appURL), let bundleID = bundle.bundleIdentifier else { return [] }
-        let appName = appURL.deletingPathExtension().lastPathComponent
-        let paths = MaintenanceModels.confinedLeftoverPaths(
-            homeDirectory: NSHomeDirectory(),
-            bundleID: bundleID,
-            appName: appName
-        )
-        let fm = FileManager.default
-        return paths.compactMap { path in fm.fileExists(atPath: path) ? URL(fileURLWithPath: path) : nil }
-    }
-
-    /// Moves a chosen app and its confined ~/Library leftovers to Trash via `FileManager.trashItem`.
-    func uninstallAppToTrash(appURL: URL, includeLeftovers: Bool) {
-        let standardized = appURL.resolvingSymlinksInPath().standardizedFileURL.path
-        if standardized.hasPrefix("/System/Applications/") || standardized == "/System/Applications" {
-            lastStatus = "System apps cannot be uninstalled."
+    func upgradeAllBrew() {
+        guard !brewBusy else {
+            lastStatus = "Wait for the current Homebrew task to finish."
             return
         }
-        if let targetID = Bundle(url: appURL)?.bundleIdentifier {
-            if targetID == Bundle.main.bundleIdentifier {
-                lastStatus = "Quit Zeus before moving Zeus to Trash."
-                return
-            }
-            if NSWorkspace.shared.runningApplications.contains(where: { $0.bundleIdentifier == targetID }) {
-                lastStatus = "Quit \(appURL.deletingPathExtension().lastPathComponent) before moving it to Trash."
-                return
-            }
-        }
-        let fm = FileManager.default
-        var moved = 0
-        let leftovers = includeLeftovers ? scanLeftovers(forAppAt: appURL) : []
-        do {
-            try fm.trashItem(at: appURL, resultingItemURL: nil)
-            moved += 1
-        } catch {
-            lastStatus = "Could not move \(appURL.lastPathComponent) to Trash: \(error.localizedDescription)"
-            return
-        }
-        for item in leftovers {
-            if (try? fm.trashItem(at: item, resultingItemURL: nil)) != nil {
-                moved += 1
-            }
-        }
-        lastStatus = "Moved \(appURL.lastPathComponent) and \(max(0, moved - 1)) related items to Trash."
-    }
-
-    /// Moves stale user caches inside `~/Library/Caches` (skipping Apple system caches) to Trash.
-    func cleanOldUserCaches(olderThanDays days: Int = 30) {
-        let cutoff = Date().addingTimeInterval(-TimeInterval(max(1, days)) * 86_400)
-        busyMessage = "Cleaning old caches..."
-        Task.detached(priority: .utility) {
-            let cachesDir = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Caches")
-            let fm = FileManager.default
-            guard let items = try? fm.contentsOfDirectory(
-                at: cachesDir,
-                includingPropertiesForKeys: [.contentModificationDateKey],
-                options: [.skipsHiddenFiles]
-            ) else {
+        brewBusy = true
+        busyMessage = "Upgrading all Homebrew packages..."
+        Task.detached(priority: .userInitiated) { [weak self] in
+            guard let brew = Self.locateBrew() else {
                 await MainActor.run {
-                    self.busyMessage = nil
-                    self.lastStatus = "Could not read user caches."
+                    self?.brewBusy = false
+                    self?.busyMessage = nil
+                    self?.lastStatus = "Homebrew is not installed on this Mac."
                 }
                 return
             }
-            var count = 0
-            for item in items {
-                let name = item.lastPathComponent
-                if name.hasPrefix("com.apple.") || name.hasPrefix("CloudKit") { continue }
-                guard let modified = try? item.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
-                      modified < cutoff else { continue }
-                if (try? fm.trashItem(at: item, resultingItemURL: nil)) != nil {
-                    count += 1
-                }
-            }
-            let message = count == 0 ? "No old user caches found." : "Moved \(count) old cache folders to Trash."
+            let result = await Self.runCommandResult(brew, ["upgrade"])
+            let msg = result?.status == 0 ? "Upgraded all Homebrew packages." : "Homebrew upgrade completed with errors."
             await MainActor.run {
+                guard let self else { return }
+                self.brewBusy = false
                 self.busyMessage = nil
-                self.lastStatus = message
+                self.lastStatus = msg
+                self.checkHomebrew(preservingStatus: msg)
             }
         }
     }
 
-    // MARK: On-demand Third-Party Sparkle App Updates
+    // MARK: #57 Unified App Updates (App Store, Homebrew, Sparkle, GitHub Releases)
 
-    func checkInstalledAppUpdates() {
-        busyMessage = "Checking installed apps for updates..."
-        Task.detached(priority: .userInitiated) {
-            let candidates = Self.discoverSparkleApps()
+    func checkInstalledAppUpdates(preservingStatus: String? = nil) {
+        busyMessage = "Checking App Store, Homebrew, Sparkle & GitHub updates..."
+        Task.detached(priority: .userInitiated) { [weak self] in
+            let apps = Self.discoverInstalledApps(measureSizes: false)
             var notices: [MaintenanceModels.AppUpdateNotice] = []
-            let session = URLSession(configuration: .ephemeral)
+
+            let redirectGuard = MaintenanceRedirectGuard()
+            let session = URLSession(configuration: .ephemeral, delegate: redirectGuard, delegateQueue: nil)
             defer { session.finishTasksAndInvalidate() }
-            for app in candidates {
-                guard let url = URL(string: app.feedURL), url.scheme?.lowercased() == "https" else { continue }
+
+            // 1. Sparkle HTTPS appcasts
+            for app in apps {
+                guard let feed = app.sparkleFeedURL,
+                      let url = URL(string: feed),
+                      url.scheme?.lowercased() == "https",
+                      let host = url.host,
+                      !ExpiringLinkPolicy.isDisallowedMetadataHost(host) else { continue }
                 var req = URLRequest(url: url, timeoutInterval: 6)
                 req.cachePolicy = .reloadIgnoringLocalCacheData
                 guard let (data, response) = try? await session.data(for: req),
@@ -215,23 +448,673 @@ final class MaintenanceController {
                     appName: app.name,
                     installedVersion: app.version,
                     latestVersion: latest.version,
-                    downloadURL: latest.url
+                    downloadURL: latest.url,
+                    source: .sparkle
                 ))
             }
+
+            // 2. GitHub Releases for apps declaring a github.com/owner/repo URL (capped to avoid rate limits)
+            let sparkleBundleIDs = Set(notices.map(\.bundleID))
+            var githubChecked = 0
+            for app in apps where !sparkleBundleIDs.contains(app.bundleID) {
+                guard githubChecked < 12, let repo = app.githubRepo,
+                      let apiURL = URL(string: "https://api.github.com/repos/\(repo)/releases/latest") else { continue }
+                githubChecked += 1
+                var req = URLRequest(url: apiURL, timeoutInterval: 6)
+                req.cachePolicy = .reloadIgnoringLocalCacheData
+                req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+                req.setValue("Zeus-macOS", forHTTPHeaderField: "User-Agent")
+                guard let (data, response) = try? await session.data(for: req),
+                      let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+                      let notice = MaintenanceModels.parseGitHubReleaseJSON(
+                          data,
+                          repo: repo,
+                          bundleID: app.bundleID,
+                          appName: app.name,
+                          installedVersion: app.version
+                      ) else { continue }
+                notices.append(notice)
+            }
+
+            // 3. Homebrew outdated formulae & casks
+            var brewParsed: [MaintenanceModels.BrewOutdatedItem] = []
+            if let brew = Self.locateBrew(),
+               let res = await Self.runCommandResult(brew, ["outdated", "--json=v2"]),
+               res.status == 0 {
+                brewParsed = MaintenanceModels.parseBrewOutdated(res.data)
+                for item in brewParsed {
+                    notices.append(MaintenanceModels.AppUpdateNotice(
+                        bundleID: "brew.\(item.kind.rawValue).\(item.name)",
+                        appName: item.name,
+                        installedVersion: item.installedVersion,
+                        latestVersion: item.currentVersion,
+                        downloadURL: "",
+                        source: .homebrew,
+                        identifier: "\(item.kind.rawValue):\(item.name)"
+                    ))
+                }
+            }
+
+            // 4. Mac App Store (`mas outdated` if installed)
+            if let mas = Self.locateMas(),
+               let res = await Self.runCommandResult(mas, ["outdated"]),
+               res.status == 0,
+               let out = String(data: res.data, encoding: .utf8) {
+                notices.append(contentsOf: MaintenanceModels.parseMasOutdated(out))
+            }
+
             let sorted = notices.sorted { $0.appName.localizedCaseInsensitiveCompare($1.appName) == .orderedAscending }
+            let finalBrew = brewParsed
             await MainActor.run {
+                guard let self else { return }
                 self.appUpdates = sorted
+                self.brewOutdated = finalBrew
                 self.busyMessage = nil
-                self.lastStatus = sorted.isEmpty ? "All checked apps are up to date." : "\(sorted.count) app updates found."
+                self.lastStatus = preservingStatus ?? (sorted.isEmpty ? "All checked apps are up to date." : "\(sorted.count) updates available.")
             }
         }
     }
 
-    private struct SparkleAppCandidate: Sendable {
-        var bundleID: String
-        var name: String
-        var version: String
-        var feedURL: String
+    func updateAllManagedApps() {
+        guard !brewBusy else {
+            lastStatus = "Wait for the current update task to finish."
+            return
+        }
+        let hasBrew = appUpdates.contains { $0.source == .homebrew } || !brewOutdated.isEmpty
+        let hasMas = appUpdates.contains { $0.source == .macAppStore }
+        guard hasBrew || hasMas else {
+            lastStatus = "Download direct Sparkle or GitHub updates individually."
+            return
+        }
+        brewBusy = true
+        busyMessage = "Updating managed apps..."
+        Task.detached(priority: .userInitiated) { [weak self] in
+            var completed: [String] = []
+            if hasBrew, let brew = Self.locateBrew() {
+                let res = await Self.runCommandResult(brew, ["upgrade"])
+                if res?.status == 0 { completed.append("Homebrew") }
+            }
+            if hasMas, let mas = Self.locateMas() {
+                let res = await Self.runCommandResult(mas, ["upgrade"])
+                if res?.status == 0 { completed.append("App Store") }
+            }
+            let summary = completed.isEmpty
+                ? "Managed update finished with errors."
+                : "Updated \(completed.joined(separator: " & "))."
+            await MainActor.run {
+                guard let self else { return }
+                self.brewBusy = false
+                self.busyMessage = nil
+                self.lastStatus = summary
+                self.checkInstalledAppUpdates(preservingStatus: summary)
+            }
+        }
+    }
+
+    func runSingleUpdate(_ notice: MaintenanceModels.AppUpdateNotice) {
+        switch notice.source {
+        case .homebrew:
+            let parts = notice.identifier.split(separator: ":", maxSplits: 1)
+            let kind: MaintenanceModels.BrewOutdatedItem.Kind = (parts.first == "cask") ? .cask : .formula
+            let name = parts.count > 1 ? String(parts[1]) : notice.appName
+            upgradeBrewItem(MaintenanceModels.BrewOutdatedItem(
+                kind: kind,
+                name: name,
+                installedVersion: notice.installedVersion,
+                currentVersion: notice.latestVersion
+            ))
+        case .macAppStore:
+            guard !notice.identifier.isEmpty, notice.identifier.allSatisfy(\.isNumber) else { return }
+            busyMessage = "Updating \(notice.appName)..."
+            let appID = notice.identifier
+            Task.detached(priority: .userInitiated) { [weak self] in
+                guard let mas = Self.locateMas() else {
+                    await MainActor.run {
+                        self?.busyMessage = nil
+                        self?.lastStatus = "mas CLI is not installed."
+                    }
+                    return
+                }
+                let res = await Self.runCommandResult(mas, ["upgrade", appID])
+                let msg = res?.status == 0 ? "Updated \(notice.appName)." : "Update failed for \(notice.appName)."
+                await MainActor.run {
+                    guard let self else { return }
+                    self.busyMessage = nil
+                    self.lastStatus = msg
+                    self.checkInstalledAppUpdates(preservingStatus: msg)
+                }
+            }
+        case .sparkle, .githubRelease:
+            if let url = URL(string: notice.downloadURL),
+               url.scheme?.lowercased() == "https",
+               let host = url.host,
+               !ExpiringLinkPolicy.isDisallowedMetadataHost(host) {
+                NSWorkspace.shared.open(url)
+            }
+        }
+    }
+
+    // MARK: #58 Cleaner (Rust Symlink-Safe Scanner, Trash-Only, Opt-in Reminder)
+
+    func scanCleanerCandidates(minAgeDays: Int? = nil) {
+        let days = max(0, minAgeDays ?? cleanerMinAgeDays)
+        cleanerMinAgeDays = days
+        let runningIDs = NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier)
+        busyMessage = "Scanning caches, logs & orphaned containers..."
+        Task.detached(priority: .userInitiated) { [weak self] in
+            let installedIDs = Self.installedBundleIDs(runningIDs: runningIDs)
+            let found = ZeusRustMaintenanceBridge.scanCleaner(
+                homeDirectory: NSHomeDirectory(),
+                installedBundleIDs: installedIDs,
+                minAgeDays: UInt64(days)
+            )
+            let total = found.reduce(UInt64(0)) { $0 + $1.bytes }
+            await MainActor.run {
+                guard let self else { return }
+                self.cleanerCandidates = found
+                self.busyMessage = nil
+                self.lastStatus = found.isEmpty
+                    ? "No items matching \(days)+ days old."
+                    : "Found \(found.count) items (\(MaintenanceModels.formatByteCount(total)))."
+            }
+        }
+    }
+
+    func trashCleanerPaths(_ paths: Set<String>) {
+        guard !paths.isEmpty else { return }
+        let home = NSHomeDirectory()
+        let fm = FileManager.default
+        var moved = 0
+        var reclaimed: UInt64 = 0
+        let sizeByPath = Dictionary(uniqueKeysWithValues: cleanerCandidates.map { ($0.path, $0.bytes) })
+        var trashed: Set<String> = []
+        for path in paths {
+            guard Self.isSafeUserTrashTarget(path: path, home: home, allowTelegramDownloads: false) else { continue }
+            if (try? fm.trashItem(at: URL(fileURLWithPath: path), resultingItemURL: nil)) != nil {
+                moved += 1
+                reclaimed += sizeByPath[path] ?? 0
+                trashed.insert(path)
+            }
+        }
+        cleanerCandidates.removeAll { trashed.contains($0.path) }
+        lastStatus = moved == 0
+            ? "Could not move selected items to Trash."
+            : "Moved \(moved) items (\(MaintenanceModels.formatByteCount(reclaimed))) to Trash."
+    }
+
+    /// Moves stale user caches inside `~/Library/Caches` (skipping Apple system caches) to Trash.
+    func cleanOldUserCaches(olderThanDays days: Int = 30) {
+        busyMessage = "Cleaning old caches..."
+        let minDays = UInt64(max(1, days))
+        Task.detached(priority: .utility) { [weak self] in
+            let home = NSHomeDirectory()
+            let found = ZeusRustMaintenanceBridge.scanCleaner(
+                homeDirectory: home,
+                installedBundleIDs: [],
+                minAgeDays: minDays
+            ).filter { $0.category == .cache }
+            let fm = FileManager.default
+            var count = 0
+            var bytes: UInt64 = 0
+            for item in found {
+                guard Self.isSafeUserTrashTarget(path: item.path, home: home, allowTelegramDownloads: false) else { continue }
+                if (try? fm.trashItem(at: URL(fileURLWithPath: item.path), resultingItemURL: nil)) != nil {
+                    count += 1
+                    bytes += item.bytes
+                }
+            }
+            let message = count == 0
+                ? "No old user caches found."
+                : "Moved \(count) old cache folders (\(MaintenanceModels.formatByteCount(bytes))) to Trash."
+            await MainActor.run {
+                self?.busyMessage = nil
+                self?.lastStatus = message
+            }
+        }
+    }
+
+    func syncCleanerReminder(topBar: TopBarModel?) {
+        cleanerReminderTimer?.invalidate()
+        cleanerReminderTimer = nil
+        guard !TopBarStyle.isSnapshot,
+              SettingsStore.shared.bool(MaintenanceModels.cleanerReminderEnabledSettingID),
+              let topBar else { return }
+        checkCleanerReminderIfDue(topBar: topBar)
+        cleanerReminderTimer = Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { [weak self, weak topBar] _ in
+            Task { @MainActor [weak self, weak topBar] in
+                guard let self, let topBar else { return }
+                self.checkCleanerReminderIfDue(topBar: topBar)
+            }
+        }
+    }
+
+    func checkCleanerReminderIfDue(topBar: TopBarModel) {
+        let store = SettingsStore.shared
+        let enabled = store.bool(MaintenanceModels.cleanerReminderEnabledSettingID)
+        let interval = MaintenanceModels.CleanerReminderInterval.fromChoice(
+            store.string(MaintenanceModels.cleanerReminderIntervalSettingID)
+        )
+        let lastKey = "zeus.cleaner.lastReminderEpoch"
+        let last = UserDefaults.standard.double(forKey: lastKey)
+        let now = Date().timeIntervalSince1970
+        guard MaintenanceModels.cleanerReminderDue(enabled: enabled, lastPromptEpoch: last, nowEpoch: now, interval: interval) else {
+            return
+        }
+        UserDefaults.standard.set(now, forKey: lastKey)
+        topBar.show(.hint("Cleaner reminder: review old caches in App Management."))
+    }
+
+    // MARK: #59 Messaging Downloads (Rust Symlink-Safe Scanner, Reveal & Trash-Only)
+
+    func scanMessagingDownloads(minAgeDays: Int? = nil, minMegabytes: Int? = nil) {
+        let days = max(0, minAgeDays ?? messagingMinAgeDays)
+        let mb = max(0, minMegabytes ?? messagingMinMegabytes)
+        messagingMinAgeDays = days
+        messagingMinMegabytes = mb
+        let minBytes = UInt64(mb) * 1_048_576
+        busyMessage = "Scanning messaging attachments & caches..."
+        Task.detached(priority: .userInitiated) { [weak self] in
+            let found = ZeusRustMaintenanceBridge.scanMessagingDownloads(
+                homeDirectory: NSHomeDirectory(),
+                minAgeDays: UInt64(days),
+                minBytes: minBytes
+            )
+            let total = found.reduce(UInt64(0)) { $0 + $1.bytes }
+            await MainActor.run {
+                guard let self else { return }
+                self.messagingDownloads = found
+                self.busyMessage = nil
+                self.lastStatus = found.isEmpty
+                    ? "No messaging attachments matching filter."
+                    : "Found \(found.count) files (\(MaintenanceModels.formatByteCount(total)))."
+            }
+        }
+    }
+
+    func revealInFinder(path: String) {
+        guard FileManager.default.fileExists(atPath: path) else { return }
+        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+    }
+
+    func trashMessagingPaths(_ paths: Set<String>) {
+        guard !paths.isEmpty else { return }
+        let home = NSHomeDirectory()
+        let fm = FileManager.default
+        var moved = 0
+        var reclaimed: UInt64 = 0
+        let sizeByPath = Dictionary(uniqueKeysWithValues: messagingDownloads.map { ($0.path, $0.bytes) })
+        var trashed: Set<String> = []
+        for path in paths {
+            guard Self.isSafeUserTrashTarget(path: path, home: home, allowTelegramDownloads: true) else { continue }
+            if (try? fm.trashItem(at: URL(fileURLWithPath: path), resultingItemURL: nil)) != nil {
+                moved += 1
+                reclaimed += sizeByPath[path] ?? 0
+                trashed.insert(path)
+            }
+        }
+        messagingDownloads.removeAll { trashed.contains($0.path) }
+        lastStatus = moved == 0
+            ? "Could not move selected attachments to Trash."
+            : "Moved \(moved) attachments (\(MaintenanceModels.formatByteCount(reclaimed))) to Trash."
+    }
+
+    // MARK: #60 App Uninstaller (Installed Browser + 11-Bucket Rust Leftover Preview, Trash-Only)
+
+    func refreshInstalledApps() {
+        busyMessage = "Scanning installed apps..."
+        Task.detached(priority: .userInitiated) { [weak self] in
+            let apps = Self.discoverInstalledApps(measureSizes: true)
+            await MainActor.run {
+                guard let self else { return }
+                self.installedApps = apps
+                self.busyMessage = nil
+                self.lastStatus = "Found \(apps.count) installed apps."
+            }
+        }
+    }
+
+    func prepareUninstall(app: MaintenanceModels.InstalledAppSummary) {
+        busyMessage = "Scanning \(app.name) leftovers..."
+        Task.detached(priority: .userInitiated) { [weak self] in
+            let leftovers = ZeusRustMaintenanceBridge.scanAppLeftovers(
+                homeDirectory: NSHomeDirectory(),
+                bundleID: app.bundleID,
+                appName: app.name
+            )
+            await MainActor.run {
+                guard let self else { return }
+                self.pendingUninstallApp = app
+                self.pendingUninstallLeftovers = leftovers
+                self.busyMessage = nil
+            }
+        }
+    }
+
+    func clearPendingUninstall() {
+        pendingUninstallApp = nil
+        pendingUninstallLeftovers = []
+    }
+
+    func confirmUninstallToTrash(app: MaintenanceModels.InstalledAppSummary, selectedLeftoverPaths: Set<String>) {
+        let appURL = URL(fileURLWithPath: app.path)
+        guard let failure = validateUninstallTarget(appURL: appURL) else {
+            let fm = FileManager.default
+            let home = NSHomeDirectory()
+            var moved = 0
+            var reclaimed = app.sizeBytes
+            do {
+                try fm.trashItem(at: appURL, resultingItemURL: nil)
+                moved += 1
+            } catch {
+                lastStatus = "Could not move \(appURL.lastPathComponent) to Trash: \(error.localizedDescription)"
+                return
+            }
+            let discoveredSet = Set(pendingUninstallLeftovers.map(\.path))
+            let allowedLeftovers = selectedLeftoverPaths.intersection(discoveredSet)
+            let sizeByPath = Dictionary(uniqueKeysWithValues: pendingUninstallLeftovers.map { ($0.path, $0.bytes) })
+            for path in allowedLeftovers {
+                guard Self.isSafeUserTrashTarget(path: path, home: home, allowTelegramDownloads: false) else { continue }
+                if (try? fm.trashItem(at: URL(fileURLWithPath: path), resultingItemURL: nil)) != nil {
+                    moved += 1
+                    reclaimed += sizeByPath[path] ?? 0
+                }
+            }
+            pendingUninstallApp = nil
+            pendingUninstallLeftovers = []
+            installedApps.removeAll { $0.path == app.path }
+            lastStatus = "Moved \(app.name) and \(max(0, moved - 1)) leftovers (\(MaintenanceModels.formatByteCount(reclaimed))) to Trash."
+            return
+        }
+        lastStatus = failure
+    }
+
+    /// Lists existing user cache/leftover paths for a chosen `.app` bundle (strictly confined to ~/Library).
+    func scanLeftovers(forAppAt appURL: URL) -> [URL] {
+        guard let bundle = Bundle(url: appURL), let bundleID = bundle.bundleIdentifier else { return [] }
+        let appName = appURL.deletingPathExtension().lastPathComponent
+        let found = ZeusRustMaintenanceBridge.scanAppLeftovers(
+            homeDirectory: NSHomeDirectory(),
+            bundleID: bundleID,
+            appName: appName
+        )
+        return found.map { URL(fileURLWithPath: $0.path) }
+    }
+
+    /// Moves a chosen app and its confined ~/Library leftovers to Trash via `FileManager.trashItem`.
+    func uninstallAppToTrash(appURL: URL, includeLeftovers: Bool) {
+        if let failure = validateUninstallTarget(appURL: appURL) {
+            lastStatus = failure
+            return
+        }
+        let fm = FileManager.default
+        let home = NSHomeDirectory()
+        var moved = 0
+        let leftovers = includeLeftovers ? scanLeftovers(forAppAt: appURL) : []
+        do {
+            try fm.trashItem(at: appURL, resultingItemURL: nil)
+            moved += 1
+        } catch {
+            lastStatus = "Could not move \(appURL.lastPathComponent) to Trash: \(error.localizedDescription)"
+            return
+        }
+        for item in leftovers {
+            guard Self.isSafeUserTrashTarget(path: item.path, home: home, allowTelegramDownloads: false) else { continue }
+            if (try? fm.trashItem(at: item, resultingItemURL: nil)) != nil {
+                moved += 1
+            }
+        }
+        lastStatus = "Moved \(appURL.lastPathComponent) and \(max(0, moved - 1)) related items to Trash."
+    }
+
+    func validateUninstallTarget(appURL: URL) -> String? {
+        guard appURL.pathExtension.lowercased() == "app" else {
+            return "Only .app bundles can be uninstalled."
+        }
+        if let attrs = try? FileManager.default.attributesOfItem(atPath: appURL.path),
+           let ftype = attrs[.type] as? FileAttributeType,
+           ftype == .typeSymbolicLink {
+            return "Symbolic links cannot be uninstalled directly."
+        }
+        let standardized = appURL.resolvingSymlinksInPath().standardizedFileURL.path
+        if standardized.hasPrefix("/System/") || standardized == "/System" {
+            return "System apps cannot be uninstalled."
+        }
+        if let targetID = Bundle(url: appURL)?.bundleIdentifier {
+            if targetID.lowercased().hasPrefix("com.apple.") {
+                return "Apple system apps cannot be uninstalled."
+            }
+            if targetID == Bundle.main.bundleIdentifier {
+                return "Quit Zeus before moving Zeus to Trash."
+            }
+            if NSWorkspace.shared.runningApplications.contains(where: { $0.bundleIdentifier == targetID }) {
+                return "Quit \(appURL.deletingPathExtension().lastPathComponent) before moving it to Trash."
+            }
+        }
+        return nil
+    }
+
+    // MARK: Confinement, App Discovery & Subprocess Helpers
+
+    private nonisolated static let allowedLibraryTrashBuckets: Set<String> = [
+        "Application Support",
+        "Caches",
+        "Preferences",
+        "Saved Application State",
+        "Logs",
+        "Containers",
+        "Group Containers",
+        "WebKit",
+        "HTTPStorages",
+        "LaunchAgents",
+        "Application Scripts",
+    ]
+
+    private nonisolated static func isProtectedTrashEntryName(_ name: String) -> Bool {
+        let lower = name.lowercased()
+        return lower.hasPrefix("com.apple.")
+            || lower == "apple"
+            || lower == "cloudkit"
+            || lower == "geoservices"
+            || lower == "familycircle"
+            || lower == "crashreporter"
+            || lower == "diagnosticreports"
+            || lower == "keychains"
+            || lower == "zeus"
+            || lower == "app.zeus"
+            || lower.hasPrefix("app.zeus.")
+            || lower.hasPrefix("com.zeus.")
+    }
+
+    /// Walks every path component under `home` to guarantee zero intermediate or leaf symlinks,
+    /// zero `..` traversal, strict confinement inside an allowlisted user `~/Library/<Bucket>/` child
+    /// (or `~/Library/Messages/Attachments/` / `~/Downloads/Telegram Desktop/` in messaging mode),
+    /// and exclusion of protected Apple/Zeus/database/keychain targets.
+    nonisolated static func isSafeUserTrashTarget(path: String, home: String, allowTelegramDownloads: Bool) -> Bool {
+        guard !path.isEmpty, !home.isEmpty else { return false }
+        let fm = FileManager.default
+        let canonHome = URL(fileURLWithPath: home).resolvingSymlinksInPath().standardizedFileURL.path
+        let trimmedHome = home.hasSuffix("/") ? String(home.dropLast()) : home
+        guard canonHome.split(separator: "/").count >= 2 else { return false }
+
+        let relative: String
+        if path.hasPrefix(canonHome + "/") {
+            relative = String(path.dropFirst(canonHome.count + 1))
+        } else if !trimmedHome.isEmpty && path.hasPrefix(trimmedHome + "/") {
+            relative = String(path.dropFirst(trimmedHome.count + 1))
+        } else {
+            return false
+        }
+
+        let components = relative.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+        guard !components.isEmpty,
+              components.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." }) else {
+            return false
+        }
+
+        // Verify bucket allowlist and minimum depth (>= 1 level inside the bucket root).
+        let bucketOK: Bool
+        if components[0] == "Library" {
+            if components.count >= 3 && allowedLibraryTrashBuckets.contains(components[1]) {
+                guard !isProtectedTrashEntryName(components[2]) else { return false }
+                bucketOK = true
+            } else if allowTelegramDownloads,
+                      components.count >= 4,
+                      components[1] == "Messages",
+                      components[2] == "Attachments" {
+                bucketOK = true
+            } else {
+                bucketOK = false
+            }
+        } else if allowTelegramDownloads,
+                  components.count >= 3,
+                  components[0] == "Downloads",
+                  components[1] == "Telegram Desktop" {
+            bucketOK = true
+        } else {
+            bucketOK = false
+        }
+        guard bucketOK else { return false }
+
+        if allowTelegramDownloads {
+            let lowerComponents = components.map { $0.lowercased() }
+            if lowerComponents.contains(where: { ["keychain", "accounts-metadata", "shared-data", "db", "state"].contains($0) }) {
+                return false
+            }
+            if let leaf = lowerComponents.last,
+               leaf.hasSuffix(".db") || leaf.hasSuffix(".db-wal") || leaf.hasSuffix(".db-shm")
+                || leaf.hasSuffix(".sqlite") || leaf.hasSuffix(".plist") {
+                return false
+            }
+        }
+
+        // Walk every component from canonHome down to the target, rejecting any symlink along the path.
+        var cursor = canonHome
+        for component in components {
+            cursor = (cursor as NSString).appendingPathComponent(component)
+            guard let attrs = try? fm.attributesOfItem(atPath: cursor),
+                  let ftype = attrs[.type] as? FileAttributeType,
+                  ftype != .typeSymbolicLink else {
+                return false
+            }
+        }
+        return true
+    }
+
+    private nonisolated static func collectBundleAndEmbeddedIDs(at appPath: String, into ids: inout Set<String>) {
+        if let id = Bundle(path: appPath)?.bundleIdentifier {
+            ids.insert(id)
+        }
+        let fm = FileManager.default
+        let embeddedDirs = [
+            (appPath as NSString).appendingPathComponent("Contents/PlugIns"),
+            (appPath as NSString).appendingPathComponent("Contents/Library/LoginItems"),
+        ]
+        for dir in embeddedDirs {
+            guard let entries = try? fm.contentsOfDirectory(atPath: dir) else { continue }
+            for entry in entries where entry.hasSuffix(".appex") || entry.hasSuffix(".app") {
+                let sub = (dir as NSString).appendingPathComponent(entry)
+                if let id = Bundle(path: sub)?.bundleIdentifier {
+                    ids.insert(id)
+                }
+            }
+        }
+    }
+
+    private nonisolated static func installedBundleIDs(runningIDs: [String] = []) -> [String] {
+        let fm = FileManager.default
+        let dirs = [
+            "/Applications",
+            "/System/Applications",
+            "/System/Library/CoreServices",
+            NSHomeDirectory() + "/Applications",
+        ]
+        var ids = Set<String>(runningIDs)
+        if let own = Bundle.main.bundleIdentifier { ids.insert(own) }
+        for dir in dirs {
+            guard let entries = try? fm.contentsOfDirectory(atPath: dir) else { continue }
+            for entry in entries where !entry.hasPrefix(".") {
+                let path = (dir as NSString).appendingPathComponent(entry)
+                if entry.hasSuffix(".app") {
+                    collectBundleAndEmbeddedIDs(at: path, into: &ids)
+                } else {
+                    // Check one level deep (e.g. /Applications/Utilities, /Applications/Setapp).
+                    var isDir: ObjCBool = false
+                    if fm.fileExists(atPath: path, isDirectory: &isDir), isDir.boolValue,
+                       let subEntries = try? fm.contentsOfDirectory(atPath: path) {
+                        for sub in subEntries where sub.hasSuffix(".app") {
+                            collectBundleAndEmbeddedIDs(at: (path as NSString).appendingPathComponent(sub), into: &ids)
+                        }
+                    }
+                }
+            }
+        }
+        return Array(ids)
+    }
+
+    private nonisolated static func discoverInstalledApps(measureSizes: Bool) -> [MaintenanceModels.InstalledAppSummary] {
+        let fm = FileManager.default
+        let home = NSHomeDirectory()
+        let dirs: [(dir: String, root: String)] = [
+            ("/Applications", "/Applications"),
+            (home + "/Applications", home),
+        ]
+        var out: [MaintenanceModels.InstalledAppSummary] = []
+        var seen = Set<String>()
+        for (dir, allowedRoot) in dirs {
+            guard let entries = try? fm.contentsOfDirectory(atPath: dir) else { continue }
+            for entry in entries where entry.hasSuffix(".app") {
+                let path = (dir as NSString).appendingPathComponent(entry)
+                guard seen.insert(path).inserted,
+                      let bundle = Bundle(path: path),
+                      let info = bundle.infoDictionary,
+                      let bundleID = bundle.bundleIdentifier else { continue }
+                let name = (entry as NSString).deletingPathExtension
+                let version = (info["CFBundleShortVersionString"] as? String)
+                    ?? (info["CFBundleVersion"] as? String)
+                    ?? "0"
+                let sparkle = (info["SUFeedURL"] as? String).flatMap {
+                    $0.lowercased().hasPrefix("https://") ? $0 : nil
+                }
+                let githubRepo = extractGitHubRepo(fromInfo: info)
+                let size: UInt64 = measureSizes
+                    ? ZeusRustMaintenanceBridge.dirSizeBytes(path: path, allowedRoot: allowedRoot)
+                    : 0
+                out.append(MaintenanceModels.InstalledAppSummary(
+                    bundleID: bundleID,
+                    name: name,
+                    version: version,
+                    path: path,
+                    sizeBytes: size,
+                    sparkleFeedURL: sparkle,
+                    githubRepo: githubRepo
+                ))
+            }
+        }
+        return out.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    private nonisolated static func extractGitHubRepo(fromInfo info: [String: Any]) -> String? {
+        for key in ["GitHubRepo", "NSHomepage", "Homepage", "SUFeedURL", "CFBundleGetInfoString"] {
+            if let value = info[key] as? String,
+               let repo = MaintenanceModels.extractGitHubRepo(from: value) {
+                return repo
+            }
+        }
+        return nil
+    }
+
+    private nonisolated static func locateBrew() -> String? {
+        for path in ["/opt/homebrew/bin/brew", "/usr/local/bin/brew"] {
+            if FileManager.default.isExecutableFile(atPath: path) { return path }
+        }
+        return nil
+    }
+
+    private nonisolated static func locateMas() -> String? {
+        for path in ["/opt/homebrew/bin/mas", "/usr/local/bin/mas"] {
+            if FileManager.default.isExecutableFile(atPath: path) { return path }
+        }
+        return nil
     }
 
     private final class PipeCollector: @unchecked Sendable {
@@ -278,36 +1161,6 @@ final class MaintenanceController {
                 handle.readabilityHandler = nil
             }
         }
-    }
-
-    private nonisolated static func discoverSparkleApps() -> [SparkleAppCandidate] {
-        let fm = FileManager.default
-        let dirs = ["/Applications", NSHomeDirectory() + "/Applications"]
-        var out: [SparkleAppCandidate] = []
-        for dir in dirs {
-            guard let entries = try? fm.contentsOfDirectory(atPath: dir) else { continue }
-            for entry in entries where entry.hasSuffix(".app") {
-                let path = (dir as NSString).appendingPathComponent(entry)
-                guard let bundle = Bundle(path: path),
-                      let info = bundle.infoDictionary,
-                      let bundleID = bundle.bundleIdentifier,
-                      let feed = info["SUFeedURL"] as? String,
-                      feed.lowercased().hasPrefix("https://"),
-                      let version = (info["CFBundleShortVersionString"] as? String) ?? (info["CFBundleVersion"] as? String) else {
-                    continue
-                }
-                let name = (entry as NSString).deletingPathExtension
-                out.append(SparkleAppCandidate(bundleID: bundleID, name: name, version: version, feedURL: feed))
-            }
-        }
-        return out
-    }
-
-    private nonisolated static func locateBrew() -> String? {
-        for path in ["/opt/homebrew/bin/brew", "/usr/local/bin/brew"] {
-            if FileManager.default.isExecutableFile(atPath: path) { return path }
-        }
-        return nil
     }
 
     private struct CommandResult: Sendable {

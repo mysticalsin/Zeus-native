@@ -1,20 +1,47 @@
 import Foundation
 
-/// Pure parsers and safe path rules for on-demand Maintenance tools:
-/// active listening ports, Homebrew outdated packages, Trash-only app leftovers, and Sparkle appcasts.
+/// Pure parsers, filters, and safe confinement rules for the on-demand App Management Suite (#57-#62):
+/// - Unified App Updates (Mac App Store, Homebrew, Sparkle appcasts, GitHub Releases)
+/// - Cleaner (caches, logs, orphaned containers + opt-in reminder cadence)
+/// - Messaging Downloads (retention & app filters)
+/// - App Uninstaller (all 11 user ~/Library buckets, Trash-only)
+/// - Full Homebrew Manager (validation, search, installed & outdated parsers)
+/// - Port Manager (TCP + UDP listeners, batched `ps` command attachment, search)
 public enum MaintenanceModels {
+    public static let cleanerReminderEnabledSettingID = "utils.cleaner.reminder"
+    public static let cleanerReminderIntervalSettingID = "utils.cleaner.reminderInterval"
+
+    // MARK: Ports (#62)
+
+    public enum PortProtocol: String, Equatable, Sendable, CaseIterable, Identifiable {
+        case tcp = "TCP"
+        case udp = "UDP"
+        public var id: String { rawValue }
+    }
+
     public struct ListeningPort: Equatable, Sendable, Identifiable {
-        public var id: String { "\(pid):\(port)" }
+        public var id: String { "\(pid):\(protocolKind.rawValue):\(port)" }
         public var pid: Int32
         public var processName: String
         public var port: Int
         public var address: String
+        public var protocolKind: PortProtocol
+        public var commandLine: String
 
-        public init(pid: Int32, processName: String, port: Int, address: String) {
+        public init(
+            pid: Int32,
+            processName: String,
+            port: Int,
+            address: String,
+            protocolKind: PortProtocol = .tcp,
+            commandLine: String = ""
+        ) {
             self.pid = pid
             self.processName = processName
             self.port = port
             self.address = address
+            self.protocolKind = protocolKind
+            self.commandLine = commandLine
         }
 
         /// System PIDs, launchd, and Zeus itself must never be terminated from Zeus.
@@ -30,9 +57,114 @@ public enum MaintenanceModels {
         }
     }
 
+    /// Parses machine-readable `lsof -nP -iTCP -sTCP:LISTEN -iUDP -F pcnPt` (and legacy `-F pcn`) output.
+    public static func parseLsofPorts(_ output: String) -> [ListeningPort] {
+        var result: [ListeningPort] = []
+        var seen = Set<String>()
+        var currentPID: Int32?
+        var currentName = ""
+        var currentProto: PortProtocol = .tcp
+
+        for rawLine in output.split(whereSeparator: \.isNewline) {
+            let line = String(rawLine)
+            guard let prefix = line.first else { continue }
+            let value = String(line.dropFirst())
+            switch prefix {
+            case "p":
+                currentPID = Int32(value)
+                currentName = ""
+                currentProto = .tcp
+            case "c":
+                currentName = value
+            case "f":
+                currentProto = .tcp
+            case "P":
+                let upper = value.uppercased()
+                if upper == "UDP" {
+                    currentProto = .udp
+                } else if upper == "TCP" {
+                    currentProto = .tcp
+                }
+            case "n":
+                // Skip connected peer sockets (`local->remote`); keep bound local listeners only.
+                if value.contains("->") { continue }
+                guard let pid = currentPID, let colon = value.lastIndex(of: ":") else { continue }
+                let portText = String(value[value.index(after: colon)...])
+                guard let port = Int(portText), (1...65535).contains(port) else { continue }
+                let address = String(value[..<colon])
+                let key = "\(pid):\(currentProto.rawValue):\(port)"
+                if seen.insert(key).inserted {
+                    result.append(ListeningPort(
+                        pid: pid,
+                        processName: currentName.isEmpty ? "Process \(pid)" : currentName,
+                        port: port,
+                        address: address,
+                        protocolKind: currentProto
+                    ))
+                }
+            default:
+                continue
+            }
+        }
+        return result.sorted { lhs, rhs in
+            if lhs.port != rhs.port { return lhs.port < rhs.port }
+            if lhs.protocolKind != rhs.protocolKind { return lhs.protocolKind.rawValue < rhs.protocolKind.rawValue }
+            return lhs.pid < rhs.pid
+        }
+    }
+
+    /// Parses batched `/bin/ps -p <pids> -o pid=,args=` output into `pid -> commandLine`.
+    public static func parsePsCommandLines(_ output: String) -> [Int32: String] {
+        var map: [Int32: String] = [:]
+        for rawLine in output.split(whereSeparator: \.isNewline) {
+            let trimmed = rawLine.trimmingCharacters(in: .whitespaces)
+            guard !trimmed.isEmpty else { continue }
+            let parts = trimmed.split(maxSplits: 1, whereSeparator: \.isWhitespace)
+            guard parts.count == 2, let pid = Int32(parts[0]) else { continue }
+            let cmd = String(parts[1]).trimmingCharacters(in: .whitespaces)
+            if !cmd.isEmpty {
+                map[pid] = cmd
+            }
+        }
+        return map
+    }
+
+    public static func attachCommandLines(to ports: [ListeningPort], psOutput: String) -> [ListeningPort] {
+        let lookup = parsePsCommandLines(psOutput)
+        guard !lookup.isEmpty else { return ports }
+        return ports.map { item in
+            var copy = item
+            if let cmd = lookup[item.pid] {
+                copy.commandLine = cmd
+            }
+            return copy
+        }
+    }
+
+    public static func filterPorts(
+        _ ports: [ListeningPort],
+        query: String,
+        protocolFilter: PortProtocol? = nil
+    ) -> [ListeningPort] {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return ports.filter { item in
+            if let protocolFilter, item.protocolKind != protocolFilter {
+                return false
+            }
+            guard !trimmed.isEmpty else { return true }
+            return String(item.port).contains(trimmed)
+                || String(item.pid).contains(trimmed)
+                || item.processName.lowercased().contains(trimmed)
+                || item.address.lowercased().contains(trimmed)
+                || item.commandLine.lowercased().contains(trimmed)
+        }
+    }
+
+    // MARK: Homebrew (#61)
+
     public struct BrewOutdatedItem: Equatable, Sendable, Identifiable {
         public var id: String { "\(kind.rawValue):\(name)" }
-        public enum Kind: String, Equatable, Sendable { case formula, cask }
+        public enum Kind: String, Equatable, Sendable, CaseIterable { case formula, cask }
         public var kind: Kind
         public var name: String
         public var installedVersion: String
@@ -46,61 +178,61 @@ public enum MaintenanceModels {
         }
     }
 
-    public struct AppUpdateNotice: Equatable, Sendable, Identifiable {
-        public var id: String { bundleID }
-        public var bundleID: String
-        public var appName: String
-        public var installedVersion: String
-        public var latestVersion: String
-        public var downloadURL: String
+    public struct BrewInstalledItem: Equatable, Sendable, Identifiable {
+        public var id: String { "\(kind.rawValue):\(name)" }
+        public var kind: BrewOutdatedItem.Kind
+        public var name: String
+        public var version: String
 
-        public init(bundleID: String, appName: String, installedVersion: String, latestVersion: String, downloadURL: String) {
-            self.bundleID = bundleID
-            self.appName = appName
-            self.installedVersion = installedVersion
-            self.latestVersion = latestVersion
-            self.downloadURL = downloadURL
+        public init(kind: BrewOutdatedItem.Kind, name: String, version: String) {
+            self.kind = kind
+            self.name = name
+            self.version = version
         }
     }
 
-    /// Parses machine-readable `lsof -iTCP -sTCP:LISTEN -n -P -F pcn` output.
-    public static func parseLsofPorts(_ output: String) -> [ListeningPort] {
-        var result: [ListeningPort] = []
-        var seen = Set<String>()
-        var currentPID: Int32?
-        var currentName = ""
+    public struct BrewSearchItem: Equatable, Sendable, Identifiable {
+        public var id: String { "\(kind.rawValue):\(name)" }
+        public var kind: BrewOutdatedItem.Kind
+        public var name: String
 
-        for rawLine in output.split(whereSeparator: \.isNewline) {
-            let line = String(rawLine)
-            guard let prefix = line.first else { continue }
-            let value = String(line.dropFirst())
-            switch prefix {
-            case "p":
-                currentPID = Int32(value)
-                currentName = ""
-            case "c":
-                currentName = value
-            case "n":
-                guard let pid = currentPID, let colon = value.lastIndex(of: ":") else { continue }
-                let portText = String(value[value.index(after: colon)...])
-                guard let port = Int(portText), (1...65535).contains(port) else { continue }
-                let address = String(value[..<colon])
-                let key = "\(pid):\(port)"
-                if seen.insert(key).inserted {
-                    result.append(ListeningPort(
-                        pid: pid,
-                        processName: currentName.isEmpty ? "Process \(pid)" : currentName,
-                        port: port,
-                        address: address
-                    ))
-                }
-            default:
-                continue
-            }
+        public init(kind: BrewOutdatedItem.Kind, name: String) {
+            self.kind = kind
+            self.name = name
         }
-        return result.sorted { lhs, rhs in
-            if lhs.port != rhs.port { return lhs.port < rhs.port }
-            return lhs.pid < rhs.pid
+    }
+
+    /// Strict package token validation preventing flag injection (leading `-`) and local `.rb` Ruby file execution.
+    /// Accepts either `<pkg>` (0 slashes) or `<owner>/<tap>/<pkg>` (strictly 2 slashes).
+    public static func validateBrewPackageName(_ raw: String) -> Bool {
+        let name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty,
+              name.count <= 128,
+              !name.hasPrefix("-"),
+              !name.hasPrefix("."),
+              !name.hasPrefix("/"),
+              !name.hasSuffix("/"),
+              !name.contains(".."),
+              !name.lowercased().hasSuffix(".rb") else {
+            return false
+        }
+        let segments = name.split(separator: "/", omittingEmptySubsequences: false)
+        guard segments.count == 1 || segments.count == 3 else {
+            return false
+        }
+        return segments.allSatisfy { seg in
+            guard !seg.isEmpty, !seg.hasPrefix("-"), !seg.hasPrefix(".") else { return false }
+            return seg.unicodeScalars.allSatisfy { scalar in
+                let v = scalar.value
+                return (v >= 0x30 && v <= 0x39) // 0-9
+                    || (v >= 0x41 && v <= 0x5A) // A-Z
+                    || (v >= 0x61 && v <= 0x7A) // a-z
+                    || v == 0x2D // -
+                    || v == 0x5F // _
+                    || v == 0x2E // .
+                    || v == 0x40 // @
+                    || v == 0x2B // +
+            }
         }
     }
 
@@ -135,36 +267,191 @@ public enum MaintenanceModels {
         return items.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
-    /// Generates strictly confined per-user leftover paths for an app (never system paths, never traversal).
-    /// Callers must move found paths to the Trash via `FileManager.trashItem`, never `rm -rf`.
-    public static func confinedLeftoverPaths(homeDirectory: String, bundleID: String, appName: String) -> [String] {
-        let cleanID = bundleID.trimmingCharacters(in: .whitespacesAndNewlines)
-        let cleanName = appName.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !homeDirectory.isEmpty, !cleanID.isEmpty,
-              !cleanID.contains("/"), !cleanID.contains(".."),
-              !cleanName.contains("/"), !cleanName.contains("..") else { return [] }
-
-        let library = (homeDirectory as NSString).appendingPathComponent("Library")
-        var candidates: [String] = [
-            "\(library)/Application Support/\(cleanID)",
-            "\(library)/Caches/\(cleanID)",
-            "\(library)/Preferences/\(cleanID).plist",
-            "\(library)/Saved Application State/\(cleanID).savedState",
-            "\(library)/Containers/\(cleanID)",
-            "\(library)/Logs/\(cleanID)",
-        ]
-        if !cleanName.isEmpty && cleanName != cleanID {
-            candidates.append("\(library)/Application Support/\(cleanName)")
-            candidates.append("\(library)/Caches/\(cleanName)")
-            candidates.append("\(library)/Logs/\(cleanName)")
+    /// Parses `brew list --formula --versions` or `brew list --cask --versions` line output.
+    public static func parseBrewInstalledLines(_ output: String, kind: BrewOutdatedItem.Kind) -> [BrewInstalledItem] {
+        var out: [BrewInstalledItem] = []
+        for rawLine in output.split(whereSeparator: \.isNewline) {
+            let trimmed = rawLine.trimmingCharacters(in: .whitespaces)
+            guard !trimmed.isEmpty else { continue }
+            let parts = trimmed.split(maxSplits: 1, whereSeparator: \.isWhitespace)
+            let name = String(parts[0])
+            guard validateBrewPackageName(name) else { continue }
+            let version = parts.count > 1 ? String(parts[1]).trimmingCharacters(in: .whitespaces) : ""
+            out.append(BrewInstalledItem(kind: kind, name: name, version: version))
         }
-        return candidates
+        return out.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
-    /// Compares dot-separated version strings (e.g. "2.10.0" > "2.9.4").
+    /// Parses `brew search --formula <q>` or `brew search --cask <q>` line output.
+    public static func parseBrewSearchOutput(_ output: String, kind: BrewOutdatedItem.Kind, limit: Int = 60) -> [BrewSearchItem] {
+        var out: [BrewSearchItem] = []
+        var seen = Set<String>()
+        for rawLine in output.split(whereSeparator: \.isNewline) {
+            let token = rawLine.trimmingCharacters(in: .whitespaces)
+            guard !token.isEmpty, !token.hasPrefix("==>"), validateBrewPackageName(token) else { continue }
+            if seen.insert(token).inserted {
+                out.append(BrewSearchItem(kind: kind, name: token))
+                if out.count >= limit { break }
+            }
+        }
+        return out
+    }
+
+    // MARK: Unified App Updates (#57)
+
+    public enum UpdateSource: String, Equatable, Sendable, CaseIterable {
+        case sparkle = "Sparkle"
+        case homebrew = "Homebrew"
+        case macAppStore = "App Store"
+        case githubRelease = "GitHub"
+    }
+
+    public struct AppUpdateNotice: Equatable, Sendable, Identifiable {
+        public var id: String { "\(source.rawValue):\(bundleID)" }
+        public var bundleID: String
+        public var appName: String
+        public var installedVersion: String
+        public var latestVersion: String
+        public var downloadURL: String
+        public var source: UpdateSource
+        public var identifier: String
+
+        public init(
+            bundleID: String,
+            appName: String,
+            installedVersion: String,
+            latestVersion: String,
+            downloadURL: String,
+            source: UpdateSource = .sparkle,
+            identifier: String = ""
+        ) {
+            self.bundleID = bundleID
+            self.appName = appName
+            self.installedVersion = installedVersion
+            self.latestVersion = latestVersion
+            self.downloadURL = downloadURL
+            self.source = source
+            self.identifier = identifier
+        }
+    }
+
+    /// Parses `mas outdated` lines like `497799835  Xcode  (15.3 -> 15.4)`.
+    public static func parseMasOutdated(_ output: String) -> [AppUpdateNotice] {
+        guard let regex = try? NSRegularExpression(
+            pattern: #"^\s*(\d+)\s+(.+?)\s+\(([^()]+?)\s*->\s*([^()]+?)\)\s*$"#
+        ) else { return [] }
+        var out: [AppUpdateNotice] = []
+        for rawLine in output.split(whereSeparator: \.isNewline) {
+            let line = String(rawLine)
+            let range = NSRange(line.startIndex..., in: line)
+            guard let match = regex.firstMatch(in: line, range: range),
+                  let idR = Range(match.range(at: 1), in: line),
+                  let nameR = Range(match.range(at: 2), in: line),
+                  let curR = Range(match.range(at: 3), in: line),
+                  let newR = Range(match.range(at: 4), in: line) else { continue }
+            let appID = String(line[idR])
+            let appName = String(line[nameR]).trimmingCharacters(in: .whitespaces)
+            let installed = String(line[curR]).trimmingCharacters(in: .whitespaces)
+            let latest = String(line[newR]).trimmingCharacters(in: .whitespaces)
+            guard !appName.isEmpty, !latest.isEmpty else { continue }
+            out.append(AppUpdateNotice(
+                bundleID: "mas.\(appID)",
+                appName: appName,
+                installedVersion: installed,
+                latestVersion: latest,
+                downloadURL: "",
+                source: .macAppStore,
+                identifier: appID
+            ))
+        }
+        return out.sorted { $0.appName.localizedCaseInsensitiveCompare($1.appName) == .orderedAscending }
+    }
+
+    /// Extracts validated `owner/repo` strictly from an HTTPS `github.com` URL.
+    public static func extractGitHubRepo(from rawURL: String) -> String? {
+        guard let url = URL(string: rawURL.trimmingCharacters(in: .whitespacesAndNewlines)),
+              url.scheme?.lowercased() == "https",
+              let host = url.host?.lowercased(),
+              host == "github.com" || host == "www.github.com" else {
+            return nil
+        }
+        let segments = url.pathComponents.filter { $0 != "/" && !$0.isEmpty }
+        guard segments.count >= 2 else { return nil }
+        let owner = segments[0]
+        var repo = segments[1]
+        if repo.hasSuffix(".git") {
+            repo = String(repo.dropLast(4))
+        }
+        guard isSafeGitHubSlug(owner), isSafeGitHubSlug(repo) else { return nil }
+        return "\(owner)/\(repo)"
+    }
+
+    private static func isSafeGitHubSlug(_ value: String) -> Bool {
+        guard !value.isEmpty, value.count <= 100, value != ".", value != "..", !value.contains("..") else {
+            return false
+        }
+        return value.unicodeScalars.allSatisfy { scalar in
+            let v = scalar.value
+            return (v >= 0x30 && v <= 0x39)
+                || (v >= 0x41 && v <= 0x5A)
+                || (v >= 0x61 && v <= 0x7A)
+                || v == 0x2D || v == 0x5F || v == 0x2E
+        }
+    }
+
+    /// Parses GitHub `/repos/{owner}/{repo}/releases/latest` JSON into an `AppUpdateNotice` if newer.
+    public static func parseGitHubReleaseJSON(
+        _ data: Data,
+        repo: String,
+        bundleID: String,
+        appName: String,
+        installedVersion: String
+    ) -> AppUpdateNotice? {
+        guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let tag = obj["tag_name"] as? String else { return nil }
+        let version = stripLeadingVersionPrefix(tag)
+        guard !version.isEmpty, isNewerVersion(version, than: installedVersion) else { return nil }
+        var link = (obj["html_url"] as? String) ?? "https://github.com/\(repo)/releases/latest"
+        if let assets = obj["assets"] as? [[String: Any]],
+           let dmgAsset = assets.first(where: {
+               let n = ($0["name"] as? String ?? "").lowercased()
+               return n.hasSuffix(".dmg") || n.hasSuffix(".pkg") || n.hasSuffix(".zip")
+           }),
+           let assetURL = dmgAsset["browser_download_url"] as? String,
+           let parsed = URL(string: assetURL),
+           parsed.scheme?.lowercased() == "https",
+           let host = parsed.host?.lowercased(),
+           host == "github.com" || host.hasSuffix(".githubusercontent.com") {
+            link = assetURL
+        }
+        guard let finalURL = URL(string: link),
+              finalURL.scheme?.lowercased() == "https",
+              let finalHost = finalURL.host?.lowercased(),
+              finalHost == "github.com" || finalHost.hasSuffix(".githubusercontent.com") else { return nil }
+        return AppUpdateNotice(
+            bundleID: bundleID,
+            appName: appName,
+            installedVersion: installedVersion,
+            latestVersion: version,
+            downloadURL: link,
+            source: .githubRelease,
+            identifier: repo
+        )
+    }
+
+    public static func stripLeadingVersionPrefix(_ raw: String) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.hasPrefix("v") || trimmed.hasPrefix("V") {
+            let rest = String(trimmed.dropFirst())
+            if rest.first?.isNumber == true { return rest }
+        }
+        return trimmed
+    }
+
+    /// Compares dot-separated version strings (e.g. "2.10.0" > "2.9.4", stripping optional leading `v`).
     public static func isNewerVersion(_ candidate: String, than installed: String) -> Bool {
-        let lhs = candidate.split(separator: ".").map { Int($0.prefix(while: \.isNumber)) ?? 0 }
-        let rhs = installed.split(separator: ".").map { Int($0.prefix(while: \.isNumber)) ?? 0 }
+        let lhs = stripLeadingVersionPrefix(candidate).split(separator: ".").map { Int($0.prefix(while: \.isNumber)) ?? 0 }
+        let rhs = stripLeadingVersionPrefix(installed).split(separator: ".").map { Int($0.prefix(while: \.isNumber)) ?? 0 }
         let count = max(lhs.count, rhs.count)
         for index in 0..<count {
             let a = index < lhs.count ? lhs[index] : 0
@@ -213,6 +500,208 @@ public enum MaintenanceModels {
             }
         }
         return best
+    }
+
+    // MARK: Cleaner (#58), Messaging Downloads (#59) & App Uninstaller (#60)
+
+    public enum CleanerCategory: String, Equatable, Sendable, CaseIterable, Identifiable, Codable {
+        case cache = "cache"
+        case log = "log"
+        case orphanContainer = "orphan_container"
+
+        public var id: String { rawValue }
+        public var title: String {
+            switch self {
+            case .cache: return "Caches"
+            case .log: return "Logs"
+            case .orphanContainer: return "Orphaned Containers"
+            }
+        }
+    }
+
+    public struct CleanerCandidate: Equatable, Sendable, Identifiable, Codable {
+        public var id: String { path }
+        public var category: CleanerCategory
+        public var name: String
+        public var path: String
+        public var bytes: UInt64
+        public var ageDays: UInt64
+
+        enum CodingKeys: String, CodingKey {
+            case category, name, path, bytes
+            case ageDays = "age_days"
+        }
+
+        public init(category: CleanerCategory, name: String, path: String, bytes: UInt64, ageDays: UInt64) {
+            self.category = category
+            self.name = name
+            self.path = path
+            self.bytes = bytes
+            self.ageDays = ageDays
+        }
+    }
+
+    public enum CleanerReminderInterval: String, Equatable, Sendable, CaseIterable, Identifiable {
+        case weekly = "Weekly"
+        case monthly = "Monthly"
+
+        public var id: String { rawValue }
+        public var seconds: TimeInterval {
+            switch self {
+            case .weekly: return 7 * 86_400
+            case .monthly: return 30 * 86_400
+            }
+        }
+
+        public static func fromChoice(_ raw: String) -> CleanerReminderInterval {
+            raw.lowercased() == "monthly" ? .monthly : .weekly
+        }
+    }
+
+    public static func cleanerReminderDue(
+        enabled: Bool,
+        lastPromptEpoch: TimeInterval,
+        nowEpoch: TimeInterval,
+        interval: CleanerReminderInterval
+    ) -> Bool {
+        guard enabled, nowEpoch > 0 else { return false }
+        if lastPromptEpoch <= 0 { return true }
+        return (nowEpoch - lastPromptEpoch) >= interval.seconds
+    }
+
+    public struct MessagingDownloadItem: Equatable, Sendable, Identifiable, Codable {
+        public var id: String { path }
+        public var app: String
+        public var name: String
+        public var path: String
+        public var bytes: UInt64
+        public var ageDays: UInt64
+
+        enum CodingKeys: String, CodingKey {
+            case app, name, path, bytes
+            case ageDays = "age_days"
+        }
+
+        public init(app: String, name: String, path: String, bytes: UInt64, ageDays: UInt64) {
+            self.app = app
+            self.name = name
+            self.path = path
+            self.bytes = bytes
+            self.ageDays = ageDays
+        }
+    }
+
+    public static func filterMessagingDownloads(
+        _ items: [MessagingDownloadItem],
+        appFilter: String?,
+        query: String
+    ) -> [MessagingDownloadItem] {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let appLower = appFilter?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return items.filter { item in
+            if let appLower, !appLower.isEmpty, appLower != "all", item.app.lowercased() != appLower {
+                return false
+            }
+            guard !trimmed.isEmpty else { return true }
+            return item.name.lowercased().contains(trimmed)
+                || item.app.lowercased().contains(trimmed)
+                || item.path.lowercased().contains(trimmed)
+        }
+    }
+
+    public struct AppLeftoverItem: Equatable, Sendable, Identifiable, Codable {
+        public var id: String { path }
+        public var bucket: String
+        public var name: String
+        public var path: String
+        public var bytes: UInt64
+        public var ageDays: UInt64
+
+        enum CodingKeys: String, CodingKey {
+            case bucket, name, path, bytes
+            case ageDays = "age_days"
+        }
+
+        public init(bucket: String, name: String, path: String, bytes: UInt64, ageDays: UInt64) {
+            self.bucket = bucket
+            self.name = name
+            self.path = path
+            self.bytes = bytes
+            self.ageDays = ageDays
+        }
+    }
+
+    public struct InstalledAppSummary: Equatable, Sendable, Identifiable {
+        public var id: String { path }
+        public var bundleID: String
+        public var name: String
+        public var version: String
+        public var path: String
+        public var sizeBytes: UInt64
+        public var sparkleFeedURL: String?
+        public var githubRepo: String?
+
+        public init(
+            bundleID: String,
+            name: String,
+            version: String,
+            path: String,
+            sizeBytes: UInt64 = 0,
+            sparkleFeedURL: String? = nil,
+            githubRepo: String? = nil
+        ) {
+            self.bundleID = bundleID
+            self.name = name
+            self.version = version
+            self.path = path
+            self.sizeBytes = sizeBytes
+            self.sparkleFeedURL = sparkleFeedURL
+            self.githubRepo = githubRepo
+        }
+    }
+
+    /// Generates strictly confined per-user leftover paths across all 11 user `~/Library` buckets
+    /// (never system paths, never traversal). Callers must move found paths to Trash via
+    /// `FileManager.trashItem`, never `rm -rf`.
+    public static func confinedLeftoverPaths(homeDirectory: String, bundleID: String, appName: String) -> [String] {
+        let cleanID = bundleID.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanName = appName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !homeDirectory.isEmpty, !cleanID.isEmpty,
+              !cleanID.contains("/"), !cleanID.contains(".."),
+              !cleanName.contains("/"), !cleanName.contains("..") else { return [] }
+
+        let library = (homeDirectory as NSString).appendingPathComponent("Library")
+        var candidates: [String] = [
+            "\(library)/Application Support/\(cleanID)",
+            "\(library)/Caches/\(cleanID)",
+            "\(library)/Preferences/\(cleanID).plist",
+            "\(library)/Saved Application State/\(cleanID).savedState",
+            "\(library)/Logs/\(cleanID)",
+            "\(library)/Containers/\(cleanID)",
+            "\(library)/Group Containers/group.\(cleanID)",
+            "\(library)/WebKit/\(cleanID)",
+            "\(library)/HTTPStorages/\(cleanID)",
+            "\(library)/HTTPStorages/\(cleanID).binarycookies",
+            "\(library)/LaunchAgents/\(cleanID).plist",
+            "\(library)/Application Scripts/\(cleanID)",
+        ]
+        if !cleanName.isEmpty && cleanName != cleanID {
+            candidates.append("\(library)/Application Support/\(cleanName)")
+            candidates.append("\(library)/Caches/\(cleanName)")
+            candidates.append("\(library)/Logs/\(cleanName)")
+        }
+        return candidates
+    }
+
+    /// Deterministic human-readable byte size string (`0 B`, `4.2 KB`, `12.8 MB`, `1.45 GB`).
+    public static func formatByteCount(_ bytes: UInt64) -> String {
+        if bytes < 1024 { return "\(bytes) B" }
+        let kb = Double(bytes) / 1024.0
+        if kb < 1024.0 { return String(format: "%.1f KB", kb) }
+        let mb = kb / 1024.0
+        if mb < 1024.0 { return String(format: "%.1f MB", mb) }
+        let gb = mb / 1024.0
+        return String(format: "%.2f GB", gb)
     }
 
     private static func xmlAttribute(_ name: String, in tag: String) -> String? {

@@ -978,3 +978,139 @@ pub unsafe extern "C" fn zeus_utils_parse_agent_logs(
     write_utf8_buf(&tsv, out_ptr, out_cap)
 }
 
+// MARK: Symlink-Safe Filesystem Scanner (App Management Suite)
+
+#[repr(C)]
+pub struct ZeusOwnedBytes {
+    pub ptr: *mut u8,
+    pub len: usize,
+    pub cap: usize,
+}
+
+impl ZeusOwnedBytes {
+    fn empty() -> Self {
+        Self {
+            ptr: std::ptr::null_mut(),
+            len: 0,
+            cap: 0,
+        }
+    }
+
+    fn from_string(s: String) -> Self {
+        let mut bytes = s.into_bytes();
+        if bytes.is_empty() || bytes.capacity() == 0 {
+            return Self::empty();
+        }
+        let ptr = bytes.as_mut_ptr();
+        let len = bytes.len();
+        let cap = bytes.capacity();
+        std::mem::forget(bytes);
+        Self { ptr, len, cap }
+    }
+}
+
+/// Frees a `ZeusOwnedBytes` buffer previously returned by a `zeus_utils_scan_*` function.
+#[no_mangle]
+pub unsafe extern "C" fn zeus_utils_bytes_free(buf: ZeusOwnedBytes) {
+    if !buf.ptr.is_null() && buf.cap > 0 && buf.len <= buf.cap {
+        drop(Vec::from_raw_parts(buf.ptr, buf.len, buf.cap));
+    }
+}
+
+/// Computes logical byte size of `path` confined strictly inside `allowed_root` without following symlinks.
+#[no_mangle]
+pub unsafe extern "C" fn zeus_utils_dir_size_bytes(
+    path_ptr: *const u8,
+    path_len: usize,
+    allowed_root_ptr: *const u8,
+    allowed_root_len: usize,
+) -> u64 {
+    let Some(path) = read_utf8_slice(path_ptr, path_len) else { return 0 };
+    let Some(root) = read_utf8_slice(allowed_root_ptr, allowed_root_len) else { return 0 };
+    crate::scanner::dir_size_bytes(std::path::Path::new(path), root)
+}
+
+/// Scans `~/Library/Caches`, `~/Library/Logs`, and orphaned `~/Library/Containers`.
+/// `installed_ids` is a NUL-separated UTF-8 list of installed app bundle IDs.
+/// Returns a UTF-8 JSON array that the caller must release via `zeus_utils_bytes_free`.
+#[no_mangle]
+pub unsafe extern "C" fn zeus_utils_scan_cleaner(
+    home_ptr: *const u8,
+    home_len: usize,
+    installed_ids_ptr: *const u8,
+    installed_ids_len: usize,
+    min_age_days: u64,
+    now_epoch_s: u64,
+) -> ZeusOwnedBytes {
+    let Some(home) = read_utf8_slice(home_ptr, home_len) else {
+        return ZeusOwnedBytes::empty();
+    };
+    let mut installed = std::collections::HashSet::new();
+    if let Some(raw_ids) = read_utf8_slice(installed_ids_ptr, installed_ids_len) {
+        for id in raw_ids.split('\0') {
+            let trimmed = id.trim();
+            if !trimmed.is_empty() {
+                installed.insert(trimmed.to_ascii_lowercase());
+            }
+        }
+    }
+    let effective_now = if now_epoch_s > 0 {
+        now_epoch_s
+    } else {
+        crate::scanner::current_epoch_s()
+    };
+    let items = crate::scanner::scan_cleaner(home, &installed, min_age_days, effective_now);
+    ZeusOwnedBytes::from_string(crate::scanner::entries_to_json(&items, "category"))
+}
+
+/// Scans all 11 user `~/Library` leftover buckets for `(bundle_id, app_name)`.
+/// Returns a UTF-8 JSON array that the caller must release via `zeus_utils_bytes_free`.
+#[no_mangle]
+pub unsafe extern "C" fn zeus_utils_scan_app_leftovers(
+    home_ptr: *const u8,
+    home_len: usize,
+    bundle_id_ptr: *const u8,
+    bundle_id_len: usize,
+    app_name_ptr: *const u8,
+    app_name_len: usize,
+    now_epoch_s: u64,
+) -> ZeusOwnedBytes {
+    let Some(home) = read_utf8_slice(home_ptr, home_len) else {
+        return ZeusOwnedBytes::empty();
+    };
+    let Some(bundle_id) = read_utf8_slice(bundle_id_ptr, bundle_id_len) else {
+        return ZeusOwnedBytes::empty();
+    };
+    let app_name = read_utf8_slice(app_name_ptr, app_name_len).unwrap_or("");
+    let effective_now = if now_epoch_s > 0 {
+        now_epoch_s
+    } else {
+        crate::scanner::current_epoch_s()
+    };
+    let items = crate::scanner::scan_app_leftovers(home, bundle_id, app_name, effective_now);
+    ZeusOwnedBytes::from_string(crate::scanner::entries_to_json(&items, "bucket"))
+}
+
+/// Scans messaging attachment & cache directories inside `home` matching `min_age_days` and `min_bytes`.
+/// Returns a UTF-8 JSON array that the caller must release via `zeus_utils_bytes_free`.
+#[no_mangle]
+pub unsafe extern "C" fn zeus_utils_scan_messaging_downloads(
+    home_ptr: *const u8,
+    home_len: usize,
+    min_age_days: u64,
+    min_bytes: u64,
+    now_epoch_s: u64,
+) -> ZeusOwnedBytes {
+    let Some(home) = read_utf8_slice(home_ptr, home_len) else {
+        return ZeusOwnedBytes::empty();
+    };
+    let effective_now = if now_epoch_s > 0 {
+        now_epoch_s
+    } else {
+        crate::scanner::current_epoch_s()
+    };
+    let items = crate::scanner::scan_messaging_downloads(home, min_age_days, min_bytes, effective_now);
+    ZeusOwnedBytes::from_string(crate::scanner::entries_to_json(&items, "app"))
+}
+
+

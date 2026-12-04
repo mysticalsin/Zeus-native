@@ -364,6 +364,8 @@ o(S,'Utilities','Upload captures to your own expiring-link endpoint','toggle','-
 o(S,'Utilities','Expiring-link upload endpoint (HTTPS)','text','-','Your own HTTPS presigned S3/R2 or custom upload endpoint URL. Never imported from settings files.','missing','capture.expiringLink.endpointURL','text',[],'','live','Zeus addition. Never imported.')
 o(S,'Utilities','Expiring-link upload HTTP method','menu','-','HTTP method used when uploading to your configured endpoint.','missing','capture.expiringLink.method','choice',['PUT (Presigned S3/R2)','POST (Custom Endpoint)'],'PUT (Presigned S3/R2)','live','Zeus addition.')
 o(S,'Utilities','Expiring-link public base URL (optional HTTPS)','text','-','Optional HTTPS public base URL joined with the uploaded filename when your endpoint returns no JSON url field.','missing','capture.expiringLink.publicBaseURL','text',[],'','live','Zeus addition. Never imported.')
+o(S,'Utilities','Cleaner reminder','toggle','-','Shows an occasional local reminder to review old caches, logs, and orphaned containers in App Management. Off by default; never runs cleanup automatically.','missing','utils.cleaner.reminder','toggle',[],'false','live','Zeus addition. Off by default; never enabled by import.')
+o(S,'Utilities','Cleaner reminder schedule','menu','-','How often to show the local Cleaner reminder when turned on.','missing','utils.cleaner.reminderInterval','choice',['Weekly','Monthly'],'Weekly','live','Zeus addition.')
 
 S='shortcuts'
 o(S,'Utility shortcuts','Take over macOS shortcuts while active','toggle','-','Allows selected Zeus shortcuts marked takeover (such as Command-Tab or Command-Space) to override macOS shortcuts while turned on.','missing','shortcuts.takeoverMacOS','toggle',[],'false','live','Zeus addition. Off by default; releases shortcuts immediately when off.')
@@ -419,7 +421,7 @@ def validate_table():
               'keyboard.debounce', 'keyboard.superKey', 'snippets.autoExpand', 'shortcuts.takeoverMacOS',
               'finder.cutPaste', 'finder.f2Rename', 'finder.pasteImageAsPNG',
               'finder.dmgInstall', 'finder.dmgAutoWatch',
-              'capture.expiringLink.enabled', 'machine.alerts')
+              'capture.expiringLink.enabled', 'utils.cleaner.reminder', 'machine.alerts')
     for key in opt_in:
         row = by_id.get(key)
         if row is None or row[8] != 'toggle' or row[10] != 'false':
