@@ -1292,6 +1292,14 @@
       "scope": "Own-process verification of the Rust zeus-utils C-ABI bridge (2D smooth scroll, linear/sideways scroll, multi-button and key debounce, Super key, Quit/Close protection, extra-button gestures, focus-follows-mouse, snippet ring buffer, and 15-zone snap geometry) plus default-off and import-protection guarantees for all Wave 1 input and window switches. Zero TCC prompts or hardware."
     },
     {
+      "id": "native-Wave2TelemetryAndDisplayProofTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "Wave2TelemetryAndDisplayProofTests",
+      "file": "Tests/ZeusAppTests/Wave2TelemetryAndDisplayProofTests.swift",
+      "scope": "Own-process verification of the Rust zeus-utils Wave 2 C-ABI bridge (fan curve DSP with hysteresis and thermal safety auto-restore, 60-sample telemetry ring buffer and network session accumulators, sustained multi-condition alert engine with memory pressure and low disk space) plus default-off and import-protection guarantees for all Wave 2 Sound, Fan, Display, and Keep Awake switches. Zero TCC prompts or hardware."
+    },
+    {
       "id": "native-ActCanopyGuardsTests",
       "kind": "native-fixture",
       "tier": "native-integration",
@@ -9277,6 +9285,21 @@
             {
               "file": "Tests/ZeusAppTests/Wave1RustEngineProofTests.swift",
               "function": "everyWave1SwitchDefaultsOffAndIsImportProtected"
+            }
+          ]
+        },
+        {
+          "id": "F13.wave2-sound-monitor-display-proofs",
+          "check": "native-Wave2TelemetryAndDisplayProofTests",
+          "acceptance": "Rust zeus-utils Wave 2 C-ABI bridge round-trips fan curve hysteresis and thermal auto-restore, 60-sample telemetry ring history and session accumulators, and memory pressure/low-disk alerts, and every Wave 2 Sound, Fan, Display, and Keep Awake switch defaults to false and stays blocked on settings import.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/Wave2TelemetryAndDisplayProofTests.swift",
+              "function": "rustFanCurveTelemetryRingAndAlertEngineRoundTrip"
+            },
+            {
+              "file": "Tests/ZeusAppTests/Wave2TelemetryAndDisplayProofTests.swift",
+              "function": "everyWave2SwitchDefaultsOffAndIsImportProtected"
             }
           ]
         },

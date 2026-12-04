@@ -314,7 +314,10 @@ final class SettingsStore {
         "fling.enabled",
         // Mac utilities: always opt-in on this Mac, never turned on by an imported file.
         "clipboard.autoClear", "clipboard.cleanLinks", "audio.headphoneQuiet",
-        "music.blockAutoLaunch", "bluetooth.offDuringSleep", "display.cursorKeys",
+        "music.blockAutoLaunch", "music.blockMediaKeyOnly", "bluetooth.offDuringSleep",
+        "display.cursorKeys", "display.halfStepBrightness", "display.xdrHeadroom",
+        "fan.controlEnabled",
+        "keepAwake.onSelectedApps", "keepAwake.onACPower", "keepAwake.onExternalDisplay",
         "dock.preview", "dock.clickActions",
         "mouse.reverseWheel", "mouse.reverseHorizontal", "mouse.smoothScroll", "mouse.linearScroll",
         "mouse.linearAccel", "mouse.sideButtons", "mouse.buttonShortcuts", "mouse.buttonDragGestures",

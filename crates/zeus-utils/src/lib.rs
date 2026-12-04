@@ -4,6 +4,8 @@
 //! and C-ABI entrypoints. Nothing here calls macOS private APIs, spawns processes,
 //! touches the network, or allocates inside hot `CGEventTap` callbacks.
 
+pub mod fans;
 pub mod ffi;
 pub mod input;
+pub mod telemetry;
 pub mod windows;

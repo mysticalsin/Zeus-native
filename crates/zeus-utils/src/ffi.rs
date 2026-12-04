@@ -1,10 +1,12 @@
 //! Panic-free C-ABI exports for `zeus-utils` consumed by Swift through `CZeusVisual`.
 
+use crate::fans::{CurvePoint, FanControlMode, FanControllerMachine, MAX_CURVE_POINTS};
 use crate::input::{
     transform_scroll, ButtonGestureMachine, FocusFollowsMouseMachine, KeyDebounce,
     MultiButtonDebounce, QuitProtectMode, QuitProtectionMachine, ScrollConfig, SmoothScroll2D,
     SnippetRingBuffer, SuperKeyMachine,
 };
+use crate::telemetry::{AlertEngine, AlertSample, AlertThresholds, TelemetryChannel, TelemetryRing};
 use crate::windows::{
     dock_cycle_next_index, edge_snap_zone, move_frame_between_displays, snap_frame, Rect, SnapZone,
 };
@@ -542,4 +544,286 @@ pub extern "C" fn zeus_utils_dock_cycle_next(count: i32, current: i32) -> i32 {
         return 0;
     }
     dock_cycle_next_index(count as usize, current.max(0) as usize) as i32
+}
+
+// MARK: Fan Curve DSP & Thermal Safety
+
+#[repr(C)]
+pub struct ZeusFanCurvePoint {
+    pub temp_c: f64,
+    pub fraction: f64,
+}
+
+#[repr(C)]
+pub struct ZeusFanEvalResult {
+    pub target_rpm: f64,
+    pub fraction: f64,
+    pub release_to_auto: i32,
+    pub safety_tripped: i32,
+}
+
+pub struct ZeusFanControllerBox(FanControllerMachine);
+
+#[no_mangle]
+pub extern "C" fn zeus_utils_fan_new() -> *mut ZeusFanControllerBox {
+    Box::into_raw(Box::new(ZeusFanControllerBox(FanControllerMachine::default())))
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn zeus_utils_fan_free(ptr: *mut ZeusFanControllerBox) {
+    if !ptr.is_null() {
+        drop(Box::from_raw(ptr));
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn zeus_utils_fan_reset(ptr: *mut ZeusFanControllerBox) {
+    if let Some(b) = ptr.as_mut() {
+        b.0.reset();
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn zeus_utils_fan_configure(
+    ptr: *mut ZeusFanControllerBox,
+    mode: i32,
+    manual_rpm: f64,
+    hysteresis_c: f64,
+    safety_cutoff_c: f64,
+    stale_timeout_s: f64,
+) {
+    if let Some(b) = ptr.as_mut() {
+        b.0.configure(
+            FanControlMode::from_i32(mode),
+            manual_rpm,
+            hysteresis_c,
+            safety_cutoff_c,
+            stale_timeout_s,
+        );
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn zeus_utils_fan_set_curve(
+    ptr: *mut ZeusFanControllerBox,
+    points: *const ZeusFanCurvePoint,
+    count: usize,
+) {
+    let Some(b) = ptr.as_mut() else { return };
+    if points.is_null() || count == 0 {
+        b.0.set_curve(&[]);
+        return;
+    }
+    let clamped = count.min(MAX_CURVE_POINTS);
+    let raw = core::slice::from_raw_parts(points, clamped);
+    let mut buf = [CurvePoint { temp_c: 0.0, fraction: 0.0 }; MAX_CURVE_POINTS];
+    for (i, item) in raw.iter().enumerate() {
+        buf[i] = CurvePoint {
+            temp_c: item.temp_c,
+            fraction: item.fraction,
+        };
+    }
+    b.0.set_curve(&buf[..clamped]);
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn zeus_utils_fan_eval(
+    ptr: *mut ZeusFanControllerBox,
+    temp_c: f64,
+    sensor_age_s: f64,
+    min_rpm: f64,
+    max_rpm: f64,
+) -> ZeusFanEvalResult {
+    let Some(b) = ptr.as_mut() else {
+        return ZeusFanEvalResult {
+            target_rpm: 0.0,
+            fraction: 0.0,
+            release_to_auto: 1,
+            safety_tripped: 0,
+        };
+    };
+    let r = b.0.eval(temp_c, sensor_age_s, min_rpm, max_rpm);
+    ZeusFanEvalResult {
+        target_rpm: r.target_rpm,
+        fraction: r.fraction,
+        release_to_auto: i32::from(r.release_to_auto),
+        safety_tripped: i32::from(r.safety_tripped),
+    }
+}
+
+// MARK: Telemetry Ring Buffers & Session Totals
+
+pub struct ZeusTelemetryRingBox(TelemetryRing);
+
+#[no_mangle]
+pub extern "C" fn zeus_utils_telemetry_ring_new() -> *mut ZeusTelemetryRingBox {
+    Box::into_raw(Box::new(ZeusTelemetryRingBox(TelemetryRing::default())))
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn zeus_utils_telemetry_ring_free(ptr: *mut ZeusTelemetryRingBox) {
+    if !ptr.is_null() {
+        drop(Box::from_raw(ptr));
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn zeus_utils_telemetry_ring_clear(ptr: *mut ZeusTelemetryRingBox) {
+    if let Some(b) = ptr.as_mut() {
+        b.0.clear_all();
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn zeus_utils_telemetry_ring_reset_session(ptr: *mut ZeusTelemetryRingBox) {
+    if let Some(b) = ptr.as_mut() {
+        b.0.reset_session();
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn zeus_utils_telemetry_ring_push(
+    ptr: *mut ZeusTelemetryRingBox,
+    cpu_pct: f64,
+    gpu_pct: f64,
+    mem_pct: f64,
+    temp_c: f64,
+    fan_rpm: f64,
+    net_down_bps: f64,
+    net_up_bps: f64,
+    delta_down_bytes: u64,
+    delta_up_bytes: u64,
+) {
+    if let Some(b) = ptr.as_mut() {
+        b.0.push_sample(
+            cpu_pct,
+            gpu_pct,
+            mem_pct,
+            temp_c,
+            fan_rpm,
+            net_down_bps,
+            net_up_bps,
+            delta_down_bytes,
+            delta_up_bytes,
+        );
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn zeus_utils_telemetry_ring_copy(
+    ptr: *const ZeusTelemetryRingBox,
+    channel: i32,
+    out_ptr: *mut f64,
+    max_len: usize,
+) -> usize {
+    let (Some(b), Some(ch)) = (ptr.as_ref(), TelemetryChannel::from_i32(channel)) else {
+        return 0;
+    };
+    if out_ptr.is_null() || max_len == 0 || max_len > (isize::MAX as usize) / core::mem::size_of::<f64>() {
+        return 0;
+    }
+    let slice = core::slice::from_raw_parts_mut(out_ptr, max_len);
+    b.0.copy_history(ch, slice)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn zeus_utils_telemetry_ring_session_down(ptr: *const ZeusTelemetryRingBox) -> u64 {
+    ptr.as_ref().map(|b| b.0.session_down_bytes()).unwrap_or(0)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn zeus_utils_telemetry_ring_session_up(ptr: *const ZeusTelemetryRingBox) -> u64 {
+    ptr.as_ref().map(|b| b.0.session_up_bytes()).unwrap_or(0)
+}
+
+// MARK: Sustained Multi-Condition Alert Engine
+
+#[repr(C)]
+pub struct ZeusAlertThresholds {
+    pub cpu_percent: f64,
+    pub gpu_percent: f64,
+    pub fan_rpm: f64,
+    pub temp_c: f64,
+    pub memory_percent: f64,
+    pub disk_low_bytes: u64,
+    pub cooldown_s: f64,
+    pub sustained_samples: u32,
+}
+
+#[repr(C)]
+pub struct ZeusAlertSample {
+    pub cpu_percent: f64,
+    pub gpu_percent: f64,
+    pub fan_rpm: f64,
+    pub temp_c: f64,
+    pub memory_percent: f64,
+    pub memory_pressure_level: i32,
+    pub disk_free_bytes: u64,
+    pub disk_total_bytes: u64,
+    pub network_online: i32,
+}
+
+pub struct ZeusAlertEngineBox(AlertEngine);
+
+#[no_mangle]
+pub extern "C" fn zeus_utils_alert_engine_new() -> *mut ZeusAlertEngineBox {
+    Box::into_raw(Box::new(ZeusAlertEngineBox(AlertEngine::default())))
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn zeus_utils_alert_engine_free(ptr: *mut ZeusAlertEngineBox) {
+    if !ptr.is_null() {
+        drop(Box::from_raw(ptr));
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn zeus_utils_alert_engine_reset(ptr: *mut ZeusAlertEngineBox) {
+    if let Some(b) = ptr.as_mut() {
+        b.0.reset();
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn zeus_utils_alert_engine_set_thresholds(
+    ptr: *mut ZeusAlertEngineBox,
+    t: ZeusAlertThresholds,
+) {
+    if let Some(b) = ptr.as_mut() {
+        b.0.set_thresholds(AlertThresholds {
+            cpu_percent: t.cpu_percent,
+            gpu_percent: t.gpu_percent,
+            fan_rpm: t.fan_rpm,
+            temp_c: t.temp_c,
+            memory_percent: t.memory_percent,
+            disk_low_bytes: t.disk_low_bytes,
+            cooldown_s: t.cooldown_s,
+            sustained_samples: t.sustained_samples,
+        });
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn zeus_utils_alert_engine_eval(
+    ptr: *mut ZeusAlertEngineBox,
+    sample: ZeusAlertSample,
+    enabled: i32,
+    now_s: f64,
+) -> u32 {
+    let Some(b) = ptr.as_mut() else { return 0 };
+    b.0.evaluate(
+        AlertSample {
+            cpu_percent: sample.cpu_percent,
+            gpu_percent: sample.gpu_percent,
+            fan_rpm: sample.fan_rpm,
+            temp_c: sample.temp_c,
+            memory_percent: sample.memory_percent,
+            memory_pressure_level: sample.memory_pressure_level,
+            disk_free_bytes: sample.disk_free_bytes,
+            disk_total_bytes: sample.disk_total_bytes,
+            network_online: sample.network_online != 0,
+        },
+        enabled != 0,
+        now_s,
+    )
 }

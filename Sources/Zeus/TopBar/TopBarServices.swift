@@ -368,9 +368,11 @@ final class TopBarServices {
         let currentMeta = Self.outputDeviceMeta(for: device)
         previousOutputMeta = currentMeta
         if let priorMeta, SettingsStore.shared.bool("audio.headphoneQuiet"),
-           let current = currentVolume(),
-           let drop = HeadphoneQuiet.drop(symbol: priorMeta.symbol, name: priorMeta.name, current: String(current)) {
-            SystemVolumeControl.setScalar(Float(drop.unit), device: device)
+           let current = currentVolume() {
+            let ceiling = HeadphoneQuiet.parseCeiling(SettingsStore.shared.string(HeadphoneQuiet.ceilingSettingID))
+            if let drop = HeadphoneQuiet.drop(symbol: priorMeta.symbol, name: priorMeta.name, current: String(current), ceiling: ceiling) {
+                SystemVolumeControl.setScalar(Float(drop.unit), device: device)
+            }
         }
         lastVolume = currentVolume() ?? -1
         VoiceLog.log("cue", "volume listener on output device \(device), volume \(lastVolume)")
