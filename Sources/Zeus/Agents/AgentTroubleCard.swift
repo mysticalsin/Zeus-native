@@ -14,6 +14,8 @@ enum NotchControllerBridge {
     }
     static func alertHover(_ hovered: Bool) { controller?.setAlertHovered(hovered) }
     static func closePeek() { if controller?.model.presentation == .peek { controller?.show(.closed) } }
+    /// Close the open panel even when pinned (the header X).
+    static func dismissExplicitly() { controller?.dismissExplicitly() }
     static func stopAll() { controller?.stopAllSupervised() }
     static func applyScreenSharePolicy(visibleInShare: Bool) { controller?.applyScreenSharePolicy(visibleInShare: visibleInShare) }
 

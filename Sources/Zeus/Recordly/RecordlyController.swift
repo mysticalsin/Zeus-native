@@ -328,7 +328,9 @@ final class RecordlyController {
             if let stable = displays.first(where: { $0.id == id })?.stableID {
                 defaults.set(stable, forKey: Self.rememberedDisplayKey)
             }
-            refreshThumbnail(force: false)
+            // Clicking a monitor must refresh the still even when the same display stayed selected.
+            screenRecordingGranted = RecordlyPermissionGate.screenRecordingReady()
+            refreshThumbnail(force: true)
         }
     }
 

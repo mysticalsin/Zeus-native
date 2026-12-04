@@ -289,10 +289,13 @@ struct TopBarHeader: View {
         } else {
         let quickTabs = dailyQuickTabs
         let hasEarbuds = topBar.earbudsStatus != nil
-        let mainSpacing: CGFloat = quickTabs.isEmpty ? GlanceTopBar.tabSpacing : (hasEarbuds ? 4 : 6)
-        let compactPadding: CGFloat = quickTabs.isEmpty ? GlanceTopBar.tabPadding : (hasEarbuds ? 6 : 7)
-        let quickWidth: CGFloat = hasEarbuds ? 22 : 24
-        HStack(spacing: 6) {
+        let tight = !quickTabs.isEmpty || hasEarbuds
+        let crowded = !quickTabs.isEmpty && hasEarbuds
+        let mainSpacing: CGFloat = crowded ? 2 : (tight ? 3 : 5)
+        let compactPadding: CGFloat = crowded ? 3 : (tight ? 4 : 6)
+        let quickWidth: CGFloat = crowded ? 20 : 22
+        let circleSize: CGFloat = crowded ? 28 : GlanceTopBar.moreSize
+        HStack(spacing: crowded ? 4 : (tight ? 5 : 6)) {
             HStack(spacing: mainSpacing) {
                 ForEach(rowTabs) { tab in item(tab, unselectedPadding: compactPadding) }
             }
@@ -302,10 +305,10 @@ struct TopBarHeader: View {
             .background(Capsule().fill(GlanceTint.capsule))
             .overlay(Capsule().strokeBorder(GlanceTint.capsuleRim, lineWidth: 1))
             if !quickTabs.isEmpty {
-                HStack(spacing: hasEarbuds ? 1 : 2) {
+                HStack(spacing: crowded ? 1 : 2) {
                     ForEach(quickTabs) { tab in quickItem(tab, width: quickWidth) }
                 }
-                .padding(.horizontal, hasEarbuds ? 4 : 5)
+                .padding(.horizontal, crowded ? 3 : 4)
                 .padding(.vertical, GlanceTopBar.capsuleInset.height)
                 .frame(height: GlanceTopBar.tabRowHeight)
                 .background(Capsule().fill(GlanceTint.capsule))
@@ -324,38 +327,69 @@ struct TopBarHeader: View {
                         .foregroundStyle(Theme.cloudSecondary)
                         .lineLimit(1)
                 }
-                .padding(.horizontal, 7)
+                .padding(.horizontal, 6)
                 .frame(height: 24)
-                .frame(maxWidth: quickTabs.isEmpty ? nil : 148)
+                .frame(maxWidth: quickTabs.isEmpty ? 148 : 96)
                 .layoutPriority(1)
                 .background(Capsule().fill(Color.white.opacity(0.08)))
                 .overlay(Capsule().strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
-                .padding(.trailing, 2)
+                .padding(.trailing, 1)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(earbuds.accessibilityLabel)
             }
-            Button { MoreMenu.show(topBar: topBar) } label: {
-                Image(systemName: "ellipsis")
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(Color.white.opacity(0.85))
-                    .frame(width: GlanceTopBar.moreSize, height: GlanceTopBar.moreSize)
-                    .background(Circle().fill(GlanceTint.more))
-                    .contentShape(Circle())
+            HStack(spacing: tight ? 4 : 6) {
+                headerCircleButton(symbol: "gearshape", label: "Settings", hint: "Opens Zeus Settings.",
+                                   identifier: "notch.settings", size: circleSize) {
+                    topBar.openSettings()
+                }
+                headerCircleButton(symbol: "xmark", label: "Close", hint: "Closes the notch panel.",
+                                   identifier: "notch.close", size: circleSize) {
+                    NotchControllerBridge.dismissExplicitly()
+                }
+                Button { MoreMenu.show(topBar: topBar) } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(Color.white.opacity(0.85))
+                        .frame(width: circleSize, height: circleSize)
+                        .background(Circle().fill(GlanceTint.more))
+                        .contentShape(Circle())
+                }
+                .buttonStyle(PressableStyle())
+                .help("More")
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("More")
+                .accessibilityHint("Opens a menu with settings and the Zeus pointer toggle.")
+                .accessibilityAddTraits(.isButton)
+                .accessibilityIdentifier("notch.more")
+                .accessibilityAction { MoreMenu.show(topBar: topBar) }
             }
-            .buttonStyle(PressableStyle())
-            .help("More")
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("More")
-            .accessibilityHint("Opens a menu with settings and the Zeus pointer toggle.")
-            .accessibilityAddTraits(.isButton)
-            .accessibilityIdentifier("notch.more")
-            .accessibilityAction { MoreMenu.show(topBar: topBar) }
         }
         .frame(height: GlanceTopBar.tabRowHeight)
         // N9 (parity/N9-glance-switch): new label appears at once; pill slides about 3 frames later
         // (~50 ms) and settles by about 420 ms. Labels use a blur-out removal, not a shared spring.
         .animation(nil, value: topBar.selectedTab)
         }
+    }
+
+    private func headerCircleButton(symbol: String, label: String, hint: String, identifier: String,
+                                    size: CGFloat = GlanceTopBar.moreSize,
+                                    action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(Color.white.opacity(0.85))
+                .frame(width: size, height: size)
+                .background(Circle().fill(GlanceTint.more))
+                .contentShape(Circle())
+        }
+        .buttonStyle(PressableStyle())
+        .help(label)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
+        .accessibilityHint(hint)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier(identifier)
+        .accessibilityAction { action() }
     }
 
     /// At most fourteen tabs, in your order; the selected one always shows.

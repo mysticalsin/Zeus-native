@@ -282,4 +282,70 @@ struct InteractiveUICloseButtonProofTests {
         #expect(!presenter.penShouldStop(second))
         #expect(!presenter.penShouldStop(first))
     }
+
+    @Test func topBarHeaderExposesSettingsAndCloseControlsAndDismissesPinnedNotch() {
+        _ = NSApplication.shared
+        let screen = CGRect(x: 0, y: 0, width: 1512, height: 982)
+        let topBar = makeTopBar()
+        topBar.earbudsStatus = TopBarEarbudsStatus(name: "AirPods Pro")
+        let controller = NotchController()
+        #if DEBUG
+        controller.frameOverride = screen
+        #endif
+        controller.topBar = topBar
+        controller.pointer = { CGPoint(x: 756, y: 950) }
+        controller.isPolyglotPinned = { true }
+        let priorBridge = NotchControllerBridge.controller
+        NotchControllerBridge.controller = controller
+        defer {
+            controller.show(.closed)
+            NotchControllerBridge.controller = priorBridge
+        }
+
+        // Open on pinned Polyglot: automatic outside-click stays open, explicit header X closes.
+        topBar.selectedTab = .polyglot
+        controller.show(.panel)
+        #expect(controller.model.presentation == .panel)
+        controller.dismissAutomatically()
+        #expect(controller.model.presentation == .panel, "pinned Polyglot stays open on automatic dismissal")
+        NotchControllerBridge.dismissExplicitly()
+        #expect(controller.model.presentation == .closed, "header X closes even when Polyglot is pinned")
+
+        // Measure unconstrained intrinsic width with the widest tab ("Clipboard"), daily quick tabs, earbuds pill, and Settings/Close/More.
+        topBar.selectedTab = .clipboard
+        let headerWidth = GlanceTopBar.bodyWidth - GlanceTopBar.tabRowInset - GlanceTopBar.rowTrailing
+        let headerView = TopBarHeader(
+            topBar: topBar,
+            agentCount: 2,
+            needsYou: false,
+            notchWidth: GlanceTopBar.closedSize.width,
+            height: GlanceTopBar.tabRowHeight
+        )
+        let unconstrained = FirstMouseHostingView(rootView: headerView)
+        unconstrained.layoutSubtreeIfNeeded()
+        #expect(unconstrained.acceptsFirstMouse(for: nil))
+        #expect(unconstrained.fittingSize.width <= headerWidth, "unconstrained TopBarHeader must fit within open notch body width")
+
+        let panel = BorderlessKeyPanel(
+            contentRect: NSRect(x: 100, y: 100, width: headerWidth, height: GlanceTopBar.tabRowHeight),
+            nonActivating: true,
+            level: .floating
+        )
+        defer { panel.orderOut(nil) }
+        let hosting = FirstMouseHostingView(rootView: headerView.frame(width: headerWidth, height: GlanceTopBar.tabRowHeight))
+        panel.contentView = hosting
+        hosting.layoutSubtreeIfNeeded()
+        #expect(hosting.hitTest(NSPoint(x: headerWidth - 14, y: GlanceTopBar.tabRowHeight / 2)) != nil)
+        #expect(hosting.hitTest(NSPoint(x: headerWidth - 46, y: GlanceTopBar.tabRowHeight / 2)) != nil)
+        #expect(hosting.hitTest(NSPoint(x: headerWidth - 78, y: GlanceTopBar.tabRowHeight / 2)) != nil)
+
+        // Settings window origin sits strictly below the closed notch band + offset so traffic lights are never overlapped.
+        let visible = CGRect(x: 0, y: 0, width: 1512, height: 944)
+        for offset: CGFloat in [0, 8, 24] {
+            let origin = GlanceSettingsWindowController.frameOriginBelowNotch(size: GS.size, visible: visible, topOffset: offset)
+            let clearance = max(18, offset + NotchClosedBodyLayout.belowNotch + 12)
+            #expect(origin.y + GS.size.height <= visible.maxY - clearance + 1)
+            #expect(origin.y >= visible.minY)
+        }
+    }
 }

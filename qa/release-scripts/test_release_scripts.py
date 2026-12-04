@@ -206,6 +206,88 @@ class ReleaseScripts(unittest.TestCase):
         self.assertTrue((resources / "Zeus_Zeus.bundle/resource.txt").is_file())
         self.assertEqual(sorted(p.name for p in resources.glob("*Tests.bundle")), [])
 
+    def test_bundle_extension_stamp_skips_unchanged_and_rebuilds_on_source_or_lock_change(self):
+        self.bundle_fixture()
+        ext = self.root / "extension"
+        (ext / "src").mkdir(parents=True, exist_ok=True)
+        (ext / "src/bg.ts").write_text("export const version = 1;\n")
+        (ext / "package.json").write_text('{"name":"zeus-ext","version":"1.0.0"}\n')
+        (ext / "package-lock.json").write_text('{"lockfileVersion":3,"packages":{"":{"version":"1.0.0"}}}\n')
+        (ext / "tsconfig.json").write_text('{"compilerOptions":{"strict":true}}\n')
+        # Replace mock npm with one that simulates npm ci and npm run build outputs + optional failure.
+        npm_mock = self.bin / "npm"
+        npm_mock.write_text(f"#!{sys.executable}\n" + r'''
+import json, os, pathlib, sys
+args = sys.argv[1:]
+with open(os.environ["ZEUS_TEST_LOG"], "a") as log:
+    log.write(json.dumps(["npm"] + args) + "\n")
+if args[:1] == ["ci"]:
+    pathlib.Path("node_modules").mkdir(parents=True, exist_ok=True)
+elif args[:1] == ["run"] and "build" in args:
+    if os.environ.get("FAIL_NPM_BUILD") == "1":
+        sys.exit(1)
+    pathlib.Path("dist").mkdir(parents=True, exist_ok=True)
+    pathlib.Path("dist/background.js").write_text("built")
+''')
+        npm_mock.chmod(0o755)
+        shutil.rmtree(ext / "node_modules")
+
+        def npm_calls():
+            return [c for c in self.commands() if c[0] == "npm"]
+
+        # 1. Cold build runs npm ci + npm run build and stamps node_modules without shipping stamps into Zeus.app.
+        first = self.run_script("bundle.sh", SIGN_IDENTITY="-")
+        self.assertEqual(first.returncode, 0, first.stderr)
+        self.assertEqual(npm_calls(), [["npm", "ci", "--silent"], ["npm", "run", "-s", "build"]])
+        self.assertTrue((ext / "node_modules/.zeus-extension.stamp").is_file())
+        self.assertTrue((ext / "node_modules/.zeus-lock.stamp").is_file())
+        shipped_ext = self.root / "build/Zeus.app/Contents/Resources/ChromeExtension"
+        self.assertTrue((shipped_ext / "dist/background.js").is_file())
+        self.assertFalse((shipped_ext / "node_modules").exists())
+
+        # 2. Unchanged second build skips both npm ci and npm run build.
+        self.log.unlink()
+        second = self.run_script("bundle.sh", SIGN_IDENTITY="-")
+        self.assertEqual(second.returncode, 0, second.stderr)
+        self.assertIn("bundle: extension up to date", second.stdout)
+        self.assertEqual(npm_calls(), [])
+
+        # 3. Source-only change runs npm run build without rerunning npm ci.
+        self.log.unlink()
+        (ext / "src/bg.ts").write_text("export const version = 2;\n")
+        third = self.run_script("bundle.sh", SIGN_IDENTITY="-")
+        self.assertEqual(third.returncode, 0, third.stderr)
+        self.assertEqual(npm_calls(), [["npm", "run", "-s", "build"]])
+
+        # 4. Lockfile change runs both npm ci and npm run build.
+        self.log.unlink()
+        (ext / "package-lock.json").write_text('{"lockfileVersion":3,"packages":{"":{"version":"1.0.1"}}}\n')
+        fourth = self.run_script("bundle.sh", SIGN_IDENTITY="-")
+        self.assertEqual(fourth.returncode, 0, fourth.stderr)
+        self.assertEqual(npm_calls(), [["npm", "ci", "--silent"], ["npm", "run", "-s", "build"]])
+
+        # 5. Failed npm run build clears any stale stamp so the next run never trusts stale dist/.
+        self.log.unlink()
+        (ext / "src/bg.ts").write_text("export const version = 3;\n")
+        failed = self.run_script("bundle.sh", SIGN_IDENTITY="-", FAIL_NPM_BUILD="1")
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertFalse((ext / "node_modules/.zeus-extension.stamp").exists())
+
+        # 6. Recovery build after failure rebuilds and re-writes the extension stamp without rerunning npm ci.
+        self.log.unlink()
+        recovered = self.run_script("bundle.sh", SIGN_IDENTITY="-")
+        self.assertEqual(recovered.returncode, 0, recovered.stderr)
+        self.assertEqual(npm_calls(), [["npm", "run", "-s", "build"]])
+        self.assertTrue((ext / "node_modules/.zeus-extension.stamp").is_file())
+
+        # 7. Deleting dist/ forces a rebuild even when stamps match.
+        self.log.unlink()
+        shutil.rmtree(ext / "dist")
+        rebuilt = self.run_script("bundle.sh", SIGN_IDENTITY="-")
+        self.assertEqual(rebuilt.returncode, 0, rebuilt.stderr)
+        self.assertEqual(npm_calls(), [["npm", "run", "-s", "build"]])
+        self.assertTrue((ext / "dist/background.js").is_file())
+
     def test_release_requires_identity_and_profile_before_build(self):
         self.package_fixture()
         result = self.run_script("package.sh", RELEASE="1")

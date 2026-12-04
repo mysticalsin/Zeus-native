@@ -707,7 +707,7 @@ private struct RecordlyDisplayDiagram: View {
                             display: display, position: index, size: tile.rect.size,
                             selected: recordly.isSelected(.display(id: display.id)),
                             live: recordly.showsRunning,
-                            selectable: displays.count > 1 && recordly.canChooseSource,
+                            selectable: recordly.canChooseSource,
                             thumbnail: recordly.thumbnail
                         ) { recordly.selectSource(.display(id: display.id)) }
                         .position(x: inset + tile.rect.midX, y: inset + tile.rect.midY)
@@ -733,7 +733,9 @@ private struct RecordlyDisplayTile: View {
         if selectable {
             Button(action: action) { tile }
                 .buttonStyle(.plain)
+                .help("Click to preview this display")
                 .accessibilityLabel(RecordlyDisplayChoice.spokenLabel(display, position: position))
+                .accessibilityHint("Refreshes the live still of this display")
                 .accessibilityAddTraits(selected ? .isSelected : [])
                 .accessibilityIdentifier("record.source.display.\(position + 1)")
         } else {

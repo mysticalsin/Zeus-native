@@ -6232,6 +6232,10 @@
             {
               "file": "Tests/ZeusAppTests/TalkVisualTurnTests.swift",
               "function": "revealsOfOneTurnShareOneSceneAndOnlyAdvanceItsRevision"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TalkVisualTurnTests.swift",
+              "function": "explainAskRouteTablesDispatchAcrossAllShardsThroughExplainHost"
             }
           ]
         },
@@ -9110,6 +9114,10 @@
             {
               "file": "Tests/ZeusAppTests/InteractiveUICloseButtonProofTests.swift",
               "function": "pointingFirstHoldEnsuresDesktopHistoryAndTalkVisualPenStopsOnlyWhenCleared"
+            },
+            {
+              "file": "Tests/ZeusAppTests/InteractiveUICloseButtonProofTests.swift",
+              "function": "topBarHeaderExposesSettingsAndCloseControlsAndDismissesPinnedNotch"
             }
           ]
         },

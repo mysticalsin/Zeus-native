@@ -588,7 +588,9 @@ final class BuddyController: NSObject {
     }
 
     private func clampedToScreen(_ point: CGPoint) -> CGPoint {
-        let screen = NSScreen.screens.first { $0.frame.contains(point) } ?? NSScreen.main ?? NSScreen.screens[0]
+        guard let screen = NSScreen.screens.first(where: { $0.frame.contains(point) }) ?? NSScreen.main ?? NSScreen.screens.first else {
+            return point
+        }
         let frame = screen.frame.insetBy(dx: 20, dy: 20)
         return CGPoint(x: min(max(point.x, frame.minX), frame.maxX), y: min(max(point.y, frame.minY), frame.maxY))
     }
