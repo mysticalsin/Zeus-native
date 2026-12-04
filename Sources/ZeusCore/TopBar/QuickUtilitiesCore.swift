@@ -2,6 +2,8 @@ import Foundation
 
 /// Pure policies for Quit All, Radial Menu geometry, and Cleaning Lock fail-safe state machine.
 public enum QuitAllPolicy {
+    public static let excludedAppsSettingID = "utilities.quitExcludedApps"
+
     /// Core macOS processes that are never quit by Quit All.
     public static let alwaysProtected: Set<String> = [
         "com.apple.finder",
@@ -24,21 +26,39 @@ public enum QuitAllPolicy {
         }
     }
 
+    public static func parseExcluded(_ raw: String) -> Set<String> {
+        Set(
+            raw.split(whereSeparator: { $0 == "," || $0 == "\n" || $0 == ";" })
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+        )
+    }
+
     public static func targets(
         running: [AppInfo],
         ownBundleID: String,
-        userExcluded: Set<String> = []
+        userExcluded: Set<String> = [],
+        frontmostBundleID: String? = nil,
+        excludeFrontmost: Bool = false
     ) -> [AppInfo] {
         var protected = alwaysProtected
         if !ownBundleID.isEmpty { protected.insert(ownBundleID) }
+        if excludeFrontmost, let front = frontmostBundleID, !front.isEmpty {
+            protected.insert(front)
+        }
         protected.formUnion(userExcluded)
-        return running.filter { $0.isRegular && !$0.bundleID.isEmpty && !protected.contains($0.bundleID) }
+        return running.filter {
+            $0.isRegular && !$0.bundleID.isEmpty
+                && !protected.contains($0.bundleID)
+                && !protected.contains($0.name)
+        }
     }
 }
 
 /// Pure polar hit-testing for the opt-in radial quick-action menu.
 public enum RadialMenuGeometry {
     public static let settingID = "utilities.radialMenu"
+    public static let profileSettingID = "utilities.radialProfile"
 
     /// Returns the sector index (`0..<count`) for pointer offset `(dx, dy)` from the menu center
     /// (top = 0, clockwise), or `nil` when inside the cancel dead-zone or invalid.
@@ -54,6 +74,19 @@ public enum RadialMenuGeometry {
         let shifted = (angle + slice / 2).truncatingRemainder(dividingBy: 2 * .pi)
         let index = Int(floor(shifted / slice))
         return max(0, min(count - 1, index))
+    }
+}
+
+/// Cleaning Mode overlay presentation style.
+public enum CleaningLockOverlayStyle: String, CaseIterable, Sendable {
+    case opaqueBlack = "Opaque Black"
+    case compactIndicator = "Compact Indicator"
+
+    public static let settingID = "cleaning.overlayStyle"
+    public static let choices: [String] = allCases.map(\.rawValue)
+
+    public static func resolve(_ raw: String) -> Self {
+        Self(rawValue: raw) ?? .opaqueBlack
     }
 }
 

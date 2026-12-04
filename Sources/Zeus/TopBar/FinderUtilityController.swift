@@ -17,20 +17,38 @@ final class FinderUtilityController {
 
     private static let accessibilityKey = "utilities.finder"
 
+    struct MountedDMGOffer: Equatable, Sendable {
+        var volumePath: String
+        var appName: String
+        var backingDMGPath: String?
+        var requiresExplicitTrashConfirmation: Bool
+    }
+
     private(set) var lastInstallStatus: String?
+    private(set) var pendingDMGOffer: MountedDMGOffer?
     @ObservationIgnored private let state = FinderCutTapState()
     @ObservationIgnored private var runner: FinderCutTapRunner?
     @ObservationIgnored private var activationObserver: NSObjectProtocol?
+    @ObservationIgnored private var mountObserver: NSObjectProtocol?
+    @ObservationIgnored private var dmgOfferAlertOpen = false
 
     func sync() {
         guard !TopBarStyle.isSnapshot, !StartupPolicy.current.isQA else {
             stop()
             return
         }
-        let enabled = SettingsStore.shared.bool(FinderCutPastePolicy.settingID)
-        state.setEnabled(enabled)
-        guard enabled else {
-            stop()
+        let store = SettingsStore.shared
+        let cutPaste = store.bool(FinderCutPastePolicy.settingID)
+        let f2Rename = store.bool(FinderCutPastePolicy.f2RenameSettingID)
+        let pasteImage = store.bool(FinderCutPastePolicy.pasteImageAsPNGSettingID)
+        let dmgAutoWatch = store.bool(DMGInstallPolicy.autoWatchSettingID)
+
+        syncMountWatcher(enabled: dmgAutoWatch)
+
+        let tapNeeded = cutPaste || f2Rename || pasteImage
+        state.setConfig(cutPaste: cutPaste, f2Rename: f2Rename, pasteImageAsPNG: pasteImage)
+        guard tapNeeded else {
+            stopTapAndActivationOnly()
             return
         }
         let front = NSWorkspace.shared.frontmostApplication
@@ -57,13 +75,26 @@ final class FinderUtilityController {
             return
         }
         if runner == nil {
-            let created = FinderCutTapRunner(state: state)
+            let created = FinderCutTapRunner(state: state) {
+                Task { @MainActor in
+                    FinderUtilityController.shared.pasteClipboardImageIntoFinder()
+                }
+            }
             runner = created
             created.start()
         }
     }
 
+    func updateClipboardImageState(_ hasImageWithoutFiles: Bool) {
+        state.setClipboardHasImageWithoutFiles(hasImageWithoutFiles)
+    }
+
     func stop() {
+        stopTapAndActivationOnly()
+        syncMountWatcher(enabled: false)
+    }
+
+    private func stopTapAndActivationOnly() {
         stopTapOnly()
         if let activationObserver {
             NSWorkspace.shared.notificationCenter.removeObserver(activationObserver)
@@ -76,6 +107,152 @@ final class FinderUtilityController {
     private func stopTapOnly() {
         runner?.stop()
         runner = nil
+    }
+
+    private func syncMountWatcher(enabled: Bool) {
+        if enabled {
+            guard mountObserver == nil else { return }
+            mountObserver = NSWorkspace.shared.notificationCenter.addObserver(
+                forName: NSWorkspace.didMountNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] notification in
+                let path = (notification.userInfo?[NSWorkspace.volumeURLUserInfoKey] as? URL)?.path
+                guard let path else { return }
+                MainActor.assumeIsolated {
+                    self?.inspectMountedVolume(atPath: path)
+                }
+            }
+        } else if let mountObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(mountObserver)
+            self.mountObserver = nil
+            pendingDMGOffer = nil
+        }
+    }
+
+    private func inspectMountedVolume(atPath volumePath: String) {
+        guard SettingsStore.shared.bool(DMGInstallPolicy.autoWatchSettingID) else { return }
+        Task { @MainActor [weak self] in
+            let offer = await Task.detached(priority: .utility) {
+                await Self.evaluateMountedVolumeOffMain(volumePath: volumePath)
+            }.value
+            guard let self, let offer else { return }
+            self.pendingDMGOffer = offer
+            self.presentMountedDMGOffer(offer)
+        }
+    }
+
+    private nonisolated static func evaluateMountedVolumeOffMain(volumePath: String) async -> MountedDMGOffer? {
+        let fm = FileManager.default
+        guard let entries = try? fm.contentsOfDirectory(atPath: volumePath) else { return nil }
+        let backingImage = await backingImagePath(forMountPoint: volumePath)
+        guard let backingImage else { return nil }
+        let hasQuarantine = getxattr(backingImage, "com.apple.quarantine", nil, 0, 0, 0) > 0
+        let downloadsDir = fm.homeDirectoryForCurrentUser.appendingPathComponent("Downloads").path
+        let decision = DMGInstallPolicy.evaluateMountedVolume(
+            autoWatchEnabled: true,
+            volumePath: volumePath,
+            topLevelEntries: entries,
+            backingImagePath: backingImage,
+            downloadsDirectory: downloadsDir,
+            hasQuarantineAttribute: hasQuarantine
+        )
+        guard case .offerInstall(let appName, let needsConfirm) = decision else { return nil }
+        return MountedDMGOffer(
+            volumePath: volumePath,
+            appName: appName,
+            backingDMGPath: backingImage,
+            requiresExplicitTrashConfirmation: needsConfirm
+        )
+    }
+
+    private nonisolated static func backingImagePath(forMountPoint mountPoint: String) async -> String? {
+        let info = await runProcess("/usr/bin/hdiutil", ["info", "-plist"], captureStdout: true)
+        guard info.status == 0,
+              let plist = try? PropertyListSerialization.propertyList(from: info.stdout, options: [], format: nil) as? [String: Any],
+              let images = plist["images"] as? [[String: Any]] else { return nil }
+        for image in images {
+            guard let entities = image["system-entities"] as? [[String: Any]] else { continue }
+            if entities.contains(where: { ($0["mount-point"] as? String) == mountPoint }) {
+                return image["image-path"] as? String
+            }
+        }
+        return nil
+    }
+
+    private func presentMountedDMGOffer(_ offer: MountedDMGOffer) {
+        guard !dmgOfferAlertOpen else { return }
+        dmgOfferAlertOpen = true
+        defer { dmgOfferAlertOpen = false }
+        let alert = NSAlert()
+        alert.messageText = "Install \(offer.appName)?"
+        if offer.requiresExplicitTrashConfirmation {
+            alert.informativeText = "Copy \(offer.appName) to /Applications with a rollback backup. The disk image is outside Downloads and will only be moved to Trash if you choose Install & Trash."
+            alert.addButton(withTitle: "Install (Keep DMG)")
+            alert.addButton(withTitle: "Install & Trash DMG")
+            alert.addButton(withTitle: "Cancel")
+        } else {
+            alert.informativeText = "Copy \(offer.appName) to /Applications with a rollback backup and eject the volume."
+            alert.addButton(withTitle: "Install & Trash DMG")
+            alert.addButton(withTitle: "Install (Keep DMG)")
+            alert.addButton(withTitle: "Cancel")
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        let response = alert.runModal()
+        pendingDMGOffer = nil
+        guard response != .alertThirdButtonReturn, let dmgPath = offer.backingDMGPath else { return }
+        let trashDMG = offer.requiresExplicitTrashConfirmation
+            ? (response == .alertSecondButtonReturn)
+            : (response == .alertFirstButtonReturn)
+        installDMG(at: URL(fileURLWithPath: dmgPath), trashDMG: trashDMG) { _ in }
+    }
+
+    /// Writes the clipboard image as a timestamped PNG into the active Finder window folder (or Desktop).
+    func pasteClipboardImageIntoFinder() {
+        let board = NSPasteboard.general
+        guard let image = NSImage(pasteboard: board),
+              let tiff = image.tiffRepresentation,
+              let rep = NSBitmapImageRep(data: tiff),
+              let pngData = rep.representation(using: .png, properties: [:]) else { return }
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyyMMdd-HHmmss"
+        let baseName = "Image-\(formatter.string(from: Date()))"
+        Task { @MainActor [weak self] in
+            let savedPath = await Task.detached(priority: .userInitiated) {
+                let dir = await Self.activeFinderDirectory()
+                let fm = FileManager.default
+                var url = dir.appendingPathComponent("\(baseName).png")
+                var suffix = 2
+                while fm.fileExists(atPath: url.path) {
+                    url = dir.appendingPathComponent("\(baseName)-\(suffix).png")
+                    suffix += 1
+                }
+                do {
+                    try pngData.write(to: url, options: .atomic)
+                    return url.path
+                } catch {
+                    return nil as String?
+                }
+            }.value
+            if let savedPath {
+                self?.lastInstallStatus = "Saved \(URL(fileURLWithPath: savedPath).lastPathComponent)"
+            }
+        }
+    }
+
+    private nonisolated static func activeFinderDirectory() async -> URL {
+        let res = await runProcess(
+            "/usr/bin/osascript",
+            ["-e", "tell application \"Finder\" to if (count of Finder windows) > 0 then POSIX path of (target of front Finder window as alias)"],
+            captureStdout: true
+        )
+        if res.status == 0,
+           let raw = String(data: res.stdout, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !raw.isEmpty,
+           FileManager.default.fileExists(atPath: raw) {
+            return URL(fileURLWithPath: raw, isDirectory: true)
+        }
+        return FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Desktop", isDirectory: true)
     }
 
     /// Explicit user-triggered `.dmg` install: mounts read-only with `-nobrowse`, preserves a rollback copy
@@ -220,6 +397,7 @@ final class FinderUtilityController {
             return rollbacksDir.appendingPathComponent(URL(fileURLWithPath: rollback).lastPathComponent)
         }
         var movedToRollback = false
+        var installedOK = false
         do {
             if let rollbackURL {
                 // Keep a rollback copy in Zeus Support/Rollbacks before replacing an existing installed app.
@@ -230,9 +408,7 @@ final class FinderUtilityController {
                 movedToRollback = true
             }
             try fm.copyItem(at: URL(fileURLWithPath: plan.sourceAppPath), to: destURL)
-            if trashDMG {
-                try? fm.trashItem(at: dmgURL, resultingItemURL: nil)
-            }
+            installedOK = true
             outcome = "Installed \(plan.appName) to Applications."
         } catch {
             if movedToRollback, let rollbackURL {
@@ -244,6 +420,9 @@ final class FinderUtilityController {
             outcome = "Install failed: \(error.localizedDescription)"
         }
         await detach()
+        if installedOK && trashDMG {
+            try? fm.trashItem(at: dmgURL, resultingItemURL: nil)
+        }
         return outcome
     }
 }
@@ -253,16 +432,25 @@ private final class FinderCutTapState: @unchecked Sendable {
 
     struct Storage {
         var enabled = false
+        var f2Rename = false
+        var pasteImageAsPNG = false
+        var clipboardHasImageWithoutFiles = false
         var frontBundleID: String?
         var frontPID: pid_t = 0
         var policy = FinderCutPastePolicy.State()
     }
 
-    func setEnabled(_ on: Bool) {
+    func setConfig(cutPaste: Bool, f2Rename: Bool, pasteImageAsPNG: Bool) {
         lock.withLock {
-            $0.enabled = on
-            if !on { $0.policy.clear() }
+            $0.enabled = cutPaste
+            $0.f2Rename = f2Rename
+            $0.pasteImageAsPNG = pasteImageAsPNG
+            if !cutPaste { $0.policy.clear() }
         }
+    }
+
+    func setClipboardHasImageWithoutFiles(_ hasImage: Bool) {
+        lock.withLock { $0.clipboardHasImageWithoutFiles = hasImage }
     }
 
     func setFrontApp(bundleID: String?, pid: pid_t) {
@@ -283,6 +471,7 @@ private final class FinderCutTapState: @unchecked Sendable {
     func decide(
         frontBundleID: String?,
         focusedRole: String?,
+        keyCode: UInt16,
         character: String,
         command: Bool,
         option: Bool,
@@ -290,7 +479,7 @@ private final class FinderCutTapState: @unchecked Sendable {
         control: Bool
     ) -> FinderCutPastePolicy.ShortcutAction {
         lock.withLock { storage in
-            storage.policy.handleKeyDown(
+            let primary = storage.policy.handleKeyDown(
                 enabled: storage.enabled,
                 frontmostBundleID: frontBundleID,
                 focusedAXRole: focusedRole,
@@ -300,20 +489,38 @@ private final class FinderCutTapState: @unchecked Sendable {
                 shift: shift,
                 control: control
             )
+            if primary != .passThrough {
+                return primary
+            }
+            return FinderCutPastePolicy.State.evaluateExtraShortcut(
+                f2RenameEnabled: storage.f2Rename,
+                pasteImageEnabled: storage.pasteImageAsPNG,
+                frontmostBundleID: frontBundleID,
+                focusedAXRole: focusedRole,
+                keyCode: keyCode,
+                keyCharacter: character,
+                command: command,
+                option: option,
+                shift: shift,
+                control: control,
+                clipboardHasImageWithoutFiles: storage.clipboardHasImageWithoutFiles
+            )
         }
     }
 }
 
 private final class FinderCutTapRunner: @unchecked Sendable {
     let state: FinderCutTapState
+    let onPasteImageAsPNG: @Sendable () -> Void
     private let lock = NSLock()
     private var thread: Thread?
     private var runLoop: CFRunLoop?
     private var tap: CFMachPort?
     private var stopped = false
 
-    init(state: FinderCutTapState) {
+    init(state: FinderCutTapState, onPasteImageAsPNG: @escaping @Sendable () -> Void) {
         self.state = state
+        self.onPasteImageAsPNG = onPasteImageAsPNG
     }
 
     func start() {
@@ -404,18 +611,20 @@ private final class FinderCutTapRunner: @unchecked Sendable {
         }
         let flags = event.flags
         let command = flags.contains(.maskCommand)
-        guard command else { return Unmanaged.passUnretained(event) }
-        // Virtual key codes on ANSI/ISO layouts: X = 7, C = 8, V = 9.
+        let isF2 = keyCode == 120
+        guard command || isF2 else { return Unmanaged.passUnretained(event) }
+        // Virtual key codes on ANSI/ISO layouts: X = 7, C = 8, V = 9, F2 = 120.
         let char: String
         switch keyCode {
         case 7: char = "x"
         case 8: char = "c"
         case 9: char = "v"
+        case 120: char = ""
         default: return Unmanaged.passUnretained(event)
         }
 
         if bundleID != FinderCutPastePolicy.finderBundleID {
-            if char == "c" || char == "x" { state.clear() }
+            if command && (char == "c" || char == "x") { state.clear() }
             return Unmanaged.passUnretained(event)
         }
 
@@ -423,6 +632,7 @@ private final class FinderCutTapRunner: @unchecked Sendable {
         let action = state.decide(
             frontBundleID: bundleID,
             focusedRole: role,
+            keyCode: UInt16(clamping: keyCode),
             character: char,
             command: command,
             option: flags.contains(.maskAlternate),
@@ -438,6 +648,12 @@ private final class FinderCutTapRunner: @unchecked Sendable {
         case .rewritePasteToMove:
             event.flags = flags.union(.maskAlternate) // Cmd+Option+V (Finder Move)
             return Unmanaged.passUnretained(event)
+        case .rewriteF2ToReturn:
+            event.setIntegerValueField(.keyboardEventKeycode, value: 36) // Return (Finder rename)
+            return Unmanaged.passUnretained(event)
+        case .pasteImageAsPNG:
+            runner.onPasteImageAsPNG()
+            return nil
         }
     }
 

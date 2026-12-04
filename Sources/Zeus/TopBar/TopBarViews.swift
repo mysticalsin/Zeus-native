@@ -1503,10 +1503,30 @@ struct ClipboardPage: View {
     @State private var newTrigger = ""
     @State private var newBody = ""
     @State private var snippetError = ""
+    @State private var previewEntry: ClipboardEntry?
 
     private var filtered: [ClipboardEntry] {
         let found = Set(topBar.clipboard.search(ClipboardSearchState.shared.query).map(\.id))
         return topBar.clipboard.entries.filter { topBar.clipboardFilter.includes($0) && found.contains($0.id) }
+    }
+
+    private func instantPaste(at index: Int) {
+        guard filtered.indices.contains(index) else { return }
+        let entry = filtered[index]
+        if entry.kind == .text || entry.kind == .link {
+            let text = ClipboardAutoClearPolicy.plainText(
+                from: entry.text,
+                cleanLinks: SettingsStore.shared.bool(ClipboardAutoClearPolicy.cleanLinksSettingID)
+            )
+            NotchControllerBridge.controller?.dismissExplicitly()
+            let myPID = ProcessInfo.processInfo.processIdentifier
+            let frontPID = NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0
+            let targetPID = (frontPID > 0 && frontPID != myPID) ? frontPID : MoreMenuTarget.shared.priorPID
+            ScreenUtilitiesController.pasteTextDirect(text, topBar: topBar, targetPID: targetPID)
+        } else {
+            ClipboardMedia.copyBack(entry)
+            topBar.show(.copied(entry.preview))
+        }
     }
 
     var body: some View {
@@ -1666,15 +1686,82 @@ struct ClipboardPage: View {
                     .padding(.vertical, 5)
                     .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.06)))
                 }
+                if let entry = previewEntry {
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(spacing: 6) {
+                            Text(entry.sourceApp ?? "Clipboard preview")
+                                .font(TopBarStyle.label(10.5, .semibold))
+                                .foregroundStyle(Theme.cloudSecondary)
+                            Spacer()
+                            if entry.kind == .file, let first = entry.filePaths.first {
+                                Button("Reveal") {
+                                    NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: first)])
+                                }
+                                .buttonStyle(PressableStyle())
+                                .font(TopBarStyle.label(10, .semibold))
+                                .foregroundStyle(Theme.cloudPrimary)
+                            }
+                            Button("Copy") {
+                                if entry.kind == .text || entry.kind == .link {
+                                    topBar.copyText(entry.text)
+                                } else {
+                                    ClipboardMedia.copyBack(entry)
+                                }
+                                topBar.show(.copied(entry.preview))
+                            }
+                            .buttonStyle(PressableStyle())
+                            .font(TopBarStyle.label(10, .semibold))
+                            .foregroundStyle(Theme.accent)
+                            GlyphButton(symbol: "xmark", size: 9, tint: Theme.cloudQuiet, label: "Close preview") {
+                                previewEntry = nil
+                            }
+                        }
+                        if entry.kind == .image, let thumb = ClipboardMedia.thumbnail(for: entry) {
+                            Image(nsImage: thumb)
+                                .resizable()
+                                .aspectRatio(contentMode: .fit)
+                                .frame(maxWidth: .infinity, maxHeight: 110)
+                                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        } else {
+                            ScrollView {
+                                Text(entry.kind == .file ? entry.filePaths.joined(separator: "\n") : entry.text)
+                                    .font(TopBarStyle.label(11))
+                                    .foregroundStyle(Theme.cloudPrimary)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .textSelection(.enabled)
+                            }
+                            .frame(maxHeight: 96)
+                        }
+                    }
+                    .padding(8)
+                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.08)))
+                }
                 PageScroll(.vertical) {
                     VStack(spacing: 4) {
-                        ForEach(filtered) { entry in
-                            ClipboardRow(entry: entry, topBar: topBar)
+                        ForEach(Array(filtered.enumerated()), id: \.element.id) { index, entry in
+                            ClipboardRow(
+                                entry: entry,
+                                shortcutSlot: index < 9 ? (index + 1) : nil,
+                                topBar: topBar,
+                                onPreview: { previewEntry = (previewEntry?.id == entry.id) ? nil : entry }
+                            )
                         }
                     }
                 }
+                if !TopBarStyle.isSnapshot {
+                    HStack(spacing: 0) {
+                        ForEach(0..<min(9, filtered.count), id: \.self) { idx in
+                            Button("") { instantPaste(at: idx) }
+                                .keyboardShortcut(KeyEquivalent(Character("\(idx + 1)")), modifiers: .command)
+                                .frame(width: 0, height: 0)
+                                .opacity(0)
+                                .accessibilityHidden(true)
+                        }
+                    }
+                    .frame(height: 0)
+                }
                 HStack {
-                    Text("\(filtered.count) of \(topBar.clipboard.entries.count) items. Text stays in memory; images are cached on this Mac until removed. Keeps the latest \(topBar.clipboard.limit), plus pins.")
+                    Text("\(filtered.count) of \(topBar.clipboard.entries.count) items. Cmd+1-9 pastes top clips. Keeps the latest \(topBar.clipboard.limit), plus pins.")
                         .font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudQuiet).lineLimit(1)
                     Spacer()
                 }
@@ -1694,7 +1781,9 @@ struct ClipboardPage: View {
 
 private struct ClipboardRow: View {
     let entry: ClipboardEntry
+    var shortcutSlot: Int? = nil
     let topBar: TopBarModel
+    var onPreview: () -> Void = {}
 
     private var hasThumb: Bool { entry.kind == .image || entry.kind == .file }
     private var symbol: String {
@@ -1758,6 +1847,9 @@ private struct ClipboardRow: View {
             }
             Spacer(minLength: 6)
             if (topBar.hovered == "c\(entry.id)") {
+                GlyphButton(symbol: "eye", size: 10, tint: Theme.cloudSecondary, label: "Preview clip") {
+                    onPreview()
+                }
                 GlyphButton(symbol: entry.pinned ? "pin.slash" : "pin", size: 10, tint: Theme.cloudSecondary, label: entry.pinned ? "Unpin" : "Pin") {
                     topBar.clipboard.togglePin(entry.id)
                 }
@@ -1766,6 +1858,11 @@ private struct ClipboardRow: View {
                     ClipboardMedia.prune(keeping: topBar.clipboard.imageFilesInUse)
                 }
             } else {
+                if let slot = shortcutSlot, !TopBarStyle.isSnapshot {
+                    Text("⌘\(slot)")
+                        .font(TopBarStyle.label(9.5, .medium).monospacedDigit())
+                        .foregroundStyle(Theme.cloudQuiet)
+                }
                 Text(entry.sourceApp ?? "").font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudQuiet).lineLimit(1)
             }
         }
@@ -1854,6 +1951,8 @@ struct ShelfPage: View {
     let topBar: TopBarModel
     /// The stack whose files are laid out in a ribbon, if one is open.
     @State private var openStack: UUID?
+    @State private var showDownloads = false
+    private var floatingShelf: FloatingShelfController { .shared }
 
     var body: some View {
         HStack(spacing: 8) {
@@ -1864,6 +1963,37 @@ struct ShelfPage: View {
                 Text("Drop files here").font(TopBarStyle.label(11.5, .semibold)).foregroundStyle(Theme.cloudPrimary)
                 Text("Drag them out again, AirDrop, or transcribe audio")
                     .font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudQuiet).multilineTextAlignment(.center)
+                if !TopBarStyle.isSnapshot {
+                    HStack(spacing: 5) {
+                        Button("Park Clip") {
+                            floatingShelf.parkClipboardText(topBar: topBar)
+                        }
+                        .buttonStyle(PressableStyle())
+                        .font(TopBarStyle.label(9.5, .semibold))
+                        .foregroundStyle(Theme.cloudPrimary)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(Capsule().fill(Color.white.opacity(0.08)))
+                        if SettingsStore.shared.bool(NotchDownloadsPolicy.settingID) {
+                            Button(showDownloads ? "Shelf" : "Downloads") {
+                                showDownloads.toggle()
+                                if showDownloads { floatingShelf.refreshRecentDownloads() }
+                            }
+                            .buttonStyle(PressableStyle())
+                            .font(TopBarStyle.label(9.5, .semibold))
+                            .foregroundStyle(showDownloads ? Theme.accent : Theme.cloudPrimary)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 3)
+                            .background(Capsule().fill(Color.white.opacity(0.08)))
+                        }
+                        if SettingsStore.shared.bool(NotchDownloadsPolicy.embeddedCameraSettingID) {
+                            GlyphButton(symbol: "camera", size: 9.5, tint: CameraPreviewController.shared.isOpen ? Theme.accent : Theme.cloudSecondary, label: "Camera mirror") {
+                                CameraPreviewController.shared.toggle()
+                            }
+                        }
+                    }
+                    .padding(.top, 2)
+                }
             }
             .frame(width: 220)
             .frame(maxHeight: .infinity)
@@ -1873,21 +2003,92 @@ struct ShelfPage: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 if let fling = topBar.fling { FlingNearbyStrip(fling: fling, topBar: topBar) }
-                PageScroll(.horizontal) {
-                    HStack(spacing: 8) {
-                        if let openStack, case let files = topBar.shelf.filter({ $0.stackID == openStack }), files.count > 1 {
-                            FlingStackRibbon(items: files, topBar: topBar) { self.openStack = nil }
-                        } else {
-                            ForEach(ShelfStacks.cells(topBar.shelf)) { cell in
-                                switch cell {
-                                case .item(let item):
-                                    ShelfCell(item: item, topBar: topBar).contextMenu {
-                                        ShelfBrainMenu(url: item.url, item: item, fling: topBar.fling) { message in
-                                            topBar.show(.hint(message))
+                if showDownloads && !TopBarStyle.isSnapshot && SettingsStore.shared.bool(NotchDownloadsPolicy.settingID) {
+                    PageScroll(.horizontal) {
+                        HStack(spacing: 8) {
+                            ForEach(floatingShelf.recentDownloads) { dl in
+                                VStack(spacing: 4) {
+                                    Image(nsImage: NSWorkspace.shared.icon(forFile: dl.path))
+                                        .resizable()
+                                        .frame(width: 44, height: 44)
+                                    Text(dl.name)
+                                        .font(TopBarStyle.label(9.5, .medium))
+                                        .foregroundStyle(Theme.cloudPrimary)
+                                        .lineLimit(1)
+                                        .frame(width: 80)
+                                    Text(NotchDownloadsPolicy.formatSize(dl.sizeBytes))
+                                        .font(TopBarStyle.label(8.5).monospacedDigit())
+                                        .foregroundStyle(Theme.cloudQuiet)
+                                    HStack(spacing: 2) {
+                                        GlyphButton(symbol: "square.and.arrow.up", size: 8.5, tint: Theme.cloudSecondary, label: "Share \(dl.name)") {
+                                            floatingShelf.shareItems([URL(fileURLWithPath: dl.path)])
+                                        }
+                                        GlyphButton(symbol: "folder", size: 8.5, tint: Theme.cloudSecondary, label: "Reveal \(dl.name)") {
+                                            NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: dl.path)])
                                         }
                                     }
-                                case .stack(let id, let items):
-                                    FlingStackCell(stack: id, items: items, topBar: topBar) { openStack = id }
+                                }
+                                .padding(6)
+                                .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                .onDrag { NSItemProvider(contentsOf: URL(fileURLWithPath: dl.path)) ?? NSItemProvider() }
+                            }
+                            if floatingShelf.recentDownloads.isEmpty {
+                                Text("No recent files in Downloads.")
+                                    .font(TopBarStyle.label(10.5))
+                                    .foregroundStyle(Theme.cloudQuiet)
+                                    .padding(8)
+                            }
+                        }
+                    }
+                } else {
+                    PageScroll(.horizontal) {
+                        HStack(spacing: 8) {
+                            if let openStack, case let files = topBar.shelf.filter({ $0.stackID == openStack }), files.count > 1 {
+                                FlingStackRibbon(items: files, topBar: topBar) { self.openStack = nil }
+                            } else {
+                                if !TopBarStyle.isSnapshot {
+                                    ForEach(floatingShelf.parkedItems) { parked in
+                                        VStack(spacing: 5) {
+                                            Image(systemName: parked.kind == .link ? "link.circle.fill" : "doc.plaintext.fill")
+                                                .font(.system(size: 24, weight: .semibold))
+                                                .foregroundStyle(Theme.accent)
+                                                .frame(width: 48, height: 48)
+                                            Text(parked.title)
+                                                .font(TopBarStyle.label(9.5, .medium))
+                                                .foregroundStyle(Theme.cloudPrimary)
+                                                .lineLimit(1)
+                                                .frame(width: 82)
+                                            HStack(spacing: 2) {
+                                                GlyphButton(symbol: "doc.on.doc", size: 8.5, tint: Theme.cloudSecondary, label: "Copy \(parked.title)") {
+                                                    ScreenUtilitiesController.copyPlainString(parked.payload, topBar: topBar)
+                                                }
+                                                GlyphButton(symbol: "square.and.arrow.up", size: 8.5, tint: Theme.cloudSecondary, label: "Share \(parked.title)") {
+                                                    if parked.kind == .link, let u = URL(string: parked.payload) {
+                                                        floatingShelf.shareItems([u])
+                                                    } else {
+                                                        floatingShelf.shareItems([parked.payload])
+                                                    }
+                                                }
+                                                GlyphButton(symbol: "xmark", size: 8.5, tint: Theme.cloudQuiet, label: "Remove \(parked.title)") {
+                                                    floatingShelf.removeParked(parked.id)
+                                                }
+                                            }
+                                        }
+                                        .padding(6)
+                                        .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                    }
+                                }
+                                ForEach(ShelfStacks.cells(topBar.shelf)) { cell in
+                                    switch cell {
+                                    case .item(let item):
+                                        ShelfCell(item: item, topBar: topBar).contextMenu {
+                                            ShelfBrainMenu(url: item.url, item: item, fling: topBar.fling) { message in
+                                                topBar.show(.hint(message))
+                                            }
+                                        }
+                                    case .stack(let id, let items):
+                                        FlingStackCell(stack: id, items: items, topBar: topBar) { openStack = id }
+                                    }
                                 }
                             }
                         }
@@ -1905,7 +2106,12 @@ struct ShelfPage: View {
             }
             return true
         } }
-        .onAppear { publishBinButtons() }
+        .onAppear {
+            publishBinButtons()
+            if SettingsStore.shared.bool(NotchDownloadsPolicy.settingID) {
+                floatingShelf.refreshRecentDownloads()
+            }
+        }
         .onDisappear { BinButtonVoice.closeRibbon() }
         .onChange(of: binToken) { publishBinButtons() }
     }
@@ -1927,7 +2133,6 @@ struct ShelfCell: View {
     let item: TopBarModel.ShelfItem
     let topBar: TopBarModel
 
-
     var body: some View {
         VStack(spacing: 5) {
             Image(nsImage: NSWorkspace.shared.icon(forFile: item.url.path))
@@ -1947,6 +2152,9 @@ struct ShelfCell: View {
                     GlyphButton(symbol: "airplayaudio", size: 9, tint: Theme.cloudSecondary, label: "AirDrop") {
                         NSSharingService(named: .sendViaAirDrop)?.perform(withItems: [item.url])
                     }
+                }
+                GlyphButton(symbol: "square.and.arrow.up", size: 9, tint: Theme.cloudSecondary, label: "Share") {
+                    FloatingShelfController.shared.shareItems([item.url])
                 }
                 if item.isMedia {
                     GlyphButton(symbol: "text.bubble", size: 9, tint: Theme.cloudSecondary, label: "Transcribe") { topBar.transcribeFile(item.url) }

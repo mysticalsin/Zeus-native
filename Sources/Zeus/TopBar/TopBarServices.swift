@@ -18,6 +18,8 @@ final class TopBarServices {
     var onTimerFinished: () -> Void = {}
     private var timers: [Timer] = []
     private var observers: [NSObjectProtocol] = []
+    private var workspaceClipboardObservers: [NSObjectProtocol] = []
+    private var distributedClipboardObservers: [NSObjectProtocol] = []
     private var flagsMonitor: Any?
     private var capsOn = NSEvent.modifierFlags.contains(.capsLock)
     private var lastChangeCount = NSPasteboard.general.changeCount
@@ -112,6 +114,12 @@ final class TopBarServices {
         let center = NotificationCenter.default
         for observer in observers { center.removeObserver(observer) }
         observers.removeAll()
+        let wsCenter = NSWorkspace.shared.notificationCenter
+        for observer in workspaceClipboardObservers { wsCenter.removeObserver(observer) }
+        workspaceClipboardObservers.removeAll()
+        let distCenter = DistributedNotificationCenter.default()
+        for observer in distributedClipboardObservers { distCenter.removeObserver(observer) }
+        distributedClipboardObservers.removeAll()
         if let flagsMonitor { NSEvent.removeMonitor(flagsMonitor) }
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         if let systemKeyMonitor { NSEvent.removeMonitor(systemKeyMonitor) }
@@ -172,8 +180,43 @@ final class TopBarServices {
 
     // MARK: Clipboard (concealed and transient items, like passwords, are never kept)
 
+    private static var clipboardPersistenceURL: URL {
+        ZeusPaths.supportDirectory.appendingPathComponent("clipboard-history.json")
+    }
+
     private func observeClipboard() {
+        loadPersistedClipboardIfEnabled()
         every(0.5) { [weak self] in self?.checkClipboard() }
+        let wsObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.willSleepNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.handleClipboardClearEvent(.sleep) }
+        }
+        workspaceClipboardObservers.append(wsObserver)
+        let lockObserver = DistributedNotificationCenter.default().addObserver(
+            forName: NSNotification.Name("com.apple.screenIsLocked"),
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.handleClipboardClearEvent(.screenLock) }
+        }
+        distributedClipboardObservers.append(lockObserver)
+    }
+
+    private func handleClipboardClearEvent(_ event: ClipboardAutoClearPolicy.ClearEvent) {
+        let store = SettingsStore.shared
+        guard ClipboardAutoClearPolicy.shouldClearForEvent(
+            clearOnSleep: store.bool(ClipboardAutoClearPolicy.clearOnSleepSettingID),
+            clearOnLock: store.bool(ClipboardAutoClearPolicy.clearOnLockSettingID),
+            event: event
+        ) else { return }
+        let board = NSPasteboard.general
+        clipboardAutoClearArm = nil
+        board.clearContents()
+        lastChangeCount = board.changeCount
+        clipboardBaseline = ""
     }
 
     private func checkClipboard() {
@@ -197,18 +240,32 @@ final class TopBarServices {
         var withheld: [String] = []
         switch ClipboardMedia.read(board) {
         case .files(let urls):
+            FinderUtilityController.shared.updateClipboardImageState(false)
             added = model.clipboard.addFiles(urls.map(\.path), sourceApp: app)
             withheld = urls.map(\.path) + urls.map(\.lastPathComponent)
         case .image(let file, let width, let height):
+            FinderUtilityController.shared.updateClipboardImageState(true)
             added = model.clipboard.addImage(file: file, width: width, height: height, sourceApp: app)
             withheld = [file]
         case .none:
-            guard let text = board.string(forType: .string) else { return }
+            FinderUtilityController.shared.updateClipboardImageState(false)
+            guard var text = board.string(forType: .string) else { return }
+            if SettingsStore.shared.bool(ClipboardAutoClearPolicy.autoCleanURLsSettingID),
+               let hit = ZeusRustToolsBridge.cleanURL(text),
+               (hit.status == .cleaned || hit.status == .plain),
+               hit.cleaned != text {
+                text = hit.cleaned
+                board.clearContents()
+                board.setString(text, forType: .string)
+                lastChangeCount = board.changeCount
+                model.show(.hint("Cleaned tracking parameters (\(hit.strippedCount))."))
+            }
             added = model.clipboard.add(text, sourceApp: app)
             withheld = [text]
         }
         if added {
             ClipboardMedia.prune(keeping: model.clipboard.imageFilesInUse)
+            savePersistedClipboardIfEnabled()
             let restore = clipboardBaseline
             let token = model.clipboard.entries.first?.id.uuidString ?? ""
             model.recordPrivateAction(kind: .clipboard, withheld: withheld, restore: restore, token: token)
@@ -223,6 +280,55 @@ final class TopBarServices {
             armClipboardAutoClear(changeCount: NSPasteboard.general.changeCount)
         } else {
             clipboardAutoClearArm = nil
+        }
+        if SettingsStore.shared.bool(ClipboardAutoClearPolicy.persistHistorySettingID) {
+            savePersistedClipboardIfEnabled()
+        } else {
+            try? FileManager.default.removeItem(at: Self.clipboardPersistenceURL)
+        }
+    }
+
+    private func loadPersistedClipboardIfEnabled() {
+        guard !TopBarStyle.isSnapshot, !StartupPolicy.current.isQA,
+              SettingsStore.shared.bool(ClipboardAutoClearPolicy.persistHistorySettingID),
+              let data = try? Data(contentsOf: Self.clipboardPersistenceURL),
+              let saved = try? JSONDecoder().decode([ClipboardEntry].self, from: data) else { return }
+        for entry in saved.reversed() where entry.kind == .text || entry.kind == .link {
+            _ = model.clipboard.add(entry.text, sourceApp: entry.sourceApp, at: entry.date)
+            if entry.pinned, let first = model.clipboard.entries.first {
+                model.clipboard.togglePin(first.id)
+            }
+        }
+    }
+
+    func savePersistedClipboardIfEnabled() {
+        guard !TopBarStyle.isSnapshot, !StartupPolicy.current.isQA else { return }
+        let url = Self.clipboardPersistenceURL
+        guard SettingsStore.shared.bool(ClipboardAutoClearPolicy.persistHistorySettingID) else {
+            try? FileManager.default.removeItem(at: url)
+            return
+        }
+        let persistable = model.clipboard.entries.filter { $0.kind == .text || $0.kind == .link }
+        guard let data = try? JSONEncoder().encode(persistable) else { return }
+        Self.writeOwnerOnlyAtomic(data, to: url)
+    }
+
+    static func writeOwnerOnlyAtomic(_ data: Data, to url: URL) {
+        let fm = FileManager.default
+        let dir = url.deletingLastPathComponent()
+        try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        let tmp = dir.appendingPathComponent(".\(url.lastPathComponent).tmp-\(UUID().uuidString)")
+        guard fm.createFile(atPath: tmp.path, contents: data, attributes: [.posixPermissions: 0o600]) else {
+            return
+        }
+        do {
+            if fm.fileExists(atPath: url.path) {
+                _ = try fm.replaceItemAt(url, withItemAt: tmp)
+            } else {
+                try fm.moveItem(at: tmp, to: url)
+            }
+        } catch {
+            try? fm.removeItem(at: tmp)
         }
     }
 
