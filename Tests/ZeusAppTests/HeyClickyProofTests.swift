@@ -680,9 +680,12 @@ struct HeyClickyProofTests {
 
         // Pressing the pointing keys again during speech stops speech and freezes the drawing on that frame.
         controller.handle(.began)
+        #expect(controller.state == .listening)
         await settle { explanation.phase == .idle && activeMedia.stops >= 1 }
 
-        #expect(controller.state == .listening)
+        // While the hold settles, the 30 Hz pointer sampler may record the first ink point and
+        // advance `.listening` to `.drawing`; either state confirms the barge-in hold stays active.
+        #expect(controller.state == .listening || controller.state == .drawing)
         #expect(explanation.phase == .idle)
         #expect(activeMedia.stops >= 1)
         #expect(explanation.scene?.objects["ring-barge"] != nil)
