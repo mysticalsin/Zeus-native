@@ -18,15 +18,26 @@ struct UsagePage: View {
 
     var body: some View {
         TickingView(interval: 30) { context in
-            HStack(alignment: .top, spacing: 8) {
-                ForEach(usage.providers, id: \.provider) { provider in
-                    UsageCard(usage: provider, now: context.date, customLimit: usage.claudeBlockLimit > 0)
+            if usage.providers.count > 2 {
+                PageScroll(.horizontal) {
+                    HStack(alignment: .top, spacing: 8) {
+                        ForEach(usage.providers, id: \.provider) { provider in
+                            UsageCard(usage: provider, now: context.date, customLimit: usage.claudeBlockLimit > 0)
+                                .frame(width: 265)
+                        }
+                    }
                 }
-                if usage.providers.isEmpty {
-                    Tile {
-                        HStack(spacing: 8) {
-                            Text("Reading usage…").font(TopBarStyle.label(11)).foregroundStyle(Theme.cloudQuiet)
-                            Spacer(minLength: 0)
+            } else {
+                HStack(alignment: .top, spacing: 8) {
+                    ForEach(usage.providers, id: \.provider) { provider in
+                        UsageCard(usage: provider, now: context.date, customLimit: usage.claudeBlockLimit > 0)
+                    }
+                    if usage.providers.isEmpty {
+                        Tile {
+                            HStack(spacing: 8) {
+                                Text("Reading usage…").font(TopBarStyle.label(11)).foregroundStyle(Theme.cloudQuiet)
+                                Spacer(minLength: 0)
+                            }
                         }
                     }
                 }
@@ -47,12 +58,13 @@ private struct UsageCard: View {
     let usage: ProviderUsage
     let now: Date
     let customLimit: Bool
+    @State private var showBreakdown = false
 
     var body: some View {
         Tile(padding: 10) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 6) {
-                    Image(systemName: usage.provider == .claude ? "sparkle" : "chevron.left.forwardslash.chevron.right")
+                    Image(systemName: usage.provider.symbol)
                         .font(.system(size: 10, weight: .bold)).foregroundStyle(Theme.bolt)
                     Text(usage.provider.title.uppercased()).font(TopBarStyle.label(9.5, .bold)).foregroundStyle(Theme.cloudSecondary)
                     if let plan = usage.plan {
@@ -61,20 +73,67 @@ private struct UsageCard: View {
                             .background(Theme.cloudSecondary, in: Capsule())
                     }
                     Spacer(minLength: 0)
+                    if !TopBarStyle.isSnapshot && (!usage.byModel.isEmpty || !usage.byProject.isEmpty) {
+                        Button(showBreakdown ? "Meters" : "Details") {
+                            showBreakdown.toggle()
+                        }
+                        .buttonStyle(PressableStyle())
+                        .font(TopBarStyle.label(9, .semibold))
+                        .foregroundStyle(showBreakdown ? Theme.accent : Theme.cloudQuiet)
+                    }
                     if let last = usage.lastActivity {
                         Text(last, format: .relative(presentation: .named, unitsStyle: .narrow))
                             .font(TopBarStyle.label(9.5)).foregroundStyle(Theme.cloudQuiet).lineLimit(1)
                     }
                 }
                 if usage.hasData {
-                    HStack(spacing: 12) {
-                        ForEach(usage.meters, id: \.label) { meter in
-                            MeterRing(meter: meter, now: now, note: note(for: meter))
+                    if showBreakdown {
+                        VStack(alignment: .leading, spacing: 4) {
+                            if !usage.byModel.isEmpty {
+                                Text("MODELS").font(TopBarStyle.label(8.5, .bold)).foregroundStyle(Theme.cloudQuiet)
+                                ForEach(usage.byModel.prefix(3)) { row in
+                                    HStack {
+                                        Text(row.name).font(TopBarStyle.label(9.5)).foregroundStyle(Theme.cloudPrimary).lineLimit(1)
+                                        Spacer(minLength: 4)
+                                        Text(UsageSummary.compact(row.tokens)).font(TopBarStyle.label(9.5).monospacedDigit()).foregroundStyle(Theme.cloudQuiet)
+                                    }
+                                }
+                            }
+                            if !usage.byProject.isEmpty {
+                                Text("PROJECTS").font(TopBarStyle.label(8.5, .bold)).foregroundStyle(Theme.cloudQuiet)
+                                ForEach(usage.byProject.prefix(3)) { row in
+                                    HStack {
+                                        Text(row.name).font(TopBarStyle.label(9.5)).foregroundStyle(Theme.cloudPrimary).lineLimit(1)
+                                        Spacer(minLength: 4)
+                                        Text(UsageSummary.compact(row.tokens)).font(TopBarStyle.label(9.5).monospacedDigit()).foregroundStyle(Theme.cloudQuiet)
+                                    }
+                                }
+                            }
+                            if usage.bankedResets.count > 1 {
+                                let resets = usage.bankedResets.prefix(3).map { UsageSummary.countdown(to: $0, from: now) }.joined(separator: ", ")
+                                Text("Banked resets: \(resets)")
+                                    .font(TopBarStyle.label(9).monospacedDigit())
+                                    .foregroundStyle(Theme.cloudSecondary)
+                                    .lineLimit(1)
+                            }
                         }
                         Spacer(minLength: 0)
+                    } else {
+                        HStack(spacing: 12) {
+                            ForEach(usage.meters, id: \.label) { meter in
+                                MeterRing(meter: meter, now: now, note: note(for: meter))
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        if usage.bankedResets.count > 1 {
+                            Text("\(usage.bankedResets.count) Codex homes · next reset \(UsageSummary.countdown(to: usage.bankedResets[0], from: now))")
+                                .font(TopBarStyle.label(9).monospacedDigit())
+                                .foregroundStyle(Theme.cloudQuiet)
+                                .lineLimit(1)
+                        }
+                        Spacer(minLength: 0)
+                        WeekStrip(daily: usage.daily)
                     }
-                    Spacer(minLength: 0)
-                    WeekStrip(daily: usage.daily)
                     HStack {
                         Text("Today \(UsageSummary.compact(usage.todayTokens))")
                         Spacer()

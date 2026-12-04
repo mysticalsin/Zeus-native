@@ -4,9 +4,9 @@ Source: a reference app (build 26) from app-71mb.dmg, studied on the box: the fr
 
 Sidebar (the reference app order): General, Appearance, Notifications, Sounds, Voice, Dictation, Shortcut, Integrations, Permissions, Privacy, Interview, iPhone, Diagnostics, License. The Assistant (ChatGPT sign-in) strings exist but have no sidebar icon in 0.3.1.
 
-**Coverage:** 306 of 306 the reference app options are in Zeus Settings with a matching control (100% of all, 100% of the 306 in scope). 295 are wired to real behaviour (96%). 11 are labelled stubs with a TODO. 0 are excluded.
+**Coverage:** 321 of 321 the reference app options are in Zeus Settings with a matching control (100% of all, 100% of the 321 in scope). 310 are wired to real behaviour (96%). 11 are labelled stubs with a TODO. 0 are excluded.
 
-**Before this round:** has 19, partial 27, missing 255.
+**Before this round:** has 19, partial 27, missing 270.
 
 Status key: **live** wired this round, **custom** an existing hand-built Zeus row, **stub** stored, exported and labelled "Coming" with a TODO, **excluded** not built on purpose.
 
@@ -406,7 +406,22 @@ Status key: **live** wired this round, **custom** an existing hand-built Zeus ro
 | Utilities | Super key app exclusions | text | - | Comma-separated app names or bundle IDs where Super key passes through untouched. | missing | live | `keyboard.superKeyExcludedApps` | Zeus addition. |
 | Utilities | Auto-expand typed text snippets | toggle | - | Expands saved snippet triggers automatically as you type outside password fields. | missing | live | `snippets.autoExpand` | Zeus addition. Off by default; AX secure-field guarded. |
 | Utilities | Finder cut and paste | toggle | - | Rewrites Command+X and Command+V in Finder file lists into Move, leaving text fields untouched. | missing | live | `finder.cutPaste` | Zeus addition. Off by default; AX text-field safe. |
+| Utilities | Finder F2 rename | toggle | - | Pressing F2 on a selected item in Finder starts inline rename while leaving text fields untouched. | missing | live | `finder.f2Rename` | Zeus addition. Off by default. |
+| Utilities | Paste copied image as PNG in Finder | toggle | - | Pressing Command+V in Finder when an image is on the clipboard saves it as a timestamped PNG in the active folder. | missing | live | `finder.pasteImageAsPNG` | Zeus addition. Off by default. |
 | Utilities | Disk image (.dmg) install action on Shelf | toggle | - | Enables the explicit Install app from DMG action on Shelf disk images with rollback preservation. | missing | live | `finder.dmgInstall` | Zeus addition. Off by default. |
+| Utilities | Watch mounted disk images (.dmg) for install | toggle | - | Offers one-click install with rollback when a disk image containing an app is mounted; respects .zeus-no-install and asks before trashing untagged images outside Downloads. | missing | live | `finder.dmgAutoWatch` | Zeus addition. Off by default. |
+| Utilities | Clear clipboard on sleep | toggle | - | Clears the system pasteboard automatically when the Mac goes to sleep. | missing | live | `clipboard.clearOnSleep` | Zeus addition. Off by default. |
+| Utilities | Clear clipboard on screen lock | toggle | - | Clears the system pasteboard automatically when the screen locks. | missing | live | `clipboard.clearOnLock` | Zeus addition. Off by default. |
+| Utilities | Clean tracking URLs automatically on copy | toggle | - | Automatically strips ad and analytics tracking parameters and unwraps click-tracker redirects when copying an http or https link. | missing | live | `clipboard.autoCleanURLs` | Zeus addition. Off by default. |
+| Utilities | Persist text clipboard history locally | toggle | - | Saves non-concealed text and link clipboard entries locally on this Mac with owner-only file permissions. | missing | live | `clipboard.persistHistory` | Zeus addition. Off by default. |
+| Utilities | Near-cursor floating Drop Shelf | toggle | - | Enables the floating near-cursor drop tray for files, parked text, and clean links with Share menu support. | missing | live | `shelf.nearCursorTray` | Zeus addition. Off by default. |
+| Utilities | Quick Panel favorites palette | toggle | - | Enables the floating Quick Panel palette for instant 1-8 utility launches. | missing | live | `quickPanel.enabled` | Zeus addition. Off by default. |
+| Utilities | Radial menu profile | menu | - | Chooses the action set and nested submenus shown in the pointer-centered Radial menu. | missing | live | `utilities.radialProfile` | Zeus addition. |
+| Utilities | Cleaning lock overlay style | menu | - | Chooses whether Cleaning Lock covers screens in opaque black or shows a compact floating indicator while locking input. | missing | live | `cleaning.overlayStyle` | Zeus addition. |
+| Utilities | Quit All excluded apps | text | - | Comma-separated app names or bundle identifiers kept open when running Quit All. | missing | live | `utilities.quitExcludedApps` | Zeus addition. |
+| Utilities | Recent Downloads strip in Notch Shelf | toggle | - | Shows recent files from ~/Downloads inside the Notch Shelf tab for quick drag, share, or reveal. | missing | live | `notch.downloadsSection` | Zeus addition. Off by default. |
+| Utilities | Camera mirror shortcut in Notch Shelf | toggle | - | Shows a one-click camera mirror button in the Notch Shelf tab without opening the camera until clicked. | missing | live | `notch.embeddedCamera` | Zeus addition. Off by default. |
+| Utilities | Extra Codex home directories | text | - | Colon- or comma-separated extra CODEX_HOME folders scanned locally for multi-account usage and banked resets. | missing | live | `usage.extraCodexHomes` | Zeus addition. |
 | Utilities | Machine load, GPU, fan, memory, disk, and network alerts | toggle | - | Raises notch alerts on sustained high CPU/GPU load, memory pressure, low disk space, high fan speed, heat, or lost network. | missing | live | `machine.alerts` | Zeus addition. Off by default. |
 | Utilities | CPU alert threshold | menu | - | Sustained CPU utilization percentage that triggers a high-CPU alert. | missing | live | `machine.alertCPUThreshold` | Zeus addition. |
 | Utilities | Memory pressure alert threshold | menu | - | Sustained memory utilization percentage that triggers a memory pressure alert. | missing | live | `machine.alertMemoryThreshold` | Zeus addition. |

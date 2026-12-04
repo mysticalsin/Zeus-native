@@ -313,7 +313,11 @@ final class SettingsStore {
         // It listens on the local network and advertises this Mac.
         "fling.enabled",
         // Mac utilities: always opt-in on this Mac, never turned on by an imported file.
-        "clipboard.autoClear", "clipboard.cleanLinks", "audio.headphoneQuiet",
+        "clipboard.autoClear", "clipboard.cleanLinks",
+        "clipboard.clearOnSleep", "clipboard.clearOnLock", "clipboard.autoCleanURLs", "clipboard.persistHistory",
+        "shelf.nearCursorTray", "quickPanel.enabled",
+        "notch.downloadsSection", "notch.embeddedCamera",
+        "audio.headphoneQuiet",
         "music.blockAutoLaunch", "music.blockMediaKeyOnly", "bluetooth.offDuringSleep",
         "display.cursorKeys", "display.halfStepBrightness", "display.xdrHeadroom",
         "fan.controlEnabled",
@@ -326,7 +330,9 @@ final class SettingsStore {
         "windows.appSwitcher", "windows.edgeSnap", "windows.modifierDrag",
         "windows.greenButtonMaximize", "windows.fixedSpaceOrder", "windows.focusFollowsMouse",
         "windows.quitOnClose", "windows.quitProtection",
-        "finder.cutPaste", "finder.dmgInstall", "machine.alerts",
+        "finder.cutPaste", "finder.f2Rename", "finder.pasteImageAsPNG",
+        "finder.dmgInstall", "finder.dmgAutoWatch",
+        "machine.alerts",
     ]
     /// Text/URL options an imported file may never set, because they direct outbound network requests.
     static let neverImportedOptionIDs: Set<String> = ["about.updateFeedURL"]
