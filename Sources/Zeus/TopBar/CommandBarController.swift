@@ -254,13 +254,24 @@ final class CommandBarController {
             if let topBar { topBar.keepAwake.toggle() }
         case "outputMute":
             QuickUtilitiesController.shared.toggleSystemOutputMute()
-        case "portsRefresh":
+        case "portsRefresh", "portManager":
+            MaintenanceController.shared.openWindow(tab: .ports)
             MaintenanceController.shared.refreshPorts()
-            if let openSection = DeepLinks.openSettings {
-                openSection("features")
-            } else {
-                topBar?.openSettings()
-            }
+        case "appUpdater":
+            MaintenanceController.shared.openWindow(tab: .updates)
+            MaintenanceController.shared.checkInstalledAppUpdates()
+        case "appCleaner":
+            MaintenanceController.shared.openWindow(tab: .cleaner)
+            MaintenanceController.shared.scanCleanerCandidates()
+        case "messagingDownloads":
+            MaintenanceController.shared.openWindow(tab: .messages)
+            MaintenanceController.shared.scanMessagingDownloads()
+        case "appUninstaller":
+            MaintenanceController.shared.openWindow(tab: .uninstaller)
+            MaintenanceController.shared.refreshInstalledApps()
+        case "homebrewManager":
+            MaintenanceController.shared.openWindow(tab: .homebrew)
+            MaintenanceController.shared.checkHomebrew()
         default:
             break
         }
@@ -742,7 +753,12 @@ final class CommandBarController {
             .init(id: "act:qrScan", category: .action, title: "Scan QR Code", subtitle: "Decode a QR code from the screen and confirm before opening links", keywords: "qr barcode scan code screen", symbol: "qrcode.viewfinder", payload: "qrScan"),
             .init(id: "act:colorHistory", category: .action, title: "Color History Swatches", subtitle: "View and copy recently sampled colors", keywords: "color picker swatch hex rgb history", symbol: "paintpalette", payload: "colorHistory"),
             .init(id: "act:mediaTools", category: .action, title: "Local Media Tools", subtitle: "Video compress & trim, batch image convert, GIF maker, image & PDF OCR", keywords: "media video compress trim image convert resize gif pdf ocr", symbol: "film.stack", payload: "mediaTools"),
-            .init(id: "act:ports", category: .action, title: "Scan listening ports", subtitle: "Inspect active TCP ports in Features", keywords: "ports lsof network kill listen", symbol: "network", payload: "portsRefresh"),
+            .init(id: "act:appUpdater", category: .action, title: "App Updater", subtitle: "Check Mac App Store, Homebrew, Sparkle, and GitHub Releases", keywords: "app update updater sparkle homebrew mas github", symbol: "arrow.down.circle", payload: "appUpdater"),
+            .init(id: "act:appCleaner", category: .action, title: "Cleaner", subtitle: "Inspect caches, logs, and orphaned containers before moving to Trash", keywords: "cleaner cache logs orphan containers trash", symbol: "sparkles", payload: "appCleaner"),
+            .init(id: "act:messagingDownloads", category: .action, title: "Messaging Downloads", subtitle: "Review attachments from Messages, WhatsApp, Telegram, Slack, Discord", keywords: "messaging downloads attachments whatsapp telegram slack discord", symbol: "message", payload: "messagingDownloads"),
+            .init(id: "act:appUninstaller", category: .action, title: "App Uninstaller", subtitle: "Browse installed apps and preview ~/Library leftovers before Trash", keywords: "uninstall app remove leftovers trash", symbol: "trash", payload: "appUninstaller"),
+            .init(id: "act:homebrewManager", category: .action, title: "Homebrew Manager", subtitle: "Search, install, upgrade, and uninstall Homebrew formulae and casks", keywords: "homebrew brew cask formula install upgrade", symbol: "shippingbox", payload: "homebrewManager"),
+            .init(id: "act:ports", category: .action, title: "Port Manager", subtitle: "Search active TCP and UDP listeners, stop or force quit", keywords: "ports tcp udp lsof network kill listen", symbol: "network", payload: "portManager"),
         ]
     }
 

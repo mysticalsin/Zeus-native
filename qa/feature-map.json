@@ -1316,6 +1316,14 @@
       "scope": "Own-process native verification of Wave 4 Screenshot Editor CoreGraphics/CoreImage renderer (annotations, blur/pixelate redactions, padding, watermark), scrolling vertical stitcher, Vision QR barcode decoding, local batch image conversion/resize, local Vision OCR, Color History, and default-off/import-blocked expiring-link settings. Zero TCC prompts or cloud requests."
     },
     {
+      "id": "native-Wave5AppManagementProofTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "Wave5AppManagementProofTests",
+      "file": "Tests/ZeusAppTests/Wave5AppManagementProofTests.swift",
+      "scope": "Own-process native verification of the Wave 5 Rust symlink-safe filesystem scanner C-ABI bridge (Cleaner caches/logs/orphan containers, all 11 App Uninstaller ~/Library leftover buckets, Messaging Downloads filtering, symlink-escape rejection), Swift Trash confinement guards, and default-off/import-protected Cleaner reminder settings. Zero TCC prompts or deletions."
+    },
+    {
       "id": "native-ActCanopyGuardsTests",
       "kind": "native-fixture",
       "tier": "native-integration",
@@ -9350,6 +9358,21 @@
             {
               "file": "Tests/ZeusAppTests/Wave4CaptureAndMediaProofTests.swift",
               "function": "everyWave4SwitchDefaultsOffAndExpiringLinkURLsAreBlockedFromImport"
+            }
+          ]
+        },
+        {
+          "id": "F13.wave5-app-management-proofs",
+          "check": "native-Wave5AppManagementProofTests",
+          "acceptance": "Rust symlink-safe filesystem scanner FFI discovers Cleaner caches/logs/orphaned containers, all 11 App Uninstaller ~/Library leftover buckets, and Messaging Downloads while rejecting symlink escapes and path traversal, Swift Trash confinement guards match, and Wave 5 switches default off with import protection.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/Wave5AppManagementProofTests.swift",
+              "function": "rustScannerFindsCleanerItemsAllElevenLeftoverBucketsAndMessagingDownloadsSafely"
+            },
+            {
+              "file": "Tests/ZeusAppTests/Wave5AppManagementProofTests.swift",
+              "function": "wave5SwitchesDefaultOffAndAreImportProtected"
             }
           ]
         },
