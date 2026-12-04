@@ -337,10 +337,8 @@ private final class ThreeFingerMiddleClickBridge: @unchecked Sendable {
     }
 
     private static let frameCallback: CallbackFn = { _, rawTouches, fingerCount, timestamp, _ in
-        var cx: Float = 0
-        var cy: Float = 0
-        var hasCentroid = false
-        if fingerCount == 3, let rawTouches {
+        let centroid: (x: Float, y: Float)? = {
+            guard fingerCount == 3, let rawTouches else { return nil }
             var sx: Float = 0
             var sy: Float = 0
             for idx in 0..<3 {
@@ -348,10 +346,10 @@ private final class ThreeFingerMiddleClickBridge: @unchecked Sendable {
                 sx += rawTouches.loadUnaligned(fromByteOffset: base + fingerNormalizedXOffset, as: Float.self)
                 sy += rawTouches.loadUnaligned(fromByteOffset: base + fingerNormalizedYOffset, as: Float.self)
             }
-            cx = sx / 3.0
-            cy = sy / 3.0
-            hasCentroid = cx.isFinite && cy.isFinite
-        }
+            let cx = sx / 3.0
+            let cy = sy / 3.0
+            return (cx.isFinite && cy.isFinite) ? (cx, cy) : nil
+        }()
         let shouldFire: (@Sendable () -> Void)? = sharedState.withLock { state in
             if fingerCount > state.peakFingers {
                 state.peakFingers = fingerCount
@@ -360,13 +358,13 @@ private final class ThreeFingerMiddleClickBridge: @unchecked Sendable {
                 if state.threeFingerDownAt == nil {
                     state.threeFingerDownAt = timestamp
                     state.maxTravel = 0
-                    if hasCentroid {
-                        state.startCentroidX = cx
-                        state.startCentroidY = cy
+                    if let centroid {
+                        state.startCentroidX = centroid.x
+                        state.startCentroidY = centroid.y
                     }
-                } else if hasCentroid {
-                    let dx = cx - state.startCentroidX
-                    let dy = cy - state.startCentroidY
+                } else if let centroid {
+                    let dx = centroid.x - state.startCentroidX
+                    let dy = centroid.y - state.startCentroidY
                     let dist = hypot(dx, dy)
                     if dist > state.maxTravel { state.maxTravel = dist }
                 }

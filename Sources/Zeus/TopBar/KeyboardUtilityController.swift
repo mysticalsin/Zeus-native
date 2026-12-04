@@ -22,7 +22,7 @@ final class KeyboardUtilityController {
 
     private static let accessibilityKey = "utilities.keyboard"
     /// Virtual keyCode for F18 when Caps Lock (0x700000039) is remapped via `hidutil` to F18 (0x70000006D).
-    static let capsLockRemappedF18KeyCode: UInt16 = 79
+    nonisolated static let capsLockRemappedF18KeyCode: UInt16 = 79
 
     private(set) var quitPromptVisible = false
     private(set) var quitPromptTitle = ""
