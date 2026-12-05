@@ -15,6 +15,8 @@ protocol LineSpeaking: AnyObject {
     func cancelSpeechCues()
     /// Display tick. Reads the player clock; it does not start a wall timer.
     func sampleSpeechCues() -> CueFrame
+    /// Arms phrase cues for whatever sentences this explain will speak.
+    func armExplainCues(_ lines: [ExplainLine])
     /// Schedules a visual cue on the speech clock. Fakes reject it; `Speaker` keeps the cue.
     func scheduleCue(at time: SpeechCueTime, id: String, duration: Double, persistence: SpeechCuePersistence, kind: SpeechCueKind) -> SpeechCueReceipt
     func onPhraseBoundary(_ boundary: PhraseBoundary) -> CueFrame
@@ -43,6 +45,7 @@ extension LineSpeaking {
     func bargeInFromUser() { stop() }
     func cancelSpeechCues() { stop() }
     func sampleSpeechCues() -> CueFrame { .idle }
+    func armExplainCues(_ lines: [ExplainLine]) {}
     func pauseSpeechCues() {}
     func resumeSpeechCues() {}
     func seekSpeechCues(to mediaTime: Double) -> CueFrame { .idle }
@@ -280,6 +283,10 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
         speechCues.reducedMotion = Motion.reduced
         return speechCues.ingest(playhead: chain.mediaPlayheadSeconds(), audibleThrough: chain.scheduledSeconds,
                                   generation: speechCues.generation)
+    }
+
+    func armExplainCues(_ lines: [ExplainLine]) {
+        _ = speechCues.armExplain(lines)
     }
 
     private func haltAudio() {
@@ -532,10 +539,11 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
         VoiceLatency.shared.mark(.firstAudio)
         spokenPhraseCount += 1
         speechCues.reducedMotion = Motion.reduced
-        _ = speechCues.openChunk(phraseID: "spoken-\(spokenPhraseCount)", atFrame: chain.scheduledFrames, sampleRate: chain.outputSampleRate)
+        let phraseID = speechCues.takeLivePhraseID(fallback: spokenPhraseCount)
+        _ = speechCues.openChunk(phraseID: phraseID, atFrame: chain.scheduledFrames, sampleRate: chain.outputSampleRate)
         let playhead = chain.mediaPlayheadSeconds()
         _ = onPhraseBoundary(PhraseBoundary(
-            phraseID: "spoken-\(spokenPhraseCount)",
+            phraseID: phraseID,
             edge: .start,
             mediaTime: playhead,
             quality: .boundaryCallback

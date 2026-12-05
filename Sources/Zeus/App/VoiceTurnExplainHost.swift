@@ -34,6 +34,7 @@ extension VoiceTurnController {
         }
         drawActive = true
         explainBegan = Date()
+        explainFrozen = 0
         let beats = plan.schedule.indexes
         if let first = beats.first { presenter.reveal(sentence: first, token: token) }
         flyExplainPlan(plan, at: 0, shot: shot)
@@ -43,10 +44,21 @@ extension VoiceTurnController {
         }
         explainReveal = Task { @MainActor [weak self] in
             for (offset, beat) in beats.dropFirst().enumerated() {
-                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                let target = Double(offset + 1) * ExplainBeatSchedule.gap
+                if speak, self?.speaker.drivesSpeechClock == true {
+                    while !Task.isCancelled {
+                        guard let self else { return }
+                        let elapsed = self.explainElapsed(speech: true)
+                        if elapsed >= target { break }
+                        if !self.speaker.isSpeaking, elapsed + 0.000_001 < target { break }
+                        try? await Task.sleep(for: .milliseconds(40))
+                    }
+                } else {
+                    try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                }
                 guard let self, !Task.isCancelled else { return }
                 self.presenter.reveal(sentence: beat, token: token)
-                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                let elapsed = self.explainElapsed(speech: speak)
                 self.flyExplainPlan(plan, at: elapsed, shot: shot)
                 if showStepCaptions {
                     self.buddy.showCaption(plan.boltCaption(at: elapsed))
@@ -66,6 +78,7 @@ extension VoiceTurnController {
     ) {
         showExplainPlan(plan, speak: speak) {
             if speak {
+                self.speaker.armExplainCues([ExplainLine(text: line, cueID: "explain-0")])
                 self.say(line)
             } else if hideCaptionWhenSilent {
                 self.buddy.showCaption(line)
@@ -84,6 +97,7 @@ extension VoiceTurnController {
     @discardableResult
     func deliverExplainPlan<Plan: ExplainDrawPlan>(_ plan: Plan, line: String, speak: Bool) -> TurnResult {
         buddy.idle()
+        if speak { speaker.armExplainCues([ExplainLine(text: line, cueID: "explain-0")]) }
         showExplainPlan(plan, speak: speak)
         if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
         buddy.showCaption(plan.boltCaption(at: 0))

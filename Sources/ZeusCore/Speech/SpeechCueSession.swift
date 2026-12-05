@@ -34,6 +34,56 @@ public struct SpeechScript: Equatable, Sendable {
     }
 }
 
+/// One line of an explain ask and the cue that belongs with it.
+public struct ExplainLine: Equatable, Sendable {
+    public var text: String
+    public var cueID: String
+    public var anchor: String?
+
+    public init(text: String, cueID: String, anchor: String? = nil) {
+        self.text = text
+        self.cueID = cueID
+        self.anchor = anchor
+    }
+}
+
+/// Phrase and cue lists for any explain. The same builder serves every ask.
+public struct ExplainCueTimeline: Equatable, Sendable {
+    public var script: SpeechScript
+    public var cues: [SpeechCueRequest]
+
+    public init(script: SpeechScript, cues: [SpeechCueRequest]) {
+        self.script = script
+        self.cues = cues
+    }
+
+    public static func make(id: String = "explain", lines: [ExplainLine]) -> ExplainCueTimeline {
+        var phrases: [SpeechPhrase] = []
+        var cues: [SpeechCueRequest] = []
+        var seenCues = Set<String>()
+        for (index, line) in lines.prefix(64).enumerated() {
+            let text = line.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else { continue }
+            let phraseID = "phrase-\(phrases.count)"
+            let anchor = line.anchor?.trimmingCharacters(in: .whitespacesAndNewlines)
+            phrases.append(SpeechPhrase(id: phraseID, text: text, anchor: anchor?.isEmpty == false ? anchor : nil))
+            var cueID = line.cueID.trimmingCharacters(in: .whitespacesAndNewlines)
+            if cueID.isEmpty || !seenCues.insert(cueID).inserted {
+                cueID = "cue-\(index)"
+                seenCues.insert(cueID)
+            }
+            cues.append(SpeechCueRequest(id: cueID, at: .phrase(id: phraseID, edge: .start)))
+        }
+        return ExplainCueTimeline(script: SpeechScript(id: id, phrases: phrases), cues: cues)
+    }
+
+    public func phraseID(anchor: String) -> String? {
+        let key = anchor.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty else { return nil }
+        return script.phrases.first { $0.anchor == key }?.id
+    }
+}
+
 public struct SpeechSynthesis: Equatable, Sendable {
     public var scriptID: String
     public var sampleRate: Double
@@ -316,6 +366,8 @@ public final class SpeechCueSession {
     private var scheduler = CueScheduler()
     private var deliveringBoundary = false
     private var openPhrase: (id: String, frame: Int)?
+    /// Phrase ids waiting for the next live boundary. Empty means the speaker names its own.
+    private var armedPhraseIDs: [String] = []
     /// Seconds between the player timeline and sound leaving the device. Zero until the chain reports one.
     public var outputLatency: Double = 0
     public var onPhraseBoundaryHandler: ((PhraseBoundary) -> Void)?
@@ -340,11 +392,41 @@ public final class SpeechCueSession {
         _ = clock.begin()
         scheduler.reset(generation: clock.sample.generation, keepPersistent: preserved)
         openPhrase = nil
+        armedPhraseIDs = []
         scheduler.install(synthesis.phrases)
         if synthesis.duration > 0 {
             clock.setAudibleThrough(synthesis.duration)
         }
         return synthesis
+    }
+
+    /// One spoken line of any explain, plus the cue that should appear with it.
+    /// Phrase ids are `phrase-0`, `phrase-1`, … and are not tied to one subject.
+    public func armExplain(_ lines: [ExplainLine], seconds: [Double] = []) -> SpeechSynthesis? {
+        let timeline = ExplainCueTimeline.make(lines: lines)
+        guard !timeline.script.phrases.isEmpty else { return nil }
+        var synthesis: SpeechSynthesis?
+        if seconds.count == timeline.script.phrases.count, seconds.allSatisfy({ $0.isFinite && $0 > 0 }) {
+            var durations: [String: Double] = [:]
+            for (phrase, duration) in zip(timeline.script.phrases, seconds) {
+                durations[phrase.id] = duration
+            }
+            synthesis = speak(timeline.script, using: FixtureSpeechOutput(secondsPerPhrase: durations))
+        } else {
+            ensureOpen()
+        }
+        scheduler.clearTurnCues()
+        armedPhraseIDs = timeline.script.phrases.map(\.id)
+        for cue in timeline.cues {
+            _ = scheduler.schedule(cue)
+        }
+        return synthesis
+    }
+
+    /// The next phrase the live speaker should announce. Armed explain lines win over `spoken-N`.
+    public func takeLivePhraseID(fallback serial: Int) -> String {
+        if !armedPhraseIDs.isEmpty { return armedPhraseIDs.removeFirst() }
+        return "spoken-\(serial)"
     }
 
     /// Opens a generation when this session is idle, then records the cue.
@@ -460,6 +542,7 @@ public final class SpeechCueSession {
         let sample = clock.bargeIn()
         scheduler.reset(generation: sample.generation, keepPersistent: true)
         openPhrase = nil
+        armedPhraseIDs = []
         return BargeInResult(policy: policy, invalidated: invalidated, generation: sample.generation,
                               preservedIDs: preserved, duckSupported: decision.duckFraction != nil,
                               stopsPlayback: decision.stopsPlayback)
@@ -469,6 +552,8 @@ public final class SpeechCueSession {
     public func cancel() -> CueFrame {
         _ = scheduler.interruptKeepingPersistent()
         scheduler.reset(generation: clock.sample.generation, keepPersistent: false)
+        armedPhraseIDs = []
+        openPhrase = nil
         _ = clock.cancel()
         return tick()
     }

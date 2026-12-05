@@ -313,6 +313,14 @@ struct CueScheduler: Equatable {
         resolvePending()
     }
 
+    /// Drops turn cues so a new explain can reuse phrase indexes. Persistent marks stay.
+    mutating func clearTurnCues() {
+        let removed = Set(resolved.filter { $0.persistence == .turn }.map(\.id))
+        resolved.removeAll { $0.persistence == .turn }
+        pending.removeAll { $0.request.persistence == .turn }
+        emitted.subtract(removed)
+    }
+
     mutating func noteBoundary(_ boundary: PhraseBoundary) {
         guard !boundary.phraseID.isEmpty else { return }
         let key = boundary.phraseID + "/" + boundary.edge.rawValue
