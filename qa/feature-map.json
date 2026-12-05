@@ -3395,6 +3395,14 @@
             {
               "file": "Tests/ZeusCoreTests/VoiceVisualFixtureTests.swift",
               "function": "theRoadsterHookKeepsTheJumpAndOnlyScalesTheThrustArrow"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceVisualExplainTests.swift",
+              "function": "anyExplainAskDrawsAndSpeaksWithoutUsingTheRoadsterFixture"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceVisualExplainTests.swift",
+              "function": "aModelDraftBecomesTheSceneAndGroundingReplacesItsTarget"
             }
           ]
         },

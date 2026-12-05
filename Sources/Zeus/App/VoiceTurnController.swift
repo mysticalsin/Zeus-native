@@ -799,7 +799,7 @@ final class VoiceTurnController {
                                  deep: deep, speak: speak, awaitActions: awaitActions, pageText: true)
         }
         // An explain request is words plus a drawing plan. Drop any speculative model run first.
-        if ExplainShowcase.blocksModelRace(transcript) {
+        if ExplainShowcase.blocksModelRace(transcript) || VoiceVisualExplainRouter.handles(transcript) {
             ahead.cancel()
         }
         if let replay = ahead.take(matching: transcript) {
@@ -1074,6 +1074,12 @@ final class VoiceTurnController {
                 return TurnResult(spoken: local)
             }
             return speakInstant(local, transcript: transcript, speak: speak)
+        }
+        if VoiceVisualExplainRouter.handles(transcript) {
+            let words = await ScreenTextFinder.frontDisplay().map(\.text)
+            if let turn = VoiceVisualExplainRouter.plan(utterance: transcript, grounding: VoiceVisualScreenHint(words: words)) {
+                return presentProtocolExplain(turn, transcript: transcript, speak: speak)
+            }
         }
         if ExplainShowcase.plan(for: transcript) != nil {
             // Already-granted capture only. `frontDisplay` returns nothing and does not prompt otherwise.
@@ -1619,6 +1625,47 @@ final class VoiceTurnController {
         }
         remember(transcript, question)
         return TurnResult(spoken: question)
+    }
+
+    /// Any explain request: the scene protocol is already built, then speech is queued in the same turn.
+    private func presentProtocolExplain(_ turn: VoiceVisualExplainTurn, transcript: String, speak: Bool) -> TurnResult {
+        VoiceLog.log("route", "explain-protocol")
+        VoiceLog.log("brain", "engine=\(turn.usedModelDraft ? "draft" : "local") model=none first_token_ms=0 done_ms=0")
+        clearDrawingForNewTurn()
+        explainAudioStarts = Array(repeating: nil, count: max(turn.phrases.count, 1))
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(turn.overlay, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        let ready = presenter.begin(draw, shot: shot, token: token)
+        drawActive = ready
+        explainBegan = Date()
+        if ready {
+            presenter.reveal(sentence: 0, token: token)
+            let indexes = Array(Set(draw.marks.map(\.at))).sorted()
+            explainReveal = Task { @MainActor [weak self] in
+                for beat in indexes.dropFirst() {
+                    try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                    guard !Task.isCancelled else { return }
+                    self?.presenter.reveal(sentence: beat, token: token)
+                }
+                guard let self, !Task.isCancelled else { return }
+                await self.finishExplainDrawing(token: token, speak: speak)
+            }
+        }
+        if speak, turn.speaksWhileDrawing {
+            for (index, phrase) in turn.phrases.enumerated() {
+                speaker.speak(Self.voiced(phrase.text), onStart: { [weak self] in
+                    guard let self, index < self.explainAudioStarts.count else { return }
+                    self.explainAudioStarts[index] = Date().timeIntervalSince(self.explainBegan)
+                })
+            }
+        }
+        let spoken = turn.phrases.map(\.text).joined(separator: " ")
+        buddy.showCaption(Self.captionTail(spoken))
+        buddy.hideCaption()
+        remember(transcript, spoken)
+        scheduleFinishChime(for: currentTurn, speak: speak)
+        return TurnResult(spoken: spoken)
     }
 
     /// Speaks the explanation and draws it on the display under the pointer, in one turn.
