@@ -13,7 +13,7 @@ def o(*a): R.append(a)
 
 S='general'
 o(S,'Your defaults','Language','menu','System language','Pins the app language instead of following macOS.','missing','general.language','choice',['System language','English'],'System language','stub','ZEUS copy is English only today. TODO: localize, then honour the pin.')
-o(S,'Your defaults','Window appearance (System, Light, Dark)','segmented','System','Theme for Settings and the welcome guide.','missing','general.windowTheme','choice',['System','Light','Dark'],'Dark','stub','Glass is drawn dark only. TODO: light glass palette.')
+o(S,'Your defaults','Window appearance (System, Light, Dark)','segmented','System','Theme for Settings and the welcome guide.','missing','general.windowTheme','choice',['System','Light','Dark'],'System','live','Drives WindowGlassPalette across Settings and the welcome guide.')
 o(S,'Your defaults','Default agent for new chats','menu','Claude Code','Agent used when you start a new chat from the notch.','missing','general.defaultAgent','choice',['Claude Code','Codex'],'Claude Code','live','Pre-selects the agent in Chat > New chat; falls back to the first offered agent.')
 o(S,'Your defaults','Show the notch on (Built-in display, Display with the pointer, All displays)','menu','Built-in display','Which screens carry the notch.','missing','notch.displays','choice',['Built-in display','Display with the pointer','All displays'],'Built-in display','live','Rebuilds the notch windows; lock, wake and Space changes re-raise them.')
 o(S,'Day to day','Launch at login','toggle','on','Starts the app when you log in.','missing','general.launchAtLogin','toggle',[],'true','live','SMAppService, bundled app only.')
@@ -25,7 +25,7 @@ o(S,'Day to day','Show in screen sharing','toggle','-','','missing','general.sho
 o(S,'Guided setup','Run setup again','button','-','Replays the first-run guide.','has','general.runSetup','action',[],'','custom','')
 o(S,'Updates','Check for updates automatically','toggle','on','','missing','about.autoUpdate','toggle',[],'false','live','N6. Polls the feed URL when set.')
 o(S,'Updates','Update feed URL','text','-','','missing','about.updateFeedURL','text',[],'','live','N6. JSON feed with version and downloadURL; empty means off.')
-o(S,'Updates','Check for updates','button','-','Checks now.','missing','about.checkNow','action',[],'','stub','Same as above.')
+o(S,'Updates','Check for updates','button','-','Checks now.','missing','about.checkNow','action',[],'','live','N6. Triggers UpdateCoordinator.shared.refreshBadge() from Settings > About.')
 
 S='appearance'
 o(S,'Find your look','Card style (Classic, Glass, Physical, Liquid Glass, Dashboard, Dashboard B)','picture cards','Glass','Look of the permission, running and finished cards.','partial','appearance.cardStyle','choice',['Liquid Glass','Glass','Classic','Physical','Dashboard','Dashboard B'],'Liquid Glass','live','')

@@ -555,7 +555,7 @@ enum MoreMenu {
         parent.submenu = sub
         menu.addItem(parent)
         menu.addItem(.separator())
-        let search = NSMenuItem(title: "Search Zeus...", action: #selector(MoreMenuTarget.openCommandBar), keyEquivalent: "")
+        let search = NSMenuItem(title: "Search Zeus…", action: #selector(MoreMenuTarget.openCommandBar), keyEquivalent: "")
         search.target = MoreMenuTarget.shared
         menu.addItem(search)
         let ocr = NSMenuItem(title: "Capture text (OCR)", action: #selector(MoreMenuTarget.captureOCR), keyEquivalent: "")
@@ -1309,7 +1309,7 @@ private struct CalendarSidePanel: View {
                     Spacer(minLength: 0)
                 }
                 Text(event.isAllDay ? "All day, \(event.start.formatted(ZeusDates.style.weekday(.abbreviated).day().month(.abbreviated)))"
-                     : "\(event.start.formatted(ZeusDates.style.weekday(.abbreviated).day().month(.abbreviated).hour().minute())) – \(event.end.formatted(ZeusDates.style.hour().minute()))")
+                     : "\(event.start.formatted(ZeusDates.style.weekday(.abbreviated).day().month(.abbreviated).hour().minute())) - \(event.end.formatted(ZeusDates.style.hour().minute()))")
                     .font(TopBarStyle.label(10.5).monospacedDigit()).foregroundStyle(Theme.cloudSecondary)
                 if let name = event.calendarName { detail("calendar", name) }
                 if let location = event.location, !location.isEmpty { detail("mappin.and.ellipse", location) }
@@ -1364,7 +1364,7 @@ private struct EventRow: View {
             Capsule().fill(Color(hex: event.colorHex)).frame(width: 3, height: 26)
             VStack(alignment: .leading, spacing: 1) {
                 Text(event.title).font(TopBarStyle.label(11.5, .semibold)).foregroundStyle(Theme.cloudPrimary).lineLimit(1)
-                Text(event.isAllDay ? "All day" : "\(event.start.formatted(ZeusDates.style.hour().minute())) – \(event.end.formatted(ZeusDates.style.hour().minute()))")
+                Text(event.isAllDay ? "All day" : "\(event.start.formatted(ZeusDates.style.hour().minute())) - \(event.end.formatted(ZeusDates.style.hour().minute()))")
                     .font(TopBarStyle.label(10).monospacedDigit()).foregroundStyle(Theme.cloudQuiet)
             }
             Spacer(minLength: 0)
@@ -1409,24 +1409,24 @@ struct WeatherPage: View {
                     Image(systemName: weather.symbol).symbolRenderingMode(.multicolor).font(.system(size: 40))
                     VStack(alignment: .leading, spacing: 2) {
                         Text("\(topBar.temperature(weather.temperature))  \(weather.phrase)")
-                            .font(TopBarStyle.label(18, .bold)).foregroundStyle(Theme.cloudPrimary)
+                            .font(TopBarStyle.label(18, .bold).monospacedDigit()).foregroundStyle(Theme.cloudPrimary)
                         Text("\(topBar.weatherPlace) · feels \(topBar.temperature(weather.apparent)) · humidity \(weather.humidity)% · wind \(Int(weather.wind)) km/h")
-                            .font(TopBarStyle.label(11)).foregroundStyle(Theme.cloudSecondary).lineLimit(1)
+                            .font(TopBarStyle.label(11).monospacedDigit()).foregroundStyle(Theme.cloudSecondary).lineLimit(1)
                     }
                     Spacer()
                     GlyphButton(symbol: "arrow.clockwise", size: 11, tint: Theme.cloudSecondary, label: "Refresh weather") { topBar.refreshWeather() }
                 }
                 if let rain = weather.rainSoon() {
                     Label("Rain likely around \(rain.time.formatted(ZeusDates.style.hour()))", systemImage: "umbrella.fill")
-                        .font(TopBarStyle.label(11, .semibold)).foregroundStyle(Theme.sky)
+                        .font(TopBarStyle.label(11, .semibold).monospacedDigit()).foregroundStyle(Theme.sky)
                 }
                 HStack(spacing: 6) {
                     ForEach(Array(weather.hours.prefix(HourStripAsk.shown).enumerated()), id: \.offset) { _, hour in
                         VStack(spacing: 4) {
-                            Text(hour.time.formatted(ZeusDates.style.hour())).font(TopBarStyle.label(9.5)).foregroundStyle(Theme.cloudQuiet)
+                            Text(hour.time.formatted(ZeusDates.style.hour())).font(TopBarStyle.label(9.5).monospacedDigit()).foregroundStyle(Theme.cloudQuiet)
                             Image(systemName: WeatherSnapshot.symbol(for: hour.sky, isDay: true))
                                 .symbolRenderingMode(.multicolor).font(.system(size: 15))
-                            Text(topBar.temperature(hour.temperature)).font(TopBarStyle.label(11, .semibold)).foregroundStyle(Theme.cloudPrimary)
+                            Text(topBar.temperature(hour.temperature)).font(TopBarStyle.label(11, .semibold).monospacedDigit()).foregroundStyle(Theme.cloudPrimary)
                         }
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 6)
@@ -1554,6 +1554,7 @@ struct ClipboardPage: View {
                                 .background(Capsule().fill(Color.white.opacity(topBar.clipboardFilter == item ? 0.16 : 0.06)))
                         }
                         .buttonStyle(PressableStyle())
+                        .accessibilityAddTraits(topBar.clipboardFilter == item ? [.isSelected] : [])
                     }
                     Spacer(minLength: 0)
                     Image(systemName: "magnifyingglass").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.cloudQuiet)
@@ -1605,13 +1606,15 @@ struct ClipboardPage: View {
                             ScrollView(.horizontal, showsIndicators: false) {
                                 HStack(spacing: 6) {
                                     ForEach(SnippetStore.shared.snippets) { snippet in
-                                        HStack(spacing: 4) {
+                                        HStack(spacing: 2) {
                                             Button {
                                                 SnippetStore.shared.togglePin(trigger: snippet.trigger)
                                             } label: {
                                                 Image(systemName: snippet.pinned ? "pin.fill" : "pin")
                                                     .font(.system(size: 8.5, weight: .semibold))
                                                     .foregroundStyle(snippet.pinned ? Theme.accent : Theme.cloudQuiet)
+                                                    .frame(width: 22, height: 22)
+                                                    .contentShape(Rectangle())
                                             }
                                             .buttonStyle(.plain)
                                             .accessibilityLabel(snippet.pinned ? "Unpin snippet \(snippet.trigger)" : "Pin snippet \(snippet.trigger)")
@@ -1629,6 +1632,7 @@ struct ClipboardPage: View {
                                             .buttonStyle(PressableStyle())
                                             .font(TopBarStyle.label(10, .semibold))
                                             .foregroundStyle(Theme.cloudPrimary)
+                                            .padding(.horizontal, 2)
                                             Button {
                                                 newTrigger = snippet.trigger
                                                 newBody = snippet.body
@@ -1636,6 +1640,8 @@ struct ClipboardPage: View {
                                                 Image(systemName: "pencil")
                                                     .font(.system(size: 8.5, weight: .semibold))
                                                     .foregroundStyle(Theme.cloudQuiet)
+                                                    .frame(width: 22, height: 22)
+                                                    .contentShape(Rectangle())
                                             }
                                             .buttonStyle(.plain)
                                             .accessibilityLabel("Edit snippet \(snippet.trigger)")
@@ -1645,12 +1651,14 @@ struct ClipboardPage: View {
                                                 Image(systemName: "xmark")
                                                     .font(.system(size: 8, weight: .bold))
                                                     .foregroundStyle(Theme.cloudQuiet)
+                                                    .frame(width: 22, height: 22)
+                                                    .contentShape(Rectangle())
                                             }
                                             .buttonStyle(.plain)
                                             .accessibilityLabel("Delete snippet \(snippet.trigger)")
                                         }
-                                        .padding(.horizontal, 8)
-                                        .padding(.vertical, 3)
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 1)
                                         .background(Capsule().fill(Color.white.opacity(0.08)))
                                     }
                                 }
@@ -1664,7 +1672,7 @@ struct ClipboardPage: View {
                 if let color = ScreenUtilitiesController.shared.lastColor {
                     HStack(spacing: 6) {
                         Text(color.hex)
-                            .font(TopBarStyle.label(10.5, .bold))
+                            .font(TopBarStyle.label(10.5, .bold).monospacedDigit())
                             .foregroundStyle(Theme.cloudPrimary)
                         ForEach([("HEX", color.hex), ("RGB", color.rgb), ("HSL", color.hsl), ("SwiftUI", color.swiftUI)], id: \.0) { label, value in
                             Button(label) {
@@ -1737,15 +1745,34 @@ struct ClipboardPage: View {
                     .padding(8)
                     .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.08)))
                 }
-                PageScroll(.vertical) {
-                    VStack(spacing: 4) {
-                        ForEach(Array(filtered.enumerated()), id: \.element.id) { index, entry in
-                            ClipboardRow(
-                                entry: entry,
-                                shortcutSlot: index < 9 ? (index + 1) : nil,
-                                topBar: topBar,
-                                onPreview: { previewEntry = (previewEntry?.id == entry.id) ? nil : entry }
-                            )
+                if filtered.isEmpty && !topBar.clipboard.entries.isEmpty {
+                    VStack(spacing: 6) {
+                        Text("No clips match your filter.")
+                            .font(TopBarStyle.label(11))
+                            .foregroundStyle(Theme.cloudSecondary)
+                        Button("Reset filters") {
+                            topBar.clipboardFilter = .all
+                            ClipboardSearchState.shared.query = ""
+                        }
+                        .buttonStyle(PressableStyle())
+                        .font(TopBarStyle.label(10, .semibold))
+                        .foregroundStyle(Theme.accent)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background(Capsule().fill(Theme.accent.opacity(0.16)))
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    PageScroll(.vertical) {
+                        VStack(spacing: 4) {
+                            ForEach(Array(filtered.enumerated()), id: \.element.id) { index, entry in
+                                ClipboardRow(
+                                    entry: entry,
+                                    shortcutSlot: index < 9 ? (index + 1) : nil,
+                                    topBar: topBar,
+                                    onPreview: { previewEntry = (previewEntry?.id == entry.id) ? nil : entry }
+                                )
+                            }
                         }
                     }
                 }
@@ -1761,10 +1788,15 @@ struct ClipboardPage: View {
                     }
                     .frame(height: 0)
                 }
-                HStack {
-                    Text("\(filtered.count) of \(topBar.clipboard.entries.count) items. Cmd+1-9 pastes top clips. Keeps the latest \(topBar.clipboard.limit), plus pins.")
-                        .font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudQuiet).lineLimit(1)
+                HStack(spacing: 8) {
+                    Text("\(filtered.count) of \(topBar.clipboard.entries.count) clips")
+                        .font(TopBarStyle.label(10).monospacedDigit())
+                        .foregroundStyle(Theme.cloudQuiet)
                     Spacer()
+                    Text("⌘1-9 paste  ·  keeps \(topBar.clipboard.limit) + pins")
+                        .font(TopBarStyle.label(10).monospacedDigit())
+                        .foregroundStyle(Theme.cloudQuiet)
+                        .lineLimit(1)
                 }
             }
         }
@@ -2170,6 +2202,32 @@ struct ShelfCell: View {
         .onTapGesture(count: 2) { NSWorkspace.shared.open(item.url) }
         .live { $0.onDrag { NSItemProvider(contentsOf: item.url) ?? NSItemProvider() } }
         .accessibilityLabel(item.name)
+        .accessibilityAction(named: "Open") { NSWorkspace.shared.open(item.url) }
+        .accessibilityAction(named: "AirDrop") {
+            NSSharingService(named: .sendViaAirDrop)?.perform(withItems: [item.url])
+        }
+        .accessibilityAction(named: "Share") {
+            FloatingShelfController.shared.shareItems([item.url])
+        }
+        .accessibilityAction(named: "Remove from shelf") {
+            topBar.removeFromShelf(item.id)
+        }
+        .modifier(ShelfCellMediaAccessibilityModifier(isMedia: item.isMedia) {
+            topBar.transcribeFile(item.url)
+        })
+    }
+}
+
+private struct ShelfCellMediaAccessibilityModifier: ViewModifier {
+    let isMedia: Bool
+    let onTranscribe: () -> Void
+
+    func body(content: Content) -> some View {
+        if isMedia {
+            content.accessibilityAction(named: "Transcribe", onTranscribe)
+        } else {
+            content
+        }
     }
 }
 
@@ -2248,7 +2306,7 @@ struct FocusPage: View {
                 }
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(spacing: 6) {
-                        Text("Rounds today: \(timer.roundsToday(at: context.date))").font(TopBarStyle.label(12, .semibold)).foregroundStyle(Theme.cloudPrimary)
+                        Text("Rounds today: \(timer.roundsToday(at: context.date))").font(TopBarStyle.label(12, .semibold).monospacedDigit()).foregroundStyle(Theme.cloudPrimary)
                         Spacer(minLength: 0)
                     }
                     Text("Drag the ring to set the time").font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudQuiet)
@@ -2353,7 +2411,7 @@ struct DictationPage: View {
                     HStack {
                         Text("HISTORY").font(TopBarStyle.label(9.5, .bold)).foregroundStyle(Theme.cloudQuiet)
                         Spacer()
-                        Text("\(wordsToday) words today").font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudQuiet)
+                        Text("\(wordsToday) words today").font(TopBarStyle.label(10).monospacedDigit()).foregroundStyle(Theme.cloudQuiet)
                     }
                     if topBar.dictationHistory.isEmpty {
                         Text("Your dictations appear here, on this Mac only.").font(TopBarStyle.label(11)).foregroundStyle(Theme.cloudQuiet)
@@ -2593,7 +2651,7 @@ struct ClosedWings: View {
                 if state != .idle {
                     Text(state.short).font(TopBarStyle.label(10.5, .semibold)).foregroundStyle(.white.opacity(0.88))
                         .lineLimit(1).contentTransition(.opacity)
-                        .animation(.easeInOut(duration: 0.2), value: state)
+                        .animation(Motion.feedback(reduceMotion: Motion.reduced), value: state)
                 }
             }
         case .focus:
@@ -2700,19 +2758,19 @@ struct ClosedWings: View {
                 EngineBadge(engine: engine)
             }.frame(width: 190, alignment: .trailing)
         case .rain(let minutes):
-            Text("Rain in \(minutes) min").font(TopBarStyle.label(11, .semibold)).foregroundStyle(Theme.sky).lineLimit(1)
+            Text("Rain in \(minutes) min").font(TopBarStyle.label(11, .semibold).monospacedDigit()).foregroundStyle(Theme.sky).lineLimit(1)
         case .capsLock(let on):
             Text(on ? "ON" : "OFF").font(TopBarStyle.label(10.5, .bold)).foregroundStyle(on ? Theme.bolt : Theme.cloudSecondary)
         case .charging(let level), .lowBattery(let level):
             Text("\(level)%").font(TopBarStyle.label(11, .semibold).monospacedDigit()).foregroundStyle(Theme.cloudPrimary)
         case .shelfAdded(let count):
-            Text("+\(count)").font(TopBarStyle.label(11, .bold)).foregroundStyle(Theme.bolt)
+            Text("+\(count)").font(TopBarStyle.label(11, .bold).monospacedDigit()).foregroundStyle(Theme.bolt)
         case .screenshot(let title):
             Text(title).font(TopBarStyle.label(11, .medium)).foregroundStyle(Theme.cloudPrimary).lineLimit(1).frame(width: 190, alignment: .trailing)
         case .flingArrived(let count, let from):
-            Text("\(count) from \(from)").font(TopBarStyle.label(11, .medium)).foregroundStyle(Theme.cloudPrimary).lineLimit(1).frame(width: 190, alignment: .trailing)
+            Text("\(count) from \(from)").font(TopBarStyle.label(11, .medium).monospacedDigit()).foregroundStyle(Theme.cloudPrimary).lineLimit(1).frame(width: 190, alignment: .trailing)
         case .flingSent(let count, let to):
-            Text("Sent \(count) to \(to)").font(TopBarStyle.label(11, .medium)).foregroundStyle(Theme.cloudPrimary).lineLimit(1).frame(width: 190, alignment: .trailing)
+            Text("Sent \(count) to \(to)").font(TopBarStyle.label(11, .medium).monospacedDigit()).foregroundStyle(Theme.cloudPrimary).lineLimit(1).frame(width: 190, alignment: .trailing)
         case .flingProblem(let text):
             Text(text).font(TopBarStyle.label(11, .medium)).foregroundStyle(Theme.cloudPrimary).lineLimit(1).frame(width: 190, alignment: .trailing)
         case .earbuds(let text, let connected):
@@ -3005,6 +3063,7 @@ struct DictateButton: View {
     var body: some View {
         let listening = topBar.dictationPhase == .listening
         let busy = topBar.isDictating && !listening
+        let pressed = DictateHold.shared.pressedAt != nil
         // Click to latch (click again to stop and type), or hold to talk: a press of at least
         // DictateHold.threshold that started dictation stops it on release.
         HStack(spacing: 5) {
@@ -3019,7 +3078,8 @@ struct DictateButton: View {
         .frame(height: 30)
         .background(Capsule().fill(listening ? TopBarStyle.rec : Color.white))
         .shadow(color: (listening ? TopBarStyle.rec : Color.white).opacity(0.3), radius: 6)
-        .scaleEffect(DictateHold.shared.pressedAt == nil ? 1 : 0.96)
+        .scaleEffect((!Motion.reduced && pressed) ? Motion.pressedScale : 1)
+        .animation(Motion.feedback(reduceMotion: Motion.reduced), value: pressed)
         .contentShape(Capsule())
         .gesture(DragGesture(minimumDistance: 0)
             .onChanged { _ in DictateHold.shared.press(topBar) }

@@ -373,6 +373,8 @@ private struct ColorHistoryHUDView: View {
                     Image(systemName: "xmark.circle.fill")
                         .font(.system(size: 13))
                         .foregroundStyle(Theme.cloudQuiet)
+                        .frame(width: 24, height: 24)
+                        .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Close color history")
@@ -429,6 +431,7 @@ private struct ColorHistoryHUDView: View {
                 .fill(Color(hex: 0x151821).opacity(0.96))
                 .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
         )
+        .preferredColorScheme(.dark)
     }
 
     private func copyChip(_ label: String, value: String) -> some View {

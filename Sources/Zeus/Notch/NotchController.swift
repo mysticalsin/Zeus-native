@@ -191,6 +191,7 @@ final class NotchController {
     func stop() {
         started = false
         hoverTask?.cancel(); hoverTask = nil
+        closeTask?.cancel(); closeTask = nil
         alertWake?.cancel(); alertWake = nil
         for task in snoozeTasks.values { task.cancel() }
         snoozeTasks.removeAll()
@@ -199,6 +200,7 @@ final class NotchController {
         if let hoverMonitor { NSEvent.removeMonitor(hoverMonitor) }
         if let localHoverMonitor { NSEvent.removeMonitor(localHoverMonitor) }
         hoverMonitor = nil; localHoverMonitor = nil
+        dragEnded()
         for monitor in dragMonitors { NSEvent.removeMonitor(monitor) }
         dragMonitors.removeAll()
         for (center, token) in systemObservers { center.removeObserver(token) }
@@ -766,6 +768,10 @@ final class NotchController {
             dragEndMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseUp]) { [weak self] _ in
                 MainActor.assumeIsolated { self?.dragEnded() }
             }
+            localDragEndMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseUp]) { [weak self] event in
+                MainActor.assumeIsolated { self?.dragEnded() }
+                return event
+            }
         }
         let mouse = NSEvent.mouseLocation
         let near = abs(mouse.x - anchorFrame(screen).midX) < 330 && mouse.y > screen.frame.maxY - 110
@@ -776,11 +782,14 @@ final class NotchController {
     }
 
     private var dragEndMonitor: Any?
+    private var localDragEndMonitor: Any?
 
     private func dragEnded() {
         topBar?.isDraggingFiles = false
         if let dragEndMonitor { NSEvent.removeMonitor(dragEndMonitor) }
         dragEndMonitor = nil
+        if let localDragEndMonitor { NSEvent.removeMonitor(localDragEndMonitor) }
+        localDragEndMonitor = nil
     }
 
     /// Where the Approve button sits on screen while an approval peek is open (global AppKit coordinates).

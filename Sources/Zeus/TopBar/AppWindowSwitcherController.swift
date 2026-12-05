@@ -33,6 +33,7 @@ final class AppWindowSwitcherController {
     private(set) var entries: [AppWindowSwitcherPolicy.Entry] = []
     private(set) var displays: [(id: UInt32, name: String)] = []
     private(set) var thumbnails: [UInt32: NSImage] = [:]
+    private(set) var appIcons: [pid_t: NSImage] = [:]
     private(set) var selectedIndex = 0
     private(set) var isVisible = false
     private(set) var hasScreenCapture = false
@@ -45,12 +46,23 @@ final class AppWindowSwitcherController {
     @ObservationIgnored private var previewTask: Task<Void, Never>?
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
 
+    func sync() {
+        if !SettingsStore.shared.bool(WindowUtilitiesPolicy.appSwitcherSettingID) {
+            close()
+        }
+    }
+
     func toggle() {
+        guard SettingsStore.shared.bool(WindowUtilitiesPolicy.appSwitcherSettingID) else {
+            close()
+            return
+        }
         if isVisible { close() } else { open() }
     }
 
     func open() {
-        guard !TopBarStyle.isSnapshot else { return }
+        guard !TopBarStyle.isSnapshot,
+              SettingsStore.shared.bool(WindowUtilitiesPolicy.appSwitcherSettingID) else { return }
         query = ""
         selectedDisplayID = nil
         selectedIndex = 0
@@ -76,6 +88,9 @@ final class AppWindowSwitcherController {
         keyMonitor = nil
         if let resignObserver { NotificationCenter.default.removeObserver(resignObserver) }
         resignObserver = nil
+        allEntries = []
+        entries = []
+        thumbnails = [:]
         panel?.orderOut(nil)
     }
 
@@ -139,6 +154,40 @@ final class AppWindowSwitcherController {
         }
     }
 
+    func resetFilters() {
+        query = ""
+        selectedDisplayID = nil
+    }
+
+    /// Processes switcher keyboard navigation and window shortcuts; always swallows Cmd+Q/W/M while visible so
+    /// an empty search result can never pass Cmd+Q through to terminate Zeus.
+    @discardableResult
+    func handleKeyDown(keyCode: UInt16, flags: NSEvent.ModifierFlags) -> Bool {
+        guard isVisible else { return false }
+        return handleVisibleKeyDown(keyCode: keyCode, flags: flags)
+    }
+
+    @discardableResult
+    func handleVisibleKeyDown(keyCode: UInt16, flags: NSEvent.ModifierFlags) -> Bool {
+        if keyCode == 53 { close(); return true } // Esc
+        if keyCode == 123 { moveSelection(delta: -1); return true } // Left
+        if keyCode == 124 { moveSelection(delta: 1); return true } // Right
+        if keyCode == 125 { moveSelection(delta: entries.count > 3 ? 3 : 1); return true } // Down
+        if keyCode == 126 { moveSelection(delta: entries.count > 3 ? -3 : -1); return true } // Up
+        if keyCode == 48 { moveSelection(delta: flags.contains(.shift) ? -1 : 1); return true } // Tab / Shift+Tab
+        if keyCode == 36 || keyCode == 76 { activateSelected(); return true } // Return / Enter
+        if flags.contains(.command) && (keyCode == 12 || keyCode == 13 || keyCode == 46) {
+            if entries.indices.contains(selectedIndex) {
+                let item = entries[selectedIndex]
+                if keyCode == 13 { closeWindow(item) } // Cmd+W
+                else if keyCode == 12 { quitApp(item) } // Cmd+Q
+                else if keyCode == 46 { minimizeWindow(item) } // Cmd+M
+            }
+            return true
+        }
+        return false
+    }
+
     private func refreshEntries() {
         let screens = NSScreen.screens
         var displayMap: [UInt32: (name: String, axFrame: CGRect)] = [:]
@@ -157,7 +206,17 @@ final class AppWindowSwitcherController {
         }
         displays = displayList
 
-        let running = Dictionary(uniqueKeysWithValues: NSWorkspace.shared.runningApplications.map { ($0.processIdentifier, $0) })
+        let runningApps = NSWorkspace.shared.runningApplications
+        let running = Dictionary(
+            runningApps.filter { $0.processIdentifier > 0 }.map { ($0.processIdentifier, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        var icons: [pid_t: NSImage] = [:]
+        for (pid, app) in running {
+            if let icon = app.icon { icons[pid] = icon }
+        }
+        appIcons = icons
+
         let frontPID = NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0
         let ownPID = ProcessInfo.processInfo.processIdentifier
 
@@ -199,8 +258,8 @@ final class AppWindowSwitcherController {
         // Include regular running apps that currently have no visible windows so app switching always works.
         let pidsWithWindows = Set(collected.map(\.pid))
         let defaultDisplay = displayList.first
-        for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular && !app.isTerminated {
-            guard app.processIdentifier != ownPID, !pidsWithWindows.contains(app.processIdentifier) else { continue }
+        for app in runningApps where app.activationPolicy == .regular && !app.isTerminated {
+            guard app.processIdentifier > 0, app.processIdentifier != ownPID, !pidsWithWindows.contains(app.processIdentifier) else { continue }
             collected.append(AppWindowSwitcherPolicy.Entry(
                 id: "app:\(app.processIdentifier)",
                 pid: app.processIdentifier,
@@ -235,16 +294,18 @@ final class AppWindowSwitcherController {
         previewTask = Task { @MainActor [weak self] in
             do {
                 let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: false)
+                guard let self, !Task.isCancelled, self.isVisible else { return }
                 for win in content.windows where windowIDs.contains(win.windowID) {
-                    if Task.isCancelled { return }
+                    if Task.isCancelled || !self.isVisible { return }
                     let filter = SCContentFilter(desktopIndependentWindow: win)
                     let config = SCStreamConfiguration()
                     config.width = 240
                     config.height = 150
                     config.showsCursor = false
                     if let cgImage = try? await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config) {
+                        guard !Task.isCancelled, self.isVisible else { return }
                         let image = NSImage(cgImage: cgImage, size: NSSize(width: 120, height: 75))
-                        self?.thumbnails[win.windowID] = image
+                        self.thumbnails[win.windowID] = image
                     }
                 }
             } catch {
@@ -278,19 +339,8 @@ final class AppWindowSwitcherController {
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         let targetWindowNumber = panel?.windowNumber ?? -1
         keyMonitor = Self.installLocalKeyMonitor(targetWindowNumber: targetWindowNumber) { [weak self] keyCode, flagsRaw in
-            guard let self, self.isVisible else { return false }
-            let flags = NSEvent.ModifierFlags(rawValue: flagsRaw)
-            if keyCode == 53 { self.close(); return true } // Esc
-            if keyCode == 125 || (keyCode == 48 && !flags.contains(.shift)) { self.moveSelection(delta: 1); return true }
-            if keyCode == 126 || (keyCode == 48 && flags.contains(.shift)) { self.moveSelection(delta: -1); return true }
-            if keyCode == 36 || keyCode == 76 { self.activateSelected(); return true }
-            if flags.contains(.command), self.entries.indices.contains(self.selectedIndex) {
-                let item = self.entries[self.selectedIndex]
-                if keyCode == 13 { self.closeWindow(item); return true } // Cmd+W
-                if keyCode == 12 { self.quitApp(item); return true } // Cmd+Q
-                if keyCode == 46 { self.minimizeWindow(item); return true } // Cmd+M
-            }
-            return false
+            guard let self else { return false }
+            return self.handleKeyDown(keyCode: keyCode, flags: NSEvent.ModifierFlags(rawValue: flagsRaw))
         }
         if let resignObserver { NotificationCenter.default.removeObserver(resignObserver) }
         resignObserver = NotificationCenter.default.addObserver(
@@ -348,6 +398,8 @@ private struct AppWindowSwitcherView: View {
     @Bindable var controller: AppWindowSwitcherController
     @FocusState private var searchFocused: Bool
 
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: 10), count: 3)
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
@@ -360,6 +412,19 @@ private struct AppWindowSwitcherView: View {
                     .focused($searchFocused)
                     .font(TopBarStyle.label(14, .medium))
                     .foregroundStyle(Theme.cloudPrimary)
+                if !controller.query.isEmpty {
+                    Button {
+                        controller.query = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 13))
+                            .foregroundStyle(Theme.cloudQuiet)
+                            .frame(width: 24, height: 24)
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Clear search")
+                }
                 Spacer(minLength: 8)
                 Text(controller.hasScreenCapture ? "Previews on" : "Compact mode")
                     .font(TopBarStyle.label(10, .semibold))
@@ -387,24 +452,46 @@ private struct AppWindowSwitcherView: View {
             }
 
             if controller.entries.isEmpty {
-                VStack(spacing: 6) {
+                VStack(spacing: 8) {
                     Text("No matching windows")
                         .font(TopBarStyle.label(13, .semibold))
                         .foregroundStyle(Theme.cloudSecondary)
+                    if !controller.query.isEmpty || controller.selectedDisplayID != nil {
+                        Button("Reset filters") {
+                            controller.resetFilters()
+                        }
+                        .buttonStyle(PressableStyle())
+                        .font(TopBarStyle.label(11, .semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 5)
+                        .background(Capsule().fill(Theme.accent))
+                    }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                ScrollView {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 185, maximum: 210), spacing: 10)], spacing: 10) {
-                        ForEach(Array(controller.entries.enumerated()), id: \.element.id) { index, entry in
-                            switcherCard(entry: entry, selected: index == controller.selectedIndex)
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        LazyVGrid(columns: columns, spacing: 10) {
+                            ForEach(Array(controller.entries.enumerated()), id: \.element.id) { index, entry in
+                                switcherCard(entry: entry, selected: index == controller.selectedIndex)
+                                    .id(entry.id)
+                            }
+                        }
+                        .padding(.vertical, 2)
+                    }
+                    .onChange(of: controller.selectedIndex) { _, newIndex in
+                        guard controller.entries.indices.contains(newIndex) else { return }
+                        let targetID = controller.entries[newIndex].id
+                        withAnimation(Motion.feedback(reduceMotion: Motion.reduced)) {
+                            proxy.scrollTo(targetID, anchor: .center)
                         }
                     }
-                    .padding(.vertical, 2)
                 }
             }
 
             HStack(spacing: 12) {
+                Text("Arrows Navigate")
                 Text("Return Focus")
                 Text("Cmd+W Close")
                 Text("Cmd+M Minimize")
@@ -431,6 +518,7 @@ private struct AppWindowSwitcherView: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 4)
             .background(Capsule().fill(active ? Theme.accent : Color.white.opacity(0.08)))
+            .accessibilityAddTraits(active ? .isSelected : [])
     }
 
     private func switcherCard(entry: AppWindowSwitcherPolicy.Entry, selected: Bool) -> some View {
@@ -438,31 +526,52 @@ private struct AppWindowSwitcherView: View {
             controller.activate(entry)
         } label: {
             VStack(alignment: .leading, spacing: 6) {
-                if let thumb = controller.thumbnails[entry.cgWindowID] {
-                    Image(nsImage: thumb)
-                        .resizable()
-                        .aspectRatio(contentMode: .fill)
-                        .frame(height: 82)
-                        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-                } else {
-                    HStack {
-                        if let app = NSRunningApplication(processIdentifier: entry.pid), let icon = app.icon {
+                ZStack(alignment: .topLeading) {
+                    if let thumb = controller.thumbnails[entry.cgWindowID] {
+                        Image(nsImage: thumb)
+                            .resizable()
+                            .aspectRatio(contentMode: .fill)
+                            .frame(height: 82)
+                            .frame(maxWidth: .infinity)
+                            .clipped()
+                    } else {
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .fill(Color.white.opacity(0.05))
+                            .frame(height: 82)
+                            .overlay {
+                                if let icon = controller.appIcons[entry.pid] {
+                                    Image(nsImage: icon)
+                                        .resizable()
+                                        .frame(width: 34, height: 34)
+                                } else {
+                                    Image(systemName: "macwindow")
+                                        .font(.system(size: 20, weight: .semibold))
+                                        .foregroundStyle(Theme.accent)
+                                }
+                            }
+                    }
+
+                    HStack(spacing: 4) {
+                        if let icon = controller.appIcons[entry.pid] {
                             Image(nsImage: icon)
                                 .resizable()
-                                .frame(width: 24, height: 24)
-                        } else {
-                            Image(systemName: "macwindow")
-                                .font(.system(size: 16, weight: .semibold))
-                                .foregroundStyle(Theme.accent)
+                                .frame(width: 16, height: 16)
+                                .padding(2)
+                                .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Color.black.opacity(0.65)))
                         }
-                        Spacer()
+                        Spacer(minLength: 4)
                         Text(entry.displayName)
-                            .font(TopBarStyle.label(9.5))
-                            .foregroundStyle(Theme.cloudQuiet)
+                            .font(TopBarStyle.label(9, .semibold))
+                            .foregroundStyle(Theme.cloudPrimary)
                             .lineLimit(1)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 2)
+                            .background(Capsule().fill(Color.black.opacity(0.65)))
                     }
-                    .padding(.vertical, 6)
+                    .padding(5)
                 }
+                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+
                 Text(entry.appName)
                     .font(TopBarStyle.label(11.5, .bold))
                     .foregroundStyle(Theme.cloudPrimary)
@@ -484,5 +593,7 @@ private struct AppWindowSwitcherView: View {
             )
         }
         .buttonStyle(.plain)
+        .accessibilityLabel("\(entry.appName), \(entry.windowTitle), \(entry.displayName)")
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

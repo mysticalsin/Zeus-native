@@ -12,6 +12,45 @@ import ZeusCore
 ///   explicitly clicks "Install fan helper...".
 /// - Automatically restores macOS native automatic fan control on app exit, sleep, disable, mode=Auto,
 ///   or whenever the Rust thermal/stale-sensor safety guard trips (`>= safetyCutoffC` or stale > 15 s).
+private final class FanHelperGenerationGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var generation: UInt64 = 0
+
+    func current() -> UInt64 { lock.withLock { generation } }
+    @discardableResult
+    func bump() -> UInt64 {
+        lock.withLock {
+            generation &+= 1
+            return generation
+        }
+    }
+}
+
+private actor FanHelperExecutor {
+    private let gate: FanHelperGenerationGate
+    private let helperPath: String
+
+    init(gate: FanHelperGenerationGate, helperPath: String) {
+        self.gate = gate
+        self.helperPath = helperPath
+    }
+
+    func applyTarget(args: [String], expectedGeneration: UInt64) async {
+        guard gate.current() == expectedGeneration,
+              FileManager.default.isExecutableFile(atPath: helperPath) else { return }
+        _ = await FanControlController.runAsyncProcess(path: helperPath, args: args)
+    }
+
+    func restoreAuto(indices: [Int]) async {
+        guard FileManager.default.isExecutableFile(atPath: helperPath) else { return }
+        for idx in indices {
+            if let args = FanControlPolicy.validatedHelperArguments(fanIndex: idx, targetRPM: nil, minRPM: 0, maxRPM: 0) {
+                _ = await FanControlController.runAsyncProcess(path: helperPath, args: args)
+            }
+        }
+    }
+}
+
 @MainActor
 @Observable
 final class FanControlController {
@@ -27,11 +66,16 @@ final class FanControlController {
     private(set) var busy: Bool = false
 
     @ObservationIgnored private let engine = RustFanController()
+    @ObservationIgnored private let helperGate = FanHelperGenerationGate()
+    @ObservationIgnored private lazy var helperExecutor = FanHelperExecutor(gate: helperGate, helperPath: Self.helperPath)
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var sleepObserver: NSObjectProtocol?
+    @ObservationIgnored private var wakeObserver: NSObjectProtocol?
     @ObservationIgnored private var lastSensorSampleAt: TimeInterval = 0
     @ObservationIgnored private var lastTempC: Double?
+    @ObservationIgnored private var lastAppliedCurvePreset: FanControlPolicy.Preset?
     @ObservationIgnored private var controlActive = false
+    @ObservationIgnored private var isSleeping = false
     @ObservationIgnored private var tickInFlight = false
 
     var isEnabled: Bool {
@@ -68,6 +112,7 @@ final class FanControlController {
             stop(immediate: false)
             return
         }
+        guard !isSleeping else { return }
         engine.configure(
             mode: mode,
             manualRPM: manualRPM,
@@ -75,8 +120,8 @@ final class FanControlController {
             safetyCutoffC: safetyCutoffC,
             staleTimeoutSeconds: 15.0
         )
-        engine.setCurve(preset.points)
-        installSleepGuard()
+        applyCurveIfNeeded(preset)
+        installSleepGuards()
         if timer == nil {
             tick()
             timer = PointingTimers.repeating(every: 3.0) { [weak self] in
@@ -90,22 +135,30 @@ final class FanControlController {
     /// Stops active fan control and restores Apple automatic control across all fans.
     /// Pass `immediate: true` during `applicationWillTerminate` or `willSleepNotification`.
     func stop(immediate: Bool = true) {
+        helperGate.bump()
         timer?.invalidate()
         timer = nil
         if let sleepObserver {
             NSWorkspace.shared.notificationCenter.removeObserver(sleepObserver)
             self.sleepObserver = nil
         }
+        if let wakeObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver)
+            self.wakeObserver = nil
+        }
         if controlActive {
             restoreAllAuto(immediate: immediate)
         }
         controlActive = false
+        isSleeping = false
         lastTargetRPM = nil
+        lastAppliedCurvePreset = nil
         safetyTripped = false
         engine.reset()
     }
 
     func restoreAllAuto(immediate: Bool = false) {
+        helperGate.bump()
         refreshHelperStatus()
         guard helperInstalled else {
             controlActive = false
@@ -115,13 +168,16 @@ final class FanControlController {
         let indices = fans.isEmpty ? [0, 1] : fans.map(\.index)
         controlActive = false
         lastTargetRPM = nil
-        for idx in indices {
-            if let args = FanControlPolicy.validatedHelperArguments(fanIndex: idx, targetRPM: nil, minRPM: 0, maxRPM: 0) {
-                if immediate {
+        if immediate {
+            for idx in indices {
+                if let args = FanControlPolicy.validatedHelperArguments(fanIndex: idx, targetRPM: nil, minRPM: 0, maxRPM: 0) {
                     Self.spawnHelperImmediate(args: args)
-                } else {
-                    Self.runHelperDetached(args: args)
                 }
+            }
+        } else {
+            let executor = helperExecutor
+            Task.detached(priority: .utility) {
+                await executor.restoreAuto(indices: indices)
             }
         }
     }
@@ -136,7 +192,7 @@ final class FanControlController {
     func installHelper() {
         guard !TopBarStyle.isSnapshot, !busy else { return }
         busy = true
-        statusNote = "Building and installing fan helper..."
+        statusNote = "Building and installing fan helper…"
         Task { @MainActor [weak self] in
             let outcome = await Task.detached(priority: .userInitiated) {
                 await Self.compileAndInstallHelper()
@@ -151,15 +207,21 @@ final class FanControlController {
         }
     }
 
-    /// Restores macOS Auto fan control and removes the privileged helper cleanly.
+    /// Restores macOS Auto fan control, waits for helper auto-restore to finish, and removes the privileged helper cleanly.
     func uninstallHelper() {
         guard !TopBarStyle.isSnapshot, !busy else { return }
-        switchToAutoAndRestore()
+        helperGate.bump()
+        SettingsStore.shared.set(FanControlPolicy.modeSettingID, FanControlPolicy.Mode.auto.rawValue)
+        controlActive = false
+        lastTargetRPM = nil
+        let indices = fans.isEmpty ? [0, 1] : fans.map(\.index)
+        let executor = helperExecutor
         busy = true
-        statusNote = "Removing fan helper..."
+        statusNote = "Removing fan helper…"
         Task { @MainActor [weak self] in
             let outcome = await Task.detached(priority: .userInitiated) {
-                await Self.removeInstalledHelper()
+                await executor.restoreAuto(indices: indices)
+                return await Self.removeInstalledHelper()
             }.value
             guard let self else { return }
             self.busy = false
@@ -168,22 +230,50 @@ final class FanControlController {
         }
     }
 
-    private func installSleepGuard() {
-        guard sleepObserver == nil else { return }
-        sleepObserver = NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.willSleepNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.restoreAllAuto(immediate: true)
+    private func applyCurveIfNeeded(_ preset: FanControlPolicy.Preset) {
+        guard lastAppliedCurvePreset != preset else { return }
+        lastAppliedCurvePreset = preset
+        engine.setCurve(preset.points)
+    }
+
+    private func installSleepGuards() {
+        let center = NSWorkspace.shared.notificationCenter
+        if sleepObserver == nil {
+            sleepObserver = center.addObserver(
+                forName: NSWorkspace.willSleepNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.isSleeping = true
+                    self.timer?.invalidate()
+                    self.timer = nil
+                    self.restoreAllAuto(immediate: true)
+                }
+            }
+        }
+        if wakeObserver == nil {
+            wakeObserver = center.addObserver(
+                forName: NSWorkspace.didWakeNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.isSleeping = false
+                    if self.isEnabled {
+                        self.sync()
+                    }
+                }
             }
         }
     }
 
     private func tick() {
-        guard !tickInFlight else { return }
+        guard !tickInFlight, !isSleeping else { return }
         tickInFlight = true
+        let tickGen = helperGate.current()
         Task { @MainActor [weak self] in
             let snapshot = await Task.detached(priority: .utility) {
                 (SystemTelemetrySampler.fanReadings(), SystemTelemetrySampler.hardwareTemperatureCelsius())
@@ -196,7 +286,7 @@ final class FanControlController {
                 self.lastTempC = temp
                 self.lastSensorSampleAt = now
             }
-            guard self.isEnabled else { return }
+            guard self.isEnabled, !self.isSleeping, self.helperGate.current() == tickGen else { return }
             // Re-read current live settings after awaiting sensors so mode/RPM changes are never clobbered by stale captures.
             let currentMode = self.mode
             let currentManual = self.manualRPM
@@ -209,7 +299,7 @@ final class FanControlController {
                 safetyCutoffC: currentCutoff,
                 staleTimeoutSeconds: 15.0
             )
-            self.engine.setCurve(currentPreset.points)
+            self.applyCurveIfNeeded(currentPreset)
 
             guard !self.fans.isEmpty else {
                 self.statusNote = "No hardware fans detected on this Mac."
@@ -246,6 +336,8 @@ final class FanControlController {
             self.controlActive = true
             self.lastTargetRPM = Int(result.targetRPM.rounded())
             self.statusNote = nil
+            let executor = self.helperExecutor
+            let applyGen = self.helperGate.current()
             for fan in self.fans {
                 let target = Int(round(Double(fan.minRPM) + result.fraction * Double(max(0, fan.maxRPM - fan.minRPM))))
                 let rpm = currentMode == .manual ? Int(currentManual.rounded()) : target
@@ -255,7 +347,9 @@ final class FanControlController {
                     minRPM: fan.minRPM,
                     maxRPM: fan.maxRPM
                 ) {
-                    Self.runHelperDetached(args: args)
+                    Task.detached(priority: .utility) {
+                        await executor.applyTarget(args: args, expectedGeneration: applyGen)
+                    }
                 }
             }
         }
@@ -269,13 +363,6 @@ final class FanControlController {
         proc.standardOutput = FileHandle.nullDevice
         proc.standardError = FileHandle.nullDevice
         try? proc.run()
-    }
-
-    private nonisolated static func runHelperDetached(args: [String]) {
-        guard FileManager.default.isExecutableFile(atPath: helperPath) else { return }
-        Task.detached(priority: .utility) {
-            _ = await runAsyncProcess(path: helperPath, args: args)
-        }
     }
 
     private nonisolated static func compileAndInstallHelper() async -> String {
@@ -334,7 +421,7 @@ final class FanControlController {
         return "Fan helper removed and macOS automatic fan control restored."
     }
 
-    private nonisolated static func runAsyncProcess(path: String, args: [String]) async -> Bool {
+    fileprivate nonisolated static func runAsyncProcess(path: String, args: [String]) async -> Bool {
         await withCheckedContinuation { continuation in
             let proc = Process()
             proc.executableURL = URL(fileURLWithPath: path)

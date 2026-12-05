@@ -13,6 +13,7 @@ final class QuickPanelController {
     static let shared = QuickPanelController()
 
     private(set) var isVisible = false
+    private(set) var selectedIndex = 0
 
     @ObservationIgnored private var panel: BorderlessKeyPanel?
     @ObservationIgnored private weak var topBar: TopBarModel?
@@ -30,7 +31,8 @@ final class QuickPanelController {
     func open(topBar: TopBarModel) {
         guard !TopBarStyle.isSnapshot else { return }
         self.topBar = topBar
-        let size = NSSize(width: 400, height: 220)
+        selectedIndex = 0
+        let size = NSSize(width: 400, height: 224)
         let mouse = NSEvent.mouseLocation
         let screen = NSScreen.screens.first { $0.frame.contains(mouse) } ?? NSScreen.main
         let origin = screen.map {
@@ -71,6 +73,18 @@ final class QuickPanelController {
         if let resignObserver { NotificationCenter.default.removeObserver(resignObserver) }
         resignObserver = nil
         panel?.orderOut(nil)
+    }
+
+    func moveSelection(delta: Int) {
+        let count = QuickPanelPolicy.defaultTiles.count
+        guard count > 0 else { return }
+        selectedIndex = ((selectedIndex + delta) % count + count) % count
+    }
+
+    func triggerSelected() {
+        let tiles = QuickPanelPolicy.defaultTiles
+        guard tiles.indices.contains(selectedIndex) else { return }
+        trigger(tiles[selectedIndex])
     }
 
     func trigger(_ tile: QuickPanelPolicy.Tile) {
@@ -116,6 +130,8 @@ final class QuickPanelController {
             targetWindowNumber: targetWindowNumber,
             tileCount: tileCount,
             onEscape: { [weak self] in self?.close() },
+            onMove: { [weak self] delta in self?.moveSelection(delta: delta) },
+            onReturn: { [weak self] in self?.triggerSelected() },
             onDigit: { [weak self] index in
                 guard let self, QuickPanelPolicy.defaultTiles.indices.contains(index) else { return }
                 self.trigger(QuickPanelPolicy.defaultTiles[index])
@@ -123,22 +139,58 @@ final class QuickPanelController {
         )
     }
 
+    /// Physical ANSI digit keyCodes 1...8 so non-US layouts (e.g. AZERTY) activate the same slot.
+    private nonisolated static let digitKeyCodes: [UInt16: Int] = [
+        18: 0, 19: 1, 20: 2, 21: 3, 23: 4, 22: 5, 26: 6, 28: 7,
+    ]
+
     private nonisolated static func installLocalKeys(
         targetWindowNumber: Int,
         tileCount: Int,
         onEscape: @escaping @MainActor @Sendable () -> Void,
+        onMove: @escaping @MainActor @Sendable (Int) -> Void,
+        onReturn: @escaping @MainActor @Sendable () -> Void,
         onDigit: @escaping @MainActor @Sendable (Int) -> Void
     ) -> Any? {
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             guard targetWindowNumber > 0, event.windowNumber == targetWindowNumber else { return event }
+            let mods = event.modifierFlags.intersection([.command, .control, .option])
             if event.keyCode == 53 {
-                Task { @MainActor in onEscape() }
+                MainActor.assumeIsolated { onEscape() }
+                return nil
+            }
+            guard mods.isEmpty else { return event }
+            switch event.keyCode {
+            case 123: // Left
+                MainActor.assumeIsolated { onMove(-1) }
+                return nil
+            case 124: // Right
+                MainActor.assumeIsolated { onMove(1) }
+                return nil
+            case 126: // Up
+                MainActor.assumeIsolated { onMove(-4) }
+                return nil
+            case 125: // Down
+                MainActor.assumeIsolated { onMove(4) }
+                return nil
+            case 48: // Tab / Shift+Tab
+                let step = event.modifierFlags.contains(.shift) ? -1 : 1
+                MainActor.assumeIsolated { onMove(step) }
+                return nil
+            case 36, 76: // Return / Enter
+                MainActor.assumeIsolated { onReturn() }
+                return nil
+            default:
+                break
+            }
+            if let idx = Self.digitKeyCodes[event.keyCode], idx < tileCount {
+                MainActor.assumeIsolated { onDigit(idx) }
                 return nil
             }
             if let chars = event.charactersIgnoringModifiers,
                let digit = Int(chars),
                digit >= 1 && digit <= tileCount {
-                Task { @MainActor in onDigit(digit - 1) }
+                MainActor.assumeIsolated { onDigit(digit - 1) }
                 return nil
             }
             return event
@@ -160,19 +212,20 @@ private struct QuickPanelView: View {
                     .font(TopBarStyle.label(12, .bold))
                     .foregroundStyle(Theme.cloudPrimary)
                 Spacer()
-                Text("1-8 or Esc")
+                Text("1-8, arrows, Return, Esc")
                     .font(TopBarStyle.label(9.5).monospacedDigit())
                     .foregroundStyle(Theme.cloudQuiet)
             }
             LazyVGrid(columns: columns, spacing: 8) {
-                ForEach(QuickPanelPolicy.defaultTiles) { tile in
+                ForEach(Array(QuickPanelPolicy.defaultTiles.enumerated()), id: \.element.id) { idx, tile in
+                    let selected = idx == controller.selectedIndex
                     Button {
                         controller.trigger(tile)
                     } label: {
                         VStack(spacing: 5) {
                             Image(systemName: tile.symbol)
                                 .font(.system(size: 16, weight: .semibold))
-                                .foregroundStyle(Theme.cloudPrimary)
+                                .foregroundStyle(selected ? Theme.accent : Theme.cloudPrimary)
                             Text(tile.title)
                                 .font(TopBarStyle.label(9.5, .semibold))
                                 .foregroundStyle(Theme.cloudPrimary)
@@ -185,13 +238,15 @@ private struct QuickPanelView: View {
                         .padding(.vertical, 10)
                         .background(
                             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .fill(Color.white.opacity(0.07))
-                                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
+                                .fill(selected ? Theme.accent.opacity(0.18) : Color.white.opacity(0.07))
+                                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    .strokeBorder(selected ? Theme.accent.opacity(0.75) : Color.white.opacity(0.08), lineWidth: 1))
                         )
                         .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                     }
                     .buttonStyle(PressableStyle())
                     .accessibilityLabel("\(tile.title), shortcut \(tile.shortcutHint)")
+                    .accessibilityAddTraits(selected ? [.isSelected] : [])
                 }
             }
         }

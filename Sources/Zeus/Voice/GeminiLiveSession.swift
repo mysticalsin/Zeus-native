@@ -303,6 +303,9 @@ final class GeminiLiveController {
             onError: { [weak self] message in
                 Task { @MainActor [weak self] in
                     guard let self, self.controllerGeneration == gen else { return }
+                    self.controllerGeneration &+= 1
+                    self.liveSession.disconnect()
+                    self.teardownIO()
                     self.state = .error
                     self.statusMessage = message
                 }

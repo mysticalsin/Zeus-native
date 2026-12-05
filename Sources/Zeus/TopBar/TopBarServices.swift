@@ -132,7 +132,7 @@ final class TopBarServices {
         }
         volumeDevice = AudioObjectID(kAudioObjectUnknown)
         hudMonitor?.stop(); hudMonitor = nil
-        intakeWatcher = nil; intakeConfig = nil
+        intakeWatcher?.stop(); intakeWatcher = nil; intakeConfig = nil
         flingPrompts?.stop(); flingPrompts = nil
         flingPapers?.closeAll(); flingPapers = nil
         flingService?.stop(); flingService = nil
@@ -364,7 +364,6 @@ final class TopBarServices {
             return
         }
         clipboardAutoClearArm = nil
-        model.suppressClipboardReceipt = true
         board.clearContents()
         lastChangeCount = board.changeCount
         clipboardBaseline = ""
@@ -771,6 +770,7 @@ final class TopBarServices {
         let screenshotEnabled = store.bool("lights.screenshot") && FolderAccess.status(for: .desktop) == .granted
 
         guard airDropEnabled || screenshotEnabled else {
+            intakeWatcher?.stop()
             intakeWatcher = nil
             intakeConfig = nil
             return
@@ -779,7 +779,7 @@ final class TopBarServices {
             return
         }
         intakeConfig = (airDropEnabled, screenshotEnabled)
-
+        intakeWatcher?.stop()
         intakeWatcher = AirDropScreenshotWatcher(
             watchDownloads: airDropEnabled,
             watchScreenshots: screenshotEnabled,

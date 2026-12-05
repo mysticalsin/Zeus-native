@@ -35,7 +35,9 @@ struct UsagePage: View {
                     if usage.providers.isEmpty {
                         Tile {
                             HStack(spacing: 8) {
-                                Text("Reading usage…").font(TopBarStyle.label(11)).foregroundStyle(Theme.cloudQuiet)
+                                Text((usage.updatedAt != nil && !usage.isScanning) ? "No agent logs found yet." : "Reading usage…")
+                                    .font(TopBarStyle.label(11))
+                                    .foregroundStyle(Theme.cloudQuiet)
                                 Spacer(minLength: 0)
                             }
                         }
@@ -66,7 +68,10 @@ private struct UsageCard: View {
                 HStack(spacing: 6) {
                     Image(systemName: usage.provider.symbol)
                         .font(.system(size: 10, weight: .bold)).foregroundStyle(Theme.bolt)
-                    Text(usage.provider.title.uppercased()).font(TopBarStyle.label(9.5, .bold)).foregroundStyle(Theme.cloudSecondary)
+                    Text(usage.provider.title.uppercased())
+                        .font(TopBarStyle.label(9.5, .bold))
+                        .foregroundStyle(Theme.cloudSecondary)
+                        .lineLimit(1)
                     if let plan = usage.plan {
                         Text(plan.capitalized).font(TopBarStyle.label(9, .semibold)).foregroundStyle(Theme.storm)
                             .padding(.horizontal, 5).padding(.vertical, 1)
@@ -163,6 +168,22 @@ private struct MeterRing: View {
     let now: Date
     let note: String?
 
+    private var accessibilitySummary: String {
+        var parts: [String] = []
+        if let fraction = meter.fraction {
+            parts.append("\(Int((fraction * 100).rounded())) percent")
+        }
+        if let reset = meter.resetsAt {
+            parts.append("resets \(UsageSummary.countdown(to: reset, from: now))")
+        } else if let tokens = meter.tokens {
+            parts.append("\(UsageSummary.compact(tokens)) tokens")
+        }
+        if let note {
+            parts.append(note)
+        }
+        return parts.joined(separator: ", ")
+    }
+
     var body: some View {
         HStack(spacing: 7) {
             ZStack {
@@ -188,7 +209,9 @@ private struct MeterRing: View {
                 if let note { Text(note).font(TopBarStyle.label(9)).foregroundStyle(Theme.cloudQuiet) }
             }
         }
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(meter.label)
+        .accessibilityValue(accessibilitySummary)
     }
 }
 
@@ -197,6 +220,7 @@ private struct WeekStrip: View {
 
     var body: some View {
         let peak = max(daily.max() ?? 0, 1)
+        let total = daily.reduce(0, +)
         HStack(alignment: .bottom, spacing: 3) {
             ForEach(Array(daily.enumerated()), id: \.offset) { index, tokens in
                 RoundedRectangle(cornerRadius: 2, style: .continuous)
@@ -206,6 +230,8 @@ private struct WeekStrip: View {
             }
         }
         .frame(height: 18, alignment: .bottom)
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel("Tokens per day for the last 7 days")
+        .accessibilityValue("Total \(UsageSummary.compact(total)) tokens")
     }
 }

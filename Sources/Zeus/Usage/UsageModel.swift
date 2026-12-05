@@ -56,6 +56,7 @@ final class UsageModel {
         if extraHomes != lastExtraCodexHomes {
             lastExtraCodexHomes = extraHomes
             scanner = UsageScanner(extraCodexHomes: extraHomes)
+            watcher?.stop()
             watcher = nil
             lastFullWalk = Date.distantPast
         }

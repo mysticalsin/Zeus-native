@@ -210,8 +210,17 @@ private struct GeneralPage: View {
             .onAppear { publishAgentButtons() }
             .onDisappear { AgentPickVoice.close() }
             .onChange(of: agentToken) { publishAgentButtons() }
-        // Window appearance and Language are not rows: the windows are drawn dark only and Zeus speaks English only.
+        // Language is not a row: Zeus speaks English only today.
         GSCard("Your defaults") {
+            GSRow(symbol: "circle.lefthalf.filled", title: "Window appearance", text: "Theme for Settings and the welcome guide.") {
+                GSSegmentedChoice(
+                    label: "Window appearance",
+                    options: [("System", "System"), ("Light", "Light"), ("Dark", "Dark")],
+                    selection: store.string("general.windowTheme"),
+                    onSelect: { store.set("general.windowTheme", $0) }
+                )
+            }
+            GSDivider()
             GSRow(symbol: "display.2", title: "Show the notch on") {
                 HStack(spacing: 8) {
                     GSPopup(selection: SettingsStore.binding("notch.displays"), options: NotchDisplayMode.allCases.map(\.rawValue)).popupLabel("Show the notch on")

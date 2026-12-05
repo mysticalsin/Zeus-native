@@ -33,7 +33,11 @@ final class CaptureEditorController {
     var strokeWidth: Double = 3.0
     var pendingTextLabel: String = "Note"
     var state = ScreenshotEditorState() {
-        didSet { refreshPreview() }
+        didSet {
+            if !suppressStateRefresh {
+                schedulePreviewRefresh(debounce: nil)
+            }
+        }
     }
 
     @ObservationIgnored private var selectorPanel: BorderlessKeyPanel?
@@ -44,6 +48,11 @@ final class CaptureEditorController {
     @ObservationIgnored private var dragOverlay: CaptureDragOverlay?
     @ObservationIgnored private var dragPrepareTask: Task<Void, Never>?
     @ObservationIgnored private var scrollTask: Task<Void, Never>?
+    @ObservationIgnored private var scrollGeneration: UInt64 = 0
+    @ObservationIgnored private var previewRenderTask: Task<Void, Never>?
+    @ObservationIgnored private var previewGeneration: UInt64 = 0
+    @ObservationIgnored private var previewDirty = false
+    @ObservationIgnored private var suppressStateRefresh = false
     @ObservationIgnored private var pinnedWindows: [PinnedCaptureWindow] = []
     @ObservationIgnored private weak var topBar: TopBarModel?
 
@@ -203,6 +212,7 @@ final class CaptureEditorController {
     }
 
     func stopScrollingCapture() {
+        scrollGeneration &+= 1
         scrollTask?.cancel()
         scrollTask = nil
         isScrollingCapture = false
@@ -243,9 +253,15 @@ final class CaptureEditorController {
 
     func openEditor(image: CGImage, topBar: TopBarModel) {
         self.topBar = topBar
+        previewGeneration &+= 1
+        previewRenderTask?.cancel()
+        previewRenderTask = nil
         editorImage = image
+        suppressStateRefresh = true
         state = ScreenshotEditorState()
-        refreshPreview()
+        suppressStateRefresh = false
+        renderedPreview = image
+        previewDirty = false
         statusNote = nil
         let size = NSSize(width: 820, height: 580)
         let screen = NSScreen.main
@@ -261,6 +277,10 @@ final class CaptureEditorController {
             queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated {
+                self?.previewGeneration &+= 1
+                self?.previewRenderTask?.cancel()
+                self?.previewRenderTask = nil
+                self?.previewDirty = false
                 self?.editorVisible = false
                 self?.editorImage = nil
                 self?.renderedPreview = nil
@@ -275,6 +295,10 @@ final class CaptureEditorController {
     }
 
     func closeEditor() {
+        previewGeneration &+= 1
+        previewRenderTask?.cancel()
+        previewRenderTask = nil
+        previewDirty = false
         editorVisible = false
         editorImage = nil
         renderedPreview = nil
@@ -322,7 +346,7 @@ final class CaptureEditorController {
         let maxH: CGFloat = 400
         let scale = min(1.0, min(maxW / max(1, CGFloat(img.width)), maxH / max(1, CGFloat(img.height))))
         let size = NSSize(width: max(140, CGFloat(img.width) * scale), height: max(90, CGFloat(img.height) * scale))
-        let pinned = PinnedCaptureWindow(image: img, size: size) { [weak self] closed in
+        let pinned = PinnedCaptureWindow(image: img, size: size, topBar: topBar) { [weak self] closed in
             self?.pinnedWindows.removeAll { $0 === closed }
             self?.pinnedWindowCount = self?.pinnedWindows.count ?? 0
         }
@@ -356,7 +380,7 @@ final class CaptureEditorController {
             return
         }
         uploadingLink = true
-        statusNote = "Uploading..."
+        statusNote = "Uploading…"
         Task { @MainActor [weak self] in
             let outcome = await ExpiringLinkUploader.upload(fileURL: temp, contentType: "image/png")
             try? FileManager.default.removeItem(at: tempDir)
@@ -372,19 +396,55 @@ final class CaptureEditorController {
         }
     }
 
+    func setWatermarkTextDebounced(_ text: String) {
+        guard state.watermark.text != text else { return }
+        // Mutate watermark text without triggering an immediate full render, then schedule one 120 ms debounced pass.
+        suppressStateRefresh = true
+        state.watermark.text = text
+        suppressStateRefresh = false
+        schedulePreviewRefresh(debounce: .milliseconds(120))
+    }
+
     func refreshPreview() {
-        guard let editorImage else {
+        schedulePreviewRefresh(debounce: nil)
+    }
+
+    private func schedulePreviewRefresh(debounce: Duration?) {
+        previewGeneration &+= 1
+        let gen = previewGeneration
+        previewRenderTask?.cancel()
+        previewRenderTask = nil
+        guard let base = editorImage else {
             renderedPreview = nil
+            previewDirty = false
             return
         }
-        renderedPreview = Self.renderComposite(base: editorImage, state: state)
+        let snapshot = state
+        previewDirty = true
+        previewRenderTask = Task { @MainActor [weak self] in
+            if let debounce {
+                try? await Task.sleep(for: debounce)
+                guard !Task.isCancelled else { return }
+            }
+            let rendered = await Task.detached(priority: .userInitiated) {
+                Self.renderComposite(base: base, state: snapshot)
+            }.value
+            guard let self, !Task.isCancelled, self.previewGeneration == gen else { return }
+            self.renderedPreview = rendered
+            self.previewDirty = false
+            self.previewRenderTask = nil
+        }
     }
 
     func renderedImage() -> CGImage? {
-        if let renderedPreview { return renderedPreview }
+        if let renderedPreview, !previewDirty { return renderedPreview }
         guard let editorImage else { return nil }
+        previewGeneration &+= 1
+        previewRenderTask?.cancel()
+        previewRenderTask = nil
         let img = Self.renderComposite(base: editorImage, state: state)
         renderedPreview = img
+        previewDirty = false
         return img
     }
 
@@ -691,9 +751,10 @@ final class CaptureEditorController {
 
     private func runScrollingCapture(in rect: NSRect, on screen: NSScreen, topBar: TopBarModel) {
         stopScrollingCapture()
+        let gen = scrollGeneration
         isScrollingCapture = true
         scrollingFrameCount = 0
-        topBar.show(.hint("Capturing scrolling area..."))
+        topBar.show(.hint("Capturing scrolling area…"))
         let centerGlobal = CGPoint(x: rect.midX, y: rect.midY)
         let primaryHeight = NSScreen.screens.first?.frame.height ?? screen.frame.height
         let scrollCGPoint = CGPoint(x: centerGlobal.x, y: primaryHeight - centerGlobal.y)
@@ -702,22 +763,24 @@ final class CaptureEditorController {
         scrollTask = Task { @MainActor [weak self] in
             var frames: [CGImage] = []
             for step in 0..<8 {
-                guard !Task.isCancelled else { break }
-                if let shot = await self?.cropOrCapture(rect: rect, on: screen, backing: nil) {
+                guard let self, !Task.isCancelled, self.scrollGeneration == gen else { return }
+                if let shot = await self.cropOrCapture(rect: rect, on: screen, backing: nil) {
+                    guard !Task.isCancelled, self.scrollGeneration == gen else { return }
                     if let prev = frames.last, Self.imagesAreNearlyIdentical(prev, shot) {
                         break
                     }
                     frames.append(shot)
-                    self?.scrollingFrameCount = frames.count
+                    self.scrollingFrameCount = frames.count
                 }
                 if step < 7 && axTrusted {
                     Self.postScrollDown(at: scrollCGPoint)
                     try? await Task.sleep(for: .milliseconds(320))
+                    guard !Task.isCancelled, self.scrollGeneration == gen else { return }
                 } else {
                     break
                 }
             }
-            guard let self else { return }
+            guard let self, !Task.isCancelled, self.scrollGeneration == gen else { return }
             self.isScrollingCapture = false
             self.scrollTask = nil
             guard !frames.isEmpty else {
@@ -727,6 +790,7 @@ final class CaptureEditorController {
             let stitched = await Task.detached(priority: .userInitiated) {
                 Self.stitchVertical(frames: frames)
             }.value
+            guard !Task.isCancelled, self.scrollGeneration == gen else { return }
             if let stitched {
                 self.openEditor(image: stitched, topBar: topBar)
             } else if let first = frames.first {
@@ -950,6 +1014,11 @@ final class CaptureEditorController {
         )
     }
 
+    /// Physical ANSI digit keyCodes 1...8 so non-US keyboards (e.g. AZERTY) activate the same capture mode.
+    private nonisolated static let selectorDigitKeyCodes: [UInt16: Int] = [
+        18: 0, 19: 1, 20: 2, 21: 3, 23: 4, 22: 5, 26: 6, 28: 7,
+    ]
+
     private nonisolated static func installLocalSelectorKeys(
         windowNumber: Int,
         onEscape: @escaping @MainActor @Sendable () -> Void,
@@ -958,11 +1027,16 @@ final class CaptureEditorController {
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             guard event.windowNumber == windowNumber else { return event }
             if event.keyCode == 53 {
-                Task { @MainActor in onEscape() }
+                MainActor.assumeIsolated { onEscape() }
+                return nil
+            }
+            guard event.modifierFlags.intersection([.command, .control, .option]).isEmpty else { return event }
+            if let idx = Self.selectorDigitKeyCodes[event.keyCode] {
+                MainActor.assumeIsolated { onDigit(idx) }
                 return nil
             }
             if let ch = event.charactersIgnoringModifiers, let d = Int(ch), d >= 1, d <= 8 {
-                Task { @MainActor in onDigit(d - 1) }
+                MainActor.assumeIsolated { onDigit(d - 1) }
                 return nil
             }
             return event
@@ -1070,7 +1144,7 @@ private final class PinnedCaptureWindow {
     private let onClose: @MainActor (PinnedCaptureWindow) -> Void
     private var alpha: CGFloat = 1.0
 
-    init(image: CGImage, size: NSSize, onClose: @escaping @MainActor (PinnedCaptureWindow) -> Void) {
+    init(image: CGImage, size: NSSize, topBar: TopBarModel?, onClose: @escaping @MainActor (PinnedCaptureWindow) -> Void) {
         self.onClose = onClose
         let mouse = NSEvent.mouseLocation
         let screen = NSScreen.screens.first { $0.frame.contains(mouse) } ?? NSScreen.main
@@ -1092,8 +1166,9 @@ private final class PinnedCaptureWindow {
                 self?.alpha = CGFloat(value)
                 self?.panel.alphaValue = CGFloat(value)
             },
-            onCopy: {
+            onCopy: { [weak topBar] in
                 let ns = NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height))
+                topBar?.suppressClipboardReceipt = true
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.writeObjects([ns])
             },
@@ -1117,10 +1192,11 @@ private struct PinnedCaptureView: View {
     let onCopy: () -> Void
     let onClose: () -> Void
     @State private var opacity: Double = 1.0
+    @State private var copied = false
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 8) {
+            HStack(spacing: 6) {
                 Text("Pinned")
                     .font(TopBarStyle.label(10, .semibold))
                     .foregroundStyle(Theme.cloudSecondary)
@@ -1129,22 +1205,33 @@ private struct PinnedCaptureView: View {
                     .onChange(of: opacity) { _, v in onOpacityChange(v) }
                     .accessibilityLabel("Pinned capture opacity")
                 Spacer(minLength: 4)
-                Button(action: onCopy) {
-                    Image(systemName: "doc.on.doc")
-                        .font(.system(size: 11))
-                        .foregroundStyle(Theme.cloudPrimary)
+                Button {
+                    onCopy()
+                    copied = true
+                    Task { @MainActor in
+                        try? await Task.sleep(for: .seconds(1.2))
+                        copied = false
+                    }
+                } label: {
+                    Image(systemName: copied ? "checkmark" : "doc.on.doc")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(copied ? Theme.leaf : Theme.cloudPrimary)
+                        .frame(width: 24, height: 24)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Copy pinned image")
+                .accessibilityLabel(copied ? "Copied pinned image" : "Copy pinned image")
                 Button(action: onClose) {
                     Image(systemName: "xmark.circle.fill")
                         .font(.system(size: 13))
                         .foregroundStyle(Theme.cloudSecondary)
+                        .frame(width: 24, height: 24)
+                        .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Close pinned image")
             }
-            .padding(.horizontal, 10)
+            .padding(.horizontal, 8)
             .frame(height: 28)
             .background(Color.black.opacity(0.75))
 
@@ -1381,7 +1468,14 @@ private final class CaptureCrosshairView: NSView {
             ]
             let attrStr = NSAttributedString(string: coordText, attributes: attrs)
             let textSize = attrStr.size()
-            let pillRect = NSRect(x: lx, y: ly - 24, width: textSize.width + 14, height: 20)
+            let pillW = textSize.width + 14
+            let pillH: CGFloat = 20
+            let pillX = min(max(bounds.minX + 8, lx), max(bounds.minX + 8, bounds.maxX - pillW - 8))
+            var pillY = ly - pillH - 4
+            if pillY < bounds.minY + 8 {
+                pillY = min(loupeRect.maxY + 4, bounds.maxY - pillH - 8)
+            }
+            let pillRect = NSRect(x: pillX, y: pillY, width: pillW, height: pillH)
             NSColor.black.withAlphaComponent(0.78).setFill()
             NSBezierPath(roundedRect: pillRect, xRadius: 6, yRadius: 6).fill()
             attrStr.draw(at: NSPoint(x: pillRect.minX + 7, y: pillRect.minY + 3))
@@ -1408,6 +1502,8 @@ private struct CaptureSelectorHUDView: View {
                     Image(systemName: "xmark.circle.fill")
                         .font(.system(size: 13))
                         .foregroundStyle(Theme.cloudQuiet)
+                        .frame(width: 24, height: 24)
+                        .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Close capture selector")
@@ -1453,14 +1549,27 @@ private struct ScreenshotEditorWindowView: View {
     @Bindable var controller: CaptureEditorController
     let topBar: TopBarModel
 
+    private enum EditorTextField: Hashable { case label, watermark }
+
     @State private var dragStart: NormalizedPoint?
     @State private var dragCurrent: NormalizedPoint?
     @State private var dragStartView: CGPoint?
     @State private var dragCurrentView: CGPoint?
     @State private var freehandPoints: [NormalizedPoint] = []
+    @State private var freehandViewPoints: [CGPoint] = []
     @State private var watermarkDraft: String = ""
+    @FocusState private var focusedField: EditorTextField?
+    private var editingText: Bool { focusedField != nil }
 
-    private static let swatches = ["#F59E0B", "#EF4444", "#3B82F6", "#10B981", "#FFFFFF", "#111827"]
+    private static let swatches: [(hex: String, name: String)] = [
+        ("#F59E0B", "Amber"),
+        ("#EF4444", "Coral"),
+        ("#3B82F6", "Sky"),
+        ("#10B981", "Mint"),
+        ("#FFFFFF", "White"),
+        ("#111827", "Charcoal"),
+    ]
+    private static let strokeWidths: [Double] = [2.0, 3.0, 5.0]
 
     var body: some View {
         VStack(spacing: 0) {
@@ -1471,48 +1580,92 @@ private struct ScreenshotEditorWindowView: View {
             footer
         }
         .background(Color(hex: 0x11131A))
+        .preferredColorScheme(.dark)
         .onAppear { watermarkDraft = controller.state.watermark.text }
+        .onChange(of: controller.state.watermark.text) { _, updated in
+            if watermarkDraft != updated { watermarkDraft = updated }
+        }
+        .onExitCommand {
+            if focusedField != nil {
+                focusedField = nil
+            } else if dragStart != nil {
+                cancelActiveDrag()
+            } else {
+                controller.closeEditor()
+            }
+        }
     }
 
     private var toolbar: some View {
-        HStack(spacing: 6) {
-            ForEach(ScreenshotTool.allCases) { tool in
-                Button { controller.selectedTool = tool } label: {
-                    VStack(spacing: 2) {
-                        Image(systemName: tool.symbol)
-                            .font(.system(size: 12, weight: .semibold))
-                        Text(tool.title)
-                            .font(TopBarStyle.label(8.5, .medium))
+        HStack(spacing: 8) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 5) {
+                    ForEach(ScreenshotTool.allCases) { tool in
+                        let selected = controller.selectedTool == tool
+                        Button { controller.selectedTool = tool } label: {
+                            VStack(spacing: 2) {
+                                Image(systemName: tool.symbol)
+                                    .font(.system(size: 12, weight: .semibold))
+                                Text(tool.title)
+                                    .font(TopBarStyle.label(8.5, .medium))
+                            }
+                            .foregroundStyle(selected ? Theme.accent : Theme.cloudSecondary)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 5)
+                            .background(RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .fill(selected ? Theme.accent.opacity(0.18) : Color.white.opacity(0.05)))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(tool.title)
+                        .accessibilityAddTraits(selected ? [.isSelected] : [])
                     }
-                    .foregroundStyle(controller.selectedTool == tool ? Theme.accent : Theme.cloudSecondary)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 5)
-                    .background(RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .fill(controller.selectedTool == tool ? Theme.accent.opacity(0.18) : Color.white.opacity(0.05)))
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(tool.title)
             }
-            Spacer(minLength: 6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+
             HStack(spacing: 4) {
-                ForEach(Self.swatches, id: \.self) { hex in
-                    Button { controller.selectedColorHex = hex } label: {
+                ForEach(Self.swatches, id: \.hex) { swatch in
+                    let selected = controller.selectedColorHex == swatch.hex
+                    Button { controller.selectedColorHex = swatch.hex } label: {
                         Circle()
-                            .fill(color(for: hex))
+                            .fill(color(for: swatch.hex))
                             .frame(width: 14, height: 14)
-                            .overlay(Circle().strokeBorder(Color.white, lineWidth: controller.selectedColorHex == hex ? 2 : 0.5))
+                            .overlay(Circle().strokeBorder(Color.white, lineWidth: selected ? 2 : 0.5))
+                            .frame(width: 20, height: 20)
+                            .contentShape(Circle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Color \(hex)")
+                    .accessibilityLabel("Color \(swatch.name)")
+                    .accessibilityAddTraits(selected ? [.isSelected] : [])
                 }
             }
+
+            HStack(spacing: 3) {
+                ForEach(Self.strokeWidths, id: \.self) { width in
+                    let selected = controller.strokeWidth == width
+                    Button { controller.strokeWidth = width } label: {
+                        Circle()
+                            .fill(selected ? Theme.accent : Theme.cloudSecondary)
+                            .frame(width: CGFloat(width) + 3, height: CGFloat(width) + 3)
+                            .frame(width: 20, height: 20)
+                            .background(RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                .fill(selected ? Theme.accent.opacity(0.2) : Color.white.opacity(0.05)))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Stroke width \(Int(width)) points")
+                    .accessibilityAddTraits(selected ? [.isSelected] : [])
+                }
+            }
+
             Button { controller.state.undo() } label: { Image(systemName: "arrow.uturn.backward") }
                 .buttonStyle(GSButtonStyle())
                 .disabled(!controller.state.canUndo)
+                .modifier(EditorCanvasShortcutModifier(active: !editingText, key: "z", modifiers: .command))
                 .accessibilityLabel("Undo annotation")
             Button { controller.state.redo() } label: { Image(systemName: "arrow.uturn.forward") }
                 .buttonStyle(GSButtonStyle())
                 .disabled(!controller.state.canRedo)
+                .modifier(EditorCanvasShortcutModifier(active: !editingText, key: "z", modifiers: [.command, .shift]))
                 .accessibilityLabel("Redo annotation")
             Button("Clear") {
                 controller.state.clearAnnotations()
@@ -1535,21 +1688,13 @@ private struct ScreenshotEditorWindowView: View {
                         .frame(width: displaySize.width, height: displaySize.height)
                         .overlay {
                             if let s = dragStartView, let e = dragCurrentView {
-                                let rect = CGRect(
-                                    x: min(s.x, e.x),
-                                    y: min(s.y, e.y),
-                                    width: abs(e.x - s.x),
-                                    height: abs(e.y - s.y)
-                                )
-                                Rectangle()
-                                    .stroke(Theme.accent, style: StrokeStyle(lineWidth: 2, dash: [5, 4]))
-                                    .frame(width: max(2, rect.width), height: max(2, rect.height))
-                                    .position(x: rect.midX, y: rect.midY)
+                                liveDragPreview(start: s, end: e)
                             }
                         }
                         .gesture(
                             DragGesture(minimumDistance: 0)
                                 .onChanged { value in
+                                    if focusedField != nil { focusedField = nil }
                                     let clampedStart = CGPoint(
                                         x: min(max(value.startLocation.x, 0), displaySize.width),
                                         y: min(max(value.startLocation.y, 0), displaySize.height)
@@ -1576,11 +1721,13 @@ private struct ScreenshotEditorWindowView: View {
                                         dragStart = normStart
                                         dragStartView = clampedStart
                                         freehandPoints = [normStart]
+                                        freehandViewPoints = [clampedStart]
                                     }
                                     dragCurrent = normCurr
                                     dragCurrentView = clampedCurr
                                     if controller.selectedTool == .freehand {
                                         freehandPoints.append(normCurr)
+                                        freehandViewPoints.append(clampedCurr)
                                     }
                                 }
                                 .onEnded { _ in
@@ -1594,8 +1741,81 @@ private struct ScreenshotEditorWindowView: View {
         }
     }
 
+    @ViewBuilder
+    private func liveDragPreview(start s: CGPoint, end e: CGPoint) -> some View {
+        let activeColor = color(for: controller.selectedColorHex)
+        let lineW = CGFloat(controller.strokeWidth)
+        let rect = CGRect(
+            x: min(s.x, e.x),
+            y: min(s.y, e.y),
+            width: max(2, abs(e.x - s.x)),
+            height: max(2, abs(e.y - s.y))
+        )
+        switch controller.selectedTool {
+        case .arrow:
+            Path { path in
+                path.move(to: s)
+                path.addLine(to: e)
+                let angle = atan2(e.y - s.y, e.x - s.x)
+                let headLen = max(12, lineW * 4)
+                let left = CGPoint(x: e.x - headLen * cos(angle - 0.45), y: e.y - headLen * sin(angle - 0.45))
+                let right = CGPoint(x: e.x - headLen * cos(angle + 0.45), y: e.y - headLen * sin(angle + 0.45))
+                path.move(to: left)
+                path.addLine(to: e)
+                path.addLine(to: right)
+            }
+            .stroke(activeColor, style: StrokeStyle(lineWidth: lineW, lineCap: .round, lineJoin: .round))
+        case .ellipse:
+            Ellipse()
+                .stroke(activeColor, lineWidth: lineW)
+                .frame(width: rect.width, height: rect.height)
+                .position(x: rect.midX, y: rect.midY)
+        case .rect:
+            Rectangle()
+                .stroke(activeColor, lineWidth: lineW)
+                .frame(width: rect.width, height: rect.height)
+                .position(x: rect.midX, y: rect.midY)
+        case .highlight:
+            Rectangle()
+                .fill(activeColor.opacity(0.30))
+                .frame(width: rect.width, height: rect.height)
+                .position(x: rect.midX, y: rect.midY)
+        case .freehand:
+            Path { path in
+                if let first = freehandViewPoints.first {
+                    path.move(to: first)
+                    for pt in freehandViewPoints.dropFirst() {
+                        path.addLine(to: pt)
+                    }
+                }
+            }
+            .stroke(activeColor, style: StrokeStyle(lineWidth: lineW, lineCap: .round, lineJoin: .round))
+        case .stepBadge:
+            ZStack {
+                Circle()
+                    .fill(activeColor)
+                    .frame(width: 24, height: 24)
+                Text("\(controller.state.nextStepNumber)")
+                    .font(TopBarStyle.label(11, .bold).monospacedDigit())
+                    .foregroundStyle(.white)
+            }
+            .position(s)
+        case .text:
+            Text(controller.pendingTextLabel.isEmpty ? "Note" : controller.pendingTextLabel)
+                .font(TopBarStyle.label(14, .semibold))
+                .foregroundStyle(activeColor)
+                .position(s)
+        case .blurRedact, .pixelateRedact, .crop:
+            Rectangle()
+                .fill(Theme.accent.opacity(0.12))
+                .overlay(Rectangle().stroke(Theme.accent, style: StrokeStyle(lineWidth: 2, dash: [5, 4])))
+                .frame(width: rect.width, height: rect.height)
+                .position(x: rect.midX, y: rect.midY)
+        }
+    }
+
     private var footer: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 8) {
             HStack(spacing: 10) {
                 Picker("Background", selection: $controller.state.backgroundStyle) {
                     ForEach(ScreenshotBackgroundStyle.allCases) { style in
@@ -1616,24 +1836,40 @@ private struct ScreenshotEditorWindowView: View {
                 if controller.selectedTool == .text {
                     TextField("Label text", text: $controller.pendingTextLabel)
                         .textFieldStyle(.roundedBorder)
+                        .focused($focusedField, equals: .label)
                         .frame(width: 130)
                 }
 
                 TextField("Watermark", text: $watermarkDraft)
                     .textFieldStyle(.roundedBorder)
-                    .frame(width: 130)
+                    .focused($focusedField, equals: .watermark)
+                    .frame(width: 150)
                     .onChange(of: watermarkDraft) { _, val in
-                        controller.state.watermark.text = val
+                        controller.setWatermarkTextDebounced(val)
                     }
 
-                Spacer()
+                Spacer(minLength: 8)
 
+                if let note = controller.statusNote {
+                    Text(note)
+                        .font(TopBarStyle.label(10.5))
+                        .foregroundStyle(Theme.cloudSecondary)
+                        .lineLimit(1)
+                }
+            }
+
+            HStack(spacing: 8) {
+                Text("⌘Z Undo  ·  ⇧⌘Z Redo  ·  ⌘C Copy  ·  ⌘S Save  ·  Esc Close")
+                    .font(TopBarStyle.label(10))
+                    .foregroundStyle(Theme.cloudQuiet)
+                    .lineLimit(1)
+                Spacer(minLength: 8)
                 Button("Pin") { controller.pinRenderedOnScreen() }
                     .buttonStyle(GSButtonStyle())
                 Button("Share") { controller.shareRendered() }
                     .buttonStyle(GSButtonStyle())
                 if ExpiringLinkUploader.isConfiguredAndEnabled {
-                    Button(controller.uploadingLink ? "Uploading..." : "Expiring Link") {
+                    Button(controller.uploadingLink ? "Uploading…" : "Expiring Link") {
                         controller.uploadRenderedToExpiringLink()
                     }
                     .buttonStyle(GSButtonStyle())
@@ -1641,30 +1877,27 @@ private struct ScreenshotEditorWindowView: View {
                 }
                 Button("Save") { controller.saveRendered(format: .png) }
                     .buttonStyle(GSButtonStyle())
+                    .keyboardShortcut("s", modifiers: .command)
                 Button("Copy") { controller.copyRenderedToClipboard() }
-                    .buttonStyle(GSButtonStyle())
-            }
-            if let note = controller.statusNote {
-                HStack {
-                    Text(note)
-                        .font(TopBarStyle.label(10))
-                        .foregroundStyle(Theme.cloudSecondary)
-                    Spacer()
-                }
+                    .buttonStyle(GSButtonStyle(prominent: true))
+                    .modifier(EditorCanvasShortcutModifier(active: !editingText, key: "c", modifiers: .command))
             }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
     }
 
+    private func cancelActiveDrag() {
+        dragStart = nil
+        dragCurrent = nil
+        dragStartView = nil
+        dragCurrentView = nil
+        freehandPoints = []
+        freehandViewPoints = []
+    }
+
     private func commitDrag() {
-        defer {
-            dragStart = nil
-            dragCurrent = nil
-            dragStartView = nil
-            dragCurrentView = nil
-            freehandPoints = []
-        }
+        defer { cancelActiveDrag() }
         guard let start = dragStart, let end = dragCurrent else { return }
         if controller.selectedTool == .crop {
             let rect = NormalizedRect(
@@ -1714,5 +1947,19 @@ private struct ScreenshotEditorWindowView: View {
         var value: UInt64 = 0xF59E0B
         Scanner(string: raw).scanHexInt64(&value)
         return Color(hex: UInt32(value))
+    }
+}
+
+private struct EditorCanvasShortcutModifier: ViewModifier {
+    let active: Bool
+    let key: KeyEquivalent
+    let modifiers: EventModifiers
+
+    func body(content: Content) -> some View {
+        if active {
+            content.keyboardShortcut(key, modifiers: modifiers)
+        } else {
+            content
+        }
     }
 }

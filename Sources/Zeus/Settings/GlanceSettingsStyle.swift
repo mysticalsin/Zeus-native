@@ -249,18 +249,46 @@ struct GSDetails: View {
 /// tokens so they stay readable on dark cards; `prominent` is the single primary action of a row.
 struct GSButtonStyle: ButtonStyle {
     var prominent = false
+    var destructive = false
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.colorScheme) private var colorScheme
     func makeBody(configuration: Configuration) -> some View {
+        let isLight = (WindowGlassAppearance.resolved == .light) && (colorScheme == .light)
+        let tokens = WindowGlassPalette.tokens(isLight ? .light : .dark)
+        let controlText = Color(rgb: Int(tokens.controlText.red), Int(tokens.controlText.green), Int(tokens.controlText.blue))
+        let controlFill = Color(rgb: Int(tokens.controlFill.red), Int(tokens.controlFill.green), Int(tokens.controlFill.blue))
+        let controlStroke = Color(rgb: Int(tokens.controlStroke.red), Int(tokens.controlStroke.green), Int(tokens.controlStroke.blue))
+        let fg: Color = if prominent {
+            Color.white
+        } else if destructive {
+            isLight ? Color(red: 0.76, green: 0.14, blue: 0.14) : Color(red: 1.0, green: 0.45, blue: 0.45)
+        } else {
+            controlText
+        }
+        let fill: Color = if prominent {
+            OB.controlAccentFill
+        } else if destructive {
+            Color.red.opacity(isLight ? 0.12 : 0.18)
+        } else {
+            controlFill
+        }
+        let stroke: Color = if prominent {
+            .clear
+        } else if destructive {
+            Color.red.opacity(isLight ? 0.36 : 0.45)
+        } else {
+            controlStroke
+        }
         configuration.label
             .font(OB.font(14, .semibold))
-            .foregroundStyle(prominent ? Color.white : GS.controlText)
+            .foregroundStyle(fg)
             .lineLimit(1)
             .fixedSize() // a button label never wraps ("Remo / ve"); the row gives way instead
             .padding(.horizontal, 14)
             .frame(minHeight: 34)
             .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(prominent ? OB.controlAccentFill : GS.controlFill).opacity(configuration.isPressed ? 0.75 : 1))
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(prominent ? .clear : GS.controlStroke, lineWidth: 1))
+                .fill(fill).opacity(configuration.isPressed ? 0.75 : 1))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(stroke, lineWidth: 1))
             .opacity(isEnabled ? 1 : 0.5)
             .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
     }

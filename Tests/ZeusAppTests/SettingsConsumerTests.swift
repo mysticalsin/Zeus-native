@@ -52,7 +52,7 @@ struct SettingsConsumerTests {
     @Test func inertRowsAreHidden() {
         let onPages = Self.idsOnPages()
         // notify.errors went live with failed/stalled agents (merge 02205a7).
-        for id in ["general.windowTheme", "general.language"] { // halo.wallpaper, lights.liveSpectrum and lights.eventGlow went live
+        for id in ["general.language"] { // general.windowTheme, halo.wallpaper, lights.liveSpectrum and lights.eventGlow went live
             #expect(SettingsCatalog.option(id)?.isShown == false, "\(id) is a stub")
             #expect(!onPages.contains(id), "\(id) must not have a row")
         }

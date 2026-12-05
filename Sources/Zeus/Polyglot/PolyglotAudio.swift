@@ -84,11 +84,16 @@ final class PolyglotMicCapture: @unchecked Sendable {
 /// What the Mac is playing, through ScreenCaptureKit's audio capture. It asks for Screen & System
 /// Audio Recording the first time this mode starts, never before. Zeus's own sound is left out.
 final class PolyglotSystemCapture: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sendable {
+    private let stateLock = NSLock()
     private var stream: SCStream?
     private var resampler: AudioSamples.Resampler?
     private var resamplerRate = 0.0
     private var onChunk: (@Sendable (PolyglotChunk) -> Void)?
-    var onStopped: (@Sendable (String) -> Void)?
+    private var _onStopped: (@Sendable (String) -> Void)?
+    var onStopped: (@Sendable (String) -> Void)? {
+        get { stateLock.withLock { _onStopped } }
+        set { stateLock.withLock { _onStopped = newValue } }
+    }
     private let queue = DispatchQueue(label: "zeus.polyglot.system-audio")
 
     func start(onChunk: @escaping @Sendable (PolyglotChunk) -> Void) async throws {
@@ -117,35 +122,66 @@ final class PolyglotSystemCapture: NSObject, SCStreamOutput, SCStreamDelegate, @
         let stream = SCStream(filter: filter, configuration: configuration, delegate: self)
         try stream.addStreamOutput(self, type: .audio, sampleHandlerQueue: queue)
         try stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: queue)
-        self.onChunk = onChunk
+        stateLock.withLock {
+            self.onChunk = onChunk
+            self.resampler = nil
+            self.resamplerRate = 0.0
+        }
         do { try await stream.startCapture() } catch {
-            self.onChunk = nil
+            stateLock.withLock {
+                self.onChunk = nil
+                self.resampler = nil
+                self.resamplerRate = 0.0
+            }
             throw PolyglotAudioError.screenRecordingDenied
         }
-        self.stream = stream
+        let cancelledDuringStart: Bool = stateLock.withLock {
+            if self.onChunk == nil {
+                return true
+            }
+            self.stream = stream
+            return false
+        }
+        if cancelledDuringStart {
+            try? await stream.stopCapture()
+        }
     }
 
     func stop() {
-        let stream = stream
-        self.stream = nil
-        onChunk = nil
-        resampler = nil
-        if let stream { Task { try? await stream.stopCapture() } }
+        let activeStream: SCStream? = stateLock.withLock {
+            let current = self.stream
+            self.stream = nil
+            self.onChunk = nil
+            self.resampler = nil
+            self.resamplerRate = 0.0
+            return current
+        }
+        if let activeStream { Task { try? await activeStream.stopCapture() } }
     }
 
     func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer, of type: SCStreamOutputType) {
-        guard type == .audio, sampleBuffer.isValid, let onChunk, let buffer = Self.buffer(from: sampleBuffer) else { return }
-        if resampler == nil || resamplerRate != buffer.format.sampleRate {
-            resampler = AudioSamples.Resampler(from: buffer.format)
-            resamplerRate = buffer.format.sampleRate
+        guard type == .audio, sampleBuffer.isValid, let buffer = Self.buffer(from: sampleBuffer) else { return }
+        let result: (handler: (@Sendable (PolyglotChunk) -> Void), samples: [Float])? = stateLock.withLock {
+            guard let handler = self.onChunk else { return nil }
+            if self.resampler == nil || self.resamplerRate != buffer.format.sampleRate {
+                self.resampler = AudioSamples.Resampler(from: buffer.format)
+                self.resamplerRate = buffer.format.sampleRate
+            }
+            guard let samples = self.resampler?.convert(buffer), !samples.isEmpty else { return nil }
+            return (handler, samples)
         }
-        guard let samples = resampler?.convert(buffer), !samples.isEmpty else { return }
-        onChunk(PolyglotChunk(samples: samples, level: PolyglotMicCapture.level(samples)))
+        guard let result else { return }
+        result.handler(PolyglotChunk(samples: result.samples, level: PolyglotMicCapture.level(result.samples)))
     }
 
     func stream(_ stream: SCStream, didStopWithError error: any Error) {
-        self.stream = nil
-        onStopped?("Mac audio stopped: \(error.localizedDescription)")
+        let handler: (@Sendable (String) -> Void)? = stateLock.withLock {
+            if self.stream === stream {
+                self.stream = nil
+            }
+            return self._onStopped
+        }
+        handler?("Mac audio stopped: \(error.localizedDescription)")
     }
 
     private static func buffer(from sample: CMSampleBuffer) -> AVAudioPCMBuffer? {

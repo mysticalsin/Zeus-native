@@ -43,7 +43,14 @@ final class AgentEventServer {
         }
     }
 
-    func stop() { server?.stop() }
+    func stop() {
+        server?.stop()
+        server = nil
+        codexWatcher?.stop()
+        codexWatcher = nil
+        collapseTask?.cancel()
+        collapseTask = nil
+    }
 
     /// Returns the reply line for decision events, nil otherwise.
     private func handle(_ line: Data, peer: PeerContext) async -> Data? {

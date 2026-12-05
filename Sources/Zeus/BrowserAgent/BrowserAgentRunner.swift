@@ -1,4 +1,5 @@
 import AppKit
+import Darwin
 import ZeusCore
 
 /// Drives `BrowserAgentLoop` in Tony's own Chrome through the ZEUS extension, or (Settings, Features,
@@ -346,11 +347,95 @@ final class BrowserAgentRunner {
         process.standardInput = FileHandle.nullDevice
         defer { try? FileManager.default.removeItem(at: directory) }
 
+        final class PipeDrain: @unchecked Sendable {
+            private let lock = NSLock()
+            private let handle: FileHandle
+            private var data = Data()
+            private var finished = false
+
+            init(handle: FileHandle) { self.handle = handle }
+
+            func start() {
+                handle.readabilityHandler = { [weak self] _ in self?.readChunk() }
+            }
+
+            private func readChunk() {
+                lock.withLock {
+                    guard !finished else { return }
+                    let chunk = handle.availableData
+                    if chunk.isEmpty {
+                        handle.readabilityHandler = nil
+                    } else {
+                        data.append(chunk)
+                    }
+                }
+            }
+
+            func finish() -> Data {
+                lock.withLock {
+                    finished = true
+                    handle.readabilityHandler = nil
+                    let tail = handle.readDataToEndOfFile()
+                    if !tail.isEmpty { data.append(tail) }
+                    return data
+                }
+            }
+
+            func cancel() {
+                lock.withLock {
+                    finished = true
+                    handle.readabilityHandler = nil
+                }
+            }
+        }
+
+        final class LaunchState: @unchecked Sendable {
+            private let lock = NSLock()
+            private var cancelled = false
+            private var launched = false
+
+            func markLaunchedIfNotCancelled() -> Bool {
+                lock.withLock {
+                    guard !cancelled else { return false }
+                    launched = true
+                    return true
+                }
+            }
+
+            func markCancelled() -> Bool {
+                lock.withLock {
+                    cancelled = true
+                    return launched
+                }
+            }
+        }
+
+        let stdoutDrain = PipeDrain(handle: stdout.fileHandleForReading)
+        let stderrDrain = PipeDrain(handle: stderr.fileHandleForReading)
+        let launchState = LaunchState()
+
+        @Sendable func terminateWithFallback(_ proc: Process) {
+            guard proc.isRunning else { return }
+            proc.terminate()
+            let pid = proc.processIdentifier
+            DispatchQueue.global().asyncAfter(deadline: .now() + 2) {
+                if proc.isRunning, pid > 0 {
+                    Darwin.kill(pid, SIGKILL)
+                }
+            }
+        }
+
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<String, Error>) in
+                if Task.isCancelled || !launchState.markLaunchedIfNotCancelled() {
+                    continuation.resume(throwing: CancellationError())
+                    return
+                }
+                stdoutDrain.start()
+                stderrDrain.start()
                 process.terminationHandler = { finished in
-                    let output = String(decoding: stdout.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-                    let errors = String(decoding: stderr.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+                    let output = String(decoding: stdoutDrain.finish(), as: UTF8.self)
+                    let errors = String(decoding: stderrDrain.finish(), as: UTF8.self)
                     if finished.terminationStatus == 0, !output.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         continuation.resume(returning: output)
                     } else {
@@ -360,15 +445,23 @@ final class BrowserAgentRunner {
                     }
                 }
                 do { try process.run() } catch {
+                    process.terminationHandler = nil
+                    stdoutDrain.cancel()
+                    stderrDrain.cancel()
                     continuation.resume(throwing: error)
                     return
                 }
+                if Task.isCancelled {
+                    terminateWithFallback(process)
+                }
                 DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {
-                    if process.isRunning { process.terminate() }
+                    terminateWithFallback(process)
                 }
             }
         } onCancel: {
-            if process.isRunning { process.terminate() }
+            if launchState.markCancelled() {
+                terminateWithFallback(process)
+            }
         }
     }
 }
