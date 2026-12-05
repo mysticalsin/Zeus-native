@@ -165,3 +165,21 @@ public enum AssistantRoutineMachine {
         return text.isEmpty ? nil : text
     }
 }
+
+/// The routine runner asks this before a scheduled slot. A slot that already ran is refused.
+/// Scheduling the slot is not itself a run.
+public enum AssistantRoutineAdmission {
+    public static func allows(slotID: String, timeZoneID: String, alreadyRan: Bool) -> Bool {
+        let scheduled = AssistantRoutineMachine.reduce(
+            .init(),
+            .schedule(slot: slotID, timeZoneID: timeZoneID, frequency: "scheduled", missed: .catchUpOnce)).0
+        guard scheduled.phase == .scheduled else { return false }
+        var state = scheduled
+        if alreadyRan {
+            let started = AssistantRoutineMachine.reduce(state, .run(slot: slotID, userAskedNow: false)).0
+            state = AssistantRoutineMachine.reduce(started, .finish(nextSlot: nil)).0
+        }
+        let effects = AssistantRoutineMachine.reduce(state, .run(slot: slotID, userAskedNow: false)).1
+        return effects.contains(.execute(slotID))
+    }
+}

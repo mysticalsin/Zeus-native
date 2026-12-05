@@ -46,6 +46,8 @@ final class ChatModel {
 
     private let store: ChatStore
     private var turn: UUID?
+    /// The in-flight typed send. A waiting or failed job is not a completed reply.
+    private var sendJob = AssistantJobMachine.State()
     /// The engine answering right now (may differ from `brain` when the router picked another).
     private var activeBrain: BrainProvider?
     private var sendTask: Task<Void, Never>?
@@ -155,6 +157,9 @@ final class ChatModel {
         let wasSending = isSending
         sendTask?.cancel()
         sendTask = nil
+        if sendJob.phase == .queued || sendJob.phase == .running || sendJob.phase == .waitingForUser {
+            sendJob = AssistantJobMachine.reduce(sendJob, .cancel).0
+        }
         // Stopped before the first word: the empty bubble says so now instead of waiting for the task to wind down.
         if let id = sendingID {
             mutate(id) { conversation in
@@ -226,6 +231,8 @@ final class ChatModel {
         }
         draft = ""
         activeBrain = brain
+        sendJob = AssistantJobMachine.reduce(.init(), .queue).0
+        sendJob = AssistantJobMachine.reduce(sendJob, .start).0
         let turn = UUID()
         self.turn = turn
         isSending = true
@@ -252,13 +259,16 @@ final class ChatModel {
                 if Task.isCancelled {
                     // Stop ends the stream quietly; before the first word that is "Stopped.", not a missing answer.
                     self?.mutate(id) { $0.update(reply.id, text: final.isEmpty ? "Stopped." : final) }
+                    self?.closeSendJob(delivered: false)
                 } else {
                     self?.mutate(id) { $0.update(reply.id, text: final.isEmpty ? "No answer came back." : final, failed: final.isEmpty) }
+                    self?.closeSendJob(delivered: !final.isEmpty)
                 }
             } catch {
                 let partial = written.trimmingCharacters(in: .whitespacesAndNewlines)
                 if Task.isCancelled {
                     self?.mutate(id) { $0.update(reply.id, text: partial.isEmpty ? "Stopped." : partial) }
+                    self?.closeSendJob(delivered: false)
                 } else if partial.isEmpty {
                     self?.mutate(id) { conversation in
                         conversation.messages.removeAll { $0.id == userMessage.id || $0.id == reply.id }
@@ -267,8 +277,10 @@ final class ChatModel {
                     if self?.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != false {
                         self?.draft = AssistantTypedComposer.restore(current: "", submitted: text, providerAccepted: false)
                     }
+                    self?.closeSendJob(delivered: false)
                 } else {
                     self?.mutate(id) { $0.update(reply.id, text: VoiceTurnController.spokenError(error), failed: true) }
+                    self?.closeSendJob(delivered: false)
                 }
             }
             guard let self, self.turn == turn else { return }
@@ -276,6 +288,15 @@ final class ChatModel {
             self.sendingID = nil
             self.isSending = false
             self.onExchangeFinished()
+        }
+    }
+
+    private func closeSendJob(delivered: Bool) {
+        guard sendJob.phase == .running else { return }
+        if delivered {
+            sendJob = AssistantJobMachine.reduce(sendJob, .complete).0
+        } else {
+            sendJob = AssistantJobMachine.reduce(sendJob, .fail("The reply did not finish.")).0
         }
     }
 

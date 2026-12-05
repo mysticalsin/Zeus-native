@@ -16,6 +16,10 @@ final class ExplanationController {
     private(set) var isReceiving = false
     private(set) var isReplaying = false
     private(set) var inputAttemptID: UUID?
+    /// Set in the same turn as a talk press. Cleared by stop. Listening stays on the microphone state.
+    private(set) var activationAcknowledged = false
+    /// Screen-context lease. A denial or a stale capture is not a confident target.
+    private(set) var screenLease = AssistantContextMachine.State()
     private(set) var isClosing = false
     var draft = ""
     var selection: String?
@@ -517,6 +521,7 @@ final class ExplanationController {
             }
             diagnosticTurn = nil; visualSubmissionPending = false
         }
+        activationAcknowledged = false
         let wasReplay = isReplaying
         let sampled: ExplanationScene?
         if let presentation {
@@ -663,6 +668,7 @@ final class ExplanationController {
         }
         problem = nil
         let token = generation
+        activationAcknowledged = true
         inputAttemptID = token
         inputWork = Task { [weak self] in
             guard let self, self.generation == token, self.inputAttemptID == token, !Task.isCancelled else { return }
@@ -676,6 +682,7 @@ final class ExplanationController {
             } catch {
                 if self.generation == token, !Task.isCancelled {
                     self.inputAttemptID = nil
+                    self.activationAcknowledged = false
                     self.problem = "Microphone input is unavailable. Check the selected device and macOS permissions, or type your request."
                     self.onEmptyInput?()
                 }
@@ -743,19 +750,33 @@ final class ExplanationController {
             do {
                 let snapshot = try await self.screenContext.captureSelectedDisplay(displayID)
                 guard self.generation == token, var next = self.history?.canonicalScene else { return }
+                var lease = AssistantContextMachine.reduce(.init(), .request).0
+                lease = AssistantContextMachine.reduce(lease, .permissionGranted).0
+                lease = AssistantContextMachine.reduce(lease, .ground(revision: 1, confidence: 1)).0
+                lease = AssistantContextMachine.reduce(lease, .display).0
+                self.screenLease = lease
                 next.objects = next.objects.filter { $0.value.space != .capture }
                 next.captureID = snapshot.geometry.captureID
                 try self.history!.applyUserScene(next, baseRevision: self.history!.revision, at: Date())
                 self.scene = self.history!.canonicalScene; self.replayEvents = []; self.queueSave()
             } catch {
                 guard self.generation == token, !Task.isCancelled else { return }
-                self.problem = "Snapshot unavailable. Select a connected display and grant Screen Recording in macOS Settings yourself."
+                var lease = AssistantContextMachine.reduce(.init(), .request).0
+                if let failure = error as? ExplanationScreenContextFailure, failure == .permissionRequired {
+                    lease = AssistantContextMachine.reduce(lease, .permissionDenied).0
+                } else {
+                    lease = AssistantContextMachine.reduce(lease, .permissionGranted).0
+                    lease = AssistantContextMachine.reduce(lease, .invalidate("The snapshot is stale.")).0
+                }
+                self.screenLease = lease
+                self.problem = lease.reason ?? "Snapshot unavailable. Select a connected display and grant Screen Recording in macOS Settings yourself."
             }
         }
     }
     func clearSnapshot() {
         guard canInteract else { return }
         stop(); screenContext.clear(); includeSnapshot = false
+        screenLease = AssistantContextMachine.reduce(screenLease, .clear).0
         guard var next = history?.canonicalScene else { return }
         next.objects = next.objects.filter { $0.value.space != .capture }; next.captureID = nil
         do {

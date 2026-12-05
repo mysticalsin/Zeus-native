@@ -270,6 +270,12 @@ struct AssistantSurfaceTests {
         #expect(againEffects == [.blocked("That slot already ran.")])
     }
 
+    @Test func aScheduledSlotRunsOnceThroughAdmission() {
+        #expect(AssistantRoutineAdmission.allows(slotID: "slot-a", timeZoneID: "America/Los_Angeles", alreadyRan: false))
+        #expect(AssistantRoutineAdmission.allows(slotID: "slot-a", timeZoneID: "America/Los_Angeles", alreadyRan: true) == false)
+        #expect(AssistantRoutineAdmission.allows(slotID: " ", timeZoneID: "America/Los_Angeles", alreadyRan: false) == false)
+    }
+
     @Test func missedRoutinesSkipOrCatchUpOnceAcrossDaylightSavingSlots() {
         var skipped = AssistantRoutineMachine.reduce(
             .init(), .schedule(slot: "a", timeZoneID: "America/Los_Angeles", frequency: "Daily", missed: .skip)).0

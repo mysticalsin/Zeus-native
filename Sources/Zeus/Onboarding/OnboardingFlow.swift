@@ -158,13 +158,23 @@ final class OnboardingFlow {
     }
 
     /// The window closed. Before the final step is finished this records a dismissal.
-    func windowClosed() { apply(.windowClosed) }
+    func windowClosed() {
+        noteTypingRemains()
+        apply(.windowClosed)
+    }
 
     /// "Set up later": skips this step, or dismisses the guide when no step follows.
     func skipStep() {
+        noteTypingRemains()
         let last = OnboardingStep(rawValue: step.rawValue + 1) == nil
         apply(.skippedStep(onLastStep: last))
         if !last { next() }
+    }
+
+    /// Skipping or leaving setup does not take typing away.
+    private func noteTypingRemains() {
+        let typing = AssistantOnboardingGuide.reduce(.init(), .skipPermissions).typingAvailable
+        UserDefaults.standard.set(typing, forKey: "assistant.typingWithoutMicrophone")
     }
 
     func restart() {
