@@ -235,6 +235,67 @@ import Testing
         #expect(editable.objects["spot"] == nil)
         #expect(edited.mark("extra")?.kind == .point)
         #expect(edited.mark("extra")?.clickThrough == true)
+
+        let path = [
+            ExplanationVector3(x: 0, y: 0, z: 0), .init(x: 30, y: 0, z: 0), .init(x: 30, y: 40, z: 0),
+        ]
+        let atVertex = VisualPathMath.prefix(path, fraction: 30 / 70)
+        #expect(atVertex.count == 2)
+        #expect(atVertex.last == path[1])
+        #expect(VisualPathMath.prefix(path, fraction: 1) == path)
+
+        let grounded = VisualRect(x: 40, y: 40, width: 80, height: 40)
+        let ringCenter = VisualAnchor.center(grounded)
+        #expect(ringCenter.x == 80 && ringCenter.y == 60)
+        let kept = VisualScopeClear.idsToRemove(["spot", "note"], persistent: ["note"])
+        #expect(kept == ["spot"])
+
+        var chartScene = ExplanationScene(sessionID: VisualKindGallery.sessionID, sceneID: VisualKindGallery.sceneID,
+                                         canvasSize: .init(width: 640, height: 480))
+        chartScene.objects["force"] = ExplanationObject(
+            id: "force",
+            geometry: .init(kind: .chart, size: .init(x: 180, y: 100, z: 0), values: [2, 5], labels: ["alpha", "beta"],
+                            axis: ExplanationChartAxis(scale: .linear, units: "N", includeZero: true, source: .example)),
+            accessibleDescription: "Example chart.")
+        chartScene.objects["body"] = ExplanationObject(
+            id: "body", geometry: .init(kind: .roundedRectangle, size: .init(x: 120, y: 48, z: 0)),
+            transform: .init(position: .init(x: 20, y: 20, z: 0)), accessibleDescription: "Diagram body.")
+        chartScene.objects["icon"] = ExplanationObject(
+            id: "icon", geometry: .init(kind: .point, radius: 5),
+            transform: .init(position: .init(x: 30, y: 30, z: 0)), accessibleDescription: "Diagram icon.")
+        chartScene.objects["join"] = ExplanationObject(
+            id: "join", geometry: .init(kind: .connector, fromID: "body", toID: "force"),
+            accessibleDescription: "Connector inside the diagram.")
+        chartScene.objects["where"] = ExplanationObject(
+            id: "where", geometry: .init(kind: .badge, radius: 10), text: "scroll",
+            accessibleDescription: "Scroll guidance.")
+        for word in ["hover", "click"] {
+            chartScene.objects[word] = ExplanationObject(
+                id: word, geometry: .init(kind: .badge, radius: 10),
+                transform: .init(position: .init(x: 200, y: word == "hover" ? 40 : 80, z: 0)),
+                text: word, accessibleDescription: "\(word) guidance.")
+        }
+        let chartFrame = VisualPrimitiveRenderer.render(chartScene)
+        let bars = try #require(chartFrame.mark("force"))
+        #expect(bars.chartValues == [2, 5])
+        #expect(bars.units == "N")
+        #expect(bars.includesBaseline)
+        #expect(bars.provenance == "Example data, not measured")
+        #expect(bars.accessibleDescription.contains("Units N."))
+        #expect(chartFrame.mark("join")?.points.count == 2)
+        #expect(chartFrame.mark("icon")?.kind == .point)
+        let scroll = try #require(chartFrame.mark("where"))
+        #expect(scroll.guidance == "scroll" && scroll.performsAction == false && scroll.clickThrough)
+        #expect(scroll.points[0] != .zero)
+        let again = VisualPrimitiveRenderer.render(chartScene).mark("where")?.points[0]
+        #expect(again == scroll.points[0])
+        #expect(chartFrame.mark("hover")?.guidance == "hover")
+        #expect(chartFrame.mark("click")?.guidance == "click")
+        #expect(VisualGuidance.allCases.allSatisfy { VisualMarkPolicy.performsUserAction($0) == false })
+
+        var scaled = straightPart
+        scaled.transform.scale = .init(x: 2, y: 1, z: 1)
+        #expect(bumperX(scaled) != bumperX(straightPart))
     }
 
     @Test func theCapabilityMatrixMatchesTheProtocolKinds() {

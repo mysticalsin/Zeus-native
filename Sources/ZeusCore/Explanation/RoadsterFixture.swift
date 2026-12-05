@@ -34,6 +34,10 @@ public enum RoadsterFixture {
     public static let thrustSpeech = "Air pushed down produces an upward reaction force. The upward arrow is that force."
     public static let distinctionSpeech = "The ramp jump is a ballistic arc. Sustained hover stays hypothetical. Both diagrams remain."
     public static let followSpeech = "Make the upward arrow larger."
+    public static let alignmentReport = RoadsterAlignmentReport(
+        fixedAudio: "phrase chunks with fixture word marks",
+        liveProvider: "not run",
+        liveProviderReason: "No speech provider is configured in this harness. The fixed-audio run is the one that was measured.")
 
     public static let phrases: [PhraseSpan] = [
         .init(beatID: "ground", duration: 2),
@@ -86,7 +90,9 @@ public enum RoadsterFixture {
             ]),
             event(3, "hover", hoverSpeech, [cue("hover-show", .start, [
                 card("hover-card", pt(800, 70), .init(x: 300, y: 72, z: 0), "hypothetical hover",
-                     "Separate diagram labeled hypothetical hover."),
+                     "Separate diagram labeled hypothetical hover.",
+                     scale: .init(x: 0.92, y: 0.92, z: 1)),
+                .animate(id: "hover-card", animation: .init(property: .scale, to: .one, duration: 0.4, curve: .easeInOut)),
             ])]),
             event(4, "air", airSpeech, [cue("air-draw", .start, airflow)]),
             event(5, "thrust", thrustSpeech, [cue("thrust-up", .word(tokenIndex(thrustSpeech, "upward")), [
@@ -96,7 +102,10 @@ public enum RoadsterFixture {
                       description: "Upward reaction force. Not a verified vehicle feature."),
                 reveal("thrust"),
                 shown("thrust-label", .init(kind: .label), at: pt(948, 260), text: "reaction force",
+                      style: .init(opacity: 0),
                       description: "Label for the upward reaction force."),
+                .animate(id: "thrust-label", animation: .init(property: .opacity, to: .init(x: 1, y: 0, z: 0),
+                                                            duration: 0.4, curve: .linear)),
             ])]),
             event(6, "distinction", distinctionSpeech, [], final: true),
         ]
@@ -202,14 +211,14 @@ public enum RoadsterFixture {
 
     private static func shown(_ id: String, _ geometry: ExplanationGeometry, at: ExplanationVector3 = .zero,
                               text: String? = nil, reveal: Double = 1, style: ExplanationStyle = .init(),
-                              description: String) -> ExplanationOperation {
-        .create(ExplanationObject(id: id, geometry: geometry, transform: .init(position: at), style: style,
+                              scale: ExplanationVector3 = .one, description: String) -> ExplanationOperation {
+        .create(ExplanationObject(id: id, geometry: geometry, transform: .init(position: at, scale: scale), style: style,
                                  text: text, accessibleDescription: description, reveal: reveal))
     }
 
     private static func card(_ id: String, _ at: ExplanationVector3, _ size: ExplanationVector3,
-                             _ text: String, _ description: String) -> ExplanationOperation {
-        shown(id, .init(kind: .card, size: size, radius: 12), at: at, text: text, description: description)
+                             _ text: String, _ description: String, scale: ExplanationVector3 = .one) -> ExplanationOperation {
+        shown(id, .init(kind: .card, size: size, radius: 12), at: at, text: text, scale: scale, description: description)
     }
 
     private static func reveal(_ id: String) -> ExplanationOperation {
@@ -229,11 +238,23 @@ public struct RoadsterPlayer: Equatable, Sendable {
     public var clock: FixturePlaybackClock
     public var reduceMotion: Bool
     public var staticFallback: Bool
+    /// Future cues after this media time stay cancelled. Nil until `interrupt()`.
+    public private(set) var interruptedAt: Double?
 
     public init(clock: FixturePlaybackClock = .init(), reduceMotion: Bool = false, staticFallback: Bool = false) {
         self.clock = clock
         self.reduceMotion = reduceMotion
         self.staticFallback = staticFallback
+    }
+
+    public mutating func interrupt() {
+        if interruptedAt == nil { interruptedAt = clock.sample.presentationTime }
+    }
+
+    private func audibleSample() -> PlaybackClockSample {
+        var sample = clock.sample
+        if let interruptedAt { sample.presentationTime = min(sample.presentationTime, interruptedAt) }
+        return sample
     }
 
     public func schedule() throws -> [CueScheduleEntry] {
@@ -243,7 +264,7 @@ public struct RoadsterPlayer: Equatable, Sendable {
 
     public func admittedScene() throws -> ExplanationScene {
         let schedule = try schedule()
-        let admitted = CueScheduler.admitted(schedule, at: clock.sample)
+        let admitted = CueScheduler.admitted(schedule, at: audibleSample())
         let admittedIDs = Set(admitted.map(\.cueID))
         var scene = ExplanationScene(sessionID: RoadsterFixture.sessionID, sceneID: RoadsterFixture.sceneID,
                                      canvasSize: .init(width: RoadsterFixture.canvasWidth, height: RoadsterFixture.canvasHeight))
@@ -254,7 +275,8 @@ public struct RoadsterPlayer: Equatable, Sendable {
                 for operation in cue.operations {
                     if case .animate(let id, let animation) = operation, let object = scene.objects[id] {
                         blends.append(Blend(id: id, property: animation.property, fromPosition: object.transform.position,
-                                            fromReveal: object.reveal, to: animation.to, duration: animation.duration,
+                                            fromReveal: object.reveal, fromOpacity: object.style.opacity,
+                                            fromScale: object.transform.scale, to: animation.to, duration: animation.duration,
                                             curve: animation.curve, onset: entry.onset))
                     }
                     scene = try ExplanationSceneReducer.applyingOperations([operation], to: scene,
@@ -262,7 +284,7 @@ public struct RoadsterPlayer: Equatable, Sendable {
                 }
             }
         }
-        let time = clock.sample.presentationTime
+        let time = audibleSample().presentationTime
         var latest: [String: Blend] = [:]
         for blend in blends { latest["\(blend.id).\(blend.property.rawValue)"] = blend }
         for blend in latest.values {
@@ -274,7 +296,11 @@ public struct RoadsterPlayer: Equatable, Sendable {
                 object.transform.position = ExplanationMotionBlend.vector(blend.fromPosition, blend.to, unit: unit)
             case .strokeReveal:
                 object.reveal = blend.fromReveal + (blend.to.x - blend.fromReveal) * unit
-            case .rotation, .scale, .opacity:
+            case .opacity:
+                object.style.opacity = blend.fromOpacity + (blend.to.x - blend.fromOpacity) * unit
+            case .scale:
+                object.transform.scale = ExplanationMotionBlend.vector(blend.fromScale, blend.to, unit: unit)
+            case .rotation:
                 break
             }
             scene.objects[blend.id] = object
@@ -286,7 +312,7 @@ public struct RoadsterPlayer: Equatable, Sendable {
         let scene = try admittedScene()
         var frame = VisualPrimitiveRenderer.render(scene, reduceMotion: reduceMotion)
         frame = VisualDrawFrame(marks: frame.marks,
-                               admitted: CueScheduler.admitted(try schedule(), at: clock.sample),
+                               admitted: CueScheduler.admitted(try schedule(), at: audibleSample()),
                                heldForBuffering: clock.sample.buffering)
         return frame
     }
@@ -296,6 +322,8 @@ public struct RoadsterPlayer: Equatable, Sendable {
         var property: ExplanationAnimation.Property
         var fromPosition: ExplanationVector3
         var fromReveal: Double
+        var fromOpacity: Double
+        var fromScale: ExplanationVector3
         var to: ExplanationVector3
         var duration: Double
         var curve: ExplanationAnimation.Curve

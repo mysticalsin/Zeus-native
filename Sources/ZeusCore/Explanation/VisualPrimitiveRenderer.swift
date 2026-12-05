@@ -25,6 +25,7 @@ public enum VisualPathMath {
             if remaining >= segment {
                 result.append(end)
                 remaining -= segment
+                if remaining <= 0.000000001 { break }
             } else {
                 let t = remaining / segment
                 result.append(.init(x: start.x + (end.x - start.x) * t, y: start.y + (end.y - start.y) * t, z: 0))
@@ -59,13 +60,17 @@ public struct VisualDrawMark: Equatable, Sendable {
     public var provenance: String?
     public var includesBaseline: Bool
     public var shade: Double?
+    public var lineWidth: Double
+    public var labelPoint: ExplanationVector3?
+    public var guidance: String?
 
     public init(id: String, kind: Kind, points: [ExplanationVector3] = [], text: String? = nil,
                 accessibleDescription: String, reveal: Double = 1, flatFallback: Bool = false,
                 chartValues: [Double]? = nil, chartRejected: String? = nil,
                 clickThrough: Bool = true, performsAction: Bool = false,
                 arrowhead: [ExplanationVector3] = [], units: String? = nil, provenance: String? = nil,
-                includesBaseline: Bool = false, shade: Double? = nil) {
+                includesBaseline: Bool = false, shade: Double? = nil, lineWidth: Double = 2,
+                labelPoint: ExplanationVector3? = nil, guidance: String? = nil) {
         self.id = id
         self.kind = kind
         self.points = points
@@ -82,6 +87,9 @@ public struct VisualDrawMark: Equatable, Sendable {
         self.provenance = provenance
         self.includesBaseline = includesBaseline
         self.shade = shade
+        self.lineWidth = lineWidth
+        self.labelPoint = labelPoint
+        self.guidance = guidance
     }
 }
 
@@ -138,9 +146,13 @@ public enum VisualPrimitiveRenderer {
             guard shown.count >= 2 else { return nil }
             let kind: VisualDrawMark.Kind = object.geometry.kind == .arrow ? .arrow : object.geometry.kind == .underline ? .underline : .path
             let headed = object.geometry.kind == .arrow || (object.geometry.kind == .path && object.text != nil)
-            let arrowhead = headed ? VisualArrowhead.head(tail: shown[shown.count - 2], tip: shown[shown.count - 1]) : []
+            let tip = shown[shown.count - 1]
+            let tail = shown[shown.count - 2]
+            let arrowhead = headed ? VisualArrowhead.head(tail: tail, tip: tip) : []
+            let label = (object.geometry.kind == .arrow || object.text != nil) ? labelPoint(tail: tail, tip: tip) : nil
             return VisualDrawMark(id: object.id, kind: kind, points: shown, text: object.text,
-                                  accessibleDescription: object.accessibleDescription, reveal: reveal, arrowhead: arrowhead)
+                                  accessibleDescription: object.accessibleDescription, reveal: reveal,
+                                  arrowhead: arrowhead, lineWidth: object.style.lineWidth, labelPoint: label)
         case .connector:
             let from = object.geometry.fromID.flatMap { scene.objects[$0] }.flatMap(center)
             let to = object.geometry.toID.flatMap { scene.objects[$0] }.flatMap(center)
@@ -157,17 +169,20 @@ public enum VisualPrimitiveRenderer {
             if object.geometry.kind == .image {
                 return photoMark(object, reveal: reveal, assets: assets)
             }
-            let corners = rectCorners(object)
             let kind: VisualDrawMark.Kind = object.geometry.kind == .card ? .card
                 : object.geometry.kind == .highlight ? .highlight : .frame
+            let corners = kind == .highlight ? huggedCorners(object) : rectCorners(object)
             let text = kind == .card ? VisualCardText.visible(object.text ?? "", reveal: reveal) : object.text
             return VisualDrawMark(id: object.id, kind: kind, points: corners, text: text,
-                                  accessibleDescription: object.accessibleDescription, reveal: reveal)
+                                  accessibleDescription: object.accessibleDescription, reveal: reveal,
+                                  lineWidth: object.style.lineWidth)
         case .badge:
-            let center = apply(object.transform, 0, 0)
             let radius = (object.geometry.radius ?? 0) * object.transform.scale.x
-            return VisualDrawMark(id: object.id, kind: .pill, points: [center, apply(object.transform, radius, 0)],
-                                  text: object.text, accessibleDescription: object.accessibleDescription, reveal: reveal)
+            let center = badgeCenter(object, scene: scene, radius: radius)
+            let guidance = VisualGuidance(rawValue: object.text ?? "")?.rawValue
+            return VisualDrawMark(id: object.id, kind: .pill, points: [center, .init(x: center.x + radius, y: center.y, z: 0)],
+                                  text: object.text, accessibleDescription: object.accessibleDescription, reveal: reveal,
+                                  performsAction: false, lineWidth: object.style.lineWidth, guidance: guidance)
         case .ring, .point:
             let center = apply(object.transform, 0, 0)
             let radius = (object.geometry.radius ?? 0) * object.transform.scale.x
@@ -296,6 +311,49 @@ public enum VisualPrimitiveRenderer {
         let scaledX = x * transform.scale.x, scaledY = y * transform.scale.y
         return .init(x: cosine * scaledX - sine * scaledY + transform.position.x,
                      y: sine * scaledX + cosine * scaledY + transform.position.y, z: 0)
+    }
+
+    /// A badge left at the origin is placed around the first card or frame. An explicit position stays put.
+    /// The same scene produces the same center; the clock does not enter this choice.
+    private static func badgeCenter(_ object: ExplanationObject, scene: ExplanationScene, radius: Double) -> ExplanationVector3 {
+        guard object.transform.position == .zero,
+              let anchor = scene.objects.values.sorted(by: { $0.id < $1.id }).first(where: {
+                  $0.id != object.id && ($0.geometry.kind == .roundedRectangle || $0.geometry.kind == .card || $0.geometry.kind == .highlight)
+              }), let size = anchor.geometry.size else {
+            return apply(object.transform, 0, 0)
+        }
+        let anchorRect = VisualRect(x: anchor.transform.position.x, y: anchor.transform.position.y, width: size.x, height: size.y)
+        let obstacles = scene.objects.values.compactMap { other -> VisualRect? in
+            guard other.id != object.id, let size = other.geometry.size, size.x > 0, size.y > 0 else { return nil }
+            return VisualRect(x: other.transform.position.x, y: other.transform.position.y, width: size.x, height: size.y)
+        }
+        let canvas = VisualRect(x: 0, y: 0, width: scene.canvasSize.width, height: scene.canvasSize.height)
+        let placed = VisualPillPlacement.place(anchor: anchorRect,
+                                               pillSize: .init(width: radius * 2, height: radius * 2),
+                                               obstacles: obstacles, canvas: canvas)
+        return placed.center
+    }
+
+    private static func huggedCorners(_ object: ExplanationObject) -> [ExplanationVector3] {
+        let width = object.geometry.size?.x ?? 0
+        let height = object.geometry.size?.y ?? 0
+        let bounds = VisualRect(x: object.transform.position.x, y: object.transform.position.y, width: width, height: height)
+        let hugged = VisualBoundHug.hug(bounds: bounds, offset: object.style.lineWidth, cornerRadius: object.geometry.radius ?? 8)
+        let frame = hugged.frame
+        return [
+            .init(x: frame.x, y: frame.y, z: 0),
+            .init(x: frame.maxX, y: frame.y, z: 0),
+            .init(x: frame.maxX, y: frame.maxY, z: 0),
+            .init(x: frame.x, y: frame.maxY, z: 0),
+        ]
+    }
+
+    private static func labelPoint(tail: ExplanationVector3, tip: ExplanationVector3) -> ExplanationVector3 {
+        let dx = tip.x - tail.x, dy = tip.y - tail.y
+        let span = sqrt(dx * dx + dy * dy)
+        let px = span > 0.001 ? -dy / span : 0
+        let py = span > 0.001 ? dx / span : -1
+        return .init(x: tip.x + px * 14, y: tip.y + py * 14, z: 0)
     }
 
     private static func rectCorners(_ object: ExplanationObject) -> [ExplanationVector3] {

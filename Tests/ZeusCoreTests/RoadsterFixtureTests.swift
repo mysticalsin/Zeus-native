@@ -33,9 +33,9 @@ import Testing
         let pill = try #require(opening.mark("sketch-pill"))
         #expect(car.points[0] == RoadsterFixture.carStart)
         #expect(highlight.kind == .highlight)
-        #expect(highlight.points.allSatisfy { point in
-            point.x >= 112 && point.x <= 268 && point.y >= 464 && point.y <= 528
-        })
+        #expect(highlight.lineWidth == 2)
+        #expect(abs((highlight.points.map(\.x).min() ?? 0) - 110) < 0.001)
+        #expect(abs((highlight.points.map(\.y).min() ?? 0) - 462) < 0.001)
         #expect(car.points.allSatisfy { corner in
             corner.x >= highlight.points.map(\.x).min()! && corner.x <= highlight.points.map(\.x).max()!
                 && corner.y >= highlight.points.map(\.y).min()! && corner.y <= highlight.points.map(\.y).max()!
@@ -58,6 +58,10 @@ import Testing
         var reduced = RoadsterPlayer(reduceMotion: true)
         reduced.clock.seek(to: RoadsterFixture.phraseStart("ramp") + 0.05)
         #expect(abs(VisualPathMath.length(try #require(try reduced.frame().mark("ramp")).points) - rampFull) < 0.001)
+        #expect(try reduced.frame().mark("hover-card") == nil)
+        reduced.clock.seek(to: RoadsterFixture.phraseStart("hover") + 0.05)
+        #expect(try reduced.frame().mark("hover-card")?.text == "hypothetical hover")
+        #expect(try reduced.frame().mark("thrust") == nil)
 
         player.clock.seek(to: RoadsterFixture.phraseStart("jump") + RoadsterFixture.climbsMark.start + RoadsterFixture.moveDuration / 2)
         let climbing = try #require(try player.frame().mark("car"))
@@ -70,8 +74,12 @@ import Testing
         #expect(labeled.mark("hover-card") == nil)
         #expect(labeled.mark("car")?.points[0] == RoadsterFixture.carLands)
 
-        player.clock.seek(to: RoadsterFixture.phraseStart("hover") + 0.1)
-        #expect(try player.frame().mark("hover-card")?.text == "hypothetical hover")
+        player.clock.seek(to: RoadsterFixture.phraseStart("hover") + 0.2)
+        let hover = try #require(try player.frame().mark("hover-card"))
+        #expect(hover.text == "hypothetical hover")
+        let hoverScene = try player.admittedScene()
+        let hoverScale = try #require(hoverScene.objects["hover-card"]?.transform.scale.x)
+        #expect(hoverScale > 0.92 && hoverScale < 1)
         player.clock.seek(to: RoadsterFixture.phraseStart("air") + 0.7)
         let air = try player.frame()
         for id in ["air-1", "air-2", "air-3"] {
@@ -118,12 +126,28 @@ import Testing
         #expect(thrust.arrowhead.first == thrust.points.last)
         #expect((thrust.points.last?.y ?? 0) < (thrust.points.first?.y ?? 1))
         #expect(try player.frame().mark("thrust-label")?.text == "reaction force")
+        #expect(try player.admittedScene().objects["thrust-label"]?.style.opacity == 1)
+        player.clock.seek(to: upward.onset + 0.2)
+        let fading = try #require(try player.admittedScene().objects["thrust-label"]?.style.opacity)
+        #expect(abs(fading - 0.5) < 0.001)
+        #expect(try player.frame().mark("thrust")?.labelPoint != nil)
         player.clock.seek(to: upward.onset - 0.01)
         #expect(try player.frame().mark("thrust-label") == nil)
         player.clock.seek(to: upward.onset + RoadsterFixture.revealDuration)
         let done = try player.frame()
         #expect(done.mark("ramp-card")?.accessibleDescription.contains("ramp jump") == true)
         #expect(done.mark("hover-card")?.accessibleDescription.contains("hypothetical hover") == true)
+        #expect(RoadsterFixture.alignmentReport.fixedAudio == "phrase chunks with fixture word marks")
+        #expect(RoadsterFixture.alignmentReport.liveProvider == "not run")
+
+        var cut = RoadsterPlayer()
+        cut.clock.seek(to: RoadsterFixture.phraseStart("air") + 0.2)
+        cut.interrupt()
+        cut.clock.seek(to: 100)
+        #expect(try cut.frame().mark("ramp") != nil)
+        #expect(try cut.frame().mark("hover-card") != nil)
+        #expect(try cut.frame().mark("thrust") == nil)
+        #expect(try cut.frame().mark("thrust-label") == nil)
     }
 
     @Test func theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp() throws {

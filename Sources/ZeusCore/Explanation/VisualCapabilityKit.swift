@@ -236,6 +236,31 @@ public enum VisualChartReadout {
     }
 }
 
+public enum VisualAnchor {
+    public static func center(_ bounds: VisualRect) -> ExplanationVector3 {
+        .init(x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2, z: 0)
+    }
+}
+
+/// Removes only the requested ids that are not persistent. A persistent mark stays.
+public enum VisualScopeClear {
+    public static func idsToRemove(_ requested: Set<String>, persistent: Set<String>) -> Set<String> {
+        requested.subtracting(persistent)
+    }
+}
+
+/// What the fixed-audio run and the live provider each established.
+public struct RoadsterAlignmentReport: Equatable, Sendable {
+    public var fixedAudio: String
+    public var liveProvider: String
+    public var liveProviderReason: String
+    public init(fixedAudio: String, liveProvider: String, liveProviderReason: String) {
+        self.fixedAudio = fixedAudio
+        self.liveProvider = liveProvider
+        self.liveProviderReason = liveProviderReason
+    }
+}
+
 public enum VisualShade {
     /// Fixed light, Y-up normal. Unspecified metalness uses 0.2. The result stays in 0.15...1.
     public static func factor(metalness: Double?) -> Double {
