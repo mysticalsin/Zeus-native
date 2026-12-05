@@ -7858,6 +7858,18 @@
             {
               "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
               "function": "anObservedPassDoesNotClearBlockedRows"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
+              "function": "specSectionsTwentyTwoThroughTwentySevenAreAddressed"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
+              "function": "theMeasurementHookKeepsFixtureResultsOffTheDevicePercentile"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
+              "function": "referenceParityRowMustStayBlocked"
             }
           ]
         }

@@ -39,7 +39,7 @@ Portable contract:
 python3 qa/portable-core/prepare.py --group assistant-delivery --output /tmp/zeus-assistant-delivery-NEW --run --jobs 4
 ```
 
-Observed on this Linux host with Swift 6.2.1: `Test run with 31 tests in 1 suite passed` (`/tmp/zeus-assistant-delivery-2`). `contracts.validate_map` and `contracts.validate_registry` accepted the feature map and `REG-1300`.
+Observed on this Linux host with Swift 6.2.1: `Test run with 38 tests in 1 suite passed` (`/tmp/zeus-assistant-delivery-4`). `contracts.validate_map` and `contracts.validate_registry` accepted the feature map and `REG-1300`.
 
 The Zeus app target does not build on Linux. A passing portable suite does not prove a permission prompt, a live provider, or reference parity.
 
@@ -59,4 +59,4 @@ No authorized comparison recording was created. Section 9 of the harness stays `
 
 Link PRs #947–#951 without duplicating their types. Point the Roadster stub at `AssistantClockBridge` instead of treating `stub-pending-voice-clock` as a result. Run the Mac permission, VoiceOver, and recording checks. PR #952 is the Claude card, not this protocol. There is no whiteboard module.
 
-Entry point: `AssistantDeliveryHarness.report`. It is not a `Zeus --` flag, because `DebugCommands.swift` belongs to PR #951.
+Entry point: `AssistantDeliveryHarness.report`. `AssistantSpecChecklist` checks that sections 22–27 each have an artifact and that none of them is marked device-proven. `AssistantMeasurementHook` is the timing hook: it scores proposed budgets from supplied samples and keeps a fixture off the device percentile. It is not a `Zeus --` flag, because `DebugCommands.swift` belongs to PR #951.
