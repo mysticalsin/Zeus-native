@@ -14,10 +14,14 @@ public struct AssistantMatrixRow: Codable, Equatable, Sendable {
     public var referenceParity: String
     public var execution: String
     public var blocker: String
+    /// `required` is the product. `golden-fixture` is a check, not the product.
+    /// `void` and `hold` stay out of the build.
+    public var requirement: String
 
     public init(id: String, capability: String, evidence: String, implementationPath: String,
                 normalTest: String, failureTest: String, accessibilityTest: String, measurement: String,
-                status: String, evidenceLink: String, referenceParity: String, execution: String, blocker: String) {
+                status: String, evidenceLink: String, referenceParity: String, execution: String,
+                blocker: String, requirement: String) {
         self.id = id
         self.capability = capability
         self.evidence = evidence
@@ -31,7 +35,20 @@ public struct AssistantMatrixRow: Codable, Equatable, Sendable {
         self.referenceParity = referenceParity
         self.execution = execution
         self.blocker = blocker
+        self.requirement = requirement
     }
+}
+
+public struct AssistantProductRule: Codable, Equatable, Sendable {
+    public var generalExplain: String
+    public var generalExplainId: String
+    public var generalExplainPath: String
+    public var goldenFixtures: [String]
+    public var softDigests: String
+    public var softDigestId: String
+    public var zeusDesk: String
+    public var zeusDeskPull: Int
+    public var note: String
 }
 
 public struct AssistantMatrixWhiteboard: Codable, Equatable, Sendable {
@@ -51,12 +68,14 @@ public struct AssistantMatrixDocument: Codable, Equatable, Sendable {
     public var note: String
     public var whiteboard: AssistantMatrixWhiteboard
     public var holds: [AssistantMatrixHold]
+    public var productRule: AssistantProductRule
     public var rows: [AssistantMatrixRow]
 }
 
 public enum AssistantProductMatrix {
     public static let statuses = ["not started", "implemented", "tested", "blocked", "unsupported"]
     public static let evidenceCategories = ["observed", "user-described", "proposed", "unmeasured"]
+    public static let requirements = ["required", "golden-fixture", "hold", "void", "row"]
     public static let requiredIDs: [String] = (1...38).map { String(format: "F%02d", $0) }
 
     public static func load() throws -> AssistantMatrixDocument {
@@ -67,6 +86,18 @@ public enum AssistantProductMatrix {
     public static func problems(in document: AssistantMatrixDocument) -> [String] {
         var problems: [String] = []
         if document.schema != 1 { problems.append("schema") }
+        let rule = document.productRule
+        if rule.generalExplain != "required" || rule.generalExplainId != "REQ-EXPLAIN" {
+            problems.append("general explain must be required")
+        }
+        if rule.goldenFixtures != ["F22", "F23"] { problems.append("golden fixtures") }
+        if rule.softDigests != "void" || rule.softDigestId != "SEAM-SOFT-DIGEST" {
+            problems.append("soft digests must be void")
+        }
+        if rule.zeusDesk != "hold" || rule.zeusDeskPull != 754 { problems.append("754 hold") }
+        if rule.generalExplainPath.contains("Roadster") || rule.generalExplainPath.contains("ComposerOutline") {
+            problems.append("general explain path is a fixture")
+        }
         if document.whiteboard.present { problems.append("whiteboard marked present") }
         let holdPulls = Set(document.holds.map(\.pull))
         if !holdPulls.contains(754) || document.holds.first(where: { $0.pull == 754 })?.state != "hold" {
@@ -97,7 +128,26 @@ public enum AssistantProductMatrix {
                 || row.implementationPath.isEmpty || row.evidenceLink.isEmpty {
                 problems.append("\(row.id) blank column")
             }
+            if !requirements.contains(row.requirement) { problems.append("\(row.id) requirement") }
+            if row.requirement == "required"
+                && (row.implementationPath.contains("Roadster") || row.implementationPath.contains("ComposerOutline")) {
+                problems.append("\(row.id) fixture marked required")
+            }
+            if (row.id == "F22" || row.id == "F23") && row.requirement != "golden-fixture" {
+                problems.append("\(row.id) golden fixture")
+            }
+            if row.id == "REQ-EXPLAIN" && (row.requirement != "required" || row.status == "unsupported") {
+                problems.append("REQ-EXPLAIN requirement")
+            }
+            if row.id == "SEAM-SOFT-DIGEST" && (row.requirement != "void" || row.status != "unsupported") {
+                problems.append("soft digest void")
+            }
+            if row.id == "SEAM-754" && (row.requirement != "hold" || row.status != "unsupported") {
+                problems.append("754 hold")
+            }
         }
+        if !seen.contains("REQ-EXPLAIN") { problems.append("missing REQ-EXPLAIN") }
+        if !seen.contains("SEAM-SOFT-DIGEST") { problems.append("missing soft digest") }
         for id in requiredIDs where !seen.contains(id) {
             problems.append("missing \(id)")
         }
