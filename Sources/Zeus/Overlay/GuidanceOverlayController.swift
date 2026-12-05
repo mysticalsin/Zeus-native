@@ -1,0 +1,259 @@
+import AppKit
+import SwiftUI
+import ZeusCore
+
+/// Transparent, non-activating overlay for guidance marks.
+///
+/// The full-screen panel ignores the pointer. A click reaches the window underneath,
+/// including the Message Zeus field. An approval or close control is a separate panel
+/// the size of its hit rect, and that panel does not become key.
+@MainActor
+final class GuidanceOverlayController {
+    private var panels: [Int: GuidancePanel] = [:]
+    private var models: [Int: GuidanceCanvasModel] = [:]
+    private var hitPanels: [String: GuidancePanel] = [:]
+    private var store = GuidanceMarkStore()
+    private var animation: Task<Void, Never>?
+    private var announced: String?
+    private(set) var policy = GuidanceOverlayPolicy.passive()
+
+    var passiveWindows: [NSWindow] { panels.values.sorted { $0.displayID < $1.displayID } }
+    var hitWindows: [NSWindow] { hitPanels.values.sorted { $0.frame.minX < $1.frame.minX } }
+    var ownedWindows: [NSWindow] { passiveWindows + hitWindows }
+
+    isolated deinit {
+        animation?.cancel()
+        for panel in panels.values { panel.orderOut(nil) }
+        for panel in hitPanels.values { panel.orderOut(nil) }
+    }
+
+    /// Replaces turn-scoped marks and keeps user-scoped marks.
+    func replaceTurn(with incoming: GuidanceMarkStore, policy: GuidanceOverlayPolicy, screens: [GuidanceDisplay],
+                     reduceMotion: Bool, announcement: String?) {
+        store.clear(scope: .turn)
+        for frame in incoming.frames where frame.scope == .turn { store.upsert(frame) }
+        for pill in incoming.pills where pill.scope == .turn { store.upsert(pill) }
+        let firstShow = announced == nil && (!store.frames.isEmpty || !store.pills.isEmpty)
+        self.policy = policy
+        render(screens: screens, reduceMotion: reduceMotion, animate: firstShow && !reduceMotion)
+        if let announcement, announcement != announced, !store.frames.isEmpty || !store.pills.isEmpty {
+            announced = announcement
+            NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [
+                .announcement: announcement,
+                .priority: NSAccessibilityPriorityLevel.medium.rawValue,
+            ])
+        }
+    }
+
+    func clear(scope: GuidanceMarkScope) {
+        store.clear(scope: scope)
+        if store.frames.isEmpty, store.pills.isEmpty { clearAll() }
+    }
+
+    func clearAll() {
+        animation?.cancel()
+        animation = nil
+        store.clearAll()
+        announced = nil
+        retire(Array(panels.values))
+        retire(Array(hitPanels.values))
+        panels.removeAll()
+        models.removeAll()
+        hitPanels.removeAll()
+    }
+
+    private func render(screens: [GuidanceDisplay], reduceMotion: Bool, animate: Bool) {
+        let layout = GuidanceDisplayLayout(displays: screens)
+        let needed = Set(store.frames.map(\.displayID) + store.pills.map(\.displayID))
+        let screenIDs = Set(screens.map(\.id))
+        for id in panels.keys where !needed.contains(id) || !screenIDs.contains(id) {
+            if let panel = panels.removeValue(forKey: id) { retire([panel]) }
+            models.removeValue(forKey: id)
+        }
+        for screen in screens where needed.contains(screen.id) {
+            let panel = panels[screen.id] ?? makePanel(frame: screen.frame, displayID: screen.id, ignoresMouse: true)
+            panel.setFrame(screen.frame, display: false)
+            panel.ignoresMouseEvents = policy.fullScreenIgnoresMouse
+            panel.level = Self.overlayLevel
+            applyCaptureExclusion(panel)
+            let model = models[screen.id] ?? GuidanceCanvasModel()
+            model.frames = store.frames(on: screen.id)
+            model.pills = store.pills(on: screen.id)
+            let host: NSHostingView<GuidanceOverlayCanvas>
+            if let existing = panel.contentView as? NSHostingView<GuidanceOverlayCanvas> {
+                host = existing
+            } else {
+                host = NSHostingView(rootView: GuidanceOverlayCanvas(model: model))
+                host.autoresizingMask = [.width, .height]
+                panel.contentView = host
+            }
+            host.frame = CGRect(origin: .zero, size: screen.frame.size)
+            host.rootView = GuidanceOverlayCanvas(model: model)
+            panels[screen.id] = panel
+            models[screen.id] = model
+            panel.orderFrontRegardless()
+        }
+        syncHitPanels(layout: layout)
+        if animate {
+            for model in models.values {
+                model.trim = 0
+                model.opacity = 0
+            }
+            startAnimation(reduceMotion: false)
+        } else if reduceMotion || animation == nil {
+            for model in models.values {
+                model.trim = 1
+                model.opacity = 1
+            }
+        }
+    }
+
+    private func syncHitPanels(layout: GuidanceDisplayLayout) {
+        guard policy.mode == .boundedHits else {
+            retire(Array(hitPanels.values))
+            hitPanels.removeAll()
+            return
+        }
+        var next: [String: GuidancePanel] = [:]
+        for target in policy.hitTargets {
+            guard let frame = GuidanceCoordinates.convert(rect: target.overlayRect, from: .overlay, to: .desktop,
+                                                          layout: layout, context: GuidanceMapContext(displayID: target.displayID)) else { continue }
+            let panel = hitPanels[target.id] ?? makePanel(frame: frame, displayID: target.displayID, ignoresMouse: false)
+            panel.setFrame(frame, display: false)
+            panel.ignoresMouseEvents = false
+            panel.level = Self.overlayLevel
+            applyCaptureExclusion(panel)
+            let view = (panel.contentView as? GuidanceHitView) ?? GuidanceHitView(frame: CGRect(origin: .zero, size: frame.size))
+            view.frame = CGRect(origin: .zero, size: frame.size)
+            view.onClick = { [weak self] in self?.hitPanels[target.id]?.onHit?(target) }
+            view.setAccessibilityLabel(target.accessibilityLabel)
+            if panel.contentView !== view { panel.contentView = view }
+            next[target.id] = panel
+            panel.orderFrontRegardless()
+        }
+        for (id, panel) in hitPanels where next[id] == nil { retire([panel]) }
+        hitPanels = next
+    }
+
+    private func startAnimation(reduceMotion: Bool) {
+        animation?.cancel()
+        let started = Date()
+        animation = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                let time = Date().timeIntervalSince(started)
+                let trim = ComposerOutlineMotion.trim(at: time, reduceMotion: reduceMotion)
+                let opacity = ComposerOutlineMotion.opacity(at: time, clearAt: nil, reduceMotion: reduceMotion)
+                self?.models.values.forEach {
+                    $0.trim = trim
+                    $0.opacity = opacity
+                }
+                if time >= ComposerOutlineFixture.revealDuration { break }
+                try? await Task.sleep(for: .milliseconds(16))
+            }
+        }
+    }
+
+    private func makePanel(frame: CGRect, displayID: Int, ignoresMouse: Bool) -> GuidancePanel {
+        let panel = GuidancePanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel.displayID = displayID
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = false
+        panel.animationBehavior = .none
+        panel.hidesOnDeactivate = false
+        panel.isReleasedWhenClosed = false
+        panel.ignoresMouseEvents = ignoresMouse
+        panel.level = Self.overlayLevel
+        panel.collectionBehavior = [.fullScreenAuxiliary, .moveToActiveSpace, .ignoresCycle]
+        panel.setAccessibilityElement(false)
+        panel.setAccessibilityHidden(true)
+        applyCaptureExclusion(panel)
+        return panel
+    }
+
+    private func applyCaptureExclusion(_ panel: NSPanel) {
+        panel.sharingType = .none
+        ZeusWindowSharing.apply(to: panel, visibleInShare: false, surface: .zeusStandard)
+    }
+
+    private func retire(_ panels: [NSPanel]) {
+        for panel in panels {
+            panel.orderOut(nil)
+            panel.contentView = nil
+        }
+    }
+
+    private static let overlayLevel = NSWindow.Level(rawValue: NSWindow.Level.floating.rawValue + 1)
+}
+
+@MainActor @Observable
+final class GuidanceCanvasModel {
+    var frames: [GuidanceFrameMark] = []
+    var pills: [GuidancePillMark] = []
+    var trim = 1.0
+    var opacity = 1.0
+}
+
+private struct GuidanceOverlayCanvas: View {
+    var model: GuidanceCanvasModel
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            ForEach(model.frames) { frame in
+                GuidanceOutlineShape(rect: frame.overlayRect, cornerRadius: frame.cornerRadiusPt, trim: model.trim)
+                    .stroke(Color(red: frame.color.red, green: frame.color.green, blue: frame.color.blue, opacity: frame.color.alpha),
+                            style: StrokeStyle(lineWidth: CGFloat(frame.strokeWidthPt), lineCap: .round, lineJoin: .round))
+                    .accessibilityLabel(frame.accessibilityLabel)
+            }
+            ForEach(model.pills) { pill in
+                Text(pill.text)
+                    .font(.system(size: pill.overlayRect.height > 22 ? 12 : 11, weight: .semibold))
+                    .foregroundStyle(Color(red: 0.11, green: 0.08, blue: 0.08))
+                    .frame(width: pill.overlayRect.width, height: pill.overlayRect.height)
+                    .background(Color(red: 1, green: 0.969, blue: 0.969), in: Capsule())
+                    .overlay(Capsule().strokeBorder(Color(red: 227.0 / 255.0, green: 66.0 / 255.0, blue: 66.0 / 255.0), lineWidth: 1))
+                    .position(x: pill.overlayRect.midX, y: pill.overlayRect.midY)
+                    .accessibilityLabel(pill.accessibilityLabel)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .opacity(model.opacity)
+        .allowsHitTesting(false)
+        .accessibilityElement(children: .contain)
+    }
+}
+
+private struct GuidanceOutlineShape: Shape {
+    var rect: CGRect
+    var cornerRadius: Double
+    var trim: Double
+
+    func path(in _: CGRect) -> Path {
+        let samples = ComposerOutlinePath.samples(rect: rect, cornerRadius: cornerRadius, trim: trim)
+        var path = Path()
+        guard let first = samples.first else { return path }
+        path.move(to: first)
+        for point in samples.dropFirst() { path.addLine(to: point) }
+        if trim >= 0.999 { path.closeSubpath() }
+        return path
+    }
+
+    var animatableData: Double {
+        get { trim }
+        set { trim = newValue }
+    }
+}
+
+private final class GuidancePanel: NSPanel {
+    var displayID = 0
+    var onHit: ((GuidanceHitTarget) -> Void)?
+    override var canBecomeKey: Bool { false }
+    override var canBecomeMain: Bool { false }
+    override func accessibilityHitTest(_ point: NSPoint) -> Any? { nil }
+}
+
+private final class GuidanceHitView: NSView {
+    var onClick: () -> Void = {}
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func mouseUp(with event: NSEvent) { onClick() }
+}
