@@ -150,9 +150,16 @@ impl FanControllerMachine {
             }
             clean[j] = key;
         }
+        let changed = self.point_count != n
+            || (0..n).any(|i| {
+                self.points[i].temp_c != clean[i].temp_c
+                    || self.points[i].fraction != clean[i].fraction
+            });
         self.points = clean;
         self.point_count = n;
-        self.last_eval_temp_c = None;
+        if changed {
+            self.last_eval_temp_c = None;
+        }
     }
 
     pub fn eval(
@@ -301,7 +308,13 @@ mod tests {
         assert!((at70.fraction - 0.6).abs() < 1e-6);
         assert_eq!(at70.target_rpm, 4200.0);
 
-        // Minor 2 C dip inside 3 C hysteresis holds previous speed (anti-hunting).
+        // Minor 2 C dip inside 3 C hysteresis holds previous speed (anti-hunting),
+        // even if set_curve is re-invoked with identical curve points (in any order).
+        fc.set_curve(&[
+            CurvePoint { temp_c: 40.0, fraction: 0.0 },
+            CurvePoint { temp_c: 80.0, fraction: 0.8 },
+            CurvePoint { temp_c: 60.0, fraction: 0.4 },
+        ]);
         let dip = fc.eval(68.0, 0.5, 1200.0, 6200.0);
         assert_eq!(dip.target_rpm, 4200.0);
 

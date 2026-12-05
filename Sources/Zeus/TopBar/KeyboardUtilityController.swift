@@ -157,6 +157,60 @@ final class KeyboardUtilityController {
         runner = nil
     }
 
+    private final class HidUtilGenerationGate: @unchecked Sendable {
+        private let lock = NSLock()
+        private var generation: UInt64 = 0
+        func current() -> UInt64 { lock.withLock { generation } }
+        @discardableResult
+        func bump() -> UInt64 {
+            lock.withLock {
+                generation &+= 1
+                return generation
+            }
+        }
+    }
+
+    private actor HidUtilCoordinator {
+        private let gate: HidUtilGenerationGate
+        init(gate: HidUtilGenerationGate) { self.gate = gate }
+
+        func applyCapsLockRemap(expectedGen: UInt64, activeKey: String, prevKey: String, capsUsage: Int64, f18Usage: Int64) async {
+            guard gate.current() == expectedGen else { return }
+            let existing = await KeyboardUtilityController.readCurrentUserKeyMappings()
+            guard gate.current() == expectedGen, UserDefaults.standard.bool(forKey: activeKey) else { return }
+            let filtered = existing.filter { !($0.src == capsUsage && $0.dst == f18Usage) }
+            let prevDicts = filtered.map { [
+                "HIDKeyboardModifierMappingSrc": $0.src,
+                "HIDKeyboardModifierMappingDst": $0.dst,
+            ] }
+            if let prevData = try? JSONSerialization.data(withJSONObject: ["UserKeyMapping": prevDicts]),
+               let prevJSON = String(data: prevData, encoding: .utf8) {
+                UserDefaults.standard.set(prevJSON, forKey: prevKey)
+            }
+            var merged = prevDicts
+            merged.append([
+                "HIDKeyboardModifierMappingSrc": capsUsage,
+                "HIDKeyboardModifierMappingDst": f18Usage,
+            ])
+            guard gate.current() == expectedGen,
+                  UserDefaults.standard.bool(forKey: activeKey),
+                  let setData = try? JSONSerialization.data(withJSONObject: ["UserKeyMapping": merged]),
+                  let setJSON = String(data: setData, encoding: .utf8) else { return }
+            await KeyboardUtilityController.runHidUtilAsync(setJSON)
+        }
+
+        func restore(expectedGen: UInt64, prevKey: String, activeKey: String) async {
+            guard gate.current() == expectedGen else { return }
+            let restoreJSON = UserDefaults.standard.string(forKey: prevKey) ?? #"{"UserKeyMapping":[]}"#
+            UserDefaults.standard.removeObject(forKey: activeKey)
+            UserDefaults.standard.removeObject(forKey: prevKey)
+            await KeyboardUtilityController.runHidUtilAsync(restoreJSON)
+        }
+    }
+
+    private nonisolated static let hidUtilGate = HidUtilGenerationGate()
+    private nonisolated static let hidUtilCoordinator = HidUtilCoordinator(gate: hidUtilGate)
+
     /// Remaps HID Caps Lock (0x700000039) -> F18 (0x70000006D) while Super Key Caps Lock mode is active
     /// so macOS delivers true momentary keyDown/keyUp events without latching Caps Lock, preserves any
     /// pre-existing user `UserKeyMapping` entries, and restores cleanly when turned off or on app exit.
@@ -167,16 +221,32 @@ final class KeyboardUtilityController {
             guard !capsLockHidRemapApplied else { return }
             capsLockHidRemapApplied = true
             defaults.set(true, forKey: Self.capsLockRemapActiveDefaultsKey)
-            Self.applyCapsLockRemapPreservingExisting(defaultsKey: Self.capsLockPrevMappingDefaultsKey)
+            let gen = Self.hidUtilGate.bump()
+            Task.detached(priority: .userInitiated) {
+                await Self.hidUtilCoordinator.applyCapsLockRemap(
+                    expectedGen: gen,
+                    activeKey: Self.capsLockRemapActiveDefaultsKey,
+                    prevKey: Self.capsLockPrevMappingDefaultsKey,
+                    capsUsage: Self.hidCapsLockUsage,
+                    f18Usage: Self.hidF18Usage
+                )
+            }
         } else if wasApplied {
             capsLockHidRemapApplied = false
-            let restoreJSON = defaults.string(forKey: Self.capsLockPrevMappingDefaultsKey) ?? #"{"UserKeyMapping":[]}"#
-            defaults.removeObject(forKey: Self.capsLockRemapActiveDefaultsKey)
-            defaults.removeObject(forKey: Self.capsLockPrevMappingDefaultsKey)
+            let gen = Self.hidUtilGate.bump()
             if immediate {
+                let restoreJSON = defaults.string(forKey: Self.capsLockPrevMappingDefaultsKey) ?? #"{"UserKeyMapping":[]}"#
+                defaults.removeObject(forKey: Self.capsLockRemapActiveDefaultsKey)
+                defaults.removeObject(forKey: Self.capsLockPrevMappingDefaultsKey)
                 Self.spawnHidUtilImmediate(restoreJSON)
             } else {
-                Self.runHidUtil(restoreJSON)
+                Task.detached(priority: .userInitiated) {
+                    await Self.hidUtilCoordinator.restore(
+                        expectedGen: gen,
+                        prevKey: Self.capsLockPrevMappingDefaultsKey,
+                        activeKey: Self.capsLockRemapActiveDefaultsKey
+                    )
+                }
             }
         }
     }
@@ -184,31 +254,6 @@ final class KeyboardUtilityController {
     private struct HidMappingPair: Sendable {
         let src: Int64
         let dst: Int64
-    }
-
-    private nonisolated static func applyCapsLockRemapPreservingExisting(defaultsKey: String) {
-        Task.detached(priority: .userInitiated) {
-            let existing = await readCurrentUserKeyMappings()
-            guard UserDefaults.standard.bool(forKey: capsLockRemapActiveDefaultsKey) else { return }
-            let filtered = existing.filter { !($0.src == hidCapsLockUsage && $0.dst == hidF18Usage) }
-            let prevDicts = filtered.map { [
-                "HIDKeyboardModifierMappingSrc": $0.src,
-                "HIDKeyboardModifierMappingDst": $0.dst,
-            ] }
-            if let prevData = try? JSONSerialization.data(withJSONObject: ["UserKeyMapping": prevDicts]),
-               let prevJSON = String(data: prevData, encoding: .utf8) {
-                UserDefaults.standard.set(prevJSON, forKey: defaultsKey)
-            }
-            var merged = prevDicts
-            merged.append([
-                "HIDKeyboardModifierMappingSrc": hidCapsLockUsage,
-                "HIDKeyboardModifierMappingDst": hidF18Usage,
-            ])
-            guard UserDefaults.standard.bool(forKey: capsLockRemapActiveDefaultsKey),
-                  let setData = try? JSONSerialization.data(withJSONObject: ["UserKeyMapping": merged]),
-                  let setJSON = String(data: setData, encoding: .utf8) else { return }
-            await runHidUtilAsync(setJSON)
-        }
     }
 
     private nonisolated static func readCurrentUserKeyMappings() async -> [HidMappingPair] {
@@ -247,12 +292,6 @@ final class KeyboardUtilityController {
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
         try? process.run()
-    }
-
-    private nonisolated static func runHidUtil(_ json: String) {
-        Task.detached(priority: .userInitiated) {
-            await runHidUtilAsync(json)
-        }
     }
 
     private nonisolated static func runHidUtilAsync(_ json: String) async {
@@ -589,9 +628,10 @@ private final class KeyboardTapState: @unchecked Sendable {
 
     func update(_ config: KeyboardTapConfig) {
         lock.withLock {
+            let triggerChanged = $0.config.superTrigger != config.superTrigger
             $0.config = config
             if config.debounceMs <= 0 { $0.keyDebounce.reset() }
-            if !config.superKeyEnabled { $0.superKey.reset(); $0.superTriggerDown = false }
+            if !config.superKeyEnabled || triggerChanged { $0.superKey.reset(); $0.superTriggerDown = false }
             if !config.quitProtectionEnabled { $0.quitProtect.reset(); $0.quitHoldActive = false }
             if !config.snippetAutoExpand { $0.snippetRing.clear() }
         }
@@ -605,6 +645,11 @@ private final class KeyboardTapState: @unchecked Sendable {
             $0.snippetRing.clear()
             $0.quitProtect.reset()
             $0.quitHoldActive = false
+            if $0.superTriggerDown,
+               MouseUtilityTransform.isAppExcluded(bundleID: bundleID, appName: name, excluded: $0.config.superExcluded) {
+                $0.superKey.reset()
+                $0.superTriggerDown = false
+            }
         }
     }
 
@@ -843,6 +888,9 @@ private final class KeyboardTapRunner: @unchecked Sendable {
             let excluded = MouseUtilityTransform.isAppExcluded(bundleID: frontBundle, appName: frontName, excluded: config.superExcluded)
             if config.superTrigger == .capsLock && keyCode == KeyboardUtilityController.capsLockRemappedF18KeyCode {
                 if excluded {
+                    if type == .keyUp {
+                        _ = state.superTriggerChanged(isDown: false, now: now, excluded: true)
+                    }
                     return Unmanaged.passUnretained(event)
                 }
                 if type == .keyDown {

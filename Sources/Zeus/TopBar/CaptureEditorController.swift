@@ -44,6 +44,7 @@ final class CaptureEditorController {
     @ObservationIgnored private var dragOverlay: CaptureDragOverlay?
     @ObservationIgnored private var dragPrepareTask: Task<Void, Never>?
     @ObservationIgnored private var scrollTask: Task<Void, Never>?
+    @ObservationIgnored private var scrollGeneration: UInt64 = 0
     @ObservationIgnored private var pinnedWindows: [PinnedCaptureWindow] = []
     @ObservationIgnored private weak var topBar: TopBarModel?
 
@@ -203,6 +204,7 @@ final class CaptureEditorController {
     }
 
     func stopScrollingCapture() {
+        scrollGeneration &+= 1
         scrollTask?.cancel()
         scrollTask = nil
         isScrollingCapture = false
@@ -691,9 +693,10 @@ final class CaptureEditorController {
 
     private func runScrollingCapture(in rect: NSRect, on screen: NSScreen, topBar: TopBarModel) {
         stopScrollingCapture()
+        let gen = scrollGeneration
         isScrollingCapture = true
         scrollingFrameCount = 0
-        topBar.show(.hint("Capturing scrolling area..."))
+        topBar.show(.hint("Capturing scrolling area…"))
         let centerGlobal = CGPoint(x: rect.midX, y: rect.midY)
         let primaryHeight = NSScreen.screens.first?.frame.height ?? screen.frame.height
         let scrollCGPoint = CGPoint(x: centerGlobal.x, y: primaryHeight - centerGlobal.y)
@@ -702,22 +705,24 @@ final class CaptureEditorController {
         scrollTask = Task { @MainActor [weak self] in
             var frames: [CGImage] = []
             for step in 0..<8 {
-                guard !Task.isCancelled else { break }
-                if let shot = await self?.cropOrCapture(rect: rect, on: screen, backing: nil) {
+                guard let self, !Task.isCancelled, self.scrollGeneration == gen else { return }
+                if let shot = await self.cropOrCapture(rect: rect, on: screen, backing: nil) {
+                    guard !Task.isCancelled, self.scrollGeneration == gen else { return }
                     if let prev = frames.last, Self.imagesAreNearlyIdentical(prev, shot) {
                         break
                     }
                     frames.append(shot)
-                    self?.scrollingFrameCount = frames.count
+                    self.scrollingFrameCount = frames.count
                 }
                 if step < 7 && axTrusted {
                     Self.postScrollDown(at: scrollCGPoint)
                     try? await Task.sleep(for: .milliseconds(320))
+                    guard !Task.isCancelled, self.scrollGeneration == gen else { return }
                 } else {
                     break
                 }
             }
-            guard let self else { return }
+            guard let self, !Task.isCancelled, self.scrollGeneration == gen else { return }
             self.isScrollingCapture = false
             self.scrollTask = nil
             guard !frames.isEmpty else {
@@ -727,6 +732,7 @@ final class CaptureEditorController {
             let stitched = await Task.detached(priority: .userInitiated) {
                 Self.stitchVertical(frames: frames)
             }.value
+            guard !Task.isCancelled, self.scrollGeneration == gen else { return }
             if let stitched {
                 self.openEditor(image: stitched, topBar: topBar)
             } else if let first = frames.first {

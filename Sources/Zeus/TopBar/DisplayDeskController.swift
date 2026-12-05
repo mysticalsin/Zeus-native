@@ -305,6 +305,8 @@ final class DisplayDeskController {
     }
 
     func stop() {
+        ddcWriteGenerations.removeAll()
+        ddcAudioGenerations.removeAll()
         shadeOverlay.clearAll()
         xdrOverlay.clearAll()
         let workspace = NSWorkspace.shared.notificationCenter
@@ -431,10 +433,12 @@ final class DisplayDeskController {
                     let generation = (ddcWriteGenerations[displayID] ?? 0) &+ 1
                     ddcWriteGenerations[displayID] = generation
                     Task { @MainActor [weak self] in
+                        try? await Task.sleep(nanoseconds: 35_000_000)
+                        guard let self, self.ddcWriteGenerations[displayID] == generation else { return }
                         let ok = await Task.detached(priority: .userInitiated) {
                             ExternalDisplayDDC.setBrightness(unit, targetIndex: externalIndex)
                         }.value
-                        guard let self, self.ddcWriteGenerations[displayID] == generation else { return }
+                        guard self.ddcWriteGenerations[displayID] == generation else { return }
                         if !ok {
                             let fallbackShade = DisplayDeskHardwarePolicy.clampedShade(1.0 - unit)
                             if let screen = self.screen(for: displayID) {

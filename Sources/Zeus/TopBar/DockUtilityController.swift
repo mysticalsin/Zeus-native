@@ -29,6 +29,7 @@ final class DockUtilityController {
     @ObservationIgnored private var panel: NSPanel?
     @ObservationIgnored private var host: FirstMouseHostingView<DockPreviewStripView>?
     @ObservationIgnored private var thumbnailTask: Task<Void, Never>?
+    @ObservationIgnored private var thumbnailsAttemptedPID: pid_t = 0
     @ObservationIgnored private var lastProbeAt: TimeInterval = 0
     @ObservationIgnored private var lastScrollPID: pid_t = 0
     @ObservationIgnored private var lastScrollAt: TimeInterval = 0
@@ -190,12 +191,14 @@ final class DockUtilityController {
         hoveredAppName = target.name
         hoveredAppPID = target.pid
         hoveredWindows = windows.map(\.summary)
-        windowElements = Dictionary(uniqueKeysWithValues: windows.compactMap { item in
-            item.element.map { (item.summary.id, $0) }
-        })
+        windowElements = Dictionary(
+            windows.compactMap { item in item.element.map { (item.summary.id, $0) } },
+            uniquingKeysWith: { first, _ in first }
+        )
         showPreview(near: screenPoint)
-        if CGPreflightScreenCaptureAccess(), changedApp || thumbnails.isEmpty {
-            capturePreviewThumbnails(for: hoveredWindows)
+        if CGPreflightScreenCaptureAccess(), changedApp || thumbnailsAttemptedPID != target.pid {
+            thumbnailsAttemptedPID = target.pid
+            capturePreviewThumbnails(for: hoveredWindows, pid: target.pid)
         }
     }
 
@@ -340,7 +343,7 @@ final class DockUtilityController {
         return merged
     }
 
-    private func capturePreviewThumbnails(for summaries: [DockUtilityPolicy.WindowSummary]) {
+    private func capturePreviewThumbnails(for summaries: [DockUtilityPolicy.WindowSummary], pid: pid_t) {
         thumbnailTask?.cancel()
         // Only capture live previews when Screen Recording is already granted; never prompt on Dock hover.
         guard CGPreflightScreenCaptureAccess() else {
@@ -352,15 +355,17 @@ final class DockUtilityController {
         thumbnailTask = Task { @MainActor [weak self] in
             do {
                 let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: false)
+                guard let self, !Task.isCancelled, self.hoveredAppPID == pid else { return }
                 for win in content.windows where targetIDs.contains(win.windowID) {
-                    if Task.isCancelled { return }
+                    if Task.isCancelled || self.hoveredAppPID != pid { return }
                     let filter = SCContentFilter(desktopIndependentWindow: win)
                     let config = SCStreamConfiguration()
                     config.width = 220
                     config.height = 136
                     config.showsCursor = false
                     if let cgImage = try? await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config) {
-                        self?.thumbnails[win.windowID] = NSImage(cgImage: cgImage, size: NSSize(width: 110, height: 68))
+                        guard !Task.isCancelled, self.hoveredAppPID == pid else { return }
+                        self.thumbnails[win.windowID] = NSImage(cgImage: cgImage, size: NSSize(width: 110, height: 68))
                     }
                 }
             } catch {
@@ -413,6 +418,8 @@ final class DockUtilityController {
         thumbnailTask?.cancel()
         thumbnailTask = nil
         panel?.orderOut(nil)
+        hoveredAppPID = 0
+        thumbnailsAttemptedPID = 0
         hoveredWindows = []
         thumbnails = [:]
         windowElements.removeAll()

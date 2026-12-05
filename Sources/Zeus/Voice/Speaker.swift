@@ -616,7 +616,12 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
             try? await Task.sleep(for: .seconds(VoiceTTSChain.firstAudioTimeout))
             if !feeder.receivedAny { attempt.cancel() }
         }
-        let voice = await attempt.value
+        let voice = await withTaskCancellationHandler {
+            await attempt.value
+        } onCancel: {
+            attempt.cancel()
+            timer.cancel()
+        }
         timer.cancel()
         return voice
     }
