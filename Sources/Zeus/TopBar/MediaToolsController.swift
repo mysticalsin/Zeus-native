@@ -10,6 +10,38 @@ import UniformTypeIdentifiers
 import Vision
 import ZeusCore
 
+private final class ActiveExportBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var session: AVAssetExportSession?
+    private var canceled = false
+
+    func install(_ session: AVAssetExportSession) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        if canceled {
+            session.cancelExport()
+            return false
+        }
+        self.session = session
+        return true
+    }
+
+    func clear() {
+        lock.lock()
+        session = nil
+        lock.unlock()
+    }
+
+    func cancel() {
+        lock.lock()
+        canceled = true
+        let current = session
+        session = nil
+        lock.unlock()
+        current?.cancelExport()
+    }
+}
+
 /// Strictly on-device Local Media Tools (#56):
 /// - Video compress & trim (`AVAssetExportSession`)
 /// - Batch image convert, resize, and watermark (`ImageIO` + `CGContext`)
@@ -30,9 +62,16 @@ final class MediaToolsController {
         var id: String { rawValue }
     }
 
+    enum StatusTone {
+        case neutral
+        case success
+        case error
+    }
+
     private(set) var isVisible = false
     private(set) var busy = false
     private(set) var statusMessage: String?
+    private(set) var statusTone: StatusTone = .neutral
     private(set) var ocrOutputText: String = ""
     private(set) var lastOutputURLs: [URL] = []
 
@@ -52,6 +91,9 @@ final class MediaToolsController {
     @ObservationIgnored private var window: NSWindow?
     @ObservationIgnored private var closeObserver: NSObjectProtocol?
     @ObservationIgnored private weak var topBar: TopBarModel?
+    @ObservationIgnored private var activeJobTask: Task<Void, Never>?
+    @ObservationIgnored private var activeExportBox: ActiveExportBox?
+    @ObservationIgnored private var jobGeneration: UInt64 = 0
 
     func open(topBar: TopBarModel, tab: Tab = .video) {
         guard !TopBarStyle.isSnapshot else { return }
@@ -94,6 +136,56 @@ final class MediaToolsController {
         window?.orderOut(nil)
     }
 
+    func cancelActiveJob() {
+        guard busy else { return }
+        jobGeneration &+= 1
+        activeExportBox?.cancel()
+        activeExportBox = nil
+        activeJobTask?.cancel()
+        activeJobTask = nil
+        busy = false
+        statusMessage = "Canceled."
+        statusTone = .neutral
+    }
+
+    func handleDroppedFiles(_ urls: [URL]) {
+        guard !busy, !urls.isEmpty else { return }
+        let videoExts: Set<String> = ["mp4", "mov", "m4v", "mkv", "webm", "avi"]
+        let imageExts: Set<String> = ["png", "jpg", "jpeg", "webp", "heic", "heif", "tiff", "tif", "bmp", "gif"]
+        let exts = urls.map { $0.pathExtension.lowercased() }
+
+        if selectedTab == .ocr, urls.contains(where: { MediaToolsPolicy.isSupportedOCRFile(extension: $0.pathExtension.lowercased()) }) {
+            runLocalOCR(urls: urls)
+            return
+        }
+        if let firstVideo = urls.first(where: { videoExts.contains($0.pathExtension.lowercased()) }) {
+            if selectedTab == .gif {
+                makeGIF(fromVideoURL: firstVideo)
+            } else {
+                selectedTab = .video
+                compressVideo(inputURL: firstVideo)
+            }
+            return
+        }
+        let images = urls.filter { imageExts.contains($0.pathExtension.lowercased()) }
+        if !images.isEmpty {
+            if selectedTab == .ocr {
+                runLocalOCR(urls: images)
+            } else {
+                selectedTab = .images
+                convertImages(urls: images)
+            }
+            return
+        }
+        if exts.contains("pdf") {
+            selectedTab = .ocr
+            runLocalOCR(urls: urls)
+            return
+        }
+        statusMessage = "Unsupported file type for Media Tools."
+        statusTone = .error
+    }
+
     func copyOCRText() {
         guard !ocrOutputText.isEmpty else { return }
         if let topBar {
@@ -118,23 +210,44 @@ final class MediaToolsController {
 
     func compressVideo(inputURL: URL) {
         guard !busy else { return }
+        jobGeneration &+= 1
+        let gen = jobGeneration
+        let exportBox = ActiveExportBox()
+        activeExportBox = exportBox
         busy = true
-        statusMessage = "Compressing \(inputURL.lastPathComponent)..."
+        statusTone = .neutral
+        statusMessage = "Compressing \(inputURL.lastPathComponent)…"
         let preset = videoPreset
         let trimStart = videoTrimStart
         let trimEnd = Double(videoTrimEndText.trimmingCharacters(in: .whitespaces))
-        Task { @MainActor [weak self] in
-            let result = await Task.detached(priority: .userInitiated) {
-                await Self.runVideoExport(inputURL: inputURL, preset: preset, trimStart: trimStart, trimEnd: trimEnd)
-            }.value
-            guard let self else { return }
+        activeJobTask = Task { @MainActor [weak self] in
+            let worker = Task.detached(priority: .userInitiated) {
+                await Self.runVideoExport(
+                    inputURL: inputURL,
+                    preset: preset,
+                    trimStart: trimStart,
+                    trimEnd: trimEnd,
+                    exportBox: exportBox
+                )
+            }
+            let result = await withTaskCancellationHandler {
+                await worker.value
+            } onCancel: {
+                exportBox.cancel()
+                worker.cancel()
+            }
+            guard let self, self.jobGeneration == gen else { return }
+            self.activeJobTask = nil
+            self.activeExportBox = nil
             self.busy = false
             switch result {
             case .success(let outURL):
                 self.lastOutputURLs = [outURL]
+                self.statusTone = .success
                 self.statusMessage = "Saved \(outURL.lastPathComponent)."
                 self.topBar?.show(.hint("Compressed video saved."))
             case .failure(let err):
+                self.statusTone = .error
                 self.statusMessage = err.localizedDescription
             }
         }
@@ -149,12 +262,16 @@ final class MediaToolsController {
         inputURL: URL,
         preset: MediaToolsPolicy.VideoCompressPreset,
         trimStart: Double,
-        trimEnd: Double?
+        trimEnd: Double?,
+        exportBox: ActiveExportBox
     ) async -> Result<URL, MediaToolError> {
+        defer { exportBox.clear() }
+        if Task.isCancelled { return .failure(MediaToolError(message: "Canceled.")) }
         let asset = AVURLAsset(url: inputURL)
         guard let durationTime = try? await asset.load(.duration) else {
             return .failure(MediaToolError(message: "Could not read video duration."))
         }
+        if Task.isCancelled { return .failure(MediaToolError(message: "Canceled.")) }
         guard let spec = MediaToolsPolicy.validateTrim(start: trimStart, end: trimEnd, totalDuration: durationTime.seconds) else {
             return .failure(MediaToolError(message: "Trim range is too short."))
         }
@@ -171,6 +288,9 @@ final class MediaToolsController {
             ?? AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetMediumQuality) else {
             return .failure(MediaToolError(message: "Could not initialize video exporter."))
         }
+        guard exportBox.install(session) else {
+            return .failure(MediaToolError(message: "Canceled."))
+        }
         session.shouldOptimizeForNetworkUse = true
         session.timeRange = CMTimeRange(
             start: CMTime(seconds: spec.start, preferredTimescale: 600),
@@ -179,19 +299,26 @@ final class MediaToolsController {
         if #available(macOS 15.0, *) {
             do {
                 try await session.export(to: outputURL, as: .mp4)
+                if Task.isCancelled {
+                    try? FileManager.default.removeItem(at: outputURL)
+                    return .failure(MediaToolError(message: "Canceled."))
+                }
                 return .success(outputURL)
             } catch {
                 try? FileManager.default.removeItem(at: outputURL)
-                return .failure(MediaToolError(message: error.localizedDescription))
+                return .failure(MediaToolError(message: Task.isCancelled ? "Canceled." : error.localizedDescription))
             }
         } else {
             session.outputURL = outputURL
             session.outputFileType = .mp4
             await session.export()
-            if session.status == .completed {
+            if session.status == .completed && !Task.isCancelled {
                 return .success(outputURL)
             }
             try? FileManager.default.removeItem(at: outputURL)
+            if session.status == .cancelled || Task.isCancelled {
+                return .failure(MediaToolError(message: "Canceled."))
+            }
             return .failure(MediaToolError(message: session.error?.localizedDescription ?? "Video export failed."))
         }
     }
@@ -211,23 +338,34 @@ final class MediaToolsController {
 
     func convertImages(urls: [URL]) {
         guard !busy, !urls.isEmpty else { return }
+        jobGeneration &+= 1
+        let gen = jobGeneration
         busy = true
-        statusMessage = "Converting \(urls.count) image(s)..."
+        statusTone = .neutral
+        statusMessage = "Converting \(urls.count) image(s)…"
         let format = imageFormat
         let quality = imageQuality
         let maxSide = Int(imageMaxLongSideText.trimmingCharacters(in: .whitespaces))
         let watermark = ScreenshotWatermark(text: imageWatermarkText)
-        Task { @MainActor [weak self] in
-            let outputs = await Task.detached(priority: .userInitiated) {
+        activeJobTask = Task { @MainActor [weak self] in
+            let worker = Task.detached(priority: .userInitiated) {
                 Self.runBatchImageConvert(urls: urls, format: format, quality: quality, maxLongSide: maxSide, watermark: watermark)
-            }.value
-            guard let self else { return }
+            }
+            let outputs = await withTaskCancellationHandler {
+                await worker.value
+            } onCancel: {
+                worker.cancel()
+            }
+            guard let self, self.jobGeneration == gen else { return }
+            self.activeJobTask = nil
             self.busy = false
             self.lastOutputURLs = outputs
-            self.statusMessage = outputs.isEmpty
-                ? "No images could be converted."
-                : "Converted \(outputs.count) of \(urls.count) images to \(format.rawValue)."
-            if !outputs.isEmpty {
+            if outputs.isEmpty {
+                self.statusTone = .error
+                self.statusMessage = "No images could be converted."
+            } else {
+                self.statusTone = .success
+                self.statusMessage = "Converted \(outputs.count) of \(urls.count) images to \(format.rawValue)."
                 self.topBar?.show(.hint("Converted \(outputs.count) image(s)."))
             }
         }
@@ -242,6 +380,7 @@ final class MediaToolsController {
     ) -> [URL] {
         var written: [URL] = []
         for url in urls {
+            if Task.isCancelled { break }
             guard let src = CGImageSourceCreateWithURL(url as CFURL, nil),
                   let cgImage = CGImageSourceCreateImageAtIndex(src, 0, nil) else { continue }
             guard let dims = MediaToolsPolicy.scaledDimensions(
@@ -316,24 +455,35 @@ final class MediaToolsController {
 
     func makeGIF(fromVideoURL inputURL: URL) {
         guard !busy else { return }
+        jobGeneration &+= 1
+        let gen = jobGeneration
         busy = true
-        statusMessage = "Creating GIF..."
+        statusTone = .neutral
+        statusMessage = "Creating GIF…"
         let start = gifStartSeconds
         let end = Double(gifEndSecondsText.trimmingCharacters(in: .whitespaces))
         let fps = gifFPS
         let maxW = gifMaxWidth
-        Task { @MainActor [weak self] in
-            let result = await Task.detached(priority: .userInitiated) {
+        activeJobTask = Task { @MainActor [weak self] in
+            let worker = Task.detached(priority: .userInitiated) {
                 await Self.runGIFMaker(inputURL: inputURL, start: start, end: end, fps: fps, maxLongSide: maxW)
-            }.value
-            guard let self else { return }
+            }
+            let result = await withTaskCancellationHandler {
+                await worker.value
+            } onCancel: {
+                worker.cancel()
+            }
+            guard let self, self.jobGeneration == gen else { return }
+            self.activeJobTask = nil
             self.busy = false
             switch result {
             case .success(let outURL):
                 self.lastOutputURLs = [outURL]
+                self.statusTone = .success
                 self.statusMessage = "Saved \(outURL.lastPathComponent)."
                 self.topBar?.show(.hint("GIF saved."))
             case .failure(let err):
+                self.statusTone = .error
                 self.statusMessage = err.localizedDescription
             }
         }
@@ -346,6 +496,7 @@ final class MediaToolsController {
         fps: Double,
         maxLongSide: Int
     ) async -> Result<URL, MediaToolError> {
+        if Task.isCancelled { return .failure(MediaToolError(message: "Canceled.")) }
         let asset = AVURLAsset(url: inputURL)
         guard let durationTime = try? await asset.load(.duration),
               let plan = MediaToolsPolicy.gifPlan(start: start, end: end, totalDuration: durationTime.seconds, fps: fps, maxLongSide: maxLongSide) else {
@@ -371,6 +522,10 @@ final class MediaToolsController {
         let times = plan.times.map { CMTime(seconds: $0, preferredTimescale: 600) }
         var added = 0
         for await item in generator.images(for: times) {
+            if Task.isCancelled {
+                try? FileManager.default.removeItem(at: outURL)
+                return .failure(MediaToolError(message: "Canceled."))
+            }
             if let img = try? item.image {
                 CGImageDestinationAddImage(dest, img, frameProps as CFDictionary)
                 added += 1
@@ -398,18 +553,29 @@ final class MediaToolsController {
 
     func runLocalOCR(urls: [URL]) {
         guard !busy, !urls.isEmpty else { return }
+        jobGeneration &+= 1
+        let gen = jobGeneration
         busy = true
-        statusMessage = "Extracting text from \(urls.count) file(s)..."
-        Task { @MainActor [weak self] in
-            let combined = await Task.detached(priority: .userInitiated) {
+        statusTone = .neutral
+        statusMessage = "Extracting text from \(urls.count) file(s)…"
+        activeJobTask = Task { @MainActor [weak self] in
+            let worker = Task.detached(priority: .userInitiated) {
                 Self.extractTextFromFiles(urls)
-            }.value
-            guard let self else { return }
+            }
+            let combined = await withTaskCancellationHandler {
+                await worker.value
+            } onCancel: {
+                worker.cancel()
+            }
+            guard let self, self.jobGeneration == gen else { return }
+            self.activeJobTask = nil
             self.busy = false
             self.ocrOutputText = combined
             if combined.isEmpty {
+                self.statusTone = .error
                 self.statusMessage = "No text recognized."
             } else {
+                self.statusTone = .success
                 self.statusMessage = "Extracted \(combined.count) characters."
                 self.copyOCRText()
             }
@@ -419,6 +585,7 @@ final class MediaToolsController {
     nonisolated static func extractTextFromFiles(_ urls: [URL]) -> String {
         var sections: [String] = []
         for url in urls {
+            if Task.isCancelled { break }
             let ext = url.pathExtension.lowercased()
             guard MediaToolsPolicy.isSupportedOCRFile(extension: ext) else { continue }
             if ext == "pdf" {
@@ -441,6 +608,7 @@ final class MediaToolsController {
         var pages: [String] = []
         let limit = min(doc.pageCount, 40)
         for idx in 0..<limit {
+            if Task.isCancelled { break }
             guard let page = doc.page(at: idx) else { continue }
             let embedded = page.string?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             if !embedded.isEmpty {
@@ -500,6 +668,16 @@ final class MediaToolsController {
 
 private struct MediaToolsStudioView: View {
     @Bindable var controller: MediaToolsController
+    @State private var dropTargeted = false
+    @State private var copiedOCR = false
+
+    private var statusColor: Color {
+        switch controller.statusTone {
+        case .neutral: Theme.cloudSecondary
+        case .success: Theme.leaf
+        case .error: Theme.danger
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -520,13 +698,17 @@ private struct MediaToolsStudioView: View {
             Spacer(minLength: 4)
 
             if let msg = controller.statusMessage {
-                HStack {
+                HStack(spacing: 8) {
                     if controller.busy { ProgressView().controlSize(.small) }
                     Text(msg)
                         .font(TopBarStyle.label(11))
-                        .foregroundStyle(Theme.cloudSecondary)
+                        .foregroundStyle(statusColor)
+                        .lineLimit(2)
                     Spacer()
-                    if let first = controller.lastOutputURLs.first {
+                    if controller.busy {
+                        Button("Cancel") { controller.cancelActiveJob() }
+                            .buttonStyle(GSButtonStyle(destructive: true))
+                    } else if let first = controller.lastOutputURLs.first {
                         Button("Reveal") { NSWorkspace.shared.activateFileViewerSelecting(controller.lastOutputURLs) }
                             .buttonStyle(GSButtonStyle())
                         Button("Share") { FloatingShelfController.shared.shareItems(controller.lastOutputURLs) }
@@ -538,6 +720,35 @@ private struct MediaToolsStudioView: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Color(hex: 0x11131A))
+        .overlay(
+            RoundedRectangle(cornerRadius: 0)
+                .strokeBorder(dropTargeted ? Theme.accent : .clear, lineWidth: 2)
+        )
+        .preferredColorScheme(.dark)
+        .onDrop(of: [.fileURL], isTargeted: $dropTargeted) { providers in
+            guard !controller.busy else { return false }
+            let group = DispatchGroup()
+            let collector = DroppedURLCollector()
+            for provider in providers {
+                if provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
+                    group.enter()
+                    provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { item, _ in
+                        defer { group.leave() }
+                        if let data = item as? Data, let url = URL(dataRepresentation: data, relativeTo: nil) {
+                            collector.append(url)
+                        } else if let url = item as? URL {
+                            collector.append(url)
+                        }
+                    }
+                }
+            }
+            group.notify(queue: .main) {
+                let urls = collector.snapshot()
+                Task { @MainActor in controller.handleDroppedFiles(urls) }
+            }
+            return true
+        }
     }
 
     private var videoTab: some View {
@@ -550,16 +761,23 @@ private struct MediaToolsStudioView: View {
             HStack(spacing: 10) {
                 Text("Start (s)").font(TopBarStyle.label(11))
                 TextField("0", value: $controller.videoTrimStart, format: .number)
+                    .font(TopBarStyle.label(12).monospacedDigit())
                     .textFieldStyle(.roundedBorder)
                     .frame(width: 70)
                 Text("End (s, optional)").font(TopBarStyle.label(11))
                 TextField("Full", text: $controller.videoTrimEndText)
+                    .font(TopBarStyle.label(12).monospacedDigit())
                     .textFieldStyle(.roundedBorder)
                     .frame(width: 70)
             }
-            Button("Choose Video & Compress...") { controller.pickAndCompressVideo() }
-                .buttonStyle(GSButtonStyle())
-                .disabled(controller.busy)
+            HStack(spacing: 10) {
+                Button("Choose Video & Compress…") { controller.pickAndCompressVideo() }
+                    .buttonStyle(GSButtonStyle())
+                    .disabled(controller.busy)
+                Text("Or drop a video anywhere in this window")
+                    .font(TopBarStyle.label(10.5))
+                    .foregroundStyle(Theme.cloudQuiet)
+            }
         }
     }
 
@@ -580,6 +798,7 @@ private struct MediaToolsStudioView: View {
             HStack(spacing: 10) {
                 Text("Max edge (px)").font(TopBarStyle.label(11))
                 TextField("1920", text: $controller.imageMaxLongSideText)
+                    .font(TopBarStyle.label(12).monospacedDigit())
                     .textFieldStyle(.roundedBorder)
                     .frame(width: 90)
                 Text("Watermark").font(TopBarStyle.label(11))
@@ -587,9 +806,14 @@ private struct MediaToolsStudioView: View {
                     .textFieldStyle(.roundedBorder)
                     .frame(width: 140)
             }
-            Button("Choose Images & Convert...") { controller.pickAndConvertImages() }
-                .buttonStyle(GSButtonStyle())
-                .disabled(controller.busy)
+            HStack(spacing: 10) {
+                Button("Choose Images & Convert…") { controller.pickAndConvertImages() }
+                    .buttonStyle(GSButtonStyle())
+                    .disabled(controller.busy)
+                Text("Or drop images anywhere in this window")
+                    .font(TopBarStyle.label(10.5))
+                    .foregroundStyle(Theme.cloudQuiet)
+            }
         }
     }
 
@@ -603,38 +827,86 @@ private struct MediaToolsStudioView: View {
             HStack(spacing: 10) {
                 Text("Max width").font(TopBarStyle.label(11))
                 TextField("720", value: $controller.gifMaxWidth, format: .number)
+                    .font(TopBarStyle.label(12).monospacedDigit())
                     .textFieldStyle(.roundedBorder)
                     .frame(width: 70)
                 Text("Start (s)").font(TopBarStyle.label(11))
                 TextField("0", value: $controller.gifStartSeconds, format: .number)
+                    .font(TopBarStyle.label(12).monospacedDigit())
                     .textFieldStyle(.roundedBorder)
                     .frame(width: 60)
                 Text("End (s)").font(TopBarStyle.label(11))
                 TextField("Auto", text: $controller.gifEndSecondsText)
+                    .font(TopBarStyle.label(12).monospacedDigit())
                     .textFieldStyle(.roundedBorder)
                     .frame(width: 60)
             }
-            Button("Choose Video & Make GIF...") { controller.pickVideoAndMakeGIF() }
-                .buttonStyle(GSButtonStyle())
-                .disabled(controller.busy)
+            HStack(spacing: 10) {
+                Button("Choose Video & Make GIF…") { controller.pickVideoAndMakeGIF() }
+                    .buttonStyle(GSButtonStyle())
+                    .disabled(controller.busy)
+                Text("Or drop a video anywhere in this window")
+                    .font(TopBarStyle.label(10.5))
+                    .foregroundStyle(Theme.cloudQuiet)
+            }
         }
     }
 
     private var ocrTab: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Button("Choose Images or PDFs...") { controller.pickFilesForOCR() }
+            HStack(spacing: 8) {
+                Button("Choose Images or PDFs…") { controller.pickFilesForOCR() }
                     .buttonStyle(GSButtonStyle())
                     .disabled(controller.busy)
                 if !controller.ocrOutputText.isEmpty {
-                    Button("Copy Text") { controller.copyOCRText() }
-                        .buttonStyle(GSButtonStyle())
+                    Button {
+                        controller.copyOCRText()
+                        copiedOCR = true
+                        Task { @MainActor in
+                            try? await Task.sleep(for: .seconds(1.2))
+                            copiedOCR = false
+                        }
+                    } label: {
+                        Label(copiedOCR ? "Copied" : "Copy Text", systemImage: copiedOCR ? "checkmark" : "doc.on.doc")
+                    }
+                    .buttonStyle(GSButtonStyle())
                 }
             }
-            TextEditor(text: .constant(controller.ocrOutputText))
-                .font(.system(size: 11, design: .monospaced))
-                .frame(minHeight: 170)
-                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
+            ScrollView {
+                if controller.ocrOutputText.isEmpty {
+                    Text("Drop images or PDFs here, or choose files to extract text locally.")
+                        .font(TopBarStyle.label(11.5))
+                        .foregroundStyle(Theme.cloudQuiet)
+                        .frame(maxWidth: .infinity, minHeight: 150, alignment: .center)
+                } else {
+                    Text(controller.ocrOutputText)
+                        .font(.system(size: 11.5, design: .monospaced))
+                        .foregroundStyle(Theme.cloudPrimary)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(8)
+                }
+            }
+            .frame(minHeight: 170)
+            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.white.opacity(0.04)))
+            .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
         }
+    }
+}
+
+private final class DroppedURLCollector: @unchecked Sendable {
+    private let lock = NSLock()
+    private var items: [URL] = []
+
+    func append(_ url: URL) {
+        lock.lock()
+        items.append(url)
+        lock.unlock()
+    }
+
+    func snapshot() -> [URL] {
+        lock.lock()
+        defer { lock.unlock() }
+        return items
     }
 }

@@ -50,7 +50,6 @@ final class FloatingShelfController {
         hostPanel.setFrame(rect, display: false)
         hostPanel.contentView = FirstMouseHostingView(rootView: FloatingShelfTrayView(controller: self, topBar: topBar))
         ZeusWindowSharing.apply(to: hostPanel, visibleInShare: false, surface: .zeusStandard)
-        NSApp.activate(ignoringOtherApps: true)
         hostPanel.makeKeyAndOrderFront(nil)
         isVisible = true
         installEscapeMonitor(for: hostPanel)
@@ -95,7 +94,7 @@ final class FloatingShelfController {
     func shareItems(_ items: [Any], anchorView: NSView? = nil) {
         guard !items.isEmpty else { return }
         let picker = NSSharingServicePicker(items: items)
-        if let view = anchorView ?? NSApp.keyWindow?.contentView {
+        if let view = anchorView ?? panel?.contentView ?? NSApp.keyWindow?.contentView {
             let rect = NSRect(x: view.bounds.midX - 1, y: view.bounds.midY - 1, width: 2, height: 2)
             picker.show(relativeTo: rect, of: view, preferredEdge: .minY)
         }
@@ -109,13 +108,13 @@ final class FloatingShelfController {
             return
         }
         downloadsRefreshInFlight = true
-        Task.detached(priority: .utility) { [weak self] in
-            let loaded = Self.scanDownloadsDirectory()
-            await MainActor.run { [weak self] in
-                guard let self else { return }
-                self.downloadsRefreshInFlight = false
-                self.recentDownloads = loaded
-            }
+        Task { @MainActor [weak self] in
+            let loaded = await Task.detached(priority: .utility) { () -> [NotchDownloadsPolicy.Entry] in
+                Self.scanDownloadsDirectory()
+            }.value
+            guard let self else { return }
+            self.downloadsRefreshInFlight = false
+            self.recentDownloads = loaded
         }
     }
 
@@ -174,6 +173,7 @@ final class FloatingShelfController {
 private struct FloatingShelfTrayView: View {
     let controller: FloatingShelfController
     let topBar: TopBarModel
+    @State private var copiedItemID: UUID?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -198,7 +198,10 @@ private struct FloatingShelfTrayView: View {
             .fill(Color.black.opacity(0.94))
             .overlay(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
+                    .strokeBorder(
+                        controller.dropTargeted ? Theme.accent : Color.white.opacity(0.14),
+                        lineWidth: controller.dropTargeted ? 1.8 : 1
+                    )
             )
     }
 
@@ -267,7 +270,7 @@ private struct FloatingShelfTrayView: View {
     }
 
     private func parkedRow(_ item: FloatingShelfPolicy.ParkedItem) -> some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 4) {
             Image(systemName: item.kind == .link ? "link" : "doc.plaintext")
                 .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(Theme.accent)
@@ -279,13 +282,21 @@ private struct FloatingShelfTrayView: View {
             Spacer(minLength: 0)
             Button {
                 ScreenUtilitiesController.copyPlainString(item.payload, topBar: topBar)
+                copiedItemID = item.id
+                let id = item.id
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(1200))
+                    if copiedItemID == id { copiedItemID = nil }
+                }
             } label: {
-                Image(systemName: "doc.on.doc")
-                    .font(.system(size: 10))
-                    .foregroundStyle(Theme.cloudSecondary)
+                Image(systemName: copiedItemID == item.id ? "checkmark" : "doc.on.doc")
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(copiedItemID == item.id ? Theme.accent : Theme.cloudSecondary)
+                    .frame(width: 24, height: 24)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Copy \(item.title)")
+            .accessibilityLabel(copiedItemID == item.id ? "Copied \(item.title)" : "Copy \(item.title)")
             Button {
                 if item.kind == .link, let url = URL(string: item.payload) {
                     controller.shareItems([url])
@@ -294,8 +305,10 @@ private struct FloatingShelfTrayView: View {
                 }
             } label: {
                 Image(systemName: "square.and.arrow.up")
-                    .font(.system(size: 10))
+                    .font(.system(size: 10.5))
                     .foregroundStyle(Theme.cloudSecondary)
+                    .frame(width: 24, height: 24)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Share \(item.title)")
@@ -303,19 +316,28 @@ private struct FloatingShelfTrayView: View {
                 controller.removeParked(item.id)
             } label: {
                 Image(systemName: "xmark")
-                    .font(.system(size: 9, weight: .bold))
+                    .font(.system(size: 9.5, weight: .bold))
                     .foregroundStyle(Theme.cloudQuiet)
+                    .frame(width: 24, height: 24)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Remove \(item.title)")
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 5)
+        .padding(.leading, 8)
+        .padding(.trailing, 4)
+        .padding(.vertical, 3)
         .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.white.opacity(0.06)))
+        .onDrag {
+            if item.kind == .link, let url = URL(string: item.payload) {
+                return NSItemProvider(object: url as NSURL)
+            }
+            return NSItemProvider(object: item.payload as NSString)
+        }
     }
 
     private func shelfRow(_ item: TopBarModel.ShelfItem) -> some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 4) {
             Image(nsImage: NSWorkspace.shared.icon(forFile: item.url.path))
                 .resizable()
                 .frame(width: 18, height: 18)
@@ -328,8 +350,10 @@ private struct FloatingShelfTrayView: View {
                 controller.shareItems([item.url])
             } label: {
                 Image(systemName: "square.and.arrow.up")
-                    .font(.system(size: 10))
+                    .font(.system(size: 10.5))
                     .foregroundStyle(Theme.cloudSecondary)
+                    .frame(width: 24, height: 24)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Share \(item.name)")
@@ -337,15 +361,21 @@ private struct FloatingShelfTrayView: View {
                 topBar.removeFromShelf(item.id)
             } label: {
                 Image(systemName: "xmark")
-                    .font(.system(size: 9, weight: .bold))
+                    .font(.system(size: 9.5, weight: .bold))
                     .foregroundStyle(Theme.cloudQuiet)
+                    .frame(width: 24, height: 24)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Remove \(item.name)")
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 5)
+        .padding(.leading, 8)
+        .padding(.trailing, 4)
+        .padding(.vertical, 3)
         .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.white.opacity(0.06)))
+        .onDrag {
+            NSItemProvider(contentsOf: item.url) ?? NSItemProvider(object: item.url as NSURL)
+        }
     }
 
     private func handleDrop(_ providers: [NSItemProvider]) -> Bool {

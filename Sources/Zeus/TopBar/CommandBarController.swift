@@ -127,13 +127,33 @@ final class CommandBarController {
             if let topBar { ScreenUtilitiesController.pasteTextDirect(expanded, topBar: topBar, targetPID: priorPID) }
         case .port:
             if let pid = Int32(item.payload) {
-                let stopped = MaintenanceController.shared.stopPort(pid: pid)
-                topBar?.show(.hint(stopped ? "Sent stop signal to \(item.title)." : (MaintenanceController.shared.lastStatus ?? "Could not stop \(item.title).")))
+                let alert = NSAlert()
+                alert.messageText = "Stop \(item.title)?"
+                alert.informativeText = "Send SIGTERM to process PID \(pid), or inspect all listeners in Port Manager."
+                alert.addButton(withTitle: "Stop Process")
+                alert.addButton(withTitle: "Open Port Manager")
+                alert.addButton(withTitle: "Cancel")
+                NSApp.activate(ignoringOtherApps: true)
+                let response = alert.runModal()
+                if response == .alertFirstButtonReturn {
+                    let stopped = MaintenanceController.shared.stopPort(pid: pid)
+                    topBar?.show(.hint(stopped ? "Sent stop signal to \(item.title)." : (MaintenanceController.shared.lastStatus ?? "Could not stop \(item.title).")))
+                } else if response == .alertSecondButtonReturn {
+                    MaintenanceController.shared.openWindow(tab: .ports)
+                    MaintenanceController.shared.refreshPorts()
+                }
             }
         case .setting:
             if let option = SettingsCatalog.all.first(where: { $0.id == item.payload }),
                let openSection = DeepLinks.openSettings {
-                let targetSection = option.group == "Utilities" ? "features" : option.section.rawValue.lowercased()
+                let targetSection: String
+                if option.id.hasPrefix("privacy.") {
+                    targetSection = "privacy"
+                } else if option.group == "Utilities" || option.section == .agents || option.section == .teleprompter {
+                    targetSection = "features"
+                } else {
+                    targetSection = option.section.rawValue.lowercased()
+                }
                 openSection(targetSection)
             } else {
                 topBar?.openSettings()
@@ -486,8 +506,8 @@ final class CommandBarController {
                     id: "port:\(port.id)",
                     category: .port,
                     title: ":\(port.port) \(port.processName)",
-                    subtitle: "PID \(port.pid) (\(port.address))",
-                    keywords: "\(port.port) \(port.processName) port",
+                    subtitle: "PID \(port.pid) (\(port.address)) - stop process",
+                    keywords: "\(port.port) \(port.processName) port kill",
                     symbol: "network",
                     payload: String(port.pid)
                 )
@@ -627,7 +647,7 @@ final class CommandBarController {
 
     private func showPanel() {
         let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
-        let size = NSSize(width: 560, height: 380)
+        let size = NSSize(width: 560, height: 392)
         let origin: NSPoint
         if let frame = screen?.visibleFrame {
             origin = NSPoint(x: frame.midX - size.width / 2, y: frame.maxY - size.height - 96)
@@ -691,18 +711,33 @@ final class CommandBarController {
     ) -> Any? {
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             guard targetWindowNumber > 0, event.windowNumber == targetWindowNumber else { return event }
+            let mods = event.modifierFlags.intersection([.command, .control, .option, .shift])
+            if mods == .control {
+                if event.keyCode == 45 { // Ctrl+N
+                    MainActor.assumeIsolated { onMove(1) }
+                    return nil
+                }
+                if event.keyCode == 35 { // Ctrl+P
+                    MainActor.assumeIsolated { onMove(-1) }
+                    return nil
+                }
+            }
             switch event.keyCode {
             case 125: // Down arrow
-                Task { @MainActor in onMove(1) }
+                MainActor.assumeIsolated { onMove(1) }
                 return nil
             case 126: // Up arrow
-                Task { @MainActor in onMove(-1) }
+                MainActor.assumeIsolated { onMove(-1) }
+                return nil
+            case 48: // Tab / Shift+Tab
+                let step = event.modifierFlags.contains(.shift) ? -1 : 1
+                MainActor.assumeIsolated { onMove(step) }
                 return nil
             case 36, 76: // Return / Enter
-                Task { @MainActor in onReturn() }
+                MainActor.assumeIsolated { onReturn() }
                 return nil
             case 53: // Escape
-                Task { @MainActor in onEscape() }
+                MainActor.assumeIsolated { onEscape() }
                 return nil
             default:
                 return event
@@ -791,6 +826,7 @@ final class CommandBarController {
 private struct CommandBarView: View {
     let controller: CommandBarController
     @FocusState private var queryFocused: Bool
+    @State private var hoveredIndex: Int?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -798,7 +834,7 @@ private struct CommandBarView: View {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(Theme.cloudSecondary)
-                TextField("Search apps, windows, math, units, emoji, files, snippets, :ports...", text: Binding(
+                TextField("Search apps, actions, math, emoji, files, :ports…", text: Binding(
                     get: { controller.query },
                     set: { controller.query = $0 }
                 ))
@@ -808,7 +844,12 @@ private struct CommandBarView: View {
                 .focused($queryFocused)
                 .accessibilityLabel("Zeus command search")
                 Button {
-                    controller.close()
+                    if !controller.query.isEmpty {
+                        controller.query = ""
+                        queryFocused = true
+                    } else {
+                        controller.close()
+                    }
                 } label: {
                     Image(systemName: "xmark.circle.fill")
                         .font(.system(size: 14))
@@ -817,66 +858,107 @@ private struct CommandBarView: View {
                         .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Close search")
+                .accessibilityLabel(controller.query.isEmpty ? "Close search" : "Clear search")
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 13)
             .onAppear { queryFocused = true }
-            .onChange(of: controller.openToken) { _, _ in queryFocused = true }
+            .onChange(of: controller.openToken) { _, _ in
+                hoveredIndex = nil
+                queryFocused = true
+            }
 
             Divider().overlay(Color.white.opacity(0.1))
 
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(spacing: 2) {
-                        ForEach(Array(controller.results.enumerated()), id: \.element.id) { index, item in
-                            let selected = index == controller.selectedIndex
-                            Button {
-                                controller.execute(item)
-                            } label: {
-                                HStack(spacing: 10) {
-                                    Image(systemName: item.symbol)
-                                        .font(.system(size: 12, weight: .semibold))
-                                        .foregroundStyle(selected ? Theme.accent : Theme.cloudSecondary)
-                                        .frame(width: 20)
-                                    VStack(alignment: .leading, spacing: 1) {
-                                        Text(item.title)
-                                            .font(TopBarStyle.label(12.5, .semibold))
-                                            .foregroundStyle(Theme.cloudPrimary)
-                                            .lineLimit(1)
-                                        if !item.subtitle.isEmpty {
-                                            Text(item.subtitle)
-                                                .font(TopBarStyle.label(10.5))
-                                                .foregroundStyle(Theme.cloudQuiet)
-                                                .lineLimit(1)
-                                        }
-                                    }
-                                    Spacer(minLength: 8)
-                                    Text(item.category.label)
-                                        .font(TopBarStyle.label(10, .medium))
-                                        .foregroundStyle(Theme.cloudQuiet)
-                                        .padding(.horizontal, 7)
-                                        .padding(.vertical, 2)
-                                        .background(Capsule().fill(Color.white.opacity(0.08)))
-                                }
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 7)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                        .fill(selected ? Color.white.opacity(0.12) : Color.clear)
-                                )
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .id(index)
+            if controller.results.isEmpty {
+                VStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 20))
+                        .foregroundStyle(Theme.cloudQuiet)
+                    Text("No matches for \"\(controller.query)\"")
+                        .font(TopBarStyle.label(12))
+                        .foregroundStyle(Theme.cloudSecondary)
+                    if !controller.query.isEmpty {
+                        Button("Clear search") {
+                            controller.query = ""
+                            queryFocused = true
                         }
+                        .buttonStyle(GSButtonStyle())
                     }
-                    .padding(8)
                 }
-                .onChange(of: controller.selectedIndex) { _, next in
-                    proxy.scrollTo(next, anchor: .center)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        LazyVStack(spacing: 2) {
+                            ForEach(Array(controller.results.enumerated()), id: \.element.id) { index, item in
+                                let selected = index == controller.selectedIndex
+                                let hovered = index == hoveredIndex
+                                Button {
+                                    controller.execute(item)
+                                } label: {
+                                    HStack(spacing: 10) {
+                                        Image(systemName: item.symbol)
+                                            .font(.system(size: 12, weight: .semibold))
+                                            .foregroundStyle(selected ? Theme.accent : Theme.cloudSecondary)
+                                            .frame(width: 20)
+                                        VStack(alignment: .leading, spacing: 1) {
+                                            Text(item.title)
+                                                .font(TopBarStyle.label(12.5, .semibold))
+                                                .foregroundStyle(Theme.cloudPrimary)
+                                                .lineLimit(1)
+                                            if !item.subtitle.isEmpty {
+                                                Text(item.subtitle)
+                                                    .font(TopBarStyle.label(10.5))
+                                                    .foregroundStyle(Theme.cloudQuiet)
+                                                    .lineLimit(1)
+                                            }
+                                        }
+                                        Spacer(minLength: 8)
+                                        Text(item.category.label)
+                                            .font(TopBarStyle.label(10, .medium))
+                                            .foregroundStyle(Theme.cloudQuiet)
+                                            .padding(.horizontal, 7)
+                                            .padding(.vertical, 2)
+                                            .background(Capsule().fill(Color.white.opacity(0.08)))
+                                    }
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 7)
+                                    .background(
+                                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                            .fill(selected ? Color.white.opacity(0.14) : (hovered ? Color.white.opacity(0.06) : Color.clear))
+                                    )
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .onHover { inside in
+                                    hoveredIndex = inside ? index : (hoveredIndex == index ? nil : hoveredIndex)
+                                }
+                                .accessibilityAddTraits(selected ? [.isSelected] : [])
+                                .id(index)
+                            }
+                        }
+                        .padding(8)
+                    }
+                    .onChange(of: controller.selectedIndex) { _, next in
+                        proxy.scrollTo(next, anchor: .center)
+                    }
                 }
             }
+
+            Divider().overlay(Color.white.opacity(0.08))
+            HStack(spacing: 12) {
+                Text("↑↓ or Tab to move")
+                Text("Return to run")
+                Text("Esc to close")
+                Spacer()
+                Text("\(controller.results.count) shown")
+                    .monospacedDigit()
+            }
+            .font(TopBarStyle.label(10))
+            .foregroundStyle(Theme.cloudQuiet)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 6)
         }
         .background(
             RoundedRectangle(cornerRadius: 14, style: .continuous)

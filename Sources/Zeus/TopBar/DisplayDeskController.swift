@@ -515,6 +515,7 @@ struct DisplayDeskControlsCard: View {
     private var desk: DisplayDeskController { .shared }
     @State private var renamingID: String?
     @State private var renameDraft: String = ""
+    @FocusState private var renameFocused: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -526,6 +527,12 @@ struct DisplayDeskControlsCard: View {
                             TextField("Display name", text: $renameDraft)
                                 .textFieldStyle(.roundedBorder)
                                 .snapshotSafeText(renameDraft, placeholder: "Display name")
+                                .focused($renameFocused)
+                                .onSubmit {
+                                    desk.setCustomName(renameDraft, for: panel.id)
+                                    renamingID = nil
+                                }
+                                .onExitCommand { renamingID = nil }
                                 .frame(width: 150)
                             Button("Save") {
                                 desk.setCustomName(renameDraft, for: panel.id)
@@ -537,19 +544,22 @@ struct DisplayDeskControlsCard: View {
                         } else {
                             Text(panel.name)
                                 .font(TopBarStyle.label(11.5, .semibold))
-                                .foregroundStyle(Theme.cloudPrimary)
+                                .foregroundStyle(GS.text)
                             if panel.main {
                                 Text("Main")
                                     .font(TopBarStyle.label(9.5, .semibold))
-                                    .foregroundStyle(Theme.cloudQuiet)
+                                    .foregroundStyle(GS.secondary)
                             }
                             Button {
                                 renameDraft = desk.customName(for: panel.id).isEmpty ? panel.name : desk.customName(for: panel.id)
                                 renamingID = panel.id
+                                renameFocused = true
                             } label: {
                                 Image(systemName: "pencil")
-                                    .font(.system(size: 9.5, weight: .semibold))
-                                    .foregroundStyle(Theme.cloudQuiet)
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundStyle(GS.secondary)
+                                    .frame(width: 24, height: 24)
+                                    .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel("Rename \(panel.name)")
@@ -557,7 +567,7 @@ struct DisplayDeskControlsCard: View {
                         Spacer()
                         Text("\(Int((level * 100).rounded()))%")
                             .font(TopBarStyle.label(11).monospacedDigit())
-                            .foregroundStyle(Theme.cloudSecondary)
+                            .foregroundStyle(GS.secondary)
                     }
                     Slider(
                         value: Binding(
@@ -575,7 +585,7 @@ struct DisplayDeskControlsCard: View {
                         HStack(spacing: 6) {
                             Text("Monitor speakers (DDC)")
                                 .font(TopBarStyle.label(10))
-                                .foregroundStyle(Theme.cloudQuiet)
+                                .foregroundStyle(GS.secondary)
                             Spacer()
                             Button(muted ? "Unmute" : "Mute") {
                                 desk.toggleExternalAudioMute(id: panel.id)
@@ -584,7 +594,7 @@ struct DisplayDeskControlsCard: View {
                             .accessibilityLabel(muted ? "Unmute \(panel.name) speakers" : "Mute \(panel.name) speakers")
                             Text("\(Int((vol * 100).rounded()))%")
                                 .font(TopBarStyle.label(10).monospacedDigit())
-                                .foregroundStyle(Theme.cloudQuiet)
+                                .foregroundStyle(GS.secondary)
                         }
                         Slider(
                             value: Binding(
@@ -600,11 +610,11 @@ struct DisplayDeskControlsCard: View {
                     HStack {
                         Text("Software shade")
                             .font(TopBarStyle.label(10))
-                            .foregroundStyle(Theme.cloudQuiet)
+                            .foregroundStyle(GS.secondary)
                         Spacer()
                         Text("\(Int((panel.shade * 100).rounded()))%")
                             .font(TopBarStyle.label(10).monospacedDigit())
-                            .foregroundStyle(Theme.cloudQuiet)
+                            .foregroundStyle(GS.secondary)
                     }
                     Slider(
                         value: Binding(
@@ -620,7 +630,7 @@ struct DisplayDeskControlsCard: View {
             if let note = desk.lastWriteNote {
                 Text(note)
                     .font(TopBarStyle.label(10))
-                    .foregroundStyle(Theme.cloudSecondary)
+                    .foregroundStyle(GS.secondary)
             }
         }
         .onAppear {

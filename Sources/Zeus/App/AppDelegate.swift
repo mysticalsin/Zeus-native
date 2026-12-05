@@ -2035,8 +2035,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                  UtilityShortcutRegistry.takeoverMacOSSettingID:
                 KeyboardUtilityController.shared.sync()
                 self?.registerShortcuts()
-            case WindowUtilitiesPolicy.appSwitcherSettingID,
-                 WindowUtilitiesPolicy.edgeSnapSettingID,
+            case WindowUtilitiesPolicy.appSwitcherSettingID:
+                WindowUtilitiesController.shared.sync()
+                AppWindowSwitcherController.shared.sync()
+            case WindowUtilitiesPolicy.edgeSnapSettingID,
                  WindowUtilitiesPolicy.modifierDragSettingID,
                  WindowUtilitiesPolicy.greenButtonMaximizeSettingID,
                  WindowUtilitiesPolicy.fixedSpaceOrderSettingID,
@@ -2097,6 +2099,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         store.actions = [
             "general.runSetup": { [weak self] in self?.showOnboarding() },
+            "about.checkNow": { UpdateCoordinator.shared.refreshBadge() },
             "voice.resetWords": {
                 for id in ["voice.approveWords", "voice.denyWords", "voice.openWords"] {
                     store.set(id, SettingsCatalog.option(id)?.defaultValue ?? "")
@@ -2284,7 +2287,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 QuickPanelController.shared.toggle(topBar: topBar)
             }
         case .appSwitcher:
-            AppWindowSwitcherController.shared.toggle()
+            if SettingsStore.shared.bool(WindowUtilitiesPolicy.appSwitcherSettingID) {
+                AppWindowSwitcherController.shared.toggle()
+            }
         case .outputSwitch:
             let devices = OutputDevices.all()
             if devices.count > 1, let cur = devices.firstIndex(where: \.isDefault) {

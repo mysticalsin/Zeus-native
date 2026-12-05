@@ -101,10 +101,28 @@ struct AboutPage: View {
                   text: checked ? "Checked. An available update appears at the top of this page." : nil) {
                 HStack(spacing: 8) {
                     Button("Check now") {
-                        UpdateCoordinator.shared.refreshBadge()
+                        if let action = SettingsStore.shared.actions["about.checkNow"] {
+                            action()
+                        } else {
+                            UpdateCoordinator.shared.refreshBadge()
+                        }
                         checked = true
                     }.buttonStyle(GSButtonStyle())
                 }
+            }
+            GSDivider()
+            GSToggleRow(
+                symbol: "arrow.clockwise.circle",
+                title: "Check for updates automatically",
+                text: "Polls your update feed URL in the background when set.",
+                isOn: SettingsStore.shared.boolBinding("about.autoUpdate")
+            )
+            GSDivider()
+            GSRow(symbol: "link", title: "Update feed URL", text: "JSON feed with version and downloadURL; leave blank to keep off.") {
+                TextField("https://example.com/zeus-feed.json", text: SettingsStore.shared.stringBinding("about.updateFeedURL"))
+                    .textFieldStyle(.roundedBorder)
+                    .snapshotSafeText(SettingsStore.shared.string("about.updateFeedURL"), placeholder: "https://example.com/zeus-feed.json")
+                    .frame(width: 240)
             }
             GSDivider()
             GSRow(symbol: "doc.text", title: "Acknowledgements", text: "Open-source projects and fonts that ship with Zeus.") {

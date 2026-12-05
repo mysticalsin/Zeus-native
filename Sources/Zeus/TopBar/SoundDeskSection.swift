@@ -281,14 +281,21 @@ struct SoundDeskRows: View {
                 Text(row.value)
                     .font(TopBarStyle.label(11).monospacedDigit())
                     .foregroundStyle(model.state.micWord == .unconfirmed ? Theme.ember : Theme.cloudSecondary)
-                Button(model.state.micWord == .muted ? "Unmute microphone" : "Mute microphone") {
-                    model.perform(model.state.micWord == .muted ? .requestMicLive : .requestMicMute)
+                let micMuted = model.state.micWord == .muted
+                Button(micMuted ? "Unmute microphone" : "Mute microphone") {
+                    model.perform(micMuted ? .requestMicLive : .requestMicMute)
                 }
                 .buttonStyle(PressableStyle())
                 .font(TopBarStyle.label(10, .semibold))
-                .padding(.horizontal, 6)
+                .foregroundStyle(micMuted ? Theme.ember : Theme.cloudPrimary)
+                .padding(.horizontal, 8)
                 .padding(.vertical, 3)
-                .contentShape(Rectangle())
+                .background(
+                    Capsule()
+                        .fill(micMuted ? Theme.ember.opacity(0.20) : Color.white.opacity(0.08))
+                )
+                .contentShape(Capsule())
+                .accessibilityAddTraits(micMuted ? [.isSelected] : [])
                 .accessibilityIdentifier("music.soundDesk.micMute")
             }
             if model.state.mic.gainAdjustable {
@@ -315,6 +322,7 @@ struct SoundDeskRows: View {
 
     private func laneRow(_ lane: SoundDeskNotch.Lane, routes: [SoundDesk.RouteFact], pinnedIDs: [String]) -> some View {
         let pinIndex = pinnedIDs.firstIndex(of: lane.id)
+        let currentUID = model.state.lanes.first(where: { $0.id == lane.id })?.outputUID
         return VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 6) {
                 Text(lane.title)
@@ -331,7 +339,9 @@ struct SoundDeskRows: View {
                             model.movePinnedLane(id: lane.id, delta: -1)
                         } label: {
                             Image(systemName: "chevron.up")
-                                .font(.system(size: 8.5, weight: .bold))
+                                .font(.system(size: 9, weight: .bold))
+                                .frame(width: 24, height: 24)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .foregroundStyle(Theme.cloudQuiet)
@@ -342,7 +352,9 @@ struct SoundDeskRows: View {
                             model.movePinnedLane(id: lane.id, delta: 1)
                         } label: {
                             Image(systemName: "chevron.down")
-                                .font(.system(size: 8.5, weight: .bold))
+                                .font(.system(size: 9, weight: .bold))
+                                .frame(width: 24, height: 24)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .foregroundStyle(Theme.cloudQuiet)
@@ -354,27 +366,55 @@ struct SoundDeskRows: View {
                 }
                 .buttonStyle(PressableStyle())
                 .font(TopBarStyle.label(10, .semibold))
-                .padding(.horizontal, 6)
+                .foregroundStyle(lane.muted ? Theme.ember : Theme.cloudPrimary)
+                .padding(.horizontal, 7)
                 .padding(.vertical, 3)
-                .contentShape(Rectangle())
+                .background(
+                    Capsule()
+                        .fill(lane.muted ? Theme.ember.opacity(0.20) : Color.white.opacity(0.08))
+                )
+                .contentShape(Capsule())
+                .accessibilityAddTraits(lane.muted ? [.isSelected] : [])
                 Button(lane.pinned ? "Unpin" : "Pin") {
                     model.perform(lane.pinned ? .unpin(id: lane.id) : .pin(id: lane.id))
                 }
                 .buttonStyle(PressableStyle())
                 .font(TopBarStyle.label(10, .semibold))
-                .padding(.horizontal, 6)
+                .foregroundStyle(lane.pinned ? Theme.accent : Theme.cloudSecondary)
+                .padding(.horizontal, 7)
                 .padding(.vertical, 3)
-                .contentShape(Rectangle())
+                .background(
+                    Capsule()
+                        .fill(lane.pinned ? Theme.accent.opacity(0.20) : Color.white.opacity(0.08))
+                )
+                .contentShape(Capsule())
+                .accessibilityAddTraits(lane.pinned ? [.isSelected] : [])
                 Menu {
-                    Button("Default") { model.perform(.chooseOutput(id: lane.id, uid: nil)) }
+                    Button {
+                        model.perform(.chooseOutput(id: lane.id, uid: nil))
+                    } label: {
+                        if currentUID == nil {
+                            Label("Default", systemImage: "checkmark")
+                        } else {
+                            Text("Default")
+                        }
+                    }
                     ForEach(routes) { route in
-                        Button(route.name) { model.perform(.chooseOutput(id: lane.id, uid: route.uid)) }
+                        Button {
+                            model.perform(.chooseOutput(id: lane.id, uid: route.uid))
+                        } label: {
+                            if currentUID == route.uid {
+                                Label(route.name, systemImage: "checkmark")
+                            } else {
+                                Text(route.name)
+                            }
+                        }
                     }
                 } label: {
                     Text(lane.outputName)
                         .font(TopBarStyle.label(10))
                         .lineLimit(1)
-                        .padding(.horizontal, 5)
+                        .padding(.horizontal, 6)
                         .padding(.vertical, 3)
                 }
                 .accessibilityLabel("Output for \(lane.title), \(lane.outputName)")

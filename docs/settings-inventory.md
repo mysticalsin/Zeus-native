@@ -4,7 +4,7 @@ Source: a reference app (build 26) from app-71mb.dmg, studied on the box: the fr
 
 Sidebar (the reference app order): General, Appearance, Notifications, Sounds, Voice, Dictation, Shortcut, Integrations, Permissions, Privacy, Interview, iPhone, Diagnostics, License. The Assistant (ChatGPT sign-in) strings exist but have no sidebar icon in 0.3.1.
 
-**Coverage:** 327 of 327 the reference app options are in Zeus Settings with a matching control (100% of all, 100% of the 327 in scope). 316 are wired to real behaviour (96%). 11 are labelled stubs with a TODO. 0 are excluded.
+**Coverage:** 327 of 327 the reference app options are in Zeus Settings with a matching control (100% of all, 100% of the 327 in scope). 318 are wired to real behaviour (97%). 9 are labelled stubs with a TODO. 0 are excluded.
 
 **Before this round:** has 19, partial 27, missing 276.
 
@@ -16,7 +16,7 @@ Status key: **live** wired this round, **custom** an existing hand-built Zeus ro
 | Group | Reference option | Control | Reference default | What it does | Zeus before | Zeus now | Zeus id | Note |
 |---|---|---|---|---|---|---|---|---|
 | Your defaults | Language | menu | System language | Pins the app language instead of following macOS. | missing | stub | `general.language` | ZEUS copy is English only today. TODO: localize, then honour the pin. |
-| Your defaults | Window appearance (System, Light, Dark) | segmented | System | Theme for Settings and the welcome guide. | missing | stub | `general.windowTheme` | Glass is drawn dark only. TODO: light glass palette. |
+| Your defaults | Window appearance (System, Light, Dark) | segmented | System | Theme for Settings and the welcome guide. | missing | live | `general.windowTheme` | Drives WindowGlassPalette across Settings and the welcome guide. |
 | Your defaults | Default agent for new chats | menu | Claude Code | Agent used when you start a new chat from the notch. | missing | live | `general.defaultAgent` | Pre-selects the agent in Chat > New chat; falls back to the first offered agent. |
 | Your defaults | Show the notch on (Built-in display, Display with the pointer, All displays) | menu | Built-in display | Which screens carry the notch. | missing | live | `notch.displays` | Rebuilds the notch windows; lock, wake and Space changes re-raise them. |
 | Day to day | Launch at login | toggle | on | Starts the app when you log in. | missing | live | `general.launchAtLogin` | SMAppService, bundled app only. |
@@ -28,7 +28,7 @@ Status key: **live** wired this round, **custom** an existing hand-built Zeus ro
 | Guided setup | Run setup again | button | - | Replays the first-run guide. | has | custom | `general.runSetup` |  |
 | Updates | Check for updates automatically | toggle | on |  | missing | live | `about.autoUpdate` | N6. Polls the feed URL when set. |
 | Updates | Update feed URL | text | - |  | missing | live | `about.updateFeedURL` | N6. JSON feed with version and downloadURL; empty means off. |
-| Updates | Check for updates | button | - | Checks now. | missing | stub | `about.checkNow` | Same as above. |
+| Updates | Check for updates | button | - | Checks now. | missing | live | `about.checkNow` | N6. Triggers UpdateCoordinator.shared.refreshBadge() from Settings > About. |
 
 ## Appearance
 

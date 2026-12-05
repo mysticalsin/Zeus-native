@@ -21,12 +21,15 @@ struct GSUtilitiesCards: View {
                 text: "Clears the system pasteboard after the chosen time if nothing newer was copied.",
                 isOn: store.boolBinding("clipboard.autoClear")
             )
-            GSDivider()
-            GSRow(symbol: "timer", title: "Clear clipboard after", text: "Applies only while auto-clear is on.") {
-                GSPopup(
-                    selection: store.stringBinding("clipboard.autoClearMinutes"),
-                    options: ClipboardAutoClearPolicy.durationChoices
-                )
+            if store.bool("clipboard.autoClear") {
+                GSDivider()
+                GSRow(symbol: "timer", title: "Clear clipboard after", text: "Applies only while auto-clear is on.") {
+                    GSPopup(
+                        selection: store.stringBinding("clipboard.autoClearMinutes"),
+                        options: ClipboardAutoClearPolicy.durationChoices,
+                        label: "Clear clipboard after"
+                    )
+                }
             }
             GSDivider()
             GSToggleRow(
@@ -209,7 +212,7 @@ struct GSUtilitiesCards: View {
                                 .buttonStyle(GSButtonStyle())
                                 .disabled(fanController.busy)
                         } else {
-                            Button("Install fan helper...") { fanController.installHelper() }
+                            Button("Install fan helper…") { fanController.installHelper() }
                                 .buttonStyle(GSButtonStyle())
                                 .disabled(fanController.busy)
                         }
@@ -630,7 +633,7 @@ struct GSUtilitiesCards: View {
             if store.bool("finder.dmgInstall") || store.bool(DMGInstallPolicy.autoWatchSettingID) {
                 HStack {
                     Spacer()
-                    Button("Install disk image (.dmg)...") { pickDMGToInstall() }
+                    Button("Install disk image (.dmg)…") { pickDMGToInstall() }
                         .buttonStyle(GSButtonStyle())
                 }
                 .padding(.bottom, 8)
@@ -806,7 +809,7 @@ struct GSUtilitiesCards: View {
                 GSRow(symbol: "globe", title: "Upload endpoint (HTTPS)") {
                     TextField("https://bucket.example.com/presigned", text: store.stringBinding(ExpiringLinkPolicy.endpointURLSettingID))
                         .textFieldStyle(.roundedBorder)
-                        .snapshotSafeText(store.string(ExpiringLinkPolicy.endpointURLSettingID), placeholder: "https://...")
+                        .snapshotSafeText(store.string(ExpiringLinkPolicy.endpointURLSettingID), placeholder: "https://…")
                         .frame(width: 210)
                 }
                 GSDivider()
@@ -821,7 +824,7 @@ struct GSUtilitiesCards: View {
                 GSRow(symbol: "link", title: "Public base URL (optional)") {
                     TextField("https://cdn.example.com/shares", text: store.stringBinding(ExpiringLinkPolicy.publicBaseURLSettingID))
                         .textFieldStyle(.roundedBorder)
-                        .snapshotSafeText(store.string(ExpiringLinkPolicy.publicBaseURLSettingID), placeholder: "https://...")
+                        .snapshotSafeText(store.string(ExpiringLinkPolicy.publicBaseURLSettingID), placeholder: "https://…")
                         .frame(width: 210)
                 }
             }
@@ -839,7 +842,7 @@ struct GSUtilitiesCards: View {
                         .buttonStyle(GSButtonStyle())
                     if maintenance.appUpdates.contains(where: { $0.source == .homebrew || $0.source == .macAppStore }) {
                         Button("Update all") { maintenance.updateAllManagedApps() }
-                            .buttonStyle(GSButtonStyle())
+                            .buttonStyle(GSButtonStyle(prominent: true))
                     }
                     Button("Open") { maintenance.openWindow(tab: .updates) }
                         .buttonStyle(GSButtonStyle())
@@ -848,7 +851,7 @@ struct GSUtilitiesCards: View {
             if !maintenance.appUpdates.isEmpty {
                 ForEach(maintenance.appUpdates.prefix(8)) { notice in
                     HStack {
-                        Text("[\(notice.source.rawValue)] \(notice.appName)  \(notice.installedVersion) -> \(notice.latestVersion)")
+                        Text("[\(notice.source.rawValue)] \(notice.appName)  \(notice.installedVersion) → \(notice.latestVersion)")
                             .font(GS.rowText.monospacedDigit())
                             .foregroundStyle(GS.text)
                             .lineLimit(1)
@@ -860,6 +863,16 @@ struct GSUtilitiesCards: View {
                     }
                     .padding(.leading, 42)
                     .padding(.vertical, 3)
+                }
+                if maintenance.appUpdates.count > 8 {
+                    HStack {
+                        Text("+\(maintenance.appUpdates.count - 8) more in App Management")
+                            .font(GS.rowText.monospacedDigit())
+                            .foregroundStyle(GS.secondary)
+                        Spacer()
+                    }
+                    .padding(.leading, 42)
+                    .padding(.vertical, 2)
                 }
             }
             GSDivider()
@@ -904,7 +917,7 @@ struct GSUtilitiesCards: View {
                         maintenance.refreshInstalledApps()
                     }
                     .buttonStyle(GSButtonStyle())
-                    Button("Choose app...") { pickAppToUninstall() }
+                    Button("Choose app…") { pickAppToUninstall() }
                         .buttonStyle(GSButtonStyle())
                 }
             }
@@ -920,7 +933,7 @@ struct GSUtilitiesCards: View {
             if !maintenance.brewOutdated.isEmpty {
                 ForEach(maintenance.brewOutdated.prefix(8)) { pkg in
                     HStack {
-                        Text("\(pkg.name)  \(pkg.installedVersion) -> \(pkg.currentVersion)")
+                        Text("\(pkg.name)  \(pkg.installedVersion) → \(pkg.currentVersion)")
                             .font(GS.rowText.monospacedDigit())
                             .foregroundStyle(GS.text)
                             .lineLimit(1)
@@ -930,6 +943,16 @@ struct GSUtilitiesCards: View {
                     }
                     .padding(.leading, 42)
                     .padding(.vertical, 3)
+                }
+                if maintenance.brewOutdated.count > 8 {
+                    HStack {
+                        Text("+\(maintenance.brewOutdated.count - 8) more in App Management")
+                            .font(GS.rowText.monospacedDigit())
+                            .foregroundStyle(GS.secondary)
+                        Spacer()
+                    }
+                    .padding(.leading, 42)
+                    .padding(.vertical, 2)
                 }
             }
             GSDivider()
@@ -956,11 +979,21 @@ struct GSUtilitiesCards: View {
                             Button("Stop") { maintenance.stopPort(pid: item.pid) }
                                 .buttonStyle(GSButtonStyle())
                             Button("Force Kill") { maintenance.forceKillPort(pid: item.pid) }
-                                .buttonStyle(GSButtonStyle())
+                                .buttonStyle(GSButtonStyle(destructive: true))
                         }
                     }
                     .padding(.leading, 42)
                     .padding(.vertical, 3)
+                }
+                if maintenance.ports.count > 8 {
+                    HStack {
+                        Text("+\(maintenance.ports.count - 8) more in App Management")
+                            .font(GS.rowText.monospacedDigit())
+                            .foregroundStyle(GS.secondary)
+                        Spacer()
+                    }
+                    .padding(.leading, 42)
+                    .padding(.vertical, 2)
                 }
             }
             if let busy = maintenance.busyMessage {

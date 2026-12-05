@@ -52,6 +52,7 @@ struct AppManagementWindowView: View {
             }
         }
         .background(Color(hex: 0x11131A))
+        .preferredColorScheme(.dark)
         .onChange(of: controller.pendingUninstallLeftovers) { _, items in
             selectedUninstallLeftovers = Set(items.map(\.path))
         }
@@ -59,7 +60,8 @@ struct AppManagementWindowView: View {
 
     private var tabBar: some View {
         HStack(spacing: 6) {
-            ForEach(MaintenanceController.Tab.allCases) { tab in
+            ForEach(Array(MaintenanceController.Tab.allCases.enumerated()), id: \.element.id) { idx, tab in
+                let isSelected = controller.activeTab == tab
                 Button { controller.activeTab = tab } label: {
                     HStack(spacing: 5) {
                         Image(systemName: tab.symbol)
@@ -67,16 +69,18 @@ struct AppManagementWindowView: View {
                         Text(tab.rawValue)
                             .font(TopBarStyle.label(11, .medium))
                     }
-                    .foregroundStyle(controller.activeTab == tab ? Theme.accent : Theme.cloudSecondary)
+                    .foregroundStyle(isSelected ? Theme.accent : Theme.cloudSecondary)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)
                     .background(
                         RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .fill(controller.activeTab == tab ? Theme.accent.opacity(0.18) : Color.white.opacity(0.04))
+                            .fill(isSelected ? Theme.accent.opacity(0.18) : Color.white.opacity(0.04))
                     )
                 }
                 .buttonStyle(.plain)
+                .keyboardShortcut(KeyEquivalent(Character("\(idx + 1)")), modifiers: .command)
                 .accessibilityLabel(tab.rawValue)
+                .accessibilityAddTraits(isSelected ? [.isSelected] : [])
             }
             Spacer()
         }
@@ -93,7 +97,7 @@ struct AppManagementWindowView: View {
                     .buttonStyle(GSButtonStyle())
                 if controller.appUpdates.contains(where: { $0.source == .homebrew || $0.source == .macAppStore }) {
                     Button("Update All") { controller.updateAllManagedApps() }
-                        .buttonStyle(GSButtonStyle())
+                        .buttonStyle(GSButtonStyle(prominent: true))
                 }
                 Spacer()
                 Text("\(controller.appUpdates.count) available")
@@ -120,7 +124,7 @@ struct AppManagementWindowView: View {
                                     .foregroundStyle(Theme.cloudPrimary)
                                     .lineLimit(1)
                                 Spacer()
-                                Text("\(notice.installedVersion) -> \(notice.latestVersion)")
+                                Text("\(notice.installedVersion) → \(notice.latestVersion)")
                                     .font(TopBarStyle.label(11).monospacedDigit())
                                     .foregroundStyle(Theme.cloudSecondary)
                                 Button(notice.source == .sparkle || notice.source == .githubRelease ? "Download" : "Update") {
@@ -199,13 +203,23 @@ struct AppManagementWindowView: View {
                     selectedCleanerPaths.subtract(toTrash)
                     controller.trashCleanerPaths(toTrash)
                 }
-                .buttonStyle(GSButtonStyle())
+                .buttonStyle(GSButtonStyle(destructive: true))
                 .disabled(visibleSelected.isEmpty)
             }
             .padding(12)
             Divider()
             if items.isEmpty {
-                emptyState(symbol: "sparkles", title: "No cleaner items scanned")
+                if !controller.cleanerCandidates.isEmpty {
+                    emptyState(
+                        symbol: "line.3.horizontal.decrease.circle",
+                        title: "No items match this category",
+                        actionTitle: "Reset filters"
+                    ) {
+                        cleanerCategoryFilter = nil
+                    }
+                } else {
+                    emptyState(symbol: "sparkles", title: "No cleaner items scanned")
+                }
             } else {
                 ScrollView {
                     LazyVStack(spacing: 5) {
@@ -218,9 +232,12 @@ struct AppManagementWindowView: View {
                                 } label: {
                                     Image(systemName: checked ? "checkmark.square.fill" : "square")
                                         .foregroundStyle(checked ? Theme.accent : Theme.cloudQuiet)
+                                        .frame(width: 22, height: 22)
+                                        .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
                                 .accessibilityLabel("Select \(item.name)")
+                                .accessibilityValue(checked ? "Selected" : "Unselected")
 
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(item.name)
@@ -271,72 +288,91 @@ struct AppManagementWindowView: View {
             .filter { visibleSelected.contains($0.path) }
             .reduce(UInt64(0)) { $0 + $1.bytes }
         let allVisibleSelected = !items.isEmpty && visibleSelected.count == items.count
+        let hasActiveFilters = messagingAppFilter != "All" || !messagingQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         return VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                Picker("App", selection: $messagingAppFilter) {
-                    ForEach(["All", "Messages", "WhatsApp", "Telegram", "Slack", "Discord"], id: \.self) { app in
-                        Text(app).tag(app)
-                    }
-                }
-                .labelsHidden()
-                .frame(width: 115)
-
-                Picker("Age", selection: $controller.messagingMinAgeDays) {
-                    Text("All ages").tag(0)
-                    Text("7+ days").tag(7)
-                    Text("30+ days").tag(30)
-                    Text("90+ days").tag(90)
-                }
-                .labelsHidden()
-                .frame(width: 95)
-
-                Picker("Min size", selection: $controller.messagingMinMegabytes) {
-                    Text("Any size").tag(0)
-                    Text("1+ MB").tag(1)
-                    Text("10+ MB").tag(10)
-                    Text("50+ MB").tag(50)
-                }
-                .labelsHidden()
-                .frame(width: 95)
-
-                TextField("Filter", text: $messagingQuery)
-                    .textFieldStyle(.roundedBorder)
-                    .frame(width: 110)
-
-                Button("Scan") {
-                    selectedMessagingPaths.removeAll()
-                    controller.scanMessagingDownloads(
-                        minAgeDays: controller.messagingMinAgeDays,
-                        minMegabytes: controller.messagingMinMegabytes
-                    )
-                }
-                .buttonStyle(GSButtonStyle())
-
-                Spacer()
-
-                if !items.isEmpty {
-                    Button(allVisibleSelected ? "Deselect All" : "Select All") {
-                        if allVisibleSelected {
-                            selectedMessagingPaths.subtract(visibleSet)
-                        } else {
-                            selectedMessagingPaths.formUnion(visibleSet)
+            VStack(spacing: 8) {
+                HStack(spacing: 8) {
+                    Picker("App", selection: $messagingAppFilter) {
+                        ForEach(["All", "Messages", "WhatsApp", "Telegram", "Slack", "Discord"], id: \.self) { app in
+                            Text(app).tag(app)
                         }
+                    }
+                    .labelsHidden()
+                    .frame(width: 115)
+
+                    Picker("Age", selection: $controller.messagingMinAgeDays) {
+                        Text("All ages").tag(0)
+                        Text("7+ days").tag(7)
+                        Text("30+ days").tag(30)
+                        Text("90+ days").tag(90)
+                    }
+                    .labelsHidden()
+                    .frame(width: 95)
+
+                    Picker("Min size", selection: $controller.messagingMinMegabytes) {
+                        Text("Any size").tag(0)
+                        Text("1+ MB").tag(1)
+                        Text("10+ MB").tag(10)
+                        Text("50+ MB").tag(50)
+                    }
+                    .labelsHidden()
+                    .frame(width: 95)
+
+                    TextField("Filter", text: $messagingQuery)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(minWidth: 110, maxWidth: 200)
+
+                    Spacer()
+
+                    Button("Scan") {
+                        selectedMessagingPaths.removeAll()
+                        controller.scanMessagingDownloads(
+                            minAgeDays: controller.messagingMinAgeDays,
+                            minMegabytes: controller.messagingMinMegabytes
+                        )
                     }
                     .buttonStyle(GSButtonStyle())
                 }
 
-                Button("Move to Trash (\(MaintenanceModels.formatByteCount(selectedBytes)))") {
-                    let toTrash = visibleSelected
-                    selectedMessagingPaths.subtract(toTrash)
-                    controller.trashMessagingPaths(toTrash)
+                HStack(spacing: 8) {
+                    Text("\(items.count) attachment\(items.count == 1 ? "" : "s")")
+                        .font(TopBarStyle.label(11).monospacedDigit())
+                        .foregroundStyle(Theme.cloudQuiet)
+                    Spacer()
+                    if !items.isEmpty {
+                        Button(allVisibleSelected ? "Deselect All" : "Select All") {
+                            if allVisibleSelected {
+                                selectedMessagingPaths.subtract(visibleSet)
+                            } else {
+                                selectedMessagingPaths.formUnion(visibleSet)
+                            }
+                        }
+                        .buttonStyle(GSButtonStyle())
+                    }
+                    Button("Move to Trash (\(MaintenanceModels.formatByteCount(selectedBytes)))") {
+                        let toTrash = visibleSelected
+                        selectedMessagingPaths.subtract(toTrash)
+                        controller.trashMessagingPaths(toTrash)
+                    }
+                    .buttonStyle(GSButtonStyle(destructive: true))
+                    .disabled(visibleSelected.isEmpty)
                 }
-                .buttonStyle(GSButtonStyle())
-                .disabled(visibleSelected.isEmpty)
             }
             .padding(12)
             Divider()
             if items.isEmpty {
-                emptyState(symbol: "message", title: "No messaging downloads scanned")
+                if !controller.messagingDownloads.isEmpty && hasActiveFilters {
+                    emptyState(
+                        symbol: "line.3.horizontal.decrease.circle",
+                        title: "No attachments match your filters",
+                        actionTitle: "Reset filters"
+                    ) {
+                        messagingAppFilter = "All"
+                        messagingQuery = ""
+                    }
+                } else {
+                    emptyState(symbol: "message", title: "No messaging downloads scanned")
+                }
             } else {
                 ScrollView {
                     LazyVStack(spacing: 5) {
@@ -349,9 +385,12 @@ struct AppManagementWindowView: View {
                                 } label: {
                                     Image(systemName: checked ? "checkmark.square.fill" : "square")
                                         .foregroundStyle(checked ? Theme.accent : Theme.cloudQuiet)
+                                        .frame(width: 22, height: 22)
+                                        .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
                                 .accessibilityLabel("Select \(item.name)")
+                                .accessibilityValue(checked ? "Selected" : "Unselected")
 
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(item.name)
@@ -413,7 +452,17 @@ struct AppManagementWindowView: View {
                 .padding(12)
                 Divider()
                 if filteredApps.isEmpty {
-                    emptyState(symbol: "trash", title: "Scan to browse installed apps")
+                    if !controller.installedApps.isEmpty {
+                        emptyState(
+                            symbol: "magnifyingglass",
+                            title: "No apps match \"\(appSearchQuery)\"",
+                            actionTitle: "Reset search"
+                        ) {
+                            appSearchQuery = ""
+                        }
+                    } else {
+                        emptyState(symbol: "trash", title: "Scan to browse installed apps")
+                    }
                 } else {
                     ScrollView {
                         LazyVStack(spacing: 5) {
@@ -458,6 +507,7 @@ struct AppManagementWindowView: View {
             HStack(spacing: 10) {
                 Button("Back") { controller.clearPendingUninstall() }
                     .buttonStyle(GSButtonStyle())
+                    .keyboardShortcut(.cancelAction)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(app.name)
                         .font(TopBarStyle.label(13, .semibold))
@@ -471,7 +521,7 @@ struct AppManagementWindowView: View {
                 Button("Move to Trash (\(MaintenanceModels.formatByteCount(totalReclaimed)))") {
                     controller.confirmUninstallToTrash(app: app, selectedLeftoverPaths: selectedUninstallLeftovers)
                 }
-                .buttonStyle(GSButtonStyle())
+                .buttonStyle(GSButtonStyle(destructive: true))
             }
             .padding(12)
             Divider()
@@ -489,9 +539,12 @@ struct AppManagementWindowView: View {
                                 } label: {
                                     Image(systemName: checked ? "checkmark.square.fill" : "square")
                                         .foregroundStyle(checked ? Theme.accent : Theme.cloudQuiet)
+                                        .frame(width: 22, height: 22)
+                                        .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
                                 .accessibilityLabel("Select \(item.name)")
+                                .accessibilityValue(checked ? "Selected" : "Unselected")
 
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(item.name)
@@ -516,6 +569,7 @@ struct AppManagementWindowView: View {
                 }
             }
         }
+        .onExitCommand { controller.clearPendingUninstall() }
     }
 
     // MARK: #61 Full Homebrew Manager
@@ -525,7 +579,7 @@ struct AppManagementWindowView: View {
             HStack(spacing: 8) {
                 TextField("Search formulae & casks", text: $brewSearchQuery)
                     .textFieldStyle(.roundedBorder)
-                    .frame(width: 210)
+                    .frame(width: 200)
                     .onSubmit { controller.searchBrew(query: brewSearchQuery) }
                 Button("Search") { controller.searchBrew(query: brewSearchQuery) }
                     .buttonStyle(GSButtonStyle())
@@ -533,12 +587,14 @@ struct AppManagementWindowView: View {
                     brewShowInstalled = false
                     controller.checkHomebrew()
                 }
-                .buttonStyle(GSButtonStyle())
+                .buttonStyle(GSButtonStyle(prominent: !brewShowInstalled))
+                .accessibilityAddTraits(!brewShowInstalled ? [.isSelected] : [])
                 Button("Installed") {
                     brewShowInstalled = true
                     controller.loadInstalledBrew()
                 }
-                .buttonStyle(GSButtonStyle())
+                .buttonStyle(GSButtonStyle(prominent: brewShowInstalled))
+                .accessibilityAddTraits(brewShowInstalled ? [.isSelected] : [])
                 if !controller.brewOutdated.isEmpty {
                     Button("Upgrade All") { controller.upgradeAllBrew() }
                         .buttonStyle(GSButtonStyle())
@@ -586,7 +642,7 @@ struct AppManagementWindowView: View {
                                     .font(TopBarStyle.label(11).monospacedDigit())
                                     .foregroundStyle(Theme.cloudSecondary)
                                 Button("Uninstall") { controller.uninstallBrewPackage(name: pkg.name, kind: pkg.kind) }
-                                    .buttonStyle(GSButtonStyle())
+                                    .buttonStyle(GSButtonStyle(destructive: true))
                             }
                             .padding(.horizontal, 12)
                             .padding(.vertical, 6)
@@ -600,7 +656,7 @@ struct AppManagementWindowView: View {
                                     .font(TopBarStyle.label(12, .medium))
                                     .foregroundStyle(Theme.cloudPrimary)
                                 Spacer()
-                                Text("\(pkg.installedVersion) -> \(pkg.currentVersion)")
+                                Text("\(pkg.installedVersion) → \(pkg.currentVersion)")
                                     .font(TopBarStyle.label(11).monospacedDigit())
                                     .foregroundStyle(Theme.cloudSecondary)
                                 Button("Upgrade") { controller.upgradeBrewItem(pkg) }
@@ -630,7 +686,8 @@ struct AppManagementWindowView: View {
     }
 
     private var portsTab: some View {
-        VStack(spacing: 0) {
+        let hasActiveFilters = portProtocolFilter != nil || !portSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return VStack(spacing: 0) {
             HStack(spacing: 8) {
                 TextField("Search port, PID, process, path", text: $portSearchQuery)
                     .textFieldStyle(.roundedBorder)
@@ -652,7 +709,18 @@ struct AppManagementWindowView: View {
             .padding(12)
             Divider()
             if filteredPorts.isEmpty {
-                emptyState(symbol: "network", title: "No listening ports scanned")
+                if !controller.ports.isEmpty && hasActiveFilters {
+                    emptyState(
+                        symbol: "line.3.horizontal.decrease.circle",
+                        title: "No ports match your filters",
+                        actionTitle: "Reset filters"
+                    ) {
+                        portSearchQuery = ""
+                        portProtocolFilter = nil
+                    }
+                } else {
+                    emptyState(symbol: "network", title: "No listening ports scanned")
+                }
             } else {
                 ScrollView {
                     LazyVStack(spacing: 5) {
@@ -683,7 +751,7 @@ struct AppManagementWindowView: View {
                                     Button("Stop") { controller.stopPort(pid: item.pid) }
                                         .buttonStyle(GSButtonStyle())
                                     Button("Force Kill") { controller.forceKillPort(pid: item.pid) }
-                                        .buttonStyle(GSButtonStyle())
+                                        .buttonStyle(GSButtonStyle(destructive: true))
                                 }
                             }
                             .padding(.horizontal, 12)
@@ -707,7 +775,7 @@ struct AppManagementWindowView: View {
         .padding(.top, 4)
     }
 
-    private func emptyState(symbol: String, title: String) -> some View {
+    private func emptyState(symbol: String, title: String, actionTitle: String? = nil, action: (() -> Void)? = nil) -> some View {
         VStack(spacing: 8) {
             Image(systemName: symbol)
                 .font(.system(size: 22))
@@ -715,6 +783,11 @@ struct AppManagementWindowView: View {
             Text(title)
                 .font(TopBarStyle.label(12))
                 .foregroundStyle(Theme.cloudSecondary)
+            if let actionTitle, let action {
+                Button(actionTitle, action: action)
+                    .buttonStyle(GSButtonStyle())
+                    .padding(.top, 2)
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
