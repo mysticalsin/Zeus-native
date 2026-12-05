@@ -22,6 +22,11 @@ enum KokoroWorker {
         if let path = defaults.string(forKey: "voice.kokoro.modelDir"), !path.isEmpty {
             return URL(fileURLWithPath: path, isDirectory: true)
         }
+        let managed = modelFiles(in: managedModelDir)
+        if FileManager.default.fileExists(atPath: managed.onnx.path),
+           FileManager.default.fileExists(atPath: managed.voices.path) {
+            return managedModelDir
+        }
         return defaultModelDir
     }
 

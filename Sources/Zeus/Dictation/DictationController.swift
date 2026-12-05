@@ -52,11 +52,11 @@ final class DictationSettings {
     var pauseMedia: Bool { didSet { defaults.set(pauseMedia, forKey: "dictation.pauseMedia") } }
     /// 0 keeps history forever.
     var keepDays: Int { didSet { defaults.set(keepDays, forKey: "dictation.keepDays") } }
-    /// Speech engine for dictation. Parakeet by default (fastest and most accurate here, see
-    /// docs/dictation-bench.md); Apple fills in until the model is on this Mac.
+    /// Speech engine for dictation and voice turns. WhisperKit (large-v3 turbo on Neural Engine)
+    /// by default; whisper.cpp or Apple fills in until the model is on this Mac.
     var engine: TranscriptionEngineKind { didSet { defaults.set(engine.rawValue, forKey: "dictation.engine") } }
     /// Voice turns (talk key, the hands-free turn after "Hey Zeus") also run through `engine`.
-    /// Off by default: Apple's live words keep voice turns as quick as they are today.
+    /// On by default so Whisper handles both dictation and spoken commands.
     var engineForVoice: Bool { didSet { defaults.set(engineForVoice, forKey: "dictation.engineForVoice") } }
     /// Type the text key by key instead of pasting, everywhere.
     var alwaysType: Bool { didSet { defaults.set(alwaysType, forKey: "dictation.alwaysType") } }
@@ -83,8 +83,8 @@ final class DictationSettings {
         cueVolume = DictationCueSynth.clampedVolume(defaults.object(forKey: "dictation.cueVolume") as? Int ?? DictationCueSynth.defaultVolume)
         pauseMedia = defaults.object(forKey: "dictation.pauseMedia") as? Bool ?? true
         keepDays = defaults.object(forKey: "dictation.keepDays") as? Int ?? 30
-        engine = defaults.string(forKey: "dictation.engine").flatMap(TranscriptionEngineKind.init(rawValue:)) ?? .parakeet
-        engineForVoice = defaults.bool(forKey: "dictation.engineForVoice")
+        engine = defaults.string(forKey: "dictation.engine").flatMap(TranscriptionEngineKind.init(rawValue:)) ?? .whisperKit
+        engineForVoice = defaults.object(forKey: "dictation.engineForVoice") as? Bool ?? true
         alwaysType = defaults.bool(forKey: "dictation.alwaysType")
         typedApps = defaults.stringArray(forKey: "dictation.typedApps") ?? KeystrokeTyping.defaultBundleIDs
         microphoneUID = defaults.string(forKey: "dictation.microphone")
@@ -359,9 +359,17 @@ final class DictationController {
         }
     }
 
-    /// The chosen speech engine when it is ready now; nil means Apple's live recognition.
+    /// The chosen speech engine when it is ready now, falling back across ready local engines
+    /// in `EngineSelection.fallbackOrder` when the chosen local model is not downloaded yet; nil means Apple live.
+    /// Cloud engines never auto-fallback to another cloud.
     var readyEngine: (any TranscriptionEngine)? {
-        settings.engine == .apple || !isReadyNow(settings.engine) ? nil : engine(settings.engine)
+        if settings.engine == .apple { return nil }
+        if isReadyNow(settings.engine) { return engine(settings.engine) }
+        guard !settings.engine.isCloud else { return nil }
+        for fallback in EngineSelection.fallbackOrder where fallback != .apple && fallback != settings.engine {
+            if isReadyNow(fallback) { return engine(fallback) }
+        }
+        return nil
     }
 
     /// The person's vocabulary with the built-in names (Zeus, Jev, Claude, Codex, Murmure…).
@@ -409,7 +417,8 @@ final class DictationController {
         topBar.transcribeFile = { [weak self] url in self?.transcribe(file: url) }
         topBar.chooseFileToTranscribe = { [weak self] in self?.chooseFile() }
         topBar.insertText = { text in Task { _ = await TextInserter.insert(text) } }
-        // Load the model early so the first dictation is as quick as the rest.
+        // Load an already-downloaded Parakeet model early. WhisperKit prewarms on first explicit turn
+        // so startup never triggers Argmax tokenizer network fetches.
         if settings.engine == .parakeet, parakeet.isDownloaded { prepareModel(announce: false, explicit: false) }
         if settings.engine == .parakeetUltra, parakeetUltra.isDownloaded { Task { try? await parakeetUltra.prepare(progress: nil) } }
         Task { await SpeechEngineBoard.shared.refresh() }

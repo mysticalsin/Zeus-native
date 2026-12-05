@@ -188,6 +188,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         FanControlController.shared.stop(immediate: true)
         KeepAwakeSession.shared.stopAutoTriggers()
         GeminiVoiceStudio.shared.stopAudio()
+        OpenAILiveController.shared.stop()
         GeminiLiveController.shared.stop()
         MachineGlanceModel.shared.stopAll()
     }
@@ -2204,6 +2205,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 || AvatarStatus.shared.current == .listening
                 || WakeWordController.shared.listening
                 || ScribeController.shared.isRecording
+                || OpenAILiveController.shared.isRunning
                 || GeminiLiveController.shared.isRunning
                 || ((PolyglotController.shared.isListening || PolyglotController.shared.isStarting)
                     && PolyglotController.shared.activeSource != .system)

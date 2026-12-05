@@ -224,6 +224,7 @@ final class GeminiLiveController {
             statusMessage = "Microphone access is not granted. Enable microphone permission in System Settings first."
             return .failure(ZeusMessageError(statusMessage))
         }
+        OpenAILiveController.shared.stop()
         stop()
         controllerGeneration &+= 1
         let gen = controllerGeneration

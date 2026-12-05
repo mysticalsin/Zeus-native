@@ -111,6 +111,7 @@ struct ZeusVoiceCards: View {
     private var testModel: VoiceTestModel { VoiceTestModel.shared }
     private var preview: VoicePreviewModel { VoicePreviewModel.shared }
     private var geminiStudio: GeminiVoiceStudio { GeminiVoiceStudio.shared }
+    private var openAILive: OpenAILiveController { OpenAILiveController.shared }
     private var geminiLive: GeminiLiveController { GeminiLiveController.shared }
     static let automaticTitle = VoiceChoiceAsk.automatic
     /// Re-read every 30 seconds and on appear, so the OpenAI note and picker flip at the shutdown instant with the window open.
@@ -402,7 +403,7 @@ struct ZeusVoiceCards: View {
             if let line = voice.elevenLabsStatusMessage {
                 GSInfo(text: line)
             }
-            if voice.ttsProvider == .kokoro || voice.kokoroReady || voice.settingUpKokoro {
+            if kokoroShown {
                 GSDivider()
                 GSRow(symbol: "waveform.circle", title: "Kokoro on this Mac", text: kokoroText) {
                     if voice.settingUpKokoro { ProgressView().controlSize(.small) }
@@ -449,6 +450,7 @@ struct ZeusVoiceCards: View {
         .onChange(of: useToken) { publishUseButtons() }
         .onChange(of: kokoroToken) { publishKokoroButtons() }
         .onReceive(Timer.publish(every: 30, on: .main, in: .common).autoconnect()) { now = $0 }
+        openAILiveCard
         GSCard("Speech to text") {
             GSRow(symbol: "waveform.and.mic", title: "Hears you with", text: settings.engine.detail) {
                 GSPopup(selection: Binding(get: { SpeechEngineBoard.shared.pickerTitle(settings.engine) },
@@ -467,6 +469,80 @@ struct ZeusVoiceCards: View {
         .task { await SpeechEngineBoard.shared.refresh() }
     }
 
+    private var openAILiveCard: some View {
+        GSCard("OpenAI Live") {
+            GSRow(
+                symbol: "bolt.horizontal.circle",
+                title: "Realtime session",
+                text: openAILive.state == .idle
+                    ? (voice.hasOpenAILiveKey ? "Ready" : "Save an OpenAI key above to start.")
+                    : openAILive.statusMessage
+            ) {
+                HStack(spacing: 8) {
+                    GSPopup(
+                        selection: Binding(
+                            get: { voice.openAILiveModel.title },
+                            set: { title in
+                                if let pick = OpenAILiveProtocol.Model.allCases.first(where: { $0.title == title }) {
+                                    voice.openAILiveModel = pick
+                                }
+                            }
+                        ),
+                        options: OpenAILiveProtocol.Model.allCases.map(\.title),
+                        label: "OpenAI Live model"
+                    )
+                    Button(openAILive.isRunning ? "Stop Live" : "Start Live") {
+                        if openAILive.isRunning {
+                            openAILive.stop()
+                        } else {
+                            Task { @MainActor in
+                                _ = await VoicePermissions.ensure(explicit: true)
+                                _ = openAILive.start(
+                                    model: voice.openAILiveModel,
+                                    voice: voice.openAILiveVoice,
+                                    outputMode: voice.openAILiveSpeakWithKokoro ? .kokoro : .nativeAudio
+                                )
+                            }
+                        }
+                    }
+                    .buttonStyle(GSButtonStyle(prominent: !openAILive.isRunning))
+                    .disabled(!voice.hasOpenAILiveKey && !openAILive.isRunning)
+                }
+            }
+            if !voice.openAILiveSpeakWithKokoro {
+                GSDivider()
+                GSRow(symbol: "person.wave.2", title: "Live voice") {
+                    let options = OpenAILiveProtocol.voices
+                    GSPopup(
+                        selection: Binding(
+                            get: { options.first(where: { $0.id == voice.openAILiveVoice })?.title ?? "Marin" },
+                            set: { title in
+                                if let pick = options.first(where: { $0.title == title }) {
+                                    voice.openAILiveVoice = pick.id
+                                }
+                            }
+                        ),
+                        options: options.map(\.title),
+                        label: "OpenAI Live voice"
+                    )
+                }
+            }
+            GSDivider()
+            GSToggleRow(
+                symbol: "waveform.circle",
+                title: "Speak Live replies with Kokoro",
+                isOn: Binding(
+                    get: { voice.openAILiveSpeakWithKokoro },
+                    set: { voice.openAILiveSpeakWithKokoro = $0 }
+                )
+            )
+        }
+    }
+
+    private var kokoroShown: Bool {
+        voice.engineAuto || voice.ttsProvider == .kokoro || voice.kokoroReady || voice.settingUpKokoro
+    }
+
     /// Use is dim while a design is working. Play or Stop needs a preview. Reading them does not use or play one.
     private var useToken: String {
         let parts = useParts()
@@ -475,12 +551,11 @@ struct ZeusVoiceCards: View {
 
     /// Set up Kokoro follows a chosen Kokoro that is not ready. The voice menu follows a finished setup. Reading this does not download it.
     private var kokoroToken: String {
-        "\(voice.ttsProvider == .kokoro)|\(voice.kokoroReady)|\(voice.settingUpKokoro)"
+        "\(kokoroShown)|\(voice.kokoroReady)|\(voice.settingUpKokoro)"
     }
 
     private func publishKokoroButtons() {
-        let shown = voice.ttsProvider == .kokoro || voice.kokoroReady || voice.settingUpKokoro
-        guard shown else {
+        guard kokoroShown else {
             KokoroButtonVoice.close()
             return
         }
