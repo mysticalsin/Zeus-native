@@ -715,6 +715,13 @@
       "scope": "t89u visual-scene JSON, validator, and reducer, plus a sample fake clock. No overlay, no TTS, no capture, no reference-recording parity."
     },
     {
+      "id": "portable-roadster-visuals",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "roadster-visuals",
+      "scope": "Roadster fixture A on the existing explanation scene protocol: paths, arrows, cards, charts, highlights, callouts, and bounded 3D primitives sampled by a portable renderer. Phrase and fixture word marks drive a stub PlaybackClock. No new geometry kind, no TalkDraw fork, no live provider, no SceneKit, no capture, and no hardware frame-time claim."
+    },
+    {
       "id": "native-ExplanationAudioTests",
       "kind": "native-fixture",
       "tier": "native-integration",
@@ -5398,6 +5405,49 @@
             {
               "file": "Tests/ZeusAppTests/ActCanopyGuardsTests.swift",
               "function": "driveApprovalCardKeepsFullStepsAlongsideChangePreview"
+            }
+          ]
+        },
+        {
+          "id": "F09.roadster-visuals",
+          "check": "portable-roadster-visuals",
+          "acceptance": "Golden fixture A distinguishes a ramp jump from a hypothetical hover. The car, ground, ramp, ballistic arc, ramp-jump label, hover label, downward airflow, and upward reaction arrow appear in speech order on the stub playback clock. A follow-up scales only the upward arrow. Charts draw supplied example values and refuse a non-finite series. A missing connector anchor falls back with no point. No geometry kind is added. Pause, seek, and buffering hold the stub clock. Live provider playback, SceneKit, and reference-recording parity are not claimed.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
+              "function": "roadsterBeatsStayInSpeechOrderOnTheFixtureClock"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
+              "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
+              "function": "pauseSeekAndBufferingDoNotAdvanceTheFixtureClock"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
+              "function": "staticFallbackLabelsEveryCueAndShowsTheFinalDiagram"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
+              "function": "theBuildEventsRoundTripAndRejectABrokenPath"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VisualPrimitiveRendererTests.swift",
+              "function": "galleryRendersPathsArrowsCardsChartsHighlightsCalloutsAndPrimitives"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VisualPrimitiveRendererTests.swift",
+              "function": "aNonFiniteChartIsRefusedAndDrawsNoInventedBars"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VisualPrimitiveRendererTests.swift",
+              "function": "aMissingConnectorAnchorFallsBackWithoutAPoint"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VisualPrimitiveRendererTests.swift",
+              "function": "theCapabilityMatrixMatchesTheProtocolKinds"
             }
           ]
         }

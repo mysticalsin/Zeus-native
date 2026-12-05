@@ -49,6 +49,18 @@ GROUPS = {
         core("JSONValue.swift", "Present/TalkDraw.swift", "VoiceVisual/VoiceVisualScene.swift", "VoiceVisual/VoiceVisualFakeClock.swift", "VoiceVisual/VoiceVisualFixtures.swift", "VoiceVisual/VoiceVisualExplain.swift"),
         tests("VoiceVisualSceneTests", "VoiceVisualFixtureTests", "VoiceVisualExplainTests"),
     ),
+    "roadster-visuals": (
+        core("Explanation/ExplanationProtocol.swift", "Explanation/ExplanationReducer.swift",
+             "Explanation/ExplanationModel3D.swift", "Explanation/ExplanationModelReducer.swift",
+             "Explanation/ExplanationModelWire.swift", "Explanation/ExplanationRecipes.swift",
+             "Explanation/ExplanationModelMotion.swift", "Explanation/ExplanationStream.swift",
+             "Explanation/ExplanationPlayback.swift", "Explanation/ExplanationPresentationRules.swift",
+             "Explanation/ExplanationChartMath.swift",
+             "Explanation/PlaybackClock.swift", "Explanation/CueScheduler.swift",
+             "Explanation/VisualPrimitiveRenderer.swift", "Explanation/VisualCapabilityMatrix.swift",
+             "Explanation/RoadsterFixture.swift"),
+        tests("RoadsterFixtureTests", "VisualPrimitiveRendererTests"),
+    ),
     "socket-safety": (
         core("UnixSocket.swift", "PeerCredentials.swift", "PeerSigning.swift", "PeerBinaryRule.swift", "ZeusPaths.swift"),
         tests("UnixSocketSafetyTests", "PeerCredentialsTests", "PeerBinaryRuleTests", "PollingWait"),
