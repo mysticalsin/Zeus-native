@@ -71,4 +71,28 @@ struct AgentPeekCardLayoutTests {
         #expect(AgentPeekCardLayout.stackedCommandExtra(text: long) > AgentPeekCardLayout.stackedCommandRow)
         #expect(AgentPeekCardLayout.extraBodyHeight(text: "ls") == 0)
     }
+
+    @Test func eachSideOfTheNotchHoldsAFullTitle() {
+        let notch: CGFloat = 184
+        let width = AgentPeekCardLayout.islandWidth(notchWidth: notch, floor: 440)
+        let side = (width - 2 * AgentPeekCardLayout.contentInset - (notch + AgentPeekCardLayout.notchGapSlack)) / 2
+        #expect(side >= AgentPeekCardLayout.shoulderContent)
+        let wideNotch: CGFloat = 360
+        let wide = AgentPeekCardLayout.islandWidth(notchWidth: wideNotch, floor: 440)
+        let wideSide = (wide - 2 * AgentPeekCardLayout.contentInset - (wideNotch + AgentPeekCardLayout.notchGapSlack)) / 2
+        #expect(wideSide >= AgentPeekCardLayout.shoulderContent)
+        #expect(AgentPeekCardLayout.islandWidth(notchWidth: .nan, floor: 440) == 440)
+    }
+
+    @Test func aLongUnbrokenTokenWrapsOntoMoreThanOneLine() {
+        let token = String(repeating: "a", count: 80)
+        let shown = AgentPeekCardLayout.shownBody(summary: token, detailsHidden: false, inMeeting: false, canOpen: true)
+        #expect(shown.contains("\u{200B}"))
+        #expect(AgentPeekCardLayout.bodyLines(shown) >= 2)
+        #expect(AgentPeekCardLayout.bodyLines(shown) <= AgentPeekCardLayout.bodyLineLimit)
+        let command = AgentPeekCardLayout.approvalBody(command: token, detailsHidden: false, inMeeting: false, offersAccept: false)
+        #expect(command.contains("\u{200B}"))
+        #expect(AgentPeekCardLayout.extraBodyHeight(text: command) > 0)
+        #expect(AgentPeekCardLayout.cardHeight(body: shown) + 32 + 10 < 470)
+    }
 }

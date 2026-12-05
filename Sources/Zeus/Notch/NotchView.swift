@@ -198,18 +198,20 @@ struct NotchView: View {
         if let approval = model.approval {
             let wide = (approval.detail?.height ?? 0) > 0
             // 6 pt more than before for the avatar header row of the shared card grammar.
-            return CGSize(width: max(notch.width + 2 * shoulder + 240, wide ? 520 : 440), height: barHeight + 98 + approval.extraHeight)
+            let floor: CGFloat = wide ? 520 : 440
+            return CGSize(width: AgentPeekCardLayout.islandWidth(notchWidth: notch.width, floor: floor),
+                          height: barHeight + 98 + approval.extraHeight)
         }
         if let completion = model.completion {
             let canOpen = AgentTerminals.shared.canJump(to: completion.sessionID)
-            return CGSize(width: max(notch.width + 2 * shoulder + 240, AgentPeekCardLayout.minimumWidth),
+            return CGSize(width: AgentPeekCardLayout.islandWidth(notchWidth: notch.width, floor: AgentPeekCardLayout.minimumWidth),
                           height: barHeight + 10 + AgentNoticeCard.height(summary: completion.summary, canOpen: canOpen))
         }
         if model.failure != nil || stalledPeek(model) != nil {
             let summary = model.failure?.reason ?? stalledPeek(model)?.reason ?? "No activity for a while"
             let sessionID = model.failure?.sessionID ?? stalledPeek(model)?.id
             let canOpen = AgentTerminals.shared.canJump(to: sessionID)
-            return CGSize(width: max(notch.width + 2 * shoulder + 240, AgentPeekCardLayout.minimumWidth),
+            return CGSize(width: AgentPeekCardLayout.islandWidth(notchWidth: notch.width, floor: AgentPeekCardLayout.minimumWidth),
                           height: barHeight + 10 + AgentNoticeCard.height(summary: summary, canOpen: canOpen))
         }
         if let edit = model.selectionEdit {
@@ -403,7 +405,9 @@ struct NotchView: View {
             }
 
             content
-                .padding(.horizontal, glanceOpen ? shoulder : shoulder + (model.presentation == .panel ? 18 : 14))
+                .padding(.horizontal, glanceOpen ? shoulder : (model.presentation == .peek
+                    ? AgentPeekCardLayout.contentInset
+                    : shoulder + (model.presentation == .panel ? 18 : 14)))
                 // Laid out at the final size and revealed by the growing outline, like Glance
                 // (laying it out at the in-between size squeezed the cards and cut their text).
                 .frame(width: self.size.width, height: self.size.height, alignment: .top)
@@ -543,8 +547,7 @@ struct NotchView: View {
     /// The width the peek's text and buttons are laid out in: the island minus the padding the
     /// canvas adds before it clips to the shape.
     private var peekContentWidth: CGFloat {
-        let inset = shoulder + 14
-        return max(0, Self.peekSize(model: model, footprint: footprint).width - 2 * inset)
+        max(0, Self.peekSize(model: model, footprint: footprint).width - 2 * AgentPeekCardLayout.contentInset)
     }
 
     private var peekBar: some View {
@@ -560,7 +563,7 @@ struct NotchView: View {
                     .font(.system(size: 12, weight: .semibold, design: .rounded))
                     .foregroundStyle(Theme.cloudPrimary)
                     .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
+                    .minimumScaleFactor(0.85)
                     .layoutPriority(2)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -579,7 +582,6 @@ struct NotchView: View {
                         .foregroundStyle(status.color)
                         .lineLimit(1)
                         .minimumScaleFactor(0.85)
-                        .fixedSize(horizontal: true, vertical: false)
                         .layoutPriority(2)
                 }
                 if let session = model.peekSession, model.approval == nil, session.status == .working {
