@@ -174,8 +174,13 @@ final class UltronAudioChain {
     let ledger = PlaybackLedger()
     /// Seconds of audio queued on the player. Visuals must not run past this.
     private(set) var scheduledSeconds: Double = 0
+    /// Frames queued on the 24 kHz player. Phrase ranges are differences of this counter.
+    private(set) var scheduledFrames: Int = 0
+    var outputSampleRate: Double { Self.format.sampleRate }
     /// Main-actor sample of the player timeline. Nil means the node has no render time.
     var onMediaClock: ((Double?, Double) -> Void)?
+    /// The output device changed. The cue clock freezes, then continues after the next render sample.
+    var onDeviceChange: (() -> Void)?
     private var carry: UInt8?
     private var wired = false
     private var configObserver: NSObjectProtocol?
@@ -206,10 +211,11 @@ final class UltronAudioChain {
         pending.reset()
         ledger.reset()
         scheduledSeconds = 0
+        scheduledFrames = 0
         carry = nil
         if engine.isRunning { engine.stop() }
         wired = false
-        onMediaClock?(nil, 0)
+        onDeviceChange?()
     }
 
     isolated deinit {
@@ -250,6 +256,7 @@ final class UltronAudioChain {
         Self.publishOrbBands(from: converted)
         if firstScheduledAt == nil { firstScheduledAt = Date() }
         scheduledSeconds += Double(converted.frameLength) / converted.format.sampleRate
+        scheduledFrames += Int(converted.frameLength)
         let generation = pending.increment()
         let counter = pending
         ledger.noteScheduled()
@@ -319,8 +326,23 @@ final class UltronAudioChain {
         pending.reset()
         ledger.reset()
         scheduledSeconds = 0
+        scheduledFrames = 0
+        player.volume = muted ? 0 : 1
         carry = nil
         firstScheduledAt = nil
+    }
+
+    /// Lowers Zeus's own speech. The fraction is `SpeechBargeInDecision.duckFraction`. Mute stays mute.
+    func duckPlayback(fraction: Float) {
+        guard !muted else { return }
+        player.volume = max(0, min(1, fraction))
+    }
+
+    /// Output latency in seconds. Non-finite or absurd values stay at zero so cues are not shifted by a bad node.
+    func outputLatencySeconds() -> Double {
+        let latency = engine.outputNode.presentationLatency
+        guard latency.isFinite, latency >= 0, latency < 2 else { return 0 }
+        return latency
     }
 
     /// Freezes the player node. The cue clock freezes with it; this does not invent elapsed time.

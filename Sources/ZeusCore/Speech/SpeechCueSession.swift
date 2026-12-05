@@ -141,16 +141,108 @@ public struct BargeInResult: Equatable, Sendable {
     public var invalidated: PlaybackGeneration
     public var generation: PlaybackGeneration
     public var preservedIDs: [String]
-    /// The live chain stops speech. Ducking the output node is not implemented.
+    /// True when the decision ducks Zeus's own speech instead of stopping it.
     public var duckSupported: Bool
+    /// Stop clears the player. Duck leaves it running at `SpeechBargeInDecision.duckFraction`.
+    public var stopsPlayback: Bool
 
     public init(policy: BargeInPolicy, invalidated: PlaybackGeneration, generation: PlaybackGeneration,
-                preservedIDs: [String], duckSupported: Bool) {
+                preservedIDs: [String], duckSupported: Bool, stopsPlayback: Bool) {
         self.policy = policy
         self.invalidated = invalidated
         self.generation = generation
         self.preservedIDs = preservedIDs
         self.duckSupported = duckSupported
+        self.stopsPlayback = stopsPlayback
+    }
+}
+
+/// Stop or duck. The fraction matches `AudioQuiet`'s default so a barge-in duck is the same amount as system ducking.
+public struct SpeechBargeInDecision: Equatable, Sendable {
+    public static let duckFraction: Float = 0.35
+    public var policy: BargeInPolicy
+    public var stopsPlayback: Bool
+    public var duckFraction: Float?
+
+    public init(policy: BargeInPolicy, stopsPlayback: Bool, duckFraction: Float?) {
+        self.policy = policy
+        self.stopsPlayback = stopsPlayback
+        self.duckFraction = duckFraction
+    }
+
+    public static func decide(_ policy: BargeInPolicy) -> SpeechBargeInDecision {
+        switch policy {
+        case .stop:
+            return SpeechBargeInDecision(policy: .stop, stopsPlayback: true, duckFraction: nil)
+        case .duck:
+            return SpeechBargeInDecision(policy: .duck, stopsPlayback: false, duckFraction: duckFraction)
+        }
+    }
+}
+
+/// Speaker sound is not a new user turn. Input must clear the output level by `margin`.
+public enum SpeechEchoGate {
+    public static let margin = 0.08
+
+    public static func acceptsUserSpeech(inputLevel: Double, outputLevel: Double, outputActive: Bool) -> Bool {
+        guard inputLevel.isFinite, outputLevel.isFinite, inputLevel >= 0, outputLevel >= 0, inputLevel <= 1, outputLevel <= 1 else {
+            return false
+        }
+        if !outputActive || outputLevel <= 0.000_1 { return inputLevel > 0 }
+        return inputLevel > outputLevel + margin
+    }
+}
+
+/// One phrase's samples on the turn timeline. Times come from the sample count, not from text length.
+public struct SpeechChunkRange: Equatable, Sendable {
+    public var phraseID: String
+    public var sampleStart: Int
+    public var sampleCount: Int
+    public var sampleRate: Double
+
+    public init(phraseID: String, sampleStart: Int, sampleCount: Int, sampleRate: Double) {
+        self.phraseID = phraseID
+        self.sampleStart = sampleStart
+        self.sampleCount = sampleCount
+        self.sampleRate = sampleRate
+    }
+
+    public var start: Double {
+        guard sampleRate > 0 else { return 0 }
+        return Double(sampleStart) / sampleRate
+    }
+
+    public var end: Double {
+        guard sampleRate > 0 else { return start }
+        return Double(sampleStart + sampleCount) / sampleRate
+    }
+}
+
+/// Absolute cue error for one controlled run. A sample under 30 is preliminary, not a stable percentile.
+public struct CueTimingReport: Equatable, Sendable {
+    public static let stableSampleCount = 30
+    public var absoluteErrors: [Double]
+    public var p50: Double?
+    public var p95: Double?
+    public var worst: Double?
+    public var preliminary: Bool
+    public var meetsFakeClockBudget: Bool
+
+    public init(absoluteErrors: [Double]) {
+        let finite = absoluteErrors.filter(\.isFinite).sorted()
+        self.absoluteErrors = finite
+        p50 = Self.percentile(0.50, finite)
+        p95 = CueTimingBudget.percentile95(finite)
+        worst = finite.last
+        preliminary = finite.count < Self.stableSampleCount
+        meetsFakeClockBudget = CueTimingBudget.meetsFakeClockBudget(finite)
+    }
+
+    private static func percentile(_ fraction: Double, _ sorted: [Double]) -> Double? {
+        guard !sorted.isEmpty else { return nil }
+        let rank = Int((fraction * Double(sorted.count)).rounded(.up))
+        let index = min(sorted.count, max(1, rank)) - 1
+        return sorted[index]
     }
 }
 
@@ -159,6 +251,9 @@ public final class SpeechCueSession {
     public let clock: ManualPlaybackClock
     private var scheduler = CueScheduler()
     private var deliveringBoundary = false
+    private var openPhrase: (id: String, frame: Int)?
+    /// Seconds between the player timeline and sound leaving the device. Zero until the chain reports one.
+    public var outputLatency: Double = 0
     public var onPhraseBoundaryHandler: ((PhraseBoundary) -> Void)?
     public var reducedMotion: Bool {
         get { scheduler.reducedMotion }
@@ -171,6 +266,7 @@ public final class SpeechCueSession {
 
     public var generation: PlaybackGeneration { clock.sample.generation }
     public var onsetErrors: [Double] { scheduler.onsetErrors }
+    public var timingReport: CueTimingReport { CueTimingReport(absoluteErrors: scheduler.onsetErrors) }
 
     /// Loads a script onto the clock. Playback stays at zero until `advance(to:)` or a player sample.
     @discardableResult
@@ -179,6 +275,7 @@ public final class SpeechCueSession {
         let preserved = !scheduler.preserved.isEmpty
         _ = clock.begin()
         scheduler.reset(generation: clock.sample.generation, keepPersistent: preserved)
+        openPhrase = nil
         scheduler.install(synthesis.phrases)
         if synthesis.duration > 0 {
             clock.setAudibleThrough(synthesis.duration)
@@ -211,6 +308,26 @@ public final class SpeechCueSession {
         return tick()
     }
 
+    /// Closes the previous phrase at `frame` and opens the next one. Sample counts are the alignment.
+    @discardableResult
+    public func openChunk(phraseID: String, atFrame frame: Int, sampleRate: Double) -> SpeechChunkRange? {
+        let closed = closeOpenChunk(atFrame: frame, sampleRate: sampleRate)
+        if !phraseID.isEmpty, frame >= 0 { openPhrase = (phraseID, frame) }
+        return closed
+    }
+
+    @discardableResult
+    public func closeOpenChunk(atFrame frame: Int, sampleRate: Double) -> SpeechChunkRange? {
+        guard let open = openPhrase, frame >= open.frame, sampleRate > 0 else { return nil }
+        openPhrase = nil
+        let count = frame - open.frame
+        guard count > 0 else { return nil }
+        let range = SpeechChunkRange(phraseID: open.id, sampleStart: open.frame, sampleCount: count, sampleRate: sampleRate)
+        scheduler.upsertPhrase(SpeechPhraseAudio(phraseID: open.id, sampleStart: open.frame, sampleCount: count,
+                                                  sampleRate: sampleRate, wordMarks: [], quality: .phrase))
+        return range
+    }
+
     /// Display tick at the current playhead. A skipped frame evaluates this time only.
     @discardableResult
     public func tick() -> CueFrame {
@@ -235,8 +352,17 @@ public final class SpeechCueSession {
             return tick()
         }
         _ = clock.noteTimingAvailable()
-        scheduler.adoptNextOpenBoundary(playhead)
-        return advance(to: playhead)
+        let latency = outputLatency.isFinite && outputLatency > 0 ? outputLatency : 0
+        let heard = max(0, playhead - latency)
+        scheduler.adoptNextOpenBoundary(heard)
+        return advance(to: heard)
+    }
+
+    /// Output device changed. The frozen playhead stays. The next render sample continues after it.
+    @discardableResult
+    public func noteDeviceChange() -> CueFrame {
+        _ = clock.noteDeviceChange()
+        return tick()
     }
 
     @discardableResult
@@ -264,12 +390,15 @@ public final class SpeechCueSession {
 
     @discardableResult
     public func bargeIn(policy: BargeInPolicy = .stop) -> BargeInResult {
+        let decision = SpeechBargeInDecision.decide(policy)
         let invalidated = clock.sample.generation
         let preserved = scheduler.interruptKeepingPersistent()
         let sample = clock.bargeIn()
         scheduler.reset(generation: sample.generation, keepPersistent: true)
+        openPhrase = nil
         return BargeInResult(policy: policy, invalidated: invalidated, generation: sample.generation,
-                              preservedIDs: preserved, duckSupported: false)
+                              preservedIDs: preserved, duckSupported: decision.duckFraction != nil,
+                              stopsPlayback: decision.stopsPlayback)
     }
 
     @discardableResult

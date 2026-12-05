@@ -308,7 +308,7 @@ final class VoiceTurnController {
         turnTask?.cancel()
         if let turn = currentTurn { Task { await brain.cancel(turn: turn) } }
         ahead.cancel()
-        speaker.stop()
+        speaker.cancelSpeechCues()
         seams.duckEnd()
         wakeConversationActive = false
         buddy.model.captionVisible = false
@@ -402,7 +402,7 @@ final class VoiceTurnController {
         if let turn = currentTurn { Task { await brain.cancel(turn: turn) } }
         ahead.cancel()
         cancelFinishChime()
-        speaker.stop()
+        speaker.bargeInFromUser()
         buddy.model.captionVisible = false
         liveWords.clear()
 
@@ -568,7 +568,7 @@ final class VoiceTurnController {
         ahead.cancel()
         turnTask?.cancel()
         if let turn = currentTurn { Task { await brain.cancel(turn: turn) } }
-        speaker.stop()
+        speaker.bargeInFromUser()
         buddy.model.captionVisible = false
         let heardAt = ContinuousClock.now
         VoiceLatency.shared.begin(at: heardAt)

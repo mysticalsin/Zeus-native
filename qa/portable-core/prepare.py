@@ -128,7 +128,8 @@ GROUPS = {
     ),
     # Foundation only. Phrase clocks and cue onsets. No audio device, no words-per-minute clock.
     "speech-cues": (
-        core("Speech/PlaybackClock.swift", "Speech/CueScheduler.swift", "Speech/SpeechCueSession.swift"),
+        core("Speech/PlaybackClock.swift", "Speech/CueScheduler.swift", "Speech/SpeechCueSession.swift",
+             "Voice/AudioQuiet.swift"),
         tests("SpeechCueSchedulerTests"),
     ),
     "explain-showcase": (
