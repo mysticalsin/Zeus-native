@@ -527,6 +527,11 @@ struct ExplanationPane: View {
     }
     private var status: String {
         if controller.isReplaying { return "Playback preview · your saved scene is preserved" }
+        if controller.activationAcknowledged && controller.microphone.state == .idle {
+            return AssistantPresence.make(
+                turn: .init(phase: .activating), input: .init(),
+                hasHardwareNotch: true, onExternalDisplay: false).title
+        }
         let inputPhase: AssistantInputMachine.Phase = switch controller.microphone.state {
         case .requestingPermission: .requestingPermission
         case .listening: .capturing

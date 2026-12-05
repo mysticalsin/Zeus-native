@@ -7,7 +7,10 @@ struct AssistantIntegrationCard: View {
     var body: some View {
         let fallback = AssistantPresence.make(
             turn: .init(), input: .init(), hasHardwareNotch: false, onExternalDisplay: true)
-        let typing = AssistantOnboardingGuide.reduce(.init(), .denyPermission).typingAvailable
+        let typing = UserDefaults.standard.object(forKey: "assistant.typingWithoutMicrophone") as? Bool
+            ?? AssistantOnboardingGuide.reduce(.init(), .denyPermission).typingAvailable
+        let shortcut = UserDefaults.standard.string(forKey: "opt.explanation.shortcut") ?? "Command-Shift-Space"
+        let shortcutScope = AssistantHotkey(chord: shortcut, scope: .appLocal)
         GlassCard(title: "Talk, type, and permissions") {
             GlassRow(title: "Typing stays available",
                      note: typing
@@ -20,7 +23,7 @@ struct AssistantIntegrationCard: View {
             }
             GlassDivider()
             GlassRow(title: "Shortcuts",
-                     note: "An in-app shortcut does not need Input Monitoring. A global shortcut can, and a conflict is named instead of firing twice. Replay setup from Settings → General → Run setup again.") {
+                     note: "\(shortcut) is \(shortcutScope.needsInputMonitoring ? "global and may need Input Monitoring" : "in-app and does not need Input Monitoring"). It activates once per press. A conflict is named instead of firing twice. Replay setup from Settings → General → Run setup again.") {
                 EmptyView()
             }
             ForEach(AssistantPermissionGuide.rows(), id: \.kind.rawValue) { row in
