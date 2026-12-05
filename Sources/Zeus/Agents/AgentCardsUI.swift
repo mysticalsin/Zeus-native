@@ -588,7 +588,7 @@ struct AgentCardLayout<Actions: View>: View {
                     HStack(spacing: 6) {
                         Text(agent)
                             .font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundStyle(Theme.cloudPrimary)
-                            .lineLimit(1).fixedSize(horizontal: true, vertical: false).layoutPriority(2)
+                            .lineLimit(1).minimumScaleFactor(0.85).layoutPriority(2)
                         if !hidden, !project.isEmpty {
                             Text(project)
                                 .font(.system(size: 10.5, weight: .medium, design: .rounded)).foregroundStyle(Theme.cloudQuiet)
