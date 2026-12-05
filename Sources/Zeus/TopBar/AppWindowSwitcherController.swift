@@ -161,6 +161,11 @@ final class AppWindowSwitcherController {
     @discardableResult
     func handleKeyDown(keyCode: UInt16, flags: NSEvent.ModifierFlags) -> Bool {
         guard isVisible else { return false }
+        return handleVisibleKeyDown(keyCode: keyCode, flags: flags)
+    }
+
+    @discardableResult
+    func handleVisibleKeyDown(keyCode: UInt16, flags: NSEvent.ModifierFlags) -> Bool {
         if keyCode == 53 { close(); return true } // Esc
         if keyCode == 123 { moveSelection(delta: -1); return true } // Left
         if keyCode == 124 { moveSelection(delta: 1); return true } // Right
