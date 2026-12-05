@@ -1398,7 +1398,7 @@ private struct QuitAppsPanelView: View {
                 .font(TopBarStyle.label(10.5, .semibold))
                 .foregroundStyle(confirmQuitAll ? .white : Color.red.opacity(0.92))
                 .padding(.horizontal, 10)
-                .padding(.vertical, 4)
+                .padding(.vertical, 5)
                 .background(Capsule().fill(confirmQuitAll ? Color.red.opacity(0.85) : Color.red.opacity(0.16)))
 
                 Button("Quit All Except Front") {
@@ -1407,7 +1407,12 @@ private struct QuitAppsPanelView: View {
                     topBar.show(.hint(count == 0 ? "No background apps to quit." : "Asked \(count) apps to quit."))
                     scheduleReload()
                 }
-                .buttonStyle(GSButtonStyle())
+                .buttonStyle(PressableStyle())
+                .font(TopBarStyle.label(10.5, .semibold))
+                .foregroundStyle(Theme.cloudPrimary)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(Capsule().fill(Color.white.opacity(0.10)))
                 Spacer()
             }
 

@@ -969,5 +969,6 @@ private struct CommandBarView: View {
                 )
         )
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .preferredColorScheme(.dark)
     }
 }

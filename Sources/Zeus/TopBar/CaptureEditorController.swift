@@ -33,7 +33,11 @@ final class CaptureEditorController {
     var strokeWidth: Double = 3.0
     var pendingTextLabel: String = "Note"
     var state = ScreenshotEditorState() {
-        didSet { schedulePreviewRefresh(debounce: nil) }
+        didSet {
+            if !suppressStateRefresh {
+                schedulePreviewRefresh(debounce: nil)
+            }
+        }
     }
 
     @ObservationIgnored private var selectorPanel: BorderlessKeyPanel?
@@ -48,6 +52,7 @@ final class CaptureEditorController {
     @ObservationIgnored private var previewRenderTask: Task<Void, Never>?
     @ObservationIgnored private var previewGeneration: UInt64 = 0
     @ObservationIgnored private var previewDirty = false
+    @ObservationIgnored private var suppressStateRefresh = false
     @ObservationIgnored private var pinnedWindows: [PinnedCaptureWindow] = []
     @ObservationIgnored private weak var topBar: TopBarModel?
 
@@ -248,8 +253,13 @@ final class CaptureEditorController {
 
     func openEditor(image: CGImage, topBar: TopBarModel) {
         self.topBar = topBar
+        previewGeneration &+= 1
+        previewRenderTask?.cancel()
+        previewRenderTask = nil
         editorImage = image
+        suppressStateRefresh = true
         state = ScreenshotEditorState()
+        suppressStateRefresh = false
         renderedPreview = image
         previewDirty = false
         statusNote = nil
@@ -388,8 +398,10 @@ final class CaptureEditorController {
 
     func setWatermarkTextDebounced(_ text: String) {
         guard state.watermark.text != text else { return }
-        // Mutate watermark text and debounce heavy CoreGraphics recomposition so typing stays responsive.
+        // Mutate watermark text without triggering an immediate full render, then schedule one 120 ms debounced pass.
+        suppressStateRefresh = true
         state.watermark.text = text
+        suppressStateRefresh = false
         schedulePreviewRefresh(debounce: .milliseconds(120))
     }
 
@@ -1544,6 +1556,7 @@ private struct ScreenshotEditorWindowView: View {
     @State private var freehandPoints: [NormalizedPoint] = []
     @State private var freehandViewPoints: [CGPoint] = []
     @State private var watermarkDraft: String = ""
+    @FocusState private var editingText: Bool
 
     private static let swatches: [(hex: String, name: String)] = [
         ("#F59E0B", "Amber"),
@@ -1566,8 +1579,13 @@ private struct ScreenshotEditorWindowView: View {
         .background(Color(hex: 0x11131A))
         .preferredColorScheme(.dark)
         .onAppear { watermarkDraft = controller.state.watermark.text }
+        .onChange(of: controller.state.watermark.text) { _, updated in
+            if watermarkDraft != updated { watermarkDraft = updated }
+        }
         .onExitCommand {
-            if dragStart != nil {
+            if editingText {
+                editingText = false
+            } else if dragStart != nil {
                 cancelActiveDrag()
             } else {
                 controller.closeEditor()
@@ -1639,12 +1657,12 @@ private struct ScreenshotEditorWindowView: View {
             Button { controller.state.undo() } label: { Image(systemName: "arrow.uturn.backward") }
                 .buttonStyle(GSButtonStyle())
                 .disabled(!controller.state.canUndo)
-                .keyboardShortcut("z", modifiers: .command)
+                .modifier(EditorCanvasShortcutModifier(active: !editingText, key: "z", modifiers: .command))
                 .accessibilityLabel("Undo annotation")
             Button { controller.state.redo() } label: { Image(systemName: "arrow.uturn.forward") }
                 .buttonStyle(GSButtonStyle())
                 .disabled(!controller.state.canRedo)
-                .keyboardShortcut("z", modifiers: [.command, .shift])
+                .modifier(EditorCanvasShortcutModifier(active: !editingText, key: "z", modifiers: [.command, .shift]))
                 .accessibilityLabel("Redo annotation")
             Button("Clear") {
                 controller.state.clearAnnotations()
@@ -1673,6 +1691,7 @@ private struct ScreenshotEditorWindowView: View {
                         .gesture(
                             DragGesture(minimumDistance: 0)
                                 .onChanged { value in
+                                    if editingText { editingText = false }
                                     let clampedStart = CGPoint(
                                         x: min(max(value.startLocation.x, 0), displaySize.width),
                                         y: min(max(value.startLocation.y, 0), displaySize.height)
@@ -1814,11 +1833,13 @@ private struct ScreenshotEditorWindowView: View {
                 if controller.selectedTool == .text {
                     TextField("Label text", text: $controller.pendingTextLabel)
                         .textFieldStyle(.roundedBorder)
+                        .focused($editingText)
                         .frame(width: 130)
                 }
 
                 TextField("Watermark", text: $watermarkDraft)
                     .textFieldStyle(.roundedBorder)
+                    .focused($editingText)
                     .frame(width: 150)
                     .onChange(of: watermarkDraft) { _, val in
                         controller.setWatermarkTextDebounced(val)
@@ -1856,7 +1877,7 @@ private struct ScreenshotEditorWindowView: View {
                     .keyboardShortcut("s", modifiers: .command)
                 Button("Copy") { controller.copyRenderedToClipboard() }
                     .buttonStyle(GSButtonStyle(prominent: true))
-                    .keyboardShortcut("c", modifiers: .command)
+                    .modifier(EditorCanvasShortcutModifier(active: !editingText, key: "c", modifiers: .command))
             }
         }
         .padding(.horizontal, 12)
@@ -1923,5 +1944,19 @@ private struct ScreenshotEditorWindowView: View {
         var value: UInt64 = 0xF59E0B
         Scanner(string: raw).scanHexInt64(&value)
         return Color(hex: UInt32(value))
+    }
+}
+
+private struct EditorCanvasShortcutModifier: ViewModifier {
+    let active: Bool
+    let key: KeyEquivalent
+    let modifiers: EventModifiers
+
+    func body(content: Content) -> some View {
+        if active {
+            content.keyboardShortcut(key, modifiers: modifiers)
+        } else {
+            content
+        }
     }
 }

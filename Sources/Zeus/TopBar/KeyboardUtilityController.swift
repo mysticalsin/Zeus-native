@@ -201,9 +201,10 @@ final class KeyboardUtilityController {
 
         func restore(expectedGen: UInt64, prevKey: String, activeKey: String) async {
             guard gate.current() == expectedGen else { return }
-            let restoreJSON = UserDefaults.standard.string(forKey: prevKey) ?? #"{"UserKeyMapping":[]}"#
+            let restoreJSON = UserDefaults.standard.string(forKey: prevKey)
             UserDefaults.standard.removeObject(forKey: activeKey)
             UserDefaults.standard.removeObject(forKey: prevKey)
+            guard let restoreJSON else { return }
             await KeyboardUtilityController.runHidUtilAsync(restoreJSON)
         }
     }
@@ -235,10 +236,12 @@ final class KeyboardUtilityController {
             capsLockHidRemapApplied = false
             let gen = Self.hidUtilGate.bump()
             if immediate {
-                let restoreJSON = defaults.string(forKey: Self.capsLockPrevMappingDefaultsKey) ?? #"{"UserKeyMapping":[]}"#
+                let restoreJSON = defaults.string(forKey: Self.capsLockPrevMappingDefaultsKey)
                 defaults.removeObject(forKey: Self.capsLockRemapActiveDefaultsKey)
                 defaults.removeObject(forKey: Self.capsLockPrevMappingDefaultsKey)
-                Self.spawnHidUtilImmediate(restoreJSON)
+                if let restoreJSON {
+                    Self.spawnHidUtilImmediate(restoreJSON)
+                }
             } else {
                 Task.detached(priority: .userInitiated) {
                     await Self.hidUtilCoordinator.restore(

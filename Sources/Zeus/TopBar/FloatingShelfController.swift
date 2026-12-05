@@ -90,11 +90,15 @@ final class FloatingShelfController {
         parkedItems.removeAll { $0.id == id }
     }
 
-    /// Presents macOS native `NSSharingServicePicker` anchored to the key view or window.
+    var visiblePanelView: NSView? {
+        panel?.isVisible == true ? panel?.contentView : nil
+    }
+
+    /// Presents macOS native `NSSharingServicePicker` anchored to the provided view, key window, or visible shelf panel.
     func shareItems(_ items: [Any], anchorView: NSView? = nil) {
         guard !items.isEmpty else { return }
         let picker = NSSharingServicePicker(items: items)
-        if let view = anchorView ?? panel?.contentView ?? NSApp.keyWindow?.contentView {
+        if let view = anchorView ?? NSApp.keyWindow?.contentView ?? visiblePanelView {
             let rect = NSRect(x: view.bounds.midX - 1, y: view.bounds.midY - 1, width: 2, height: 2)
             picker.show(relativeTo: rect, of: view, preferredEdge: .minY)
         }
@@ -299,9 +303,9 @@ private struct FloatingShelfTrayView: View {
             .accessibilityLabel(copiedItemID == item.id ? "Copied \(item.title)" : "Copy \(item.title)")
             Button {
                 if item.kind == .link, let url = URL(string: item.payload) {
-                    controller.shareItems([url])
+                    controller.shareItems([url], anchorView: controller.visiblePanelView)
                 } else {
-                    controller.shareItems([item.payload])
+                    controller.shareItems([item.payload], anchorView: controller.visiblePanelView)
                 }
             } label: {
                 Image(systemName: "square.and.arrow.up")
@@ -347,7 +351,7 @@ private struct FloatingShelfTrayView: View {
                 .lineLimit(1)
             Spacer(minLength: 0)
             Button {
-                controller.shareItems([item.url])
+                controller.shareItems([item.url], anchorView: controller.visiblePanelView)
             } label: {
                 Image(systemName: "square.and.arrow.up")
                     .font(.system(size: 10.5))
@@ -379,6 +383,8 @@ private struct FloatingShelfTrayView: View {
     }
 
     private func handleDrop(_ providers: [NSItemProvider]) -> Bool {
+        let shelf = controller
+        let bar = topBar
         for provider in providers {
             if provider.canLoadObject(ofClass: URL.self) {
                 _ = provider.loadObject(ofClass: URL.self) { url, _ in
@@ -386,9 +392,9 @@ private struct FloatingShelfTrayView: View {
                     DispatchQueue.main.async {
                         MainActor.assumeIsolated {
                             if url.isFileURL {
-                                topBar.addToShelf([url])
+                                bar.addToShelf([url])
                             } else if let parked = FloatingShelfPolicy.makeParkedTextOrLink(url.absoluteString) {
-                                controller.park(parked)
+                                shelf.park(parked)
                             }
                         }
                     }
@@ -403,7 +409,7 @@ private struct FloatingShelfTrayView: View {
                     DispatchQueue.main.async {
                         MainActor.assumeIsolated {
                             if let parked = FloatingShelfPolicy.makeParkedTextOrLink(text) {
-                                controller.park(parked)
+                                shelf.park(parked)
                             }
                         }
                     }

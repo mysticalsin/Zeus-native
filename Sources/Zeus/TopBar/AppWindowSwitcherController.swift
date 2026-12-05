@@ -88,6 +88,9 @@ final class AppWindowSwitcherController {
         keyMonitor = nil
         if let resignObserver { NotificationCenter.default.removeObserver(resignObserver) }
         resignObserver = nil
+        allEntries = []
+        entries = []
+        thumbnails = [:]
         panel?.orderOut(nil)
     }
 

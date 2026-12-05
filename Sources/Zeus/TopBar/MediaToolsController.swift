@@ -288,15 +288,15 @@ final class MediaToolsController {
             ?? AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetMediumQuality) else {
             return .failure(MediaToolError(message: "Could not initialize video exporter."))
         }
-        guard exportBox.install(session) else {
-            return .failure(MediaToolError(message: "Canceled."))
-        }
         session.shouldOptimizeForNetworkUse = true
         session.timeRange = CMTimeRange(
             start: CMTime(seconds: spec.start, preferredTimescale: 600),
             duration: CMTime(seconds: spec.duration, preferredTimescale: 600)
         )
         if #available(macOS 15.0, *) {
+            guard exportBox.install(session) else {
+                return .failure(MediaToolError(message: "Canceled."))
+            }
             do {
                 try await session.export(to: outputURL, as: .mp4)
                 if Task.isCancelled {
@@ -311,6 +311,9 @@ final class MediaToolsController {
         } else {
             session.outputURL = outputURL
             session.outputFileType = .mp4
+            guard exportBox.install(session) else {
+                return .failure(MediaToolError(message: "Canceled."))
+            }
             await session.export()
             if session.status == .completed && !Task.isCancelled {
                 return .success(outputURL)
@@ -728,6 +731,7 @@ private struct MediaToolsStudioView: View {
         .preferredColorScheme(.dark)
         .onDrop(of: [.fileURL], isTargeted: $dropTargeted) { providers in
             guard !controller.busy else { return false }
+            let target = controller
             let group = DispatchGroup()
             let collector = DroppedURLCollector()
             for provider in providers {
@@ -745,7 +749,7 @@ private struct MediaToolsStudioView: View {
             }
             group.notify(queue: .main) {
                 let urls = collector.snapshot()
-                Task { @MainActor in controller.handleDroppedFiles(urls) }
+                MainActor.assumeIsolated { target.handleDroppedFiles(urls) }
             }
             return true
         }

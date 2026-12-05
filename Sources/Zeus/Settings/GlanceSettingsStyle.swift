@@ -251,28 +251,33 @@ struct GSButtonStyle: ButtonStyle {
     var prominent = false
     var destructive = false
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.colorScheme) private var colorScheme
     func makeBody(configuration: Configuration) -> some View {
-        let isLight = WindowGlassAppearance.resolved == .light
+        let isLight = (WindowGlassAppearance.resolved == .light) && (colorScheme == .light)
+        let tokens = WindowGlassPalette.tokens(isLight ? .light : .dark)
+        let controlText = Color(rgb: Int(tokens.controlText.red), Int(tokens.controlText.green), Int(tokens.controlText.blue))
+        let controlFill = Color(rgb: Int(tokens.controlFill.red), Int(tokens.controlFill.green), Int(tokens.controlFill.blue))
+        let controlStroke = Color(rgb: Int(tokens.controlStroke.red), Int(tokens.controlStroke.green), Int(tokens.controlStroke.blue))
         let fg: Color = if prominent {
             Color.white
         } else if destructive {
             isLight ? Color(red: 0.76, green: 0.14, blue: 0.14) : Color(red: 1.0, green: 0.45, blue: 0.45)
         } else {
-            GS.controlText
+            controlText
         }
         let fill: Color = if prominent {
             OB.controlAccentFill
         } else if destructive {
             Color.red.opacity(isLight ? 0.12 : 0.18)
         } else {
-            GS.controlFill
+            controlFill
         }
         let stroke: Color = if prominent {
             .clear
         } else if destructive {
             Color.red.opacity(isLight ? 0.36 : 0.45)
         } else {
-            GS.controlStroke
+            controlStroke
         }
         configuration.label
             .font(OB.font(14, .semibold))

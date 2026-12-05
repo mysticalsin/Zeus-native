@@ -75,14 +75,15 @@ final class LogWatcher: @unchecked Sendable {
     }
 
     func stop() {
-        let activeStream: FSEventStreamRef? = lock.withLock {
+        let (activeStream, box): (FSEventStreamRef?, LogWatcherBox?) = lock.withLock {
             stopped = true
             let s = stream
             stream = nil
-            return s
+            let b = callbackBox
+            callbackBox = nil
+            return (s, b)
         }
-        callbackBox?.clear()
-        callbackBox = nil
+        box?.clear()
         if let activeStream {
             FSEventStreamStop(activeStream)
             FSEventStreamInvalidate(activeStream)
