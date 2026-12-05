@@ -30,9 +30,12 @@ final class RecordlyMediaResourceLoader: NSObject, AVAssetResourceLoaderDelegate
         self.media = media
         self.purpose = purpose
         self.url = url
-        self.contentType = Self.fileExtension(of: media.path) == "mov"
-            ? UTType.quickTimeMovie.identifier
-            : UTType.mpeg4Movie.identifier
+        let ext = Self.fileExtension(of: media.path)
+        self.contentType = switch ext {
+        case "mov": UTType.quickTimeMovie.identifier
+        case "m4a": UTType.mpeg4Audio.identifier
+        default: UTType.mpeg4Movie.identifier
+        }
         super.init()
     }
 
@@ -41,6 +44,7 @@ final class RecordlyMediaResourceLoader: NSObject, AVAssetResourceLoaderDelegate
         switch (path as NSString).pathExtension.lowercased() {
         case "mov": "mov"
         case "m4v": "m4v"
+        case "m4a": "m4a"
         default: "mp4"
         }
     }

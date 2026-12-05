@@ -37,11 +37,49 @@ struct GSUtilitiesCards: View {
             )
             GSDivider()
             GSToggleRow(
+                symbol: "wand.and.stars",
+                title: "Clean tracking URLs automatically on copy",
+                text: "Strips ad and analytics parameters and unwraps click-tracker redirects as soon as you copy a link.",
+                isOn: store.boolBinding(ClipboardAutoClearPolicy.autoCleanURLsSettingID)
+            )
+            GSDivider()
+            GSToggleRow(
+                symbol: "moon.zzz",
+                title: "Clear clipboard on sleep",
+                text: "Clears the system pasteboard when the Mac sleeps.",
+                isOn: store.boolBinding(ClipboardAutoClearPolicy.clearOnSleepSettingID)
+            )
+            GSDivider()
+            GSToggleRow(
+                symbol: "lock.fill",
+                title: "Clear clipboard on screen lock",
+                text: "Clears the system pasteboard when you lock the screen.",
+                isOn: store.boolBinding(ClipboardAutoClearPolicy.clearOnLockSettingID)
+            )
+            GSDivider()
+            GSToggleRow(
+                symbol: "externaldrive",
+                title: "Persist text clipboard history locally",
+                text: "Saves non-concealed text and link clips on this Mac with owner-only file permissions.",
+                isOn: store.boolBinding(ClipboardAutoClearPolicy.persistHistorySettingID)
+            )
+            GSDivider()
+            GSToggleRow(
                 symbol: "headphones",
                 title: "Lower speaker volume when headphones unplug",
-                text: "Drops Mac speakers to 40% when headphones disconnect so speakers stay quiet.",
+                text: "Drops Mac speakers to your chosen ceiling when headphones disconnect.",
                 isOn: store.boolBinding("audio.headphoneQuiet")
             )
+            if store.bool("audio.headphoneQuiet") {
+                GSDivider()
+                GSRow(symbol: "speaker.wave.2", title: "Speaker ceiling after unplug") {
+                    GSPopup(
+                        selection: store.stringBinding(HeadphoneQuiet.ceilingSettingID),
+                        options: HeadphoneQuiet.ceilingChoices,
+                        label: "Speaker ceiling after unplug"
+                    )
+                }
+            }
             GSDivider()
             GSToggleRow(
                 symbol: "music.note.slash",
@@ -50,6 +88,13 @@ struct GSUtilitiesCards: View {
                 isOn: store.boolBinding("music.blockAutoLaunch")
             )
             if store.bool("music.blockAutoLaunch") {
+                GSDivider()
+                GSToggleRow(
+                    symbol: "playpause",
+                    title: "Only block launches after a media key",
+                    text: "Lets manual Finder or Dock clicks open Apple Music while still blocking media-key triggers.",
+                    isOn: store.boolBinding(MusicLaunchBlockerPolicy.mediaKeyOnlySettingID)
+                )
                 HStack {
                     Spacer()
                     Button("Open Apple Music anyway (60 s)") {
@@ -86,8 +131,124 @@ struct GSUtilitiesCards: View {
                 isOn: store.boolBinding("display.cursorKeys")
             )
             GSDivider()
+            GSToggleRow(
+                symbol: "dial.low",
+                title: "Fine half-step brightness",
+                text: "Uses 1/32 steps instead of 1/16 steps when adjusting pointer-display brightness.",
+                isOn: store.boolBinding(DisplayDeskHardwarePolicy.halfStepBrightnessSettingID)
+            )
+            GSDivider()
+            GSToggleRow(
+                symbol: "sun.max.trianglebadge.exclamationmark",
+                title: "XDR extra brightness headroom",
+                text: "Unlocks extra brightness on Liquid Retina XDR panels and automatically steps down if the Mac warms up.",
+                isOn: store.boolBinding(DisplayDeskHardwarePolicy.xdrHeadroomSettingID)
+            )
+            GSDivider()
             DisplayDeskControlsCard()
                 .padding(.vertical, 6)
+        }
+
+        GSCard("Fans & Keep Awake Triggers") {
+            let fanController = FanControlController.shared
+            GSToggleRow(
+                symbol: "fanblades",
+                title: "Fan control and temperature curves",
+                text: "Controls fan speed using manual RPM or a temperature curve. Restores macOS automatic control on quit, sleep, or high temperature.",
+                isOn: store.boolBinding(FanControlPolicy.enabledSettingID)
+            )
+            if store.bool(FanControlPolicy.enabledSettingID) {
+                GSDivider()
+                GSRow(symbol: "slider.horizontal.3", title: "Fan mode") {
+                    GSPopup(
+                        selection: store.stringBinding(FanControlPolicy.modeSettingID),
+                        options: FanControlPolicy.modeChoices,
+                        label: "Fan control mode"
+                    )
+                }
+                if store.string(FanControlPolicy.modeSettingID) == FanControlPolicy.Mode.curve.rawValue {
+                    GSDivider()
+                    GSRow(symbol: "chart.xyaxis.line", title: "Temperature curve preset") {
+                        GSPopup(
+                            selection: store.stringBinding(FanControlPolicy.presetSettingID),
+                            options: FanControlPolicy.presetChoices,
+                            label: "Fan curve preset"
+                        )
+                    }
+                } else if store.string(FanControlPolicy.modeSettingID) == FanControlPolicy.Mode.manual.rawValue {
+                    GSDivider()
+                    GSRow(symbol: "gauge.medium", title: "Manual target RPM") {
+                        GSPopup(
+                            selection: store.stringBinding(FanControlPolicy.manualRPMSettingID),
+                            options: FanControlPolicy.manualRPMChoices,
+                            label: "Manual fan RPM"
+                        )
+                    }
+                }
+                GSDivider()
+                GSRow(symbol: "thermometer.high", title: "Auto-restore safety limit") {
+                    GSPopup(
+                        selection: store.stringBinding(FanControlPolicy.safetyCutoffSettingID),
+                        options: FanControlPolicy.safetyCutoffChoices,
+                        label: "Fan thermal safety limit"
+                    )
+                }
+                GSDivider()
+                GSRow(
+                    symbol: "lock.shield",
+                    title: "Privileged SMC fan helper",
+                    text: fanController.helperInstalled
+                        ? "Installed. Automatically restores macOS fan control on quit, sleep, or high temperature."
+                        : "Required only to write fan speeds. Never installed until you click Install."
+                ) {
+                    HStack(spacing: 8) {
+                        if fanController.helperInstalled {
+                            Button("Restore Auto") { fanController.switchToAutoAndRestore() }
+                                .buttonStyle(GSButtonStyle())
+                            Button("Remove helper") { fanController.uninstallHelper() }
+                                .buttonStyle(GSButtonStyle())
+                                .disabled(fanController.busy)
+                        } else {
+                            Button("Install fan helper...") { fanController.installHelper() }
+                                .buttonStyle(GSButtonStyle())
+                                .disabled(fanController.busy)
+                        }
+                    }
+                }
+                if let note = fanController.statusNote {
+                    GSInfo(text: note)
+                }
+            }
+            GSDivider()
+            GSToggleRow(
+                symbol: "cup.and.saucer",
+                title: "Keep awake while selected apps are running",
+                text: "Prevents idle sleep while any listed app is open; respects low-battery and heat limits.",
+                isOn: store.boolBinding(KeepAwakeTriggersPolicy.onSelectedAppsSettingID)
+            )
+            if store.bool(KeepAwakeTriggersPolicy.onSelectedAppsSettingID) {
+                GSDivider()
+                GSRow(symbol: "app.badge", title: "Keep-awake apps") {
+                    TextField("Xcode, HandBrake", text: store.stringBinding(KeepAwakeTriggersPolicy.triggerAppsSettingID))
+                        .textFieldStyle(.roundedBorder)
+                        .snapshotSafeText(store.string(KeepAwakeTriggersPolicy.triggerAppsSettingID), placeholder: "Xcode, HandBrake")
+                        .frame(width: 190)
+                }
+            }
+            GSDivider()
+            GSToggleRow(
+                symbol: "powerplug",
+                title: "Keep awake while on AC power",
+                text: "Prevents idle sleep whenever the Mac is plugged in.",
+                isOn: store.boolBinding(KeepAwakeTriggersPolicy.onACPowerSettingID)
+            )
+            GSDivider()
+            GSToggleRow(
+                symbol: "display.2",
+                title: "Keep awake while an external display is connected",
+                text: "Prevents idle sleep whenever an external monitor is attached.",
+                isOn: store.boolBinding(KeepAwakeTriggersPolicy.onExternalDisplaySettingID)
+            )
         }
 
         GSCard("Windows & Dock") {
@@ -440,12 +601,33 @@ struct GSUtilitiesCards: View {
             )
             GSDivider()
             GSToggleRow(
+                symbol: "pencil",
+                title: "Finder F2 rename",
+                text: "Starts inline file rename in Finder when pressing F2 outside text fields.",
+                isOn: store.boolBinding(FinderCutPastePolicy.f2RenameSettingID)
+            )
+            GSDivider()
+            GSToggleRow(
+                symbol: "photo.badge.plus",
+                title: "Paste copied image as PNG in Finder",
+                text: "Saves a copied image directly into the active Finder folder as a timestamped PNG on Command+V.",
+                isOn: store.boolBinding(FinderCutPastePolicy.pasteImageAsPNGSettingID)
+            )
+            GSDivider()
+            GSToggleRow(
                 symbol: "opticaldiscdrive",
                 title: "Disk image (.dmg) install action on Shelf",
                 text: "Adds an explicit Install app from DMG menu action for disk images on the Shelf, keeping a rollback copy before replacing.",
                 isOn: store.boolBinding("finder.dmgInstall")
             )
-            if store.bool("finder.dmgInstall") {
+            GSDivider()
+            GSToggleRow(
+                symbol: "externaldrive.badge.plus",
+                title: "Watch mounted disk images (.dmg) for install",
+                text: "Offers install with rollback on mounted app DMGs. Respects .zeus-no-install and asks before trashing untagged images outside Downloads.",
+                isOn: store.boolBinding(DMGInstallPolicy.autoWatchSettingID)
+            )
+            if store.bool("finder.dmgInstall") || store.bool(DMGInstallPolicy.autoWatchSettingID) {
                 HStack {
                     Spacer()
                     Button("Install disk image (.dmg)...") { pickDMGToInstall() }
@@ -459,38 +641,281 @@ struct GSUtilitiesCards: View {
             GSDivider()
             GSToggleRow(
                 symbol: "gauge.with.dots.needle.67percent",
-                title: "Machine load, GPU, fan, and network alerts",
-                text: "Shows notch alerts on sustained high CPU/GPU load, high fan speed, heat, or lost network while Machine is active.",
+                title: "Machine load, GPU, fan, memory, disk, and network alerts",
+                text: "Shows notch alerts on sustained high CPU/GPU load, memory pressure, low disk space, high fan speed, heat, or lost network.",
                 isOn: store.boolBinding("machine.alerts")
             )
+            if store.bool("machine.alerts") {
+                GSDivider()
+                GSRow(symbol: "cpu", title: "CPU alert threshold") {
+                    GSPopup(
+                        selection: store.stringBinding(SystemTelemetryAlerts.cpuThresholdSettingID),
+                        options: SystemTelemetryAlerts.cpuThresholdChoices,
+                        label: "CPU alert threshold"
+                    )
+                }
+                GSDivider()
+                GSRow(symbol: "memorychip", title: "Memory pressure threshold") {
+                    GSPopup(
+                        selection: store.stringBinding(SystemTelemetryAlerts.memoryThresholdSettingID),
+                        options: SystemTelemetryAlerts.memoryThresholdChoices,
+                        label: "Memory pressure alert threshold"
+                    )
+                }
+                GSDivider()
+                GSRow(symbol: "thermometer.high", title: "Temperature alert threshold") {
+                    GSPopup(
+                        selection: store.stringBinding(SystemTelemetryAlerts.tempThresholdSettingID),
+                        options: SystemTelemetryAlerts.tempThresholdChoices,
+                        label: "Temperature alert threshold"
+                    )
+                }
+                GSDivider()
+                GSRow(symbol: "internaldrive", title: "Low disk space threshold") {
+                    GSPopup(
+                        selection: store.stringBinding(SystemTelemetryAlerts.diskLowGBSettingID),
+                        options: SystemTelemetryAlerts.diskLowGBChoices,
+                        label: "Low disk space alert threshold"
+                    )
+                }
+            }
         }
 
-        GSCard("Maintenance (on demand)") {
-            GSRow(symbol: "network", title: "Listening ports", text: "Inspect TCP ports listening on this Mac and stop non-system listeners.") {
-                Button("Scan ports") { maintenance.refreshPorts() }
+        GSCard("Everyday Tools, Shelf & Agents") {
+            GSToggleRow(
+                symbol: "bolt.square",
+                title: "Quick Panel favorites palette",
+                text: "Opens a floating 1-8 favorites grid for Search, Clipboard, Scratchpad, Quick Toggles, Quit Apps, Shelf, and Camera.",
+                isOn: store.boolBinding(QuickPanelPolicy.enabledSettingID)
+            )
+            if store.bool(QuickPanelPolicy.enabledSettingID) {
+                HStack {
+                    Spacer()
+                    Button("Open Quick Panel") {
+                        if let topBar = NotchControllerBridge.controller?.topBar {
+                            QuickPanelController.shared.open(topBar: topBar)
+                        }
+                    }
+                    .buttonStyle(GSButtonStyle())
+                }
+                .padding(.bottom, 8)
+            }
+            GSDivider()
+            GSToggleRow(
+                symbol: "tray.and.arrow.down",
+                title: "Near-cursor floating Drop Shelf",
+                text: "Floating drop tray near the pointer for files, parked text, and clean links with native Share menu.",
+                isOn: store.boolBinding(FloatingShelfPolicy.nearCursorTraySettingID)
+            )
+            if store.bool(FloatingShelfPolicy.nearCursorTraySettingID) {
+                HStack {
+                    Spacer()
+                    Button("Open Drop Shelf") {
+                        if let topBar = NotchControllerBridge.controller?.topBar {
+                            FloatingShelfController.shared.open(topBar: topBar)
+                        }
+                    }
+                    .buttonStyle(GSButtonStyle())
+                }
+                .padding(.bottom, 8)
+            }
+            GSDivider()
+            GSToggleRow(
+                symbol: "arrow.down.circle",
+                title: "Recent Downloads strip in Notch Shelf",
+                text: "Shows recent ~/Downloads files inside the Notch Shelf tab for drag, share, or reveal.",
+                isOn: store.boolBinding(NotchDownloadsPolicy.settingID)
+            )
+            GSDivider()
+            GSToggleRow(
+                symbol: "camera.viewfinder",
+                title: "Camera mirror shortcut in Notch Shelf",
+                text: "Adds a one-click camera mirror toggle inside the Notch Shelf tab.",
+                isOn: store.boolBinding(NotchDownloadsPolicy.embeddedCameraSettingID)
+            )
+            GSDivider()
+            GSRow(symbol: "circle.grid.cross", title: "Radial menu profile") {
+                GSPopup(
+                    selection: store.stringBinding(RadialMenuGeometry.profileSettingID),
+                    options: RadialMenuProfilePolicy.profileChoices,
+                    label: "Radial menu profile"
+                )
+            }
+            GSDivider()
+            GSRow(symbol: "lock.rectangle", title: "Cleaning lock overlay style") {
+                GSPopup(
+                    selection: store.stringBinding(CleaningLockOverlayStyle.settingID),
+                    options: CleaningLockOverlayStyle.choices,
+                    label: "Cleaning lock overlay style"
+                )
+            }
+            GSDivider()
+            GSRow(symbol: "xmark.app", title: "Quit All excluded apps") {
+                TextField("Music, Mail", text: store.stringBinding(QuitAllPolicy.excludedAppsSettingID))
+                    .textFieldStyle(.roundedBorder)
+                    .snapshotSafeText(store.string(QuitAllPolicy.excludedAppsSettingID), placeholder: "Music, Mail")
+                    .frame(width: 190)
+            }
+            GSDivider()
+            GSRow(symbol: "folder.badge.gearshape", title: "Extra Codex home directories") {
+                TextField("~/.codex-work", text: store.stringBinding(MultiAgentUsageParser.extraCodexHomesSettingID))
+                    .textFieldStyle(.roundedBorder)
+                    .snapshotSafeText(store.string(MultiAgentUsageParser.extraCodexHomesSettingID), placeholder: "~/.codex-work")
+                    .frame(width: 190)
+            }
+        }
+
+        GSCard("Capture, Screenshot & Media Tools") {
+            GSRow(symbol: "viewfinder", title: "Screen capture & tools", text: "On-demand Capture Selector, Screenshot Editor, QR Scanner, Color Picker, and local Media Tools.") {
+                HStack(spacing: 6) {
+                    Button("Capture") {
+                        if let tb = NotchControllerBridge.controller?.topBar {
+                            CaptureEditorController.shared.openSelector(topBar: tb)
+                        }
+                    }
+                    .buttonStyle(GSButtonStyle())
+                    Button("QR") {
+                        if let tb = NotchControllerBridge.controller?.topBar {
+                            ScreenUtilitiesController.shared.startQRScan(topBar: tb)
+                        }
+                    }
+                    .buttonStyle(GSButtonStyle())
+                    Button("Color") {
+                        if let tb = NotchControllerBridge.controller?.topBar {
+                            ScreenUtilitiesController.shared.pickColor(topBar: tb)
+                        }
+                    }
+                    .buttonStyle(GSButtonStyle())
+                    Button("Media Tools") {
+                        if let tb = NotchControllerBridge.controller?.topBar {
+                            MediaToolsController.shared.open(topBar: tb)
+                        }
+                    }
+                    .buttonStyle(GSButtonStyle())
+                }
+            }
+            GSDivider()
+            GSToggleRow(
+                symbol: "link.badge.plus",
+                title: "Upload captures to your own expiring-link endpoint",
+                text: "Off by default. Zero built-in cloud services; uploads only when you click Expiring Link using your own HTTPS S3, R2, or custom URL.",
+                isOn: store.boolBinding(ExpiringLinkPolicy.enabledSettingID)
+            )
+            if store.bool(ExpiringLinkPolicy.enabledSettingID) {
+                GSDivider()
+                GSRow(symbol: "globe", title: "Upload endpoint (HTTPS)") {
+                    TextField("https://bucket.example.com/presigned", text: store.stringBinding(ExpiringLinkPolicy.endpointURLSettingID))
+                        .textFieldStyle(.roundedBorder)
+                        .snapshotSafeText(store.string(ExpiringLinkPolicy.endpointURLSettingID), placeholder: "https://...")
+                        .frame(width: 210)
+                }
+                GSDivider()
+                GSRow(symbol: "arrow.up.doc", title: "Upload HTTP method") {
+                    GSPopup(
+                        selection: store.stringBinding(ExpiringLinkPolicy.methodSettingID),
+                        options: ExpiringLinkPolicy.methodChoices,
+                        label: "Upload HTTP method"
+                    )
+                }
+                GSDivider()
+                GSRow(symbol: "link", title: "Public base URL (optional)") {
+                    TextField("https://cdn.example.com/shares", text: store.stringBinding(ExpiringLinkPolicy.publicBaseURLSettingID))
+                        .textFieldStyle(.roundedBorder)
+                        .snapshotSafeText(store.string(ExpiringLinkPolicy.publicBaseURLSettingID), placeholder: "https://...")
+                        .frame(width: 210)
+                }
+            }
+        }
+
+        GSCard("App Management (on demand)") {
+            GSRow(symbol: "wrench.and.screwdriver", title: "App Management Suite", text: "Unified updates, Cleaner, Messaging Downloads, App Uninstaller, Homebrew, and TCP/UDP Ports.") {
+                Button("Open App Management") { maintenance.openWindow(tab: .updates) }
                     .buttonStyle(GSButtonStyle())
             }
-            if !maintenance.ports.isEmpty {
-                ForEach(maintenance.ports.prefix(8)) { item in
+            GSDivider()
+            GSRow(symbol: "arrow.down.circle", title: "Unified app updates", text: "Check Mac App Store, Homebrew, Sparkle appcasts, and GitHub Releases on demand.") {
+                HStack(spacing: 8) {
+                    Button("Check all") { maintenance.checkInstalledAppUpdates() }
+                        .buttonStyle(GSButtonStyle())
+                    if maintenance.appUpdates.contains(where: { $0.source == .homebrew || $0.source == .macAppStore }) {
+                        Button("Update all") { maintenance.updateAllManagedApps() }
+                            .buttonStyle(GSButtonStyle())
+                    }
+                    Button("Open") { maintenance.openWindow(tab: .updates) }
+                        .buttonStyle(GSButtonStyle())
+                }
+            }
+            if !maintenance.appUpdates.isEmpty {
+                ForEach(maintenance.appUpdates.prefix(8)) { notice in
                     HStack {
-                        Text(":\(item.port)  \(item.processName) (PID \(item.pid))")
+                        Text("[\(notice.source.rawValue)] \(notice.appName)  \(notice.installedVersion) -> \(notice.latestVersion)")
                             .font(GS.rowText.monospacedDigit())
                             .foregroundStyle(GS.text)
                             .lineLimit(1)
                         Spacer()
-                        if item.canSafelyStop {
-                            Button("Stop") { maintenance.stopPort(pid: item.pid) }
-                                .buttonStyle(GSButtonStyle())
+                        Button(notice.source == .sparkle || notice.source == .githubRelease ? "Download" : "Update") {
+                            maintenance.runSingleUpdate(notice)
                         }
+                        .buttonStyle(GSButtonStyle())
                     }
                     .padding(.leading, 42)
                     .padding(.vertical, 3)
                 }
             }
             GSDivider()
-            GSRow(symbol: "shippingbox", title: "Homebrew packages", text: "Check outdated Homebrew formulae and casks on demand.") {
-                Button("Check Homebrew") { maintenance.checkHomebrew() }
+            GSRow(symbol: "sparkles", title: "Cleaner & Messaging Downloads", text: "Inspect caches, logs, orphaned containers, and messaging attachments before moving to Trash.") {
+                HStack(spacing: 8) {
+                    Button("Open Cleaner") {
+                        maintenance.openWindow(tab: .cleaner)
+                        maintenance.scanCleanerCandidates()
+                    }
                     .buttonStyle(GSButtonStyle())
+                    Button("Messages") {
+                        maintenance.openWindow(tab: .messages)
+                        maintenance.scanMessagingDownloads()
+                    }
+                    .buttonStyle(GSButtonStyle())
+                    Button("Clean old caches") { maintenance.cleanOldUserCaches() }
+                        .buttonStyle(GSButtonStyle())
+                }
+            }
+            GSDivider()
+            GSToggleRow(
+                symbol: "bell",
+                title: "Cleaner reminder",
+                text: "Local reminder to review old caches in App Management; never deletes automatically.",
+                isOn: store.boolBinding(MaintenanceModels.cleanerReminderEnabledSettingID)
+            )
+            if store.bool(MaintenanceModels.cleanerReminderEnabledSettingID) {
+                GSDivider()
+                GSRow(symbol: "calendar", title: "Reminder schedule", text: "Cadence for local Cleaner reminders.") {
+                    GSPopup(
+                        selection: store.stringBinding(MaintenanceModels.cleanerReminderIntervalSettingID),
+                        options: MaintenanceModels.CleanerReminderInterval.allCases.map(\.rawValue),
+                        label: "Reminder schedule"
+                    )
+                }
+            }
+            GSDivider()
+            GSRow(symbol: "trash", title: "App Uninstaller", text: "Browse installed apps and preview all ~/Library leftovers before moving to Trash.") {
+                HStack(spacing: 8) {
+                    Button("Open Uninstaller") {
+                        maintenance.openWindow(tab: .uninstaller)
+                        maintenance.refreshInstalledApps()
+                    }
+                    .buttonStyle(GSButtonStyle())
+                    Button("Choose app...") { pickAppToUninstall() }
+                        .buttonStyle(GSButtonStyle())
+                }
+            }
+            GSDivider()
+            GSRow(symbol: "shippingbox", title: "Homebrew Manager", text: "Search, install, upgrade, and uninstall Homebrew formulae and casks on demand.") {
+                HStack(spacing: 8) {
+                    Button("Check Homebrew") { maintenance.checkHomebrew() }
+                        .buttonStyle(GSButtonStyle())
+                    Button("Open Homebrew") { maintenance.openWindow(tab: .homebrew) }
+                        .buttonStyle(GSButtonStyle())
+                }
             }
             if !maintenance.brewOutdated.isEmpty {
                 ForEach(maintenance.brewOutdated.prefix(8)) { pkg in
@@ -508,34 +933,34 @@ struct GSUtilitiesCards: View {
                 }
             }
             GSDivider()
-            GSRow(symbol: "arrow.down.circle", title: "Third-party app updates", text: "Check installed Sparkle apps over HTTPS on demand.") {
-                Button("Check apps") { maintenance.checkInstalledAppUpdates() }
+            GSRow(symbol: "network", title: "Port Manager", text: "Search active TCP and UDP listeners, inspect command paths, stop or force quit.") {
+                HStack(spacing: 8) {
+                    Button("Scan ports") { maintenance.refreshPorts() }
+                        .buttonStyle(GSButtonStyle())
+                    Button("Open Ports") {
+                        maintenance.openWindow(tab: .ports)
+                        maintenance.refreshPorts()
+                    }
                     .buttonStyle(GSButtonStyle())
+                }
             }
-            if !maintenance.appUpdates.isEmpty {
-                ForEach(maintenance.appUpdates.prefix(8)) { notice in
+            if !maintenance.ports.isEmpty {
+                ForEach(maintenance.ports.prefix(8)) { item in
                     HStack {
-                        Text("\(notice.appName)  \(notice.installedVersion) -> \(notice.latestVersion)")
+                        Text("\(item.protocolKind.rawValue) :\(item.port)  \(item.processName) (PID \(item.pid))")
                             .font(GS.rowText.monospacedDigit())
                             .foregroundStyle(GS.text)
                             .lineLimit(1)
                         Spacer()
-                        if let url = URL(string: notice.downloadURL) {
-                            Button("Download") { NSWorkspace.shared.open(url) }
+                        if item.canSafelyStop {
+                            Button("Stop") { maintenance.stopPort(pid: item.pid) }
+                                .buttonStyle(GSButtonStyle())
+                            Button("Force Kill") { maintenance.forceKillPort(pid: item.pid) }
                                 .buttonStyle(GSButtonStyle())
                         }
                     }
                     .padding(.leading, 42)
                     .padding(.vertical, 3)
-                }
-            }
-            GSDivider()
-            GSRow(symbol: "trash", title: "Cleaner & App Uninstaller", text: "Trash-only cleanup: moves old caches or an app and its ~/Library leftovers to Trash.") {
-                HStack(spacing: 8) {
-                    Button("Clean old caches") { maintenance.cleanOldUserCaches() }
-                        .buttonStyle(GSButtonStyle())
-                    Button("Uninstall app...") { pickAppToUninstall() }
-                        .buttonStyle(GSButtonStyle())
                 }
             }
             if let busy = maintenance.busyMessage {

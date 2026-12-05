@@ -9,6 +9,8 @@ final class SoundDeskModel: ObservableObject {
 
     @Published private(set) var state: SoundDesk.State
     @Published private(set) var note: String?
+    @Published private(set) var inputDevices: [SoundDeskMacPort.InputDeviceFact] = []
+    @Published var showAllLanes = false
     private var port = SoundDeskMacPort()
     private weak var equaliser: EqualiserController?
     private var timer: Timer?
@@ -40,7 +42,7 @@ final class SoundDeskModel: ObservableObject {
         syncSavedLevelsFromEqualiser()
     }
 
-    var notch: SoundDeskNotch { SoundDeskNotch.make(state) }
+    var notch: SoundDeskNotch { SoundDeskNotch.make(state, showAll: showAllLanes) }
 
     func toggleSection() {
         if state.open {
@@ -61,6 +63,17 @@ final class SoundDeskModel: ObservableObject {
         step(.mic(port.readMicrophone()))
     }
 
+    func selectInputDevice(uid: String) {
+        guard port.setDefaultInput(uid: uid) else { return }
+        inputDevices = port.inputDevices()
+        step(.mic(port.readMicrophone()))
+    }
+
+    func setInputGain(_ unit: Double) {
+        guard port.setInputGain(unit) else { return }
+        step(.mic(port.readMicrophone()))
+    }
+
     /// Refresh while the Music page is showing and the section is open.
     func resume() {
         guard state.open else { return }
@@ -76,13 +89,27 @@ final class SoundDeskModel: ObservableObject {
     func perform(_ action: SoundDeskRowAction) {
         step(ZeusCore.SoundDeskRows.event(for: action))
         switch action {
-        case .pin, .unpin: persistPinnedApps()
+        case .pin, .unpin, .movePinned: persistPinnedApps()
         default: break
+        }
+    }
+
+    func movePinnedLane(id: String, delta: Int) {
+        let pinnedIDs = state.lanes.filter(\.pinned).map(\.id)
+        guard let idx = pinnedIDs.firstIndex(of: id) else { return }
+        let target = idx + delta
+        guard target >= 0, target < pinnedIDs.count else { return }
+        if delta < 0 {
+            perform(.movePinned(id: id, before: pinnedIDs[target]))
+        } else {
+            let nextAfter = target + 1 < pinnedIDs.count ? pinnedIDs[target + 1] : nil
+            perform(.movePinned(id: id, before: nextAfter))
         }
     }
 
     private func refresh() {
         let shot = port.snapshot(hiding: state.hiding)
+        inputDevices = port.inputDevices()
         step(.apps(shot.apps))
         syncSavedLevelsFromEqualiser()
         step(.routes(shot.routes))
@@ -98,6 +125,10 @@ final class SoundDeskModel: ObservableObject {
             if lane.volume == SoundDesk.unity, !lane.muted,
                let saved = equaliser.savedDeskUnit(for: lane.id), saved != SoundDesk.unity {
                 updated.lanes[index].volume = saved
+                changed = true
+            }
+            if lane.outputUID == nil, let savedUID = equaliser.savedDeskRoute(for: lane.id) {
+                updated.lanes[index].outputUID = savedUID
                 changed = true
             }
         }
@@ -167,6 +198,7 @@ struct SoundDeskRows: View {
 
     var body: some View {
         let notch = model.notch
+        let pinnedIDs = model.state.lanes.filter(\.pinned).map(\.id)
         VStack(alignment: .leading, spacing: 6) {
             Text(notch.title)
                 .font(TopBarStyle.label(11, .bold))
@@ -193,13 +225,23 @@ struct SoundDeskRows: View {
                     .accessibilityLabel(empty.accessibilityLabel)
             }
             ForEach(notch.lanes) { lane in
-                laneRow(lane, routes: notch.routes)
+                laneRow(lane, routes: notch.routes, pinnedIDs: pinnedIDs)
             }
             if let more = notch.more {
-                Text(more.value)
-                    .font(TopBarStyle.label(10).monospacedDigit())
-                    .foregroundStyle(Theme.cloudQuiet)
-                    .accessibilityLabel(more.accessibilityLabel)
+                Button("Show all (\(more.value))") {
+                    model.showAllLanes = true
+                }
+                .buttonStyle(PressableStyle())
+                .font(TopBarStyle.label(10, .semibold).monospacedDigit())
+                .foregroundStyle(Theme.cloudSecondary)
+                .accessibilityLabel("Show all apps, \(more.accessibilityLabel)")
+            } else if model.showAllLanes && model.state.lanes.count > SoundDesk.readoutLimit {
+                Button("Show fewer") {
+                    model.showAllLanes = false
+                }
+                .buttonStyle(PressableStyle())
+                .font(TopBarStyle.label(10, .semibold))
+                .foregroundStyle(Theme.cloudQuiet)
             }
         }
         .padding(.horizontal, 4)
@@ -207,39 +249,106 @@ struct SoundDeskRows: View {
     }
 
     private func microphoneRow(_ row: SoundDeskReadout.Row) -> some View {
-        HStack(spacing: 8) {
-            Text(row.title)
-                .font(TopBarStyle.label(11, .semibold))
-                .foregroundStyle(Theme.cloudPrimary)
-                .lineLimit(1)
-            Spacer(minLength: 8)
-            Text(row.value)
-                .font(TopBarStyle.label(11).monospacedDigit())
-                .foregroundStyle(Theme.cloudSecondary)
-            Button(model.state.micWord == .muted ? "Unmute microphone" : "Mute microphone") {
-                model.perform(model.state.micWord == .muted ? .requestMicLive : .requestMicMute)
+        let activeInput = model.inputDevices.first(where: \.isDefault)?.name ?? "Default input"
+        return VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 8) {
+                Text(row.title)
+                    .font(TopBarStyle.label(11, .semibold))
+                    .foregroundStyle(Theme.cloudPrimary)
+                    .lineLimit(1)
+                if model.inputDevices.count > 1 {
+                    Menu {
+                        ForEach(model.inputDevices) { device in
+                            Button {
+                                model.selectInputDevice(uid: device.uid)
+                            } label: {
+                                if device.isDefault {
+                                    Label(device.name, systemImage: "checkmark")
+                                } else {
+                                    Text(device.name)
+                                }
+                            }
+                        }
+                    } label: {
+                        Text(activeInput)
+                            .font(TopBarStyle.label(10))
+                            .foregroundStyle(Theme.cloudSecondary)
+                            .lineLimit(1)
+                    }
+                    .accessibilityLabel("Input device, \(activeInput)")
+                }
+                Spacer(minLength: 8)
+                Text(row.value)
+                    .font(TopBarStyle.label(11).monospacedDigit())
+                    .foregroundStyle(model.state.micWord == .unconfirmed ? Theme.ember : Theme.cloudSecondary)
+                Button(model.state.micWord == .muted ? "Unmute microphone" : "Mute microphone") {
+                    model.perform(model.state.micWord == .muted ? .requestMicLive : .requestMicMute)
+                }
+                .buttonStyle(PressableStyle())
+                .font(TopBarStyle.label(10, .semibold))
+                .padding(.horizontal, 6)
+                .padding(.vertical, 3)
+                .contentShape(Rectangle())
+                .accessibilityIdentifier("music.soundDesk.micMute")
             }
-            .buttonStyle(PressableStyle())
-            .font(TopBarStyle.label(10, .semibold))
-            .padding(.horizontal, 6)
-            .padding(.vertical, 3)
-            .contentShape(Rectangle())
-            .accessibilityIdentifier("music.soundDesk.micMute")
+            if model.state.mic.gainAdjustable {
+                let gain = model.state.mic.gain ?? 0.5
+                HStack(spacing: 6) {
+                    Text("Input level")
+                        .font(TopBarStyle.label(9.5))
+                        .foregroundStyle(Theme.cloudQuiet)
+                    Slider(value: Binding(
+                        get: { gain },
+                        set: { model.setInputGain($0) }
+                    ), in: 0...1)
+                    .snapshotSafeSlider(value: gain, in: 0...1)
+                    .accessibilityLabel("Microphone input level")
+                    Text("\(Int((gain * 100).rounded()))%")
+                        .font(TopBarStyle.label(9.5).monospacedDigit())
+                        .foregroundStyle(Theme.cloudQuiet)
+                        .frame(width: 30, alignment: .trailing)
+                }
+            }
         }
         .accessibilityElement(children: .contain)
     }
 
-    private func laneRow(_ lane: SoundDeskNotch.Lane, routes: [SoundDesk.RouteFact]) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 8) {
+    private func laneRow(_ lane: SoundDeskNotch.Lane, routes: [SoundDesk.RouteFact], pinnedIDs: [String]) -> some View {
+        let pinIndex = pinnedIDs.firstIndex(of: lane.id)
+        return VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 6) {
                 Text(lane.title)
                     .font(TopBarStyle.label(11, .semibold))
                     .foregroundStyle(Theme.cloudPrimary)
                     .lineLimit(1)
-                Spacer(minLength: 8)
+                Spacer(minLength: 6)
                 Text(lane.value)
                     .font(TopBarStyle.label(11).monospacedDigit())
                     .foregroundStyle(Theme.cloudSecondary)
+                if let pinIndex, pinnedIDs.count > 1 {
+                    if pinIndex > 0 {
+                        Button {
+                            model.movePinnedLane(id: lane.id, delta: -1)
+                        } label: {
+                            Image(systemName: "chevron.up")
+                                .font(.system(size: 8.5, weight: .bold))
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(Theme.cloudQuiet)
+                        .accessibilityLabel("Move \(lane.title) up")
+                    }
+                    if pinIndex + 1 < pinnedIDs.count {
+                        Button {
+                            model.movePinnedLane(id: lane.id, delta: 1)
+                        } label: {
+                            Image(systemName: "chevron.down")
+                                .font(.system(size: 8.5, weight: .bold))
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(Theme.cloudQuiet)
+                        .accessibilityLabel("Move \(lane.title) down")
+                    }
+                }
                 Button(lane.muted ? "Unmute" : "Mute") {
                     model.perform(.toggleMute(id: lane.id))
                 }
@@ -274,6 +383,7 @@ struct SoundDeskRows: View {
                 get: { lane.volume },
                 set: { model.perform(.setVolume(id: lane.id, unit: $0)) }
             ), in: 0...SoundDesk.boostCeiling)
+            .snapshotSafeSlider(value: lane.volume, in: 0...SoundDesk.boostCeiling)
             .accessibilityLabel(lane.accessibilityLabel)
         }
     }

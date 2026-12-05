@@ -122,4 +122,156 @@ int32_t zeus_utils_edge_snap_zone(double px, double py, ZeusRect visible, double
 ZeusRect zeus_utils_move_frame_display(ZeusRect window, ZeusRect from_display, ZeusRect to_display);
 int32_t zeus_utils_dock_cycle_next(int32_t count, int32_t current);
 
+typedef struct {
+    double temp_c;
+    double fraction;
+} ZeusFanCurvePoint;
+
+typedef struct {
+    double target_rpm;
+    double fraction;
+    int32_t release_to_auto;
+    int32_t safety_tripped;
+} ZeusFanEvalResult;
+
+typedef struct ZeusFanControllerBox ZeusFanControllerBox;
+ZeusFanControllerBox *_Nonnull zeus_utils_fan_new(void);
+void zeus_utils_fan_free(ZeusFanControllerBox *_Nullable ptr);
+void zeus_utils_fan_reset(ZeusFanControllerBox *_Nullable ptr);
+void zeus_utils_fan_configure(ZeusFanControllerBox *_Nullable ptr, int32_t mode, double manual_rpm, double hysteresis_c, double safety_cutoff_c, double stale_timeout_s);
+void zeus_utils_fan_set_curve(ZeusFanControllerBox *_Nullable ptr, const ZeusFanCurvePoint *_Nullable points, size_t count);
+ZeusFanEvalResult zeus_utils_fan_eval(ZeusFanControllerBox *_Nullable ptr, double temp_c, double sensor_age_s, double min_rpm, double max_rpm);
+
+typedef struct ZeusTelemetryRingBox ZeusTelemetryRingBox;
+ZeusTelemetryRingBox *_Nonnull zeus_utils_telemetry_ring_new(void);
+void zeus_utils_telemetry_ring_free(ZeusTelemetryRingBox *_Nullable ptr);
+void zeus_utils_telemetry_ring_clear(ZeusTelemetryRingBox *_Nullable ptr);
+void zeus_utils_telemetry_ring_reset_session(ZeusTelemetryRingBox *_Nullable ptr);
+void zeus_utils_telemetry_ring_push(
+    ZeusTelemetryRingBox *_Nullable ptr,
+    double cpu_pct,
+    double gpu_pct,
+    double mem_pct,
+    double temp_c,
+    double fan_rpm,
+    double net_down_bps,
+    double net_up_bps,
+    uint64_t delta_down_bytes,
+    uint64_t delta_up_bytes
+);
+size_t zeus_utils_telemetry_ring_copy(const ZeusTelemetryRingBox *_Nullable ptr, int32_t channel, double *_Nullable out_ptr, size_t max_len);
+uint64_t zeus_utils_telemetry_ring_session_down(const ZeusTelemetryRingBox *_Nullable ptr);
+uint64_t zeus_utils_telemetry_ring_session_up(const ZeusTelemetryRingBox *_Nullable ptr);
+
+typedef struct {
+    double cpu_percent;
+    double gpu_percent;
+    double fan_rpm;
+    double temp_c;
+    double memory_percent;
+    uint64_t disk_low_bytes;
+    double cooldown_s;
+    uint32_t sustained_samples;
+} ZeusAlertThresholds;
+
+typedef struct {
+    double cpu_percent;
+    double gpu_percent;
+    double fan_rpm;
+    double temp_c;
+    double memory_percent;
+    int32_t memory_pressure_level;
+    uint64_t disk_free_bytes;
+    uint64_t disk_total_bytes;
+    int32_t network_online;
+} ZeusAlertSample;
+
+typedef struct ZeusAlertEngineBox ZeusAlertEngineBox;
+ZeusAlertEngineBox *_Nonnull zeus_utils_alert_engine_new(void);
+void zeus_utils_alert_engine_free(ZeusAlertEngineBox *_Nullable ptr);
+void zeus_utils_alert_engine_reset(ZeusAlertEngineBox *_Nullable ptr);
+void zeus_utils_alert_engine_set_thresholds(ZeusAlertEngineBox *_Nullable ptr, ZeusAlertThresholds thresholds);
+uint32_t zeus_utils_alert_engine_eval(ZeusAlertEngineBox *_Nullable ptr, ZeusAlertSample sample, int32_t enabled, double now_s);
+
+int32_t zeus_utils_calc_eval(
+    const uint8_t *_Nullable input_ptr,
+    size_t input_len,
+    uint8_t *_Nullable out_ptr,
+    size_t out_cap,
+    size_t *_Nullable out_written,
+    double *_Nullable out_value
+);
+int32_t zeus_utils_unit_convert(
+    const uint8_t *_Nullable input_ptr,
+    size_t input_len,
+    uint8_t *_Nullable out_ptr,
+    size_t out_cap,
+    size_t *_Nullable out_written,
+    double *_Nullable out_value
+);
+size_t zeus_utils_emoji_search(
+    const uint8_t *_Nullable query_ptr,
+    size_t query_len,
+    size_t limit,
+    uint8_t *_Nullable out_ptr,
+    size_t out_cap
+);
+int32_t zeus_utils_clean_url(
+    const uint8_t *_Nullable input_ptr,
+    size_t input_len,
+    uint8_t *_Nullable out_ptr,
+    size_t out_cap,
+    size_t *_Nullable out_written,
+    size_t *_Nullable out_stripped
+);
+size_t zeus_utils_parse_agent_logs(
+    int32_t provider_kind,
+    const uint8_t *_Nullable input_ptr,
+    size_t input_len,
+    uint8_t *_Nullable out_ptr,
+    size_t out_cap
+);
+
+typedef struct ZeusOwnedBytes {
+    uint8_t *_Nullable ptr;
+    size_t len;
+    size_t cap;
+} ZeusOwnedBytes;
+
+void zeus_utils_bytes_free(ZeusOwnedBytes buf);
+
+uint64_t zeus_utils_dir_size_bytes(
+    const uint8_t *_Nullable path_ptr,
+    size_t path_len,
+    const uint8_t *_Nullable allowed_root_ptr,
+    size_t allowed_root_len
+);
+
+ZeusOwnedBytes zeus_utils_scan_cleaner(
+    const uint8_t *_Nullable home_ptr,
+    size_t home_len,
+    const uint8_t *_Nullable installed_ids_ptr,
+    size_t installed_ids_len,
+    uint64_t min_age_days,
+    uint64_t now_epoch_s
+);
+
+ZeusOwnedBytes zeus_utils_scan_app_leftovers(
+    const uint8_t *_Nullable home_ptr,
+    size_t home_len,
+    const uint8_t *_Nullable bundle_id_ptr,
+    size_t bundle_id_len,
+    const uint8_t *_Nullable app_name_ptr,
+    size_t app_name_len,
+    uint64_t now_epoch_s
+);
+
+ZeusOwnedBytes zeus_utils_scan_messaging_downloads(
+    const uint8_t *_Nullable home_ptr,
+    size_t home_len,
+    uint64_t min_age_days,
+    uint64_t min_bytes,
+    uint64_t now_epoch_s
+);
+
 #endif

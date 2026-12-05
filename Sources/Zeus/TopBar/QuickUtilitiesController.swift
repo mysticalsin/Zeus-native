@@ -15,9 +15,14 @@ final class QuickUtilitiesController {
     private(set) var cleaningTapActive = false
     private(set) var cleaningSecondsLeft = 0
     private(set) var cleaningEscapeProgress: Double = 0
+    private(set) var cleaningOverlayStyle: CleaningLockOverlayStyle = .opaqueBlack
     private(set) var radialVisible = false
     private(set) var radialHoveredIndex: Int?
+    private(set) var radialActiveSubmenu: [RadialMenuProfilePolicy.Sector]?
     private(set) var scratchpadVisible = false
+    private(set) var scratchpadTabs = ScratchpadTabsState()
+    private(set) var quickTogglesVisible = false
+    private(set) var quitAppsVisible = false
 
     @ObservationIgnored private var lockMachine = CleaningLockMachine()
     @ObservationIgnored private var lockPanels: [NSPanel] = []
@@ -34,8 +39,23 @@ final class QuickUtilitiesController {
     @ObservationIgnored private weak var radialTopBar: TopBarModel?
 
     @ObservationIgnored private var scratchpadPanel: BorderlessKeyPanel?
+    @ObservationIgnored private var quickTogglesPanel: BorderlessKeyPanel?
+    @ObservationIgnored private var quitAppsPanel: BorderlessKeyPanel?
+    @ObservationIgnored private var quitAppsPriorBundleID: String?
 
     // MARK: Quick Toggles
+
+    var isDarkMode: Bool {
+        UserDefaults.standard.string(forKey: "AppleInterfaceStyle") == "Dark"
+    }
+
+    var showsHiddenFiles: Bool {
+        UserDefaults(suiteName: "com.apple.finder")?.bool(forKey: "AppleShowAllFiles") ?? false
+    }
+
+    var showsDesktopIcons: Bool {
+        UserDefaults(suiteName: "com.apple.finder")?.object(forKey: "CreateDesktop") as? Bool ?? true
+    }
 
     func toggleDarkMode() {
         Task.detached(priority: .userInitiated) {
@@ -47,13 +67,11 @@ final class QuickUtilitiesController {
     }
 
     func toggleHiddenFiles() {
-        let current = UserDefaults(suiteName: "com.apple.finder")?.bool(forKey: "AppleShowAllFiles") ?? false
-        runDefaultsAndRestartFinder(key: "AppleShowAllFiles", value: !current)
+        runDefaultsAndRestartFinder(key: "AppleShowAllFiles", value: !showsHiddenFiles)
     }
 
     func toggleDesktopIcons() {
-        let current = UserDefaults(suiteName: "com.apple.finder")?.object(forKey: "CreateDesktop") as? Bool ?? true
-        runDefaultsAndRestartFinder(key: "CreateDesktop", value: !current)
+        runDefaultsAndRestartFinder(key: "CreateDesktop", value: !showsDesktopIcons)
     }
 
     func toggleSystemOutputMute() {
@@ -67,6 +85,78 @@ final class QuickUtilitiesController {
         guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &device) == noErr,
               device != AudioObjectID(kAudioObjectUnknown) else { return }
         SystemVolumeControl.toggleMute(device: device)
+    }
+
+    /// Safely unmounts all mounted removable/external volumes.
+    func ejectExternalDisks(completion: @escaping @MainActor @Sendable (String) -> Void = { _ in }) {
+        let keys: [URLResourceKey] = [.volumeIsRemovableKey, .volumeIsEjectableKey, .volumeIsInternalKey, .volumeNameKey]
+        let mounted = FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: keys, options: [.skipHiddenVolumes]) ?? []
+        let removable = mounted.filter { url in
+            guard let vals = try? url.resourceValues(forKeys: Set(keys)) else { return false }
+            return (vals.volumeIsEjectable == true) || (vals.volumeIsRemovable == true)
+        }
+        guard !removable.isEmpty else {
+            completion("No external disks to eject.")
+            return
+        }
+        var ejected = 0
+        for url in removable {
+            do {
+                try NSWorkspace.shared.unmountAndEjectDevice(at: url)
+                ejected += 1
+            } catch {
+                continue
+            }
+        }
+        completion(ejected == 0 ? "Could not eject busy disks." : "Ejected \(ejected) external disk\(ejected == 1 ? "" : "s").")
+    }
+
+    /// Prompts explicitly before emptying Trash via Finder.
+    func emptyTrashConfirmed(completion: @escaping @MainActor @Sendable (String) -> Void = { _ in }) {
+        let alert = NSAlert()
+        alert.messageText = "Empty Trash?"
+        alert.informativeText = "Items in Trash will be permanently deleted."
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: "Empty Trash")
+        alert.addButton(withTitle: "Cancel")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        Task.detached(priority: .userInitiated) {
+            await Self.runProcess("/usr/bin/osascript", ["-e", "tell application \"Finder\" to empty trash"])
+            await MainActor.run { completion("Emptied Trash.") }
+        }
+    }
+
+    /// Locks the Mac screen immediately using macOS sleep-display / CGSession lock.
+    func lockScreen() {
+        Task.detached(priority: .userInitiated) {
+            let lockSession = "/System/Library/CoreServices/Menu Extras/User.menu/Contents/Resources/CGSession"
+            if FileManager.default.isExecutableFile(atPath: lockSession) {
+                await Self.runProcess(lockSession, ["-suspend"])
+            } else {
+                await Self.runProcess("/usr/bin/pmset", ["displaysleepnow"])
+            }
+        }
+    }
+
+    func openQuickToggles(topBar: TopBarModel) {
+        let size = NSSize(width: 300, height: 260)
+        let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
+        let origin = screen.map { NSPoint(x: $0.visibleFrame.midX - size.width / 2, y: $0.visibleFrame.maxY - size.height - 90) }
+            ?? NSPoint(x: 300, y: 400)
+        let panel = quickTogglesPanel ?? makeFloatingPanel(frame: NSRect(origin: origin, size: size))
+        panel.onCancel = { [weak self] in self?.closeQuickToggles() }
+        quickTogglesPanel = panel
+        panel.setFrame(NSRect(origin: origin, size: size), display: false)
+        panel.contentView = FirstMouseHostingView(rootView: QuickTogglesPanelView(controller: self, topBar: topBar))
+        ZeusWindowSharing.apply(to: panel, visibleInShare: false, surface: .zeusStandard)
+        NSApp.activate(ignoringOtherApps: true)
+        panel.makeKeyAndOrderFront(nil)
+        quickTogglesVisible = true
+    }
+
+    func closeQuickToggles() {
+        quickTogglesVisible = false
+        quickTogglesPanel?.orderOut(nil)
     }
 
     private func runDefaultsAndRestartFinder(key: String, value: Bool) {
@@ -93,12 +183,44 @@ final class QuickUtilitiesController {
         }
     }
 
-    // MARK: Quit All
+    // MARK: Quit Apps & Quit All
+
+    func runningQuitCandidates() -> [QuitAllPolicy.AppInfo] {
+        let own = Bundle.main.bundleIdentifier ?? ""
+        return NSWorkspace.shared.runningApplications.compactMap { app in
+            guard app.activationPolicy == .regular,
+                  let id = app.bundleIdentifier,
+                  id != own,
+                  !QuitAllPolicy.alwaysProtected.contains(id) else { return nil }
+            return QuitAllPolicy.AppInfo(bundleID: id, name: app.localizedName ?? id, isRegular: true)
+        }.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    func quitApp(bundleID: String) -> Bool {
+        guard let app = NSWorkspace.shared.runningApplications.first(where: { $0.bundleIdentifier == bundleID }) else { return false }
+        return app.terminate()
+    }
+
+    func excludedQuitApps() -> Set<String> {
+        QuitAllPolicy.parseExcluded(SettingsStore.shared.string(QuitAllPolicy.excludedAppsSettingID))
+    }
+
+    func toggleExcludedQuitApp(_ bundleID: String) {
+        var current = excludedQuitApps()
+        if current.contains(bundleID) {
+            current.remove(bundleID)
+        } else {
+            current.insert(bundleID)
+        }
+        SettingsStore.shared.set(QuitAllPolicy.excludedAppsSettingID, current.sorted().joined(separator: ", "))
+    }
 
     @discardableResult
-    func quitAllApps(excluded: Set<String> = []) -> Int {
+    func quitAllApps(excluded: Set<String> = [], excludeFrontmost: Bool = false) -> Int {
         let own = Bundle.main.bundleIdentifier ?? ""
         let running = NSWorkspace.shared.runningApplications
+        let currentFront = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+        let frontBundle = (currentFront != nil && currentFront != own) ? currentFront : quitAppsPriorBundleID
         let infos = running.compactMap { app -> QuitAllPolicy.AppInfo? in
             guard let id = app.bundleIdentifier else { return nil }
             return QuitAllPolicy.AppInfo(
@@ -107,7 +229,16 @@ final class QuickUtilitiesController {
                 isRegular: app.activationPolicy == .regular
             )
         }
-        let targets = Set(QuitAllPolicy.targets(running: infos, ownBundleID: own, userExcluded: excluded).map(\.bundleID))
+        let allExcluded = excluded.union(excludedQuitApps())
+        let targets = Set(
+            QuitAllPolicy.targets(
+                running: infos,
+                ownBundleID: own,
+                userExcluded: allExcluded,
+                frontmostBundleID: frontBundle,
+                excludeFrontmost: excludeFrontmost
+            ).map(\.bundleID)
+        )
         var count = 0
         for app in running {
             guard let id = app.bundleIdentifier, targets.contains(id) else { continue }
@@ -116,7 +247,90 @@ final class QuickUtilitiesController {
         return count
     }
 
-    // MARK: Scratchpad
+    func openQuitApps(topBar: TopBarModel) {
+        let own = Bundle.main.bundleIdentifier
+        if let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier, front != own {
+            quitAppsPriorBundleID = front
+        }
+        let size = NSSize(width: 340, height: 320)
+        let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
+        let origin = screen.map { NSPoint(x: $0.visibleFrame.midX - size.width / 2, y: $0.visibleFrame.maxY - size.height - 90) }
+            ?? NSPoint(x: 300, y: 400)
+        let panel = quitAppsPanel ?? makeFloatingPanel(frame: NSRect(origin: origin, size: size))
+        panel.onCancel = { [weak self] in self?.closeQuitApps() }
+        quitAppsPanel = panel
+        panel.setFrame(NSRect(origin: origin, size: size), display: false)
+        panel.contentView = FirstMouseHostingView(rootView: QuitAppsPanelView(controller: self, topBar: topBar))
+        ZeusWindowSharing.apply(to: panel, visibleInShare: false, surface: .zeusStandard)
+        NSApp.activate(ignoringOtherApps: true)
+        panel.makeKeyAndOrderFront(nil)
+        quitAppsVisible = true
+    }
+
+    func closeQuitApps() {
+        quitAppsVisible = false
+        quitAppsPriorBundleID = nil
+        quitAppsPanel?.orderOut(nil)
+    }
+
+    // MARK: Multi-Tab Scratchpad
+
+    private static var scratchpadTabsURL: URL {
+        ZeusPaths.supportDirectory.appendingPathComponent("scratchpad-tabs.json")
+    }
+
+    private func loadScratchpadTabs(topBar: TopBarModel) {
+        if !TopBarStyle.isSnapshot,
+           let data = try? Data(contentsOf: Self.scratchpadTabsURL),
+           let decoded = try? JSONDecoder().decode(ScratchpadTabsState.self, from: data),
+           !decoded.tabs.isEmpty {
+            scratchpadTabs = decoded
+        } else if scratchpadTabs.tabs.count == 1 && scratchpadTabs.tabs[0].body.isEmpty && !topBar.note.isEmpty {
+            scratchpadTabs.updateActiveBody(topBar.note)
+        }
+    }
+
+    func persistScratchpadTabs(syncing topBar: TopBarModel?) {
+        if let topBar, scratchpadTabs.activeTabID == scratchpadTabs.tabs.first?.id {
+            topBar.note = scratchpadTabs.activeTab.body
+        }
+        guard !TopBarStyle.isSnapshot, !StartupPolicy.current.isQA,
+              let data = try? JSONEncoder().encode(scratchpadTabs) else { return }
+        let url = Self.scratchpadTabsURL
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? data.write(to: url, options: .atomic)
+    }
+
+    func addScratchpadTab(topBar: TopBarModel) {
+        _ = scratchpadTabs.addTab()
+        persistScratchpadTabs(syncing: topBar)
+    }
+
+    func selectScratchpadTab(_ id: UUID) {
+        if scratchpadTabs.tabs.contains(where: { $0.id == id }) {
+            scratchpadTabs.activeTabID = id
+        }
+    }
+
+    func updateActiveScratchpadBody(_ text: String, topBar: TopBarModel) {
+        scratchpadTabs.updateActiveBody(text)
+        persistScratchpadTabs(syncing: topBar)
+    }
+
+    func removeScratchpadTab(_ id: UUID, topBar: TopBarModel) {
+        scratchpadTabs.removeTab(id: id)
+        persistScratchpadTabs(syncing: topBar)
+    }
+
+    func exportActiveScratchpadTab(ext: String = "md") {
+        let tab = scratchpadTabs.activeTab
+        let savePanel = NSSavePanel()
+        savePanel.nameFieldStringValue = ScratchpadTabsState.safeExportFilename(title: tab.title, ext: ext)
+        savePanel.canCreateDirectories = true
+        if savePanel.runModal() == .OK, let dest = savePanel.url {
+            try? tab.body.write(to: dest, atomically: true, encoding: .utf8)
+        }
+    }
 
     func toggleScratchpad(topBar: TopBarModel) {
         if scratchpadVisible {
@@ -127,7 +341,8 @@ final class QuickUtilitiesController {
     }
 
     func openScratchpad(topBar: TopBarModel) {
-        let size = NSSize(width: 340, height: 240)
+        loadScratchpadTabs(topBar: topBar)
+        let size = NSSize(width: 420, height: 300)
         let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
         let origin = screen.map { NSPoint(x: $0.visibleFrame.midX - size.width / 2, y: $0.visibleFrame.maxY - size.height - 90) }
             ?? NSPoint(x: 300, y: 400)
@@ -135,7 +350,7 @@ final class QuickUtilitiesController {
         panel.onCancel = { [weak self] in self?.closeScratchpad() }
         scratchpadPanel = panel
         panel.setFrame(NSRect(origin: origin, size: size), display: false)
-        panel.contentView = FirstMouseHostingView(rootView: ScratchpadView(topBar: topBar) { [weak self] in
+        panel.contentView = FirstMouseHostingView(rootView: ScratchpadView(controller: self, topBar: topBar) { [weak self] in
             self?.closeScratchpad()
         })
         let visibleInShare = ZeusWindowSharing.policy(
@@ -154,7 +369,7 @@ final class QuickUtilitiesController {
         scratchpadPanel?.orderOut(nil)
     }
 
-    // MARK: Radial Menu (static list under Reduce Motion)
+    // MARK: Radial Menu (profiles + submenus; static list under Reduce Motion)
 
     struct RadialAction: Identifiable {
         let id: String
@@ -171,6 +386,12 @@ final class QuickUtilitiesController {
         RadialAction(id: "scratchpad", title: "Note", symbol: "square.and.pencil"),
     ]
 
+    var activeRadialSectors: [RadialMenuProfilePolicy.Sector] {
+        if let submenu = radialActiveSubmenu { return submenu }
+        let profile = SettingsStore.shared.string(RadialMenuGeometry.profileSettingID)
+        return RadialMenuProfilePolicy.sectors(forProfile: profile)
+    }
+
     func toggleRadialMenu(topBar: TopBarModel) {
         if radialVisible {
             closeRadialMenu()
@@ -182,12 +403,13 @@ final class QuickUtilitiesController {
     func openRadialMenu(topBar: TopBarModel) {
         radialTopBar = topBar
         radialHoveredIndex = nil
+        radialActiveSubmenu = nil
         let currentPID = NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0
         if currentPID != ProcessInfo.processInfo.processIdentifier {
             radialPriorPID = currentPID
         }
         let mouse = NSEvent.mouseLocation
-        let size: NSSize = Motion.reduced ? NSSize(width: 216, height: 282) : NSSize(width: 240, height: 240)
+        let size: NSSize = Motion.reduced ? NSSize(width: 224, height: 300) : NSSize(width: 248, height: 248)
         var x = mouse.x - size.width / 2
         var y = mouse.y - size.height / 2
         if let visible = (NSScreen.screens.first { $0.frame.contains(mouse) } ?? NSScreen.main)?.visibleFrame {
@@ -226,11 +448,26 @@ final class QuickUtilitiesController {
     func closeRadialMenu() {
         radialVisible = false
         radialHoveredIndex = nil
+        radialActiveSubmenu = nil
         for monitor in radialMonitors { NSEvent.removeMonitor(monitor) }
         radialMonitors.removeAll()
         if let radialResignObserver { NotificationCenter.default.removeObserver(radialResignObserver) }
         radialResignObserver = nil
         radialPanel?.orderOut(nil)
+    }
+
+    func triggerRadialSector(_ sector: RadialMenuProfilePolicy.Sector) {
+        if !sector.submenu.isEmpty {
+            radialActiveSubmenu = sector.submenu
+            radialHoveredIndex = nil
+            return
+        }
+        triggerRadialAction(RadialAction(id: sector.id, title: sector.title, symbol: sector.symbol))
+    }
+
+    func popRadialSubmenu() {
+        radialActiveSubmenu = nil
+        radialHoveredIndex = nil
     }
 
     func triggerRadialAction(_ action: RadialAction) {
@@ -240,18 +477,43 @@ final class QuickUtilitiesController {
         guard let topBar else { return }
         switch action.id {
         case "search": CommandBarController.shared.open(topBar: topBar)
+        case "captureSelector": CaptureEditorController.shared.openSelector(topBar: topBar)
         case "ocr": ScreenUtilitiesController.shared.startRegionOCR(topBar: topBar)
+        case "qr": ScreenUtilitiesController.shared.startQRScan(topBar: topBar)
         case "color": ScreenUtilitiesController.shared.pickColor(topBar: topBar)
+        case "mediaTools": MediaToolsController.shared.open(topBar: topBar)
         case "pastePlain": ScreenUtilitiesController.pasteWithoutFormatting(topBar: topBar, targetPID: priorPID)
-        case "fill":
+        case "cameraPreview": CameraPreviewController.shared.toggle()
+        case "micMute": SoundDeskModel.shared.toggleMicrophoneMute()
+        case "outputMute": toggleSystemOutputMute()
+        case "cycleOutput":
+            let devices = OutputDevices.all()
+            if devices.count > 1, let cur = devices.firstIndex(where: \.isDefault) {
+                let next = devices[(cur + 1) % devices.count]
+                OutputDevices.setDefault(next.id)
+                topBar.show(.hint("Output: \(next.name)"))
+            }
+        case "fill", "snapLeft", "snapRight", "snapCenter", "moveNextDisplay", "restoreWindow":
+            let actionID = action.id
+            let runWindowAction: @MainActor () -> Void = {
+                switch actionID {
+                case "fill": _ = TilingController.shared.fillFocusedWindow()
+                case "snapLeft": _ = MenuBarSnapWindow.snap(zone: .leftHalf)
+                case "snapRight": _ = MenuBarSnapWindow.snap(zone: .rightHalf)
+                case "snapCenter": _ = MenuBarSnapWindow.snap(zone: .center)
+                case "moveNextDisplay": _ = MenuBarSnapWindow.moveToDisplay(delta: 1)
+                case "restoreWindow": _ = MenuBarSnapWindow.restorePreviousFrame()
+                default: break
+                }
+            }
             if priorPID > 0, priorPID != ProcessInfo.processInfo.processIdentifier {
                 NSRunningApplication(processIdentifier: priorPID)?.activate()
                 Task { @MainActor in
                     try? await Task.sleep(for: .milliseconds(60))
-                    _ = TilingController.shared.fillFocusedWindow()
+                    runWindowAction()
                 }
             } else {
-                _ = TilingController.shared.fillFocusedWindow()
+                runWindowAction()
             }
         case "scratchpad": openScratchpad(topBar: topBar)
         default: break
@@ -261,13 +523,15 @@ final class QuickUtilitiesController {
     private func updateRadialHover(at screenPoint: NSPoint) {
         let dx = Double(screenPoint.x - radialCenter.x)
         let dy = Double(screenPoint.y - radialCenter.y)
-        radialHoveredIndex = RadialMenuGeometry.sectorIndex(dx: dx, dy: dy, count: Self.radialActions.count)
+        radialHoveredIndex = RadialMenuGeometry.sectorIndex(dx: dx, dy: dy, count: activeRadialSectors.count)
     }
 
     // MARK: Cleaning Lock
 
     func startCleaningLock(duration: TimeInterval = CleaningLockMachine.defaultMaxDuration) {
         stopCleaningLock()
+        let style = CleaningLockOverlayStyle.resolve(SettingsStore.shared.string(CleaningLockOverlayStyle.settingID))
+        cleaningOverlayStyle = style
         lockMachine = CleaningLockMachine(maxDuration: duration)
         lockMachine.lock(at: Date())
         cleaningLocked = true
@@ -275,17 +539,26 @@ final class QuickUtilitiesController {
         cleaningSecondsLeft = lockMachine.remainingSeconds(at: Date())
         cleaningEscapeProgress = 0
 
-        for screen in NSScreen.screens {
+        let targetScreens = style == .opaqueBlack ? NSScreen.screens : [NSScreen.main ?? NSScreen.screens.first].compactMap { $0 }
+        for screen in targetScreens {
+            let panelRect: NSRect = style == .opaqueBlack
+                ? screen.frame
+                : NSRect(
+                    x: screen.visibleFrame.midX - 180,
+                    y: screen.visibleFrame.maxY - 128,
+                    width: 360,
+                    height: 92
+                )
             let panel = CleaningLockPanel(
-                contentRect: screen.frame,
+                contentRect: panelRect,
                 styleMask: [.borderless],
                 backing: .buffered,
                 defer: false
             )
             panel.animationBehavior = .none
-            panel.isOpaque = false
-            panel.backgroundColor = NSColor.black.withAlphaComponent(0.32)
-            panel.hasShadow = false
+            panel.isOpaque = style == .opaqueBlack
+            panel.backgroundColor = style == .opaqueBlack ? NSColor.black : NSColor.clear
+            panel.hasShadow = style == .compactIndicator
             panel.hidesOnDeactivate = false
             panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.screenSaverWindow)))
             panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
@@ -562,12 +835,16 @@ private final class CleaningLockTapRunner: @unchecked Sendable {
 }
 
 private struct ScratchpadView: View {
+    let controller: QuickUtilitiesController
     let topBar: TopBarModel
     let onClose: () -> Void
+    @State private var previewMarkdown = false
+
+    private var activeTab: ScratchpadTab { controller.scratchpadTabs.activeTab }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack {
+            HStack(spacing: 6) {
                 Image(systemName: "square.and.pencil")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(Theme.accent)
@@ -575,11 +852,25 @@ private struct ScratchpadView: View {
                     .font(TopBarStyle.label(12, .bold))
                     .foregroundStyle(Theme.cloudPrimary)
                 Spacer()
-                Button("Copy") {
-                    ScreenUtilitiesController.copyPlainString(topBar.note, topBar: topBar)
+                Button(previewMarkdown ? "Edit" : "Preview") {
+                    previewMarkdown.toggle()
                 }
                 .buttonStyle(PressableStyle())
-                .font(TopBarStyle.label(10.5, .semibold))
+                .font(TopBarStyle.label(10, .semibold))
+                .foregroundStyle(previewMarkdown ? Theme.accent : Theme.cloudSecondary)
+                Button("Copy") {
+                    ScreenUtilitiesController.copyPlainString(activeTab.body, topBar: topBar)
+                }
+                .buttonStyle(PressableStyle())
+                .font(TopBarStyle.label(10, .semibold))
+                .foregroundStyle(Theme.cloudSecondary)
+                Menu("Export") {
+                    Button("Markdown (.md)") { controller.exportActiveScratchpadTab(ext: "md") }
+                    Button("Plain Text (.txt)") { controller.exportActiveScratchpadTab(ext: "txt") }
+                }
+                .menuStyle(.borderlessButton)
+                .font(TopBarStyle.label(10, .semibold))
+                .fixedSize()
                 Button {
                     onClose()
                 } label: {
@@ -592,12 +883,75 @@ private struct ScratchpadView: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Close scratchpad")
             }
-            TextEditor(text: Binding(get: { topBar.note }, set: { topBar.note = $0 }))
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 4) {
+                    ForEach(controller.scratchpadTabs.tabs) { tab in
+                        let selected = tab.id == activeTab.id
+                        HStack(spacing: 4) {
+                            Button(tab.title) {
+                                controller.selectScratchpadTab(tab.id)
+                            }
+                            .buttonStyle(.plain)
+                            .font(TopBarStyle.label(10, selected ? .semibold : .medium))
+                            .foregroundStyle(selected ? .white : Theme.cloudSecondary)
+                            if controller.scratchpadTabs.tabs.count > 1 {
+                                Button {
+                                    controller.removeScratchpadTab(tab.id, topBar: topBar)
+                                } label: {
+                                    Image(systemName: "xmark")
+                                        .font(.system(size: 8, weight: .bold))
+                                        .foregroundStyle(Theme.cloudQuiet)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("Close \(tab.title)")
+                            }
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(Capsule().fill(Color.white.opacity(selected ? 0.16 : 0.06)))
+                    }
+                    if controller.scratchpadTabs.tabs.count < ScratchpadTabsState.maxTabs {
+                        Button {
+                            controller.addScratchpadTab(topBar: topBar)
+                        } label: {
+                            Image(systemName: "plus")
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundStyle(Theme.cloudSecondary)
+                                .frame(width: 22, height: 22)
+                                .background(Circle().fill(Color.white.opacity(0.08)))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("New note tab")
+                    }
+                }
+            }
+
+            if previewMarkdown {
+                ScrollView {
+                    let rendered: AttributedString = (try? AttributedString(
+                        markdown: activeTab.body.isEmpty ? "_Empty note_" : activeTab.body,
+                        options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+                    )) ?? AttributedString(activeTab.body)
+                    Text(rendered)
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(Theme.cloudPrimary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .textSelection(.enabled)
+                        .padding(8)
+                }
+                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.06)))
+            } else {
+                TextEditor(text: Binding(
+                    get: { activeTab.body },
+                    set: { controller.updateActiveScratchpadBody($0, topBar: topBar) }
+                ))
                 .font(.system(size: 12.5))
                 .foregroundStyle(Theme.cloudPrimary)
                 .scrollContentBackground(.hidden)
                 .padding(8)
                 .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.06)))
+            }
         }
         .padding(14)
         .background(
@@ -620,9 +974,21 @@ private struct RadialMenuView: View {
     }
 
     private var reducedList: some View {
-        VStack(spacing: 4) {
+        let sectors = controller.activeRadialSectors
+        return VStack(spacing: 4) {
             HStack {
-                Text("Quick actions")
+                if controller.radialActiveSubmenu != nil {
+                    Button {
+                        controller.popRadialSubmenu()
+                    } label: {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(Theme.cloudSecondary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Back to main radial menu")
+                }
+                Text(controller.radialActiveSubmenu != nil ? "Submenu" : "Quick actions")
                     .font(TopBarStyle.label(11, .semibold))
                     .foregroundStyle(Theme.cloudQuiet)
                 Spacer()
@@ -641,14 +1007,19 @@ private struct RadialMenuView: View {
             }
             .padding(.horizontal, 4)
             .padding(.bottom, 2)
-            ForEach(QuickUtilitiesController.radialActions) { action in
+            ForEach(sectors) { sector in
                 Button {
-                    controller.triggerRadialAction(action)
+                    controller.triggerRadialSector(sector)
                 } label: {
                     HStack(spacing: 8) {
-                        Image(systemName: action.symbol).frame(width: 18)
-                        Text(action.title).font(TopBarStyle.label(12, .semibold))
+                        Image(systemName: sector.symbol).frame(width: 18)
+                        Text(sector.title).font(TopBarStyle.label(12, .semibold))
                         Spacer()
+                        if !sector.submenu.isEmpty {
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 9, weight: .semibold))
+                                .foregroundStyle(Theme.cloudQuiet)
+                        }
                     }
                     .foregroundStyle(Theme.cloudPrimary)
                     .padding(.horizontal, 12)
@@ -664,19 +1035,23 @@ private struct RadialMenuView: View {
     }
 
     private var radialRing: some View {
-        let actions = QuickUtilitiesController.radialActions
+        let sectors = controller.activeRadialSectors
         return ZStack {
             Circle()
                 .fill(Color.black.opacity(0.88))
                 .overlay(Circle().strokeBorder(Color.white.opacity(0.16), lineWidth: 1))
-                .frame(width: 224, height: 224)
-            ForEach(Array(actions.enumerated()), id: \.element.id) { index, action in
-                radialButton(index: index, total: actions.count, action: action)
+                .frame(width: 232, height: 232)
+            ForEach(Array(sectors.enumerated()), id: \.element.id) { index, sector in
+                radialButton(index: index, total: sectors.count, sector: sector)
             }
             Button {
-                controller.closeRadialMenu()
+                if controller.radialActiveSubmenu != nil {
+                    controller.popRadialSubmenu()
+                } else {
+                    controller.closeRadialMenu()
+                }
             } label: {
-                Image(systemName: "xmark")
+                Image(systemName: controller.radialActiveSubmenu != nil ? "chevron.left" : "xmark")
                     .font(.system(size: 11, weight: .bold))
                     .foregroundStyle(Theme.cloudSecondary)
                     .frame(width: 34, height: 34)
@@ -684,27 +1059,28 @@ private struct RadialMenuView: View {
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Cancel radial menu")
+            .accessibilityLabel(controller.radialActiveSubmenu != nil ? "Back" : "Cancel radial menu")
         }
     }
 
-    private func radialButton(index: Int, total: Int, action: QuickUtilitiesController.RadialAction) -> some View {
+    private func radialButton(index: Int, total: Int, sector: RadialMenuProfilePolicy.Sector) -> some View {
         let angle = (Double(index) / Double(max(1, total))) * 2 * .pi - .pi / 2
-        let radius = 74.0
+        let radius = 76.0
         let active = controller.radialHoveredIndex == index
         let xOffset = CGFloat(cos(angle) * radius)
         let yOffset = CGFloat(sin(angle) * radius)
         return Button {
-            controller.triggerRadialAction(action)
+            controller.triggerRadialSector(sector)
         } label: {
             VStack(spacing: 3) {
-                Image(systemName: action.symbol)
+                Image(systemName: sector.symbol)
                     .font(.system(size: 14, weight: .semibold))
-                Text(action.title)
+                Text(sector.title)
                     .font(TopBarStyle.label(9.5, .semibold))
+                    .lineLimit(1)
             }
             .foregroundStyle(active ? Color.black : Theme.cloudPrimary)
-            .frame(width: 58, height: 50)
+            .frame(width: 60, height: 50)
             .background(
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .fill(active ? Theme.accent : Color.white.opacity(0.08))
@@ -716,40 +1092,259 @@ private struct RadialMenuView: View {
     }
 }
 
+private struct QuickTogglesPanelView: View {
+    let controller: QuickUtilitiesController
+    let topBar: TopBarModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Image(systemName: "switch.2")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Theme.accent)
+                Text("Quick Toggles")
+                    .font(TopBarStyle.label(12, .bold))
+                    .foregroundStyle(Theme.cloudPrimary)
+                Spacer()
+                Button {
+                    controller.closeQuickToggles()
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 14))
+                        .foregroundStyle(Theme.cloudQuiet)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Close quick toggles")
+            }
+
+            toggleRow("Dark Mode", badge: controller.isDarkMode ? "Dark" : "Light", symbol: "moon.fill") {
+                controller.toggleDarkMode()
+            }
+            toggleRow("Hidden Files", badge: controller.showsHiddenFiles ? "Shown" : "Hidden", symbol: "eye") {
+                controller.toggleHiddenFiles()
+            }
+            toggleRow("Desktop Icons", badge: controller.showsDesktopIcons ? "Shown" : "Hidden", symbol: "menubar.dock.rectangle") {
+                controller.toggleDesktopIcons()
+            }
+            toggleRow("Output Audio", badge: "Mute", symbol: "speaker.slash") {
+                controller.toggleSystemOutputMute()
+            }
+            toggleRow("Eject External Disks", badge: "Run", symbol: "eject.fill") {
+                controller.ejectExternalDisks { msg in topBar.show(.hint(msg)) }
+            }
+            toggleRow("Empty Trash", badge: "Confirm", symbol: "trash") {
+                controller.emptyTrashConfirmed { msg in topBar.show(.hint(msg)) }
+            }
+            toggleRow("Lock Screen", badge: "Now", symbol: "lock.fill") {
+                controller.closeQuickToggles()
+                controller.lockScreen()
+            }
+        }
+        .padding(14)
+        .background(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(Color.black.opacity(0.95))
+                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
+        )
+    }
+
+    private func toggleRow(_ title: String, badge: String, symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Image(systemName: symbol)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Theme.accent)
+                    .frame(width: 16)
+                Text(title)
+                    .font(TopBarStyle.label(11.5, .medium))
+                    .foregroundStyle(Theme.cloudPrimary)
+                Spacer()
+                Text(badge)
+                    .font(TopBarStyle.label(9.5, .semibold))
+                    .foregroundStyle(Theme.cloudSecondary)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 2)
+                    .background(Capsule().fill(Color.white.opacity(0.1)))
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.white.opacity(0.05)))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+private struct QuitAppsPanelView: View {
+    let controller: QuickUtilitiesController
+    let topBar: TopBarModel
+    @State private var apps: [QuitAllPolicy.AppInfo] = []
+    @State private var excluded: Set<String> = []
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Image(systemName: "xmark.app")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Theme.accent)
+                Text("Quit Apps")
+                    .font(TopBarStyle.label(12, .bold))
+                    .foregroundStyle(Theme.cloudPrimary)
+                Spacer()
+                Button {
+                    controller.closeQuitApps()
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 14))
+                        .foregroundStyle(Theme.cloudQuiet)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Close quit apps")
+            }
+
+            HStack(spacing: 6) {
+                Button("Quit All") {
+                    let count = controller.quitAllApps()
+                    topBar.show(.hint(count == 0 ? "No other apps to quit." : "Asked \(count) apps to quit."))
+                    reload()
+                }
+                .buttonStyle(GSButtonStyle())
+                Button("Quit All Except Front") {
+                    let count = controller.quitAllApps(excludeFrontmost: true)
+                    topBar.show(.hint(count == 0 ? "No background apps to quit." : "Asked \(count) apps to quit."))
+                    reload()
+                }
+                .buttonStyle(GSButtonStyle())
+                Spacer()
+            }
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(apps, id: \.bundleID) { app in
+                        let isProtected = excluded.contains(app.bundleID)
+                        HStack(spacing: 6) {
+                            Text(app.name)
+                                .font(TopBarStyle.label(11, .medium))
+                                .foregroundStyle(Theme.cloudPrimary)
+                                .lineLimit(1)
+                            Spacer(minLength: 0)
+                            Button(isProtected ? "Kept" : "Keep") {
+                                controller.toggleExcludedQuitApp(app.bundleID)
+                                reload()
+                            }
+                            .buttonStyle(PressableStyle())
+                            .font(TopBarStyle.label(9.5, .semibold))
+                            .foregroundStyle(isProtected ? Theme.accent : Theme.cloudQuiet)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Capsule().fill(Color.white.opacity(isProtected ? 0.14 : 0.06)))
+                            Button("Quit") {
+                                _ = controller.quitApp(bundleID: app.bundleID)
+                                reload()
+                            }
+                            .buttonStyle(PressableStyle())
+                            .font(TopBarStyle.label(9.5, .semibold))
+                            .foregroundStyle(Theme.cloudPrimary)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 2)
+                            .background(Capsule().fill(Color.white.opacity(0.1)))
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 5)
+                        .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.white.opacity(0.05)))
+                    }
+                    if apps.isEmpty {
+                        Text("No other running apps.")
+                            .font(TopBarStyle.label(11))
+                            .foregroundStyle(Theme.cloudQuiet)
+                            .padding(.vertical, 8)
+                    }
+                }
+            }
+        }
+        .padding(14)
+        .background(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(Color.black.opacity(0.95))
+                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
+        )
+        .onAppear { reload() }
+    }
+
+    private func reload() {
+        apps = controller.runningQuitCandidates()
+        excluded = controller.excludedQuitApps()
+    }
+}
+
 private struct CleaningLockOverlayView: View {
     let controller: QuickUtilitiesController
 
     var body: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "lock.rectangle.fill")
-                .font(.system(size: 32, weight: .semibold))
-                .foregroundStyle(Theme.accent)
-            Text("Keyboard cleaning lock active")
-                .font(.system(size: 18, weight: .bold))
-                .foregroundStyle(.white)
-            Text("Hold Escape for 2 seconds to unlock, or wait \(controller.cleaningSecondsLeft)s.")
-                .font(.system(size: 13, weight: .medium).monospacedDigit())
-                .foregroundStyle(Color.white.opacity(0.75))
-            if controller.cleaningEscapeProgress > 0 {
-                ProgressView(value: controller.cleaningEscapeProgress)
-                    .frame(width: 180)
-                    .tint(Theme.accent)
-            }
-            if !controller.cleaningTapActive {
-                Button("Unlock now") {
-                    controller.stopCleaningLock()
+        if controller.cleaningOverlayStyle == .compactIndicator {
+            HStack(spacing: 12) {
+                Image(systemName: "lock.rectangle.fill")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(Theme.accent)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Cleaning Lock Active")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(.white)
+                    Text("Hold Esc 2s to unlock (\(controller.cleaningSecondsLeft)s)")
+                        .font(.system(size: 11, weight: .medium).monospacedDigit())
+                        .foregroundStyle(Color.white.opacity(0.75))
+                    if controller.cleaningEscapeProgress > 0 {
+                        ProgressView(value: controller.cleaningEscapeProgress)
+                            .frame(width: 160)
+                            .tint(Theme.accent)
+                    }
                 }
-                .buttonStyle(.borderedProminent)
-                .padding(.top, 4)
+                Spacer(minLength: 0)
+                if !controller.cleaningTapActive {
+                    Button("Unlock") { controller.stopCleaningLock() }
+                        .buttonStyle(.borderedProminent)
+                }
             }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .background(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(Color.black.opacity(0.92))
+                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.white.opacity(0.16), lineWidth: 1))
+            )
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            VStack(spacing: 12) {
+                Image(systemName: "lock.rectangle.fill")
+                    .font(.system(size: 32, weight: .semibold))
+                    .foregroundStyle(Theme.accent)
+                Text("Keyboard cleaning lock active")
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundStyle(.white)
+                Text("Hold Escape for 2 seconds to unlock, or wait \(controller.cleaningSecondsLeft)s.")
+                    .font(.system(size: 13, weight: .medium).monospacedDigit())
+                    .foregroundStyle(Color.white.opacity(0.75))
+                if controller.cleaningEscapeProgress > 0 {
+                    ProgressView(value: controller.cleaningEscapeProgress)
+                        .frame(width: 180)
+                        .tint(Theme.accent)
+                }
+                if !controller.cleaningTapActive {
+                    Button("Unlock now") {
+                        controller.stopCleaningLock()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .padding(.top, 4)
+                }
+            }
+            .padding(24)
+            .background(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(Color.black.opacity(0.95))
+                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.white.opacity(0.16), lineWidth: 1))
+            )
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color.black)
         }
-        .padding(24)
-        .background(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(Color.black.opacity(0.88))
-                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.white.opacity(0.16), lineWidth: 1))
-        )
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 

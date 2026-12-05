@@ -19,6 +19,11 @@ public enum RecordlyExportPlan {
         public let start: Double
         public let end: Double
         public var duration: Double { end - start }
+
+        public init(start: Double, end: Double) {
+            self.start = start
+            self.end = end
+        }
     }
 
     public struct GIFSchedule: Equatable, Sendable {

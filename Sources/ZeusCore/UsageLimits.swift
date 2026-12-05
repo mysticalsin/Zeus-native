@@ -3,10 +3,28 @@ import Foundation
 /// Coding agents whose usage ZEUS reads from their own local logs. Nothing is fetched from
 /// the network and no credentials are read.
 public enum UsageProvider: String, Codable, CaseIterable, Identifiable, Sendable {
-    case claude, codex
+    case claude, codex, opencode, copilot, cursor
 
     public var id: String { rawValue }
-    public var title: String { self == .claude ? "Claude Code" : "Codex" }
+    public var title: String {
+        switch self {
+        case .claude: "Claude Code"
+        case .codex: "Codex"
+        case .opencode: "OpenCode"
+        case .copilot: "GitHub Copilot"
+        case .cursor: "Cursor"
+        }
+    }
+
+    public var symbol: String {
+        switch self {
+        case .claude: "sparkle"
+        case .codex: "chevron.left.forwardslash.chevron.right"
+        case .opencode: "terminal"
+        case .copilot: "airplane"
+        case .cursor: "cursorarrow.rays"
+        }
+    }
 }
 
 /// Tokens of one model response.
@@ -32,8 +50,9 @@ public struct UsageEntry: Equatable, Sendable {
     public var output: Int
     public var cacheWrite: Int
     public var cacheRead: Int
+    public var project: String?
 
-    public init(provider: UsageProvider, date: Date, model: String, input: Int, output: Int, cacheWrite: Int = 0, cacheRead: Int = 0) {
+    public init(provider: UsageProvider, date: Date, model: String, input: Int, output: Int, cacheWrite: Int = 0, cacheRead: Int = 0, project: String? = nil) {
         self.provider = provider
         self.date = date
         self.model = model
@@ -41,6 +60,7 @@ public struct UsageEntry: Equatable, Sendable {
         self.output = output
         self.cacheWrite = cacheWrite
         self.cacheRead = cacheRead
+        self.project = project
     }
 
     public var total: Int { input + output + cacheWrite + cacheRead }
@@ -393,6 +413,25 @@ public struct ProviderUsage: Equatable, Sendable {
         public var resetsAt: Date?
         /// True when the fraction is ZEUS's estimate rather than the provider's own number.
         public var estimated: Bool
+
+        public init(label: String, fraction: Double?, tokens: Int?, resetsAt: Date?, estimated: Bool) {
+            self.label = label
+            self.fraction = fraction
+            self.tokens = tokens
+            self.resetsAt = resetsAt
+            self.estimated = estimated
+        }
+    }
+
+    public struct BreakdownRow: Equatable, Sendable, Identifiable {
+        public var name: String
+        public var tokens: Int
+        public var id: String { name }
+
+        public init(name: String, tokens: Int) {
+            self.name = name
+            self.tokens = tokens
+        }
     }
 
     public var provider: UsageProvider
@@ -405,6 +444,37 @@ public struct ProviderUsage: Equatable, Sendable {
     public var topModel: String?
     public var lastActivity: Date?
     public var plan: String?
+    public var byModel: [BreakdownRow]
+    public var byProject: [BreakdownRow]
+    public var bankedResets: [Date]
+
+    public init(
+        provider: UsageProvider,
+        meters: [Meter],
+        todayTokens: Int,
+        weekTokens: Int,
+        weekCost: Double,
+        daily: [Int],
+        topModel: String?,
+        lastActivity: Date?,
+        plan: String?,
+        byModel: [BreakdownRow] = [],
+        byProject: [BreakdownRow] = [],
+        bankedResets: [Date] = []
+    ) {
+        self.provider = provider
+        self.meters = meters
+        self.todayTokens = todayTokens
+        self.weekTokens = weekTokens
+        self.weekCost = weekCost
+        self.daily = daily
+        self.topModel = topModel
+        self.lastActivity = lastActivity
+        self.plan = plan
+        self.byModel = byModel
+        self.byProject = byProject
+        self.bankedResets = bankedResets
+    }
 
     public var hasData: Bool { lastActivity != nil || !meters.isEmpty }
 
@@ -420,7 +490,7 @@ public enum UsageSummary {
     /// limit is set, so "100 %" means "as much as you have ever used in one window".
     public static func make(provider: UsageProvider, entries: [UsageEntry], codexLimits: CodexLimits? = nil,
                             blockLimit: Int? = nil, now: Date = Date(), calendar: Calendar = .current,
-                            pricing: UsagePricing = .standard) -> ProviderUsage {
+                            pricing: UsagePricing = .standard, codexBankedResets: [Date] = []) -> ProviderUsage {
         // One pass, no copies: this runs every minute over ~100k entries.
         // Providers are appended one after another, each already in order; only check within this one.
         var previous = Date.distantPast, sorted = true
@@ -435,6 +505,7 @@ public enum UsageSummary {
         var daily = [Int](repeating: 0, count: 7)
         var weekTokens = 0
         var byModel: [String: (input: Int, output: Int, cacheWrite: Int, cacheRead: Int, total: Int)] = [:]
+        var byProject: [String: Int] = [:]
         var lastDate: Date?
         var blockStart: Date?, blockEnd = Date.distantPast, blockTokens = 0, pastMax: Int?
         for entry in source where entry.provider == provider {
@@ -457,6 +528,9 @@ public enum UsageSummary {
             t.input += entry.input; t.output += entry.output
             t.cacheWrite += entry.cacheWrite; t.cacheRead += entry.cacheRead; t.total += entry.total
             byModel[entry.model] = t
+            if let proj = entry.project, !proj.isEmpty {
+                byProject[proj, default: 0] += entry.total
+            }
         }
         let weekCost = byModel.reduce(0.0) { sum, item in
             sum + pricing.cost(UsageEntry(provider: provider, date: .distantPast, model: item.key, input: item.value.input,
@@ -483,14 +557,33 @@ public enum UsageSummary {
                                               tokens: tokens, resetsAt: activeBlock ? blockEnd : nil, estimated: true))
             meters.append(ProviderUsage.Meter(label: "Weekly", fraction: nil, tokens: weekTokens,
                                               resetsAt: nil, estimated: true))
+        case .opencode, .copilot, .cursor:
+            let todayCount = daily.last ?? 0
+            if todayCount > 0 || weekTokens > 0 {
+                meters.append(ProviderUsage.Meter(label: "Today", fraction: nil, tokens: todayCount, resetsAt: nil, estimated: true))
+                meters.append(ProviderUsage.Meter(label: "7d", fraction: nil, tokens: weekTokens, resetsAt: nil, estimated: true))
+            }
         }
+
+        let modelRows = byModel
+            .map { ProviderUsage.BreakdownRow(name: $0.key, tokens: $0.value.total) }
+            .sorted { ($0.tokens, $0.name) > ($1.tokens, $1.name) }
+        let projectRows = byProject
+            .map { ProviderUsage.BreakdownRow(name: $0.key, tokens: $0.value) }
+            .sorted { ($0.tokens, $0.name) > ($1.tokens, $1.name) }
+        let futureBanked = provider == .codex
+            ? codexBankedResets.filter { $0 > now }.sorted()
+            : []
 
         return ProviderUsage(provider: provider, meters: meters,
                              todayTokens: daily.last ?? 0, weekTokens: weekTokens,
                              weekCost: weekCost, daily: daily,
-                             topModel: byModel.max { $0.value.total < $1.value.total }?.key,
+                             topModel: modelRows.first?.name,
                              lastActivity: lastDate ?? (provider == .codex ? codexLimits?.date : nil),
-                             plan: provider == .codex ? codexLimits?.plan : nil)
+                             plan: provider == .codex ? codexLimits?.plan : nil,
+                             byModel: Array(modelRows.prefix(6)),
+                             byProject: Array(projectRows.prefix(6)),
+                             bankedResets: futureBanked)
     }
 
     /// "1.2M", "34k", "980".
@@ -514,31 +607,210 @@ public enum UsageSummary {
     }
 }
 
+/// Pure multi-provider local log parser for OpenCode, GitHub Copilot (CLI/app logs + shutdown
+/// metrics), and Cursor (`~/.cursor/projects/*/agent-transcripts/`). Zero network calls.
+public enum MultiAgentUsageParser {
+    public static let extraCodexHomesSettingID = "usage.extraCodexHomes"
+
+    /// Parses colon- or newline-separated extra `CODEX_HOME` paths into unique `sessions` roots.
+    public static func parseCodexHomes(envValue: String?, extraRaw: String = "", defaultHome: URL) -> [URL] {
+        var rawPaths: [String] = []
+        if let env = envValue, !env.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            rawPaths.append(contentsOf: env.split(separator: ":").map(String.init))
+        } else {
+            rawPaths.append(defaultHome.appendingPathComponent(".codex").path)
+        }
+        if !extraRaw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            rawPaths.append(contentsOf: extraRaw.split(whereSeparator: { $0 == ":" || $0 == "," || $0 == "\n" }).map(String.init))
+        }
+        var seen = Set<String>()
+        var roots: [URL] = []
+        for raw in rawPaths {
+            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { continue }
+            let expanded = (trimmed as NSString).expandingTildeInPath
+            let base = URL(fileURLWithPath: expanded, isDirectory: true)
+            let sessions = base.lastPathComponent == "sessions" ? base : base.appendingPathComponent("sessions", isDirectory: true)
+            if seen.insert(sessions.path).inserted {
+                roots.append(sessions)
+            }
+        }
+        return roots.isEmpty ? [defaultHome.appendingPathComponent(".codex/sessions", isDirectory: true)] : roots
+    }
+
+    /// Parses OpenCode, Copilot, or Cursor local log text into normalized `UsageEntry` records.
+    public static func parse(provider: UsageProvider, text: String, defaultProject: String? = nil, fallbackDate: Date? = nil) -> [UsageEntry] {
+        var entries: [UsageEntry] = []
+        for rawLine in text.split(whereSeparator: \.isNewline) {
+            let line = rawLine.trimmingCharacters(in: .whitespaces)
+            guard !line.isEmpty else { continue }
+            if provider == .copilot, !line.hasPrefix("{") {
+                if let entry = parseCopilotShutdownLine(line, defaultProject: defaultProject, fallbackDate: fallbackDate) {
+                    entries.append(entry)
+                }
+                continue
+            }
+            guard line.hasPrefix("{"),
+                  let data = line.data(using: .utf8),
+                  let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { continue }
+            let usageObj = (obj["usage"] as? [String: Any])
+                ?? (obj["tokens"] as? [String: Any])
+                ?? ((obj["message"] as? [String: Any])?["usage"] as? [String: Any])
+                ?? obj
+            let input = intField(usageObj, keys: ["input_tokens", "prompt_tokens", "inputTokens", "promptTokens", "input"])
+            let output = intField(usageObj, keys: ["output_tokens", "completion_tokens", "outputTokens", "completionTokens", "output"])
+            let cacheWrite = intField(usageObj, keys: ["cache_creation_input_tokens", "cache_write_tokens", "cacheWrite", "write"])
+            let cacheRead = intField(usageObj, keys: ["cache_read_input_tokens", "cached_input_tokens", "cache_read_tokens", "cacheRead"])
+            guard input + output + cacheWrite + cacheRead > 0 else { continue }
+
+            let date = parseFlexibleDate(obj["timestamp"] ?? obj["created_at"] ?? obj["createdAt"] ?? obj["time"]) ?? fallbackDate
+            guard let date else { continue }
+
+            let model = (obj["model"] as? String)
+                ?? (obj["modelID"] as? String)
+                ?? (obj["model_name"] as? String)
+                ?? ((obj["message"] as? [String: Any])?["model"] as? String)
+                ?? provider.rawValue
+            let rawProject = (obj["project"] as? String)
+                ?? (obj["cwd"] as? String)
+                ?? (obj["workspace"] as? String)
+                ?? (obj["repo"] as? String)
+                ?? defaultProject
+            let project = normalizeProjectName(rawProject)
+
+            entries.append(UsageEntry(
+                provider: provider,
+                date: date,
+                model: model,
+                input: input,
+                output: output,
+                cacheWrite: cacheWrite,
+                cacheRead: cacheRead,
+                project: project
+            ))
+        }
+        return entries
+    }
+
+    private static func parseCopilotShutdownLine(_ line: String, defaultProject: String?, fallbackDate: Date?) -> UsageEntry? {
+        guard line.contains("tokens") || line.contains("shutdown") else { return nil }
+        var date: Date?
+        var model = "copilot"
+        var project = defaultProject
+        var input = 0
+        var output = 0
+        var cacheRead = 0
+        for token in line.split(whereSeparator: \.isWhitespace).map(String.init) {
+            if date == nil, let parsed = parseISODate(token.trimmingCharacters(in: CharacterSet(charactersIn: "[]"))) {
+                date = parsed
+                continue
+            }
+            let parts = token.split(separator: "=", maxSplits: 1)
+            guard parts.count == 2 else { continue }
+            let key = String(parts[0])
+            let val = String(parts[1]).trimmingCharacters(in: CharacterSet(charactersIn: ",;\""))
+            switch key {
+            case "model": if !val.isEmpty { model = val }
+            case "project", "repo", "cwd": if !val.isEmpty { project = val }
+            case "input_tokens", "prompt_tokens", "input": input = Int(val) ?? input
+            case "output_tokens", "completion_tokens", "output": output = Int(val) ?? output
+            case "cached_tokens", "cache_read_tokens": cacheRead = Int(val) ?? cacheRead
+            default: break
+            }
+        }
+        guard input + output + cacheRead > 0, let resolvedDate = date ?? fallbackDate else { return nil }
+        return UsageEntry(
+            provider: .copilot,
+            date: resolvedDate,
+            model: model,
+            input: input,
+            output: output,
+            cacheWrite: 0,
+            cacheRead: cacheRead,
+            project: normalizeProjectName(project)
+        )
+    }
+
+    private static func intField(_ dict: [String: Any], keys: [String]) -> Int {
+        for key in keys {
+            if let v = dict[key] as? Int { return max(0, v) }
+            if let n = dict[key] as? NSNumber { return max(0, n.intValue) }
+        }
+        return 0
+    }
+
+    private static func parseFlexibleDate(_ value: Any?) -> Date? {
+        if let str = value as? String {
+            if let iso = parseISODate(str) { return iso }
+            if let num = Double(str), num > 1_000_000_000 {
+                return Date(timeIntervalSince1970: num > 10_000_000_000 ? num / 1000.0 : num)
+            }
+        }
+        if let num = (value as? NSNumber)?.doubleValue, num > 1_000_000_000 {
+            return Date(timeIntervalSince1970: num > 10_000_000_000 ? num / 1000.0 : num)
+        }
+        return nil
+    }
+
+    public static func normalizeProjectName(_ raw: String?) -> String? {
+        guard let raw else { return nil }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let last = (trimmed as NSString).lastPathComponent
+        if last.hasPrefix("-"), let segment = last.split(separator: "-").last {
+            return String(segment)
+        }
+        return last.isEmpty ? trimmed : last
+    }
+}
+
 /// Reads the logs from disk. Only files touched in the last `days` are opened, so a long
 /// history stays cheap to scan.
 public struct UsageScanner: Sendable {
     public var claudeRoots: [URL]
     public var codexRoot: URL
+    public var codexRoots: [URL]
+    public var openCodeRoots: [URL]
+    public var copilotRoots: [URL]
+    public var cursorRoots: [URL]
     public var days: Int
 
-    public init(home: URL = FileManager.default.homeDirectoryForCurrentUser, days: Int = 8) {
+    public init(home: URL = FileManager.default.homeDirectoryForCurrentUser, days: Int = 8, extraCodexHomes: String = "") {
         let configDir = ProcessInfo.processInfo.environment["CLAUDE_CONFIG_DIR"].map { URL(fileURLWithPath: $0) }
         claudeRoots = [configDir ?? home.appendingPathComponent(".claude"), home.appendingPathComponent(".config/claude")]
             .map { $0.appendingPathComponent("projects", isDirectory: true) }
-        let codexHome = ProcessInfo.processInfo.environment["CODEX_HOME"].map { URL(fileURLWithPath: $0) }
-        codexRoot = (codexHome ?? home.appendingPathComponent(".codex")).appendingPathComponent("sessions", isDirectory: true)
+        let roots = MultiAgentUsageParser.parseCodexHomes(
+            envValue: ProcessInfo.processInfo.environment["CODEX_HOME"],
+            extraRaw: extraCodexHomes,
+            defaultHome: home
+        )
+        codexRoots = roots
+        codexRoot = roots[0]
+        openCodeRoots = [
+            home.appendingPathComponent(".local/share/opencode", isDirectory: true),
+            home.appendingPathComponent(".opencode", isDirectory: true),
+        ]
+        copilotRoots = [
+            home.appendingPathComponent(".config/github-copilot/logs", isDirectory: true),
+            home.appendingPathComponent(".copilot/logs", isDirectory: true),
+        ]
+        cursorRoots = [
+            home.appendingPathComponent(".cursor/projects", isDirectory: true),
+        ]
         self.days = days
     }
 
     public struct Snapshot: Equatable, Sendable {
         public var entries: [UsageEntry]
         public var codexLimits: CodexLimits?
+        public var codexBankedResets: [Date]
         /// True when no log grew since the previous scan, so callers can skip their rebuild.
         public var unchanged = false
 
-        public init(entries: [UsageEntry] = [], codexLimits: CodexLimits? = nil) {
+        public init(entries: [UsageEntry] = [], codexLimits: CodexLimits? = nil, codexBankedResets: [Date] = []) {
             self.entries = entries
             self.codexLimits = codexLimits
+            self.codexBankedResets = codexBankedResets
         }
     }
 
@@ -548,6 +820,7 @@ public struct UsageScanner: Sendable {
         struct File {
             var offset = 0
             var codex = CodexUsageParser.Result()
+            var extraEntries: [UsageEntry] = []
         }
         let lock = NSLock()
         var files: [URL: File] = [:]
@@ -575,7 +848,9 @@ public struct UsageScanner: Sendable {
     let cache = Cache()
 
     /// Roots worth watching for changes (FSEvents in the app).
-    public var watchRoots: [URL] { claudeRoots + [codexRoot] }
+    public var watchRoots: [URL] {
+        claudeRoots + codexRoots + openCodeRoots + copilotRoots + cursorRoots
+    }
 
     /// - Parameter changed: nil walks every log folder (the first scan, then rarely). A set lists
     ///   the files a file watcher saw change; only those and the files already known are checked
@@ -584,27 +859,64 @@ public struct UsageScanner: Sendable {
         cache.lock.lock()
         defer { cache.lock.unlock() }
         let cutoff = now.addingTimeInterval(-Double(days) * 86_400)
+        let activeCodexRoots: [URL] = codexRoots.contains(codexRoot) ? codexRoots : ([codexRoot] + codexRoots)
         let claudeFiles: [(url: URL, size: Int)]
         let codexFiles: [(url: URL, size: Int)]
+        let extraFiles: [(provider: UsageProvider, url: URL, size: Int)]
+
         if let changed, cache.last != nil {
-            let known = Set(cache.files.keys).union(changed.filter { $0.pathExtension == "jsonl" })
+            let allowedExts: Set<String> = ["jsonl", "log", "json"]
+            let known = Set(cache.files.keys).union(changed.filter { allowedExts.contains($0.pathExtension.lowercased()) })
             let stats = known.compactMap { url in Self.stat(url, since: cutoff).map { (url: url, size: $0) } }
-            let codexPath = codexRoot.path + "/"
-            claudeFiles = stats.filter { !$0.url.path.hasPrefix(codexPath) }
-            codexFiles = stats.filter { $0.url.path.hasPrefix(codexPath) }
+            let codexPrefixes = activeCodexRoots.map { $0.path + "/" }
+            let openCodePrefixes = openCodeRoots.map { $0.path + "/" }
+            let copilotPrefixes = copilotRoots.map { $0.path + "/" }
+            let cursorPrefixes = cursorRoots.map { $0.path + "/" }
+            codexFiles = stats.filter { item in codexPrefixes.contains(where: { item.url.path.hasPrefix($0) }) }
+            var extras: [(provider: UsageProvider, url: URL, size: Int)] = []
+            var claudes: [(url: URL, size: Int)] = []
+            for item in stats where !codexPrefixes.contains(where: { item.url.path.hasPrefix($0) }) {
+                if openCodePrefixes.contains(where: { item.url.path.hasPrefix($0) }) {
+                    extras.append((.opencode, item.url, item.size))
+                } else if copilotPrefixes.contains(where: { item.url.path.hasPrefix($0) }) {
+                    extras.append((.copilot, item.url, item.size))
+                } else if cursorPrefixes.contains(where: { item.url.path.hasPrefix($0) }) {
+                    extras.append((.cursor, item.url, item.size))
+                } else if item.url.pathExtension == "jsonl" {
+                    claudes.append(item)
+                }
+            }
+            claudeFiles = claudes
+            extraFiles = extras
             cache.walks.targeted += 1
         } else {
             // Full pass: sizes come from the directory walk, so it opens only grown files.
             claudeFiles = claudeRoots.flatMap { Self.recentFiles(in: $0, since: cutoff) }
-            codexFiles = Self.recentFiles(in: codexRoot, since: cutoff)
+            codexFiles = activeCodexRoots.flatMap { Self.recentFiles(in: $0, since: cutoff) }
+            var extras: [(provider: UsageProvider, url: URL, size: Int)] = []
+            for root in openCodeRoots {
+                extras += Self.recentFiles(in: root, since: cutoff, extensions: ["jsonl", "json"]).map { (.opencode, $0.url, $0.size) }
+            }
+            for root in copilotRoots {
+                extras += Self.recentFiles(in: root, since: cutoff, extensions: ["jsonl", "log"]).map { (.copilot, $0.url, $0.size) }
+            }
+            for root in cursorRoots {
+                extras += Self.recentFiles(in: root, since: cutoff, extensions: ["jsonl"]).filter {
+                    $0.url.path.contains("/agent-transcripts/") || $0.url.lastPathComponent.hasSuffix(".jsonl")
+                }.map { (.cursor, $0.url, $0.size) }
+            }
+            extraFiles = extras
             cache.walks.full += 1
         }
-        let liveNow = Set((claudeFiles + codexFiles).map(\.url))
-        let grew = (claudeFiles + codexFiles).contains { $0.size != (cache.files[$0.url]?.offset ?? -1) }
+
+        let allPairs = claudeFiles + codexFiles + extraFiles.map { (url: $0.url, size: $0.size) }
+        let liveNow = Set(allPairs.map(\.url))
+        let grew = allPairs.contains { $0.size != (cache.files[$0.url]?.offset ?? -1) }
         if !grew, liveNow == cache.lastLive, var last = cache.last, now.timeIntervalSince(cache.lastBuilt) < 3_600 {
             last.unchanged = true
             return last
         }
+
         // Claude turns are kept once, deduplicated across files by a 64-bit key hash, and only
         // new bytes are parsed: a refresh costs what the logs gained, not what they hold.
         if cache.claudeEntries.contains(where: { $0.date < cutoff }) {
@@ -615,34 +927,35 @@ public struct UsageScanner: Sendable {
         for (file, size) in claudeFiles {
             live.insert(file)
             var state = cache.files[file] ?? Cache.File()
+            let folderProject = MultiAgentUsageParser.normalizeProjectName(file.deletingLastPathComponent().lastPathComponent)
             var reads = 0
-            // Each chunk is read and parsed inside its own autorelease pool: FileHandle hands back
-            // autoreleased buffers, and a detached task never drains on its own (peak was 3.3 GB).
             while size != state.offset, reads < 64 {
                 let consumed: Int? = autoreleasepool { () -> Int? in
-                guard let (data, start) = Self.read(file, from: &state.offset, limit: Self.chunk) else { return nil }
-                reads += 1
-                let result = ClaudeUsageParser.scan(data)
-                for item in result.items where item.entry.date >= cutoff {
-                    let key = item.key.hashValue
-                    guard cache.seen[key] == nil else { continue }
-                    cache.seen[key] = item.entry.date
-                    var entry = item.entry
-                    entry.model = cache.intern(entry.model)
-                    cache.claudeEntries.append(entry)
-                }
-                // A chunk that ends mid-line with no newline at all would stall; skip past it.
-                state.offset = start + (result.consumed > 0 || data.count < Self.chunk ? result.consumed : data.count)
-                return result.consumed
+                    guard let (data, start) = Self.read(file, from: &state.offset, limit: Self.chunk) else { return nil }
+                    reads += 1
+                    let result = ClaudeUsageParser.scan(data)
+                    for item in result.items where item.entry.date >= cutoff {
+                        let key = item.key.hashValue
+                        guard cache.seen[key] == nil else { continue }
+                        cache.seen[key] = item.entry.date
+                        var entry = item.entry
+                        entry.model = cache.intern(entry.model)
+                        if entry.project == nil { entry.project = folderProject }
+                        cache.claudeEntries.append(entry)
+                    }
+                    state.offset = start + (result.consumed > 0 || data.count < Self.chunk ? result.consumed : data.count)
+                    return result.consumed
                 }
                 guard let consumed, consumed > 0 else { break }
             }
             cache.files[file] = state
         }
-        // Kept in time order, so summaries skip their sort; new turns mostly land at the end.
         if !cache.claudeEntries.isSorted(by: \.date) { cache.claudeEntries.sort { $0.date < $1.date } }
         var entries = cache.claudeEntries
+
         var limits: CodexLimits?
+        var bankedResetsSet = Set<Int>()
+        var bankedResets: [Date] = []
         var codexEntries: [UsageEntry] = []
         for (file, size) in codexFiles {
             live.insert(file)
@@ -656,12 +969,59 @@ public struct UsageScanner: Sendable {
             }
             cache.files[file] = state
             codexEntries += state.codex.entries.filter { $0.date >= cutoff }
-            if let snapshot = state.codex.limits, snapshot.date > (limits?.date ?? .distantPast) { limits = snapshot }
+            if let snapshot = state.codex.limits {
+                for window in snapshot.windows {
+                    if let reset = window.resetsAt, reset > now {
+                        let bucket = Int(reset.timeIntervalSince1970 / 60)
+                        if bankedResetsSet.insert(bucket).inserted {
+                            bankedResets.append(reset)
+                        }
+                    }
+                }
+                if snapshot.date > (limits?.date ?? .distantPast) { limits = snapshot }
+            }
         }
-        cache.files = cache.files.filter { live.contains($0.key) }
         if !codexEntries.isSorted(by: \.date) { codexEntries.sort { $0.date < $1.date } }
         entries += codexEntries
-        let snapshot = Snapshot(entries: entries, codexLimits: limits)
+
+        var extraProviderEntries: [UsageEntry] = []
+        for (provider, file, size) in extraFiles {
+            live.insert(file)
+            var state = cache.files[file] ?? Cache.File()
+            let defaultProj = MultiAgentUsageParser.normalizeProjectName(file.deletingLastPathComponent().lastPathComponent)
+            let mtime = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+            var reads = 0
+            while size != state.offset, reads < 64 {
+                let consumed: Int? = autoreleasepool { () -> Int? in
+                    guard let (rawData, start) = Self.read(file, from: &state.offset, limit: Self.chunk) else { return nil }
+                    reads += 1
+                    if start == 0 { state.extraEntries = [] }
+                    let sliceData: Data
+                    let advanced: Int
+                    if rawData.count == Self.chunk, let lastNewline = rawData.lastIndex(of: 0x0A) {
+                        let endIndex = lastNewline + 1
+                        sliceData = rawData[rawData.startIndex..<endIndex]
+                        advanced = endIndex - rawData.startIndex
+                    } else {
+                        sliceData = rawData
+                        advanced = rawData.count
+                    }
+                    let text = String(decoding: sliceData, as: UTF8.self)
+                    let parsed = MultiAgentUsageParser.parse(provider: provider, text: text, defaultProject: defaultProj, fallbackDate: mtime)
+                    state.extraEntries.append(contentsOf: parsed)
+                    state.offset = start + advanced
+                    return advanced
+                }
+                guard let consumed, consumed > 0 else { break }
+            }
+            cache.files[file] = state
+            extraProviderEntries += state.extraEntries.filter { $0.date >= cutoff }
+        }
+        if !extraProviderEntries.isSorted(by: \.date) { extraProviderEntries.sort { $0.date < $1.date } }
+        entries += extraProviderEntries
+
+        cache.files = cache.files.filter { live.contains($0.key) }
+        let snapshot = Snapshot(entries: entries, codexLimits: limits, codexBankedResets: bankedResets.sorted())
         cache.last = snapshot
         cache.lastBuilt = now
         cache.lastLive = live
@@ -692,11 +1052,11 @@ public struct UsageScanner: Sendable {
         return values.fileSize ?? -1
     }
 
-    static func recentFiles(in root: URL, since cutoff: Date) -> [(url: URL, size: Int)] {
+    static func recentFiles(in root: URL, since cutoff: Date, extensions: Set<String> = ["jsonl"]) -> [(url: URL, size: Int)] {
         guard let walker = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [.contentModificationDateKey, .fileSizeKey],
                                                           options: [.skipsHiddenFiles]) else { return [] }
         var files: [(url: URL, size: Int)] = []
-        for case let url as URL in walker where url.pathExtension == "jsonl" {
+        for case let url as URL in walker where extensions.contains(url.pathExtension.lowercased()) {
             let values = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
             if (values?.contentModificationDate ?? .distantPast) >= cutoff { files.append((url, values?.fileSize ?? -1)) }
         }

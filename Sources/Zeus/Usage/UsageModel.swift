@@ -25,7 +25,8 @@ final class UsageModel {
 
     private var snapshot = UsageScanner.Snapshot()
     /// Kept for its read cache: each refresh only reads what the logs gained.
-    private let scanner = UsageScanner()
+    private var scanner: UsageScanner
+    private var lastExtraCodexHomes = ""
     private var timer: Timer?
     private var watcher: LogWatcher?
     private var lastFullWalk = Date.distantPast
@@ -37,6 +38,9 @@ final class UsageModel {
     private init() {
         claudeBlockLimit = UserDefaults.standard.integer(forKey: "usage.claudeBlockLimit")
         alertsEnabled = UserDefaults.standard.object(forKey: "usage.alerts") as? Bool ?? true
+        let extra = SettingsStore.shared.string(MultiAgentUsageParser.extraCodexHomesSettingID)
+        lastExtraCodexHomes = extra
+        scanner = UsageScanner(extraCodexHomes: extra)
     }
 
     func start() {
@@ -48,6 +52,13 @@ final class UsageModel {
 
     func refresh() {
         guard !isScanning else { return }
+        let extraHomes = SettingsStore.shared.string(MultiAgentUsageParser.extraCodexHomesSettingID)
+        if extraHomes != lastExtraCodexHomes {
+            lastExtraCodexHomes = extraHomes
+            scanner = UsageScanner(extraCodexHomes: extraHomes)
+            watcher = nil
+            lastFullWalk = Date.distantPast
+        }
         if watcher == nil { watcher = LogWatcher(roots: scanner.watchRoots) }
         let now = Date()
         var changed: Set<URL>?
@@ -97,10 +108,18 @@ final class UsageModel {
     }
 
     nonisolated static func summaries(_ snapshot: UsageScanner.Snapshot, blockLimit: Int, now: Date) -> [ProviderUsage] {
-        UsageProvider.allCases.map { provider in
-            UsageSummary.make(provider: provider, entries: snapshot.entries, codexLimits: snapshot.codexLimits,
-                              blockLimit: provider == .claude && blockLimit > 0 ? blockLimit : nil, now: now)
+        let all = UsageProvider.allCases.map { provider in
+            UsageSummary.make(
+                provider: provider,
+                entries: snapshot.entries,
+                codexLimits: snapshot.codexLimits,
+                blockLimit: provider == .claude && blockLimit > 0 ? blockLimit : nil,
+                now: now,
+                codexBankedResets: snapshot.codexBankedResets
+            )
         }
+        // Always show Claude and Codex; show OpenCode, Copilot, and Cursor whenever local logs are present.
+        return all.filter { $0.provider == .claude || $0.provider == .codex || $0.hasData }
     }
 
     private func checkAlerts() {

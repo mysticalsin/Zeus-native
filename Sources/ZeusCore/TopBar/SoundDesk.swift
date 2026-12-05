@@ -492,12 +492,12 @@ public struct SoundDeskReadout: Equatable, Sendable {
     public static let sectionTitle = "Sound"
     public static let unconfirmedWarning = "Mute was not confirmed."
 
-    public static func make(_ state: SoundDesk.State) -> SoundDeskReadout {
+    public static func make(_ state: SoundDesk.State, showAll: Bool = false) -> SoundDeskReadout {
         guard state.open else {
             return SoundDeskReadout(visible: false, title: "", rows: [], warning: nil)
         }
         var rows = [micRow(state)]
-        let shown = Array(state.lanes.prefix(SoundDesk.readoutLimit))
+        let shown = showAll ? state.lanes : Array(state.lanes.prefix(SoundDesk.readoutLimit))
         if shown.isEmpty {
             rows.append(Row(id: "apps", title: "Apps", value: "None", accessibilityLabel: "No app is playing"))
         } else {
@@ -555,8 +555,16 @@ public struct SoundDeskReadout: Equatable, Sendable {
 /// The caller supplies the route symbol the Music list already chose, the route
 /// name, and the current level as text. This type does not open a device.
 public enum HeadphoneQuiet {
-    /// Loudest level written after a headphone route leaves.
+    /// Loudest level written after a headphone route leaves by default.
     public static let ceiling: Double = 0.4
+    public static let ceilingSettingID = "audio.headphoneQuietLevel"
+    public static let ceilingChoices: [String] = ["20%", "30%", "40%", "50%"]
+
+    public static func parseCeiling(_ raw: String) -> Double {
+        let digits = raw.filter(\.isNumber)
+        guard let pct = Double(digits), pct >= 5, pct <= 80 else { return ceiling }
+        return pct / 100.0
+    }
 
     public struct Drop: Equatable, Sendable {
         public var unit: Double
@@ -580,16 +588,17 @@ public enum HeadphoneQuiet {
     ]
 
     /// Nil when the route that left is not a headphone symbol, or the level is
-    /// not a finite number from 0 through 1 and strictly above `ceiling`.
+    /// not a finite number from 0 through 1 and strictly above `limit`.
     /// The symbol and the level are trimmed with `blankScalars` only, then the
     /// level is read as a number. A zero-width space stays, so it is not a number
     /// and it does not make a symbol match. The name is trimmed the same way and
     /// does not choose the symbol.
-    public static func drop(symbol: String, name: String, current raw: String) -> Drop? {
+    public static func drop(symbol: String, name: String, current raw: String, ceiling limit: Double = HeadphoneQuiet.ceiling) -> Drop? {
         guard headphoneSymbols.contains(trimmedText(symbol)) else { return nil }
+        let safeLimit = limit.isFinite ? min(0.8, max(0.05, limit)) : ceiling
         guard let current = Double(trimmedText(raw)), current.isFinite, current >= 0, current <= 1,
-              current > ceiling else { return nil }
-        return Drop(unit: ceiling, name: trimmedText(name))
+              current > safeLimit else { return nil }
+        return Drop(unit: safeLimit, name: trimmedText(name))
     }
 
     /// Leading and trailing members of `blankScalars` only. A zero-width space stays.

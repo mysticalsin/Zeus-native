@@ -157,6 +157,58 @@ struct SoundDeskMacPort: SoundDeskPort {
         }
     }
 
+    struct InputDeviceFact: Equatable, Sendable, Identifiable {
+        var uid: String
+        var name: String
+        var isDefault: Bool
+        var id: String { uid }
+    }
+
+    func inputDevices() -> [InputDeviceFact] {
+        let currentDefault = defaultInput()
+        var address = ScribeCoreAudio.address(kAudioHardwarePropertyDevices)
+        var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size) == noErr,
+              size > 0 else { return [] }
+        let count = Int(size) / MemoryLayout<AudioObjectID>.size
+        var ids = [AudioObjectID](repeating: 0, count: count)
+        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &ids) == noErr else {
+            return []
+        }
+        var out: [InputDeviceFact] = []
+        for id in ids {
+            var streamAddr = ScribeCoreAudio.address(kAudioDevicePropertyStreams, scope: kAudioDevicePropertyScopeInput)
+            var streamSize: UInt32 = 0
+            guard AudioObjectGetPropertyDataSize(id, &streamAddr, 0, nil, &streamSize) == noErr,
+                  streamSize > 0 else { continue }
+            guard let uid = ScribeCoreAudio.readString(id, ScribeCoreAudio.address(kAudioDevicePropertyDeviceUID)),
+                  !uid.isEmpty else { continue }
+            let name = ScribeCoreAudio.readString(id, ScribeCoreAudio.address(kAudioObjectPropertyName)) ?? uid
+            out.append(InputDeviceFact(uid: uid, name: name, isDefault: id == currentDefault))
+        }
+        return out
+    }
+
+    @discardableResult
+    func setDefaultInput(uid: String) -> Bool {
+        guard let deviceID = Self.device(uid: uid) else { return false }
+        var chosen = deviceID
+        var address = ScribeCoreAudio.address(kAudioHardwarePropertyDefaultInputDevice)
+        return AudioObjectSetPropertyData(
+            AudioObjectID(kAudioObjectSystemObject),
+            &address,
+            0,
+            nil,
+            UInt32(MemoryLayout<AudioObjectID>.size),
+            &chosen
+        ) == noErr
+    }
+
+    @discardableResult
+    func setInputGain(_ unit: Double) -> Bool {
+        writeGain(unit)
+    }
+
     private func defaultInput() -> AudioObjectID? {
         ScribeCoreAudio.readObjectID(
             AudioObjectID(kAudioObjectSystemObject),

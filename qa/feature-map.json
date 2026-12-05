@@ -1292,6 +1292,38 @@
       "scope": "Own-process verification of the Rust zeus-utils C-ABI bridge (2D smooth scroll, linear/sideways scroll, multi-button and key debounce, Super key, Quit/Close protection, extra-button gestures, focus-follows-mouse, snippet ring buffer, and 15-zone snap geometry) plus default-off and import-protection guarantees for all Wave 1 input and window switches. Zero TCC prompts or hardware."
     },
     {
+      "id": "native-Wave2TelemetryAndDisplayProofTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "Wave2TelemetryAndDisplayProofTests",
+      "file": "Tests/ZeusAppTests/Wave2TelemetryAndDisplayProofTests.swift",
+      "scope": "Own-process verification of the Rust zeus-utils Wave 2 C-ABI bridge (fan curve DSP with hysteresis and thermal safety auto-restore, 60-sample telemetry ring buffer and network session accumulators, sustained multi-condition alert engine with memory pressure and low disk space) plus default-off and import-protection guarantees for all Wave 2 Sound, Fan, Display, and Keep Awake switches. Zero TCC prompts or hardware."
+    },
+    {
+      "id": "native-Wave3ToolsAndAgentsProofTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "Wave3ToolsAndAgentsProofTests",
+      "file": "Tests/ZeusAppTests/Wave3ToolsAndAgentsProofTests.swift",
+      "scope": "Own-process verification of the Rust zeus-utils Wave 3 C-ABI bridge (instant calculator, unit converter, emoji search, expanded tracking URL cleaner with redirect unwrapping, and multi-provider agent log parser) plus default-off and import-protection guarantees for all Wave 3 Clipboard, Shelf, Finder, Quick Panel, and Notch Downloads switches. Zero TCC prompts or hardware."
+    },
+    {
+      "id": "native-Wave4CaptureAndMediaProofTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "Wave4CaptureAndMediaProofTests",
+      "file": "Tests/ZeusAppTests/Wave4CaptureAndMediaProofTests.swift",
+      "scope": "Own-process native verification of Wave 4 Screenshot Editor CoreGraphics/CoreImage renderer (annotations, blur/pixelate redactions, padding, watermark), scrolling vertical stitcher, Vision QR barcode decoding, local batch image conversion/resize, local Vision OCR, Color History, and default-off/import-blocked expiring-link settings. Zero TCC prompts or cloud requests."
+    },
+    {
+      "id": "native-Wave5AppManagementProofTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "Wave5AppManagementProofTests",
+      "file": "Tests/ZeusAppTests/Wave5AppManagementProofTests.swift",
+      "scope": "Own-process native verification of the Wave 5 Rust symlink-safe filesystem scanner C-ABI bridge (Cleaner caches/logs/orphan containers, all 11 App Uninstaller ~/Library leftover buckets, Messaging Downloads filtering, symlink-escape rejection), Swift Trash confinement guards, and default-off/import-protected Cleaner reminder settings. Zero TCC prompts or deletions."
+    },
+    {
       "id": "native-ActCanopyGuardsTests",
       "kind": "native-fixture",
       "tier": "native-integration",
@@ -9277,6 +9309,70 @@
             {
               "file": "Tests/ZeusAppTests/Wave1RustEngineProofTests.swift",
               "function": "everyWave1SwitchDefaultsOffAndIsImportProtected"
+            }
+          ]
+        },
+        {
+          "id": "F13.wave2-sound-monitor-display-proofs",
+          "check": "native-Wave2TelemetryAndDisplayProofTests",
+          "acceptance": "Rust zeus-utils Wave 2 C-ABI bridge round-trips fan curve hysteresis and thermal auto-restore, 60-sample telemetry ring history and session accumulators, and memory pressure/low-disk alerts, and every Wave 2 Sound, Fan, Display, and Keep Awake switch defaults to false and stays blocked on settings import.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/Wave2TelemetryAndDisplayProofTests.swift",
+              "function": "rustFanCurveTelemetryRingAndAlertEngineRoundTrip"
+            },
+            {
+              "file": "Tests/ZeusAppTests/Wave2TelemetryAndDisplayProofTests.swift",
+              "function": "everyWave2SwitchDefaultsOffAndIsImportProtected"
+            }
+          ]
+        },
+        {
+          "id": "F13.wave3-clipboard-everyday-agents-proofs",
+          "check": "native-Wave3ToolsAndAgentsProofTests",
+          "acceptance": "Rust zeus-utils Wave 3 C-ABI bridge round-trips calculator, unit conversion, emoji search, tracking URL cleaning with redirect unwrapping, and multi-provider agent log parsing, and every Wave 3 Clipboard, Shelf, Finder, Quick Panel, and Notch Downloads switch defaults to false and stays blocked on settings import.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/Wave3ToolsAndAgentsProofTests.swift",
+              "function": "rustCalcUnitsEmojiURLAndAgentLogBridgeRoundTrip"
+            },
+            {
+              "file": "Tests/ZeusAppTests/Wave3ToolsAndAgentsProofTests.swift",
+              "function": "everyWave3SwitchDefaultsOffAndIsImportProtected"
+            }
+          ]
+        },
+        {
+          "id": "F13.wave4-capture-recordly-media-proofs",
+          "check": "native-Wave4CaptureAndMediaProofTests",
+          "acceptance": "Screenshot Editor CoreGraphics/CoreImage renderer composites annotations, blur/pixelate redactions, padding, and watermarks, scrolling vertical stitcher merges overlapping frames, Vision QR scanner and local batch image convert/OCR succeed end to end, and expiring-link settings default off with URLs blocked from import.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/Wave4CaptureAndMediaProofTests.swift",
+              "function": "screenshotEditorRendersAnnotationsRedactionsPaddingWatermarkAndStitchesScrollingFrames"
+            },
+            {
+              "file": "Tests/ZeusAppTests/Wave4CaptureAndMediaProofTests.swift",
+              "function": "visionQRScannerAndLocalMediaBatchConvertAndOCRWorkEndToEnd"
+            },
+            {
+              "file": "Tests/ZeusAppTests/Wave4CaptureAndMediaProofTests.swift",
+              "function": "everyWave4SwitchDefaultsOffAndExpiringLinkURLsAreBlockedFromImport"
+            }
+          ]
+        },
+        {
+          "id": "F13.wave5-app-management-proofs",
+          "check": "native-Wave5AppManagementProofTests",
+          "acceptance": "Rust symlink-safe filesystem scanner FFI discovers Cleaner caches/logs/orphaned containers, all 11 App Uninstaller ~/Library leftover buckets, and Messaging Downloads while rejecting symlink escapes and path traversal, Swift Trash confinement guards match, and Wave 5 switches default off with import protection.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/Wave5AppManagementProofTests.swift",
+              "function": "rustScannerFindsCleanerItemsAllElevenLeftoverBucketsAndMessagingDownloadsSafely"
+            },
+            {
+              "file": "Tests/ZeusAppTests/Wave5AppManagementProofTests.swift",
+              "function": "wave5SwitchesDefaultOffAndAreImportProtected"
             }
           ]
         },

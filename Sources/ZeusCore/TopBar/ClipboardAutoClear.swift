@@ -8,6 +8,15 @@ public enum ClipboardAutoClearPolicy {
     public static let enabledSettingID = "clipboard.autoClear"
     public static let durationSettingID = "clipboard.autoClearMinutes"
     public static let cleanLinksSettingID = "clipboard.cleanLinks"
+    public static let clearOnSleepSettingID = "clipboard.clearOnSleep"
+    public static let clearOnLockSettingID = "clipboard.clearOnLock"
+    public static let autoCleanURLsSettingID = "clipboard.autoCleanURLs"
+    public static let persistHistorySettingID = "clipboard.persistHistory"
+
+    public enum ClearEvent: Equatable, Sendable {
+        case sleep
+        case screenLock
+    }
 
     public static let durationChoices: [String] = [
         "1 min",
@@ -47,6 +56,14 @@ public enum ClipboardAutoClearPolicy {
         guard enabled, let arm, arm.durationSeconds > 0 else { return false }
         guard arm.changeCount == currentChangeCount else { return false }
         return now.timeIntervalSince(arm.armedAt) >= arm.durationSeconds
+    }
+
+    /// True when the matching opt-in sleep or screen-lock clipboard wipe trigger is enabled.
+    public static func shouldClearForEvent(clearOnSleep: Bool, clearOnLock: Bool, event: ClearEvent) -> Bool {
+        switch event {
+        case .sleep: clearOnSleep
+        case .screenLock: clearOnLock
+        }
     }
 
     /// Returns plain text (stripped of rich styling by writing only `.string` to the pasteboard),

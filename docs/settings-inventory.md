@@ -4,9 +4,9 @@ Source: a reference app (build 26) from app-71mb.dmg, studied on the box: the fr
 
 Sidebar (the reference app order): General, Appearance, Notifications, Sounds, Voice, Dictation, Shortcut, Integrations, Permissions, Privacy, Interview, iPhone, Diagnostics, License. The Assistant (ChatGPT sign-in) strings exist but have no sidebar icon in 0.3.1.
 
-**Coverage:** 289 of 289 the reference app options are in Zeus Settings with a matching control (100% of all, 100% of the 289 in scope). 278 are wired to real behaviour (96%). 11 are labelled stubs with a TODO. 0 are excluded.
+**Coverage:** 327 of 327 the reference app options are in Zeus Settings with a matching control (100% of all, 100% of the 327 in scope). 316 are wired to real behaviour (96%). 11 are labelled stubs with a TODO. 0 are excluded.
 
-**Before this round:** has 19, partial 27, missing 238.
+**Before this round:** has 19, partial 27, missing 276.
 
 Status key: **live** wired this round, **custom** an existing hand-built Zeus row, **stub** stored, exported and labelled "Coming" with a TODO, **excluded** not built on purpose.
 
@@ -346,10 +346,23 @@ Status key: **live** wired this round, **custom** an existing hand-built Zeus ro
 | Utilities | Auto-clear clipboard | toggle | - | Clears the system pasteboard after the chosen time if nothing newer was copied. Off until turned on. | missing | live | `clipboard.autoClear` | Zeus addition. ChangeCount-safe auto-clear; off by default and never enabled by import. |
 | Utilities | Clear clipboard after | menu | - | How long a copied item stays on the pasteboard while auto-clear is on. | missing | live | `clipboard.autoClearMinutes` | Zeus addition. Applies only while clipboard.autoClear is on. |
 | Utilities | Clean tracking parameters on paste | toggle | - | Strips utm and click-tracking query fields from http and https links when copying plain text. | missing | live | `clipboard.cleanLinks` | Zeus addition. Off by default. |
-| Utilities | Lower speaker volume when headphones unplug | toggle | - | Drops Mac speaker volume to 40% when headphones disconnect. | missing | live | `audio.headphoneQuiet` | Zeus addition. Off by default. |
+| Utilities | Lower speaker volume when headphones unplug | toggle | - | Drops Mac speaker volume to your chosen ceiling when headphones disconnect. | missing | live | `audio.headphoneQuiet` | Zeus addition. Off by default. |
+| Utilities | Speaker ceiling after headphone unplug | menu | - | Maximum speaker volume applied when headphones disconnect while audio.headphoneQuiet is on. | missing | live | `audio.headphoneQuietLevel` | Zeus addition. |
 | Utilities | Block accidental Apple Music launches | toggle | - | Stops media keys and Bluetooth devices from auto-launching Apple Music when no player is running. | missing | live | `music.blockAutoLaunch` | Zeus addition. Off by default; includes timed escape hatch. |
+| Utilities | Only block Apple Music after a media key | toggle | - | Allows manual Finder or Dock launches of Apple Music while blocking launches triggered right after a media key. | missing | live | `music.blockMediaKeyOnly` | Zeus addition. Off by default. |
 | Utilities | Turn Bluetooth off during sleep | toggle | - | Powers Bluetooth off when sleeping and restores it on wake; stays on in clamshell mode with Bluetooth input. | missing | live | `bluetooth.offDuringSleep` | Zeus addition. Off by default; clamshell HID guarded. |
 | Utilities | Brightness keys follow pointer display | toggle | - | Steps hardware brightness on the display under the pointer using DisplayServices or DDC/CI. | missing | live | `display.cursorKeys` | Zeus addition. Off by default. |
+| Utilities | Fine half-step brightness | toggle | - | Uses 1/32 steps instead of 1/16 steps when adjusting pointer-display brightness. | missing | live | `display.halfStepBrightness` | Zeus addition. Off by default. |
+| Utilities | XDR extra brightness headroom | toggle | - | Unlocks extra EDR brightness headroom on Liquid Retina XDR panels and automatically steps down under heat or sleep. | missing | live | `display.xdrHeadroom` | Zeus addition. Off by default; thermal safety guarded. |
+| Utilities | Fan control and temperature curves | toggle | - | Controls fan speed using manual RPM or a temperature curve via an opt-in helper; auto-restores macOS fan control on quit, sleep, or high temperature. | missing | live | `fan.controlEnabled` | Zeus addition. Off by default; opt-in helper only. |
+| Utilities | Fan control mode | menu | - | Whether fans follow macOS Auto, manual RPM, or a temperature curve. | missing | live | `fan.mode` | Zeus addition. |
+| Utilities | Fan temperature curve preset | menu | - | Built-in temperature-to-RPM curve preset used in curve mode. | missing | live | `fan.curvePreset` | Zeus addition. |
+| Utilities | Manual fan target RPM | menu | - | Target fan speed used in Manual RPM mode, clamped to hardware min/max. | missing | live | `fan.manualRPM` | Zeus addition. |
+| Utilities | Fan thermal safety limit | menu | - | Temperature at which Zeus immediately releases fans back to macOS automatic control. | missing | live | `fan.safetyCutoffC` | Zeus addition. |
+| Utilities | Keep awake while selected apps run | toggle | - | Automatically prevents idle sleep while any listed app is running. | missing | live | `keepAwake.onSelectedApps` | Zeus addition. Off by default; respects battery and thermal guards. |
+| Utilities | Keep-awake trigger apps | text | - | Comma-separated app names or bundle IDs that hold the Mac awake while running. | missing | live | `keepAwake.triggerApps` | Zeus addition. |
+| Utilities | Keep awake while on AC power | toggle | - | Automatically prevents idle sleep while connected to AC power. | missing | live | `keepAwake.onACPower` | Zeus addition. Off by default. |
+| Utilities | Keep awake while external display connected | toggle | - | Automatically prevents idle sleep while an external display is attached. | missing | live | `keepAwake.onExternalDisplay` | Zeus addition. Off by default. |
 | Utilities | Dock window previews | toggle | - | Shows a clickable window strip when hovering a running app on the Dock. | missing | live | `dock.preview` | Zeus addition. Off by default; needs Accessibility. |
 | Utilities | Dock icon click and scroll actions | toggle | - | Click active Dock icons to hide, minimize, or cycle windows; middle-click quits; scroll minimizes or raises. | missing | live | `dock.clickActions` | Zeus addition. Off by default; needs Accessibility. |
 | Utilities | Active Dock icon click action | menu | - | What clicking the frontmost app icon on the Dock does while Dock click actions are on. | missing | live | `dock.clickMode` | Zeus addition. Applies while dock.clickActions is on. |
@@ -393,9 +406,34 @@ Status key: **live** wired this round, **custom** an existing hand-built Zeus ro
 | Utilities | Super key app exclusions | text | - | Comma-separated app names or bundle IDs where Super key passes through untouched. | missing | live | `keyboard.superKeyExcludedApps` | Zeus addition. |
 | Utilities | Auto-expand typed text snippets | toggle | - | Expands saved snippet triggers automatically as you type outside password fields. | missing | live | `snippets.autoExpand` | Zeus addition. Off by default; AX secure-field guarded. |
 | Utilities | Finder cut and paste | toggle | - | Rewrites Command+X and Command+V in Finder file lists into Move, leaving text fields untouched. | missing | live | `finder.cutPaste` | Zeus addition. Off by default; AX text-field safe. |
+| Utilities | Finder F2 rename | toggle | - | Pressing F2 on a selected item in Finder starts inline rename while leaving text fields untouched. | missing | live | `finder.f2Rename` | Zeus addition. Off by default. |
+| Utilities | Paste copied image as PNG in Finder | toggle | - | Pressing Command+V in Finder when an image is on the clipboard saves it as a timestamped PNG in the active folder. | missing | live | `finder.pasteImageAsPNG` | Zeus addition. Off by default. |
 | Utilities | Disk image (.dmg) install action on Shelf | toggle | - | Enables the explicit Install app from DMG action on Shelf disk images with rollback preservation. | missing | live | `finder.dmgInstall` | Zeus addition. Off by default. |
-| Utilities | Machine load, GPU, fan, and network alerts | toggle | - | Raises notch alerts on sustained high CPU/GPU load, high fan speed, heat, or lost network. | missing | live | `machine.alerts` | Zeus addition. Off by default. |
+| Utilities | Watch mounted disk images (.dmg) for install | toggle | - | Offers one-click install with rollback when a disk image containing an app is mounted; respects .zeus-no-install and asks before trashing untagged images outside Downloads. | missing | live | `finder.dmgAutoWatch` | Zeus addition. Off by default. |
+| Utilities | Clear clipboard on sleep | toggle | - | Clears the system pasteboard automatically when the Mac goes to sleep. | missing | live | `clipboard.clearOnSleep` | Zeus addition. Off by default. |
+| Utilities | Clear clipboard on screen lock | toggle | - | Clears the system pasteboard automatically when the screen locks. | missing | live | `clipboard.clearOnLock` | Zeus addition. Off by default. |
+| Utilities | Clean tracking URLs automatically on copy | toggle | - | Automatically strips ad and analytics tracking parameters and unwraps click-tracker redirects when copying an http or https link. | missing | live | `clipboard.autoCleanURLs` | Zeus addition. Off by default. |
+| Utilities | Persist text clipboard history locally | toggle | - | Saves non-concealed text and link clipboard entries locally on this Mac with owner-only file permissions. | missing | live | `clipboard.persistHistory` | Zeus addition. Off by default. |
+| Utilities | Near-cursor floating Drop Shelf | toggle | - | Enables the floating near-cursor drop tray for files, parked text, and clean links with Share menu support. | missing | live | `shelf.nearCursorTray` | Zeus addition. Off by default. |
+| Utilities | Quick Panel favorites palette | toggle | - | Enables the floating Quick Panel palette for instant 1-8 utility launches. | missing | live | `quickPanel.enabled` | Zeus addition. Off by default. |
+| Utilities | Radial menu profile | menu | - | Chooses the action set and nested submenus shown in the pointer-centered Radial menu. | missing | live | `utilities.radialProfile` | Zeus addition. |
+| Utilities | Cleaning lock overlay style | menu | - | Chooses whether Cleaning Lock covers screens in opaque black or shows a compact floating indicator while locking input. | missing | live | `cleaning.overlayStyle` | Zeus addition. |
+| Utilities | Quit All excluded apps | text | - | Comma-separated app names or bundle identifiers kept open when running Quit All. | missing | live | `utilities.quitExcludedApps` | Zeus addition. |
+| Utilities | Recent Downloads strip in Notch Shelf | toggle | - | Shows recent files from ~/Downloads inside the Notch Shelf tab for quick drag, share, or reveal. | missing | live | `notch.downloadsSection` | Zeus addition. Off by default. |
+| Utilities | Camera mirror shortcut in Notch Shelf | toggle | - | Shows a one-click camera mirror button in the Notch Shelf tab without opening the camera until clicked. | missing | live | `notch.embeddedCamera` | Zeus addition. Off by default. |
+| Utilities | Extra Codex home directories | text | - | Colon- or comma-separated extra CODEX_HOME folders scanned locally for multi-account usage and banked resets. | missing | live | `usage.extraCodexHomes` | Zeus addition. |
+| Utilities | Machine load, GPU, fan, memory, disk, and network alerts | toggle | - | Raises notch alerts on sustained high CPU/GPU load, memory pressure, low disk space, high fan speed, heat, or lost network. | missing | live | `machine.alerts` | Zeus addition. Off by default. |
+| Utilities | CPU alert threshold | menu | - | Sustained CPU utilization percentage that triggers a high-CPU alert. | missing | live | `machine.alertCPUThreshold` | Zeus addition. |
+| Utilities | Memory pressure alert threshold | menu | - | Sustained memory utilization percentage that triggers a memory pressure alert. | missing | live | `machine.alertMemoryThreshold` | Zeus addition. |
+| Utilities | Temperature alert threshold | menu | - | Sustained hardware temperature that triggers a thermal alert. | missing | live | `machine.alertTempThreshold` | Zeus addition. |
+| Utilities | Low disk space alert threshold | menu | - | Minimum free root-volume disk space before raising a low-disk alert. | missing | live | `machine.alertDiskLowGB` | Zeus addition. |
 | Utilities | Camera preview window | toggle | - | Opens the live camera mirror preview. Off at launch; asks macOS for Camera only after you turn it on. | missing | live | `camera.preview` | Zeus addition. Off by default and never enabled by import. |
+| Utilities | Upload captures to your own expiring-link endpoint | toggle | - | Enables explicit upload of edited screenshots and exported recordings to your own HTTPS S3, R2, or custom endpoint. Zero built-in cloud uploads. | missing | live | `capture.expiringLink.enabled` | Zeus addition. Off by default; never enabled by import. |
+| Utilities | Expiring-link upload endpoint (HTTPS) | text | - | Your own HTTPS presigned S3/R2 or custom upload endpoint URL. Never imported from settings files. | missing | live | `capture.expiringLink.endpointURL` | Zeus addition. Never imported. |
+| Utilities | Expiring-link upload HTTP method | menu | - | HTTP method used when uploading to your configured endpoint. | missing | live | `capture.expiringLink.method` | Zeus addition. |
+| Utilities | Expiring-link public base URL (optional HTTPS) | text | - | Optional HTTPS public base URL joined with the uploaded filename when your endpoint returns no JSON url field. | missing | live | `capture.expiringLink.publicBaseURL` | Zeus addition. Never imported. |
+| Utilities | Cleaner reminder | toggle | - | Shows an occasional local reminder to review old caches, logs, and orphaned containers in App Management. Off by default; never runs cleanup automatically. | missing | live | `utils.cleaner.reminder` | Zeus addition. Off by default; never enabled by import. |
+| Utilities | Cleaner reminder schedule | menu | - | How often to show the local Cleaner reminder when turned on. | missing | live | `utils.cleaner.reminderInterval` | Zeus addition. |
 
 ## Shortcut
 

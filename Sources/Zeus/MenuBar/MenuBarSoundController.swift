@@ -55,10 +55,16 @@ final class MenuBarSoundController: NSObject {
         applyIcon()
     }
 
-    /// The right-click section: the current rows, then the two switches.
+    /// The right-click section: the current rows, any unconfirmed-mute warning, then the two switches.
     func menuItems() -> [NSMenuItem] {
         if running, switches.anyOn { sampleNow() }
         var items: [NSMenuItem] = []
+        if SoundDeskModel.shared.state.micWord == .unconfirmed {
+            let warn = NSMenuItem(title: SoundDeskReadout.unconfirmedWarning, action: nil, keyEquivalent: "")
+            warn.isEnabled = false
+            warn.setAccessibilityLabel(SoundDeskReadout.unconfirmedWarning)
+            items.append(warn)
+        }
         for row in readout.rows {
             let item = NSMenuItem(title: "\(row.name): \(row.value)", action: nil, keyEquivalent: "")
             item.isEnabled = false
@@ -107,7 +113,8 @@ final class MenuBarSoundController: NSObject {
     }
 
     private func applyIcon() {
-        if readout.iconOnly {
+        let unconfirmed = running && SoundDeskModel.shared.state.micWord == .unconfirmed
+        if readout.iconOnly && !unconfirmed {
             guard claimed else { return }
             claimed = false
             item.length = NSStatusItem.squareLength
@@ -118,10 +125,16 @@ final class MenuBarSoundController: NSObject {
         } else {
             claimed = true
             item.length = NSStatusItem.variableLength
-            button.title = readout.title
+            let title = unconfirmed
+                ? (readout.iconOnly ? "Mic !" : "\(readout.title) · Mic !")
+                : readout.title
+            let label = unconfirmed
+                ? "\(readout.accessibilityLabel), \(SoundDeskReadout.unconfirmedWarning)"
+                : readout.accessibilityLabel
+            button.title = title
             button.imagePosition = .imageLeading
-            button.setAccessibilityLabel(readout.accessibilityLabel)
-            button.toolTip = readout.accessibilityLabel
+            button.setAccessibilityLabel(label)
+            button.toolTip = label
         }
     }
 
