@@ -1,0 +1,140 @@
+import Foundation
+import Testing
+@testable import ZeusCore
+
+@Suite struct SceneSnapshotStoreTests {
+    private func document() -> SceneSnapshotStore.Document {
+        SceneSnapshotStore.Document(sessionID: "session")
+    }
+
+    private func upsert(_ sequence: Int, id: String, fields: [String: String], origin: String,
+                        scope: String = "turn") -> SceneSnapshotStore.Event {
+        SceneSnapshotStore.Event(sequence: sequence, atMs: sequence * 10, op: "upsert", objectID: id,
+                                 fields: fields, origin: origin, scope: scope)
+    }
+
+    @Test func userEditWinsAModelPatch() {
+        guard case .applied(let saved) = SceneSnapshotStore.apply(upsert(1, id: "arrow", fields: ["size": "1"], origin: "user"), to: document()) else {
+            Issue.record("user upsert should apply")
+            return
+        }
+        let patch = SceneSnapshotStore.Event(sequence: 2, atMs: 20, op: "patch", objectID: "arrow",
+                                             fields: ["size": "4"], expectedRevision: 1, origin: "model")
+        guard case .conflict(let next, let preserved, let applied) = SceneSnapshotStore.apply(patch, to: saved) else {
+            Issue.record("a user field should conflict")
+            return
+        }
+        #expect(preserved == ["size"])
+        #expect(applied.isEmpty)
+        #expect(next.objects.first?.fields["size"] == "1")
+        #expect(next.objects.first?.revision == 1)
+    }
+
+    @Test func nonconflictingFieldsStillApply() {
+        guard case .applied(let saved) = SceneSnapshotStore.apply(upsert(1, id: "arrow", fields: ["size": "1"], origin: "user"), to: document()) else {
+            Issue.record("user upsert should apply")
+            return
+        }
+        let patch = SceneSnapshotStore.Event(sequence: 2, atMs: 20, op: "patch", objectID: "arrow",
+                                             fields: ["size": "4", "label": "up"], expectedRevision: 1, origin: "model")
+        guard case .conflict(let next, let preserved, let applied) = SceneSnapshotStore.apply(patch, to: saved) else {
+            Issue.record("the label should apply beside the preserved size")
+            return
+        }
+        #expect(preserved == ["size"])
+        #expect(applied == ["label"])
+        #expect(next.objects.first?.fields["size"] == "1")
+        #expect(next.objects.first?.fields["label"] == "up")
+        #expect(next.objects.first?.revision == 2)
+    }
+
+    @Test func replayReloadsAndClearsAScope() {
+        var scene = document()
+        guard case .applied(let first) = SceneSnapshotStore.apply(upsert(1, id: "turn-mark", fields: ["color": "red"], origin: "model", scope: "turn"), to: scene) else {
+            Issue.record("first mark should apply")
+            return
+        }
+        scene = first
+        guard case .applied(let second) = SceneSnapshotStore.apply(upsert(2, id: "kept", fields: ["color": "blue"], origin: "user", scope: "user"), to: scene) else {
+            Issue.record("kept mark should apply")
+            return
+        }
+        let clear = SceneSnapshotStore.Event(sequence: 3, atMs: 30, op: "clearScope", objectID: "scope", origin: "user", scope: "turn")
+        guard case .applied(let cleared) = SceneSnapshotStore.apply(clear, to: second) else {
+            Issue.record("scope clear should apply")
+            return
+        }
+        #expect(cleared.objects.map(\.id) == ["kept"])
+        guard case .applied(let replayed) = SceneSnapshotStore.replay(cleared, through: 2) else {
+            Issue.record("replay should rebuild")
+            return
+        }
+        #expect(Set(replayed.objects.map(\.id)) == Set(["turn-mark", "kept"]))
+    }
+
+    @Test func undoRestoresThePreviousObjects() {
+        guard case .applied(let saved) = SceneSnapshotStore.apply(upsert(1, id: "mark", fields: ["color": "red"], origin: "model"), to: document()) else {
+            Issue.record("upsert should apply")
+            return
+        }
+        let undone = SceneSnapshotStore.undo(saved)
+        #expect(undone?.objects.isEmpty == true)
+        let redone = undone.flatMap(SceneSnapshotStore.redo)
+        #expect(redone?.objects.map(\.id) == ["mark"])
+    }
+
+    @Test func anUnknownSchemaIsRejected() {
+        let body = #"{"schemaVersion":99,"sessionID":"s","objects":[],"events":[],"assetIDs":[],"retainRawMedia":false,"undo":[],"redo":[]}"#
+        let decoded = SceneSnapshotStore.decode(Data(body.utf8))
+        guard case .failure(.incompatible) = decoded else { Issue.record("version 99 is incompatible"); return }
+    }
+
+    @Test func aKnownOlderSchemaMigrates() {
+        let body = #"{"schemaVersion":0,"sessionID":"s","objects":[]}"#
+        guard case .success(let document) = SceneSnapshotStore.decode(Data(body.utf8)) else {
+            Issue.record("version 0 should migrate")
+            return
+        }
+        #expect(document.schemaVersion == 1)
+        #expect(document.sessionID == "s")
+        #expect(document.events.isEmpty)
+        #expect(document.retainRawMedia == false)
+    }
+
+    @Test func rawMediaIsRefusedUnlessThePolicyAllowsIt() {
+        var scene = document()
+        scene.screenshot = "pixels"
+        guard case .failure(.rawMediaRefused) = SceneSnapshotStore.encode(scene) else {
+            Issue.record("a screenshot needs an explicit retention policy")
+            return
+        }
+        scene.retainRawMedia = true
+        guard case .success = SceneSnapshotStore.encode(scene) else { Issue.record("an explicit policy can retain media"); return }
+    }
+
+    @Test func aStaleSaveConflicts() {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("zeus-scene-\(UUID().uuidString).json")
+        let scene = document()
+        guard case .success(let first) = SceneSnapshotStore.save(scene, to: url, expecting: 0) else {
+            Issue.record("the first save should land")
+            return
+        }
+        #expect(first.generation == 1)
+        guard case .success(let loaded) = SceneSnapshotStore.load(from: url) else {
+            Issue.record("the snapshot should load")
+            return
+        }
+        #expect(loaded.document.sessionID == "session")
+        #expect(loaded.generation == 1)
+        guard case .failure(.conflict(expected: 0, found: 1)) = SceneSnapshotStore.save(scene, to: url, expecting: 0) else {
+            Issue.record("a stale generation conflicts")
+            return
+        }
+        guard case .success(let second) = SceneSnapshotStore.save(scene, to: url, expecting: 1) else {
+            Issue.record("the current generation should save")
+            return
+        }
+        #expect(second.generation == 2)
+        try? FileManager.default.removeItem(at: url)
+    }
+}
