@@ -144,6 +144,11 @@ GROUPS = {
              "TopBar/RecordingFeedback.swift"),
         tests("WalkthroughRevisionTests", "SpeechTimelineTests", "MacActionNumberTests", "AssistantBeamTests", "DisplayAnimationPolicyTests", "DriveStepBeatTests"),
     ),
+    # Foundation only. Phrase clocks and cue onsets. No audio device, no words-per-minute clock.
+    "speech-cues": (
+        core("Speech/PlaybackClock.swift", "Speech/CueScheduler.swift", "Speech/SpeechCueSession.swift"),
+        tests("SpeechCueSchedulerTests"),
+    ),
     "explain-showcase": (
         core("Present/TalkDraw.swift", "Present/ExplainShowcase.swift", "Present/ResearchSourceDraw.swift", "Present/LocalAnswerDraw.swift",
              "Present/TodoListDraw.swift", "Present/CalendarEventDraw.swift", "Present/AgentStartDraw.swift",

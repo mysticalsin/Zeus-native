@@ -172,6 +172,10 @@ final class UltronAudioChain {
     private let graph = UltronEffectGraph()
     private let pending = PendingBuffers()
     let ledger = PlaybackLedger()
+    /// Seconds of audio queued on the player. Visuals must not run past this.
+    private(set) var scheduledSeconds: Double = 0
+    /// Main-actor sample of the player timeline. Nil means the node has no render time.
+    var onMediaClock: ((Double?, Double) -> Void)?
     private var carry: UInt8?
     private var wired = false
     private var configObserver: NSObjectProtocol?
@@ -201,9 +205,11 @@ final class UltronAudioChain {
         player.stop()
         pending.reset()
         ledger.reset()
+        scheduledSeconds = 0
         carry = nil
         if engine.isRunning { engine.stop() }
         wired = false
+        onMediaClock?(nil, 0)
     }
 
     isolated deinit {
@@ -243,13 +249,20 @@ final class UltronAudioChain {
         guard buffer.frameLength > 0, let converted = Self.convert(buffer), prepare() else { return false }
         Self.publishOrbBands(from: converted)
         if firstScheduledAt == nil { firstScheduledAt = Date() }
+        scheduledSeconds += Double(converted.frameLength) / converted.format.sampleRate
         let generation = pending.increment()
         let counter = pending
         ledger.noteScheduled()
         let ledger = ledger, ledgerGeneration = ledger.generation
-        player.scheduleBuffer(converted) {
+        player.scheduleBuffer(converted) { [weak self] in
             counter.decrement(generation: generation)
-            Task { @MainActor in ledger.noteCompleted(generation: ledgerGeneration) }
+            Task { @MainActor in
+                guard let self else { return }
+                let epoch = self.ledger.generation
+                ledger.noteCompleted(generation: ledgerGeneration)
+                guard self.ledger.generation == epoch, ledgerGeneration == epoch else { return }
+                self.onMediaClock?(self.mediaPlayheadSeconds(), self.scheduledSeconds)
+            }
         }
         if !player.isPlaying { player.play() }
         return true
@@ -305,8 +318,29 @@ final class UltronAudioChain {
         player.stop()
         pending.reset()
         ledger.reset()
+        scheduledSeconds = 0
         carry = nil
         firstScheduledAt = nil
+    }
+
+    /// Freezes the player node. The cue clock freezes with it; this does not invent elapsed time.
+    func pausePlayback() {
+        guard player.isPlaying else { return }
+        player.pause()
+    }
+
+    func resumePlayback() {
+        guard pending.value > 0, !player.isPlaying else { return }
+        player.play()
+    }
+
+    /// Player timeline in seconds. Nil when the node has not rendered or the time is not a sample time.
+    func mediaPlayheadSeconds() -> Double? {
+        guard let nodeTime = player.lastRenderTime, let playerTime = player.playerTime(forNodeTime: nodeTime),
+              playerTime.isSampleTimeValid else { return nil }
+        let rate = playerTime.sampleRate
+        guard rate.isFinite, rate > 0, playerTime.sampleTime >= 0 else { return nil }
+        return Double(playerTime.sampleTime) / rate
     }
 
     /// Stops the output engine so a direct Mac voice can be heard. `AVSpeechSynthesizer`

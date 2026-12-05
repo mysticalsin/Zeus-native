@@ -9,10 +9,30 @@ protocol LineSpeaking: AnyObject {
     var engineDescription: String { get }
     func speak(_ text: String, onStart: (@MainActor () -> Void)?)
     func stop()
+    /// Schedules a visual cue on the speech clock. Fakes reject it; `Speaker` keeps the cue.
+    func scheduleCue(at time: SpeechCueTime, id: String, duration: Double, persistence: SpeechCuePersistence, kind: SpeechCueKind) -> SpeechCueReceipt
+    func onPhraseBoundary(_ boundary: PhraseBoundary) -> CueFrame
+    func pauseSpeechCues()
+    func resumeSpeechCues()
+    func seekSpeechCues(to mediaTime: Double) -> CueFrame
 }
 
 extension LineSpeaking {
     func speak(_ text: String) { speak(text, onStart: nil) }
+
+    func scheduleCue(at time: SpeechCueTime, id: String, duration: Double, persistence: SpeechCuePersistence, kind: SpeechCueKind) -> SpeechCueReceipt {
+        .rejected(id, "no cue clock")
+    }
+
+    /// `scheduleCue(at:)` with the proposed 400 ms reveal.
+    func scheduleCue(at time: SpeechCueTime, id: String) -> SpeechCueReceipt {
+        scheduleCue(at: time, id: id, duration: SpeechCueMotion.proposedStroke, persistence: .turn, kind: .reveal)
+    }
+
+    func onPhraseBoundary(_ boundary: PhraseBoundary) -> CueFrame { .idle }
+    func pauseSpeechCues() {}
+    func resumeSpeechCues() {}
+    func seekSpeechCues(to mediaTime: Double) -> CueFrame { .idle }
 }
 
 /// Speaks reply sentences. `UltronEngineRouter` picks the engine (ElevenLabs, OpenAI, Kokoro, then the
@@ -41,6 +61,9 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
     private let synthesizer = AVSpeechSynthesizer()
     private let voice: AVSpeechSynthesisVoice?
     private let chain = UltronAudioChain()
+    /// Phrase clock for visual cues. Siblings call `scheduleCue(at:)` and `onPhraseBoundary`.
+    let speechCues = SpeechCueSession()
+    private var spokenPhraseCount = 0
     private var queue: [(text: String, onStart: (@MainActor () -> Void)?)] = []
     /// Fires when the line now being spoken starts to play; cleared after it fires, so it runs once per line.
     private var lineOnStart: (@MainActor () -> Void)?
@@ -77,6 +100,10 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
 
     init(languageCode: String) {
         voice = Self.bestVoice(for: languageCode)
+        chain.onMediaClock = { [weak self] playhead, audible in
+            guard let self else { return }
+            _ = self.speechCues.ingest(playhead: playhead, audibleThrough: audible, generation: self.speechCues.generation)
+        }
         talkKeyObserver = NotificationCenter.default.addObserver(forName: Self.talkKeyPressed, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.prewarm() }
         }
@@ -210,7 +237,37 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
         synthesizer.stopSpeaking(at: .immediate)
         PluginAudioPlay.stop()
         systemRendering = false
+        spokenPhraseCount = 0
+        _ = speechCues.bargeIn()
         endAnswer()
+    }
+
+    @discardableResult
+    func scheduleCue(at time: SpeechCueTime, id: String, duration: Double, persistence: SpeechCuePersistence, kind: SpeechCueKind) -> SpeechCueReceipt {
+        speechCues.scheduleCue(at: time, id: id, duration: duration, persistence: persistence, kind: kind)
+    }
+
+    @discardableResult
+    func onPhraseBoundary(_ boundary: PhraseBoundary) -> CueFrame {
+        speechCues.onPhraseBoundary(boundary)
+    }
+
+    func pauseSpeechCues() {
+        if let playhead = chain.mediaPlayheadSeconds() {
+            _ = speechCues.ingest(playhead: playhead, audibleThrough: chain.scheduledSeconds, generation: speechCues.generation)
+        }
+        chain.pausePlayback()
+        _ = speechCues.pause()
+    }
+
+    func resumeSpeechCues() {
+        _ = speechCues.resume()
+        chain.resumePlayback()
+    }
+
+    @discardableResult
+    func seekSpeechCues(to mediaTime: Double) -> CueFrame {
+        speechCues.seek(to: mediaTime)
     }
 
     // MARK: Choosing and playing
@@ -409,6 +466,14 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
         armLineStart()
         if audioReadyAt == nil { audioReadyAt = Date() }
         VoiceLatency.shared.mark(.firstAudio)
+        spokenPhraseCount += 1
+        let playhead = chain.mediaPlayheadSeconds()
+        _ = onPhraseBoundary(PhraseBoundary(
+            phraseID: "spoken-\(spokenPhraseCount)",
+            edge: .start,
+            mediaTime: playhead,
+            quality: .boundaryCallback
+        ))
     }
 
     /// One `engine=... voice=... reason=...` line in voice.log for the reply that is actually spoken.
