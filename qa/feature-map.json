@@ -715,6 +715,13 @@
       "scope": "t89u visual-scene JSON, validator, and reducer, plus a sample fake clock. No overlay, no TTS, no capture, no reference-recording parity."
     },
     {
+      "id": "portable-whiteboard-overlay",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "whiteboard-overlay",
+      "scope": "Glass whiteboard session: clear board fill, click-through except ink and the tool chip, reference tools, arc-length reveal, reduced motion, undo, persistence, and the overlay-local projection handed to the explanation scene. No native window, capture, speech clock, or device acceptance."
+    },
+    {
       "id": "native-ExplanationAudioTests",
       "kind": "native-fixture",
       "tier": "native-integration",
