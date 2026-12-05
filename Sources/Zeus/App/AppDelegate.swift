@@ -32,6 +32,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let connections = ConnectionsModel()
     private let buddy = BuddyController()
     private let notch = NotchController()
+    /// Closes the notch and caption after a finished task when the bolt is not always on.
+    private var taskDismiss: Task<Void, Never>?
     private let permissions = PermissionsModel()
     private let hotkey = HotkeyMonitor()
     /// menuBarAppSwitcher: front app on the existing Zeus icon. Nil when a QA startup denies it.
@@ -402,7 +404,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Push-to-talk → Claude CLI → spoken, captioned answer + spark.
         if on(.voiceTurn) {
             voice = VoiceTurnController(buddy: buddy, notch: notch, brain: ClaudeCLIProvider())
-            voice.onTurnFinished = { [weak self] in self?.chatWindow?.armIdleDismiss() }
+            voice.onTurnFinished = { [weak self] in self?.dismissAfterFinishedTask() }
             commands = CommandCenter(voice: voice)
         }
         // The fast path: instant app, media, volume, to-do, timer, link and lock commands.
@@ -1414,6 +1416,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             openPanel(below: buttonWindow.frame)
         }
         return false
+    }
+
+    /// Floating chat leaves after three seconds. When the bolt is not always in the notch,
+    /// the open notch and the caption leave on that same clock.
+    private func dismissAfterFinishedTask() {
+        chatWindow?.armIdleDismiss()
+        taskDismiss?.cancel()
+        guard TaskSurfaceDismiss.shouldAutoDismiss(boltInNotch: AvatarStatus.shared.alwaysInNotch) else { return }
+        taskDismiss = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(TaskSurfaceDismiss.seconds))
+            guard let self, !Task.isCancelled else { return }
+            guard TaskSurfaceDismiss.shouldAutoDismiss(boltInNotch: AvatarStatus.shared.alwaysInNotch) else { return }
+            guard self.notch.model.approval == nil,
+                  self.topBar.menuOpen != true,
+                  self.topBar.tabEditing != true,
+                  self.topBar.homeCustomizing != true,
+                  self.topBar.prompterActive != true else { return }
+            self.buddy.hideCaptionNow()
+            let presentation = self.notch.model.presentation
+            if presentation == .panel || presentation == .peek {
+                self.notch.dismissAutomatically()
+            }
+        }
     }
 
     /// Whether a turn opened: false tells the key machine nothing is listening, so no release or cancel is owed.

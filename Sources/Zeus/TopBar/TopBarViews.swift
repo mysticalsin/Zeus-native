@@ -611,9 +611,18 @@ enum MoreMenu {
         if currentPID > 0, currentPID != ProcessInfo.processInfo.processIdentifier {
             MoreMenuTarget.shared.priorPID = currentPID
         }
+        let point = NSEvent.mouseLocation
         topBar.menuOpen = true
-        menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
-        topBar.menuOpen = false
+        // AXPress returns -25204 when popUp's tracking loop runs inside the press.
+        guard NotchMorePress.showsOnNextTurn() else {
+            menu.popUp(positioning: nil, at: point, in: nil)
+            topBar.menuOpen = false
+            return
+        }
+        Task { @MainActor in
+            menu.popUp(positioning: nil, at: point, in: nil)
+            topBar.menuOpen = false
+        }
     }
 }
 

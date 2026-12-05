@@ -423,16 +423,32 @@ final class DictationController {
     private func handleDictationKeyPress() -> Bool {
         switch effectiveBehavior.actionOnPress(isDictating: topBar.isDictating) {
         case .begin:
-            begin()
+            let classic = MurmurHoldCue.playsClassicFiles(effectiveBehavior)
+            if classic { InstalledTalkCuePlayer.shared.playStart() }
+            begin(pageCue: MurmurHoldCue.playsPageCue(effectiveBehavior))
+            if classic, !flow.isListening {
+                InstalledTalkCuePlayer.shared.playEnd()
+                pageCueEnabled = true
+            }
             return flow.isListening
         case .finish:
+            if MurmurHoldCue.playsClassicFiles(effectiveBehavior) {
+                InstalledTalkCuePlayer.shared.playEnd()
+            }
             finish()
+            pageCueEnabled = true
             return true
         }
     }
 
     private func handleDictationKeyRelease() {
-        if effectiveBehavior.finishesOnRelease { finish() }
+        if effectiveBehavior.finishesOnRelease {
+            if MurmurHoldCue.playsClassicFiles(effectiveBehavior) {
+                InstalledTalkCuePlayer.shared.playEnd()
+            }
+            finish()
+            pageCueEnabled = true
+        }
     }
 
     /// Downloads (first time) and loads Parakeet in the background. `explicit` is a click on Download;
@@ -576,8 +592,15 @@ final class DictationController {
         topBar.dictationPartial = ""
     }
 
-    func begin() {
-        guard flow.canStartJob else { return }
+    /// Page cues are Crystal and the other Settings sounds. A Command hold plays the classic files instead.
+    private var pageCueEnabled = true
+
+    func begin(pageCue: Bool = true) {
+        pageCueEnabled = pageCue
+        guard flow.canStartJob else {
+            pageCueEnabled = true
+            return
+        }
         ExplanationAudioArbitration.yieldToNewCapture()
         fallbackNote = nil
         let real = seams.access?(speech, settings)
@@ -1221,7 +1244,7 @@ final class DictationController {
     /// Start, stop and cancel sounds (DictationCueRule says when). Played on the key press and release
     /// themselves, not after transcription, so they mark the moment the microphone opens and closes.
     private func cue(_ phase: DictationCuePhase) {
-        guard settings.sounds else { return }
+        guard pageCueEnabled, settings.sounds else { return }
         DictationCuePlayer.play(phase)
     }
 

@@ -6,6 +6,9 @@ import Foundation
 public enum ApprovalHiddenDetailCard {
     public static let acceptTitle = "Accept"
     public static let denyTitle = "Deny"
+    /// Accept is the filled primary. Deny stays the unfilled secondary beside it.
+    public static let primaryTitle = acceptTitle
+    public static let secondaryTitle = denyTitle
     public static let body = "Details hidden. Accept or Deny here."
     public static let meetingBody = "Details hidden (Meeting mode). Accept or Deny here."
     /// Extra height reserved for the compact two-row privacy card (notice + buttons) so the countdown

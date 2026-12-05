@@ -9265,6 +9265,56 @@
         "file": "Tests/ZeusCoreTests/ColorWordsTests.swift",
         "function": "aChannelOutsideZeroTo255IsRefused"
       }
+    },
+    {
+      "id": "REG-1040",
+      "failure": "A point ask said it could not find the target and drew nothing when the words were on screen or named a ring.",
+      "features": ["F09"],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/SpokenPointingAskTests.swift",
+        "function": "aVisibleScreenDoesNotUseTheNotFoundLine"
+      }
+    },
+    {
+      "id": "REG-1041",
+      "failure": "Zeus and chat stayed open past three seconds after a finished task when the bolt was not always in the notch.",
+      "features": ["F12"],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/TaskSurfaceDismissTests.swift",
+        "function": "boltOffDismissesZeusAndChatAfterThreeSeconds"
+      }
+    },
+    {
+      "id": "REG-1042",
+      "failure": "The notch More press returned AX -25204 because the menu tracking loop ran inside the press, so Halo settings were not reached from that action.",
+      "features": ["F12"],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/TaskSurfaceDismissTests.swift",
+        "function": "aBlockingMenuPressShowsOnTheNextTurn"
+      }
+    },
+    {
+      "id": "REG-1043",
+      "failure": "A route change left speech silent because the output chain stayed wired to the old device.",
+      "features": ["F11"],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/TaskSurfaceDismissTests.swift",
+        "function": "aRouteChangeRewiresTheSpokenChain"
+      }
+    },
+    {
+      "id": "REG-1044",
+      "failure": "Hold-to-speak did not use the classic start and stop cues, and a hold was free to open the volume HUD.",
+      "features": ["F09"],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/TaskSurfaceDismissTests.swift",
+        "function": "holdCommandPlaysClassicFilesAndLeavesTheVolumeHUDAlone"
+      }
     }
   ]
 }

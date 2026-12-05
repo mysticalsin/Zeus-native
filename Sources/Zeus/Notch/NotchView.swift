@@ -727,14 +727,14 @@ private struct ApprovalBody: View {
                         .accessibilityLabel(hiddenBody)
                     HStack(spacing: 8) {
                         Spacer(minLength: 0)
-                        NotchButton(title: ApprovalHiddenDetailCard.denyTitle, tint: Theme.cloudSecondary, filled: false) {
+                        NotchButton(title: ApprovalHiddenDetailCard.secondaryTitle, tint: Theme.cloudSecondary, filled: false) {
                             if case .plan = approval.detail?.kind {
                                 approval.detail?.denyMessage = AgentPlan.feedbackMessage("")
                             }
                             approval.resolve(.deny)
                         }
                         .accessibilityHint("Stops \(approval.agent) from running this.")
-                        NotchButton(title: ApprovalHiddenDetailCard.acceptTitle, tint: Theme.leaf, filled: true) {
+                        NotchButton(title: ApprovalHiddenDetailCard.primaryTitle, tint: Theme.leaf, filled: true) {
                             approval.resolve(.allow)
                         }
                         .accessibilityHint("Lets \(approval.agent) continue.")
