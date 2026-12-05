@@ -24,6 +24,9 @@ public enum VoiceVisualLimits {
     public static let maxStrokeWidthPt = 12.0
     public static let minStrokeWidthPt = 0.5
     public static let maxCornerRadiusPt = 80.0
+    public static let maxEventBytes = 65_536
+    /// How many sequences a receiver may hold before it must ask for a snapshot.
+    public static let reorderCapacity = 4
 }
 
 public enum VoiceVisualFailure: Error, Equatable, Sendable {
@@ -46,6 +49,10 @@ public enum VoiceVisualFailure: Error, Equatable, Sendable {
     case invalidColor
     case executableContent
     case completed
+}
+
+public enum VoiceVisualProvenance {
+    public static let all: Set<String> = ["userProvided", "onScreen", "example"]
 }
 
 public enum VoiceVisualOwner: String, Codable, Equatable, Sendable {
@@ -141,6 +148,10 @@ public struct VoiceVisualObject: Equatable, Sendable {
     public var values: [Double]?
     public var units: String?
     public var assetId: String?
+    /// Chart data source. Required for `chart`. Never invented by the reducer.
+    public var provenance: String?
+    /// True when an image was generated rather than a documentary photo.
+    public var generated: Bool
     public var transform: VoiceVisualTransform?
     public var zOrder: Int
     public var accessibleDescription: String
@@ -148,7 +159,8 @@ public struct VoiceVisualObject: Equatable, Sendable {
     public init(id: String, revision: Int, owner: VoiceVisualOwner, scope: VoiceVisualScope, kind: VoiceVisualKind,
                 anchor: VoiceVisualAnchor? = nil, style: VoiceVisualStyle? = nil, text: String? = nil,
                 points: [VoiceVisualPoint]? = nil, values: [Double]? = nil, units: String? = nil,
-                assetId: String? = nil, transform: VoiceVisualTransform? = nil, zOrder: Int = 0,
+                assetId: String? = nil, provenance: String? = nil, generated: Bool = false,
+                transform: VoiceVisualTransform? = nil, zOrder: Int = 0,
                 accessibleDescription: String, motion: VoiceVisualMotion? = nil) {
         self.id = id
         self.revision = revision
@@ -162,6 +174,8 @@ public struct VoiceVisualObject: Equatable, Sendable {
         self.values = values
         self.units = units
         self.assetId = assetId
+        self.provenance = provenance
+        self.generated = generated
         self.transform = transform
         self.zOrder = zOrder
         self.accessibleDescription = accessibleDescription
@@ -184,12 +198,15 @@ public enum VoiceVisualOp: Equatable, Sendable {
 
 public struct VoiceVisualCue: Equatable, Sendable {
     public var cueId: String
+    /// Semantic phrase, such as "ramp-jump". Milliseconds come from the playback clock.
+    public var phraseId: String?
     /// `turnAudioMs` is the only clock. `atMs` is trusted playback time, not a model guess.
     public var atMs: Int
     public var durationMs: Int
     public var ops: [VoiceVisualOp]
-    public init(cueId: String, atMs: Int, durationMs: Int, ops: [VoiceVisualOp]) {
+    public init(cueId: String, phraseId: String? = nil, atMs: Int, durationMs: Int, ops: [VoiceVisualOp]) {
         self.cueId = cueId
+        self.phraseId = phraseId
         self.atMs = atMs
         self.durationMs = durationMs
         self.ops = ops
@@ -392,8 +409,9 @@ public enum VoiceVisualDecoder {
     }
 
     private static func decodeCue(_ payload: [String: Any]) throws -> VoiceVisualCue {
-        try allow(payload, keys: ["cueId", "clock", "atMs", "durationMs", "ops"])
+        try allow(payload, keys: ["cueId", "phraseId", "clock", "atMs", "durationMs", "ops"])
         let cueId = try identifier(payload["cueId"], name: "cueId")
+        let phraseId = try optionalIdentifier(payload["phraseId"], name: "phraseId")
         guard (payload["clock"] as? String) == "turnAudioMs" else { throw VoiceVisualFailure.outOfRange("clock") }
         let atMs = try integer(payload["atMs"], name: "atMs")
         let durationMs = try integer(payload["durationMs"], name: "durationMs")
@@ -407,7 +425,7 @@ public enum VoiceVisualDecoder {
             guard let object = raw as? [String: Any] else { throw VoiceVisualFailure.missingField("op") }
             return try decodeOp(object)
         }
-        return VoiceVisualCue(cueId: cueId, atMs: atMs, durationMs: durationMs, ops: ops)
+        return VoiceVisualCue(cueId: cueId, phraseId: phraseId, atMs: atMs, durationMs: durationMs, ops: ops)
     }
 
     private static func decodeOp(_ object: [String: Any]) throws -> VoiceVisualOp {
@@ -461,7 +479,7 @@ public enum VoiceVisualDecoder {
     }
 
     private static func decodeObject(_ body: [String: Any]) throws -> VoiceVisualObject {
-        try allow(body, keys: ["id", "revision", "owner", "scope", "kind", "anchor", "style", "text", "points", "values", "units", "assetId", "transform", "zOrder", "accessibleDescription"])
+        try allow(body, keys: ["id", "revision", "owner", "scope", "kind", "anchor", "style", "text", "points", "values", "units", "assetId", "provenance", "generated", "transform", "zOrder", "accessibleDescription"])
         let id = try identifier(body["id"], name: "id")
         let revision = try integer(body["revision"], name: "revision")
         guard revision >= 1 else { throw VoiceVisualFailure.revisionConflict }
@@ -481,20 +499,27 @@ public enum VoiceVisualDecoder {
         let values = try optionalValues(body["values"])
         let units = try optionalText(body["units"])
         let assetId = try optionalAsset(body["assetId"])
+        let provenance = try optionalToken(body["provenance"], allowed: VoiceVisualProvenance.all, name: "provenance")
+        let generated = try optionalBool(body["generated"], name: "generated") ?? false
         let transform = try optionalTransform(body["transform"])
         let zOrder = body["zOrder"] == nil ? 0 : try integer(body["zOrder"], name: "zOrder")
         guard (-100...100).contains(zOrder) else { throw VoiceVisualFailure.outOfRange("zOrder") }
         let accessible = try optionalText(body["accessibleDescription"]) ?? "\(kind.rawValue) \(id)"
-        try validateKind(kind, anchor: anchor, text: text, points: points, values: values, units: units, assetId: assetId, transform: transform)
+        try validateKind(kind, anchor: anchor, text: text, points: points, values: values, units: units, assetId: assetId, provenance: provenance, transform: transform)
         return VoiceVisualObject(id: id, revision: revision, owner: owner, scope: scope, kind: kind, anchor: anchor, style: style,
-                                  text: text, points: points, values: values, units: units, assetId: assetId, transform: transform,
-                                  zOrder: zOrder, accessibleDescription: accessible)
+                                  text: text, points: points, values: values, units: units, assetId: assetId, provenance: provenance,
+                                  generated: generated, transform: transform, zOrder: zOrder, accessibleDescription: accessible)
     }
 
-    private static func validateKind(_ kind: VoiceVisualKind, anchor: VoiceVisualAnchor?, text: String?, points: [VoiceVisualPoint]?, values: [Double]?, units: String?, assetId: String?, transform: VoiceVisualTransform?) throws {
+    public static let chartProvenance = VoiceVisualProvenance.all
+
+    private static func validateKind(_ kind: VoiceVisualKind, anchor: VoiceVisualAnchor?, text: String?, points: [VoiceVisualPoint]?, values: [Double]?, units: String?, assetId: String?, provenance: String?, transform: VoiceVisualTransform?) throws {
         switch kind {
-        case .point, .ring, .frame, .highlight, .label, .badge, .pill:
+        case .point, .ring, .frame, .highlight:
             guard anchor != nil else { throw VoiceVisualFailure.missingField("anchor") }
+        case .label, .badge, .pill:
+            guard anchor != nil else { throw VoiceVisualFailure.missingField("anchor") }
+            guard text != nil else { throw VoiceVisualFailure.missingField("text") }
         case .path, .underline:
             guard let points, points.count >= 2 else { throw VoiceVisualFailure.missingField("points") }
         case .arrow, .connector:
@@ -503,6 +528,9 @@ public enum VoiceVisualDecoder {
             guard text != nil else { throw VoiceVisualFailure.missingField("text") }
         case .chart:
             guard let values, !values.isEmpty, units != nil else { throw VoiceVisualFailure.missingField("values") }
+            guard let provenance, VoiceVisualProvenance.all.contains(provenance) else {
+                throw VoiceVisualFailure.missingField("provenance")
+            }
         case .image:
             guard assetId != nil else { throw VoiceVisualFailure.unauthorizedAsset }
         case .box, .sphere, .cylinder, .cone, .plane:
@@ -569,6 +597,25 @@ public enum VoiceVisualDecoder {
                                      z: body["z"] == nil ? 0 : try unit(body["z"], name: "z", min: -10_000, max: 10_000),
                                      rotation: body["rotation"] == nil ? 0 : try unit(body["rotation"], name: "rotation", min: -100, max: 100),
                                      scale: scale)
+    }
+
+    private static func optionalIdentifier(_ value: Any?, name: String) throws -> String? {
+        guard let value else { return nil }
+        return try identifier(value, name: name)
+    }
+
+    private static func optionalToken(_ value: Any?, allowed: Set<String>, name: String) throws -> String? {
+        guard let value else { return nil }
+        guard let raw = value as? String, allowed.contains(raw) else { throw VoiceVisualFailure.outOfRange(name) }
+        return raw
+    }
+
+    private static func optionalBool(_ value: Any?, name: String) throws -> Bool? {
+        guard let value else { return nil }
+        guard let number = value as? NSNumber else { throw VoiceVisualFailure.nonfinite }
+        let code = String(cString: number.objCType)
+        guard code == "c" || code == "B" else { throw VoiceVisualFailure.outOfRange(name) }
+        return number.boolValue
     }
 
     private static func optionalAsset(_ value: Any?) throws -> String? {

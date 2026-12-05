@@ -41,8 +41,8 @@ Zeus status is `not started`, `tested` (portable contract only), or `blocked`. `
 | F09 | Barge-in | User-described | Protocol cancellation drops turn marks. Live barge-in unmeasured. |
 | F10–F11 | Screen context and grounding | User-described | Screen Recording preflight exists. Live grounding unmeasured. |
 | F12–F21 | Point through 3D | User-described | Kinds validate. No new renderer in this slice. |
-| F22 | Roadster | User-described | Not started here. |
-| F23 | Composer outline | User-described. The example event decodes. A screenshot is not geometry. | Schema tested. Placement unmeasured. |
+| F22 | Roadster | User-described | Protocol hook tested: seven phrase cues, ramp jump kept separate from hypothetical hover, follow-up scales only the thrust arrow. No renderer and no recording. |
+| F23 | Composer outline | User-described. The example event decodes. A screenshot is not geometry. | Hook tested from caller-supplied bounds. Live edge error unmeasured. |
 | F24 | Speech/visual sync | Proposed budgets | Fake clock tested. Live sync unmeasured. |
 | F25–F37 | Walkthrough through performance | User-described or proposed | Not started here, except user-edit rejection and scoped clear in the reducer. |
 | F38 | Reference parity | Unmeasured | No recording in this checkout. |

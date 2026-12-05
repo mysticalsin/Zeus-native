@@ -3375,6 +3375,22 @@
             {
               "file": "Tests/ZeusCoreTests/VoiceVisualSceneTests.swift",
               "function": "aZeroSamplePhraseAndABadRateAreRefused"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceVisualFixtureTests.swift",
+              "function": "everyKindRoundTripsAndAChartWithoutProvenanceIsRefused"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceVisualFixtureTests.swift",
+              "function": "aGapInsideTheWindowWaitsAndAWiderGapAsksForASnapshot"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceVisualFixtureTests.swift",
+              "function": "theComposerOutlineHugsCallerBoundsAndDoesNotSend"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceVisualFixtureTests.swift",
+              "function": "theRoadsterHookKeepsTheJumpAndOnlyScalesTheThrustArrow"
             }
           ]
         },

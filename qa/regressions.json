@@ -9335,6 +9335,16 @@
         "file": "Tests/ZeusCoreTests/VoiceVisualSceneTests.swift",
         "function": "aUserEditWinsAndTurnClearKeepsPersistentMarks"
       }
+    },
+    {
+      "id": "REG-1047",
+      "failure": "A Roadster follow-up had no scene hook, so changing the thrust arrow could rebuild the jump diagram, and a composer outline could only be copied from an old screenshot.",
+      "features": ["F09"],
+      "check": "portable-voice-visual",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceVisualFixtureTests.swift",
+        "function": "theRoadsterHookKeepsTheJumpAndOnlyScalesTheThrustArrow"
+      }
     }
   ]
 }
