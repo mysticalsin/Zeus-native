@@ -231,102 +231,40 @@ public enum RoadsterFixture {
     }
 
     private static func pt(_ x: Double, _ y: Double) -> ExplanationVector3 { .init(x: x, y: y, z: 0) }
+
+    /// The golden events as a plan the shared player can admit. This is not the general builder's output.
+    public static var plan: ExplainScenePlan {
+        ExplainScenePlan(request: prompt, sessionID: sessionID, turnID: buildTurnID, sceneID: sceneID,
+                         canvas: .init(width: canvasWidth, height: canvasHeight), events: buildEvents,
+                         phrases: phrases, alignment: alignment, subject: "Tesla Roadster", asked: "fly")
+    }
 }
 
-/// Admits fixture cues on `FixturePlaybackClock` and samples the draw list.
+/// The golden Roadster story on the shared player. Other requests use `ExplainScenePlayer` directly.
 public struct RoadsterPlayer: Equatable, Sendable {
-    public var clock: FixturePlaybackClock
-    public var reduceMotion: Bool
-    public var staticFallback: Bool
-    /// Future cues after this media time stay cancelled. Nil until `interrupt()`.
-    public private(set) var interruptedAt: Double?
+    private var player: ExplainScenePlayer
 
     public init(clock: FixturePlaybackClock = .init(), reduceMotion: Bool = false, staticFallback: Bool = false) {
-        self.clock = clock
-        self.reduceMotion = reduceMotion
-        self.staticFallback = staticFallback
+        player = ExplainScenePlayer(plan: RoadsterFixture.plan, clock: clock, reduceMotion: reduceMotion,
+                                    staticFallback: staticFallback)
     }
 
-    public mutating func interrupt() {
-        if interruptedAt == nil { interruptedAt = clock.sample.presentationTime }
+    public var clock: FixturePlaybackClock {
+        get { player.clock }
+        set { player.clock = newValue }
     }
+    public var reduceMotion: Bool {
+        get { player.reduceMotion }
+        set { player.reduceMotion = newValue }
+    }
+    public var staticFallback: Bool {
+        get { player.staticFallback }
+        set { player.staticFallback = newValue }
+    }
+    public var interruptedAt: Double? { player.interruptedAt }
 
-    private func audibleSample() -> PlaybackClockSample {
-        var sample = clock.sample
-        if let interruptedAt { sample.presentationTime = min(sample.presentationTime, interruptedAt) }
-        return sample
-    }
-
-    public func schedule() throws -> [CueScheduleEntry] {
-        try CueScheduler.schedule(events: RoadsterFixture.buildEvents, phrases: RoadsterFixture.phrases,
-                                 alignment: RoadsterFixture.alignment, staticFallback: staticFallback)
-    }
-
-    public func admittedScene() throws -> ExplanationScene {
-        let schedule = try schedule()
-        let admitted = CueScheduler.admitted(schedule, at: audibleSample())
-        let admittedIDs = Set(admitted.map(\.cueID))
-        var scene = ExplanationScene(sessionID: RoadsterFixture.sessionID, sceneID: RoadsterFixture.sceneID,
-                                     canvasSize: .init(width: RoadsterFixture.canvasWidth, height: RoadsterFixture.canvasHeight))
-        var blends: [Blend] = []
-        for event in RoadsterFixture.buildEvents {
-            for cue in event.cues where admittedIDs.contains(cue.id) {
-                guard let entry = admitted.first(where: { $0.cueID == cue.id }) else { continue }
-                for operation in cue.operations {
-                    if case .animate(let id, let animation) = operation, let object = scene.objects[id] {
-                        blends.append(Blend(id: id, property: animation.property, fromPosition: object.transform.position,
-                                            fromReveal: object.reveal, fromOpacity: object.style.opacity,
-                                            fromScale: object.transform.scale, to: animation.to, duration: animation.duration,
-                                            curve: animation.curve, onset: entry.onset))
-                    }
-                    scene = try ExplanationSceneReducer.applyingOperations([operation], to: scene,
-                                                                          resultingRevision: scene.revision + 1)
-                }
-            }
-        }
-        let time = audibleSample().presentationTime
-        var latest: [String: Blend] = [:]
-        for blend in blends { latest["\(blend.id).\(blend.property.rawValue)"] = blend }
-        for blend in latest.values {
-            let elapsed = time - blend.onset
-            let unit = reduceMotion ? 1.0 : ExplanationMotionBlend.unit(elapsed: elapsed, duration: blend.duration, curve: blend.curve)
-            guard unit < 1, var object = scene.objects[blend.id] else { continue }
-            switch blend.property {
-            case .position:
-                object.transform.position = ExplanationMotionBlend.vector(blend.fromPosition, blend.to, unit: unit)
-            case .strokeReveal:
-                object.reveal = blend.fromReveal + (blend.to.x - blend.fromReveal) * unit
-            case .opacity:
-                object.style.opacity = blend.fromOpacity + (blend.to.x - blend.fromOpacity) * unit
-            case .scale:
-                object.transform.scale = ExplanationMotionBlend.vector(blend.fromScale, blend.to, unit: unit)
-            case .rotation:
-                break
-            }
-            scene.objects[blend.id] = object
-        }
-        return scene
-    }
-
-    public func frame() throws -> VisualDrawFrame {
-        let scene = try admittedScene()
-        var frame = VisualPrimitiveRenderer.render(scene, reduceMotion: reduceMotion)
-        frame = VisualDrawFrame(marks: frame.marks,
-                               admitted: CueScheduler.admitted(try schedule(), at: audibleSample()),
-                               heldForBuffering: clock.sample.buffering)
-        return frame
-    }
-
-    private struct Blend: Equatable, Sendable {
-        var id: String
-        var property: ExplanationAnimation.Property
-        var fromPosition: ExplanationVector3
-        var fromReveal: Double
-        var fromOpacity: Double
-        var fromScale: ExplanationVector3
-        var to: ExplanationVector3
-        var duration: Double
-        var curve: ExplanationAnimation.Curve
-        var onset: Double
-    }
+    public mutating func interrupt() { player.interrupt() }
+    public func schedule() throws -> [CueScheduleEntry] { try player.schedule() }
+    public func admittedScene() throws -> ExplanationScene { try player.admittedScene() }
+    public func frame() throws -> VisualDrawFrame { try player.frame() }
 }

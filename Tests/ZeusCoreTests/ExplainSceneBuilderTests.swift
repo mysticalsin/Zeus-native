@@ -1,0 +1,62 @@
+import Foundation
+import Testing
+@testable import ZeusCore
+
+@Suite struct ExplainSceneBuilderTests {
+    @Test func anArbitraryRequestBuildsTheSamePrimitivesAsTheRoadsterFixture() throws {
+        let roadster = try #require(ExplainSceneBuilder.plan(for: "How could a Tesla Roadster appear to fly?"))
+        let lever = try #require(ExplainSceneBuilder.plan(for: "Explain how a lever lifts a load"))
+        let contrast = try #require(ExplainSceneBuilder.plan(for: "Explain lift versus weight"))
+        #expect(ExplainSceneBuilder.plan(for: "explain") == nil)
+        #expect(ExplainSceneBuilder.plan(for: "open Safari") == nil)
+        #expect(ExplainSceneBuilder.plan(for: "point at the password") == nil)
+        #expect(ExplainSceneBuilder.plan(for: "How can I open Safari") == nil)
+
+        #expect(roadster.subject == "tesla roadster")
+        #expect(roadster.asked == "fly")
+        #expect(lever.subject.contains("lever"))
+        #expect(!lever.subject.contains("roadster"))
+        #expect(roadster.events != RoadsterFixture.buildEvents)
+        #expect(roadster.events != lever.events)
+
+        for plan in [roadster, lever, contrast] {
+            let speech = plan.events.map(\.speech.text).joined(separator: " ")
+            #expect(speech.contains("illustration") || speech.contains("not a measurement") || speech.contains("does not prove"))
+            #expect(!speech.lowercased().contains("horsepower"))
+            #expect(!speech.lowercased().contains("it flies"))
+            for event in plan.events {
+                #expect(try ExplanationWire.decode(try ExplanationWire.encode(event)) == event)
+            }
+            var scene = ExplanationScene(sessionID: plan.sessionID, sceneID: plan.sceneID, canvasSize: plan.canvas)
+            for event in plan.events {
+                scene = try ExplanationSceneReducer.applying(event, to: scene, activeTurn: event.turnID)
+            }
+            let kinds = Set(scene.objects.values.map { $0.geometry.kind })
+            #expect(kinds.isSuperset(of: [.highlight, .path, .arrow, .card]))
+        }
+
+        var player = ExplainScenePlayer(plan: lever)
+        player.clock.seek(to: 100)
+        let frame = try player.frame()
+        #expect(frame.mark("mechanism-path")?.kind == .path)
+        #expect(frame.mark("direction-arrow")?.kind == .arrow)
+        #expect(frame.mark("subject-highlight")?.kind == .highlight)
+        #expect(frame.mark("subject-card")?.text?.contains("lever") == true)
+        #expect(frame.mark("subject-card")?.text?.contains("ramp jump") == false)
+        #expect(frame.mark("direction-label")?.text == "load")
+
+        let scene = try player.admittedScene()
+        let follow = try #require(ExplainSceneBuilder.followUp("make the arrow larger", on: scene, baseRevision: scene.revision))
+        let after = try ExplanationSceneReducer.applying(follow, to: scene, activeTurn: follow.turnID)
+        #expect(after.objects["direction-arrow"]?.transform.scale.x == ExplainSceneBuilder.arrowScale)
+        #expect(after.objects["mechanism-path"] == scene.objects["mechanism-path"])
+        #expect(after.objects["subject-card"] == scene.objects["subject-card"])
+        #expect(ExplainSceneBuilder.followUp("open the door", on: scene, baseRevision: scene.revision) == nil)
+
+        var goldenPlayer = ExplainScenePlayer(plan: RoadsterFixture.plan)
+        goldenPlayer.clock.seek(to: 100)
+        #expect(try goldenPlayer.frame().mark("ramp-card")?.text == "ramp jump")
+        #expect(try goldenPlayer.frame().mark("hover-card")?.text == "hypothetical hover")
+        #expect(contrast.events.contains { $0.speech.text.contains("lift") && $0.speech.text.contains("weight") })
+    }
+}

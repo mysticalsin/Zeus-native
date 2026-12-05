@@ -1,0 +1,326 @@
+import Foundation
+
+/// One explanation the player can admit. The Roadster fixture is one plan. Other requests build
+/// their own plans through `ExplainSceneBuilder` and use the same player.
+public struct ExplainScenePlan: Equatable, Sendable {
+    public var request: String
+    public var sessionID: UUID
+    public var turnID: UUID
+    public var sceneID: UUID
+    public var canvas: ExplanationSize2
+    public var events: [ExplanationEvent]
+    public var phrases: [PhraseSpan]
+    public var alignment: [String: [ExplanationAlignmentMark]]
+    public var subject: String
+    public var asked: String
+
+    public init(request: String, sessionID: UUID, turnID: UUID, sceneID: UUID, canvas: ExplanationSize2,
+                events: [ExplanationEvent], phrases: [PhraseSpan],
+                alignment: [String: [ExplanationAlignmentMark]] = [:], subject: String, asked: String) {
+        self.request = request
+        self.sessionID = sessionID
+        self.turnID = turnID
+        self.sceneID = sceneID
+        self.canvas = canvas
+        self.events = events
+        self.phrases = phrases
+        self.alignment = alignment
+        self.subject = subject
+        self.asked = asked
+    }
+}
+
+/// Turns an explanation request into path, arrow, card, and highlight marks.
+///
+/// This is a local sketch, not a model call and not the Roadster golden script. The golden
+/// `RoadsterFixture` events stay the regression for that one story. A different request gets a
+/// different subject and does not reuse the ramp-jump copy.
+public enum ExplainSceneBuilder {
+    public static let canvas = ExplanationSize2(width: 1280, height: 720)
+    public static let sessionID = UUID(uuidString: "10000000-0000-4000-8000-0000000000c1")!
+    public static let turnID = UUID(uuidString: "30000000-0000-4000-8000-0000000000c1")!
+    public static let sceneID = UUID(uuidString: "20000000-0000-4000-8000-0000000000c1")!
+    public static let followTurnID = UUID(uuidString: "30000000-0000-4000-8000-0000000000c2")!
+    public static let arrowScale = 1.5
+
+    /// Nil when the words are not an explanation: a command, a bare "explain", or no subject.
+    public static func plan(for request: String, sessionID: UUID = sessionID, turnID: UUID = turnID,
+                            sceneID: UUID = sceneID) -> ExplainScenePlan? {
+        guard let parsed = parse(request) else { return nil }
+        let beats = beats(subject: parsed.subject, asked: parsed.asked, contrast: parsed.contrast)
+        let events = beats.enumerated().map { index, beat in
+            ExplanationEvent(sessionID: sessionID, turnID: turnID, sceneID: sceneID, sequence: index,
+                             baseRevision: index, revision: index + 1, beatID: beat.id,
+                             speech: .init(chunkID: "\(beat.id)-speech", text: beat.speech),
+                             cues: beat.operations.isEmpty ? [] : [.init(id: "\(beat.id)-show", operations: beat.operations)],
+                             isFinal: index == beats.count - 1)
+        }
+        let phrases = beats.map { PhraseSpan(beatID: $0.id, duration: 2) }
+        return ExplainScenePlan(request: request, sessionID: sessionID, turnID: turnID, sceneID: sceneID,
+                                canvas: canvas, events: events, phrases: phrases,
+                                subject: parsed.subject, asked: parsed.asked)
+    }
+
+    /// Scales the first arrow already in the scene. A request that names no arrow returns nil
+    /// and does not rebuild the other marks.
+    public static func followUp(_ request: String, on scene: ExplanationScene, turnID: UUID = followTurnID,
+                                baseRevision: Int) -> ExplanationEvent? {
+        let key = normalize(request)
+        guard key.contains("larger"), key.contains("arrow") else { return nil }
+        guard let arrow = scene.objects.values.filter({ $0.geometry.kind == .arrow }).sorted(by: { $0.id < $1.id }).first else {
+            return nil
+        }
+        var transform = arrow.transform
+        transform.scale = .init(x: transform.scale.x * arrowScale, y: transform.scale.y * arrowScale, z: 1)
+        return ExplanationEvent(sessionID: scene.sessionID, turnID: turnID, sceneID: scene.sceneID, sequence: 0,
+                               baseRevision: baseRevision, revision: baseRevision + 1, beatID: "larger-arrow",
+                               speech: .init(chunkID: "larger-arrow-speech", text: "Make the arrow larger."),
+                               cues: [.init(id: "larger", operations: [
+                                .update(id: arrow.id, patch: .init(transform: transform)),
+                               ])], isFinal: true)
+    }
+
+    private struct Parsed {
+        var subject: String
+        var asked: String
+        var contrast: (String, String)?
+    }
+
+    private struct Beat {
+        var id: String
+        var speech: String
+        var operations: [ExplanationOperation]
+    }
+
+    private static let leads = [
+        "explain how ", "explain why ", "how could ", "how does ", "how do ", "how would ",
+        "why does ", "why do ", "what is ", "what are ", "describe ", "explain ",
+    ]
+
+    private static func parse(_ request: String) -> Parsed? {
+        let key = normalize(request)
+        guard key.count <= 240, let lead = leads.first(where: { key.hasPrefix($0) }) else { return nil }
+        var rest = String(key.dropFirst(lead.count))
+        guard !rest.isEmpty else { return nil }
+        var contrast: (String, String)?
+        for separator in [" versus ", " vs ", " rather than "] {
+            let parts = rest.components(separatedBy: separator)
+            if parts.count == 2, let left = clip(stripArticle(parts[0])), let right = clip(stripArticle(parts[1])) {
+                contrast = (left, right)
+                rest = parts[0]
+                break
+            }
+        }
+        var asked = lastWord(rest)
+        if let range = rest.range(of: " appear to ") {
+            let before = String(rest[..<range.lowerBound])
+            asked = clip(String(rest[range.upperBound...]), limit: 24) ?? asked
+            rest = before
+        }
+        guard let subject = clip(stripArticle(rest)) else { return nil }
+        return Parsed(subject: subject, asked: asked ?? subject, contrast: contrast)
+    }
+
+    private static func beats(subject: String, asked: String, contrast: (String, String)?) -> [Beat] {
+        let subjectSpeech = "This sketch is about \(subject). The shapes are an illustration, not a measurement."
+        let pathSpeech = "A path shows the order of the question. It is not a measured trace."
+        let arrowSpeech = "The arrow marks the direction of the question. The drawing does not prove that the end happens."
+        let closeSpeech: String
+        let closeOps: [ExplanationOperation]
+        if let contrast {
+            closeSpeech = "Two cards name \(contrast.0) and \(contrast.1). Neither card is proof."
+            closeOps = [
+                card("contrast-left", 80, 40, contrast.0, "Left side of the contrast."),
+                card("contrast-right", 420, 40, contrast.1, "Right side of the contrast."),
+            ]
+        } else {
+            closeSpeech = "The card names the question. It is not evidence about a measured result."
+            closeOps = [card("closing-card", 80, 40, "sketch", "Closing card. The sketch is not a measurement.")]
+        }
+        return [
+            Beat(id: "subject", speech: subjectSpeech, operations: [
+                box("subject-body", 80, 160, 320, 80, "Subject \(subject)."),
+                highlight("subject-highlight", 72, 152, 336, 96, "Highlight around \(subject)."),
+                card("subject-card", 80, 48, subject, "Card naming \(subject)."),
+            ]),
+            Beat(id: "path", speech: pathSpeech, operations: [
+                path("mechanism-path", [pt(80, 420), pt(360, 340), pt(680, 420)], "Path for the question."),
+                reveal("mechanism-path"),
+            ]),
+            Beat(id: "arrow", speech: arrowSpeech, operations: [
+                arrow("direction-arrow", pt(80, 500), pt(360, 500), "Arrow for the question."),
+                reveal("direction-arrow"),
+                label("direction-label", 380, 476, asked, "Label for the asked end."),
+            ]),
+            Beat(id: "close", speech: closeSpeech, operations: closeOps),
+        ]
+    }
+
+    private static func box(_ id: String, _ x: Double, _ y: Double, _ w: Double, _ h: Double, _ description: String) -> ExplanationOperation {
+        object(id, .init(kind: .roundedRectangle, size: .init(x: w, y: h, z: 0), radius: 12),
+               at: pt(x, y), text: nil, description: description)
+    }
+
+    private static func highlight(_ id: String, _ x: Double, _ y: Double, _ w: Double, _ h: Double, _ description: String) -> ExplanationOperation {
+        object(id, .init(kind: .highlight, size: .init(x: w, y: h, z: 0), radius: 14),
+               at: pt(x, y), text: nil, description: description)
+    }
+
+    private static func card(_ id: String, _ x: Double, _ y: Double, _ text: String, _ description: String) -> ExplanationOperation {
+        object(id, .init(kind: .card, size: .init(x: 280, y: 64, z: 0), radius: 12),
+               at: pt(x, y), text: text, description: description)
+    }
+
+    private static func path(_ id: String, _ points: [ExplanationVector3], _ description: String) -> ExplanationOperation {
+        object(id, .init(kind: .path, points: points), at: .zero, text: nil, reveal: 0, description: description)
+    }
+
+    private static func arrow(_ id: String, _ from: ExplanationVector3, _ to: ExplanationVector3, _ description: String) -> ExplanationOperation {
+        object(id, .init(kind: .arrow, points: [from, to]), at: .zero, text: nil, reveal: 0,
+               style: .init(fill: .orange, stroke: .orange, lineWidth: 3), description: description)
+    }
+
+    private static func label(_ id: String, _ x: Double, _ y: Double, _ text: String, _ description: String) -> ExplanationOperation {
+        object(id, .init(kind: .label), at: pt(x, y), text: text, description: description)
+    }
+
+    private static func reveal(_ id: String) -> ExplanationOperation {
+        .animate(id: id, animation: .init(property: .strokeReveal, to: .init(x: 1, y: 0, z: 0), duration: 0.5, curve: .easeInOut))
+    }
+
+    private static func object(_ id: String, _ geometry: ExplanationGeometry, at: ExplanationVector3, text: String?,
+                              reveal: Double = 1, style: ExplanationStyle = .init(), description: String) -> ExplanationOperation {
+        .create(ExplanationObject(id: id, geometry: geometry, transform: .init(position: at), style: style,
+                                 text: text, accessibleDescription: description, reveal: reveal))
+    }
+
+    private static func pt(_ x: Double, _ y: Double) -> ExplanationVector3 { .init(x: x, y: y, z: 0) }
+
+    private static func normalize(_ text: String) -> String {
+        let scalars = text.lowercased().unicodeScalars.map { scalar -> Character in
+            if scalar == "?" || scalar == "!" || scalar == "." || scalar == "," { return " " }
+            return Character(scalar)
+        }
+        return String(scalars).split(separator: " ").joined(separator: " ")
+    }
+
+    private static func stripArticle(_ text: String) -> String {
+        var words = text.split(separator: " ").map(String.init)
+        if let first = words.first, ["a", "an", "the", "this"].contains(first) { words.removeFirst() }
+        return words.joined(separator: " ")
+    }
+
+    private static func lastWord(_ text: String) -> String? {
+        guard let word = text.split(separator: " ").last else { return nil }
+        return clip(String(word), limit: 24)
+    }
+
+    private static func clip(_ text: String, limit: Int = 40) -> String? {
+        let cleaned = text.unicodeScalars.filter { scalar in
+            let value = scalar.value
+            return (value >= 97 && value <= 122) || (value >= 48 && value <= 57) || scalar == " " || scalar == "-"
+        }
+        var result = String(String.UnicodeScalarView(cleaned)).split(separator: " ").joined(separator: " ")
+        if result.count > limit {
+            result = String(result.prefix(limit))
+            if let space = result.lastIndex(of: " ") { result = String(result[..<space]) }
+        }
+        return result.isEmpty ? nil : result
+    }
+}
+
+/// Admits any explanation plan on the stub playback clock. The Roadster golden events are one plan.
+public struct ExplainScenePlayer: Equatable, Sendable {
+    public var plan: ExplainScenePlan
+    public var clock: FixturePlaybackClock
+    public var reduceMotion: Bool
+    public var staticFallback: Bool
+    public private(set) var interruptedAt: Double?
+
+    public init(plan: ExplainScenePlan, clock: FixturePlaybackClock = .init(), reduceMotion: Bool = false,
+                staticFallback: Bool = false) {
+        self.plan = plan
+        self.clock = clock
+        self.reduceMotion = reduceMotion
+        self.staticFallback = staticFallback
+    }
+
+    public mutating func interrupt() {
+        if interruptedAt == nil { interruptedAt = clock.sample.presentationTime }
+    }
+
+    public func schedule() throws -> [CueScheduleEntry] {
+        try CueScheduler.schedule(events: plan.events, phrases: plan.phrases, alignment: plan.alignment,
+                                 staticFallback: staticFallback)
+    }
+
+    public func admittedScene() throws -> ExplanationScene {
+        let sample = audibleSample()
+        let admitted = CueScheduler.admitted(try schedule(), at: sample)
+        let admittedIDs = Set(admitted.map(\.cueID))
+        var scene = ExplanationScene(sessionID: plan.sessionID, sceneID: plan.sceneID, canvasSize: plan.canvas)
+        var blends: [Blend] = []
+        for event in plan.events {
+            for cue in event.cues where admittedIDs.contains(cue.id) {
+                guard let entry = admitted.first(where: { $0.cueID == cue.id }) else { continue }
+                for operation in cue.operations {
+                    if case .animate(let id, let animation) = operation, let object = scene.objects[id] {
+                        blends.append(Blend(id: id, property: animation.property, fromPosition: object.transform.position,
+                                            fromReveal: object.reveal, fromOpacity: object.style.opacity,
+                                            fromScale: object.transform.scale, to: animation.to,
+                                            duration: animation.duration, curve: animation.curve, onset: entry.onset))
+                    }
+                    scene = try ExplanationSceneReducer.applyingOperations([operation], to: scene,
+                                                                          resultingRevision: scene.revision + 1)
+                }
+            }
+        }
+        var latest: [String: Blend] = [:]
+        for blend in blends { latest["\(blend.id).\(blend.property.rawValue)"] = blend }
+        for blend in latest.values {
+            let unit = reduceMotion ? 1.0 : ExplanationMotionBlend.unit(elapsed: sample.presentationTime - blend.onset,
+                                                                       duration: blend.duration, curve: blend.curve)
+            guard unit < 1, var object = scene.objects[blend.id] else { continue }
+            switch blend.property {
+            case .position:
+                object.transform.position = ExplanationMotionBlend.vector(blend.fromPosition, blend.to, unit: unit)
+            case .strokeReveal:
+                object.reveal = blend.fromReveal + (blend.to.x - blend.fromReveal) * unit
+            case .opacity:
+                object.style.opacity = blend.fromOpacity + (blend.to.x - blend.fromOpacity) * unit
+            case .scale:
+                object.transform.scale = ExplanationMotionBlend.vector(blend.fromScale, blend.to, unit: unit)
+            case .rotation:
+                break
+            }
+            scene.objects[blend.id] = object
+        }
+        return scene
+    }
+
+    public func frame() throws -> VisualDrawFrame {
+        let scene = try admittedScene()
+        return VisualDrawFrame(marks: VisualPrimitiveRenderer.render(scene, reduceMotion: reduceMotion).marks,
+                               admitted: CueScheduler.admitted(try schedule(), at: audibleSample()),
+                               heldForBuffering: clock.sample.buffering)
+    }
+
+    private func audibleSample() -> PlaybackClockSample {
+        var sample = clock.sample
+        if let interruptedAt { sample.presentationTime = min(sample.presentationTime, interruptedAt) }
+        return sample
+    }
+
+    private struct Blend: Equatable, Sendable {
+        var id: String
+        var property: ExplanationAnimation.Property
+        var fromPosition: ExplanationVector3
+        var fromReveal: Double
+        var fromOpacity: Double
+        var fromScale: ExplanationVector3
+        var to: ExplanationVector3
+        var duration: Double
+        var curve: ExplanationAnimation.Curve
+        var onset: Double
+    }
+}
