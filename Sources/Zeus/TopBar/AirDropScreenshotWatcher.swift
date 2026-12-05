@@ -4,13 +4,25 @@ import ZeusCore
 
 /// Event-driven directory watcher (using macOS FSEvents with file events; no polling)
 /// for AirDrop arrivals in `~/Downloads` and screenshots in the screenshot destination directory.
+private final class IntakeWatcherBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private weak var target: AirDropScreenshotWatcher?
+
+    init(_ target: AirDropScreenshotWatcher) { self.target = target }
+    func get() -> AirDropScreenshotWatcher? { lock.withLock { target } }
+    func clear() { lock.withLock { target = nil } }
+}
+
 final class AirDropScreenshotWatcher: @unchecked Sendable {
     private var stream: FSEventStreamRef?
+    private var callbackBox: IntakeWatcherBox?
     private let queue = DispatchQueue(label: "zeus.intake.watcher", qos: .utility)
+    private let queueKey = DispatchSpecificKey<UInt8>()
     private let lock = NSLock()
     private var knownDownloads: Set<String> = []
     private var knownScreenshots: Set<String> = []
     private var isInitialized = false
+    private var stopped = false
 
     private let onAirDrop: @MainActor (URL) -> Void
     private let onScreenshot: @MainActor (URL) -> Void
@@ -23,6 +35,7 @@ final class AirDropScreenshotWatcher: @unchecked Sendable {
     ) {
         self.onAirDrop = onAirDrop
         self.onScreenshot = onScreenshot
+        queue.setSpecific(key: queueKey, value: 1)
 
         var paths: [String] = []
         let downloadsURL = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
@@ -47,18 +60,27 @@ final class AirDropScreenshotWatcher: @unchecked Sendable {
 
         guard !paths.isEmpty else { return nil }
 
+        let box = IntakeWatcherBox(self)
+        self.callbackBox = box
         var context = FSEventStreamContext(
             version: 0,
-            info: Unmanaged.passUnretained(self).toOpaque(),
-            retain: nil,
-            release: nil,
+            info: Unmanaged.passUnretained(box).toOpaque(),
+            retain: { ptr in
+                guard let ptr else { return nil }
+                return UnsafeRawPointer(Unmanaged<IntakeWatcherBox>.fromOpaque(ptr).retain().toOpaque())
+            },
+            release: { ptr in
+                guard let ptr else { return }
+                Unmanaged<IntakeWatcherBox>.fromOpaque(ptr).release()
+            },
             copyDescription: nil
         )
 
         let flags = UInt32(kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagUseCFTypes | kFSEventStreamCreateFlagNoDefer)
         let callback: FSEventStreamCallback = { _, info, count, paths, eventFlags, _ in
             guard let info else { return }
-            let watcher = Unmanaged<AirDropScreenshotWatcher>.fromOpaque(info).takeUnretainedValue()
+            let box = Unmanaged<IntakeWatcherBox>.fromOpaque(info).takeUnretainedValue()
+            guard let watcher = box.get() else { return }
             let list = unsafeBitCast(paths, to: NSArray.self) as? [String] ?? []
             var changedPaths: [(path: String, flags: UInt32)] = []
             for i in 0..<count {
@@ -77,7 +99,10 @@ final class AirDropScreenshotWatcher: @unchecked Sendable {
             FSEventStreamEventId(kFSEventStreamEventIdSinceNow),
             0.15,
             flags
-        ) else { return nil }
+        ) else {
+            self.callbackBox = nil
+            return nil
+        }
 
         self.stream = stream
         isInitialized = true
@@ -85,12 +110,27 @@ final class AirDropScreenshotWatcher: @unchecked Sendable {
         FSEventStreamStart(stream)
     }
 
-    deinit {
-        if let stream {
-            FSEventStreamStop(stream)
-            FSEventStreamInvalidate(stream)
-            FSEventStreamRelease(stream)
+    func stop() {
+        let activeStream: FSEventStreamRef? = lock.withLock {
+            stopped = true
+            let s = stream
+            stream = nil
+            return s
         }
+        callbackBox?.clear()
+        callbackBox = nil
+        if let activeStream {
+            FSEventStreamStop(activeStream)
+            FSEventStreamInvalidate(activeStream)
+            FSEventStreamRelease(activeStream)
+        }
+        if DispatchQueue.getSpecific(key: queueKey) == nil {
+            queue.sync {}
+        }
+    }
+
+    deinit {
+        stop()
     }
 
     /// Dot files, and anything Fling wrote into its own folder, are never an AirDrop or a screenshot.
@@ -104,6 +144,7 @@ final class AirDropScreenshotWatcher: @unchecked Sendable {
     private func handleEvents(_ events: [(path: String, flags: UInt32)]) {
         lock.lock()
         defer { lock.unlock() }
+        guard !stopped else { return }
 
         for (path, flags) in events {
             let url = URL(fileURLWithPath: path)

@@ -62,7 +62,8 @@ final class MaintenanceController {
     // Shared status & window state
     private(set) var windowVisible = false
     var activeTab: Tab = .updates
-    private(set) var busyMessage: String?
+    private var activeBusyTasks: [(id: UUID, message: String)] = []
+    var busyMessage: String? { activeBusyTasks.last?.message }
     private(set) var lastStatus: String?
 
     // #62 Ports
@@ -93,7 +94,28 @@ final class MaintenanceController {
     @ObservationIgnored private var managerWindow: NSWindow?
     @ObservationIgnored private var windowCloseObserver: NSObjectProtocol?
     @ObservationIgnored private var cleanerReminderTimer: Timer?
-    @ObservationIgnored private var brewBusy = false
+    @ObservationIgnored private var packageOpBusy = false
+
+    // Monotonic generation tokens prevent slow earlier scans from overwriting newer results or uninstall targets.
+    @ObservationIgnored private var portsGeneration: UInt64 = 0
+    @ObservationIgnored private var brewOutdatedGeneration: UInt64 = 0
+    @ObservationIgnored private var brewInstalledGeneration: UInt64 = 0
+    @ObservationIgnored private var brewSearchGeneration: UInt64 = 0
+    @ObservationIgnored private var updatesGeneration: UInt64 = 0
+    @ObservationIgnored private var cleanerGeneration: UInt64 = 0
+    @ObservationIgnored private var messagingGeneration: UInt64 = 0
+    @ObservationIgnored private var installedAppsGeneration: UInt64 = 0
+    @ObservationIgnored private var uninstallGeneration: UInt64 = 0
+
+    func beginBusyTask(_ message: String) -> UUID {
+        let token = UUID()
+        activeBusyTasks.append((id: token, message: message))
+        return token
+    }
+
+    func endBusyTask(_ token: UUID) {
+        activeBusyTasks.removeAll { $0.id == token }
+    }
 
     // MARK: App Management Window
 
@@ -145,6 +167,8 @@ final class MaintenanceController {
     // MARK: #62 Ports (TCP + UDP, batched ps paths, Stop & confirmed Force Kill)
 
     func refreshPorts(completion: (@MainActor @Sendable ([MaintenanceModels.ListeningPort]) -> Void)? = nil) {
+        portsGeneration &+= 1
+        let gen = portsGeneration
         Task { @MainActor [weak self] in
             let finalPorts = await Task.detached(priority: .userInitiated) { () -> [MaintenanceModels.ListeningPort] in
                 let output = await Self.runCommand("/usr/sbin/lsof", ["-nP", "-iTCP", "-sTCP:LISTEN", "-iUDP", "-F", "pcnPt"]) ?? ""
@@ -158,7 +182,9 @@ final class MaintenanceController {
                 }
                 return parsed
             }.value
-            self?.ports = finalPorts
+            if let self, self.portsGeneration == gen {
+                self.ports = finalPorts
+            }
             completion?(finalPorts)
         }
     }
@@ -207,7 +233,9 @@ final class MaintenanceController {
     // MARK: #61 Full Homebrew Manager
 
     func checkHomebrew(preservingStatus: String? = nil) {
-        busyMessage = "Checking Homebrew..."
+        brewOutdatedGeneration &+= 1
+        let gen = brewOutdatedGeneration
+        let busyToken = beginBusyTask("Checking Homebrew…")
         Task { @MainActor [weak self] in
             let outcome = await Task.detached(priority: .userInitiated) { () -> (installed: Bool, ok: Bool, items: [MaintenanceModels.BrewOutdatedItem]) in
                 guard let brew = Self.locateBrew() else { return (false, false, []) }
@@ -217,7 +245,8 @@ final class MaintenanceController {
                 return (true, ok, parsed)
             }.value
             guard let self else { return }
-            self.busyMessage = nil
+            self.endBusyTask(busyToken)
+            guard self.brewOutdatedGeneration == gen else { return }
             guard outcome.installed else {
                 self.lastStatus = preservingStatus ?? "Homebrew is not installed on this Mac."
                 return
@@ -234,7 +263,9 @@ final class MaintenanceController {
     }
 
     func loadInstalledBrew(preservingStatus: String? = nil) {
-        busyMessage = "Loading installed Homebrew packages..."
+        brewInstalledGeneration &+= 1
+        let gen = brewInstalledGeneration
+        let busyToken = beginBusyTask("Loading installed Homebrew packages…")
         Task { @MainActor [weak self] in
             let outcome = await Task.detached(priority: .userInitiated) { () -> (installed: Bool, items: [MaintenanceModels.BrewInstalledItem]) in
                 guard let brew = Self.locateBrew() else { return (false, []) }
@@ -248,7 +279,8 @@ final class MaintenanceController {
                 return (true, combined)
             }.value
             guard let self else { return }
-            self.busyMessage = nil
+            self.endBusyTask(busyToken)
+            guard self.brewInstalledGeneration == gen else { return }
             guard outcome.installed else {
                 self.lastStatus = preservingStatus ?? "Homebrew is not installed on this Mac."
                 return
@@ -264,7 +296,9 @@ final class MaintenanceController {
             lastStatus = "Enter a valid Homebrew package name."
             return
         }
-        busyMessage = "Searching Homebrew for \(trimmed)..."
+        brewSearchGeneration &+= 1
+        let gen = brewSearchGeneration
+        let busyToken = beginBusyTask("Searching Homebrew for \(trimmed)…")
         Task { @MainActor [weak self] in
             let outcome = await Task.detached(priority: .userInitiated) { () -> (installed: Bool, items: [MaintenanceModels.BrewSearchItem]) in
                 guard let brew = Self.locateBrew() else { return (false, []) }
@@ -275,7 +309,8 @@ final class MaintenanceController {
                 return (true, formulae + casks)
             }.value
             guard let self else { return }
-            self.busyMessage = nil
+            self.endBusyTask(busyToken)
+            guard self.brewSearchGeneration == gen else { return }
             guard outcome.installed else {
                 self.lastStatus = "Homebrew is not installed on this Mac."
                 return
@@ -286,16 +321,16 @@ final class MaintenanceController {
     }
 
     func installBrewPackage(name: String, kind: MaintenanceModels.BrewOutdatedItem.Kind) {
-        guard !brewBusy else {
-            lastStatus = "Wait for the current Homebrew task to finish."
+        guard !packageOpBusy else {
+            lastStatus = "Wait for the current package task to finish."
             return
         }
         guard MaintenanceModels.validateBrewPackageName(name) else {
             lastStatus = "Invalid Homebrew package name."
             return
         }
-        brewBusy = true
-        busyMessage = "Installing \(name)..."
+        packageOpBusy = true
+        let busyToken = beginBusyTask("Installing \(name)…")
         Task { @MainActor [weak self] in
             let outcome = await Task.detached(priority: .userInitiated) { () -> (installed: Bool, ok: Bool) in
                 guard let brew = Self.locateBrew() else { return (false, false) }
@@ -304,8 +339,8 @@ final class MaintenanceController {
                 return (true, result?.status == 0)
             }.value
             guard let self else { return }
-            self.brewBusy = false
-            self.busyMessage = nil
+            self.packageOpBusy = false
+            self.endBusyTask(busyToken)
             guard outcome.installed else {
                 self.lastStatus = "Homebrew is not installed on this Mac."
                 return
@@ -317,16 +352,16 @@ final class MaintenanceController {
     }
 
     func uninstallBrewPackage(name: String, kind: MaintenanceModels.BrewOutdatedItem.Kind) {
-        guard !brewBusy else {
-            lastStatus = "Wait for the current Homebrew task to finish."
+        guard !packageOpBusy else {
+            lastStatus = "Wait for the current package task to finish."
             return
         }
         guard MaintenanceModels.validateBrewPackageName(name) else {
             lastStatus = "Invalid Homebrew package name."
             return
         }
-        brewBusy = true
-        busyMessage = "Uninstalling \(name)..."
+        packageOpBusy = true
+        let busyToken = beginBusyTask("Uninstalling \(name)…")
         Task { @MainActor [weak self] in
             let outcome = await Task.detached(priority: .userInitiated) { () -> (installed: Bool, ok: Bool) in
                 guard let brew = Self.locateBrew() else { return (false, false) }
@@ -335,8 +370,8 @@ final class MaintenanceController {
                 return (true, result?.status == 0)
             }.value
             guard let self else { return }
-            self.brewBusy = false
-            self.busyMessage = nil
+            self.packageOpBusy = false
+            self.endBusyTask(busyToken)
             guard outcome.installed else {
                 self.lastStatus = "Homebrew is not installed on this Mac."
                 return
@@ -348,16 +383,16 @@ final class MaintenanceController {
     }
 
     func upgradeBrewItem(_ item: MaintenanceModels.BrewOutdatedItem) {
-        guard !brewBusy else {
-            lastStatus = "Wait for the current Homebrew task to finish."
+        guard !packageOpBusy else {
+            lastStatus = "Wait for the current package task to finish."
             return
         }
         guard MaintenanceModels.validateBrewPackageName(item.name) else {
             lastStatus = "Invalid Homebrew package name."
             return
         }
-        brewBusy = true
-        busyMessage = "Upgrading \(item.name)..."
+        packageOpBusy = true
+        let busyToken = beginBusyTask("Upgrading \(item.name)…")
         Task { @MainActor [weak self] in
             let outcome = await Task.detached(priority: .userInitiated) { () -> (installed: Bool, ok: Bool) in
                 guard let brew = Self.locateBrew() else { return (false, false) }
@@ -366,8 +401,8 @@ final class MaintenanceController {
                 return (true, result?.status == 0)
             }.value
             guard let self else { return }
-            self.brewBusy = false
-            self.busyMessage = nil
+            self.packageOpBusy = false
+            self.endBusyTask(busyToken)
             guard outcome.installed else {
                 self.lastStatus = "Homebrew is not installed on this Mac."
                 return
@@ -379,12 +414,12 @@ final class MaintenanceController {
     }
 
     func upgradeAllBrew() {
-        guard !brewBusy else {
-            lastStatus = "Wait for the current Homebrew task to finish."
+        guard !packageOpBusy else {
+            lastStatus = "Wait for the current package task to finish."
             return
         }
-        brewBusy = true
-        busyMessage = "Upgrading all Homebrew packages..."
+        packageOpBusy = true
+        let busyToken = beginBusyTask("Upgrading all Homebrew packages…")
         Task { @MainActor [weak self] in
             let outcome = await Task.detached(priority: .userInitiated) { () -> (installed: Bool, ok: Bool) in
                 guard let brew = Self.locateBrew() else { return (false, false) }
@@ -392,8 +427,8 @@ final class MaintenanceController {
                 return (true, result?.status == 0)
             }.value
             guard let self else { return }
-            self.brewBusy = false
-            self.busyMessage = nil
+            self.packageOpBusy = false
+            self.endBusyTask(busyToken)
             guard outcome.installed else {
                 self.lastStatus = "Homebrew is not installed on this Mac."
                 return
@@ -407,7 +442,9 @@ final class MaintenanceController {
     // MARK: #57 Unified App Updates (App Store, Homebrew, Sparkle, GitHub Releases)
 
     func checkInstalledAppUpdates(preservingStatus: String? = nil) {
-        busyMessage = "Checking App Store, Homebrew, Sparkle & GitHub updates..."
+        updatesGeneration &+= 1
+        let gen = updatesGeneration
+        let busyToken = beginBusyTask("Checking App Store, Homebrew, Sparkle & GitHub updates…")
         Task { @MainActor [weak self] in
             let outcome = await Task.detached(priority: .userInitiated) { () -> (updates: [MaintenanceModels.AppUpdateNotice], brew: [MaintenanceModels.BrewOutdatedItem]) in
                 let apps = Self.discoverInstalledApps(measureSizes: false)
@@ -495,16 +532,17 @@ final class MaintenanceController {
                 return (sorted, brewParsed)
             }.value
             guard let self else { return }
+            self.endBusyTask(busyToken)
+            guard self.updatesGeneration == gen else { return }
             self.appUpdates = outcome.updates
             self.brewOutdated = outcome.brew
-            self.busyMessage = nil
             self.lastStatus = preservingStatus ?? (outcome.updates.isEmpty ? "All checked apps are up to date." : "\(outcome.updates.count) updates available.")
         }
     }
 
     func updateAllManagedApps() {
-        guard !brewBusy else {
-            lastStatus = "Wait for the current update task to finish."
+        guard !packageOpBusy else {
+            lastStatus = "Wait for the current package task to finish."
             return
         }
         let hasBrew = appUpdates.contains { $0.source == .homebrew } || !brewOutdated.isEmpty
@@ -513,8 +551,8 @@ final class MaintenanceController {
             lastStatus = "Download direct Sparkle or GitHub updates individually."
             return
         }
-        brewBusy = true
-        busyMessage = "Updating managed apps..."
+        packageOpBusy = true
+        let busyToken = beginBusyTask("Updating managed apps…")
         Task { @MainActor [weak self] in
             let summary = await Task.detached(priority: .userInitiated) { () -> String in
                 var completed: [String] = []
@@ -531,8 +569,8 @@ final class MaintenanceController {
                     : "Updated \(completed.joined(separator: " & "))."
             }.value
             guard let self else { return }
-            self.brewBusy = false
-            self.busyMessage = nil
+            self.packageOpBusy = false
+            self.endBusyTask(busyToken)
             self.lastStatus = summary
             self.checkInstalledAppUpdates(preservingStatus: summary)
         }
@@ -551,8 +589,13 @@ final class MaintenanceController {
                 currentVersion: notice.latestVersion
             ))
         case .macAppStore:
+            guard !packageOpBusy else {
+                lastStatus = "Wait for the current package task to finish."
+                return
+            }
             guard !notice.identifier.isEmpty, notice.identifier.allSatisfy(\.isNumber) else { return }
-            busyMessage = "Updating \(notice.appName)..."
+            packageOpBusy = true
+            let busyToken = beginBusyTask("Updating \(notice.appName)…")
             let appID = notice.identifier
             let appName = notice.appName
             Task { @MainActor [weak self] in
@@ -562,7 +605,8 @@ final class MaintenanceController {
                     return (true, res?.status == 0)
                 }.value
                 guard let self else { return }
-                self.busyMessage = nil
+                self.packageOpBusy = false
+                self.endBusyTask(busyToken)
                 guard outcome.installed else {
                     self.lastStatus = "mas CLI is not installed."
                     return
@@ -587,7 +631,9 @@ final class MaintenanceController {
         let days = max(0, minAgeDays ?? cleanerMinAgeDays)
         cleanerMinAgeDays = days
         let runningIDs = NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier)
-        busyMessage = "Scanning caches, logs & orphaned containers..."
+        cleanerGeneration &+= 1
+        let gen = cleanerGeneration
+        let busyToken = beginBusyTask("Scanning caches, logs & orphaned containers…")
         Task { @MainActor [weak self] in
             let found = await Task.detached(priority: .userInitiated) { () -> [MaintenanceModels.CleanerCandidate] in
                 let installedIDs = Self.installedBundleIDs(runningIDs: runningIDs)
@@ -598,9 +644,10 @@ final class MaintenanceController {
                 )
             }.value
             guard let self else { return }
+            self.endBusyTask(busyToken)
+            guard self.cleanerGeneration == gen else { return }
             let total = found.reduce(UInt64(0)) { $0 + $1.bytes }
             self.cleanerCandidates = found
-            self.busyMessage = nil
             self.lastStatus = found.isEmpty
                 ? "No items matching \(days)+ days old."
                 : "Found \(found.count) items (\(MaintenanceModels.formatByteCount(total)))."
@@ -631,7 +678,7 @@ final class MaintenanceController {
 
     /// Moves stale user caches inside `~/Library/Caches` (skipping Apple system caches) to Trash.
     func cleanOldUserCaches(olderThanDays days: Int = 30) {
-        busyMessage = "Cleaning old caches..."
+        let busyToken = beginBusyTask("Cleaning old caches…")
         let minDays = UInt64(max(1, days))
         Task { @MainActor [weak self] in
             let message = await Task.detached(priority: .utility) { () -> String in
@@ -655,8 +702,9 @@ final class MaintenanceController {
                     ? "No old user caches found."
                     : "Moved \(count) old cache folders (\(MaintenanceModels.formatByteCount(bytes))) to Trash."
             }.value
-            self?.busyMessage = nil
-            self?.lastStatus = message
+            guard let self else { return }
+            self.endBusyTask(busyToken)
+            self.lastStatus = message
         }
     }
 
@@ -699,7 +747,9 @@ final class MaintenanceController {
         messagingMinAgeDays = days
         messagingMinMegabytes = mb
         let minBytes = UInt64(mb) * 1_048_576
-        busyMessage = "Scanning messaging attachments & caches..."
+        messagingGeneration &+= 1
+        let gen = messagingGeneration
+        let busyToken = beginBusyTask("Scanning messaging attachments & caches…")
         Task { @MainActor [weak self] in
             let found = await Task.detached(priority: .userInitiated) { () -> [MaintenanceModels.MessagingDownloadItem] in
                 ZeusRustMaintenanceBridge.scanMessagingDownloads(
@@ -709,9 +759,10 @@ final class MaintenanceController {
                 )
             }.value
             guard let self else { return }
+            self.endBusyTask(busyToken)
+            guard self.messagingGeneration == gen else { return }
             let total = found.reduce(UInt64(0)) { $0 + $1.bytes }
             self.messagingDownloads = found
-            self.busyMessage = nil
             self.lastStatus = found.isEmpty
                 ? "No messaging attachments matching filter."
                 : "Found \(found.count) files (\(MaintenanceModels.formatByteCount(total)))."
@@ -748,20 +799,25 @@ final class MaintenanceController {
     // MARK: #60 App Uninstaller (Installed Browser + 11-Bucket Rust Leftover Preview, Trash-Only)
 
     func refreshInstalledApps() {
-        busyMessage = "Scanning installed apps..."
+        installedAppsGeneration &+= 1
+        let gen = installedAppsGeneration
+        let busyToken = beginBusyTask("Scanning installed apps…")
         Task { @MainActor [weak self] in
             let apps = await Task.detached(priority: .userInitiated) { () -> [MaintenanceModels.InstalledAppSummary] in
                 Self.discoverInstalledApps(measureSizes: true)
             }.value
             guard let self else { return }
+            self.endBusyTask(busyToken)
+            guard self.installedAppsGeneration == gen else { return }
             self.installedApps = apps
-            self.busyMessage = nil
             self.lastStatus = "Found \(apps.count) installed apps."
         }
     }
 
     func prepareUninstall(app: MaintenanceModels.InstalledAppSummary) {
-        busyMessage = "Scanning \(app.name) leftovers..."
+        uninstallGeneration &+= 1
+        let gen = uninstallGeneration
+        let busyToken = beginBusyTask("Scanning \(app.name) leftovers…")
         let bundleID = app.bundleID
         let appName = app.name
         Task { @MainActor [weak self] in
@@ -773,18 +829,33 @@ final class MaintenanceController {
                 )
             }.value
             guard let self else { return }
-            self.pendingUninstallApp = app
-            self.pendingUninstallLeftovers = leftovers
-            self.busyMessage = nil
+            self.endBusyTask(busyToken)
+            _ = self.applyPendingUninstallIfCurrent(generation: gen, app: app, leftovers: leftovers)
         }
     }
 
+    @discardableResult
+    func applyPendingUninstallIfCurrent(
+        generation: UInt64,
+        app: MaintenanceModels.InstalledAppSummary,
+        leftovers: [MaintenanceModels.AppLeftoverItem]
+    ) -> Bool {
+        guard uninstallGeneration == generation else { return false }
+        pendingUninstallApp = app
+        pendingUninstallLeftovers = leftovers
+        return true
+    }
+
+    var currentUninstallGeneration: UInt64 { uninstallGeneration }
+
     func clearPendingUninstall() {
+        uninstallGeneration &+= 1
         pendingUninstallApp = nil
         pendingUninstallLeftovers = []
     }
 
     func confirmUninstallToTrash(app: MaintenanceModels.InstalledAppSummary, selectedLeftoverPaths: Set<String>) {
+        uninstallGeneration &+= 1
         let appURL = URL(fileURLWithPath: app.path)
         guard let failure = validateUninstallTarget(appURL: appURL) else {
             let fm = FileManager.default
