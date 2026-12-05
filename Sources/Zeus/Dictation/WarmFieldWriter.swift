@@ -10,9 +10,17 @@ enum WarmFieldWriter {
     /// When that element cannot take another insert, the captured field is tried.
     static func write(_ text: String, captured: AXUIElement?) -> Bool {
         guard AXIsProcessTrusted() else { return false }
-        if let focused = AXFinder.focusedElement(), write(text, into: focused) { return true }
-        if let captured { return write(text, into: captured) }
-        return false
+        guard let focused = AXFinder.focusedElement() else { return false }
+        let changed = captured.map { !CFEqual($0, focused) } ?? false
+        let decision = AssistantDictation.decide(
+            destination: .init(
+                verified: true,
+                secure: AXFinder.isSecure(focused),
+                changed: changed,
+                editable: AXFinder.isSettable(focused, kAXValueAttribute) || AXFinder.isSettable(focused, kAXSelectedTextAttribute)),
+            method: .accessibility)
+        guard decision.inserts else { return false }
+        return write(text, into: focused)
     }
 
     private static func write(_ text: String, into element: AXUIElement) -> Bool {

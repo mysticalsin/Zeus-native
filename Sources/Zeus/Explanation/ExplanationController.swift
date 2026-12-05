@@ -118,6 +118,8 @@ final class ExplanationController {
     private let releaseAudio: () -> Void
     private var ownsAudio = false
     private var diagnostics: ExplanationDiagnostics
+    /// The typed request, restored if the provider fails before a beat is committed.
+    private var unsentPrompt: String?
     private var diagnosticTurn: ExplanationDiagnostics.TurnToken?
     private var visualSubmissionPending = false
     /// Turns ended because a 3D edit named a missing part or a stale scene revision.
@@ -261,7 +263,9 @@ final class ExplanationController {
         if let resolve = pointing?.resolveDeixis { pointing?.context.deixis = resolve(text) }
         if pointing == nil { onSubmission?(text) }
         linkedHistoryIDs.insert(history!.id)
-        stop(); draft = ""; problem = nil; isReplaying = false
+        stop()
+        unsentPrompt = text
+        draft = ""; problem = nil; isReplaying = false
         activePointing = pointing; pointingFirstBeatSeen = false; pointingFirstValidBeatSeen = false
         beatObjectIDs = []; cardAnchors = nil
         // The card is bound to this turn's generation token (stop() above issued a new one).
@@ -819,6 +823,8 @@ final class ExplanationController {
     }
     private func fail(_ error: Error) {
         var rejectedEdit = false
+        let restorePrompt = completedBeatIDs.isEmpty ? unsentPrompt : nil
+        unsentPrompt = nil
         if let failure = error as? ExplanationFailure, case .editRejected = failure { rejectedEdit = true; rejectedModelEdits += 1 }
         if let diagnosticTurn {
             let category: ExplanationDiagnostics.Failure = error is ExplanationProviderError ? .provider
@@ -826,6 +832,9 @@ final class ExplanationController {
             diagnostics.recordFailure(category, for: diagnosticTurn)
         }
         stop()
+        if draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, let restorePrompt {
+            draft = AssistantTypedComposer.restore(current: draft, submitted: restorePrompt, providerAccepted: false)
+        }
         if rejectedEdit { problem = "The explanation stopped: a change to the 3D scene named a part that is missing, or the scene had changed. Your last valid scene is retained." }
         else if let provider = error as? ExplanationProviderError { problem = provider.localizedDescription }
         else if error is ExplanationAudioError { problem = "Narration is unavailable. Switch to Captions and try again." }

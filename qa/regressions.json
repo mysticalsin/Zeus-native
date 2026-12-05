@@ -9565,6 +9565,16 @@
         "file": "Tests/ZeusCoreTests/SceneSnapshotStoreTests.swift",
         "function": "aModelClearDoesNotRemoveUserOwnedObjects"
       }
+    },
+    {
+      "id": "REG-1103",
+      "failure": "A permission grant or a partial model reply could be shown as listening or completed before capture or a full response existed.",
+      "features": ["F11"],
+      "check": "portable-assistant-surface",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantSurfaceTests.swift",
+        "function": "aPermissionGrantDoesNotStartCaptureUnlessTheUserAsked"
+      }
     }
   ]
 }
