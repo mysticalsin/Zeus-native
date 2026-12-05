@@ -1075,8 +1075,12 @@ final class VoiceTurnController {
             }
             return speakInstant(local, transcript: transcript, speak: speak)
         }
-        if let showcase = ExplainShowcase.plan(for: transcript) {
-            return presentExplain(showcase, transcript: transcript, speak: speak)
+        if ExplainShowcase.plan(for: transcript) != nil {
+            // Already-granted capture only. `frontDisplay` returns nothing and does not prompt otherwise.
+            let words = await ScreenTextFinder.frontDisplay().map(\.text)
+            if let showcase = ExplainShowcase.plan(for: transcript, screenWords: words) {
+                return presentExplain(showcase, transcript: transcript, speak: speak)
+            }
         }
         if let pointed = await pointSpokenAsk(transcript, speak: speak) {
             return pointed
@@ -1617,16 +1621,19 @@ final class VoiceTurnController {
         return TurnResult(spoken: question)
     }
 
-    /// Speaks the explanation and draws it on the display under the pointer.
-    /// Beat 0 is shown immediately. A moving ask grows the pen. A still ask draws the box one
-    /// side at a time during the first sentence, then the arrow, then the card. Later beats
+    /// Speaks the explanation and draws it on the display under the pointer, in one turn.
+    /// Beat 0 is shown first. The voice lines from `ExplainShowcase.speakDraw` are queued
+    /// after that frame, so the narration plays while the pen is already moving. A moving ask
+    /// grows the pen, then the upward arrow, then the asked-end card. A still ask draws the box
+    /// one side at a time during the first sentence, then the arrow, then the card. Later beats
     /// follow `ExplainBeatSchedule` even when no voice engine starts, so the sequence is not
-    /// spoken-only and not painted all at once. No capture and no model request.
+    /// spoken-only and not painted all at once. No new capture and no model request.
     /// `talk.drawOnScreen` still gates a screenshot sent to an engine. This path does not send one.
     private func presentExplain(_ plan: ExplainShowcase, transcript: String, speak: Bool) -> TurnResult {
         VoiceLog.log("route", "explain-showcase")
         VoiceLog.log("brain", "engine=local model=none first_token_ms=0 done_ms=0")
         clearDrawingForNewTurn()
+        explainAudioStarts = Array(repeating: nil, count: max(plan.sentences.count, 3))
         let shot = illustrationShot()
         let draw = plan.scaled(toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
         let token = UUID()
@@ -1640,13 +1647,15 @@ final class VoiceTurnController {
         if plan.travels, ready {
             showPen(plan.penFrame(at: 0), shot: shot, token: token, label: plan.boltCaption(at: 0))
             explainReveal = Task { @MainActor [weak self] in
-                var shown = 0
+                var shown = plan.penFrame(at: 0)?.pointCount ?? 0
+                var shownBeat = plan.penFrame(at: 0)?.beat ?? -1
                 while !Task.isCancelled {
                     guard let self else { return }
                     let elapsed = Date().timeIntervalSince(self.explainBegan)
                     guard let frame = plan.penFrame(at: elapsed, audioStarts: self.explainAudioStarts) else { return }
-                    if frame.pointCount != shown {
+                    if frame.pointCount != shown || frame.beat != shownBeat {
                         shown = frame.pointCount
+                        shownBeat = frame.beat
                         self.showPen(frame, shot: shot, token: token, label: plan.boltCaption(at: elapsed))
                     }
                     if frame.finished { break }
@@ -1697,8 +1706,9 @@ final class VoiceTurnController {
                 await self.finishExplainDrawing(token: token, speak: speak)
             }
         }
-        if speak {
-            for (index, sentence) in plan.sentences.enumerated() {
+        let narration = plan.speakDraw(speakReplies: speak)
+        if let narration, narration.speaksWhileDrawing {
+            for (index, sentence) in narration.lines.enumerated() {
                 speaker.speak(Self.voiced(sentence), onStart: { [weak self] in
                     guard let self, index < self.explainAudioStarts.count else { return }
                     self.explainAudioStarts[index] = Date().timeIntervalSince(self.explainBegan)

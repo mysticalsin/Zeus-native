@@ -9315,6 +9315,16 @@
         "file": "Tests/ZeusCoreTests/TaskSurfaceDismissTests.swift",
         "function": "holdCommandPlaysClassicFilesAndLeavesTheVolumeHUDAlone"
       }
+    },
+    {
+      "id": "REG-1045",
+      "failure": "A Tesla-fly explain did not draw an arrow with the pen, and how can this Tesla fly never entered the local explain, so the turn was voice-only or a single point ring. The same turn now schedules a ring, an arrow, ink, and callout cards and arms a spoken line for each beat while that overlay is already scheduled.",
+      "features": ["F11"],
+      "check": "portable-explain-showcase",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ExplainShowcaseTests.swift",
+        "function": "teslaFlyExplainSpeaksWhileDrawingTheOverlay"
+      }
     }
   ]
 }
