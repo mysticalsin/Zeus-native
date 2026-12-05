@@ -92,17 +92,21 @@ public enum AssistantProductMatrix {
             if row.status == "tested" && !row.execution.hasPrefix("this-branch") {
                 problems.append("\(row.id) tested without this branch")
             }
-            if row.capability.isEmpty || row.normalTest.isEmpty || row.failureTest.isEmpty {
-                problems.append("\(row.id) blank test")
+            if row.capability.isEmpty || row.normalTest.isEmpty || row.failureTest.isEmpty
+                || row.accessibilityTest.isEmpty || row.measurement.isEmpty
+                || row.implementationPath.isEmpty || row.evidenceLink.isEmpty {
+                problems.append("\(row.id) blank column")
             }
         }
         for id in requiredIDs where !seen.contains(id) {
             problems.append("missing \(id)")
         }
         if let parity = document.rows.first(where: { $0.id == "F38" }) {
-            if parity.evidence != "unmeasured" || parity.status == "tested" || parity.status == "implemented" {
+            if parity.evidence != "unmeasured" || parity.status != "blocked" || parity.referenceParity != "unmeasured" {
                 problems.append("F38 must stay unmeasured and blocked")
             }
+        } else {
+            problems.append("F38 must stay unmeasured and blocked")
         }
         let links = document.rows.map(\.evidenceLink).joined(separator: "\n")
         for pull in 947...952 where !links.contains("/pull/\(pull)") && !links.contains("PR \(pull)") {

@@ -332,6 +332,86 @@ struct AssistantDeliveryHarnessTests {
         #expect(report.truthfulDeliveryRecorded)
     }
 
+    @Test func referenceParityRowMustStayBlocked() throws {
+        var document = try matrix()
+        guard let index = document.rows.firstIndex(where: { $0.id == "F38" }) else {
+            Issue.record("missing F38")
+            return
+        }
+        document.rows[index].status = "not started"
+        #expect(AssistantProductMatrix.problems(in: document).contains("F38 must stay unmeasured and blocked"))
+        document.rows[index].status = "blocked"
+        document.rows[index].evidence = "proposed"
+        #expect(AssistantProductMatrix.problems(in: document).contains("F38 must stay unmeasured and blocked"))
+    }
+
+    @Test func aSecretInTheObservedResultIsRejected() {
+        let report = AssistantDeliveryHarness.report(observedTestResult: "sk-live-token")
+        #expect(report.secretsInReport)
+        #expect(!report.truthfulDeliveryRecorded)
+    }
+
+    @Test func nonfiniteSamplesDoNotMeetABudget() {
+        #expect(!AssistantTimingBudget.meetsFakeClockBudget([.nan, .infinity, -.infinity]))
+        #expect(AssistantTimingBudget.distribution([.nan]) == nil)
+        #expect(AssistantTimingBudget.percentile([], fraction: 0.95) == nil)
+        #expect(!AssistantTimingBudget.meetsControlled60Hz([0.0168, 0.0168, 0.0168, 0.0168, 0.0168,
+                                                             0.0168, 0.0168, 0.0168, 0.0168, 0.0168]))
+        #expect(AssistantTimingBudget.meetsControlled60Hz(Array(repeating: 0.0167, count: 10)))
+    }
+
+    @Test func negativeSeekAndUnavailableTimingHoldThePlayhead() {
+        var clock = AssistantFixtureClock()
+        clock.setAudibleThrough(samples: 4_000)
+        clock.advance(bySamples: 1_000)
+        clock.seek(toSamples: -5)
+        #expect(clock.playheadSamples == 1_000)
+        clock.setTimingAvailable(false)
+        clock.advance(bySamples: 1_000)
+        #expect(clock.playheadSamples == 1_000)
+        let cue = AssistantCue(id: "mark", atSeconds: 1, durationSeconds: 0.2, transient: false)
+        #expect(AssistantCueEvaluator.pose(cue: cue, playhead: 0, generationMatches: true,
+                                           timingAvailable: true, reducedMotion: false) == .waiting)
+    }
+
+    @Test func anEmptyRecordingPathStaysUnmeasured() {
+        let input = ParityStudyInput(
+            authorized: true, referenceRecordingPath: "", zeusRecordingPath: "/tmp/zeus.mov",
+            systemAudioConsent: true, takes: [take(1, reference: 1, zeus: 1)], conditions: .notADevice)
+        let report = AssistantParityStudy.study(input)
+        #expect(report.verdict == AssistantParityStudy.unmeasured)
+        #expect(report.deltas.isEmpty)
+    }
+
+    @Test func theMeasurementHookKeepsFixtureResultsOffTheDevicePercentile() {
+        let hook = AssistantMeasurementHook(
+            cueErrors: Array(repeating: 0.02, count: 12),
+            acknowledgement: Array(repeating: 0.04, count: 12),
+            frameSeconds: Array(repeating: 0.016, count: 12),
+            geometry: ComposerGeometryError(edgeErrors: [1, 2, 2], cornerRadiusDifference: 1),
+            latency: [LatencySample(stage: "cancellationLatency", seconds: 0.03)])
+        let verdict = hook.verdict()
+        #expect(verdict.fakeClockPass && verdict.acknowledgementPass && verdict.framePass)
+        #expect(verdict.geometryPass == true)
+        #expect(!verdict.devicePercentile)
+        #expect(!verdict.preliminary)
+        #expect(verdict.latency.first { $0.stage == "cpu" }?.distribution == nil)
+        var named = hook
+        named.conditions = MeasurementConditions(hardware: "test-mac", operatingSystem: "macOS",
+                                                  displayScale: "2x", refreshHz: 60, provider: "fixture", network: "none")
+        #expect(!named.verdict().devicePercentile)
+        named.sampledOnDevice = true
+        #expect(named.verdict().devicePercentile)
+    }
+
+    @Test func specSectionsTwentyTwoThroughTwentySevenAreAddressed() throws {
+        let document = try matrix()
+        let report = AssistantDeliveryHarness.report()
+        let sections = AssistantSpecChecklist.evaluate(report: report, matrix: document, hook: AssistantMeasurementHook())
+        #expect(AssistantSpecChecklist.sectionsAddressed(sections))
+        #expect(sections.allSatisfy { !$0.deviceProven })
+    }
+
     @Test func aMeasuredStudyStillRefusesACloneClaim() {
         let takes = (1...10).map { take($0, reference: 2, zeus: 2.05) }
         let input = ParityStudyInput(

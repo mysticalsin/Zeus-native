@@ -320,7 +320,7 @@ GROUPS = {
              "Assistant/AssistantTimingBudget.swift", "Assistant/AssistantParityStudy.swift",
              "Assistant/AssistantBuildingBlocks.swift", "Assistant/AssistantPhasePlan.swift",
              "Assistant/AssistantProductMatrix.swift", "Assistant/AssistantProductMatrixDocument.swift",
-             "Assistant/AssistantDeliveryHarness.swift"),
+             "Assistant/AssistantMeasurementHook.swift", "Assistant/AssistantDeliveryHarness.swift"),
         tests("AssistantDeliveryHarnessTests"),
     ),
     # Optional: the Linux Foundation replaceItemAt limitation affects persistence tests here.
