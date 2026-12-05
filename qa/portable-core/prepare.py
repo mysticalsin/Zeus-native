@@ -321,6 +321,16 @@ GROUPS = {
              "Wiki/WikiStore.swift", "Wiki/SensitiveInfoScanner.swift"),
         tests("WikiTests"),
     ),
+    "assistant-surface": (
+        core("AssistantSurface/AssistantTurnMachine.swift", "AssistantSurface/AssistantInputMachine.swift",
+             "AssistantSurface/AssistantOutputMachine.swift", "AssistantSurface/AssistantContextMachine.swift",
+             "AssistantSurface/AssistantApprovalMachine.swift", "AssistantSurface/AssistantJobMachine.swift",
+             "AssistantSurface/AssistantRoutineMachine.swift", "AssistantSurface/AssistantDictation.swift",
+             "AssistantSurface/AssistantPermissions.swift", "AssistantSurface/AssistantAssetStore.swift",
+             "AssistantSurface/AssistantPresence.swift", "AssistantSurface/AssistantArchitecture.swift",
+             "AssistantSurface/AssistantSession.swift"),
+        tests("AssistantSurfaceTests"),
+    ),
 }
 
 # Darwin only, and not default groups: these files use CoreGraphics transforms and CryptoKit, which a Linux host does

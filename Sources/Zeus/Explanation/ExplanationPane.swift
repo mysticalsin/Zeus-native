@@ -526,23 +526,29 @@ struct ExplanationPane: View {
             .fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("explanation.notice")
     }
     private var status: String {
-        switch controller.microphone.state {
-        case .requestingPermission: return "Waiting for your macOS permission"
-        case .listening: return "Listening · release to send"
-        case .transcribing: return "Transcribing on this Mac"
-        case .idle: break
-        }
         if controller.isReplaying { return "Playback preview · your saved scene is preserved" }
-        return switch controller.phase {
-        case .idle: "Ready · microphone off"
-        case .loading: "Opening local history"
-        case .thinking: "Building an explanation"
-        case .preparingSpeech: "Preparing on-device narration"
-        case .speaking: "Speaking · visual cues follow playback"
-        case .paused: "Paused"
-        case .captions: "Captions · advance when ready"
-        case .completed: "Complete"
+        let inputPhase: AssistantInputMachine.Phase = switch controller.microphone.state {
+        case .requestingPermission: .requestingPermission
+        case .listening: .capturing
+        case .transcribing: .finalizing
+        case .idle: .off
         }
+        let turnPhase: AssistantTurnMachine.Phase = switch controller.phase {
+        case .idle: .idle
+        case .loading, .thinking: .planning
+        case .preparingSpeech: .buffering
+        case .speaking, .captions: .presenting
+        case .paused: .paused
+        case .completed: .completed
+        }
+        let readout = AssistantPresence.make(
+            turn: .init(phase: turnPhase, speechEnabled: !controller.muted && controller.phase != .captions),
+            input: .init(mode: .talk, phase: inputPhase),
+            hasHardwareNotch: true, onExternalDisplay: false)
+        if controller.phase == .captions, !readout.showsListening { return "Captions · advance when ready" }
+        if controller.phase == .loading, !readout.showsListening { return "Opening local history" }
+        if controller.phase == .speaking, readout.showsListening == false { return "Speaking · visual cues follow playback" }
+        return readout.title
     }
     private var modelDestination: String {
         guard let host = AIConnections.shared.anyLLM.chatURL?.host else { return "Model endpoint is not configured" }

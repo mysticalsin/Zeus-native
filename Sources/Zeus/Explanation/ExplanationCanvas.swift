@@ -460,7 +460,7 @@ enum ExplanationCanvasPainter {
                     imageContext.draw(Image(nsImage: image), in: CGRect(x: 0, y: 0, width: size.x, height: size.y))
                 } else {
                     ctx.fill(item.path, with: .color(.secondary.opacity(0.1)))
-                    ctx.draw(Text("Image unavailable").font(.caption), in: item.bounds.insetBy(dx: 4, dy: 4))
+                    ctx.draw(Text(AssistantAssetPlaceholder.unavailable).font(.caption), in: item.bounds.insetBy(dx: 4, dy: 4))
                 }
             } else if kind != .label && kind != .group {
                 if kind != .ring && kind != .region {
