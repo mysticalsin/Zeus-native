@@ -162,6 +162,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         SleepBluetoothController.shared.stop()
         DockUtilityController.shared.stop()
         MouseUtilityController.shared.stop()
+        KeyboardUtilityController.shared.stop()
+        WindowUtilitiesController.shared.stop()
+        AppWindowSwitcherController.shared.close()
         FinderUtilityController.shared.stop()
         CameraPreviewController.shared.close()
         QuickUtilitiesController.shared.stopCleaningLock()
@@ -401,7 +404,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             MusicLaunchBlockerController.shared.sync()
             DockUtilityController.shared.sync()
+            MouseUtilityController.shared.onOpenCommandBar = { [weak self] in
+                if let topBar = self?.topBar { CommandBarController.shared.toggle(topBar: topBar) }
+            }
             MouseUtilityController.shared.sync()
+            KeyboardUtilityController.shared.onUtilityAction = { [weak self] action in
+                self?.runUtilityShortcutAction(action)
+            }
+            KeyboardUtilityController.shared.onSuppressClipboardReceipt = { [weak self] in
+                self?.topBar.suppressClipboardReceipt = true
+            }
+            KeyboardUtilityController.shared.sync()
+            WindowUtilitiesController.shared.sync()
             FinderUtilityController.shared.sync()
             MachineGlanceModel.shared.syncBackgroundAlerts(topBar: topBar)
         }
@@ -1965,14 +1979,54 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             case "screen.roundBottomCorners", "screen.cornerRadius": ScreenCornerOverlay.shared.settingsChanged()
             case MusicLaunchBlockerPolicy.settingID: MusicLaunchBlockerController.shared.sync()
             case SleepBluetoothPolicy.settingID: SleepBluetoothController.shared.sync()
-            case DockUtilityPolicy.previewSettingID, DockUtilityPolicy.clickActionsSettingID:
+            case DockUtilityPolicy.previewSettingID,
+                 DockUtilityPolicy.clickActionsSettingID,
+                 DockUtilityPolicy.clickModeSettingID:
                 DockUtilityController.shared.sync()
             case MouseUtilityTransform.reverseWheelSettingID,
+                 MouseUtilityTransform.reverseHorizontalSettingID,
                  MouseUtilityTransform.smoothScrollSettingID,
+                 MouseUtilityTransform.smoothSpeedSettingID,
+                 MouseUtilityTransform.smoothResponseSettingID,
+                 MouseUtilityTransform.linearScrollSettingID,
+                 MouseUtilityTransform.linearScrollLinesSettingID,
+                 MouseUtilityTransform.sidewaysModifierSettingID,
                  MouseUtilityTransform.linearAccelSettingID,
                  MouseUtilityTransform.sideButtonsSettingID,
-                 MouseUtilityTransform.debounceSettingID:
+                 MouseUtilityTransform.buttonShortcutsSettingID,
+                 MouseUtilityTransform.button3ActionSettingID,
+                 MouseUtilityTransform.button4ActionSettingID,
+                 MouseUtilityTransform.button5ActionSettingID,
+                 MouseUtilityTransform.buttonDragGesturesSettingID,
+                 MouseUtilityTransform.threeFingerMiddleClickSettingID,
+                 MouseUtilityTransform.debounceSettingID,
+                 MouseUtilityTransform.debounceWindowSettingID,
+                 MouseUtilityTransform.excludedAppsSettingID:
                 MouseUtilityController.shared.sync()
+            case KeyDebouncePolicy.enabledSettingID,
+                 KeyDebouncePolicy.windowSettingID,
+                 SuperKeyPolicy.enabledSettingID,
+                 SuperKeyPolicy.triggerSettingID,
+                 SuperKeyPolicy.tapActionSettingID,
+                 SuperKeyPolicy.excludedAppsSettingID,
+                 SnippetAutoExpandPolicy.enabledSettingID,
+                 WindowUtilitiesPolicy.quitProtectionSettingID,
+                 WindowUtilitiesPolicy.quitProtectionScopeSettingID,
+                 WindowUtilitiesPolicy.quitProtectionModeSettingID,
+                 WindowUtilitiesPolicy.quitProtectionAppsSettingID,
+                 UtilityShortcutRegistry.takeoverMacOSSettingID:
+                KeyboardUtilityController.shared.sync()
+                self?.registerShortcuts()
+            case WindowUtilitiesPolicy.appSwitcherSettingID,
+                 WindowUtilitiesPolicy.edgeSnapSettingID,
+                 WindowUtilitiesPolicy.modifierDragSettingID,
+                 WindowUtilitiesPolicy.greenButtonMaximizeSettingID,
+                 WindowUtilitiesPolicy.fixedSpaceOrderSettingID,
+                 WindowUtilitiesPolicy.focusFollowsMouseSettingID,
+                 WindowUtilitiesPolicy.focusDelaySettingID,
+                 WindowUtilitiesPolicy.quitOnCloseSettingID,
+                 WindowUtilitiesPolicy.quitOnCloseAppsSettingID:
+                WindowUtilitiesController.shared.sync()
             case FinderCutPastePolicy.settingID:
                 FinderUtilityController.shared.sync()
             case SystemTelemetryAlerts.alertsSettingID:
@@ -1981,7 +2035,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.topBarServices?.syncClipboardAutoClear()
             case CameraPreviewController.settingID:
                 CameraPreviewController.shared.sync()
-            default: break
+            default:
+                if id.hasPrefix("shortcut.util.") {
+                    KeyboardUtilityController.shared.sync()
+                    self?.registerShortcuts()
+                }
             }
         }
         store.actions = [
@@ -2140,7 +2198,68 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.notch.togglePicker()
             }),
             (extras.quickTodo, { [weak self] in self?.openQuickTodo() }),
-        ].compactMap { preset, action in preset.keyCode.map { ($0, preset.modifiers, action) } } + answerKeys() + PrompterHub.shared.hotkeys())
+        ].compactMap { preset, action in preset.keyCode.map { ($0, preset.modifiers, action) } }
+            + answerKeys()
+            + utilityHotkeys()
+            + PrompterHub.shared.hotkeys())
+    }
+
+    private func utilityHotkeys() -> [(UInt32, UInt32, () -> Void)] {
+        let store = SettingsStore.shared
+        var out: [(UInt32, UInt32, () -> Void)] = []
+        for action in UtilityShortcutRegistry.ActionID.allCases {
+            guard let binding = UtilityShortcutRegistry.parseBinding(store.string(action.settingID)),
+                  !binding.requiresTakeover else { continue }
+            var carbonMods: UInt32 = 0
+            if (binding.modMask & UtilityShortcutRegistry.modShift) != 0 { carbonMods |= UInt32(shiftKey) }
+            if (binding.modMask & UtilityShortcutRegistry.modControl) != 0 { carbonMods |= UInt32(controlKey) }
+            if (binding.modMask & UtilityShortcutRegistry.modOption) != 0 { carbonMods |= UInt32(optionKey) }
+            if (binding.modMask & UtilityShortcutRegistry.modCommand) != 0 { carbonMods |= UInt32(cmdKey) }
+            out.append((binding.keyCode, carbonMods, { [weak self] in
+                self?.runUtilityShortcutAction(action)
+            }))
+        }
+        return out
+    }
+
+    private func runUtilityShortcutAction(_ action: UtilityShortcutRegistry.ActionID) {
+        switch action {
+        case .commandBar:
+            CommandBarController.shared.toggle(topBar: topBar)
+        case .quickPanel:
+            QuickUtilitiesController.shared.toggleRadialMenu(topBar: topBar)
+        case .appSwitcher:
+            AppWindowSwitcherController.shared.toggle()
+        case .outputSwitch:
+            let devices = OutputDevices.all()
+            if devices.count > 1, let cur = devices.firstIndex(where: \.isDefault) {
+                let next = devices[(cur + 1) % devices.count]
+                OutputDevices.setDefault(next.id)
+                topBar.show(.hint("Output: \(next.name)"))
+            }
+        case .micMute:
+            SoundDeskModel.shared.toggleMicrophoneMute()
+        case .pastePlain:
+            ScreenUtilitiesController.pasteWithoutFormatting(topBar: topBar)
+        case .fillWindow:
+            _ = MenuBarSnapWindow.fillWithoutSpace()
+        case .moveNextDisplay:
+            _ = MenuBarSnapWindow.moveToDisplay(delta: 1)
+        case .restoreWindow:
+            _ = MenuBarSnapWindow.restorePreviousFrame()
+        case .scratchpad:
+            QuickUtilitiesController.shared.toggleScratchpad(topBar: topBar)
+        case .radialMenu:
+            QuickUtilitiesController.shared.toggleRadialMenu(topBar: topBar)
+        case .snippetPicker:
+            CommandBarController.shared.open(topBar: topBar)
+        case .captureSelector, .screenOCR, .qrScan:
+            ScreenUtilitiesController.shared.startRegionOCR(topBar: topBar)
+        case .colorPicker:
+            ScreenUtilitiesController.shared.pickColor(topBar: topBar)
+        case .cameraPreview:
+            CameraPreviewController.shared.toggle()
+        }
     }
 
     /// Control Option Y, N, O answer a waiting request; registered only while one waits.

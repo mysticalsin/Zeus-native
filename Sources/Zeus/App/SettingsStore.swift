@@ -316,17 +316,30 @@ final class SettingsStore {
         "clipboard.autoClear", "clipboard.cleanLinks", "audio.headphoneQuiet",
         "music.blockAutoLaunch", "bluetooth.offDuringSleep", "display.cursorKeys",
         "dock.preview", "dock.clickActions",
-        "mouse.reverseWheel", "mouse.smoothScroll", "mouse.linearAccel", "mouse.sideButtons", "mouse.debounce",
+        "mouse.reverseWheel", "mouse.reverseHorizontal", "mouse.smoothScroll", "mouse.linearScroll",
+        "mouse.linearAccel", "mouse.sideButtons", "mouse.buttonShortcuts", "mouse.buttonDragGestures",
+        "mouse.threeFingerMiddleClick", "mouse.debounce",
+        "keyboard.debounce", "keyboard.superKey", "snippets.autoExpand", "shortcuts.takeoverMacOS",
+        "windows.appSwitcher", "windows.edgeSnap", "windows.modifierDrag",
+        "windows.greenButtonMaximize", "windows.fixedSpaceOrder", "windows.focusFollowsMouse",
+        "windows.quitOnClose", "windows.quitProtection",
         "finder.cutPaste", "finder.dmgInstall", "machine.alerts",
     ]
     /// Text/URL options an imported file may never set, because they direct outbound network requests.
     static let neverImportedOptionIDs: Set<String> = ["about.updateFeedURL"]
     /// Choices an imported file may never make, whatever it says, by option id. A person picks these on this Mac.
-    static let neverChosenByImport: [String: Set<String>] = [
-        ScribeAutoStartMode.settingID: [ScribeAutoStartMode.automatic.title],
-        "assistant.provider": ["OpenAI", "Anthropic"],
-        "pointing.provider": ["Anthropic + ElevenLabs", "OpenAI"],
-    ]
+    static let neverChosenByImport: [String: Set<String>] = {
+        var map: [String: Set<String>] = [
+            ScribeAutoStartMode.settingID: [ScribeAutoStartMode.automatic.title],
+            "assistant.provider": ["OpenAI", "Anthropic"],
+            "pointing.provider": ["Anthropic + ElevenLabs", "OpenAI"],
+            MouseUtilityTransform.sidewaysModifierSettingID: Set(MouseUtilityTransform.sidewaysModifierChoices.filter { $0 != "Off" }),
+        ]
+        for action in UtilityShortcutRegistry.ActionID.allCases {
+            map[action.settingID] = Set(action.choices.filter { $0 != "Off" })
+        }
+        return map
+    }()
     private static var neverEnabledAppKeys: Set<String> {
         [WakeWordController.defaultsKey, "dictation.engineForVoice", "dictation.enabled", "dictation.autoSwitch", "prompter.voice"]
     }

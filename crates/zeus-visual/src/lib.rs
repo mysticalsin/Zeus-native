@@ -8,6 +8,7 @@ pub mod ffi;
 pub mod flight;
 pub mod ink;
 pub mod showcase;
+pub use zeus_utils;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Point {

@@ -6,11 +6,19 @@ import Foundation
 public enum DockUtilityPolicy {
     public static let previewSettingID = "dock.preview"
     public static let clickActionsSettingID = "dock.clickActions"
+    public static let clickModeSettingID = "dock.clickMode"
+
+    public enum ClickMode: String, Equatable, Sendable, CaseIterable {
+        case hide = "Hide"
+        case minimize = "Minimize"
+        case cycle = "Cycle windows"
+    }
 
     public enum ClickAction: String, Equatable, Sendable, CaseIterable {
         case none
         case hideOrActivate
         case minimizeAll
+        case cycleWindows
         case quitApp
     }
 
@@ -24,11 +32,21 @@ public enum DockUtilityPolicy {
         public var id: String
         public var title: String
         public var isMinimized: Bool
+        public var cgWindowID: UInt32?
+        public var spaceLabel: String?
 
-        public init(id: String, title: String, isMinimized: Bool = false) {
+        public init(
+            id: String,
+            title: String,
+            isMinimized: Bool = false,
+            cgWindowID: UInt32? = nil,
+            spaceLabel: String? = nil
+        ) {
             self.id = id
             self.title = title
             self.isMinimized = isMinimized
+            self.cgWindowID = cgWindowID
+            self.spaceLabel = spaceLabel
         }
     }
 
@@ -38,13 +56,19 @@ public enum DockUtilityPolicy {
         isMiddleClick: Bool,
         scrollDeltaY: Double,
         isAppRunning: Bool,
-        isFrontmost: Bool
+        isFrontmost: Bool,
+        clickMode: ClickMode = .hide
     ) -> ClickAction {
         guard enabled, isAppRunning else { return .none }
         if isMiddleClick { return .quitApp }
         if scrollDeltaY < -0.5 { return .minimizeAll }
         if scrollDeltaY > 0.5 { return .hideOrActivate }
-        return isFrontmost ? .hideOrActivate : .none
+        guard isFrontmost else { return .none }
+        switch clickMode {
+        case .hide: return .hideOrActivate
+        case .minimize: return .minimizeAll
+        case .cycle: return .cycleWindows
+        }
     }
 
     /// Computes a clamped preview origin in AppKit screen space so the preview strip stays inside the screen.

@@ -105,6 +105,7 @@ enum MenuBarSnapWindow {
     private static let messagingTimeout: Float = 0.25
 
     private static var savedFramesBeforeFill: [String: TileRect] = [:]
+    private static var frameHistory = WindowFrameHistory()
 
     static func apply(_ place: MenuBarSnapPlace, preset: MenuBarSnapPreset) -> Bool {
         guard AccessibilityGate.trusted else { return false }
@@ -126,9 +127,68 @@ enum MenuBarSnapWindow {
         let window = MenuBarSnapRect(x: current.x, y: current.y, width: current.width, height: current.height)
         guard let display = MenuBarSnapFrames.display(holding: window, among: displays),
               let target = MenuBarSnapFrames.frame(place, on: display.visible, preset: preset) else { return false }
+        recordFrameHistory(element: element, pid: app.processIdentifier, frame: current)
         let asked = TileRect(x: target.x, y: target.y, width: target.width, height: target.height)
         write(asked, on: element)
         return TileReadBack.landed(intended: asked, actual: readFrame(of: element))
+    }
+
+    /// Snaps the focused (or specified) window to any of the 15 Rust-computed snap zones while recording restore history.
+    @discardableResult
+    static func snap(
+        zone: WindowSnapZone,
+        element explicitElement: AXUIElement? = nil,
+        pid explicitPID: pid_t? = nil,
+        gap: Double = 0
+    ) -> Bool {
+        guard AccessibilityGate.trusted else { return false }
+        guard let resolved = resolveTarget(element: explicitElement, pid: explicitPID) else { return false }
+        let (element, pid, current) = resolved
+        let displays = AXTilingWindowDriver().displays()
+        guard let display = displayHolding(current, among: displays) else { return false }
+        recordFrameHistory(element: element, pid: pid, frame: current)
+        let asked = ZeusRustWindows.snapFrame(zone: zone, visible: display.visibleFrame, gap: gap)
+        guard asked.width > 0, asked.height > 0 else { return false }
+        write(asked, on: element)
+        return TileReadBack.landed(intended: asked, actual: readFrame(of: element))
+    }
+
+    /// Moves the focused (or specified) window to the next (`delta >= 0`) or previous (`delta < 0`) display,
+    /// preserving proportional geometry via Rust `zeus_utils_move_frame_display`.
+    @discardableResult
+    static func moveToDisplay(
+        delta: Int = 1,
+        element explicitElement: AXUIElement? = nil,
+        pid explicitPID: pid_t? = nil
+    ) -> Bool {
+        guard AccessibilityGate.trusted else { return false }
+        let displays = AXTilingWindowDriver().displays()
+        guard displays.count > 1 else { return false }
+        guard let resolved = resolveTarget(element: explicitElement, pid: explicitPID) else { return false }
+        let (element, pid, current) = resolved
+        guard let currentIdx = displays.firstIndex(where: { $0.id == displayHolding(current, among: displays)?.id }) else {
+            return false
+        }
+        let step = delta >= 0 ? 1 : -1
+        let nextIdx = (currentIdx + step + displays.count) % displays.count
+        let fromFrame = displays[currentIdx].visibleFrame
+        let toFrame = displays[nextIdx].visibleFrame
+        recordFrameHistory(element: element, pid: pid, frame: current)
+        let asked = ZeusRustWindows.moveFrameBetweenDisplays(window: current, fromDisplay: fromFrame, toDisplay: toFrame)
+        write(asked, on: element)
+        return TileReadBack.landed(intended: asked, actual: readFrame(of: element))
+    }
+
+    /// Pops and restores the focused window's previous saved frame from `WindowFrameHistory`.
+    @discardableResult
+    static func restorePreviousFrame() -> Bool {
+        guard AccessibilityGate.trusted else { return false }
+        guard let resolved = resolveTarget(element: nil, pid: nil) else { return false }
+        let (element, pid, _) = resolved
+        let key = stableWindowKey(for: element, pid: pid)
+        guard let previous = frameHistory.pop(windowKey: key) else { return false }
+        write(previous, on: element)
+        return TileReadBack.landed(intended: previous, actual: readFrame(of: element))
     }
 
     /// Fills the display's visible frame without entering macOS fullscreen or creating a new Space,
@@ -136,25 +196,18 @@ enum MenuBarSnapWindow {
     @discardableResult
     static func fillWithoutSpace() -> Bool {
         guard AccessibilityGate.trusted else { return false }
-        guard let app = NSWorkspace.shared.frontmostApplication, !app.isTerminated, !app.isHidden else { return false }
-        guard app.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return false }
-        guard let element = focusedWindow(of: app.processIdentifier) else { return false }
+        guard let resolved = resolveTarget(element: nil, pid: nil) else { return false }
+        return fillWithoutSpace(element: resolved.element, pid: resolved.pid)
+    }
+
+    @discardableResult
+    static func fillWithoutSpace(element: AXUIElement, pid: pid_t) -> Bool {
+        guard AccessibilityGate.trusted else { return false }
         guard isStandardWindow(element), sizeIsSettable(element), let current = readFrame(of: element) else { return false }
-        let displays = AXTilingWindowDriver().displays().map { display in
-            MenuBarSnapDisplay(
-                id: String(display.id),
-                visible: MenuBarSnapRect(
-                    x: display.visibleFrame.x,
-                    y: display.visibleFrame.y,
-                    width: display.visibleFrame.width,
-                    height: display.visibleFrame.height
-                )
-            )
-        }
-        let window = MenuBarSnapRect(x: current.x, y: current.y, width: current.width, height: current.height)
-        guard let display = MenuBarSnapFrames.display(holding: window, among: displays) else { return false }
-        let visible = TileRect(x: display.visible.x, y: display.visible.y, width: display.visible.width, height: display.visible.height)
-        let key = stableWindowKey(for: element, pid: app.processIdentifier)
+        let displays = AXTilingWindowDriver().displays()
+        guard let display = displayHolding(current, among: displays) else { return false }
+        let visible = display.visibleFrame
+        let key = stableWindowKey(for: element, pid: pid)
         pruneExitedFillEntries()
         guard let decision = WindowFillToggle.nextFrame(
             current: current,
@@ -163,6 +216,7 @@ enum MenuBarSnapWindow {
         ) else { return false }
         switch decision {
         case .fill(let target, let saving):
+            recordFrameHistory(element: element, pid: pid, frame: saving)
             write(target, on: element)
             let landed = TileReadBack.landed(intended: target, actual: readFrame(of: element))
             if landed { savedFramesBeforeFill[key] = saving }
@@ -175,6 +229,61 @@ enum MenuBarSnapWindow {
         }
     }
 
+    static func recordFrameHistory(element: AXUIElement, pid: pid_t, frame: TileRect) {
+        let alive = Set(NSWorkspace.shared.runningApplications.map { String($0.processIdentifier) })
+        frameHistory.prune(alivePIDPrefixes: alive)
+        frameHistory.record(windowKey: stableWindowKey(for: element, pid: pid), frame: frame)
+    }
+
+    static func focusedStandardWindow(of pid: pid_t) -> AXUIElement? {
+        guard let win = focusedWindow(of: pid), isStandardWindow(win) else { return nil }
+        return win
+    }
+
+    static func readWindowFrame(of element: AXUIElement) -> TileRect? {
+        readFrame(of: element)
+    }
+
+    static func writeWindowFrame(_ frame: TileRect, on element: AXUIElement) {
+        write(frame, on: element)
+    }
+
+    static func cgWindowID(of element: AXUIElement) -> CGWindowID? {
+        guard let fn = axGetWindowID else { return nil }
+        var wid: CGWindowID = 0
+        guard fn(element, &wid) == .success, wid != 0 else { return nil }
+        return wid
+    }
+
+    private static func resolveTarget(element: AXUIElement?, pid: pid_t?) -> (element: AXUIElement, pid: pid_t, frame: TileRect)? {
+        if let element, let pid, pid > 0 {
+            guard isStandardWindow(element), sizeIsSettable(element), let current = readFrame(of: element) else { return nil }
+            return (element, pid, current)
+        }
+        guard let app = NSWorkspace.shared.frontmostApplication, !app.isTerminated, !app.isHidden else { return nil }
+        guard app.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return nil }
+        guard let focused = focusedWindow(of: app.processIdentifier) else { return nil }
+        guard isStandardWindow(focused), sizeIsSettable(focused), let current = readFrame(of: focused) else { return nil }
+        return (focused, app.processIdentifier, current)
+    }
+
+    private static func displayHolding(_ current: TileRect, among displays: [TileDisplay]) -> TileDisplay? {
+        let mapped = displays.map { display in
+            MenuBarSnapDisplay(
+                id: String(display.id),
+                visible: MenuBarSnapRect(
+                    x: display.visibleFrame.x,
+                    y: display.visibleFrame.y,
+                    width: display.visibleFrame.width,
+                    height: display.visibleFrame.height
+                )
+            )
+        }
+        let rect = MenuBarSnapRect(x: current.x, y: current.y, width: current.width, height: current.height)
+        guard let matched = MenuBarSnapFrames.display(holding: rect, among: mapped) else { return displays.first }
+        return displays.first { String($0.id) == matched.id } ?? displays.first
+    }
+
     private typealias AXWindowIDFn = @convention(c) (AXUIElement, UnsafeMutablePointer<CGWindowID>) -> AXError
     private nonisolated(unsafe) static let axGetWindowID: AXWindowIDFn? = {
         guard let handle = dlopen("/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices", RTLD_LAZY),
@@ -183,11 +292,8 @@ enum MenuBarSnapWindow {
     }()
 
     private static func stableWindowKey(for element: AXUIElement, pid: pid_t) -> String {
-        if let fn = axGetWindowID {
-            var wid: CGWindowID = 0
-            if fn(element, &wid) == .success, wid != 0 {
-                return "\(pid):wid:\(wid)"
-            }
+        if let wid = cgWindowID(of: element) {
+            return "\(pid):wid:\(wid)"
         }
         let subrole = stringAttribute(kAXSubroleAttribute, of: element) ?? "window"
         return "\(pid):\(subrole)"
@@ -199,6 +305,7 @@ enum MenuBarSnapWindow {
             guard let pidPrefix = key.split(separator: ":").first else { return false }
             return alive.contains(String(pidPrefix))
         }
+        frameHistory.prune(alivePIDPrefixes: alive)
     }
 
     private static func focusedWindow(of pid: pid_t) -> AXUIElement? {

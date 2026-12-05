@@ -1,0 +1,11 @@
+[package]
+name = "zeus-utils"
+version = "0.1.0"
+edition = "2021"
+description = "Zero-dependency Rust engine for Zeus input DSP, window geometry, search, parsers, and scanners."
+license = "MIT"
+
+[lib]
+name = "zeus_utils"
+path = "src/lib.rs"
+crate-type = ["lib"]

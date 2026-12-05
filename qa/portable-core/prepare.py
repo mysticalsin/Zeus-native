@@ -260,8 +260,9 @@ GROUPS = {
              "Insomnia/SleepBluetoothPolicy.swift", "TopBar/SystemTelemetryAlerts.swift",
              "TopBar/CommandBarEngine.swift", "TopBar/QuickUtilitiesCore.swift",
              "TopBar/DockUtilityPolicy.swift", "TopBar/MouseUtilityTransform.swift",
+             "TopBar/KeyboardUtilityPolicies.swift", "TopBar/WindowUtilitiesPolicies.swift",
              "TopBar/FinderUtility.swift", "TopBar/MaintenanceModels.swift"),
-        tests("Wave4UtilitiesTests", "Wave5UtilitiesTests"),
+        tests("Wave4UtilitiesTests", "Wave5UtilitiesTests", "Wave1RustUtilitiesTests"),
     ),
     # Foundation + POSIX socket/MCP framing. Pure CLI parsing, CLIGate rules, MCP JSON-RPC 2.0 server,
     # Gemini CLI settings.json MCP registration, and ~/.gemini/.env key parsing.

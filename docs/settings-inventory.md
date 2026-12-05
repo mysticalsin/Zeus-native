@@ -4,9 +4,9 @@ Source: a reference app (build 26) from app-71mb.dmg, studied on the box: the fr
 
 Sidebar (the reference app order): General, Appearance, Notifications, Sounds, Voice, Dictation, Shortcut, Integrations, Permissions, Privacy, Interview, iPhone, Diagnostics, License. The Assistant (ChatGPT sign-in) strings exist but have no sidebar icon in 0.3.1.
 
-**Coverage:** 236 of 236 the reference app options are in Zeus Settings with a matching control (100% of all, 100% of the 236 in scope). 225 are wired to real behaviour (95%). 11 are labelled stubs with a TODO. 0 are excluded.
+**Coverage:** 289 of 289 the reference app options are in Zeus Settings with a matching control (100% of all, 100% of the 289 in scope). 278 are wired to real behaviour (96%). 11 are labelled stubs with a TODO. 0 are excluded.
 
-**Before this round:** has 19, partial 27, missing 185.
+**Before this round:** has 19, partial 27, missing 238.
 
 Status key: **live** wired this round, **custom** an existing hand-built Zeus row, **stub** stored, exported and labelled "Coming" with a TODO, **excluded** not built on purpose.
 
@@ -351,16 +351,74 @@ Status key: **live** wired this round, **custom** an existing hand-built Zeus ro
 | Utilities | Turn Bluetooth off during sleep | toggle | - | Powers Bluetooth off when sleeping and restores it on wake; stays on in clamshell mode with Bluetooth input. | missing | live | `bluetooth.offDuringSleep` | Zeus addition. Off by default; clamshell HID guarded. |
 | Utilities | Brightness keys follow pointer display | toggle | - | Steps hardware brightness on the display under the pointer using DisplayServices or DDC/CI. | missing | live | `display.cursorKeys` | Zeus addition. Off by default. |
 | Utilities | Dock window previews | toggle | - | Shows a clickable window strip when hovering a running app on the Dock. | missing | live | `dock.preview` | Zeus addition. Off by default; needs Accessibility. |
-| Utilities | Dock icon click and scroll actions | toggle | - | Middle-click quits, scroll down minimizes, scroll up raises or hides the Dock app. | missing | live | `dock.clickActions` | Zeus addition. Off by default; needs Accessibility. |
-| Utilities | Reverse external mouse scroll wheel | toggle | - | Flips notched external mouse wheel direction while keeping trackpad gestures native. | missing | live | `mouse.reverseWheel` | Zeus addition. Off by default; dedicated event tap thread. |
+| Utilities | Dock icon click and scroll actions | toggle | - | Click active Dock icons to hide, minimize, or cycle windows; middle-click quits; scroll minimizes or raises. | missing | live | `dock.clickActions` | Zeus addition. Off by default; needs Accessibility. |
+| Utilities | Active Dock icon click action | menu | - | What clicking the frontmost app icon on the Dock does while Dock click actions are on. | missing | live | `dock.clickMode` | Zeus addition. Applies while dock.clickActions is on. |
+| Utilities | App and window switcher HUD | toggle | - | Enables the searchable app and window switcher overlay with display filters and optional live previews. | missing | live | `windows.appSwitcher` | Zeus addition. Off by default; uses live previews only when Screen Recording is already granted. |
+| Utilities | Screen-edge drag to snap | toggle | - | Shows a snap preview when dragging a window to a screen edge or corner and snaps on release. | missing | live | `windows.edgeSnap` | Zeus addition. Off by default; needs Accessibility. |
+| Utilities | Modifier-drag window move and resize | toggle | - | Hold Control+Option to drag-move a window or Control+Option+Shift to drag-resize it. | missing | live | `windows.modifierDrag` | Zeus addition. Off by default; needs Accessibility. |
+| Utilities | Green button fills screen without new Space | toggle | - | Clicking a window green button fills the current display instead of creating a new Space. Option-click keeps native fullscreen. | missing | live | `windows.greenButtonMaximize` | Zeus addition. Off by default; needs Accessibility. |
+| Utilities | Fixed Space order | toggle | - | Stops macOS from rearranging Spaces by recent use and restores your previous setting when turned off. | missing | live | `windows.fixedSpaceOrder` | Zeus addition. Off by default; saves and restores com.apple.dock mru-spaces. |
+| Utilities | Focus follows mouse | toggle | - | Brings the window under the pointer forward after the chosen pause. | missing | live | `windows.focusFollowsMouse` | Zeus addition. Off by default; needs Accessibility. |
+| Utilities | Focus follows mouse pause | menu | - | How long the pointer rests on a window before raising it. | missing | live | `windows.focusDelayMs` | Zeus addition. Applies while windows.focusFollowsMouse is on. |
+| Utilities | Quit selected apps when last window closes | toggle | - | Quits the apps listed below once their last standard window closes. | missing | live | `windows.quitOnClose` | Zeus addition. Off by default; never quits system apps or Zeus. |
+| Utilities | Apps to quit on last window close | text | - | Comma-separated app names or bundle IDs that quit when their last window closes. | missing | live | `windows.quitOnCloseApps` | Zeus addition. Applies while windows.quitOnClose is on. |
+| Utilities | Quit and close protection | toggle | - | Prevents accidental Cmd+Q or Cmd+W with a hold, double press, or extra modifier. | missing | live | `windows.quitProtection` | Zeus addition. Off by default; needs Accessibility. |
+| Utilities | Protect shortcuts | menu | - | Choose whether to guard Cmd+Q alone or both Cmd+Q and Cmd+W. | missing | live | `windows.quitProtectionScope` | Zeus addition. Applies while windows.quitProtection is on. |
+| Utilities | Quit protection method | menu | - | Require holding the shortcut, pressing twice, or adding Option. | missing | live | `windows.quitProtectionMode` | Zeus addition. Applies while windows.quitProtection is on. |
+| Utilities | Protected apps (blank for all) | text | - | Optional comma-separated app names or bundle IDs to guard; leave blank to guard all regular apps. | missing | live | `windows.quitProtectionApps` | Zeus addition. Applies while windows.quitProtection is on. |
+| Utilities | Reverse external mouse scroll wheel | toggle | - | Flips notched external mouse vertical wheel direction while keeping trackpad gestures native. | missing | live | `mouse.reverseWheel` | Zeus addition. Off by default; dedicated event tap thread. |
+| Utilities | Reverse external mouse horizontal scroll | toggle | - | Flips external mouse horizontal scroll independently of the trackpad. | missing | live | `mouse.reverseHorizontal` | Zeus addition. Off by default. |
 | Utilities | Smooth external mouse wheel | toggle | - | Smooths notched external mouse wheel stepping while leaving trackpad native. | missing | live | `mouse.smoothScroll` | Zeus addition. Off by default. |
-| Utilities | Linear mouse acceleration | toggle | - | Applies a linear response curve to external mouse movement. | missing | live | `mouse.linearAccel` | Zeus addition. Off by default. |
+| Utilities | Smooth scroll speed | menu | - | Scroll distance multiplier when smooth scrolling is on. | missing | live | `mouse.smoothSpeed` | Zeus addition. Applies while mouse.smoothScroll is on. |
+| Utilities | Smooth scroll response | menu | - | How quickly smooth scroll settles after each wheel tick. | missing | live | `mouse.smoothResponse` | Zeus addition. Applies while mouse.smoothScroll is on. |
+| Utilities | Linear mouse scrolling | toggle | - | Scrolls a fixed number of lines per mouse wheel notch regardless of spin speed. | missing | live | `mouse.linearScroll` | Zeus addition. Off by default. |
+| Utilities | Lines per linear wheel notch | menu | - | Constant line step applied to each mouse wheel notch when linear scrolling is on. | missing | live | `mouse.linearScrollLines` | Zeus addition. Applies while mouse.linearScroll is on. |
+| Utilities | Scroll sideways while holding a key | menu | - | Turns vertical mouse wheel movement into horizontal scroll while holding the chosen modifier. | missing | live | `mouse.sidewaysModifier` | Zeus addition. Off by default. |
+| Utilities | Linear mouse acceleration | toggle | - | Disables mouse pointer acceleration and restores your previous macOS setting when turned off. | missing | live | `mouse.linearAccel` | Zeus addition. Off by default; persists saved value. |
 | Utilities | Mouse side buttons for Back and Forward | toggle | - | Maps external mouse buttons 3 and 4 to Command+[ and Command+]. | missing | live | `mouse.sideButtons` | Zeus addition. Off by default. |
-| Utilities | Debounce unintended double-clicks | toggle | - | Drops accidental mouse switch bounces within 45 ms. | missing | live | `mouse.debounce` | Zeus addition. Off by default. |
+| Utilities | Custom mouse button shortcuts | toggle | - | Assigns custom actions to extra mouse buttons 3, 4, and 5. | missing | live | `mouse.buttonShortcuts` | Zeus addition. Off by default. |
+| Utilities | Mouse button 3 action | menu | - | Action triggered by extra mouse button 3. | missing | live | `mouse.button3Action` | Zeus addition. |
+| Utilities | Mouse button 4 action | menu | - | Action triggered by extra mouse button 4. | missing | live | `mouse.button4Action` | Zeus addition. |
+| Utilities | Mouse button 5 action | menu | - | Action triggered by extra mouse button 5. | missing | live | `mouse.button5Action` | Zeus addition. |
+| Utilities | Mouse button-drag gestures for Spaces and Mission Control | toggle | - | Hold an extra mouse button and drag left or right to switch Spaces, up for Mission Control, down for App Expose. | missing | live | `mouse.buttonDragGestures` | Zeus addition. Off by default. |
+| Utilities | Three-finger trackpad press as middle click | toggle | - | Turns a quick three-finger trackpad tap into a middle click. | missing | live | `mouse.threeFingerMiddleClick` | Zeus addition. Off by default; dynamic MultitouchSupport bridge. |
+| Utilities | Debounce unintended mouse clicks | toggle | - | Drops accidental rapid clicks from worn mouse buttons without delaying normal clicks. | missing | live | `mouse.debounce` | Zeus addition. Off by default; multi-button filter. |
+| Utilities | Mouse debounce window | menu | - | Bounce window used to filter rapid duplicate mouse clicks. | missing | live | `mouse.debounceMs` | Zeus addition. |
+| Utilities | Apps to leave alone for mouse enhancements | text | - | Comma-separated app names or bundle IDs excluded from Zeus mouse enhancements. | missing | live | `mouse.excludedApps` | Zeus addition. |
+| Utilities | Keyboard chatter debounce | toggle | - | Filters unintended repeated key presses from worn switches while keeping OS key repeat intact. | missing | live | `keyboard.debounce` | Zeus addition. Off by default; needs Accessibility. |
+| Utilities | Key debounce window | menu | - | Minimum interval before a physical repeat of the same key is accepted. | missing | live | `keyboard.debounceMs` | Zeus addition. |
+| Utilities | Super key (Hyper modifier and tap action) | toggle | - | Turns Caps Lock or a right-side modifier into Control+Option+Shift+Command on hold, with a separate tap action. | missing | live | `keyboard.superKey` | Zeus addition. Off by default; needs Accessibility. |
+| Utilities | Super key trigger | menu | - | Which physical key acts as the Super key. | missing | live | `keyboard.superKeyTrigger` | Zeus addition. |
+| Utilities | Super key tap action | menu | - | Action triggered when tapping the Super key without another key. | missing | live | `keyboard.superKeyTap` | Zeus addition. |
+| Utilities | Super key app exclusions | text | - | Comma-separated app names or bundle IDs where Super key passes through untouched. | missing | live | `keyboard.superKeyExcludedApps` | Zeus addition. |
+| Utilities | Auto-expand typed text snippets | toggle | - | Expands saved snippet triggers automatically as you type outside password fields. | missing | live | `snippets.autoExpand` | Zeus addition. Off by default; AX secure-field guarded. |
 | Utilities | Finder cut and paste | toggle | - | Rewrites Command+X and Command+V in Finder file lists into Move, leaving text fields untouched. | missing | live | `finder.cutPaste` | Zeus addition. Off by default; AX text-field safe. |
 | Utilities | Disk image (.dmg) install action on Shelf | toggle | - | Enables the explicit Install app from DMG action on Shelf disk images with rollback preservation. | missing | live | `finder.dmgInstall` | Zeus addition. Off by default. |
 | Utilities | Machine load, GPU, fan, and network alerts | toggle | - | Raises notch alerts on sustained high CPU/GPU load, high fan speed, heat, or lost network. | missing | live | `machine.alerts` | Zeus addition. Off by default. |
 | Utilities | Camera preview window | toggle | - | Opens the live camera mirror preview. Off at launch; asks macOS for Camera only after you turn it on. | missing | live | `camera.preview` | Zeus addition. Off by default and never enabled by import. |
+
+## Shortcut
+
+| Group | Reference option | Control | Reference default | What it does | Zeus before | Zeus now | Zeus id | Note |
+|---|---|---|---|---|---|---|---|---|
+| Utility shortcuts | Take over macOS shortcuts while active | toggle | - | Allows selected Zeus shortcuts marked takeover (such as Command-Tab or Command-Space) to override macOS shortcuts while turned on. | missing | live | `shortcuts.takeoverMacOS` | Zeus addition. Off by default; releases shortcuts immediately when off. |
+| Utility shortcuts | Command Bar shortcut | menu | - | Global shortcut to open the unified Command Bar. | missing | live | `shortcut.util.commandBar` | Zeus addition. |
+| Utility shortcuts | Quick panel shortcut | menu | - | Global shortcut to open the floating favorite tools Quick panel. | missing | live | `shortcut.util.quickPanel` | Zeus addition. |
+| Utility shortcuts | App and window switcher shortcut | menu | - | Global shortcut to open the App and Window Switcher HUD. | missing | live | `shortcut.util.appSwitcher` | Zeus addition. |
+| Utility shortcuts | Cycle audio output shortcut | menu | - | Global shortcut to switch to the next audio output device. | missing | live | `shortcut.util.outputSwitch` | Zeus addition. |
+| Utility shortcuts | Toggle Mic Mute shortcut | menu | - | Global shortcut to toggle confirmed microphone mute. | missing | live | `shortcut.util.micMute` | Zeus addition. |
+| Utility shortcuts | Paste as plain text shortcut | menu | - | Global shortcut to paste clipboard text without formatting while preserving original clipboard content. | missing | live | `shortcut.util.pastePlain` | Zeus addition. |
+| Utility shortcuts | Fill window shortcut | menu | - | Global shortcut to fill the front window without creating a new Space. | missing | live | `shortcut.util.fillWindow` | Zeus addition. |
+| Utility shortcuts | Move window to next display shortcut | menu | - | Global shortcut to move the front window to the next display. | missing | live | `shortcut.util.moveNextDisplay` | Zeus addition. |
+| Utility shortcuts | Restore previous window frame shortcut | menu | - | Global shortcut to restore the front window prior size and position. | missing | live | `shortcut.util.restoreWindow` | Zeus addition. |
+| Utility shortcuts | Toggle Scratchpad shortcut | menu | - | Global shortcut to show or hide the Scratchpad window. | missing | live | `shortcut.util.scratchpad` | Zeus addition. |
+| Utility shortcuts | Open Radial menu shortcut | menu | - | Global shortcut to open the pointer-centered Radial menu. | missing | live | `shortcut.util.radialMenu` | Zeus addition. |
+| Utility shortcuts | Search snippets shortcut | menu | - | Global shortcut to search and insert a text snippet. | missing | live | `shortcut.util.snippetPicker` | Zeus addition. |
+| Utility shortcuts | Screen capture selector shortcut | menu | - | Global shortcut to open the unified screen capture selector. | missing | live | `shortcut.util.captureSelector` | Zeus addition. |
+| Utility shortcuts | Copy text from screen (OCR) shortcut | menu | - | Global shortcut to recognize text from a screen region. | missing | live | `shortcut.util.screenOCR` | Zeus addition. |
+| Utility shortcuts | Scan QR code shortcut | menu | - | Global shortcut to scan a QR code from the screen. | missing | live | `shortcut.util.qrScan` | Zeus addition. |
+| Utility shortcuts | Pick color shortcut | menu | - | Global shortcut to sample a screen color. | missing | live | `shortcut.util.colorPicker` | Zeus addition. |
+| Utility shortcuts | Toggle Camera preview shortcut | menu | - | Global shortcut to open or close the Camera preview mirror. | missing | live | `shortcut.util.cameraPreview` | Zeus addition. |
 
 ## Zeus additions beyond the reference app
 

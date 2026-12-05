@@ -1284,6 +1284,14 @@
       "scope": "Own-process Canopy earbuds output watch and TopBar battery readouts, lid sounds and Reduce Motion notch close snap, opt-in camera preview safety, settings import protection and TCC launch folder guards, per-app sound boost past unity, Maintenance system-app and own-PID guards, Command Bar utilities routing, and clean Zeus ExplainShowcase identity. Uses synthetic stores and controllers; zero TCC prompts or hardware."
     },
     {
+      "id": "native-Wave1RustEngineProofTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "Wave1RustEngineProofTests",
+      "file": "Tests/ZeusAppTests/Wave1RustEngineProofTests.swift",
+      "scope": "Own-process verification of the Rust zeus-utils C-ABI bridge (2D smooth scroll, linear/sideways scroll, multi-button and key debounce, Super key, Quit/Close protection, extra-button gestures, focus-follows-mouse, snippet ring buffer, and 15-zone snap geometry) plus default-off and import-protection guarantees for all Wave 1 input and window switches. Zero TCC prompts or hardware."
+    },
+    {
       "id": "native-ActCanopyGuardsTests",
       "kind": "native-fixture",
       "tier": "native-integration",
@@ -9254,6 +9262,21 @@
             {
               "file": "Tests/ZeusAppTests/UtilitiesAndCanopyProofTests.swift",
               "function": "explainShowcaseExcludesThirdPartyClickyTriggerWords"
+            }
+          ]
+        },
+        {
+          "id": "F13.wave1-rust-engine-proofs",
+          "check": "native-Wave1RustEngineProofTests",
+          "acceptance": "Rust zeus-utils C-ABI bridge round-trips 2D smooth scroll, linear/sideways scroll, multi-button and key debounce, Super key, Quit/Close protection, extra-button gestures, focus-follows-mouse, snippet ring buffer, and 15-zone snap geometry, and every Wave 1 input/window switch defaults to false and stays blocked on settings import.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/Wave1RustEngineProofTests.swift",
+              "function": "rustFFIInputDSPAndWindowGeometryRoundTrip"
+            },
+            {
+              "file": "Tests/ZeusAppTests/Wave1RustEngineProofTests.swift",
+              "function": "everyWave1SwitchDefaultsOffAndIsImportProtected"
             }
           ]
         },

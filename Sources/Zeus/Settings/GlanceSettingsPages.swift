@@ -1211,6 +1211,24 @@ private struct ShortcutsPage: View {
         GSCard("Answer from the keyboard") {
             GSToggleRow(symbol: "keyboard", title: "Answer permissions from the keyboard", text: "Approve, deny or open a request with a key while its card is waiting.", isOn: bool("shortcut.answerKeys"))
         }
+        GSCard("Utility shortcuts") {
+            GSToggleRow(
+                symbol: "command.square",
+                title: "Take over macOS shortcuts while active",
+                text: "Lets chosen shortcuts marked takeover override macOS shortcuts while turned on.",
+                isOn: bool(UtilityShortcutRegistry.takeoverMacOSSettingID)
+            )
+            ForEach(UtilityShortcutRegistry.ActionID.allCases) { action in
+                GSDivider()
+                GSRow(symbol: action.symbol, title: action.title) {
+                    GSPopup(
+                        selection: SettingsStore.shared.stringBinding(action.settingID),
+                        options: action.choices,
+                        label: "\(action.title) shortcut"
+                    )
+                }
+            }
+        }
         LearnedShortcutsCard()
     }
 }
