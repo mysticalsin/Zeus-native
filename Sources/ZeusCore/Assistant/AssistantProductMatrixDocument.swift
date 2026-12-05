@@ -5,7 +5,7 @@ extension AssistantProductMatrix {
     public static let document = #"""
 {
   "schema": 1,
-  "note": "Master traceability matrix for the HeyClicky-like product spec. tested means a deterministic test on this branch executed that behavior. Sibling results are cited and were not re-run. No row is matched. referenceParity is unmeasured on every row. Soft digests are not evidence.",
+  "note": "Master traceability matrix for the HeyClicky-like product spec. General explain anything is required. Roadster and Message Zeus are golden fixtures only. tested means a deterministic test on this branch executed that behavior. Sibling results are cited and were not re-run. No row is matched. referenceParity is unmeasured on every row. Soft Digests are void. Pull 754 is hold.",
   "whiteboard": {
     "present": false,
     "lookedFor": "Open pull requests and branch names containing whiteboard.",
@@ -15,7 +15,7 @@ extension AssistantProductMatrix {
     {
       "pull": 754,
       "state": "hold",
-      "note": "Zeus Desk stays held. This delivery does not add it."
+      "note": "HOLD. Zeus Desk stays held. This delivery does not add it."
     },
     {
       "pull": 944,
@@ -42,7 +42,8 @@ extension AssistantProductMatrix {
       "evidenceLink": "Sources/Zeus/Onboarding/OnboardingFlow.swift",
       "referenceParity": "unmeasured",
       "execution": "main-module-present-not-rerun",
-      "blocker": "Device permission prompts were not run."
+      "blocker": "Device permission prompts were not run.",
+      "requirement": "row"
     },
     {
       "id": "F02",
@@ -57,7 +58,8 @@ extension AssistantProductMatrix {
       "evidenceLink": "Sources/ZeusCore/TopBar/DrawnNotch.swift",
       "referenceParity": "unmeasured",
       "execution": "main-module-present-not-rerun",
-      "blocker": "Keyboard operation of the live notch was not run."
+      "blocker": "Keyboard operation of the live notch was not run.",
+      "requirement": "row"
     },
     {
       "id": "F03",
@@ -72,7 +74,8 @@ extension AssistantProductMatrix {
       "evidenceLink": "Sources/ZeusCore/Present/ThinkingDraw.swift",
       "referenceParity": "unmeasured",
       "execution": "main-module-present-not-rerun",
-      "blocker": "The live indicator was not compared with capture state."
+      "blocker": "The live indicator was not compared with capture state.",
+      "requirement": "row"
     },
     {
       "id": "F04",
@@ -87,7 +90,8 @@ extension AssistantProductMatrix {
       "evidenceLink": "Sources/ZeusCore/Voice/RightOptionHold.swift",
       "referenceParity": "unmeasured",
       "execution": "main-module-present-not-rerun",
-      "blocker": "A global hotkey permission prompt was not run."
+      "blocker": "A global hotkey permission prompt was not run.",
+      "requirement": "row"
     },
     {
       "id": "F05",
@@ -102,7 +106,8 @@ extension AssistantProductMatrix {
       "evidenceLink": "Sources/Zeus/App/VoiceTurnController.swift",
       "referenceParity": "unmeasured",
       "execution": "main-module-present-not-rerun",
-      "blocker": "No microphone was opened."
+      "blocker": "No microphone was opened.",
+      "requirement": "row"
     },
     {
       "id": "F06",
@@ -117,7 +122,8 @@ extension AssistantProductMatrix {
       "evidenceLink": "Sources/Zeus/Chat/ChatWindow.swift",
       "referenceParity": "unmeasured",
       "execution": "main-module-present-not-rerun",
-      "blocker": "The unsent-composer failure path was not re-run."
+      "blocker": "The unsent-composer failure path was not re-run.",
+      "requirement": "row"
     },
     {
       "id": "F07",
@@ -132,7 +138,8 @@ extension AssistantProductMatrix {
       "evidenceLink": "Sources/ZeusCore/Dictation/WarmFieldInsert.swift",
       "referenceParity": "unmeasured",
       "execution": "main-module-present-not-rerun",
-      "blocker": "WarmFieldInsertTests were not re-run in this group."
+      "blocker": "WarmFieldInsertTests were not re-run in this group.",
+      "requirement": "row"
     },
     {
       "id": "F08",
@@ -147,7 +154,8 @@ extension AssistantProductMatrix {
       "evidenceLink": "https://github.com/mysticalsin/Zeus-native/pull/948",
       "referenceParity": "unmeasured",
       "execution": "sibling-reported-not-rerun",
-      "blocker": "PR 948 is not compiled on this branch. Live TTS was not run."
+      "blocker": "PR 948 is not compiled on this branch. Live TTS was not run.",
+      "requirement": "row"
     },
     {
       "id": "F09",
@@ -162,7 +170,8 @@ extension AssistantProductMatrix {
       "evidenceLink": "https://github.com/mysticalsin/Zeus-native/pull/948",
       "referenceParity": "unmeasured",
       "execution": "sibling-reported-not-rerun",
-      "blocker": "This branch's fixture barge-in is SEAM-clock, not the live speaker."
+      "blocker": "This branch's fixture barge-in is SEAM-clock, not the live speaker.",
+      "requirement": "row"
     },
     {
       "id": "F10",
@@ -177,7 +186,8 @@ extension AssistantProductMatrix {
       "evidenceLink": "Sources/ZeusCore/Permissions/CapturePermissions.swift",
       "referenceParity": "unmeasured",
       "execution": "main-module-present-not-rerun",
-      "blocker": "Screen Recording permission was not requested."
+      "blocker": "Screen Recording permission was not requested.",
+      "requirement": "row"
     },
     {
       "id": "F11",
@@ -192,7 +202,8 @@ extension AssistantProductMatrix {
       "evidenceLink": "https://github.com/mysticalsin/Zeus-native/pull/951",
       "referenceParity": "unmeasured",
       "execution": "sibling-reported-not-rerun",
-      "blocker": "PointingSceneResolver is on main and was not re-run. PR 951 is not linked."
+      "blocker": "PointingSceneResolver is on main and was not re-run. PR 951 is not linked.",
+      "requirement": "row"
     },
     {
       "id": "F12",
@@ -207,7 +218,8 @@ extension AssistantProductMatrix {
       "evidenceLink": "https://github.com/mysticalsin/Zeus-native/pull/950",
       "referenceParity": "unmeasured",
       "execution": "sibling-reported-not-rerun",
-      "blocker": "PR 950 tests were not re-run here."
+      "blocker": "PR 950 tests were not re-run here.",
+      "requirement": "row"
     },
     {
       "id": "F13",
@@ -222,7 +234,8 @@ extension AssistantProductMatrix {
       "evidenceLink": "https://github.com/mysticalsin/Zeus-native/pull/951",
       "referenceParity": "unmeasured",
       "execution": "sibling-reported-not-rerun",
-      "blocker": "PR 951 reported its tests were not executed."
+      "blocker": "PR 951 reported its tests were not executed.",
+      "requirement": "row"
     },
     {
       "id": "F14",
@@ -237,7 +250,8 @@ extension AssistantProductMatrix {
       "evidenceLink": "https://github.com/mysticalsin/Zeus-native/pull/950",
       "referenceParity": "unmeasured",
       "execution": "sibling-reported-not-rerun",
-      "blocker": "PR 950 was not re-run here."
+      "blocker": "PR 950 was not re-run here.",
+      "requirement": "row"
     },
     {
       "id": "F15",
@@ -252,7 +266,8 @@ extension AssistantProductMatrix {
       "evidenceLink": "https://github.com/mysticalsin/Zeus-native/pull/950",
       "referenceParity": "unmeasured",
       "execution": "sibling-reported-not-rerun",
-      "blocker": "PR 950 was not re-run here."
+      "blocker": "PR 950 was not re-run here.",
+      "requirement": "row"
     },
     {
       "id": "F16",
@@ -267,7 +282,8 @@ extension AssistantProductMatrix {
       "evidenceLink": "https://github.com/mysticalsin/Zeus-native/pull/951",
       "referenceParity": "unmeasured",
       "execution": "sibling-reported-not-rerun",
-      "blocker": "PR 951 tests were not executed."
+      "blocker": "PR 951 tests were not executed.",
+      "requirement": "row"
     },
     {
       "id": "F17",
@@ -282,7 +298,8 @@ extension AssistantProductMatrix {
       "evidenceLink": "Sources/ZeusCore/Explanation/ExplanationCardPlacement.swift",
       "referenceParity": "unmeasured",
       "execution": "main-module-present-not-rerun",
-      "blocker": "Card placement tests were not re-run in this group."
+      "blocker": "Card placement tests were not re-run in this group.",
+      "requirement": "row"
     },
     {
       "id": "F18",
@@ -297,7 +314,8 @@ extension AssistantProductMatrix {
       "evidenceLink": "Sources/ZeusCore/Explanation/ExplanationChartMath.swift",
       "referenceParity": "unmeasured",
       "execution": "main-module-present-not-rerun",
-      "blocker": "ExplanationChartMathTests were not re-run in this group."
+      "blocker": "ExplanationChartMathTests were not re-run in this group.",
+      "requirement": "row"
     },
     {
       "id": "F19",
@@ -312,7 +330,8 @@ extension AssistantProductMatrix {
       "evidenceLink": "https://github.com/mysticalsin/Zeus-native/pull/950",
       "referenceParity": "unmeasured",
       "execution": "sibling-reported-not-rerun",
-      "blocker": "PR 950 left the image registry empty."
+      "blocker": "PR 950 left the image registry empty.",
+      "requirement": "row"
     },
     {
       "id": "F20",
@@ -327,7 +346,8 @@ extension AssistantProductMatrix {
       "evidenceLink": "Sources/ZeusCore/Assistant/AssistantProductFlags.swift",
       "referenceParity": "unmeasured",
       "execution": "this-branch-refusal",
-      "blocker": "No generation provider is linked."
+      "blocker": "No generation provider is linked.",
+      "requirement": "row"
     },
     {
       "id": "F21",
@@ -342,11 +362,28 @@ extension AssistantProductMatrix {
       "evidenceLink": "https://github.com/mysticalsin/Zeus-native/pull/950",
       "referenceParity": "unmeasured",
       "execution": "sibling-reported-not-rerun",
-      "blocker": "PR 950 projection was not re-run here."
+      "blocker": "PR 950 projection was not re-run here.",
+      "requirement": "row"
+    },
+    {
+      "id": "REQ-EXPLAIN",
+      "capability": "General explain anything",
+      "evidence": "proposed",
+      "implementationPath": "Sources/ZeusCore/Present/ExplainShowcase.swift",
+      "normalTest": "ExplainShowcase.plan builds a local explanation for an explain subject that is not the Roadster prompt and not the Message Zeus composer.",
+      "failureTest": "A bare explain with no subject returns nil. A passing Roadster or composer fixture does not satisfy this row.",
+      "accessibilityTest": "The spoken sentences remain the text path. VoiceOver on a Mac was not run.",
+      "measurement": "Not a device percentile. Reference parity is unmeasured.",
+      "status": "implemented",
+      "evidenceLink": "Sources/ZeusCore/Present/ExplainShowcase.swift",
+      "referenceParity": "unmeasured",
+      "execution": "main-module-present-not-rerun",
+      "blocker": "The local planner does not call a model. ExplainShowcaseTests were not re-run in this group. Live provider explain was not run.",
+      "requirement": "required"
     },
     {
       "id": "F22",
-      "capability": "Roadster fixture A",
+      "capability": "Roadster golden fixture A",
       "evidence": "proposed",
       "implementationPath": "Sources/ZeusCore/Explanation/RoadsterFixture.swift",
       "normalTest": "Pass ramp, jump, hypothetical hover, airflow, thrust, and the follow-up scale.",
@@ -357,11 +394,12 @@ extension AssistantProductMatrix {
       "evidenceLink": "https://github.com/mysticalsin/Zeus-native/pull/950",
       "referenceParity": "unmeasured",
       "execution": "sibling-reported-not-rerun",
-      "blocker": "RoadsterFixtureTests were not re-run here."
+      "blocker": "Golden fixture only. It does not define explain anything. RoadsterFixtureTests were not re-run here.",
+      "requirement": "golden-fixture"
     },
     {
       "id": "F23",
-      "capability": "Composer outline",
+      "capability": "Message Zeus composer outline golden fixture",
       "evidence": "user-described",
       "implementationPath": "Sources/ZeusCore/Composer/ComposerOutlineFixture.swift",
       "normalTest": "Geometry, timing, pill, click-through, and clear on the controlled fixture.",
@@ -372,7 +410,8 @@ extension AssistantProductMatrix {
       "evidenceLink": "https://github.com/mysticalsin/Zeus-native/pull/951",
       "referenceParity": "unmeasured",
       "execution": "sibling-reported-not-rerun",
-      "blocker": "PR 951 tests were not executed, and this host has no Mac window."
+      "blocker": "Golden fixture only. It does not define explain anything. PR 951 tests were not executed, and this host has no Mac window.",
+      "requirement": "golden-fixture"
     },
     {
       "id": "F24",
@@ -387,7 +426,8 @@ extension AssistantProductMatrix {
       "evidenceLink": "https://github.com/mysticalsin/Zeus-native/pull/948",
       "referenceParity": "unmeasured",
       "execution": "sibling-reported-not-rerun",
-      "blocker": "The linked clock on this branch is the adapter fixture, covered by SEAM-clock."
+      "blocker": "The linked clock on this branch is the adapter fixture, covered by SEAM-clock.",
+      "requirement": "row"
     },
     {
       "id": "F25",
@@ -402,7 +442,8 @@ extension AssistantProductMatrix {
       "evidenceLink": "https://github.com/mysticalsin/Zeus-native/pull/949",
       "referenceParity": "unmeasured",
       "execution": "sibling-reported-not-rerun",
-      "blocker": "PR 949 was not re-run here."
+      "blocker": "PR 949 was not re-run here.",
+      "requirement": "row"
     },
     {
       "id": "F26",
@@ -417,7 +458,8 @@ extension AssistantProductMatrix {
       "evidenceLink": "https://github.com/mysticalsin/Zeus-native/pull/949",
       "referenceParity": "unmeasured",
       "execution": "sibling-reported-not-rerun",
-      "blocker": "PR 949 was not re-run here."
+      "blocker": "PR 949 was not re-run here.",
+      "requirement": "row"
     },
     {
       "id": "F27",
@@ -432,7 +474,8 @@ extension AssistantProductMatrix {
       "evidenceLink": "https://github.com/mysticalsin/Zeus-native/pull/949",
       "referenceParity": "unmeasured",
       "execution": "sibling-reported-not-rerun",
-      "blocker": "PR 949 was not re-run here."
+      "blocker": "PR 949 was not re-run here.",
+      "requirement": "row"
     },
     {
       "id": "F28",
@@ -447,7 +490,8 @@ extension AssistantProductMatrix {
       "evidenceLink": "https://github.com/mysticalsin/Zeus-native/pull/949",
       "referenceParity": "unmeasured",
       "execution": "sibling-reported-not-rerun",
-      "blocker": "No live action was executed."
+      "blocker": "No live action was executed.",
+      "requirement": "row"
     },
     {
       "id": "F29",
@@ -462,7 +506,8 @@ extension AssistantProductMatrix {
       "evidenceLink": "https://github.com/mysticalsin/Zeus-native/pull/949",
       "referenceParity": "unmeasured",
       "execution": "sibling-reported-not-rerun",
-      "blocker": "No live app was controlled."
+      "blocker": "No live app was controlled.",
+      "requirement": "row"
     },
     {
       "id": "F30",
@@ -477,7 +522,8 @@ extension AssistantProductMatrix {
       "evidenceLink": "https://github.com/mysticalsin/Zeus-native/pull/949",
       "referenceParity": "unmeasured",
       "execution": "sibling-reported-not-rerun",
-      "blocker": "UserMemory.swift is on main. The gate tests on PR 949 were not re-run."
+      "blocker": "UserMemory.swift is on main. The gate tests on PR 949 were not re-run.",
+      "requirement": "row"
     },
     {
       "id": "F31",
@@ -492,7 +538,8 @@ extension AssistantProductMatrix {
       "evidenceLink": "https://github.com/mysticalsin/Zeus-native/pull/949",
       "referenceParity": "unmeasured",
       "execution": "sibling-reported-not-rerun",
-      "blocker": "PR 949 was not re-run here."
+      "blocker": "PR 949 was not re-run here.",
+      "requirement": "row"
     },
     {
       "id": "F32",
@@ -507,7 +554,8 @@ extension AssistantProductMatrix {
       "evidenceLink": "https://github.com/mysticalsin/Zeus-native/pull/949",
       "referenceParity": "unmeasured",
       "execution": "sibling-reported-not-rerun",
-      "blocker": "No destination link was opened."
+      "blocker": "No destination link was opened.",
+      "requirement": "row"
     },
     {
       "id": "F33",
@@ -522,7 +570,8 @@ extension AssistantProductMatrix {
       "evidenceLink": "https://github.com/mysticalsin/Zeus-native/pull/949",
       "referenceParity": "unmeasured",
       "execution": "sibling-reported-not-rerun",
-      "blocker": "A sleeping Mac was not tested."
+      "blocker": "A sleeping Mac was not tested.",
+      "requirement": "row"
     },
     {
       "id": "F34",
@@ -537,7 +586,8 @@ extension AssistantProductMatrix {
       "evidenceLink": "Sources/Zeus/App/SettingsCatalog.swift",
       "referenceParity": "unmeasured",
       "execution": "main-module-present-not-rerun",
-      "blocker": "Catalog stubs were not finished on this branch."
+      "blocker": "Catalog stubs were not finished on this branch.",
+      "requirement": "row"
     },
     {
       "id": "F35",
@@ -552,7 +602,8 @@ extension AssistantProductMatrix {
       "evidenceLink": "Sources/ZeusCore/Performance/DisplayAnimationPolicy.swift",
       "referenceParity": "unmeasured",
       "execution": "main-module-present-not-rerun",
-      "blocker": "Device accessibility was not run."
+      "blocker": "Device accessibility was not run.",
+      "requirement": "row"
     },
     {
       "id": "F36",
@@ -567,7 +618,8 @@ extension AssistantProductMatrix {
       "evidenceLink": "https://github.com/mysticalsin/Zeus-native/pull/949",
       "referenceParity": "unmeasured",
       "execution": "sibling-reported-not-rerun",
-      "blocker": "PR 949 was not re-run here."
+      "blocker": "PR 949 was not re-run here.",
+      "requirement": "row"
     },
     {
       "id": "F37",
@@ -582,7 +634,8 @@ extension AssistantProductMatrix {
       "evidenceLink": "Sources/ZeusCore/Assistant/AssistantTimingBudget.swift",
       "referenceParity": "unmeasured",
       "execution": "this-branch-synthetic-budget",
-      "blocker": "Live CPU, GPU, memory, and speaker latency were not sampled."
+      "blocker": "Live CPU, GPU, memory, and speaker latency were not sampled.",
+      "requirement": "row"
     },
     {
       "id": "F38",
@@ -597,7 +650,8 @@ extension AssistantProductMatrix {
       "evidenceLink": "docs/HEYCLICKY-PARITY-STUDY.md",
       "referenceParity": "unmeasured",
       "execution": "absent",
-      "blocker": "No authorized reference recording is in this checkout."
+      "blocker": "No authorized reference recording is in this checkout.",
+      "requirement": "row"
     },
     {
       "id": "SEAM-947",
@@ -612,7 +666,8 @@ extension AssistantProductMatrix {
       "evidenceLink": "https://github.com/mysticalsin/Zeus-native/pull/947",
       "referenceParity": "unmeasured",
       "execution": "sibling-reported-not-rerun",
-      "blocker": "PR 947 is not compiled here. Head 7efdf1b9690a."
+      "blocker": "PR 947 is not compiled here. Head 7efdf1b9690a.",
+      "requirement": "row"
     },
     {
       "id": "SEAM-948",
@@ -627,7 +682,8 @@ extension AssistantProductMatrix {
       "evidenceLink": "https://github.com/mysticalsin/Zeus-native/pull/948",
       "referenceParity": "unmeasured",
       "execution": "sibling-reported-not-rerun",
-      "blocker": "Head 290309e33c9f. Not linked."
+      "blocker": "Head 290309e33c9f. Not linked.",
+      "requirement": "row"
     },
     {
       "id": "SEAM-949",
@@ -642,7 +698,8 @@ extension AssistantProductMatrix {
       "evidenceLink": "https://github.com/mysticalsin/Zeus-native/pull/949",
       "referenceParity": "unmeasured",
       "execution": "sibling-reported-not-rerun",
-      "blocker": "Head 59dcd4ed39ce. Not linked."
+      "blocker": "Head 59dcd4ed39ce. Not linked.",
+      "requirement": "row"
     },
     {
       "id": "SEAM-950",
@@ -657,7 +714,8 @@ extension AssistantProductMatrix {
       "evidenceLink": "https://github.com/mysticalsin/Zeus-native/pull/950",
       "referenceParity": "unmeasured",
       "execution": "sibling-reported-not-rerun",
-      "blocker": "Head c64eeb3ee839. Stub clock is not the delivery clock."
+      "blocker": "Head c64eeb3ee839. Stub clock is not the delivery clock.",
+      "requirement": "row"
     },
     {
       "id": "SEAM-951",
@@ -672,7 +730,8 @@ extension AssistantProductMatrix {
       "evidenceLink": "https://github.com/mysticalsin/Zeus-native/pull/951",
       "referenceParity": "unmeasured",
       "execution": "sibling-reported-not-rerun",
-      "blocker": "Head 62017c380c40. This branch does not edit DebugCommands.swift."
+      "blocker": "Head 62017c380c40. This branch does not edit DebugCommands.swift.",
+      "requirement": "row"
     },
     {
       "id": "SEAM-952",
@@ -687,7 +746,8 @@ extension AssistantProductMatrix {
       "evidenceLink": "https://github.com/mysticalsin/Zeus-native/pull/952",
       "referenceParity": "unmeasured",
       "execution": "sibling-reported-not-rerun",
-      "blocker": "Head 77b53c5ec9. Separate from the assistant protocol. This branch does not edit the card files."
+      "blocker": "Head 77b53c5ec9. Separate from the assistant protocol. This branch does not edit the card files.",
+      "requirement": "row"
     },
     {
       "id": "SEAM-clock",
@@ -702,7 +762,8 @@ extension AssistantProductMatrix {
       "evidenceLink": "Sources/ZeusCore/Assistant/AssistantClockBridge.swift",
       "referenceParity": "unmeasured",
       "execution": "this-branch-clock-bridge",
-      "blocker": "Sibling clocks are not linked on this checkout."
+      "blocker": "Sibling clocks are not linked on this checkout.",
+      "requirement": "row"
     },
     {
       "id": "SEAM-delivery",
@@ -717,7 +778,8 @@ extension AssistantProductMatrix {
       "evidenceLink": "docs/HEYCLICKY-PRODUCT-DELIVERY.md",
       "referenceParity": "unmeasured",
       "execution": "this-branch-delivery-record",
-      "blocker": "productDeviceAcceptance stays false."
+      "blocker": "productDeviceAcceptance stays false.",
+      "requirement": "row"
     },
     {
       "id": "SEAM-whiteboard",
@@ -732,7 +794,24 @@ extension AssistantProductMatrix {
       "evidenceLink": "docs/BOARD-HANDOFF.md",
       "referenceParity": "unmeasured",
       "execution": "absent",
-      "blocker": "No whiteboard pull request or module was found. The board handoff note is not a product surface."
+      "blocker": "No whiteboard pull request or module was found. The board handoff note is not a product surface.",
+      "requirement": "row"
+    },
+    {
+      "id": "SEAM-SOFT-DIGEST",
+      "capability": "Soft Digests",
+      "evidence": "proposed",
+      "implementationPath": "none",
+      "normalTest": "Do not treat a soft digest as evidence or as a product surface.",
+      "failureTest": "A soft digest cannot be marked implemented or tested.",
+      "accessibilityTest": "No control.",
+      "measurement": "Void. Not measured.",
+      "status": "unsupported",
+      "evidenceLink": "docs/HEYCLICKY-PRODUCT-DELIVERY.md",
+      "referenceParity": "unmeasured",
+      "execution": "absent",
+      "blocker": "VOID. Soft Digests are not evidence and are not part of this product.",
+      "requirement": "void"
     },
     {
       "id": "SEAM-754",
@@ -747,9 +826,24 @@ extension AssistantProductMatrix {
       "evidenceLink": "https://github.com/mysticalsin/Zeus-native/pull/754",
       "referenceParity": "unmeasured",
       "execution": "absent",
-      "blocker": "HOLD. This delivery does not build Zeus Desk."
+      "blocker": "HOLD. This delivery does not build Zeus Desk.",
+      "requirement": "hold"
     }
-  ]
+  ],
+  "productRule": {
+    "generalExplain": "required",
+    "generalExplainId": "REQ-EXPLAIN",
+    "generalExplainPath": "Sources/ZeusCore/Present/ExplainShowcase.swift",
+    "goldenFixtures": [
+      "F22",
+      "F23"
+    ],
+    "softDigests": "void",
+    "softDigestId": "SEAM-SOFT-DIGEST",
+    "zeusDesk": "hold",
+    "zeusDeskPull": 754,
+    "note": "Explain anything is the required product. A passing Roadster or Message Zeus fixture does not replace it. Soft Digests are void. Pull 754 is hold."
+  }
 }
 """#
 }

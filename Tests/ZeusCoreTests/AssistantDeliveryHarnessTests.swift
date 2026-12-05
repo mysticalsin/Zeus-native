@@ -332,6 +332,33 @@ struct AssistantDeliveryHarnessTests {
         #expect(report.truthfulDeliveryRecorded)
     }
 
+    @Test func generalExplainIsRequiredAndTheGoldenFixturesAreNotTheProduct() throws {
+        let document = try matrix()
+        #expect(document.productRule.generalExplain == "required")
+        #expect(document.productRule.generalExplainId == "REQ-EXPLAIN")
+        #expect(document.productRule.goldenFixtures == ["F22", "F23"])
+        #expect(document.productRule.softDigests == "void")
+        #expect(document.productRule.zeusDesk == "hold")
+        #expect(document.productRule.zeusDeskPull == 754)
+        let explain = try #require(document.rows.first { $0.id == "REQ-EXPLAIN" })
+        #expect(explain.requirement == "required")
+        #expect(explain.implementationPath.contains("ExplainShowcase"))
+        #expect(document.rows.first { $0.id == "F22" }?.requirement == "golden-fixture")
+        #expect(document.rows.first { $0.id == "F23" }?.requirement == "golden-fixture")
+        #expect(document.rows.first { $0.id == "SEAM-SOFT-DIGEST" }?.requirement == "void")
+        #expect(document.rows.first { $0.id == "SEAM-SOFT-DIGEST" }?.status == "unsupported")
+        #expect(document.rows.first { $0.id == "SEAM-754" }?.requirement == "hold")
+        #expect(AssistantProductMatrix.problems(in: document).isEmpty)
+        var optional = document
+        optional.productRule.generalExplain = "optional"
+        #expect(AssistantProductMatrix.problems(in: optional).contains("general explain must be required"))
+        var promoted = document
+        if let index = promoted.rows.firstIndex(where: { $0.id == "F22" }) {
+            promoted.rows[index].requirement = "required"
+        }
+        #expect(AssistantProductMatrix.problems(in: promoted).contains("F22 golden fixture"))
+    }
+
     @Test func referenceParityRowMustStayBlocked() throws {
         var document = try matrix()
         guard let index = document.rows.firstIndex(where: { $0.id == "F38" }) else {

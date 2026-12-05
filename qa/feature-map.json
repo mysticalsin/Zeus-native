@@ -7928,6 +7928,10 @@
             {
               "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
               "function": "referenceParityRowMustStayBlocked"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
+              "function": "generalExplainIsRequiredAndTheGoldenFixturesAreNotTheProduct"
             }
           ]
         }

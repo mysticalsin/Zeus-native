@@ -15,13 +15,13 @@
 
 ## Automated on this branch
 
-`AssistantDeliveryHarnessTests` covers the matrix, the clock seam, cue poses, proposed budgets, the measurement hook, geometry, latency stages that stay empty instead of zero, the parity refusal, feature flags, building blocks, the ten-section record, and `AssistantSpecChecklist` for sections 22–27.
+`AssistantDeliveryHarnessTests` covers the matrix, the required general-explain row, the Roadster and Message Zeus golden-fixture labels, the void Soft Digest row, the clock seam, cue poses, proposed budgets, the measurement hook, geometry, latency stages that stay empty instead of zero, the parity refusal, feature flags, building blocks, the ten-section record, and `AssistantSpecChecklist` for sections 22–27.
 
 ```sh
 python3 qa/portable-core/prepare.py --group assistant-delivery --output /tmp/zeus-assistant-delivery-NEW --run --jobs 4
 ```
 
-Observed: 38 tests in 1 suite passed on Swift 6.2.1, Linux, output `/tmp/zeus-assistant-delivery-4`.
+Observed: 39 tests in 1 suite passed on Swift 6.2.1, Linux, output `/tmp/zeus-assistant-delivery-5`.
 
 ## Not run
 

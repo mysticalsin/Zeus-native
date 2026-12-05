@@ -66,7 +66,12 @@ public enum AssistantDeliveryHarness {
             loaded = decoded
             problems = AssistantProductMatrix.problems(in: decoded)
         } else {
-            loaded = AssistantMatrixDocument(schema: 0, note: "", whiteboard: AssistantMatrixWhiteboard(present: true, lookedFor: "", note: ""), holds: [], rows: [])
+            loaded = AssistantMatrixDocument(
+                schema: 0, note: "", whiteboard: AssistantMatrixWhiteboard(present: true, lookedFor: "", note: ""),
+                holds: [], productRule: AssistantProductRule(
+                    generalExplain: "missing", generalExplainId: "", generalExplainPath: "", goldenFixtures: [],
+                    softDigests: "missing", softDigestId: "", zeusDesk: "missing", zeusDeskPull: 0, note: ""),
+                rows: [])
             problems = ["matrix did not decode"]
         }
         let clock = AssistantClockBridge.select(AssistantClockBridge.thisCheckout())
@@ -101,7 +106,7 @@ public enum AssistantDeliveryHarness {
         let phaseLine = phases.map { "\($0.id):\($0.state)" }.joined(separator: " ")
         return [
             DeliverySection(index: 1, title: "Architecture reused", state: "recorded",
-                            detail: "Main already has onboarding, notch and notchless layout, chat, dictation, pointing, explanation playback, routines, user memory, and permission gates. Sibling pulls 947-952 add the scene protocol, speech clock, walkthrough policy, Roadster fixture, composer outline, and Claude card. This branch adds the matrix, budgets, parity harness, and clock adapter."),
+                            detail: "General explain anything is required and lives on ExplainShowcase. Roadster and Message Zeus are golden fixtures only. Soft Digests are void. Pull 754 is hold. Main already has onboarding, notch, chat, dictation, pointing, explanation playback, routines, and memory. Sibling pulls 947-952 add the scene protocol, speech clock, walkthrough policy, Roadster fixture, composer outline, and Claude card."),
             DeliverySection(index: 2, title: "Files changed", state: "recorded",
                             detail: "Sources/ZeusCore/Assistant, Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift, qa/heyclicky-product-matrix.json, docs/HEYCLICKY-PRODUCT-DELIVERY.md, docs/HEYCLICKY-PARITY-STUDY.md, docs/HEYCLICKY-BUILDING-BLOCKS.md, docs/HEYCLICKY-PHASED-TESTS.md. No sibling core file is rewritten."),
             DeliverySection(index: 3, title: "Selected paths", state: "recorded",
