@@ -400,9 +400,10 @@ private func journal(end: Date? = start.addingTimeInterval(3600), changes: [Inso
 
 @Suite struct InsomniaTabTests {
     @Test func defaultTabOrder() {
-        #expect(TopBarLayout.defaultRow == [.home, .tiling, .agents, .chat, .notifications, .clipboard, .shelf, .todo, .dictation, .teleprompter, .insomnia, .polyglot, .recordly, .scribe])
-        #expect(Array(TopBarLayout.standard.tabs.prefix(14)) == TopBarLayout.defaultRow)
-        #expect(GlanceTabRow.visible(TopBarLayout.standard.tabs, selected: .home) == TopBarLayout.defaultRow)
+        #expect(TopBarLayout.defaultRow == [.home, .tiling, .agents, .chat, .notifications, .clipboard, .shelf, .dictation, .teleprompter, .insomnia, .polyglot, .recordly, .scribe])
+        #expect(Array(TopBarLayout.standard.tabs.prefix(13)) == TopBarLayout.defaultRow)
+        #expect(Array(GlanceTabRow.visible(TopBarLayout.standard.tabs, selected: .home).prefix(TopBarLayout.defaultRow.count)) == TopBarLayout.defaultRow)
+        #expect(!GlanceTabRow.visible(TopBarLayout.standard.tabs, selected: .home).contains(.todo))
         #expect(TopBarTab.insomnia.title == "Insomnia")
         #expect(TopBarTab.insomnia.symbol == "moon.zzz.fill")
         #expect(TopBarTab.insomnia.help == "Insomnia: keep working with the lid closed")
@@ -412,7 +413,11 @@ private func journal(end: Date? = start.addingTimeInterval(3600), changes: [Inso
     @Test func savedLayoutsUpgradeToTheNineTabRow() {
         // Tony's older saved layout: Glance's seven, the rest, Teleprompter far down, no Insomnia.
         let old = TopBarLayout(tabs: [.home, .chat, .notifications, .clipboard, .shelf, .todo, .dictation, .reminders, .today, .music, .teleprompter, .usage])
-        #expect(old.upgradedToNineTabRow().tabs == [.home, .chat, .notifications, .clipboard, .shelf, .todo, .dictation, .teleprompter, .insomnia, .reminders, .today, .music, .usage])
+        // defaultRowOrdered parks To-do after the primary capsule tabs.
+        #expect(old.upgradedToNineTabRow().tabs == [
+            .home, .chat, .notifications, .clipboard, .shelf, .dictation, .teleprompter, .insomnia,
+            .todo, .reminders, .today, .music, .usage,
+        ])
         // A tab turned off (Clipboard) stays off.
         let custom = TopBarLayout(tabs: [.home, .shelf, .chat])
         #expect(custom.upgradedToNineTabRow().tabs == [.home, .chat, .shelf, .teleprompter, .insomnia])

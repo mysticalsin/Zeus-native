@@ -64,8 +64,11 @@ struct GlanceTopBarTests {
     }
 
     @Test func glanceSevenComeFirst() {
-        // The default row starts with Home, Tiling and Agents, then the other six of the seven in their order.
-        #expect(Array(TopBarLayout.standard.tabs.prefix(9)) == [TopBarTab.home, .tiling, .agents] + Array(TopBarLayout.glanceSeven.dropFirst()))
+        // Primary row: Home, Tiling, Agents, then Glance core without To-do (To-do is on the daily quick row).
+        #expect(Array(TopBarLayout.standard.tabs.prefix(8)) == [
+            .home, .tiling, .agents, .chat, .notifications, .clipboard, .shelf, .dictation,
+        ])
+        #expect(!TopBarLayout.defaultRow.contains(.todo))
         let saved = TopBarLayout(tabs: [.home, .today, .agents, .music, .clipboard, .usage, .chat])
         #expect(saved.glanceOrdered().tabs == [.home, .chat, .clipboard, .today, .agents, .music, .usage])
         // Nothing turned on that was off.
