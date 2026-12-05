@@ -786,6 +786,13 @@
       "group": "chimes"
     },
     {
+      "id": "portable-whiteboard-tools",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "whiteboard-tools",
+      "scope": "Whiteboard tools (selection, rectangle, diamond, ellipse, arrow, line, ink, text, sticky note, eraser) with weight, colour, and dash. Strokes rasterise on a clear buffer. No overlay window, capture, or opaque page."
+    },
+    {
       "id": "portable-pointing",
       "kind": "portable",
       "tier": "contract",
@@ -5289,6 +5296,41 @@
             {
               "file": "Tests/ZeusAppTests/SystemNotificationServiceTests.swift",
               "function": "replaceIdentifierIsStableAndOpaque"
+            }
+          ]
+        },
+        {
+          "id": "F09.whiteboard-tools",
+          "check": "portable-whiteboard-tools",
+          "acceptance": "Selection, rectangle, diamond, ellipse, arrow, line, freehand ink, text, sticky note, and eraser run on a clear overlay buffer. Weight, colour, and dash reach the ink. A full-canvas paper fill is dropped. Reduce Motion keeps a straight stroke. The tool canvas does not take the pointer unless the overlay host asks.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/WhiteboardToolTests.swift",
+              "function": "shortcutsSelectTheInventoryTools"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WhiteboardToolTests.swift",
+              "function": "selectionDoesNotPaintAShape"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WhiteboardToolTests.swift",
+              "function": "rectangleDiamondEllipseArrowLineInkTextStickyAndEraser"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WhiteboardToolTests.swift",
+              "function": "styleWeightColorAndDashReachTheInk"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WhiteboardToolTests.swift",
+              "function": "eraserRemovesInkWithoutPaintingPaper"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WhiteboardToolTests.swift",
+              "function": "aFullCanvasPaperFillIsDropped"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WhiteboardToolTests.swift",
+              "function": "reducedMotionStrokesStayStraight"
             }
           ]
         },
