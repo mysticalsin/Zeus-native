@@ -9325,6 +9325,16 @@
         "file": "Tests/ZeusCoreTests/ExplainShowcaseTests.swift",
         "function": "teslaFlyExplainSpeaksWhileDrawingTheOverlay"
       }
+    },
+    {
+      "id": "REG-1046",
+      "failure": "The t89u visual scene had no validated reducer, so a bad cue or an assistant edit could overwrite a user mark, and cue time could be invented from words per minute.",
+      "features": ["F09"],
+      "check": "portable-voice-visual",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceVisualSceneTests.swift",
+        "function": "aUserEditWinsAndTurnClearKeepsPersistentMarks"
+      }
     }
   ]
 }

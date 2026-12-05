@@ -708,6 +708,13 @@
       "scope": "Exact Foundation scene protocol, bounded NDJSON/SSE, reducer, actual-clock consumer, coordinates, local history, bounded numeric diagnostics, chart scales (nice ticks, zero-inclusive bars, finite plans, provenance) and the desktop card's pure placement, fallback ladder and lifecycle with synthetic data. No native rendering, sound, capture, provider requests, measured hardware performance or physical-device acceptance."
     },
     {
+      "id": "portable-voice-visual",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "voice-visual",
+      "scope": "t89u visual-scene JSON, validator, and reducer, plus a sample fake clock. No overlay, no TTS, no capture, no reference-recording parity."
+    },
+    {
       "id": "native-ExplanationAudioTests",
       "kind": "native-fixture",
       "tier": "native-integration",
@@ -3339,6 +3346,37 @@
           "acceptance": "Automated native multi-display/scale/Spaces/removal traces, velocity continuity, speech-to-drawing motion and exact targets; optional physical actions remain disabled by default.",
           "cases": [],
           "id": "F09.4"
+        },
+        {
+          "id": "F09.voice-visual-scene",
+          "check": "portable-voice-visual",
+          "acceptance": "A t89u visualCue decodes only known fields, kinds, and operations. A sequence gap, a conflicting duplicate, a nonfinite number, an unknown operation, a URL asset, and a chart with no values do not change the scene. An assistant patch of a user-owned object is refused. Clearing the turn scope keeps a user mark and a persistent mark. Cancellation drops later cues. The fake clock advances only by samples: a phrase starts at its sample boundary, pause holds the playhead, a late cue reports lateness, and a cancelled generation drops the cue. This does not play audio, draw a window, or measure HeyClicky.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/VoiceVisualSceneTests.swift",
+              "function": "theIllustrativeCueDecodesAndAGapDoesNotChangeTheScene"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceVisualSceneTests.swift",
+              "function": "aCueAppliesAndAnIdenticalRetryDoesNot"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceVisualSceneTests.swift",
+              "function": "aConflictingDuplicateAndABadCueLeaveTheScene"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceVisualSceneTests.swift",
+              "function": "aUserEditWinsAndTurnClearKeepsPersistentMarks"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceVisualSceneTests.swift",
+              "function": "phraseSpansAndThePlayheadAreSampleExact"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceVisualSceneTests.swift",
+              "function": "aZeroSamplePhraseAndABadRateAreRefused"
+            }
+          ]
         },
         {
           "id": "F09.explanation-contracts",

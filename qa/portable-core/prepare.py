@@ -45,6 +45,10 @@ GROUPS = {
               "ExplanationRecipeTests", "ExplanationModelEditTests", "ExplanationModelMotionTests",
               "ExplanationChartMathTests", "ExplanationCardPlacementTests"),
     ),
+    "voice-visual": (
+        core("VoiceVisual/VoiceVisualScene.swift", "VoiceVisual/VoiceVisualFakeClock.swift"),
+        tests("VoiceVisualSceneTests"),
+    ),
     "socket-safety": (
         core("UnixSocket.swift", "PeerCredentials.swift", "PeerSigning.swift", "PeerBinaryRule.swift", "ZeusPaths.swift"),
         tests("UnixSocketSafetyTests", "PeerCredentialsTests", "PeerBinaryRuleTests", "PollingWait"),
