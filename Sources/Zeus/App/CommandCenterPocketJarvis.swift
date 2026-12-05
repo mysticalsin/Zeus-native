@@ -8,11 +8,14 @@ import ZeusCore
 extension CommandCenter {
     func handleStop(id: String) -> ZeusCommandReply {
         let wasSpeaking = voice.isSpeaking
-        let wasLive = GeminiLiveController.shared.isRunning
+        let wasOpenAILive = OpenAILiveController.shared.isRunning
+        let wasGeminiLive = GeminiLiveController.shared.isRunning
+        let wasLive = wasOpenAILive || wasGeminiLive
         voice.stopSpeaking()
         GeminiVoiceStudio.shared.stopAudio()
         VoicePreviewModel.shared.stop()
-        if wasLive { GeminiLiveController.shared.stop() }
+        if wasOpenAILive { OpenAILiveController.shared.stop() }
+        if wasGeminiLive { GeminiLiveController.shared.stop() }
         let msg: String
         if wasSpeaking || wasLive {
             msg = "Stopped active speech."
@@ -136,15 +139,37 @@ extension CommandCenter {
             if factorsChanged {
                 settings.geminiFactors = factors
             }
-            if let liveRaw = (f["live-model"] ?? f["live_model"])?.lowercased(), !liveRaw.isEmpty {
-                guard let liveModel = parseGeminiLiveModel(liveRaw) else {
-                    return ZeusCommandReply(id: id, ok: false, text: "Unknown live model '\(liveRaw)'. Use live or live-thinking.")
+            if let liveProviderRaw = (f["live-provider"] ?? f["live_provider"])?.lowercased(), !liveProviderRaw.isEmpty {
+                guard let liveProvider = LiveVoiceProvider(rawValue: liveProviderRaw) else {
+                    return ZeusCommandReply(id: id, ok: false, text: "Unknown live provider '\(liveProviderRaw)'. Use openai or gemini.")
                 }
-                settings.geminiLiveModel = liveModel
-                changes.append("liveModel=\(liveModel.rawValue)")
+                settings.liveProvider = liveProvider
+                changes.append("liveProvider=\(liveProvider.rawValue)")
+            }
+            if let liveRaw = (f["live-model"] ?? f["live_model"])?.lowercased(), !liveRaw.isEmpty {
+                if let openAIModel = parseOpenAILiveModel(liveRaw) {
+                    settings.openAILiveModel = openAIModel
+                    changes.append("openAILiveModel=\(openAIModel.rawValue)")
+                } else if let geminiModel = parseGeminiLiveModel(liveRaw) {
+                    settings.geminiLiveModel = geminiModel
+                    changes.append("geminiLiveModel=\(geminiModel.rawValue)")
+                } else {
+                    return ZeusCommandReply(id: id, ok: false, text: "Unknown live model '\(liveRaw)'. Use gpt-realtime-2.1, gpt-realtime-2.1-mini, gpt-realtime, live, or live-thinking.")
+                }
+            }
+            if let liveVoiceRaw = (f["live-voice"] ?? f["live_voice"])?.trimmingCharacters(in: .whitespacesAndNewlines), !liveVoiceRaw.isEmpty {
+                guard OpenAILiveProtocol.validVoiceIDs.contains(liveVoiceRaw.lowercased()) else {
+                    return ZeusCommandReply(id: id, ok: false, text: "Unknown OpenAI Live voice '\(liveVoiceRaw)'. Use: \(OpenAILiveProtocol.voices.map(\.id).joined(separator: ", ")).")
+                }
+                settings.openAILiveVoice = liveVoiceRaw.lowercased()
+                changes.append("openAILiveVoice=\(settings.openAILiveVoice)")
+            }
+            if let liveKokoro = parseBoolFlag(f["live-kokoro"] ?? f["live_kokoro"]) {
+                settings.openAILiveSpeakWithKokoro = liveKokoro
+                changes.append("openAILiveKokoro=\(liveKokoro ? "on" : "off")")
             }
             guard !changes.isEmpty else {
-                return ZeusCommandReply(id: id, ok: false, text: "Specify at least one voice option (--provider, --voice, --model, --tone, --pace, --accent, --style, --inline-tags, --live-model).")
+                return ZeusCommandReply(id: id, ok: false, text: "Specify at least one voice option (--provider, --voice, --model, --tone, --pace, --accent, --style, --inline-tags, --live-provider, --live-model, --live-voice, --live-kokoro).")
             }
             return ZeusCommandReply(id: id, ok: true, text: "Updated voice: \(changes.joined(separator: ", ")).", status: voiceStatusMap())
 
@@ -331,15 +356,91 @@ extension CommandCenter {
     }
 
     private func handleVoiceLive(id: String, fields f: [String: String]) -> ZeusCommandReply {
-        let live = GeminiLiveController.shared
         let action = (f["action"] ?? f["arg0"] ?? "status").lowercased()
+        let rawProvider = (f["provider"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let rawModel = (f["model"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+
+        let provider: LiveVoiceProvider
+        if !rawProvider.isEmpty {
+            guard let parsed = LiveVoiceProvider(rawValue: rawProvider) else {
+                return ZeusCommandReply(id: id, ok: false, text: "Unknown live provider '\(rawProvider)'. Use openai or gemini.")
+            }
+            provider = parsed
+        } else if !rawModel.isEmpty {
+            if parseOpenAILiveModel(rawModel) != nil {
+                provider = .openAI
+            } else if parseGeminiLiveModel(rawModel) != nil {
+                provider = .gemini
+            } else {
+                return ZeusCommandReply(id: id, ok: false, text: "Unknown live model '\(rawModel)'. Use gpt-realtime-2.1, gpt-realtime-2.1-mini, gpt-realtime, live, or live-thinking.")
+            }
+        } else if action != "start" {
+            if OpenAILiveController.shared.isRunning && !GeminiLiveController.shared.isRunning {
+                provider = .openAI
+            } else if GeminiLiveController.shared.isRunning && !OpenAILiveController.shared.isRunning {
+                provider = .gemini
+            } else {
+                provider = VoiceSettings.shared.liveProvider
+            }
+        } else {
+            provider = VoiceSettings.shared.liveProvider
+        }
+
+        if provider == .gemini {
+            let live = GeminiLiveController.shared
+            switch action {
+            case "status":
+                let map: [String: String] = [
+                    "provider": LiveVoiceProvider.gemini.rawValue,
+                    "state": live.state.rawValue,
+                    "status": live.statusMessage,
+                    "model": live.activeModel.rawValue,
+                    "voice": live.activeVoice,
+                    "last input": live.lastInputTranscript,
+                    "last output": live.lastOutputTranscript,
+                ]
+                return ZeusCommandReply(id: id, ok: true, text: live.statusMessage, status: map)
+            case "start":
+                guard VoicePermissions.mic == .authorized else {
+                    return ZeusCommandReply(id: id, ok: false, text: "Microphone access is not granted. Enable microphone permission in System Settings first.")
+                }
+                let model: GeminiLiveProtocol.Model?
+                if !rawModel.isEmpty {
+                    guard let parsed = parseGeminiLiveModel(rawModel) else {
+                        return ZeusCommandReply(id: id, ok: false, text: "Unknown Gemini Live model '\(rawModel)'. Use live or live-thinking.")
+                    }
+                    model = parsed
+                } else {
+                    model = nil
+                }
+                switch live.start(model: model, voice: f["voice"], systemInstruction: f["system"]) {
+                case .success(let msg): return ZeusCommandReply(id: id, ok: true, text: msg)
+                case .failure(let err): return ZeusCommandReply(id: id, ok: false, text: err.message)
+                }
+            case "stop":
+                live.stop()
+                return ZeusCommandReply(id: id, ok: true, text: "Gemini Live stopped.")
+            case "send":
+                let text = f["text"] ?? f["arg"] ?? ""
+                switch live.sendText(text) {
+                case .success(let msg): return ZeusCommandReply(id: id, ok: true, text: msg)
+                case .failure(let err): return ZeusCommandReply(id: id, ok: false, text: err.message)
+                }
+            default:
+                return ZeusCommandReply(id: id, ok: false, text: "Unknown voice live action '\(action)'. Use status, start, stop, or send.")
+            }
+        }
+
+        let live = OpenAILiveController.shared
         switch action {
         case "status":
             let map: [String: String] = [
+                "provider": LiveVoiceProvider.openAI.rawValue,
                 "state": live.state.rawValue,
                 "status": live.statusMessage,
                 "model": live.activeModel.rawValue,
                 "voice": live.activeVoice,
+                "output mode": live.activeOutputMode.rawValue,
                 "last input": live.lastInputTranscript,
                 "last output": live.lastOutputTranscript,
             ]
@@ -348,14 +449,23 @@ extension CommandCenter {
             guard VoicePermissions.mic == .authorized else {
                 return ZeusCommandReply(id: id, ok: false, text: "Microphone access is not granted. Enable microphone permission in System Settings first.")
             }
-            let model = f["model"].flatMap(parseGeminiLiveModel)
-            switch live.start(model: model, voice: f["voice"], systemInstruction: f["system"]) {
+            let model: OpenAILiveProtocol.Model?
+            if !rawModel.isEmpty {
+                guard let parsed = parseOpenAILiveModel(rawModel) else {
+                    return ZeusCommandReply(id: id, ok: false, text: "Unknown OpenAI Live model '\(rawModel)'. Use gpt-realtime-2.1, gpt-realtime-2.1-mini, or gpt-realtime.")
+                }
+                model = parsed
+            } else {
+                model = nil
+            }
+            let outputMode: OpenAILiveProtocol.OutputMode? = parseBoolFlag(f["kokoro"]).map { $0 ? .kokoro : .nativeAudio }
+            switch live.start(model: model, voice: f["voice"], outputMode: outputMode, systemInstruction: f["system"]) {
             case .success(let msg): return ZeusCommandReply(id: id, ok: true, text: msg)
             case .failure(let err): return ZeusCommandReply(id: id, ok: false, text: err.message)
             }
         case "stop":
             live.stop()
-            return ZeusCommandReply(id: id, ok: true, text: "Gemini Live stopped.")
+            return ZeusCommandReply(id: id, ok: true, text: "OpenAI Live stopped.")
         case "send":
             let text = f["text"] ?? f["arg"] ?? ""
             switch live.sendText(text) {
@@ -732,9 +842,13 @@ extension CommandCenter {
         let s = VoiceSettings.shared
         let factors = s.geminiFactors
         return [
-            "mode": s.engineAuto ? "auto (elevenlabs -> google -> local)" : "manual",
+            "mode": s.engineAuto ? "auto (kokoro -> elevenlabs -> google -> mac)" : "manual",
             "provider": s.ttsProvider.rawValue,
             "voice": voice.voiceDescription,
+            "kokoro ready": s.kokoroReady ? "yes" : "no",
+            "kokoro voice": s.kokoroVoice,
+            "openai key": s.hasOpenAILiveKey ? "saved" : "not set",
+            "openai live": "\(OpenAILiveController.shared.state.rawValue) (\(s.openAILiveModel.rawValue), \(s.openAILiveSpeakWithKokoro ? "kokoro" : s.openAILiveVoice))",
             "elevenlabs key": ElevenLabsVoice.hasRoute ? "saved" : "not set",
             "elevenlabs voice": s.elevenVoiceID,
             "gemini key": s.geminiKeySaved ? "saved" : "not set",
@@ -811,6 +925,15 @@ extension CommandCenter {
         switch raw.lowercased() {
         case "live", GeminiLiveProtocol.Model.live.rawValue: return .live
         case "live-thinking", "extended", "thinking", GeminiLiveProtocol.Model.liveExtendedThinking.rawValue: return .liveExtendedThinking
+        default: return nil
+        }
+    }
+
+    private func parseOpenAILiveModel(_ raw: String) -> OpenAILiveProtocol.Model? {
+        switch raw.lowercased() {
+        case "2.1", "realtime-2.1", OpenAILiveProtocol.Model.realtime21.rawValue: return .realtime21
+        case "mini", "2.1-mini", "realtime-2.1-mini", OpenAILiveProtocol.Model.realtime21Mini.rawValue: return .realtime21Mini
+        case "realtime", "legacy", OpenAILiveProtocol.Model.realtime.rawValue: return .realtime
         default: return nil
         }
     }

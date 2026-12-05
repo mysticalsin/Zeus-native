@@ -49,7 +49,7 @@ final class VoiceSettings {
             engineAuto = false
         }
     }
-    /// Automatic (the default): ElevenLabs first, then Google Voice (Gemini, Google Cloud), then Kokoro and Mac.
+    /// Automatic (the default): local Kokoro first, then ElevenLabs, Google Voice (Gemini, Google Cloud), and Mac.
     /// Off only after the owner picks one engine; an install that never changed it stays automatic.
     var engineAuto: Bool { didSet { defaults.set(engineAuto, forKey: "voice.engine.auto") } }
     /// The Speaks with row speaks the choice it shows. A key stays off that line.
@@ -116,8 +116,32 @@ final class VoiceSettings {
     var geminiSmartTranscribe: Bool {
         didSet { defaults.set(geminiSmartTranscribe, forKey: "dictation.gemini.smartMode") }
     }
+    var liveProvider: LiveVoiceProvider {
+        didSet { defaults.set(liveProvider.rawValue, forKey: "voice.live.provider") }
+    }
+    var openAILiveModel: OpenAILiveProtocol.Model {
+        didSet { defaults.set(openAILiveModel.rawValue, forKey: "voice.openai.liveModel") }
+    }
+    var openAILiveVoice: String {
+        didSet {
+            let clean = OpenAILiveProtocol.sanitizedVoice(openAILiveVoice)
+            if openAILiveVoice != clean {
+                openAILiveVoice = clean
+                return
+            }
+            defaults.set(clean, forKey: "voice.openai.liveVoice")
+        }
+    }
+    /// When enabled, OpenAI Live runs in text-output modality and speaks replies through local Kokoro.
+    var openAILiveSpeakWithKokoro: Bool {
+        didSet { defaults.set(openAILiveSpeakWithKokoro, forKey: "voice.openai.liveSpeakWithKokoro") }
+    }
     var geminiLiveModel: GeminiLiveProtocol.Model {
         didSet { defaults.set(geminiLiveModel.rawValue, forKey: "voice.gemini.liveModel") }
+    }
+    /// True when either the Voice OpenAI key or Assistant OpenAI key is saved in Keychain.
+    var hasOpenAILiveKey: Bool {
+        openAIKeySaved || AssistantAccount.shared.saved.contains(.openAI) || OpenAILiveKey.isSaved
     }
     var geminiVoiceDisplayName: String {
         if let label = geminiVoiceLabel, !label.isEmpty { return label }
@@ -193,6 +217,12 @@ final class VoiceSettings {
         geminiModel = GeminiTTSModel.resolve(stored: UserDefaults.standard.string(forKey: GeminiTTSVoice.modelKey))
         geminiFactors = GeminiTTSVoice.loadFactors(defaults: .standard)
         geminiSmartTranscribe = UserDefaults.standard.object(forKey: "dictation.gemini.smartMode") as? Bool ?? true
+        liveProvider = UserDefaults.standard.string(forKey: "voice.live.provider")
+            .flatMap(LiveVoiceProvider.init(rawValue:)) ?? .openAI
+        openAILiveModel = UserDefaults.standard.string(forKey: "voice.openai.liveModel")
+            .flatMap(OpenAILiveProtocol.Model.init(rawValue:)) ?? .realtime21
+        openAILiveVoice = OpenAILiveProtocol.sanitizedVoice(UserDefaults.standard.string(forKey: "voice.openai.liveVoice"))
+        openAILiveSpeakWithKokoro = UserDefaults.standard.object(forKey: "voice.openai.liveSpeakWithKokoro") as? Bool ?? false
         geminiLiveModel = UserDefaults.standard.string(forKey: "voice.gemini.liveModel")
             .flatMap(GeminiLiveProtocol.Model.init(rawValue:)) ?? .live
         kokoroReady = kokoroSetUp

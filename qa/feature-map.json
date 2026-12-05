@@ -1362,6 +1362,14 @@
       "suite": "VoiceRoutingTests",
       "file": "Tests/ZeusAppTests/VoiceRoutingTests.swift",
       "scope": "Pure voice engine resolution, Google Cloud and ElevenLabs engine mapping, custom ElevenLabs Ultron voice ID request routing and ASCII sanitization, Google Cloud resolved voice defaults/rejection, and settings-import cloud TTS guard. No AVFoundation, Keychain, or network."
+    },
+    {
+      "id": "native-KokoroWhisperOpenAILiveAppTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "KokoroWhisperOpenAILiveAppTests",
+      "file": "Tests/ZeusAppTests/KokoroWhisperOpenAILiveAppTests.swift",
+      "scope": "Isolated DictationSettings WhisperKit & engineForVoice defaults, OpenAILiveController synthetic Kokoro sentence-streaming & barge-in flush, stale generation rejection, fail-closed idle sendText, and KokoroWorker modelDir override. No network, Keychain, or audio hardware."
     }
   ],
   "features": [
@@ -6044,7 +6052,7 @@
         {
           "id": "F11.ultron-eleven-kokoro",
           "check": "native-ZeusCoreTests",
-          "acceptance": "The Ultron voice defaults to ElevenLabs, then Kokoro (am_michael, same effect chain), then the Mac voice; only an explicit owner pick overrides it. Any ElevenLabs failure leaves Kokoro next: a bad key or empty credits pause it 15 minutes, a network error, timeout or rate limit 60 seconds, and the pause expires so ElevenLabs is retried. The first-audio deadline bounds headers and first audio together, no later route or Studio retry runs past it, and a late fragment is discarded so Kokoro speaks the whole sentence. An imported provider never pins an engine.",
+          "acceptance": "The Ultron voice defaults to local Kokoro (am_michael, same effect chain) when set up, then ElevenLabs and cloud failover, then the Mac voice; only an explicit owner pick overrides it. Any ElevenLabs failure leaves Kokoro next: a bad key or empty credits pause it 15 minutes, a network error, timeout or rate limit 60 seconds, and the pause expires so ElevenLabs is retried. The first-audio deadline bounds headers and first audio together, no later route or Studio retry runs past it, and a late fragment is discarded so Kokoro speaks the whole sentence. An imported provider never pins an engine.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/UltronElevenFirstTests.swift",
@@ -6111,7 +6119,7 @@
         {
           "id": "F11.elevenlabs-google-voice-core",
           "check": "native-ZeusCoreTests",
-          "acceptance": "Automatic voice routing prefers ElevenLabs first (with custom Ultron voice ID when saved), then Google Gemini 3.8 TTS, then Google Cloud Text-to-Speech, then local Kokoro, then Mac voice; explicit picks lead with local fallback; real custom ElevenLabs and Google Cloud voice IDs pass allowlisting and speak in VoiceProviderSession; Google Cloud PCM decoding strips WAV headers and rejects invalid JSON. No network, credentials, or audio hardware.",
+          "acceptance": "Automatic voice routing prefers local Kokoro first when set up, then ElevenLabs (with custom Ultron voice ID when saved), Google Gemini 3.8 TTS, Google Cloud Text-to-Speech, and Mac voice; explicit picks lead with local fallback; real custom ElevenLabs and Google Cloud voice IDs pass allowlisting and speak in VoiceProviderSession; Google Cloud PCM decoding strips WAV headers and rejects invalid JSON. No network, credentials, or audio hardware.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/VoiceRouteElevenGoogleTests.swift",
@@ -6163,6 +6171,64 @@
             {
               "file": "Tests/ZeusAppTests/VoiceRoutingTests.swift",
               "function": "settingsImportNeverSelectsGoogleCloudOrElevenLabs"
+            }
+          ]
+        },
+        {
+          "id": "F11.kokoro-whisper-openai-live",
+          "check": "portable-regressions",
+          "acceptance": "OpenAI GA Realtime wire protocol uses Bearer auth headers without leaking keys in URLs, configures 24 kHz PCM16 input and either native Realtime audio or text-only Kokoro output, sanitizes Realtime voices, parses GA and legacy events including failed responses, resamples 16 kHz mic chunks to 24 kHz PCM16 bit-identically across arbitrary splits, and defaults automatic voice/ears routing to Kokoro and Whisper.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/OpenAILiveProtocolTests.swift",
+              "function": "webSocketRequestUsesBearerHeaderNeverURLQueryAndSupportsCustomBaseURL"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/OpenAILiveProtocolTests.swift",
+              "function": "sessionUpdateBuildsGANativeAudioAndKokoroTextOnlyPayloads"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/OpenAILiveProtocolTests.swift",
+              "function": "sanitizedVoiceAcceptsOfficialRealtimeVoicesAndRejectsTTSOnlyNames"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/OpenAILiveProtocolTests.swift",
+              "function": "clientEventsEncodeAudioTextBargeInAndToolOutputs"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/OpenAILiveProtocolTests.swift",
+              "function": "serverEventParserHandlesGAAndLegacyEventsAndFailedResponses"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/OpenAILiveProtocolTests.swift",
+              "function": "pcm24kResamplerIsDriftFreeAndBitIdenticalAcrossArbitraryChunkSplits"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/OpenAILiveProtocolTests.swift",
+              "function": "kokoroAndWhisperLeadDefaultRoutingWithCleanFailover"
+            }
+          ]
+        },
+        {
+          "id": "F11.kokoro-whisper-openai-live-app",
+          "check": "native-KokoroWhisperOpenAILiveAppTests",
+          "acceptance": "App-layer dictation defaults to WhisperKit with engineForVoice enabled while preserving explicit user overrides; OpenAI Live Kokoro mode sentence-streams output text, flushes cleanly on barge-in, rejects stale generation events after stop, fails closed when idle, and KokoroWorker respects explicit model directories. No network, Keychain, or audio hardware.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/KokoroWhisperOpenAILiveAppTests.swift",
+              "function": "dictationSettingsDefaultsToWhisperKitForBothDictationAndVoiceTurns"
+            },
+            {
+              "file": "Tests/ZeusAppTests/KokoroWhisperOpenAILiveAppTests.swift",
+              "function": "openAILiveKokoroModeStreamsCompleteSentencesAndBargeInFlushesCleanly"
+            },
+            {
+              "file": "Tests/ZeusAppTests/KokoroWhisperOpenAILiveAppTests.swift",
+              "function": "openAILiveSendTextFailsClosedWhenIdle"
+            },
+            {
+              "file": "Tests/ZeusAppTests/KokoroWhisperOpenAILiveAppTests.swift",
+              "function": "kokoroWorkerHonorsExplicitModelDirectoryOverride"
             }
           ]
         },

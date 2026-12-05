@@ -52,7 +52,7 @@ import Testing
 
         let allKeys = PersonaSpeakKeys(elevenLabs: true, openAI: true, gemini: true, googleCloud: true, kokoroReady: true)
         let cloudSteps = PersonaSpeakRoute.chain(choice: .automatic, keys: allKeys, providerFailed: false)
-        #expect(cloudSteps == [.elevenLabs, .gemini, .googleCloud, .synthetic, .kokoro, .mac])
+        #expect(cloudSteps == [.synthetic, .kokoro, .elevenLabs, .gemini, .googleCloud, .mac])
     }
 
     @Test func theRouteLogNamesThePersonaVoiceAndNoSecret() {
@@ -82,6 +82,9 @@ import Testing
             if keys.elevenLabs { cloud.append(.elevenLabs) }
             if keys.gemini { cloud.append(.gemini) }
             if keys.googleCloud { cloud.append(.googleCloud) }
+            if keys.kokoroReady {
+                return [.synthetic, .kokoro] + cloud + [.mac]
+            }
             return cloud + local
         case .mac:
             return [.mac]
