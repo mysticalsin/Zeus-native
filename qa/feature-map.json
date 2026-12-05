@@ -45,6 +45,13 @@
       "group": "explain-showcase"
     },
     {
+      "id": "portable-assistant-delivery",
+      "kind": "portable",
+      "tier": "contract",
+      "scope": "Master HeyClicky-like matrix, proposed timing budgets, parity refusal, and the clock seam. Sibling suites are not re-run. No device, recording, or permission proof.",
+      "group": "assistant-delivery"
+    },
+    {
       "id": "portable-recordly-geometry",
       "kind": "portable",
       "tier": "contract",
@@ -7846,6 +7853,69 @@
             {
               "file": "Tests/ZeusCoreTests/PTTIndicatorTests.swift",
               "function": "theHoldReachesTheIndicatorInTheSameSample"
+            }
+          ]
+        },
+        {
+          "id": "F11.heyclicky-product-delivery",
+          "check": "portable-assistant-delivery",
+          "acceptance": "The master matrix lists F01 through F38, refuses a matched or observed-reference row, and keeps F38 blocked. The Roadster stub clock cannot become the delivery clock. Proposed fake-clock, acknowledgement, and frame budgets fail closed, and a sample under ten stays preliminary. An unauthorized parity study stays unmeasured, and ten annotated repetitions still do not claim a clone. Generated images, camera-for-screen, and Zeus Desk stay off. Hardening cannot pass while reference parity is unmeasured. The delivery record has ten sections and an observed pass string does not clear blocked rows.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
+              "function": "matrixListsEveryRequiredFeature"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
+              "function": "noRowClaimsParityOrAMatch"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
+              "function": "whiteboardIsAbsentAndDeskStaysHeld"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
+              "function": "aStubClockCannotBecomeTheDeliveryClock"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
+              "function": "fakeClockCueErrorMeetsTheFiftyMillisecondBudget"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
+              "function": "aFiftyOneMillisecondSeriesFailsTheBudget"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
+              "function": "aSmallSampleIsPreliminary"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
+              "function": "parityWithoutAuthorizationIsUnmeasured"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
+              "function": "tenRepetitionsStayMeasurementsWithoutACloneClaim"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
+              "function": "generatedImagesStayOffWithoutConsent"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
+              "function": "hardeningCannotPassWhileParityIsUnmeasured"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
+              "function": "buildingBlocksLeaveUnselectedPackagesOut"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
+              "function": "deliveryRecordCoversTheTenSections"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
+              "function": "anObservedPassDoesNotClearBlockedRows"
             }
           ]
         }

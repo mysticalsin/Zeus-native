@@ -313,6 +313,16 @@ GROUPS = {
         tests("WalkthroughMachineTests", "PolicyEngineTests", "SceneSnapshotStoreTests",
               "AssistantRecordsTests"),
     ),
+    # HeyClicky-like delivery record: matrix, budgets, parity refusal, and the clock seam.
+    # Sibling protocol, overlay, and speech-clock files are not copied into this package.
+    "assistant-delivery": (
+        core("Assistant/AssistantProductFlags.swift", "Assistant/AssistantClockBridge.swift",
+             "Assistant/AssistantTimingBudget.swift", "Assistant/AssistantParityStudy.swift",
+             "Assistant/AssistantBuildingBlocks.swift", "Assistant/AssistantPhasePlan.swift",
+             "Assistant/AssistantProductMatrix.swift", "Assistant/AssistantProductMatrixDocument.swift",
+             "Assistant/AssistantDeliveryHarness.swift"),
+        tests("AssistantDeliveryHarnessTests"),
+    ),
     # Optional: the Linux Foundation replaceItemAt limitation affects persistence tests here.
     "wiki": (
         core("MeetingCopilot.swift", "ZeusPaths.swift", "Scribe/ScribeCapture.swift", "Scribe/ScribeNotes.swift", "Scribe/ScribeNotesLineBox.swift",

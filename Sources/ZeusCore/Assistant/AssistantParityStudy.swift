@@ -1,0 +1,133 @@
+import Foundation
+
+/// One semantic beat on one recording. Alignment uses `beatID`, not a shared video clock.
+public struct ParityAnnotation: Equatable, Sendable {
+    public var beatID: String
+    public var onsetSeconds: Double?
+
+    public init(beatID: String, onsetSeconds: Double?) {
+        self.beatID = beatID
+        self.onsetSeconds = onsetSeconds
+    }
+}
+
+public struct ParityTake: Equatable, Sendable {
+    public var index: Int
+    public var reference: [ParityAnnotation]
+    public var zeus: [ParityAnnotation]
+
+    public init(index: Int, reference: [ParityAnnotation], zeus: [ParityAnnotation]) {
+        self.index = index
+        self.reference = reference
+        self.zeus = zeus
+    }
+}
+
+public struct ParityStudyInput: Equatable, Sendable {
+    public var authorized: Bool
+    public var referenceRecordingPath: String?
+    public var zeusRecordingPath: String?
+    public var systemAudioConsent: Bool
+    public var takes: [ParityTake]
+    public var conditions: MeasurementConditions
+
+    public init(authorized: Bool, referenceRecordingPath: String?, zeusRecordingPath: String?,
+                systemAudioConsent: Bool, takes: [ParityTake], conditions: MeasurementConditions) {
+        self.authorized = authorized
+        self.referenceRecordingPath = referenceRecordingPath
+        self.zeusRecordingPath = zeusRecordingPath
+        self.systemAudioConsent = systemAudioConsent
+        self.takes = takes
+        self.conditions = conditions
+    }
+
+    public static let none = ParityStudyInput(
+        authorized: false, referenceRecordingPath: nil, zeusRecordingPath: nil, systemAudioConsent: false,
+        takes: [], conditions: .notADevice)
+}
+
+public struct ParityBeatDelta: Equatable, Sendable {
+    public var beatID: String
+    public var takeIndex: Int
+    /// Zeus onset minus reference onset, in seconds. Nil when either side was not annotated.
+    public var deltaSeconds: Double?
+
+    public init(beatID: String, takeIndex: Int, deltaSeconds: Double?) {
+        self.beatID = beatID
+        self.takeIndex = takeIndex
+        self.deltaSeconds = deltaSeconds
+    }
+}
+
+/// A measured comparison is still not an exact clone and not a parity claim.
+public struct ParityStudyReport: Equatable, Sendable {
+    public var verdict: String
+    public var exactClone: Bool
+    public var claimParity: Bool
+    public var preliminary: Bool
+    public var deltas: [ParityBeatDelta]
+    public var uncertainty: String
+    public var missingBeats: Int
+
+    public init(verdict: String, exactClone: Bool, claimParity: Bool, preliminary: Bool,
+                deltas: [ParityBeatDelta], uncertainty: String, missingBeats: Int) {
+        self.verdict = verdict
+        self.exactClone = exactClone
+        self.claimParity = claimParity
+        self.preliminary = preliminary
+        self.deltas = deltas
+        self.uncertainty = uncertainty
+        self.missingBeats = missingBeats
+    }
+}
+
+public enum AssistantParityStudy {
+    public static let minimumRepetitions = 10
+    public static let unmeasured = "unmeasured"
+    public static let measured = "measured"
+
+    public static func study(_ input: ParityStudyInput) -> ParityStudyReport {
+        let blocked = !input.authorized
+            || input.referenceRecordingPath?.isEmpty != false
+            || input.zeusRecordingPath?.isEmpty != false
+            || input.takes.isEmpty
+        if blocked {
+            return ParityStudyReport(
+                verdict: unmeasured, exactClone: false, claimParity: false, preliminary: true,
+                deltas: [], uncertainty: "No authorized reference and Zeus recordings were compared.",
+                missingBeats: 0)
+        }
+        var deltas: [ParityBeatDelta] = []
+        var missing = 0
+        for take in input.takes {
+            let ids = orderedBeatIDs(take)
+            for id in ids {
+                let reference = take.reference.first { $0.beatID == id }?.onsetSeconds
+                let zeus = take.zeus.first { $0.beatID == id }?.onsetSeconds
+                if let reference, let zeus, reference.isFinite, zeus.isFinite {
+                    deltas.append(ParityBeatDelta(beatID: id, takeIndex: take.index, deltaSeconds: zeus - reference))
+                } else {
+                    missing += 1
+                    deltas.append(ParityBeatDelta(beatID: id, takeIndex: take.index, deltaSeconds: nil))
+                }
+            }
+        }
+        let enough = input.takes.count >= minimumRepetitions && input.conditions.complete && missing == 0
+        let uncertainty = """
+        Measured by semantic beat. One-frame quantization, audio and video capture offset, \
+        and output-device latency are not removed. A small sample is preliminary. \
+        This report does not infer a private implementation.
+        """
+        return ParityStudyReport(
+            verdict: measured, exactClone: false, claimParity: false, preliminary: !enough,
+            deltas: deltas, uncertainty: uncertainty, missingBeats: missing)
+    }
+
+    private static func orderedBeatIDs(_ take: ParityTake) -> [String] {
+        var seen: [String] = []
+        for annotation in take.reference + take.zeus where !seen.contains(annotation.beatID) {
+            seen.append(annotation.beatID)
+        }
+        return seen
+    }
+}

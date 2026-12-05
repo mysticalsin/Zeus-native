@@ -1,0 +1,37 @@
+# Phased test plan
+
+`AssistantPhasePlan` records the eight phases from section 25. `contractTested` means a deterministic check on this branch passed. `siblingReported` means the named pull request reported tests that this branch did not re-run. `blocked` means the phase is not accepted.
+
+| Phase | State on this branch | Where the work lives |
+| --- | --- | --- |
+| 1 Baseline | contractTested | This matrix and the delivery record |
+| 2 Contracts | siblingReported | PR #947 scene protocol and fake clock |
+| 3 Screen guidance | siblingReported | PR #951 composer outline. Those tests were not executed |
+| 4 Voice and timing | siblingReported | PR #948 speech clock. Live playback not run |
+| 5 Rich visuals | siblingReported | PR #950 Roadster fixture. Its clock stub is not authoritative |
+| 6 Interaction and persistence | siblingReported | PR #949 walkthrough, approvals, snapshots |
+| 7 Product surfaces | blocked | Onboarding, notch, dictation, and settings exist on main and were not re-proven as one journey |
+| 8 Hardening | blocked | Reference parity is unmeasured. A proposed pass is rejected while that stays true |
+
+## Automated on this branch
+
+`AssistantDeliveryHarnessTests` covers the matrix, the clock seam, cue poses, proposed budgets, geometry, latency stages that stay empty instead of zero, the parity refusal, feature flags, building blocks, and the ten-section record.
+
+```sh
+python3 qa/portable-core/prepare.py --group assistant-delivery --output /tmp/zeus-assistant-delivery-NEW --run --jobs 4
+```
+
+Observed: 31 tests in 1 suite passed on Swift 6.2.1, Linux, output `/tmp/zeus-assistant-delivery-2`.
+
+## Not run
+
+Live provider, microphone and screen-recording permission, VoiceOver on a Mac, signed app, automation of another app, and any side-by-side recording. Those stay not run. The portable result does not mark them passed.
+
+## Failure paths the suite locks
+
+- A Roadster stub source cannot become the delivery clock.
+- A 51 ms fake-clock series fails the 50 ms proposal.
+- Fewer than 10 samples stay preliminary.
+- Unauthorized or missing recordings stay unmeasured.
+- Generated images, camera-for-screen, and Zeus Desk cannot be turned on by a raw flag.
+- An observed test pass string does not move F38 off blocked.
