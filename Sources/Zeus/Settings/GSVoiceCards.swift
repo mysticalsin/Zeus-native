@@ -434,6 +434,7 @@ struct ZeusVoiceCards: View {
                     }
                 }
             }
+            openAILiveRows
             designRows
         }
         .onAppear {
@@ -450,7 +451,6 @@ struct ZeusVoiceCards: View {
         .onChange(of: useToken) { publishUseButtons() }
         .onChange(of: kokoroToken) { publishKokoroButtons() }
         .onReceive(Timer.publish(every: 30, on: .main, in: .common).autoconnect()) { now = $0 }
-        openAILiveCard
         GSCard("Speech to text") {
             GSRow(symbol: "waveform.and.mic", title: "Hears you with", text: settings.engine.detail) {
                 GSPopup(selection: Binding(get: { SpeechEngineBoard.shared.pickerTitle(settings.engine) },
@@ -469,74 +469,73 @@ struct ZeusVoiceCards: View {
         .task { await SpeechEngineBoard.shared.refresh() }
     }
 
-    private var openAILiveCard: some View {
-        GSCard("OpenAI Live") {
-            GSRow(
-                symbol: "bolt.horizontal.circle",
-                title: "Realtime session",
-                text: openAILive.state == .idle
-                    ? (voice.hasOpenAILiveKey ? "Ready" : "Save an OpenAI key above to start.")
-                    : openAILive.statusMessage
-            ) {
-                HStack(spacing: 8) {
-                    GSPopup(
-                        selection: Binding(
-                            get: { voice.openAILiveModel.title },
-                            set: { title in
-                                if let pick = OpenAILiveProtocol.Model.allCases.first(where: { $0.title == title }) {
-                                    voice.openAILiveModel = pick
-                                }
-                            }
-                        ),
-                        options: OpenAILiveProtocol.Model.allCases.map(\.title),
-                        label: "OpenAI Live model"
-                    )
-                    Button(openAILive.isRunning ? "Stop Live" : "Start Live") {
-                        if openAILive.isRunning {
-                            openAILive.stop()
-                        } else {
-                            Task { @MainActor in
-                                _ = await VoicePermissions.ensure(explicit: true)
-                                _ = openAILive.start(
-                                    model: voice.openAILiveModel,
-                                    voice: voice.openAILiveVoice,
-                                    outputMode: voice.openAILiveSpeakWithKokoro ? .kokoro : .nativeAudio
-                                )
+    @ViewBuilder private var openAILiveRows: some View {
+        GSDivider()
+        GSRow(
+            symbol: "bolt.horizontal.circle",
+            title: "OpenAI Live",
+            text: openAILive.state == .idle
+                ? (voice.hasOpenAILiveKey ? "Ready" : "Save an OpenAI key above to start.")
+                : openAILive.statusMessage
+        ) {
+            HStack(spacing: 8) {
+                GSPopup(
+                    selection: Binding(
+                        get: { voice.openAILiveModel.title },
+                        set: { title in
+                            if let pick = OpenAILiveProtocol.Model.allCases.first(where: { $0.title == title }) {
+                                voice.openAILiveModel = pick
                             }
                         }
-                    }
-                    .buttonStyle(GSButtonStyle(prominent: !openAILive.isRunning))
-                    .disabled(!voice.hasOpenAILiveKey && !openAILive.isRunning)
-                }
-            }
-            if !voice.openAILiveSpeakWithKokoro {
-                GSDivider()
-                GSRow(symbol: "person.wave.2", title: "Live voice") {
-                    let options = OpenAILiveProtocol.voices
-                    GSPopup(
-                        selection: Binding(
-                            get: { options.first(where: { $0.id == voice.openAILiveVoice })?.title ?? "Marin" },
-                            set: { title in
-                                if let pick = options.first(where: { $0.title == title }) {
-                                    voice.openAILiveVoice = pick.id
-                                }
-                            }
-                        ),
-                        options: options.map(\.title),
-                        label: "OpenAI Live voice"
-                    )
-                }
-            }
-            GSDivider()
-            GSToggleRow(
-                symbol: "waveform.circle",
-                title: "Speak Live replies with Kokoro",
-                isOn: Binding(
-                    get: { voice.openAILiveSpeakWithKokoro },
-                    set: { voice.openAILiveSpeakWithKokoro = $0 }
+                    ),
+                    options: OpenAILiveProtocol.Model.allCases.map(\.title),
+                    label: "OpenAI Live model"
                 )
-            )
+                Button(openAILive.isRunning ? "Stop Live" : "Start Live") {
+                    if openAILive.isRunning {
+                        openAILive.stop()
+                    } else {
+                        Task { @MainActor in
+                            _ = await VoicePermissions.ensure(explicit: true)
+                            _ = openAILive.start(
+                                model: voice.openAILiveModel,
+                                voice: voice.openAILiveVoice,
+                                outputMode: voice.openAILiveSpeakWithKokoro ? .kokoro : .nativeAudio
+                            )
+                        }
+                    }
+                }
+                .buttonStyle(GSButtonStyle(prominent: !openAILive.isRunning))
+                .disabled(!voice.hasOpenAILiveKey && !openAILive.isRunning)
+            }
         }
+        if !voice.openAILiveSpeakWithKokoro {
+            GSDivider()
+            GSRow(symbol: "person.wave.2", title: "Live voice") {
+                let options = OpenAILiveProtocol.voices
+                GSPopup(
+                    selection: Binding(
+                        get: { options.first(where: { $0.id == voice.openAILiveVoice })?.title ?? "Marin" },
+                        set: { title in
+                            if let pick = options.first(where: { $0.title == title }) {
+                                voice.openAILiveVoice = pick.id
+                            }
+                        }
+                    ),
+                    options: options.map(\.title),
+                    label: "OpenAI Live voice"
+                )
+            }
+        }
+        GSDivider()
+        GSToggleRow(
+            symbol: "waveform.circle",
+            title: "Speak Live replies with Kokoro",
+            isOn: Binding(
+                get: { voice.openAILiveSpeakWithKokoro },
+                set: { voice.openAILiveSpeakWithKokoro = $0 }
+            )
+        )
     }
 
     private var kokoroShown: Bool {

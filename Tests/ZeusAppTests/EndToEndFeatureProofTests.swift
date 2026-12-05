@@ -55,10 +55,20 @@ struct EndToEndFeatureProofTests {
 
     @Test func topBarIncludesQuickTabsAndRoomForAllFourteenPrimaryTabs() {
         #expect(GlanceTopBar.maxTabs >= 14)
+        // Per #942/#944, TopBarLayout.standard keeps the 13 primary tabs without duplicating
+        // daily-quick tabs (Today/Music/Calendar/To-do/Weather), which join the same top-bar capsule.
         let standard = TopBarLayout.standard.tabs
-        for tab in [TopBarTab.home, .today, .music, .calendar, .reminders] {
+        #expect(standard == TopBarLayout.defaultRow)
+        for tab in [TopBarTab.home, .tiling, .agents, .chat, .notifications, .clipboard, .shelf, .dictation] {
             #expect(standard.contains(tab), "standard layout must include \(tab.rawValue)")
         }
+        for daily in [TopBarTab.today, .music, .calendar, .todo, .weather, .reminders] {
+            #expect(!standard.contains(daily), "standard primary row must not duplicate daily tab \(daily.rawValue)")
+        }
+        let upgraded = TopBarLayout(tabs: TopBarLayout.defaultRow + [.today, .music, .calendar, .todo, .weather, .reminders])
+            .upgradedToDailyTodoRow()
+        #expect(upgraded.tabs == TopBarLayout.defaultRow)
+
         let customRow: [TopBarTab] = [.home, .weather, .today, .music, .calendar, .reminders, .chat, .notifications]
         let shown = GlanceTabRow.visible(customRow, selected: .home)
         for tab in [TopBarTab.weather, .today, .music, .calendar, .reminders] {
