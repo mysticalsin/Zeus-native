@@ -170,9 +170,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         QuickUtilitiesController.shared.stopCleaningLock()
         QuickUtilitiesController.shared.closeRadialMenu()
         QuickUtilitiesController.shared.closeScratchpad()
+        QuickUtilitiesController.shared.closeQuickToggles()
+        QuickUtilitiesController.shared.closeQuitApps()
+        QuickPanelController.shared.close()
+        FloatingShelfController.shared.close()
         CommandBarController.shared.close()
         ScreenUtilitiesController.shared.cancelOCRSelection()
+        ScreenUtilitiesController.shared.closeColorHUD()
+        CaptureEditorController.shared.closeSelector()
+        CaptureEditorController.shared.closeEditor()
+        CaptureEditorController.shared.stopScrollingCapture()
+        CaptureEditorController.shared.closeAllPinned()
+        MediaToolsController.shared.close()
+        MaintenanceController.shared.closeWindow()
+        MaintenanceController.shared.syncCleanerReminder(topBar: nil)
         DisplayDeskController.shared.stop()
+        FanControlController.shared.stop(immediate: true)
+        KeepAwakeSession.shared.stopAutoTriggers()
         GeminiVoiceStudio.shared.stopAudio()
         GeminiLiveController.shared.stop()
         MachineGlanceModel.shared.stopAll()
@@ -417,7 +431,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             KeyboardUtilityController.shared.sync()
             WindowUtilitiesController.shared.sync()
             FinderUtilityController.shared.sync()
+            FanControlController.shared.sync()
+            DisplayDeskController.shared.syncXDR()
+            KeepAwakeSession.shared.syncAutoTriggers()
             MachineGlanceModel.shared.syncBackgroundAlerts(topBar: topBar)
+            MaintenanceController.shared.syncCleanerReminder(topBar: topBar)
         }
         if on(.macControl) { startMacControl() }
         if on(.avatarFeed) { startAvatarFeed() }
@@ -2027,14 +2045,49 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                  WindowUtilitiesPolicy.quitOnCloseSettingID,
                  WindowUtilitiesPolicy.quitOnCloseAppsSettingID:
                 WindowUtilitiesController.shared.sync()
-            case FinderCutPastePolicy.settingID:
+            case FinderCutPastePolicy.settingID,
+                 FinderCutPastePolicy.f2RenameSettingID,
+                 FinderCutPastePolicy.pasteImageAsPNGSettingID,
+                 DMGInstallPolicy.autoWatchSettingID:
                 FinderUtilityController.shared.sync()
-            case SystemTelemetryAlerts.alertsSettingID:
+            case MusicLaunchBlockerPolicy.mediaKeyOnlySettingID:
+                MusicLaunchBlockerController.shared.sync()
+            case DisplayDeskHardwarePolicy.xdrHeadroomSettingID:
+                DisplayDeskController.shared.syncXDR()
+            case FanControlPolicy.enabledSettingID,
+                 FanControlPolicy.modeSettingID,
+                 FanControlPolicy.presetSettingID,
+                 FanControlPolicy.manualRPMSettingID,
+                 FanControlPolicy.safetyCutoffSettingID:
+                FanControlController.shared.sync()
+            case KeepAwakeTriggersPolicy.onSelectedAppsSettingID,
+                 KeepAwakeTriggersPolicy.triggerAppsSettingID,
+                 KeepAwakeTriggersPolicy.onACPowerSettingID,
+                 KeepAwakeTriggersPolicy.onExternalDisplaySettingID:
+                KeepAwakeSession.shared.syncAutoTriggers()
+            case SystemTelemetryAlerts.alertsSettingID,
+                 SystemTelemetryAlerts.cpuThresholdSettingID,
+                 SystemTelemetryAlerts.memoryThresholdSettingID,
+                 SystemTelemetryAlerts.tempThresholdSettingID,
+                 SystemTelemetryAlerts.diskLowGBSettingID:
                 MachineGlanceModel.shared.syncBackgroundAlerts(topBar: self?.topBar)
-            case ClipboardAutoClearPolicy.enabledSettingID, ClipboardAutoClearPolicy.durationSettingID:
+            case ClipboardAutoClearPolicy.enabledSettingID,
+                 ClipboardAutoClearPolicy.durationSettingID,
+                 ClipboardAutoClearPolicy.persistHistorySettingID:
                 self?.topBarServices?.syncClipboardAutoClear()
+            case NotchDownloadsPolicy.settingID:
+                FloatingShelfController.shared.refreshRecentDownloads()
+            case QuickPanelPolicy.enabledSettingID:
+                QuickPanelController.shared.sync()
+            case FloatingShelfPolicy.nearCursorTraySettingID:
+                FloatingShelfController.shared.sync()
+            case MultiAgentUsageParser.extraCodexHomesSettingID:
+                UsageModel.shared.refresh()
             case CameraPreviewController.settingID:
                 CameraPreviewController.shared.sync()
+            case MaintenanceModels.cleanerReminderEnabledSettingID,
+                 MaintenanceModels.cleanerReminderIntervalSettingID:
+                MaintenanceController.shared.syncCleanerReminder(topBar: self?.topBar)
             default:
                 if id.hasPrefix("shortcut.util.") {
                     KeyboardUtilityController.shared.sync()
@@ -2227,7 +2280,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .commandBar:
             CommandBarController.shared.toggle(topBar: topBar)
         case .quickPanel:
-            QuickUtilitiesController.shared.toggleRadialMenu(topBar: topBar)
+            if SettingsStore.shared.bool(QuickPanelPolicy.enabledSettingID) {
+                QuickPanelController.shared.toggle(topBar: topBar)
+            }
         case .appSwitcher:
             AppWindowSwitcherController.shared.toggle()
         case .outputSwitch:
@@ -2253,8 +2308,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             QuickUtilitiesController.shared.toggleRadialMenu(topBar: topBar)
         case .snippetPicker:
             CommandBarController.shared.open(topBar: topBar)
-        case .captureSelector, .screenOCR, .qrScan:
+        case .captureSelector:
+            CaptureEditorController.shared.toggleSelector(topBar: topBar)
+        case .screenOCR:
             ScreenUtilitiesController.shared.startRegionOCR(topBar: topBar)
+        case .qrScan:
+            ScreenUtilitiesController.shared.startQRScan(topBar: topBar)
         case .colorPicker:
             ScreenUtilitiesController.shared.pickColor(topBar: topBar)
         case .cameraPreview:

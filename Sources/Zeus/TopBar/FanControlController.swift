@@ -1,0 +1,546 @@
+import AppKit
+import Foundation
+import Observation
+import ZeusCore
+
+/// Opt-in Mac fan controller powered by the Rust `RustFanController` curve DSP & thermal safety engine
+/// and a strictly scoped, user-installed privileged SMC helper (`/Library/PrivilegedHelperTools/app.zeus.smc-helper`).
+///
+/// Safety invariants:
+/// - Launches off (`fan.controlEnabled` default false, protected against settings import).
+/// - Never requests administrator privileges at launch or while off; helper installs ONLY when the owner
+///   explicitly clicks "Install fan helper...".
+/// - Automatically restores macOS native automatic fan control on app exit, sleep, disable, mode=Auto,
+///   or whenever the Rust thermal/stale-sensor safety guard trips (`>= safetyCutoffC` or stale > 15 s).
+@MainActor
+@Observable
+final class FanControlController {
+    static let shared = FanControlController()
+
+    nonisolated static let helperPath = "/Library/PrivilegedHelperTools/app.zeus.smc-helper"
+
+    private(set) var fans: [FanControlPolicy.FanReading] = []
+    private(set) var helperInstalled: Bool = false
+    private(set) var safetyTripped: Bool = false
+    private(set) var lastTargetRPM: Int?
+    private(set) var statusNote: String?
+    private(set) var busy: Bool = false
+
+    @ObservationIgnored private let engine = RustFanController()
+    @ObservationIgnored private var timer: Timer?
+    @ObservationIgnored private var sleepObserver: NSObjectProtocol?
+    @ObservationIgnored private var lastSensorSampleAt: TimeInterval = 0
+    @ObservationIgnored private var lastTempC: Double?
+    @ObservationIgnored private var controlActive = false
+    @ObservationIgnored private var tickInFlight = false
+
+    var isEnabled: Bool {
+        SettingsStore.shared.bool(FanControlPolicy.enabledSettingID)
+    }
+
+    var mode: FanControlPolicy.Mode {
+        FanControlPolicy.Mode(rawValue: SettingsStore.shared.string(FanControlPolicy.modeSettingID)) ?? .auto
+    }
+
+    var preset: FanControlPolicy.Preset {
+        FanControlPolicy.Preset(rawValue: SettingsStore.shared.string(FanControlPolicy.presetSettingID)) ?? .balanced
+    }
+
+    var manualRPM: Double {
+        FanControlPolicy.parseRPM(SettingsStore.shared.string(FanControlPolicy.manualRPMSettingID))
+    }
+
+    var safetyCutoffC: Double {
+        FanControlPolicy.parseSafetyCutoffC(SettingsStore.shared.string(FanControlPolicy.safetyCutoffSettingID))
+    }
+
+    func refreshHelperStatus() {
+        helperInstalled = FileManager.default.isExecutableFile(atPath: Self.helperPath)
+    }
+
+    func sync() {
+        refreshHelperStatus()
+        guard !TopBarStyle.isSnapshot, !StartupPolicy.current.isQA else {
+            stop(immediate: false)
+            return
+        }
+        guard isEnabled else {
+            stop(immediate: false)
+            return
+        }
+        engine.configure(
+            mode: mode,
+            manualRPM: manualRPM,
+            hysteresisC: 2.0,
+            safetyCutoffC: safetyCutoffC,
+            staleTimeoutSeconds: 15.0
+        )
+        engine.setCurve(preset.points)
+        installSleepGuard()
+        if timer == nil {
+            tick()
+            timer = PointingTimers.repeating(every: 3.0) { [weak self] in
+                self?.tick()
+            }
+        } else {
+            tick()
+        }
+    }
+
+    /// Stops active fan control and restores Apple automatic control across all fans.
+    /// Pass `immediate: true` during `applicationWillTerminate` or `willSleepNotification`.
+    func stop(immediate: Bool = true) {
+        timer?.invalidate()
+        timer = nil
+        if let sleepObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(sleepObserver)
+            self.sleepObserver = nil
+        }
+        if controlActive {
+            restoreAllAuto(immediate: immediate)
+        }
+        controlActive = false
+        lastTargetRPM = nil
+        safetyTripped = false
+        engine.reset()
+    }
+
+    func restoreAllAuto(immediate: Bool = false) {
+        refreshHelperStatus()
+        guard helperInstalled else {
+            controlActive = false
+            lastTargetRPM = nil
+            return
+        }
+        let indices = fans.isEmpty ? [0, 1] : fans.map(\.index)
+        controlActive = false
+        lastTargetRPM = nil
+        for idx in indices {
+            if let args = FanControlPolicy.validatedHelperArguments(fanIndex: idx, targetRPM: nil, minRPM: 0, maxRPM: 0) {
+                if immediate {
+                    Self.spawnHelperImmediate(args: args)
+                } else {
+                    Self.runHelperDetached(args: args)
+                }
+            }
+        }
+    }
+
+    /// Switches settings back to Auto (macOS) and immediately releases hardware fan control.
+    func switchToAutoAndRestore() {
+        SettingsStore.shared.set(FanControlPolicy.modeSettingID, FanControlPolicy.Mode.auto.rawValue)
+        restoreAllAuto(immediate: false)
+    }
+
+    /// Explicitly installs the audited, single-purpose SMC fan helper after standard macOS administrator consent.
+    func installHelper() {
+        guard !TopBarStyle.isSnapshot, !busy else { return }
+        busy = true
+        statusNote = "Building and installing fan helper..."
+        Task { @MainActor [weak self] in
+            let outcome = await Task.detached(priority: .userInitiated) {
+                await Self.compileAndInstallHelper()
+            }.value
+            guard let self else { return }
+            self.busy = false
+            self.refreshHelperStatus()
+            self.statusNote = outcome
+            if self.helperInstalled && self.isEnabled {
+                self.sync()
+            }
+        }
+    }
+
+    /// Restores macOS Auto fan control and removes the privileged helper cleanly.
+    func uninstallHelper() {
+        guard !TopBarStyle.isSnapshot, !busy else { return }
+        switchToAutoAndRestore()
+        busy = true
+        statusNote = "Removing fan helper..."
+        Task { @MainActor [weak self] in
+            let outcome = await Task.detached(priority: .userInitiated) {
+                await Self.removeInstalledHelper()
+            }.value
+            guard let self else { return }
+            self.busy = false
+            self.refreshHelperStatus()
+            self.statusNote = outcome
+        }
+    }
+
+    private func installSleepGuard() {
+        guard sleepObserver == nil else { return }
+        sleepObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.willSleepNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.restoreAllAuto(immediate: true)
+            }
+        }
+    }
+
+    private func tick() {
+        guard !tickInFlight else { return }
+        tickInFlight = true
+        Task { @MainActor [weak self] in
+            let snapshot = await Task.detached(priority: .utility) {
+                (SystemTelemetrySampler.fanReadings(), SystemTelemetrySampler.hardwareTemperatureCelsius())
+            }.value
+            guard let self else { return }
+            defer { self.tickInFlight = false }
+            self.fans = snapshot.0
+            let now = ProcessInfo.processInfo.systemUptime
+            if let temp = snapshot.1 {
+                self.lastTempC = temp
+                self.lastSensorSampleAt = now
+            }
+            guard self.isEnabled else { return }
+            // Re-read current live settings after awaiting sensors so mode/RPM changes are never clobbered by stale captures.
+            let currentMode = self.mode
+            let currentManual = self.manualRPM
+            let currentCutoff = self.safetyCutoffC
+            let currentPreset = self.preset
+            self.engine.configure(
+                mode: currentMode,
+                manualRPM: currentManual,
+                hysteresisC: 2.0,
+                safetyCutoffC: currentCutoff,
+                staleTimeoutSeconds: 15.0
+            )
+            self.engine.setCurve(currentPreset.points)
+
+            guard !self.fans.isEmpty else {
+                self.statusNote = "No hardware fans detected on this Mac."
+                return
+            }
+            let age = self.lastTempC == nil ? 999.0 : max(0.0, now - self.lastSensorSampleAt)
+            let tempC = self.lastTempC ?? Double.nan
+            let primaryMin = Double(self.fans.map(\.minRPM).max() ?? 1200)
+            let primaryMax = Double(self.fans.map(\.maxRPM).min() ?? 6000)
+            let result = self.engine.eval(
+                tempC: tempC,
+                sensorAgeSeconds: age,
+                minRPM: primaryMin,
+                maxRPM: max(primaryMin, primaryMax)
+            )
+            self.safetyTripped = result.safetyTripped
+            if result.releaseToAuto {
+                if self.controlActive {
+                    self.restoreAllAuto(immediate: false)
+                }
+                self.lastTargetRPM = nil
+                if result.safetyTripped {
+                    self.statusNote = "Thermal safety restored macOS automatic fan control."
+                } else {
+                    self.statusNote = nil
+                }
+                return
+            }
+            guard self.helperInstalled else {
+                self.lastTargetRPM = Int(result.targetRPM.rounded())
+                self.statusNote = "Install the opt-in fan helper to apply \(Int(result.targetRPM.rounded())) RPM."
+                return
+            }
+            self.controlActive = true
+            self.lastTargetRPM = Int(result.targetRPM.rounded())
+            self.statusNote = nil
+            for fan in self.fans {
+                let target = Int(round(Double(fan.minRPM) + result.fraction * Double(max(0, fan.maxRPM - fan.minRPM))))
+                let rpm = currentMode == .manual ? Int(currentManual.rounded()) : target
+                if let args = FanControlPolicy.validatedHelperArguments(
+                    fanIndex: fan.index,
+                    targetRPM: rpm,
+                    minRPM: fan.minRPM,
+                    maxRPM: fan.maxRPM
+                ) {
+                    Self.runHelperDetached(args: args)
+                }
+            }
+        }
+    }
+
+    private nonisolated static func spawnHelperImmediate(args: [String]) {
+        guard FileManager.default.isExecutableFile(atPath: helperPath) else { return }
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: helperPath)
+        proc.arguments = args
+        proc.standardOutput = FileHandle.nullDevice
+        proc.standardError = FileHandle.nullDevice
+        try? proc.run()
+    }
+
+    private nonisolated static func runHelperDetached(args: [String]) {
+        guard FileManager.default.isExecutableFile(atPath: helperPath) else { return }
+        Task.detached(priority: .utility) {
+            _ = await runAsyncProcess(path: helperPath, args: args)
+        }
+    }
+
+    private nonisolated static func compileAndInstallHelper() async -> String {
+        let clangPath = "/usr/bin/clang"
+        guard FileManager.default.isExecutableFile(atPath: clangPath) else {
+            return "Xcode Command Line Tools (/usr/bin/clang) are required to build the local fan helper."
+        }
+        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent("zeus-smc-\(UUID().uuidString)")
+        let srcURL = tempDir.appendingPathComponent("zeus_smc_helper.c")
+        let binURL = tempDir.appendingPathComponent("app.zeus.smc-helper")
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+        do {
+            try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+            try helperCSource.write(to: srcURL, atomically: true, encoding: .utf8)
+        } catch {
+            return "Could not stage fan helper source."
+        }
+        let compiled = await runAsyncProcess(
+            path: clangPath,
+            args: ["-O2", "-Wall", "-framework", "IOKit", "-framework", "CoreFoundation", srcURL.path, "-o", binURL.path]
+        )
+        guard compiled else {
+            return "Could not compile fan helper binary."
+        }
+        let script = """
+        on run argv
+            set srcPath to quoted form of (item 1 of argv)
+            set dstPath to quoted form of (item 2 of argv)
+            do shell script "mkdir -p /Library/PrivilegedHelperTools && install -o root -g wheel -m 4755 " & srcPath & " " & dstPath with administrator privileges
+        end run
+        """
+        let installed = await runAsyncProcess(
+            path: "/usr/bin/osascript",
+            args: ["-e", script, "--", binURL.path, helperPath]
+        )
+        guard installed else {
+            return "Administrator authorization cancelled; macOS automatic fan control unchanged."
+        }
+        return "Fan helper installed. macOS automatic control restores on quit, sleep, or high temperature."
+    }
+
+    private nonisolated static func removeInstalledHelper() async -> String {
+        let script = """
+        on run argv
+            set dstPath to quoted form of (item 1 of argv)
+            do shell script "rm -f " & dstPath with administrator privileges
+        end run
+        """
+        let removed = await runAsyncProcess(
+            path: "/usr/bin/osascript",
+            args: ["-e", script, "--", helperPath]
+        )
+        guard removed else {
+            return "Could not remove fan helper."
+        }
+        return "Fan helper removed and macOS automatic fan control restored."
+    }
+
+    private nonisolated static func runAsyncProcess(path: String, args: [String]) async -> Bool {
+        await withCheckedContinuation { continuation in
+            let proc = Process()
+            proc.executableURL = URL(fileURLWithPath: path)
+            proc.arguments = args
+            proc.standardOutput = FileHandle.nullDevice
+            proc.standardError = FileHandle.nullDevice
+            proc.terminationHandler = { finished in
+                continuation.resume(returning: finished.terminationStatus == 0)
+            }
+            do {
+                try proc.run()
+            } catch {
+                proc.terminationHandler = nil
+                continuation.resume(returning: false)
+            }
+        }
+    }
+
+    /// Minimal, strictly scoped AppleSMC fan helper C source.
+    /// Accepts ONLY `set-auto <fan 0..7>` or `set-rpm <fan 0..7> <rpm>` (clamped to hardware `F{i}Mn`..`F{i}Mx`).
+    private nonisolated static let helperCSource = #"""
+    #include <CoreFoundation/CoreFoundation.h>
+    #include <IOKit/IOKitLib.h>
+    #include <errno.h>
+    #include <math.h>
+    #include <stdint.h>
+    #include <stdio.h>
+    #include <stdlib.h>
+    #include <string.h>
+
+    typedef struct { uint8_t major, minor, build, reserved; uint16_t release; } SMCVers;
+    typedef struct { uint16_t version, length; uint32_t cpuPLimit, gpuPLimit, memPLimit; } SMCPLimit;
+    typedef struct { uint32_t dataSize, dataType; uint8_t dataAttributes; } SMCKeyInfo;
+    typedef struct {
+        uint32_t key;
+        SMCVers vers;
+        SMCPLimit pLimitData;
+        SMCKeyInfo keyInfo;
+        uint8_t result, status, data8;
+        uint32_t data32;
+        uint8_t bytes[32];
+    } SMCKeyData;
+    _Static_assert(sizeof(SMCKeyData) == 80, "SMCKeyData must be 80 bytes");
+
+    static uint32_t fourcc(const char *s) {
+        return ((uint32_t)(uint8_t)s[0] << 24) | ((uint32_t)(uint8_t)s[1] << 16)
+             | ((uint32_t)(uint8_t)s[2] << 8)  |  (uint32_t)(uint8_t)s[3];
+    }
+
+    static int smc_read_info(io_connect_t conn, uint32_t key, SMCKeyInfo *info) {
+        SMCKeyData in = {0}, out = {0};
+        size_t outSize = sizeof(SMCKeyData);
+        in.key = key;
+        in.data8 = 9;
+        if (IOConnectCallStructMethod(conn, 2, &in, sizeof(in), &out, &outSize) != KERN_SUCCESS || out.result != 0) return -1;
+        *info = out.keyInfo;
+        return 0;
+    }
+
+    static int smc_read_bytes(io_connect_t conn, const char *k, uint8_t *buf, uint32_t expectedLen, SMCKeyInfo *outInfo) {
+        SMCKeyInfo info;
+        uint32_t key = fourcc(k);
+        if (smc_read_info(conn, key, &info) != 0 || info.dataSize == 0) return -1;
+        if (expectedLen > 0 && info.dataSize != expectedLen) return -1;
+        if (info.dataSize > 32) return -1;
+        SMCKeyData in = {0}, out = {0};
+        size_t outSize = sizeof(SMCKeyData);
+        in.key = key;
+        in.keyInfo.dataSize = info.dataSize;
+        in.data8 = 5;
+        if (IOConnectCallStructMethod(conn, 2, &in, sizeof(in), &out, &outSize) != KERN_SUCCESS || out.result != 0) return -1;
+        memcpy(buf, out.bytes, info.dataSize);
+        if (outInfo) *outInfo = info;
+        return 0;
+    }
+
+    static int smc_read_val(io_connect_t conn, const char *k, double *val) {
+        SMCKeyInfo info;
+        uint8_t rawBytes[32] = {0};
+        if (smc_read_bytes(conn, k, rawBytes, 0, &info) != 0) return -1;
+        if (info.dataType == fourcc("flt ") && info.dataSize == 4) {
+            float f = 0; memcpy(&f, rawBytes, 4);
+            if (!isfinite(f)) return -1;
+            *val = (double)f; return 0;
+        }
+        if (info.dataType == fourcc("fpe2") && info.dataSize == 2) {
+            uint16_t raw = ((uint16_t)rawBytes[0] << 8) | rawBytes[1];
+            *val = (double)raw / 4.0; return 0;
+        }
+        return -1;
+    }
+
+    static int smc_write_bytes(io_connect_t conn, const char *k, const uint8_t *buf, uint32_t len) {
+        SMCKeyInfo info;
+        uint32_t key = fourcc(k);
+        if (smc_read_info(conn, key, &info) != 0 || info.dataSize != len) return -1;
+        SMCKeyData in = {0}, out = {0};
+        size_t outSize = sizeof(SMCKeyData);
+        in.key = key;
+        in.keyInfo.dataSize = len;
+        in.data8 = 6;
+        memcpy(in.bytes, buf, len);
+        return (IOConnectCallStructMethod(conn, 2, &in, sizeof(in), &out, &outSize) == KERN_SUCCESS && out.result == 0) ? 0 : -1;
+    }
+
+    static int smc_write_rpm(io_connect_t conn, const char *k, double rpm) {
+        if (!isfinite(rpm) || rpm < 0.0) return -1;
+        SMCKeyInfo info;
+        uint32_t key = fourcc(k);
+        if (smc_read_info(conn, key, &info) != 0) return -1;
+        uint8_t buf[4] = {0};
+        if (info.dataType == fourcc("flt ") && info.dataSize == 4) {
+            float f = (float)rpm; memcpy(buf, &f, 4);
+            return smc_write_bytes(conn, k, buf, 4);
+        }
+        if (info.dataType == fourcc("fpe2") && info.dataSize == 2) {
+            uint16_t raw = (uint16_t)fmin(65535.0, fmax(0.0, round(rpm * 4.0)));
+            buf[0] = (uint8_t)(raw >> 8); buf[1] = (uint8_t)(raw & 0xFF);
+            return smc_write_bytes(conn, k, buf, 2);
+        }
+        return -1;
+    }
+
+    static int smc_update_force_mask(io_connect_t conn, int fan, int enable) {
+        uint8_t fs[2] = {0, 0};
+        uint16_t mask = 0;
+        if (smc_read_bytes(conn, "FS! ", fs, 2, NULL) == 0) {
+            mask = ((uint16_t)fs[0] << 8) | fs[1];
+        }
+        if (enable) {
+            mask |= (uint16_t)(1u << fan);
+        } else {
+            mask &= (uint16_t)~(1u << fan);
+        }
+        fs[0] = (uint8_t)(mask >> 8);
+        fs[1] = (uint8_t)(mask & 0xFF);
+        return smc_write_bytes(conn, "FS! ", fs, 2);
+    }
+
+    static int parse_fan_index(const char *s, int *outFan) {
+        if (!s || *s == '\0') return -1;
+        errno = 0;
+        char *end = NULL;
+        long val = strtol(s, &end, 10);
+        if (errno != 0 || end == s || *end != '\0' || val < 0 || val > 7) return -1;
+        *outFan = (int)val;
+        return 0;
+    }
+
+    static int parse_rpm(const char *s, double *outRpm) {
+        if (!s || *s == '\0') return -1;
+        errno = 0;
+        char *end = NULL;
+        double val = strtod(s, &end);
+        if (errno != 0 || end == s || *end != '\0' || !isfinite(val) || val < 0.0) return -1;
+        *outRpm = val;
+        return 0;
+    }
+
+    int main(int argc, char **argv) {
+        if (argc < 3) return 2;
+        int fan = 0;
+        if (parse_fan_index(argv[2], &fan) != 0) return 2;
+
+        io_service_t svc = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSMC"));
+        if (!svc) return 1;
+        io_connect_t conn = 0;
+        if (IOServiceOpen(svc, mach_task_self(), 0, &conn) != KERN_SUCCESS) { IOObjectRelease(svc); return 1; }
+
+        char mdKey[5], tgKey[5], mnKey[5], mxKey[5];
+        snprintf(mdKey, sizeof(mdKey), "F%dMd", fan);
+        snprintf(tgKey, sizeof(tgKey), "F%dTg", fan);
+        snprintf(mnKey, sizeof(mnKey), "F%dMn", fan);
+        snprintf(mxKey, sizeof(mxKey), "F%dMx", fan);
+
+        int rc = 0;
+        if (strcmp(argv[1], "set-auto") == 0 && argc == 3) {
+            uint8_t zero = 0;
+            if (smc_write_bytes(conn, mdKey, &zero, 1) != 0) {
+                rc = smc_update_force_mask(conn, fan, 0);
+            }
+        } else if (strcmp(argv[1], "set-rpm") == 0 && argc == 4) {
+            double req = 0.0;
+            if (parse_rpm(argv[3], &req) != 0) {
+                IOServiceClose(conn);
+                IOObjectRelease(svc);
+                return 2;
+            }
+            double mn = 1000.0, mx = 6000.0;
+            if (smc_read_val(conn, mnKey, &mn) != 0 || !isfinite(mn) || mn < 0.0) mn = 1000.0;
+            if (smc_read_val(conn, mxKey, &mx) != 0 || !isfinite(mx) || mx < mn) mx = fmax(mn, 6000.0);
+            if (req < mn) req = mn;
+            if (req > mx) req = mx;
+            uint8_t one = 1;
+            int modeRc = smc_write_bytes(conn, mdKey, &one, 1);
+            if (modeRc != 0) {
+                modeRc = smc_update_force_mask(conn, fan, 1);
+            }
+            rc = (modeRc == 0) ? smc_write_rpm(conn, tgKey, req) : -1;
+        } else {
+            rc = 2;
+        }
+
+        IOServiceClose(conn);
+        IOObjectRelease(svc);
+        return rc == 0 ? 0 : (rc == 2 ? 2 : 1);
+    }
+    """#
+}

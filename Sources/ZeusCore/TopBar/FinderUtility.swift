@@ -1,13 +1,17 @@
 import Foundation
 
-/// Pure state machine for Finder Cut & Paste (Cmd+X -> Cmd+Option+V) and DMG app installation planning.
+/// Pure state machine for Finder Cut & Paste (Cmd+X -> Cmd+Option+V), F2 Rename,
+/// Paste Image as PNG, and DMG app installation planning.
 ///
-/// Both switches launch off by default (`finder.cutPaste`, `finder.dmgInstall`).
+/// All switches launch off by default (`finder.cutPaste`, `finder.f2Rename`,
+/// `finder.pasteImageAsPNG`, `finder.dmgInstall`, `finder.dmgAutoWatch`).
 public enum FinderCutPastePolicy {
     public static let settingID = "finder.cutPaste"
+    public static let f2RenameSettingID = "finder.f2Rename"
+    public static let pasteImageAsPNGSettingID = "finder.pasteImageAsPNG"
     public static let finderBundleID = "com.apple.finder"
 
-    /// Accessibility roles where Cmd+X / Cmd+V belong to text editing, never file cutting.
+    /// Accessibility roles where Cmd+X / Cmd+V / F2 belong to text editing, never file commands.
     public static let textInputRoles: Set<String> = [
         "AXTextField",
         "AXTextArea",
@@ -22,6 +26,10 @@ public enum FinderCutPastePolicy {
         case rewriteCutToCopy
         /// Rewrite Cmd+V into Finder's native Move (Cmd+Option+V) and clear pending cut.
         case rewritePasteToMove
+        /// Rewrite F2 into Return so Finder starts inline file rename.
+        case rewriteF2ToReturn
+        /// Save clipboard image directly into the active Finder folder as a timestamped PNG.
+        case pasteImageAsPNG
     }
 
     public struct State: Equatable, Sendable {
@@ -65,6 +73,35 @@ public enum FinderCutPastePolicy {
             return .passThrough
         }
 
+        /// Evaluates F2 rename and Paste Image as PNG when Finder is frontmost outside text fields.
+        public static func evaluateExtraShortcut(
+            f2RenameEnabled: Bool,
+            pasteImageEnabled: Bool,
+            frontmostBundleID: String?,
+            focusedAXRole: String?,
+            keyCode: UInt16,
+            keyCharacter: String,
+            command: Bool,
+            option: Bool,
+            shift: Bool,
+            control: Bool,
+            clipboardHasImageWithoutFiles: Bool
+        ) -> ShortcutAction {
+            guard frontmostBundleID == FinderCutPastePolicy.finderBundleID else { return .passThrough }
+            if let role = focusedAXRole, FinderCutPastePolicy.textInputRoles.contains(role) {
+                return .passThrough
+            }
+            let noMods = !command && !option && !shift && !control
+            if f2RenameEnabled && noMods && keyCode == 120 {
+                return .rewriteF2ToReturn
+            }
+            let plainCommand = command && !option && !shift && !control
+            if pasteImageEnabled && plainCommand && keyCharacter.lowercased() == "v" && clipboardHasImageWithoutFiles {
+                return .pasteImageAsPNG
+            }
+            return .passThrough
+        }
+
         public mutating func clear() {
             cutPending = false
         }
@@ -74,6 +111,8 @@ public enum FinderCutPastePolicy {
 /// Pure DMG installation plan that preserves a rollback copy before replacing an existing installed app.
 public enum DMGInstallPolicy {
     public static let settingID = "finder.dmgInstall"
+    public static let autoWatchSettingID = "finder.dmgAutoWatch"
+    public static let optOutSentinel = ".zeus-no-install"
 
     public struct Plan: Equatable, Sendable {
         public var appName: String
@@ -87,6 +126,56 @@ public enum DMGInstallPolicy {
             self.destinationAppPath = destinationAppPath
             self.rollbackPath = rollbackPath
         }
+    }
+
+    public enum WatchDecision: Equatable, Sendable {
+        case ignore(reason: String)
+        case offerInstall(appName: String, requiresExplicitTrashConfirmation: Bool)
+    }
+
+    /// Evaluates whether a newly mounted volume should trigger the opt-in DMG install offer.
+    /// Respects `.zeus-no-install`, skips hidden/temp/system volumes, and forces explicit Trash
+    /// confirmation whenever the backing DMG is untagged and lives outside `~/Downloads`.
+    public static func evaluateMountedVolume(
+        autoWatchEnabled: Bool,
+        volumePath: String,
+        topLevelEntries: [String],
+        backingImagePath: String?,
+        downloadsDirectory: String,
+        hasQuarantineAttribute: Bool
+    ) -> WatchDecision {
+        guard autoWatchEnabled else { return .ignore(reason: "disabled") }
+        let trimmed = volumePath.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.hasPrefix("/Volumes/"), trimmed.count > "/Volumes/".count else {
+            return .ignore(reason: "not-user-volume")
+        }
+        let name = (trimmed as NSString).lastPathComponent
+        if name.hasPrefix(".")
+            || name.localizedCaseInsensitiveContains("Time Machine")
+            || name.localizedCaseInsensitiveContains("Recovery")
+            || name.localizedCaseInsensitiveContains("Xcode")
+            || name.localizedCaseInsensitiveContains("Simulator") {
+            return .ignore(reason: "system-or-hidden-volume")
+        }
+        if let dmg = backingImagePath {
+            if dmg.hasPrefix("/tmp/") || dmg.hasPrefix("/private/tmp/") || dmg.hasPrefix("/var/folders/")
+                || dmg.contains("/.") {
+                return .ignore(reason: "temp-or-hidden-image")
+            }
+        }
+        if topLevelEntries.contains(optOutSentinel) {
+            return .ignore(reason: "opt-out-sentinel")
+        }
+        guard let appBundle = topLevelEntries.first(where: { $0.hasSuffix(".app") && !$0.hasPrefix(".") }) else {
+            return .ignore(reason: "no-app-bundle")
+        }
+        let inDownloads: Bool = {
+            guard let dmg = backingImagePath, !downloadsDirectory.isEmpty else { return false }
+            let prefix = downloadsDirectory.hasSuffix("/") ? downloadsDirectory : (downloadsDirectory + "/")
+            return dmg.hasPrefix(prefix)
+        }()
+        let needsConfirm = !(inDownloads || hasQuarantineAttribute)
+        return .offerInstall(appName: appBundle, requiresExplicitTrashConfirmation: needsConfirm)
     }
 
     public static func makePlan(

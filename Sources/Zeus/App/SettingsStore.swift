@@ -313,8 +313,15 @@ final class SettingsStore {
         // It listens on the local network and advertises this Mac.
         "fling.enabled",
         // Mac utilities: always opt-in on this Mac, never turned on by an imported file.
-        "clipboard.autoClear", "clipboard.cleanLinks", "audio.headphoneQuiet",
-        "music.blockAutoLaunch", "bluetooth.offDuringSleep", "display.cursorKeys",
+        "clipboard.autoClear", "clipboard.cleanLinks",
+        "clipboard.clearOnSleep", "clipboard.clearOnLock", "clipboard.autoCleanURLs", "clipboard.persistHistory",
+        "shelf.nearCursorTray", "quickPanel.enabled",
+        "notch.downloadsSection", "notch.embeddedCamera",
+        "audio.headphoneQuiet",
+        "music.blockAutoLaunch", "music.blockMediaKeyOnly", "bluetooth.offDuringSleep",
+        "display.cursorKeys", "display.halfStepBrightness", "display.xdrHeadroom",
+        "fan.controlEnabled",
+        "keepAwake.onSelectedApps", "keepAwake.onACPower", "keepAwake.onExternalDisplay",
         "dock.preview", "dock.clickActions",
         "mouse.reverseWheel", "mouse.reverseHorizontal", "mouse.smoothScroll", "mouse.linearScroll",
         "mouse.linearAccel", "mouse.sideButtons", "mouse.buttonShortcuts", "mouse.buttonDragGestures",
@@ -323,10 +330,18 @@ final class SettingsStore {
         "windows.appSwitcher", "windows.edgeSnap", "windows.modifierDrag",
         "windows.greenButtonMaximize", "windows.fixedSpaceOrder", "windows.focusFollowsMouse",
         "windows.quitOnClose", "windows.quitProtection",
-        "finder.cutPaste", "finder.dmgInstall", "machine.alerts",
+        "finder.cutPaste", "finder.f2Rename", "finder.pasteImageAsPNG",
+        "finder.dmgInstall", "finder.dmgAutoWatch",
+        "capture.expiringLink.enabled",
+        "utils.cleaner.reminder",
+        "machine.alerts",
     ]
     /// Text/URL options an imported file may never set, because they direct outbound network requests.
-    static let neverImportedOptionIDs: Set<String> = ["about.updateFeedURL"]
+    static let neverImportedOptionIDs: Set<String> = [
+        "about.updateFeedURL",
+        "capture.expiringLink.endpointURL",
+        "capture.expiringLink.publicBaseURL",
+    ]
     /// Choices an imported file may never make, whatever it says, by option id. A person picks these on this Mac.
     static let neverChosenByImport: [String: Set<String>] = {
         var map: [String: Set<String>] = [

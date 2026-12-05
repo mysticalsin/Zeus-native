@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import IOKit.pwr_mgt
 import Observation
@@ -43,11 +44,11 @@ final class KeepAwakeSession {
     }
     /// End below this battery percent on battery power. 0 is Off.
     var batteryFloor = UserDefaults.standard.object(forKey: "keepAwake.batteryFloor") as? Int ?? 10 {
-        didSet { save(batteryFloor, "keepAwake.batteryFloor"); evaluate(); onRulesChange() }
+        didSet { save(batteryFloor, "keepAwake.batteryFloor"); evaluate(); if currentAutoTriggerConfig().anyEnabled { evaluateAutoTriggers() }; onRulesChange() }
     }
     /// End when the Mac reaches a critical thermal state.
     var endWhenHot = UserDefaults.standard.object(forKey: "keepAwake.endWhenHot") as? Bool ?? true {
-        didSet { save(endWhenHot, "keepAwake.endWhenHot"); evaluate(); onRulesChange() }
+        didSet { save(endWhenHot, "keepAwake.endWhenHot"); evaluate(); if currentAutoTriggerConfig().anyEnabled { evaluateAutoTriggers() }; onRulesChange() }
     }
     /// Length the Home cup starts. Nil is Indefinitely (saved as 0).
     var homeMinutes: Int? = KeepAwakeSession.storedHomeMinutes() {
@@ -203,6 +204,126 @@ final class KeepAwakeSession {
     private static func storedHomeMinutes() -> Int? {
         guard let minutes = UserDefaults.standard.object(forKey: "keepAwake.homeMinutes") as? Int else { return 30 }
         return minutes > 0 ? minutes : nil
+    }
+
+    /// Active automatic keep-awake trigger (selected app, AC power, or external display), nil when none is active.
+    private(set) var activeAutoTrigger: KeepAwakeTriggersPolicy.TriggerReason?
+
+    @ObservationIgnored private var autoSystemID: IOPMAssertionID = 0
+    @ObservationIgnored private var hasAutoSystem = false
+    @ObservationIgnored private var autoTriggerObservers: [NSObjectProtocol] = []
+    @ObservationIgnored private var autoLeaseTimer: Timer?
+
+    /// Reconciles opt-in Keep Awake triggers (selected apps, AC power, external displays).
+    /// Installs zero observers while all three triggers are off.
+    func syncAutoTriggers() {
+        guard !TopBarStyle.isSnapshot, !StartupPolicy.current.isQA else {
+            stopAutoTriggers()
+            return
+        }
+        let cfg = currentAutoTriggerConfig()
+        guard cfg.anyEnabled else {
+            stopAutoTriggers()
+            return
+        }
+        if autoTriggerObservers.isEmpty {
+            let ws = NSWorkspace.shared.notificationCenter
+            for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
+                autoTriggerObservers.append(ws.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.evaluateAutoTriggers() }
+                })
+            }
+            autoTriggerObservers.append(NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.evaluateAutoTriggers() }
+            })
+            autoTriggerObservers.append(NotificationCenter.default.addObserver(forName: ProcessInfo.thermalStateDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.evaluateAutoTriggers() }
+            })
+            autoLeaseTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.evaluateAutoTriggers() }
+            }
+        }
+        if cfg.onACPower {
+            PowerMonitor.shared.onAutoTriggerChange = { [weak self] in self?.evaluateAutoTriggers() }
+            PowerMonitor.shared.start(for: .autoTriggers)
+        } else {
+            PowerMonitor.shared.onAutoTriggerChange = {}
+            PowerMonitor.shared.stop(for: .autoTriggers)
+        }
+        evaluateAutoTriggers()
+    }
+
+    func stopAutoTriggers() {
+        PowerMonitor.shared.onAutoTriggerChange = {}
+        PowerMonitor.shared.stop(for: .autoTriggers)
+        let ws = NSWorkspace.shared.notificationCenter
+        for token in autoTriggerObservers {
+            ws.removeObserver(token)
+            NotificationCenter.default.removeObserver(token)
+        }
+        autoTriggerObservers.removeAll()
+        autoLeaseTimer?.invalidate()
+        autoLeaseTimer = nil
+        releaseAutoAssertion()
+        activeAutoTrigger = nil
+    }
+
+    private func currentAutoTriggerConfig() -> KeepAwakeTriggersPolicy.Config {
+        let store = SettingsStore.shared
+        return KeepAwakeTriggersPolicy.Config(
+            onSelectedApps: store.bool(KeepAwakeTriggersPolicy.onSelectedAppsSettingID),
+            triggerAppsRaw: store.string(KeepAwakeTriggersPolicy.triggerAppsSettingID),
+            onACPower: store.bool(KeepAwakeTriggersPolicy.onACPowerSettingID),
+            onExternalDisplay: store.bool(KeepAwakeTriggersPolicy.onExternalDisplaySettingID)
+        )
+    }
+
+    private func evaluateAutoTriggers() {
+        let cfg = currentAutoTriggerConfig()
+        guard cfg.anyEnabled else {
+            stopAutoTriggers()
+            return
+        }
+        let apps = NSWorkspace.shared.runningApplications
+        let bundles = Set(apps.compactMap(\.bundleIdentifier))
+        let names = Set(apps.compactMap(\.localizedName))
+        let battery = MenuBarMeterSampler.battery()
+        let onAC = !battery.onBattery
+        let hasExternal = NSScreen.screens.contains { screen in
+            guard let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID else { return false }
+            return CGDisplayIsBuiltin(id) == 0
+        }
+        let env = KeepAwakeTriggersPolicy.Environment(
+            runningBundleIDs: bundles,
+            runningAppNames: names,
+            onACPower: onAC,
+            hasExternalDisplay: hasExternal,
+            batteryPercent: battery.percent,
+            thermalCritical: ProcessInfo.processInfo.thermalState == .critical
+        )
+        let reason = KeepAwakeTriggersPolicy.activeTrigger(
+            config: cfg,
+            env: env,
+            batteryFloor: batteryFloor,
+            endWhenHot: endWhenHot
+        )
+        activeAutoTrigger = reason
+        if let reason {
+            // Reassert with a 5-minute lease so a crash never pins the Mac awake.
+            releaseAutoAssertion()
+            if create("PreventUserIdleSystemSleep", reason: reason.summary, timeout: Self.openEndedLease, into: &autoSystemID) {
+                hasAutoSystem = true
+            }
+        } else {
+            releaseAutoAssertion()
+        }
+    }
+
+    private func releaseAutoAssertion() {
+        if hasAutoSystem {
+            IOPMAssertionRelease(autoSystemID)
+            hasAutoSystem = false
+        }
     }
 
     private func create(_ type: String, reason: String, timeout: Double, into id: inout IOPMAssertionID) -> Bool {

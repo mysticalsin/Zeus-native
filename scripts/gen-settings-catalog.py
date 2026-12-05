@@ -278,10 +278,23 @@ S='agents'
 o(S,'Utilities','Auto-clear clipboard','toggle','-','Clears the system pasteboard after the chosen time if nothing newer was copied. Off until turned on.','missing','clipboard.autoClear','toggle',[],'false','live','Zeus addition. ChangeCount-safe auto-clear; off by default and never enabled by import.')
 o(S,'Utilities','Clear clipboard after','menu','-','How long a copied item stays on the pasteboard while auto-clear is on.','missing','clipboard.autoClearMinutes','choice',['1 min','5 min','15 min','30 min','1 hour'],'5 min','live','Zeus addition. Applies only while clipboard.autoClear is on.')
 o(S,'Utilities','Clean tracking parameters on paste','toggle','-','Strips utm and click-tracking query fields from http and https links when copying plain text.','missing','clipboard.cleanLinks','toggle',[],'false','live','Zeus addition. Off by default.')
-o(S,'Utilities','Lower speaker volume when headphones unplug','toggle','-','Drops Mac speaker volume to 40% when headphones disconnect.','missing','audio.headphoneQuiet','toggle',[],'false','live','Zeus addition. Off by default.')
+o(S,'Utilities','Lower speaker volume when headphones unplug','toggle','-','Drops Mac speaker volume to your chosen ceiling when headphones disconnect.','missing','audio.headphoneQuiet','toggle',[],'false','live','Zeus addition. Off by default.')
+o(S,'Utilities','Speaker ceiling after headphone unplug','menu','-','Maximum speaker volume applied when headphones disconnect while audio.headphoneQuiet is on.','missing','audio.headphoneQuietLevel','choice',['20%','30%','40%','50%'],'40%','live','Zeus addition.')
 o(S,'Utilities','Block accidental Apple Music launches','toggle','-','Stops media keys and Bluetooth devices from auto-launching Apple Music when no player is running.','missing','music.blockAutoLaunch','toggle',[],'false','live','Zeus addition. Off by default; includes timed escape hatch.')
+o(S,'Utilities','Only block Apple Music after a media key','toggle','-','Allows manual Finder or Dock launches of Apple Music while blocking launches triggered right after a media key.','missing','music.blockMediaKeyOnly','toggle',[],'false','live','Zeus addition. Off by default.')
 o(S,'Utilities','Turn Bluetooth off during sleep','toggle','-','Powers Bluetooth off when sleeping and restores it on wake; stays on in clamshell mode with Bluetooth input.','missing','bluetooth.offDuringSleep','toggle',[],'false','live','Zeus addition. Off by default; clamshell HID guarded.')
 o(S,'Utilities','Brightness keys follow pointer display','toggle','-','Steps hardware brightness on the display under the pointer using DisplayServices or DDC/CI.','missing','display.cursorKeys','toggle',[],'false','live','Zeus addition. Off by default.')
+o(S,'Utilities','Fine half-step brightness','toggle','-','Uses 1/32 steps instead of 1/16 steps when adjusting pointer-display brightness.','missing','display.halfStepBrightness','toggle',[],'false','live','Zeus addition. Off by default.')
+o(S,'Utilities','XDR extra brightness headroom','toggle','-','Unlocks extra EDR brightness headroom on Liquid Retina XDR panels and automatically steps down under heat or sleep.','missing','display.xdrHeadroom','toggle',[],'false','live','Zeus addition. Off by default; thermal safety guarded.')
+o(S,'Utilities','Fan control and temperature curves','toggle','-','Controls fan speed using manual RPM or a temperature curve via an opt-in helper; auto-restores macOS fan control on quit, sleep, or high temperature.','missing','fan.controlEnabled','toggle',[],'false','live','Zeus addition. Off by default; opt-in helper only.')
+o(S,'Utilities','Fan control mode','menu','-','Whether fans follow macOS Auto, manual RPM, or a temperature curve.','missing','fan.mode','choice',['Auto (macOS)','Manual RPM','Temperature curve'],'Auto (macOS)','live','Zeus addition.')
+o(S,'Utilities','Fan temperature curve preset','menu','-','Built-in temperature-to-RPM curve preset used in curve mode.','missing','fan.curvePreset','choice',['Silent','Balanced','Performance'],'Balanced','live','Zeus addition.')
+o(S,'Utilities','Manual fan target RPM','menu','-','Target fan speed used in Manual RPM mode, clamped to hardware min/max.','missing','fan.manualRPM','choice',['1500','2200','3000','3800','4500','5500'],'3000','live','Zeus addition.')
+o(S,'Utilities','Fan thermal safety limit','menu','-','Temperature at which Zeus immediately releases fans back to macOS automatic control.','missing','fan.safetyCutoffC','choice',['88°C','92°C','95°C','98°C'],'95°C','live','Zeus addition.')
+o(S,'Utilities','Keep awake while selected apps run','toggle','-','Automatically prevents idle sleep while any listed app is running.','missing','keepAwake.onSelectedApps','toggle',[],'false','live','Zeus addition. Off by default; respects battery and thermal guards.')
+o(S,'Utilities','Keep-awake trigger apps','text','-','Comma-separated app names or bundle IDs that hold the Mac awake while running.','missing','keepAwake.triggerApps','text',[],'','live','Zeus addition.')
+o(S,'Utilities','Keep awake while on AC power','toggle','-','Automatically prevents idle sleep while connected to AC power.','missing','keepAwake.onACPower','toggle',[],'false','live','Zeus addition. Off by default.')
+o(S,'Utilities','Keep awake while external display connected','toggle','-','Automatically prevents idle sleep while an external display is attached.','missing','keepAwake.onExternalDisplay','toggle',[],'false','live','Zeus addition. Off by default.')
 o(S,'Utilities','Dock window previews','toggle','-','Shows a clickable window strip when hovering a running app on the Dock.','missing','dock.preview','toggle',[],'false','live','Zeus addition. Off by default; needs Accessibility.')
 o(S,'Utilities','Dock icon click and scroll actions','toggle','-','Click active Dock icons to hide, minimize, or cycle windows; middle-click quits; scroll minimizes or raises.','missing','dock.clickActions','toggle',[],'false','live','Zeus addition. Off by default; needs Accessibility.')
 o(S,'Utilities','Active Dock icon click action','menu','-','What clicking the frontmost app icon on the Dock does while Dock click actions are on.','missing','dock.clickMode','choice',['Hide','Minimize','Cycle windows'],'Hide','live','Zeus addition. Applies while dock.clickActions is on.')
@@ -325,9 +338,34 @@ o(S,'Utilities','Super key tap action','menu','-','Action triggered when tapping
 o(S,'Utilities','Super key app exclusions','text','-','Comma-separated app names or bundle IDs where Super key passes through untouched.','missing','keyboard.superKeyExcludedApps','text',[],'','live','Zeus addition.')
 o(S,'Utilities','Auto-expand typed text snippets','toggle','-','Expands saved snippet triggers automatically as you type outside password fields.','missing','snippets.autoExpand','toggle',[],'false','live','Zeus addition. Off by default; AX secure-field guarded.')
 o(S,'Utilities','Finder cut and paste','toggle','-','Rewrites Command+X and Command+V in Finder file lists into Move, leaving text fields untouched.','missing','finder.cutPaste','toggle',[],'false','live','Zeus addition. Off by default; AX text-field safe.')
+o(S,'Utilities','Finder F2 rename','toggle','-','Pressing F2 on a selected item in Finder starts inline rename while leaving text fields untouched.','missing','finder.f2Rename','toggle',[],'false','live','Zeus addition. Off by default.')
+o(S,'Utilities','Paste copied image as PNG in Finder','toggle','-','Pressing Command+V in Finder when an image is on the clipboard saves it as a timestamped PNG in the active folder.','missing','finder.pasteImageAsPNG','toggle',[],'false','live','Zeus addition. Off by default.')
 o(S,'Utilities','Disk image (.dmg) install action on Shelf','toggle','-','Enables the explicit Install app from DMG action on Shelf disk images with rollback preservation.','missing','finder.dmgInstall','toggle',[],'false','live','Zeus addition. Off by default.')
-o(S,'Utilities','Machine load, GPU, fan, and network alerts','toggle','-','Raises notch alerts on sustained high CPU/GPU load, high fan speed, heat, or lost network.','missing','machine.alerts','toggle',[],'false','live','Zeus addition. Off by default.')
+o(S,'Utilities','Watch mounted disk images (.dmg) for install','toggle','-','Offers one-click install with rollback when a disk image containing an app is mounted; respects .zeus-no-install and asks before trashing untagged images outside Downloads.','missing','finder.dmgAutoWatch','toggle',[],'false','live','Zeus addition. Off by default.')
+o(S,'Utilities','Clear clipboard on sleep','toggle','-','Clears the system pasteboard automatically when the Mac goes to sleep.','missing','clipboard.clearOnSleep','toggle',[],'false','live','Zeus addition. Off by default.')
+o(S,'Utilities','Clear clipboard on screen lock','toggle','-','Clears the system pasteboard automatically when the screen locks.','missing','clipboard.clearOnLock','toggle',[],'false','live','Zeus addition. Off by default.')
+o(S,'Utilities','Clean tracking URLs automatically on copy','toggle','-','Automatically strips ad and analytics tracking parameters and unwraps click-tracker redirects when copying an http or https link.','missing','clipboard.autoCleanURLs','toggle',[],'false','live','Zeus addition. Off by default.')
+o(S,'Utilities','Persist text clipboard history locally','toggle','-','Saves non-concealed text and link clipboard entries locally on this Mac with owner-only file permissions.','missing','clipboard.persistHistory','toggle',[],'false','live','Zeus addition. Off by default.')
+o(S,'Utilities','Near-cursor floating Drop Shelf','toggle','-','Enables the floating near-cursor drop tray for files, parked text, and clean links with Share menu support.','missing','shelf.nearCursorTray','toggle',[],'false','live','Zeus addition. Off by default.')
+o(S,'Utilities','Quick Panel favorites palette','toggle','-','Enables the floating Quick Panel palette for instant 1-8 utility launches.','missing','quickPanel.enabled','toggle',[],'false','live','Zeus addition. Off by default.')
+o(S,'Utilities','Radial menu profile','menu','-','Chooses the action set and nested submenus shown in the pointer-centered Radial menu.','missing','utilities.radialProfile','choice',['Essentials','Windowing','Capture & Media'],'Essentials','live','Zeus addition.')
+o(S,'Utilities','Cleaning lock overlay style','menu','-','Chooses whether Cleaning Lock covers screens in opaque black or shows a compact floating indicator while locking input.','missing','cleaning.overlayStyle','choice',['Opaque Black','Compact Indicator'],'Opaque Black','live','Zeus addition.')
+o(S,'Utilities','Quit All excluded apps','text','-','Comma-separated app names or bundle identifiers kept open when running Quit All.','missing','utilities.quitExcludedApps','text',[],'','live','Zeus addition.')
+o(S,'Utilities','Recent Downloads strip in Notch Shelf','toggle','-','Shows recent files from ~/Downloads inside the Notch Shelf tab for quick drag, share, or reveal.','missing','notch.downloadsSection','toggle',[],'false','live','Zeus addition. Off by default.')
+o(S,'Utilities','Camera mirror shortcut in Notch Shelf','toggle','-','Shows a one-click camera mirror button in the Notch Shelf tab without opening the camera until clicked.','missing','notch.embeddedCamera','toggle',[],'false','live','Zeus addition. Off by default.')
+o(S,'Utilities','Extra Codex home directories','text','-','Colon- or comma-separated extra CODEX_HOME folders scanned locally for multi-account usage and banked resets.','missing','usage.extraCodexHomes','text',[],'','live','Zeus addition.')
+o(S,'Utilities','Machine load, GPU, fan, memory, disk, and network alerts','toggle','-','Raises notch alerts on sustained high CPU/GPU load, memory pressure, low disk space, high fan speed, heat, or lost network.','missing','machine.alerts','toggle',[],'false','live','Zeus addition. Off by default.')
+o(S,'Utilities','CPU alert threshold','menu','-','Sustained CPU utilization percentage that triggers a high-CPU alert.','missing','machine.alertCPUThreshold','choice',['80%','85%','90%','92%','95%'],'92%','live','Zeus addition.')
+o(S,'Utilities','Memory pressure alert threshold','menu','-','Sustained memory utilization percentage that triggers a memory pressure alert.','missing','machine.alertMemoryThreshold','choice',['80%','85%','90%','95%'],'90%','live','Zeus addition.')
+o(S,'Utilities','Temperature alert threshold','menu','-','Sustained hardware temperature that triggers a thermal alert.','missing','machine.alertTempThreshold','choice',['85°C','90°C','95°C','100°C'],'95°C','live','Zeus addition.')
+o(S,'Utilities','Low disk space alert threshold','menu','-','Minimum free root-volume disk space before raising a low-disk alert.','missing','machine.alertDiskLowGB','choice',['5 GB','10 GB','20 GB','50 GB','Off'],'10 GB','live','Zeus addition.')
 o(S,'Utilities','Camera preview window','toggle','-','Opens the live camera mirror preview. Off at launch; asks macOS for Camera only after you turn it on.','missing','camera.preview','toggle',[],'false','live','Zeus addition. Off by default and never enabled by import.')
+o(S,'Utilities','Upload captures to your own expiring-link endpoint','toggle','-','Enables explicit upload of edited screenshots and exported recordings to your own HTTPS S3, R2, or custom endpoint. Zero built-in cloud uploads.','missing','capture.expiringLink.enabled','toggle',[],'false','live','Zeus addition. Off by default; never enabled by import.')
+o(S,'Utilities','Expiring-link upload endpoint (HTTPS)','text','-','Your own HTTPS presigned S3/R2 or custom upload endpoint URL. Never imported from settings files.','missing','capture.expiringLink.endpointURL','text',[],'','live','Zeus addition. Never imported.')
+o(S,'Utilities','Expiring-link upload HTTP method','menu','-','HTTP method used when uploading to your configured endpoint.','missing','capture.expiringLink.method','choice',['PUT (Presigned S3/R2)','POST (Custom Endpoint)'],'PUT (Presigned S3/R2)','live','Zeus addition.')
+o(S,'Utilities','Expiring-link public base URL (optional HTTPS)','text','-','Optional HTTPS public base URL joined with the uploaded filename when your endpoint returns no JSON url field.','missing','capture.expiringLink.publicBaseURL','text',[],'','live','Zeus addition. Never imported.')
+o(S,'Utilities','Cleaner reminder','toggle','-','Shows an occasional local reminder to review old caches, logs, and orphaned containers in App Management. Off by default; never runs cleanup automatically.','missing','utils.cleaner.reminder','toggle',[],'false','live','Zeus addition. Off by default; never enabled by import.')
+o(S,'Utilities','Cleaner reminder schedule','menu','-','How often to show the local Cleaner reminder when turned on.','missing','utils.cleaner.reminderInterval','choice',['Weekly','Monthly'],'Weekly','live','Zeus addition.')
 
 S='shortcuts'
 o(S,'Utility shortcuts','Take over macOS shortcuts while active','toggle','-','Allows selected Zeus shortcuts marked takeover (such as Command-Tab or Command-Space) to override macOS shortcuts while turned on.','missing','shortcuts.takeoverMacOS','toggle',[],'false','live','Zeus addition. Off by default; releases shortcuts immediately when off.')
@@ -364,8 +402,15 @@ def validate_table():
               'present.physicalPointer', 'explanation.enabled',
               'pointing.sendScreenshot', 'pointing.textEntry', 'pointing.dictationFnControl', 'talk.drawOnScreen',
               'face.presence', 'tiling.enabled', 'fling.enabled', 'camera.preview',
-              'clipboard.autoClear', 'clipboard.cleanLinks', 'audio.headphoneQuiet',
-              'music.blockAutoLaunch', 'bluetooth.offDuringSleep', 'display.cursorKeys',
+              'clipboard.autoClear', 'clipboard.cleanLinks',
+              'clipboard.clearOnSleep', 'clipboard.clearOnLock', 'clipboard.autoCleanURLs', 'clipboard.persistHistory',
+              'shelf.nearCursorTray', 'quickPanel.enabled',
+              'notch.downloadsSection', 'notch.embeddedCamera',
+              'audio.headphoneQuiet',
+              'music.blockAutoLaunch', 'music.blockMediaKeyOnly', 'bluetooth.offDuringSleep',
+              'display.cursorKeys', 'display.halfStepBrightness', 'display.xdrHeadroom',
+              'fan.controlEnabled',
+              'keepAwake.onSelectedApps', 'keepAwake.onACPower', 'keepAwake.onExternalDisplay',
               'dock.preview', 'dock.clickActions',
               'windows.appSwitcher', 'windows.edgeSnap', 'windows.modifierDrag',
               'windows.greenButtonMaximize', 'windows.fixedSpaceOrder', 'windows.focusFollowsMouse',
@@ -374,7 +419,9 @@ def validate_table():
               'mouse.linearAccel', 'mouse.sideButtons', 'mouse.buttonShortcuts', 'mouse.buttonDragGestures',
               'mouse.threeFingerMiddleClick', 'mouse.debounce',
               'keyboard.debounce', 'keyboard.superKey', 'snippets.autoExpand', 'shortcuts.takeoverMacOS',
-              'finder.cutPaste', 'finder.dmgInstall', 'machine.alerts')
+              'finder.cutPaste', 'finder.f2Rename', 'finder.pasteImageAsPNG',
+              'finder.dmgInstall', 'finder.dmgAutoWatch',
+              'capture.expiringLink.enabled', 'utils.cleaner.reminder', 'machine.alerts')
     for key in opt_in:
         row = by_id.get(key)
         if row is None or row[8] != 'toggle' or row[10] != 'false':

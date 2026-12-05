@@ -12,10 +12,15 @@ final class MusicLaunchBlockerController {
 
     private var observers: [NSObjectProtocol] = []
     private var allowUntil: Date?
+    private var lastMediaKeyAt: Date?
     var hasActiveMedia: @MainActor () -> Bool = { false }
 
     var isEnabled: Bool {
         SettingsStore.shared.bool(MusicLaunchBlockerPolicy.settingID)
+    }
+
+    var mediaKeyOnly: Bool {
+        SettingsStore.shared.bool(MusicLaunchBlockerPolicy.mediaKeyOnlySettingID)
     }
 
     func sync() {
@@ -36,6 +41,7 @@ final class MusicLaunchBlockerController {
         }
         observers.removeAll()
         allowUntil = nil
+        lastMediaKeyAt = nil
     }
 
     /// Temporarily allows Apple Music to launch (for example when the owner intentionally clicks "Open Music anyway").
@@ -45,6 +51,9 @@ final class MusicLaunchBlockerController {
 
     /// Called by `SystemHUDEventTap` (on main run loop) to swallow playback keys when no media player is running.
     func shouldSwallowMediaKey(_ keyCode: Int) -> Bool {
+        if MusicLaunchBlockerPolicy.playbackKeyCodes.contains(keyCode) {
+            lastMediaKeyAt = Date()
+        }
         let running = hasActiveMedia() || Self.anyMediaPlayerRunning()
         return MusicLaunchBlockerPolicy.shouldSwallowMediaKey(
             enabled: isEnabled,
@@ -77,7 +86,9 @@ final class MusicLaunchBlockerController {
             enabled: isEnabled,
             bundleID: bundleID,
             allowUntil: allowUntil,
-            now: Date()
+            now: Date(),
+            mediaKeyOnly: mediaKeyOnly,
+            lastMediaKeyAt: lastMediaKeyAt
         ) else { return }
         _ = NSRunningApplication(processIdentifier: pid)?.terminate()
     }

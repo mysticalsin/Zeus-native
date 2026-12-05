@@ -1900,6 +1900,23 @@ private struct PermissionsPage: View {
                 }
             }
         }
+        let unused = context.permissions.unusedGrantedPermissions
+        if !unused.isEmpty {
+            GSCard("Unused permissions") {
+                ForEach(Array(unused.enumerated()), id: \.element.id) { index, kind in
+                    if index > 0 { GSDivider() }
+                    GSRow(
+                        symbol: "exclamationmark.shield",
+                        title: kind.rawValue,
+                        text: "Granted in macOS while every Zeus feature using it is turned off."
+                    ) {
+                        Button("Revoke...") { context.permissions.openRevokePane(for: kind) }
+                            .buttonStyle(GSButtonStyle())
+                            .accessibilityLabel("Open System Settings to revoke \(kind.rawValue)")
+                    }
+                }
+            }
+        }
         GSTrustedChatsCard()
     }
 

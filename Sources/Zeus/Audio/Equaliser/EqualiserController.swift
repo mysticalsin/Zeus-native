@@ -145,6 +145,9 @@ final class EqualiserController: EqualiserControlling {
         let stored = defaults.data(forKey: AppSoundBook.storageKey)
         let decoded = AppSoundBook.decode(stored)
         book = decoded.book
+        if let savedRoutes = defaults.dictionary(forKey: Self.outputOverridesStorageKey) as? [String: String] {
+            appOutputOverrides = savedRoutes
+        }
         if decoded.failed, let stored {
             savedSettingsUnreadable = true
             // The raw data is copied before any save, and an existing copy is never replaced.
@@ -223,8 +226,14 @@ final class EqualiserController: EqualiserControlling {
         return true
     }
 
+    private static let outputOverridesStorageKey = "equaliser.appOutputOverrides.v1"
+
     /// Optional per-app output device UID overrides routed through each app's private aggregate tap.
     @ObservationIgnored private var appOutputOverrides: [String: String] = [:]
+
+    func savedDeskRoute(for bundleID: String) -> String? {
+        appOutputOverrides[bundleID]
+    }
 
     /// Routes an app's audio through its private equaliser aggregate tap onto `outputUID` (or back to default when nil).
     func applyDeskRoute(bundleID: String, displayName: String, outputUID: String?) -> Bool {
@@ -255,6 +264,7 @@ final class EqualiserController: EqualiserControlling {
             persist()
         } else {
             appOutputOverrides.removeValue(forKey: id)
+            persist()
         }
         if state == .off {
             if targetUID != nil {
@@ -804,6 +814,11 @@ final class EqualiserController: EqualiserControlling {
     private func persist() {
         do {
             defaults.set(try book.encode(), forKey: AppSoundBook.storageKey)
+            if appOutputOverrides.isEmpty {
+                defaults.removeObject(forKey: Self.outputOverridesStorageKey)
+            } else {
+                defaults.set(appOutputOverrides, forKey: Self.outputOverridesStorageKey)
+            }
         } catch {
             message = "Saved settings could not be written."
         }

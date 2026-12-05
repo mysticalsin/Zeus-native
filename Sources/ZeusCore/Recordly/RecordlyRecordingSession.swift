@@ -14,17 +14,23 @@ public struct RecordlyRecordingAttempt: Hashable, Sendable {
 public struct RecordlyStartRequest: Equatable, Sendable {
     public let intent: RecordlySourceSelection.SelectionIntent
     public let systemAudio: Bool
+    public let microphone: Bool
+    public let regionCrop: RecordlyVerifiedRegionCrop?
     public let excludeZeusWindows: Bool
     public let directory: URL
 
     public init(
         intent: RecordlySourceSelection.SelectionIntent,
         systemAudio: Bool,
+        microphone: Bool = false,
+        regionCrop: RecordlyVerifiedRegionCrop? = nil,
         excludeZeusWindows: Bool,
         directory: URL
     ) {
         self.intent = intent
         self.systemAudio = systemAudio
+        self.microphone = microphone
+        self.regionCrop = regionCrop
         self.excludeZeusWindows = excludeZeusWindows
         self.directory = directory
     }
@@ -34,10 +40,12 @@ public struct RecordlyStartRequest: Equatable, Sendable {
 public struct RecordlyRecordingOutput: Equatable, Sendable {
     public let url: URL
     public let cursorSamples: [RecordlyCursorSample]
+    public let micAudioURL: URL?
 
-    public init(url: URL, cursorSamples: [RecordlyCursorSample]) {
+    public init(url: URL, cursorSamples: [RecordlyCursorSample], micAudioURL: URL? = nil) {
         self.url = url
         self.cursorSamples = cursorSamples
+        self.micAudioURL = micAudioURL
     }
 }
 

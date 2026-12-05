@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import Foundation
 import Observation
 import ZeusCore
@@ -166,6 +167,8 @@ final class RecordlyController {
     /// Where the current project's cursor samples sit on screen. Nil for window sources, restored projects, and any
     /// recording whose display moved; export then applies no zoom.
     @ObservationIgnored private var cursorSpace: RecordlyExportPlan.CursorSpace.Pending?
+    /// Verified display-local region crop supplied by the unified Capture Selector for Area recording.
+    @ObservationIgnored private var pendingRegionCrop: RecordlyVerifiedRegionCrop?
 
     private static func captureCursorSpace(for resolved: RecordlySourceSelection.ResolvedSource) -> (displayID: UInt32, space: RecordlyExportPlan.CursorSpace.Pending)? {
         guard resolved.kind == .display, let id = resolved.displayID,
@@ -202,7 +205,7 @@ final class RecordlyController {
     private func offerQueuedRecovery() {
         guard capturePhase == .idle, project == nil, !queuedRecoveries.isEmpty else { return }
         let next = queuedRecoveries.removeFirst()
-        finishRecording(url: next.output.url, samples: next.output.cursorSamples, attemptID: next.attemptID)
+        finishRecording(url: next.output.url, samples: next.output.cursorSamples, micAudioURL: next.output.micAudioURL, attemptID: next.attemptID)
         recoveryNotice = "\(next.message) The recording made so far was saved."
     }
 
@@ -599,21 +602,60 @@ final class RecordlyController {
         )
     }
 
+    func startAreaRecording(crop: RecordlyVerifiedRegionCrop, topBar: TopBarModel?) async {
+        guard phase == .idle else {
+            actionNotice = "Finish the current recording before starting an area capture."
+            return
+        }
+        if sourceKind != .display {
+            sourceKind = .display
+            sourcePicker.clearSelection()
+        }
+        refreshDisplays()
+        selectSource(.display(id: crop.displayID))
+        pendingRegionCrop = crop
+        await start(topBar: topBar)
+    }
+
     func start(topBar: TopBarModel?) async {
-        guard canStart, let selectionIntent = sourcePicker.selectionIntent else { return }
+        guard canStart, let selectionIntent = sourcePicker.selectionIntent else {
+            pendingRegionCrop = nil
+            return
+        }
         ExplanationAudioArbitration.yieldToNewCapture()
         guard RecordlyPermissionGate.screenRecordingReady() else {
+            pendingRegionCrop = nil
             let reason = RecordlyCaptureError.permissionDenied.localizedDescription
             sourcePicker.markDenied(reason: reason)
             topBar?.show(.permission("Screen Recording is off for Zeus.", pane: "Privacy_ScreenCapture"))
             return
         }
         actionNotice = nil
-        // Microphone capture is not implemented, so a project must never claim it.
-        audio.microphone = false
+        let crop = pendingRegionCrop
+        pendingRegionCrop = nil
+
+        var micReady = false
+        if audio.microphone {
+            switch AVCaptureDevice.authorizationStatus(for: .audio) {
+            case .authorized:
+                micReady = true
+            case .notDetermined:
+                micReady = await AVCaptureDevice.requestAccess(for: .audio)
+            case .denied, .restricted:
+                micReady = false
+            @unknown default:
+                micReady = false
+            }
+            if !micReady {
+                audio.microphone = false
+                actionNotice = "Microphone permission is off; recording without microphone track."
+            }
+        }
         let request = RecordlyStartRequest(
             intent: selectionIntent,
             systemAudio: audio.systemAudio,
+            microphone: micReady,
+            regionCrop: crop,
             excludeZeusWindows: exclusions().excludeZeusWindows,
             directory: Self.qaDirectory()
         )
@@ -633,7 +675,7 @@ final class RecordlyController {
             attemptMeta[attempt.id] = AttemptMeta(
                 source: captureSource,
                 audio: audio,
-                cursorSpace: Self.captureCursorSpace(for: resolved)
+                cursorSpace: crop == nil ? Self.captureCursorSpace(for: resolved) : nil
             )
             // Only the newest few are kept; older ones belong to results that were handled or can no longer arrive.
             if attemptMeta.count > 8, let oldest = attemptMeta.keys.min() { attemptMeta[oldest] = nil }
@@ -682,13 +724,13 @@ final class RecordlyController {
         }
         switch await session.stop() {
         case .finished(let output):
-            finishRecording(url: output.url, samples: output.cursorSamples, attemptID: currentAttemptID)
+            finishRecording(url: output.url, samples: output.cursorSamples, micAudioURL: output.micAudioURL, attemptID: currentAttemptID)
         case .failed, .ignored:
             break
         }
     }
 
-    private func finishRecording(url: URL, samples: [RecordlyCursorSample], attemptID: UInt64?) {
+    private func finishRecording(url: URL, samples: [RecordlyCursorSample], micAudioURL: URL? = nil, attemptID: UInt64?) {
         let meta = attemptID.flatMap { attemptMeta.removeValue(forKey: $0) }
         let pending = meta?.cursorSpace
         // Cleared first so no early return leaves a stale start time that could bring the Running page back.
@@ -698,8 +740,15 @@ final class RecordlyController {
             phase = .failed("The selected source could not be saved. Choose it again and retry.")
             return
         }
-        let finishedAudio = meta?.audio ?? self.audio
-        var built = RecordlyProject(source: finishedSource, audio: finishedAudio, rawMediaPath: url.path, cursorSamples: samples)
+        var finishedAudio = meta?.audio ?? self.audio
+        if micAudioURL == nil { finishedAudio.microphone = false }
+        var built = RecordlyProject(
+            source: finishedSource,
+            audio: finishedAudio,
+            rawMediaPath: url.path,
+            cursorSamples: samples,
+            micMediaPath: micAudioURL?.path
+        )
         built.applyAutoZoomFromClicks()
         built.export = exportSettings
         built.frameStyle = frameStyle
@@ -721,6 +770,9 @@ final class RecordlyController {
     /// Pinned descriptor for the current project's media (finalized or restored). The Controller owns and closes it;
     /// previews only borrow it. No path authority is kept beside it. Released on a new recording, restore, and reset.
     private(set) var mediaAuthority: RecordlyValidatedMedia?
+    /// Descriptor-pinned microphone sidecar under the same trusted recordings root.
+    private(set) var micMediaAuthority: RecordlyValidatedMedia?
+    private(set) var uploadingExpiringLink = false
     /// Why there is no preview, when `mediaAuthority` is nil.
     private(set) var previewUnavailableReason: String?
     /// Visible, separate from `phase`: the checkpoint could not be saved but the project is still in the editor.
@@ -738,11 +790,17 @@ final class RecordlyController {
         previewUnavailableReason = media == nil ? (reason ?? "No trusted recording is available to preview.") : nil
     }
 
+    private func setMicMediaAuthority(_ media: RecordlyValidatedMedia?) {
+        if let previous = micMediaAuthority, previous !== media { previous.close() }
+        micMediaAuthority = media
+    }
+
     /// Pins the project's media under the trusted root. Media outside it (including the temp fallback) gets no
     /// authority and a visible reason; the editor still opens and nothing is copied or deleted.
     private func acquireMediaAuthority(for project: RecordlyProject) {
         guard let store = Self.checkpointStore() else {
             setMediaAuthority(nil, reason: "Zeus's recordings folder is unavailable, so this recording cannot be previewed.")
+            setMicMediaAuthority(nil)
             return
         }
         do {
@@ -750,12 +808,18 @@ final class RecordlyController {
         } catch {
             setMediaAuthority(nil, reason: "Preview unavailable: \(error.localizedDescription)")
         }
+        if let micPath = project.micMediaPath {
+            setMicMediaAuthority(try? store.openValidatedMedia(rawPath: micPath))
+        } else {
+            setMicMediaAuthority(nil)
+        }
     }
 
     /// Drops everything bound to the current project: authority, pending save, and warning.
     private func discardProjectBindings(reason: String) {
         abandonExport()
         setMediaAuthority(nil, reason: reason)
+        setMicMediaAuthority(nil)
         checkpointFlow.discardPending()
         checkpointWarning = nil
     }
@@ -783,7 +847,8 @@ final class RecordlyController {
     /// True when a restored editor or a visible failure was set, so the caller skips the provider.
     private func restoreCheckpointIfNeeded() -> Bool {
         guard phase == .idle, project == nil else { return false }
-        switch checkpointFlow.restoreIfNeeded(store: Self.checkpointStore()) {
+        let store = Self.checkpointStore()
+        switch checkpointFlow.restoreIfNeeded(store: store) {
         case .skipped, .noCheckpoint:
             return false
         case .restored(let restored, let media):
@@ -793,6 +858,11 @@ final class RecordlyController {
             frameStyle = restored.frameStyle
             cursorSpace = nil
             setMediaAuthority(media, reason: nil)
+            if let micPath = restored.micMediaPath, let store {
+                setMicMediaAuthority(try? store.openValidatedMedia(rawPath: micPath))
+            } else {
+                setMicMediaAuthority(nil)
+            }
             checkpointWarning = nil
             lastMediaURL = FileManager.default.fileExists(atPath: restored.rawMediaPath)
                 ? URL(fileURLWithPath: restored.rawMediaPath)
@@ -803,6 +873,88 @@ final class RecordlyController {
         case .failed(let reason):
             phase = .failed(reason)
             return true
+        }
+    }
+
+    func setMicMuted(_ muted: Bool) {
+        guard var current = project else { return }
+        current.audioMix.micMuted = muted
+        project = current
+    }
+
+    func setSystemAudioMuted(_ muted: Bool) {
+        guard var current = project else { return }
+        current.audioMix.systemAudioMuted = muted
+        project = current
+    }
+
+    func addCutRange(start: Double, end: Double) {
+        guard var current = project, end > start else { return }
+        current.cutRanges.append(RecordlyCutRange(start: start, end: end))
+        project = current
+    }
+
+    /// Adds a middle cut range using the live elapsed time, or asynchronously probes the pinned clip's duration on restored projects.
+    func addDefaultMiddleCut() {
+        if elapsed >= 0.5 {
+            addCutRange(start: elapsed * 0.35, end: elapsed * 0.65)
+            return
+        }
+        guard let media = mediaAuthority, !media.isReleased,
+              let loader = RecordlyMediaResourceLoader(media: media, purpose: .preview) else {
+            let fallback = max(3.0, project?.trimEnd ?? 3.0)
+            addCutRange(start: fallback * 0.35, end: fallback * 0.65)
+            return
+        }
+        Task { @MainActor [weak self] in
+            defer { loader.invalidate() }
+            let asset = loader.makeAsset()
+            let seconds = (try? await asset.load(.duration).seconds) ?? 3.0
+            let dur = seconds.isFinite && seconds >= 0.5 ? seconds : 3.0
+            self?.elapsed = dur
+            self?.addCutRange(start: dur * 0.35, end: dur * 0.65)
+        }
+    }
+
+    func clearCutRanges() {
+        guard var current = project else { return }
+        current.cutRanges.removeAll()
+        project = current
+    }
+
+    func addBlurRegion(x: Double, y: Double, width: Double, height: Double) {
+        guard var current = project else { return }
+        current.blurRegions.append(RecordlyBlurRegion(x: x, y: y, width: width, height: height))
+        project = current
+    }
+
+    func clearBlurRegions() {
+        guard var current = project else { return }
+        current.blurRegions.removeAll()
+        project = current
+    }
+
+    func uploadExportedToExpiringLink(_ url: URL) {
+        guard !uploadingExpiringLink else { return }
+        uploadingExpiringLink = true
+        let contentType = url.pathExtension.lowercased() == "gif" ? "image/gif" : "video/mp4"
+        actionNotice = "Uploading \(url.lastPathComponent)..."
+        Task { @MainActor [weak self] in
+            let result = await ExpiringLinkUploader.upload(fileURL: url, contentType: contentType)
+            guard let self else { return }
+            self.uploadingExpiringLink = false
+            switch result {
+            case .success(let link):
+                if let topBar = NotchControllerBridge.controller?.topBar {
+                    ScreenUtilitiesController.copyPlainString(link, topBar: topBar)
+                } else {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(link, forType: .string)
+                }
+                self.actionNotice = "Copied link: \(link)"
+            case .failure(let err):
+                self.actionNotice = err.localizedDescription
+            }
         }
     }
 
@@ -824,6 +976,7 @@ final class RecordlyController {
         applyCheckpointCommit(checkpointFlow.finalize(
             project: project, mediaURL: URL(fileURLWithPath: project.rawMediaPath), store: Self.checkpointStore()
         ))
+        let validatedMic = (micMediaAuthority?.isReleased == false) ? micMediaAuthority : nil
         let request = RecordlyExportRequest(
             media: media,
             settings: exportSettings,
@@ -831,7 +984,11 @@ final class RecordlyController {
             trimEnd: project.trimEnd,
             zoomRegions: project.zoomRegions,
             cursorSamples: project.cursorSamples,
-            cursorSpace: cursorSpace
+            cursorSpace: cursorSpace,
+            micMedia: validatedMic,
+            audioMix: project.audioMix,
+            cutRanges: project.cutRanges,
+            blurRegions: project.blurRegions
         )
         exportGeneration += 1
         let generation = exportGeneration
@@ -963,6 +1120,9 @@ final class RecordlyController {
             try RecordlyDiscard.removeCheckpointRecord(store)
             if deleteMedia, let path = project?.rawMediaPath {
                 try RecordlyDiscard.removeMedia(store, rawPath: path)
+            }
+            if deleteMedia, let micPath = project?.micMediaPath {
+                try? RecordlyDiscard.removeMedia(store, rawPath: micPath)
             }
         } catch {
             checkpointWarning = "The recording could not be discarded: \(error.localizedDescription)"

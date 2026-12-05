@@ -144,14 +144,15 @@ public struct SoundDeskNotch: Equatable, Sendable {
         self.routes = routes
     }
 
-    public static func make(_ state: SoundDesk.State) -> SoundDeskNotch {
-        let readout = SoundDeskReadout.make(state)
+    public static func make(_ state: SoundDesk.State, showAll: Bool = false) -> SoundDeskNotch {
+        let readout = SoundDeskReadout.make(state, showAll: showAll)
         let rows = Dictionary(uniqueKeysWithValues: readout.rows.map { ($0.id, $0) })
         guard readout.visible else {
             return SoundDeskNotch(visible: false, title: "", microphone: nil, lanes: [], more: nil, empty: nil,
                                   warning: nil, routes: state.routes)
         }
-        let lanes = state.lanes.prefix(SoundDesk.readoutLimit).compactMap { lane -> Lane? in
+        let sourceLanes = showAll ? state.lanes : Array(state.lanes.prefix(SoundDesk.readoutLimit))
+        let lanes = sourceLanes.compactMap { lane -> Lane? in
             guard let row = rows["app:\(lane.id)"] else { return nil }
             let outputName = lane.outputUID.flatMap { uid in state.routes.first { $0.uid == uid }?.name } ?? "Default"
             return Lane(id: lane.id, title: row.title, value: row.value, accessibilityLabel: row.accessibilityLabel,
@@ -169,6 +170,7 @@ public enum SoundDeskRowAction: Equatable, Sendable {
     case toggleMute(id: String)
     case pin(id: String)
     case unpin(id: String)
+    case movePinned(id: String, before: String?)
     case chooseOutput(id: String, uid: String?)
     case requestMicMute
     case requestMicLive
@@ -181,6 +183,7 @@ public enum SoundDeskRows {
         case .toggleMute(let id): .toggleMute(id: id)
         case .pin(let id): .pin(id: id)
         case .unpin(let id): .unpin(id: id)
+        case .movePinned(let id, let before): .movePinned(id: id, before: before)
         case .chooseOutput(let id, let uid): .chooseOutput(id: id, uid: uid)
         case .requestMicMute: .requestMicMute
         case .requestMicLive: .requestMicLive
