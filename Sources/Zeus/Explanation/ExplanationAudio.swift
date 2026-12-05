@@ -40,6 +40,9 @@ final class ExplanationPreparedAudio: @unchecked Sendable {
     deinit { try? FileManager.default.removeItem(at: directory) }
 }
 
+/// One explanation beat. Phrase clocks and visual cues are `SpeechCueSession`
+/// (`scheduleCue(at:)`, `onPhraseBoundary`) on the talk `Speaker`. This renderer
+/// stays the installed-voice path, including `AVSpeechSynthesizer.write`.
 @MainActor
 protocol SpeechOutputProvider: AnyObject {
     func render(_ request: ExplanationSpeechRequest) async throws -> ExplanationPreparedAudio
