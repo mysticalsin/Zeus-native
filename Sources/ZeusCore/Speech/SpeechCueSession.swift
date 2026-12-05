@@ -246,6 +246,70 @@ public struct CueTimingReport: Equatable, Sendable {
     }
 }
 
+/// Which clock the pen may use. Speech time wins while the player timeline is live.
+public struct SpeechDrawClock: Equatable, Sendable {
+    public var elapsed: Double
+    public var quality: AlignmentQuality
+    /// True when the pen must stay on `elapsed` instead of a wall clock.
+    public var frozen: Bool
+    /// No speech clock. The caller may use the phrase-gap schedule.
+    public var usePhraseSchedule: Bool
+
+    public init(elapsed: Double, quality: AlignmentQuality, frozen: Bool, usePhraseSchedule: Bool) {
+        self.elapsed = elapsed
+        self.quality = quality
+        self.frozen = frozen
+        self.usePhraseSchedule = usePhraseSchedule
+    }
+
+    public static func choose(playhead: Double, state: PlaybackTransportState, timingAvailable: Bool,
+                              speechEnabled: Bool, frozen: Double) -> SpeechDrawClock {
+        let held = frozen.isFinite && frozen >= 0 ? frozen : 0
+        if !speechEnabled {
+            return SpeechDrawClock(elapsed: held, quality: .staticFallback, frozen: true, usePhraseSchedule: true)
+        }
+        guard playhead.isFinite, playhead >= 0 else {
+            return SpeechDrawClock(elapsed: held, quality: .staticFallback, frozen: true, usePhraseSchedule: false)
+        }
+        if !timingAvailable || state == .paused || state == .failed || state == .outputUnavailable || state == .canceled {
+            let quality: AlignmentQuality = (state == .failed || state == .outputUnavailable) ? .staticFallback : .boundaryCallback
+            return SpeechDrawClock(elapsed: held, quality: quality, frozen: true, usePhraseSchedule: false)
+        }
+        if state == .playing || state == .buffering {
+            return SpeechDrawClock(elapsed: playhead, quality: .phrase, frozen: false, usePhraseSchedule: false)
+        }
+        return SpeechDrawClock(elapsed: held, quality: .boundaryCallback, frozen: true, usePhraseSchedule: false)
+    }
+}
+
+/// Sample index for a seek. The player can only rewind audio it still holds.
+public struct PlaybackSeek: Equatable, Sendable {
+    public var frame: Int
+    public var available: Bool
+
+    public init(frame: Int, available: Bool) {
+        self.frame = frame
+        self.available = available
+    }
+
+    public static func frame(at seconds: Double, sampleRate: Double, availableFrames: Int) -> PlaybackSeek {
+        guard seconds.isFinite, seconds >= 0, sampleRate.isFinite, sampleRate > 0, availableFrames >= 0 else {
+            return PlaybackSeek(frame: 0, available: false)
+        }
+        let raw = Int((seconds * sampleRate).rounded(.down))
+        let clamped = min(max(0, raw), availableFrames)
+        return PlaybackSeek(frame: clamped, available: raw <= availableFrames)
+    }
+}
+
+/// Mic and speaker levels share one 0...1 scale so echo can be compared.
+public enum SpeechLevelScale {
+    public static func unit(rms: Double) -> Double {
+        guard rms.isFinite, rms > 0 else { return 0 }
+        return min(max((rms - 0.008) * 10.2, 0), 1)
+    }
+}
+
 /// Speech timeline plus the cues siblings schedule against it.
 public final class SpeechCueSession {
     public let clock: ManualPlaybackClock
