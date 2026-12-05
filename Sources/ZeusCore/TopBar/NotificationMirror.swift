@@ -21,11 +21,22 @@ public enum NotificationMirror {
     public static var databaseURL: URL {
         let sequoia = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Group Containers/group.com.apple.usernoted/db2/db")
-        if FileManager.default.isReadableFile(atPath: sequoia.path) { return sequoia }
-        if let legacy = legacyDatabaseURL(), FileManager.default.isReadableFile(atPath: legacy.path) {
+        // Prefer a real open(2) over isReadableFile / access(2): TCC can lie about readability
+        // while still blocking the open that SQLite needs.
+        if canOpenReadOnly(sequoia.path) { return sequoia }
+        if let legacy = legacyDatabaseURL(), canOpenReadOnly(legacy.path) {
             return legacy
         }
         return sequoia
+    }
+
+    /// Full Disk Access as a real read: the notification store when present, otherwise Safari
+    /// Bookmarks (a TCC-protected file). Never uses `access(2)` / `isReadableFile`.
+    public static func hasFullDiskAccess() -> Bool {
+        if canOpenReadOnly(databaseURL.path) { return true }
+        let bookmarks = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Safari/Bookmarks.plist")
+        return canOpenReadOnly(bookmarks.path)
     }
 
     /// macOS 14 and earlier store Notification Center's `db2/db` under `DARWIN_USER_DIR`.
@@ -60,13 +71,27 @@ public enum NotificationMirror {
     public static func recent(limit: Int = 30, muted: Set<String> = [], url: URL = databaseURL) -> Result<[MirroredNotification], Failure> {
         let direct = queryDatabase(at: url, limit: limit, muted: muted, immutable: false)
         if case .success = direct { return direct }
+        let fda = hasFullDiskAccess()
+        let storePresent = FileManager.default.fileExists(atPath: url.path)
+        // FDA granted but the store file is gone (or not created yet on this Mac): empty history,
+        // not a Full Disk Access wall. Without FDA, a missing path usually means TCC hid the file.
+        if !storePresent {
+            return fda ? .success([]) : .failure(.noAccess)
+        }
         // WAL-mode stores in protected Group Containers can return SQLITE_CANTOPEN when SQLite tries
         // to create or mmap `-shm` in read-only mode even though Full Disk Access allows reading the files.
-        guard canOpenReadOnly(url.path) else { return direct }
+        guard canOpenReadOnly(url.path) else {
+            return fda ? .failure(.unreadable) : .failure(.noAccess)
+        }
         if let snap = queryCopiedSnapshot(from: url, limit: limit, muted: muted), case .success = snap {
             return snap
         }
-        return queryDatabase(at: url, limit: limit, muted: muted, immutable: true)
+        let immutable = queryDatabase(at: url, limit: limit, muted: muted, immutable: true)
+        if case .success = immutable { return immutable }
+        // File is openable under FDA but SQLite still failed: not a permissions prompt.
+        if fda, case .failure(.noAccess) = immutable { return .failure(.unreadable) }
+        if fda, case .failure(.noAccess) = direct { return .failure(.unreadable) }
+        return immutable
     }
 
     private static func canOpenReadOnly(_ path: String) -> Bool {
