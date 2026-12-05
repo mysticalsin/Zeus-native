@@ -487,4 +487,41 @@ import Testing
         #expect(frame.onsets.isEmpty)
         #expect(session.clock.sample.generation != generation)
     }
+
+    @Test func speechDrawClockFollowsThePlayheadAndFreezesWithoutIt() {
+        let playing = SpeechDrawClock.choose(playhead: 1.2, state: .playing, timingAvailable: true, speechEnabled: true, frozen: 0.4)
+        #expect(playing.elapsed == 1.2)
+        #expect(playing.quality == .phrase)
+        #expect(!playing.frozen)
+        #expect(!playing.usePhraseSchedule)
+        let paused = SpeechDrawClock.choose(playhead: 2, state: .paused, timingAvailable: true, speechEnabled: true, frozen: 1.2)
+        #expect(paused.frozen)
+        #expect(paused.elapsed == 1.2)
+        let silent = SpeechDrawClock.choose(playhead: 0, state: .waiting, timingAvailable: true, speechEnabled: false, frozen: 0)
+        #expect(silent.usePhraseSchedule)
+        #expect(silent.quality == .staticFallback)
+        let unavailable = SpeechDrawClock.choose(playhead: 3, state: .playing, timingAvailable: false, speechEnabled: true, frozen: 1.2)
+        #expect(unavailable.frozen)
+        #expect(unavailable.elapsed == 1.2)
+    }
+
+    @Test func seekFrameStaysInsideRetainedAudio() {
+        let inside = PlaybackSeek.frame(at: 0.5, sampleRate: 24_000, availableFrames: 24_000)
+        #expect(inside.available)
+        #expect(inside.frame == 12_000)
+        let past = PlaybackSeek.frame(at: 2, sampleRate: 24_000, availableFrames: 24_000)
+        #expect(!past.available)
+        #expect(past.frame == 24_000)
+        let bad = PlaybackSeek.frame(at: .nan, sampleRate: 24_000, availableFrames: 100)
+        #expect(!bad.available)
+    }
+
+    @Test func speakerAndMicLevelsShareOneScale() {
+        #expect(SpeechLevelScale.unit(rms: 0) == 0)
+        #expect(SpeechLevelScale.unit(rms: 0.008) == 0)
+        let loud = SpeechLevelScale.unit(rms: 0.2)
+        #expect(loud > 0.5)
+        #expect(loud <= 1)
+        #expect(!SpeechEchoGate.acceptsUserSpeech(inputLevel: loud, outputLevel: loud, outputActive: true))
+    }
 }

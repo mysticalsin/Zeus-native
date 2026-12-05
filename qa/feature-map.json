@@ -7873,6 +7873,18 @@
             {
               "file": "Tests/ZeusCoreTests/SpeechCueSchedulerTests.swift",
               "function": "timingReportMarksAShortSamplePreliminary"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SpeechCueSchedulerTests.swift",
+              "function": "speechDrawClockFollowsThePlayheadAndFreezesWithoutIt"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SpeechCueSchedulerTests.swift",
+              "function": "seekFrameStaysInsideRetainedAudio"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SpeechCueSchedulerTests.swift",
+              "function": "speakerAndMicLevelsShareOneScale"
             }
           ]
         },

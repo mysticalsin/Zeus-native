@@ -176,7 +176,14 @@ final class UltronAudioChain {
     private(set) var scheduledSeconds: Double = 0
     /// Frames queued on the 24 kHz player. Phrase ranges are differences of this counter.
     private(set) var scheduledFrames: Int = 0
+    /// Recent output level on the microphone's 0...1 scale. Zero when nothing is queued.
+    private(set) var outputLevel: Double = 0
     var outputSampleRate: Double { Self.format.sampleRate }
+    /// PCM still held for a seek, capped at 90 seconds. Not a recording of the user.
+    private var retained: [AVAudioPCMBuffer] = []
+    private var retainedFrames = 0
+    private var retainScheduledAudio = true
+    private static let maxRetainedFrames = 24_000 * 90
     /// Main-actor sample of the player timeline. Nil means the node has no render time.
     var onMediaClock: ((Double?, Double) -> Void)?
     /// The output device changed. The cue clock freezes, then continues after the next render sample.
@@ -212,6 +219,9 @@ final class UltronAudioChain {
         ledger.reset()
         scheduledSeconds = 0
         scheduledFrames = 0
+        outputLevel = 0
+        retained.removeAll()
+        retainedFrames = 0
         carry = nil
         if engine.isRunning { engine.stop() }
         wired = false
@@ -255,6 +265,8 @@ final class UltronAudioChain {
         guard buffer.frameLength > 0, let converted = Self.convert(buffer), prepare() else { return false }
         Self.publishOrbBands(from: converted)
         if firstScheduledAt == nil { firstScheduledAt = Date() }
+        if retainScheduledAudio { remember(converted) }
+        outputLevel = SpeechLevelScale.unit(rms: Self.rms(converted))
         scheduledSeconds += Double(converted.frameLength) / converted.format.sampleRate
         scheduledFrames += Int(converted.frameLength)
         let generation = pending.increment()
@@ -327,9 +339,74 @@ final class UltronAudioChain {
         ledger.reset()
         scheduledSeconds = 0
         scheduledFrames = 0
+        outputLevel = 0
+        retained.removeAll()
+        retainedFrames = 0
         player.volume = muted ? 0 : 1
         carry = nil
         firstScheduledAt = nil
+    }
+
+    /// Rewinds to audio this turn still holds. False when that audio was not retained.
+    func seekPlayback(to seconds: Double) -> Bool {
+        let point = PlaybackSeek.frame(at: seconds, sampleRate: outputSampleRate, availableFrames: retainedFrames)
+        guard point.available, !retained.isEmpty else { return false }
+        let buffers = retained
+        player.stop()
+        pending.reset()
+        ledger.reset()
+        scheduledSeconds = 0
+        scheduledFrames = 0
+        retainScheduledAudio = false
+        defer { retainScheduledAudio = true }
+        var cursor = 0
+        for buffer in buffers {
+            let frames = Int(buffer.frameLength)
+            if cursor + frames <= point.frame {
+                cursor += frames
+                continue
+            }
+            let piece: AVAudioPCMBuffer
+            if cursor < point.frame {
+                guard let slice = Self.slice(buffer, fromFrame: point.frame - cursor) else { return false }
+                piece = slice
+            } else {
+                piece = buffer
+            }
+            guard schedule(piece) else { return false }
+            cursor += frames
+        }
+        return true
+    }
+
+    private func remember(_ buffer: AVAudioPCMBuffer) {
+        let frames = Int(buffer.frameLength)
+        guard frames > 0, retainedFrames + frames <= Self.maxRetainedFrames else { return }
+        retained.append(buffer)
+        retainedFrames += frames
+    }
+
+    private static func rms(_ buffer: AVAudioPCMBuffer) -> Double {
+        guard let channel = buffer.floatChannelData?[0] else { return 0 }
+        let count = Int(buffer.frameLength)
+        guard count > 0 else { return 0 }
+        var sum = 0.0
+        for index in 0..<count {
+            let sample = Double(channel[index])
+            sum += sample * sample
+        }
+        return (sum / Double(count)).squareRoot()
+    }
+
+    private static func slice(_ buffer: AVAudioPCMBuffer, fromFrame frame: Int) -> AVAudioPCMBuffer? {
+        let total = Int(buffer.frameLength)
+        guard frame >= 0, frame < total, let source = buffer.floatChannelData?[0] else { return nil }
+        let count = total - frame
+        guard let out = AVAudioPCMBuffer(pcmFormat: buffer.format, frameCapacity: AVAudioFrameCount(count)),
+              let destination = out.floatChannelData?[0] else { return nil }
+        out.frameLength = AVAudioFrameCount(count)
+        for index in 0..<count { destination[index] = source[frame + index] }
+        return out
     }
 
     /// Lowers Zeus's own speech. The fraction is `SpeechBargeInDecision.duckFraction`. Mute stays mute.

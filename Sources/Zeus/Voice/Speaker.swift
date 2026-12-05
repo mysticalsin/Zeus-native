@@ -21,6 +21,10 @@ protocol LineSpeaking: AnyObject {
     func pauseSpeechCues()
     func resumeSpeechCues()
     func seekSpeechCues(to mediaTime: Double) -> CueFrame
+    /// True when drawings must follow `sampleSpeechCues` instead of a wall clock.
+    var drivesSpeechClock: Bool { get }
+    /// Recent speaker level on the same 0...1 scale as the microphone.
+    var outputLevel: Double { get }
 }
 
 extension LineSpeaking {
@@ -42,6 +46,8 @@ extension LineSpeaking {
     func pauseSpeechCues() {}
     func resumeSpeechCues() {}
     func seekSpeechCues(to mediaTime: Double) -> CueFrame { .idle }
+    var drivesSpeechClock: Bool { false }
+    var outputLevel: Double { 0 }
 }
 
 /// Speaks reply sentences. `UltronEngineRouter` picks the engine (ElevenLabs, OpenAI, Kokoro, then the
@@ -318,8 +324,15 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
 
     @discardableResult
     func seekSpeechCues(to mediaTime: Double) -> CueFrame {
-        speechCues.seek(to: mediaTime)
+        let frame = speechCues.seek(to: mediaTime)
+        if chain.seekPlayback(to: mediaTime) {
+            _ = speechCues.noteDeviceChange()
+        }
+        return frame
     }
+
+    var drivesSpeechClock: Bool { true }
+    var outputLevel: Double { chain.outputLevel }
 
     // MARK: Choosing and playing
 
