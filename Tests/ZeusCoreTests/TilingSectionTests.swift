@@ -42,7 +42,7 @@ extension TilingSectionTests {
             #expect(TopBarTab.allCases.last == .tiling)
             #expect(TopBarTab.allCases.dropLast().last == .waves)
             #expect(TopBarTab.tiling.title == "Tiling")
-            #expect(TopBarTab.tiling.symbol == "rectangle.split.2x2.fill")
+            #expect(TopBarTab.tiling.symbol == "macwindow.on.rectangle")
             #expect(TopBarTab.tiling.help == "Tiling: arrange your windows from the keyboard")
             #expect(TopBarTab(rawValue: "tiling") == .tiling)
         }
@@ -51,9 +51,11 @@ extension TilingSectionTests {
             #expect(TopBarLayout.defaultRow[0] == .home)
             #expect(TopBarLayout.defaultRow[1] == .tiling)
             #expect(TopBarLayout.defaultRow[2] == .agents)
-            #expect(TopBarLayout.defaultRow.count == 14)
-            #expect(TopBarLayout.standard.tabs.prefix(14).elementsEqual(TopBarLayout.defaultRow))
-            #expect(GlanceTabRow.visible(TopBarLayout.standard.tabs, selected: .home) == TopBarLayout.defaultRow)
+            #expect(TopBarLayout.defaultRow.count == 13)
+            #expect(!TopBarLayout.defaultRow.contains(.todo))
+            #expect(TopBarLayout.standard.tabs.prefix(13).elementsEqual(TopBarLayout.defaultRow))
+            #expect(Array(GlanceTabRow.visible(TopBarLayout.standard.tabs, selected: .home).prefix(TopBarLayout.defaultRow.count)) == TopBarLayout.defaultRow)
+            #expect(!GlanceTabRow.visible(TopBarLayout.standard.tabs, selected: .home).contains(.todo))
         }
 
         @Test func theRowHoldsFourteenTabsAtEightPointSpacing() {
@@ -80,7 +82,7 @@ extension TilingSectionTests {
             let saved = TopBarLayout(tabs: [.home, .agents, .chat, .notifications, .clipboard, .shelf, .todo, .dictation, .teleprompter,
                                             .insomnia, .polyglot, .recordly, .scribe, .reminders, .usage])
             let upgraded = saved.upgradedToTilingRow()
-            #expect(Array(upgraded.tabs.prefix(14)) == TopBarLayout.defaultRow)
+            #expect(Array(upgraded.tabs.prefix(TopBarLayout.defaultRow.count)) == TopBarLayout.defaultRow)
             #expect(upgraded.upgradedToTilingRow() == upgraded)
             #expect(GlanceTabRow.visible(upgraded.tabs, selected: .home).contains(.tiling))
         }
@@ -104,8 +106,7 @@ extension TilingSectionTests {
             layout.toggle(.tiling)
             layout.toggle(.tiling)
             #expect(layout.tabs[1] == .tiling)
-            // A tab switched back on keeps its usual place after Tiling, not in front of it.
-            layout.toggle(.music)
+            // Music is a daily-quick tab (off the primary row); adding it once must land after Tiling.
             layout.toggle(.music)
             #expect(layout.tabs[1] == .tiling)
             let music = layout.tabs.firstIndex(of: .music)

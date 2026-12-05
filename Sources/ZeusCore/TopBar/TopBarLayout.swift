@@ -73,13 +73,15 @@ public enum TopBarTab: String, Codable, CaseIterable, Identifiable, Sendable {
         case .chat: "bubble.left.fill"
         case .today: "sun.horizon.fill"
         case .notifications: "bell.fill"
-        case .reminders: "checklist"
+        // Distinct from To-do's checklist so the two never read as the same tab.
+        case .reminders: "list.bullet.rectangle"
         case .usage: "gauge.with.dots.needle.67percent"
         case .machine: "memorychip"
         case .insomnia: "moon.zzz.fill"
         case .continuity: "rectangle.connected.to.line.below"
         case .waves: "waveform"
-        case .tiling: "rectangle.split.2x2.fill"
+        // Window stack — deliberately not another 2x2 grid beside Home's launcher.
+        case .tiling: "macwindow.on.rectangle"
         case .polyglot: "globe"
         case .recordly: "record.circle"
         case .scribe: "waveform.and.mic"
@@ -95,10 +97,14 @@ public struct TopBarLayout: Codable, Equatable, Sendable {
     /// Glance's seven, as the live app labels them when selected (glance-clone-proof/parity/tabs):
     /// Home, Chat, Alerts, Clipboard, Shelf, then Zeus To-do and Murmure.
     public static let glanceSeven: [TopBarTab] = [.home, .chat, .notifications, .clipboard, .shelf, .todo, .dictation]
-    /// The row Tony asked for: Home, Tiling, Agents, then Chat, Alerts, Clipboard, Shelf, To-do, Murmure, Teleprompter,
-    /// Insomnia, Polyglot, Recordly and Scribe. The rest stay one click away in Settings › Top Bar.
-    public static let defaultRow: [TopBarTab] = [.home, .tiling, .agents] + glanceSeven.dropFirst() + [.teleprompter, .insomnia, .polyglot, .recordly, .scribe]
-    public static let standard = TopBarLayout(tabs: defaultRow + [.reminders, .today, .music, .calendar, .focus, .usage])
+    /// Primary capsule: Home, Tiling, Agents, Chat, Alerts, Clipboard, Shelf, Murmure, Teleprompter,
+    /// Insomnia, Polyglot, Recordly and Scribe. To-do lives on the daily quick capsule (right) with
+    /// Music, Calendar and Weather so the checklist glyph is not duplicated in both pills.
+    public static let defaultRow: [TopBarTab] = [
+        .home, .tiling, .agents, .chat, .notifications, .clipboard, .shelf, .dictation,
+        .teleprompter, .insomnia, .polyglot, .recordly, .scribe,
+    ]
+    public static let standard = TopBarLayout(tabs: defaultRow)
 
     /// A saved layout with Glance's seven moved to the front (in Glance's order), every other
     /// tab kept in its order after them. Tabs the person turned off stay off.
@@ -137,6 +143,14 @@ public struct TopBarLayout: Codable, Equatable, Sendable {
     /// One-time upgrade: Tiling joins the default row right after Home.
     public func upgradedToTilingRow() -> TopBarLayout {
         TopBarLayout(tabs: tabs + [.tiling].filter { !tabs.contains($0) }).defaultRowOrdered()
+    }
+
+    /// One-time upgrade: drop To-do and the other daily-quick tabs from the saved row. The right pill
+    /// still surfaces Today/Music/Calendar/To-do/Weather via `dailyQuickTabs` even when they are off
+    /// in Settings › Top Bar, so the left capsule never shows a second checklist.
+    public func upgradedToDailyTodoRow() -> TopBarLayout {
+        let daily: Set<TopBarTab> = [.today, .music, .calendar, .todo, .weather, .reminders]
+        return TopBarLayout(tabs: tabs.filter { !daily.contains($0) }).defaultRowOrdered()
     }
 
     private func ordered(first order: [TopBarTab]) -> TopBarLayout {

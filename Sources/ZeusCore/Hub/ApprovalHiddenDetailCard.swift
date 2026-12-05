@@ -6,11 +6,11 @@ import Foundation
 public enum ApprovalHiddenDetailCard {
     public static let acceptTitle = "Accept"
     public static let denyTitle = "Deny"
-    public static let body = "Details hidden (Settings > Privacy). Accept or Deny here."
+    public static let body = "Details hidden. Accept or Deny here."
     public static let meetingBody = "Details hidden (Meeting mode). Accept or Deny here."
     /// Extra height reserved for the compact two-row privacy card (notice + buttons) so the countdown
     /// row stays unclipped without reserving the full hidden plan/question detail height (190-300 pt).
-    public static let compactExtraHeight: CGFloat = 34
+    public static let compactExtraHeight: CGFloat = 72
 
     public static func body(inMeeting: Bool) -> String {
         inMeeting ? meetingBody : body

@@ -468,10 +468,14 @@ final class TopBarModel {
         let addAgents = !defaults.bool(forKey: "topBar.row13.v2")
         if addAgents, !TopBarStyle.isSnapshot, !StartupPolicy.current.isQA { defaults.set(true, forKey: "topBar.row13.v2") }
         if addAgents { upgraded = upgraded.upgradedToAgentsRow() }
-        // Tiling joins the row right after Home (fourteen tabs). The flag is saved together with the row below.
+        // Tiling joins the row right after Home. The flag is saved together with the row below.
         let addTiling = !defaults.bool(forKey: "topBar.row14.v1")
         if addTiling, !TopBarStyle.isSnapshot, !StartupPolicy.current.isQA { defaults.set(true, forKey: "topBar.row14.v1") }
         if addTiling { upgraded = upgraded.upgradedToTilingRow() }
+        // To-do moves to the daily quick capsule (right) with Music/Calendar/Weather — no left duplicate.
+        let dailyTodo = !defaults.bool(forKey: "topBar.row15.dailyTodo.v1")
+        if dailyTodo, !TopBarStyle.isSnapshot, !StartupPolicy.current.isQA { defaults.set(true, forKey: "topBar.row15.dailyTodo.v1") }
+        if dailyTodo { upgraded = upgraded.upgradedToDailyTodoRow() }
         // Repair, once per version: an earlier launch saved the flags above without the upgraded row, so on
         // this launch none of them is true and the row would stay old. Only a row that was saved is repaired.
         let needsRepair = defaults.integer(forKey: "topBar.layoutRepair") < TopBarLayoutRepair.version
@@ -485,7 +489,7 @@ final class TopBarModel {
         // Property observers don't run inside init, so save the upgraded row here. Otherwise the
         // one-time flags above stop the upgrade from running again while the old row stays saved.
         if !TopBarStyle.isSnapshot, !StartupPolicy.current.isQA {
-            if reorder || addPolyglot || addRecordly || addScribe || addAgents || addTiling || repairedRow {
+            if reorder || addPolyglot || addRecordly || addScribe || addAgents || addTiling || dailyTodo || repairedRow {
                 defaults.set(upgraded.encoded(), forKey: "topBar.tabs")
                 defaults.set(TopBarLayout.knownEncoded(), forKey: "topBar.tabs.known")
             }

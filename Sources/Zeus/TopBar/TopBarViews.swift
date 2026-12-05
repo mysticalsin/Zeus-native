@@ -397,10 +397,11 @@ struct TopBarHeader: View {
         GlanceTabRow.visible(topBar.layout.tabs, selected: topBar.selectedTab)
     }
 
-    /// Daily-driver tabs kept one click away beside the primary capsule when omitted from the 14-tab default row.
+    /// Daily-driver tabs kept one click away beside the primary capsule when omitted from the default row.
+    /// To-do sits here with Music/Calendar/Weather (Tony) so the checklist is not also in the left capsule.
     private var dailyQuickTabs: [TopBarTab] {
         guard !TopBarStyle.isSnapshot else { return [] }
-        let wanted: [TopBarTab] = [.today, .music, .calendar, .reminders, .weather]
+        let wanted: [TopBarTab] = [.today, .music, .calendar, .todo, .weather]
         return wanted.filter { !rowTabs.contains($0) }
     }
 

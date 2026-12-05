@@ -82,7 +82,8 @@ import Testing
         let extra = TopBarTab.allCases[GlanceTopBar.maxTabs]
         full.append(extra)
         #expect(!full.contains(extra))
-        #expect(TopBarLayout.standard.trimmedToRow().tabs.count == GlanceTopBar.maxTabs)
+        #expect(TopBarLayout.standard.trimmedToRow().tabs.count == TopBarLayout.defaultRow.count)
+        #expect(TopBarLayout.standard.trimmedToRow().tabs.count <= GlanceTopBar.maxTabs)
     }
 
     @Test func editsSurviveEncodeDecodeAndUnknownFutureCasesAreDropped() {

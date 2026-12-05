@@ -20,22 +20,42 @@ import Testing
 }
 
 @Suite struct TenTabRowTests {
-    @Test func defaultRowIsFourteenWithTilingSecondAgentsThirdAndScribeLast() {
-        #expect(TopBarLayout.defaultRow.count == 14)
+    @Test func defaultRowIsThirteenWithTilingSecondAgentsThirdAndScribeLast() {
+        // To-do left the primary capsule for the daily quick row; thirteen tabs stay on the left.
+        #expect(TopBarLayout.defaultRow.count == 13)
+        #expect(!TopBarLayout.defaultRow.contains(.todo))
         #expect(TopBarLayout.defaultRow[1] == .tiling)
         #expect(TopBarLayout.defaultRow[2] == .agents)
         #expect(TopBarLayout.defaultRow.last == .scribe)
         let recordly = TopBarLayout.defaultRow.firstIndex(of: .recordly)
         let scribe = TopBarLayout.defaultRow.firstIndex(of: .scribe)
         #expect(recordly != nil && scribe != nil && recordly! < scribe!)
-        // Polyglot metadata is unchanged; Tiling moved it to the twelfth place.
-        #expect(TopBarLayout.defaultRow[11] == .polyglot)
+        // Polyglot sits eleventh (index 10) once To-do is off the primary row.
+        #expect(TopBarLayout.defaultRow[10] == .polyglot)
         #expect(TopBarTab.polyglot.title == "Polyglot")
         #expect(TopBarTab.polyglot.symbol == "globe")
         #expect(TopBarTab.scribe.title == "Scribe")
         #expect(TopBarTab.scribe.symbol == "waveform.and.mic")
-        #expect(TopBarLayout.standard.tabs.prefix(14).elementsEqual(TopBarLayout.defaultRow))
+        #expect(TopBarTab.tiling.symbol == "macwindow.on.rectangle")
+        #expect(TopBarTab.home.symbol == "square.grid.2x2.fill")
+        #expect(TopBarTab.todo.symbol == "checklist")
+        #expect(TopBarTab.reminders.symbol == "list.bullet.rectangle")
+        #expect(TopBarLayout.standard.tabs.prefix(13).elementsEqual(TopBarLayout.defaultRow))
+        #expect(!TopBarLayout.standard.contains(.todo))
         #expect(GlanceTopBar.maxTabs == 14)
+    }
+
+    @Test func dailyTodoUpgradeRemovesTodoFromPrimaryRow() {
+        let withTodoOnLeft = TopBarLayout(tabs: [
+            .home, .tiling, .agents, .chat, .notifications, .clipboard, .shelf, .todo, .dictation,
+            .teleprompter, .insomnia, .polyglot, .recordly, .scribe, .reminders, .today, .music,
+        ])
+        let upgraded = withTodoOnLeft.upgradedToDailyTodoRow()
+        #expect(upgraded.tabs == TopBarLayout.defaultRow)
+        #expect(!upgraded.contains(.todo))
+        #expect(!upgraded.contains(.music))
+        #expect(!GlanceTabRow.visible(upgraded.tabs, selected: .home).contains(.todo))
+        #expect(upgraded.upgradedToDailyTodoRow() == upgraded)
     }
 
     @Test func agentsUpgradePutsAgentsAfterHomeOnce() {
@@ -43,8 +63,9 @@ import Testing
         let saved = TopBarLayout(tabs: [.home, .chat, .notifications, .clipboard, .shelf, .todo, .dictation, .teleprompter,
                                         .insomnia, .polyglot, .recordly, .scribe, .reminders, .today, .agents, .music])
         let upgraded = saved.upgradedToAgentsRow()
-        // This saved row has no Tiling tab, so the first thirteen are the default row without it.
-        #expect(Array(upgraded.tabs.prefix(13)) == TopBarLayout.defaultRow.filter { $0 != .tiling })
+        // This saved row has no Tiling tab, so the leading tabs are the default row without it.
+        let withoutTiling = TopBarLayout.defaultRow.filter { $0 != .tiling }
+        #expect(Array(upgraded.tabs.prefix(withoutTiling.count)) == withoutTiling)
         #expect(GlanceTabRow.visible(upgraded.tabs, selected: .home).contains(.agents))
         // A layout without Agents gets it; one that already has it in front is unchanged.
         let custom = TopBarLayout(tabs: [.home, .chat])
@@ -55,7 +76,11 @@ import Testing
     @Test func recordlyLayoutUpgradesToScribeOnce() {
         let eleven = TopBarLayout(tabs: TopBarLayout.glanceSeven + [.teleprompter, .insomnia, .polyglot, .recordly, .reminders, .usage])
         let upgraded = eleven.upgradedToScribeRow()
-        #expect(upgraded.tabs == TopBarLayout.glanceSeven + [.teleprompter, .insomnia, .polyglot, .recordly, .scribe, .reminders, .usage])
+        // defaultRowOrdered parks To-do after the primary capsule (To-do is a daily-quick tab now).
+        #expect(upgraded.tabs == [
+            .home, .chat, .notifications, .clipboard, .shelf, .dictation,
+            .teleprompter, .insomnia, .polyglot, .recordly, .scribe, .todo, .reminders, .usage,
+        ])
         // Running it again changes nothing.
         #expect(upgraded.upgradedToScribeRow() == upgraded)
     }
@@ -69,7 +94,8 @@ import Testing
     }
 
     @Test func scribeUpgradeKeepsTheSelectedTabVisible() {
-        let layout = TopBarLayout.standard.upgradedToScribeRow()
+        // Usage sits past the 13-tab primary row; selecting it still forces it into the visible capsule.
+        let layout = TopBarLayout(tabs: TopBarLayout.defaultRow + [.usage]).upgradedToScribeRow()
         let visible = GlanceTabRow.visible(layout.tabs, selected: TopBarTab.usage)
         #expect(visible.count == GlanceTopBar.maxTabs)
         #expect(visible.contains(.usage))
@@ -79,7 +105,10 @@ import Testing
     @Test func tenTabLayoutUpgradesToRecordlyOnce() {
         let ten = TopBarLayout(tabs: TopBarLayout.glanceSeven + [.teleprompter, .insomnia, .polyglot, .reminders, .usage])
         let upgraded = ten.upgradedToRecordlyRow()
-        #expect(upgraded.tabs == TopBarLayout.glanceSeven + [.teleprompter, .insomnia, .polyglot, .recordly, .reminders, .usage])
+        #expect(upgraded.tabs == [
+            .home, .chat, .notifications, .clipboard, .shelf, .dictation,
+            .teleprompter, .insomnia, .polyglot, .recordly, .todo, .reminders, .usage,
+        ])
         // Running it again changes nothing.
         #expect(upgraded.upgradedToRecordlyRow() == upgraded)
     }
@@ -93,7 +122,7 @@ import Testing
     }
 
     @Test func recordlyUpgradeKeepsTheSelectedTabVisible() {
-        let layout = TopBarLayout.standard.upgradedToRecordlyRow()
+        let layout = TopBarLayout(tabs: TopBarLayout.defaultRow + [.usage]).upgradedToRecordlyRow()
         let visible = GlanceTabRow.visible(layout.tabs, selected: TopBarTab.usage)
         #expect(visible.count == GlanceTopBar.maxTabs)
         #expect(visible.contains(.usage))
@@ -103,7 +132,10 @@ import Testing
     @Test func nineTabLayoutUpgradesOnce() {
         let nine = TopBarLayout(tabs: TopBarLayout.glanceSeven + [.teleprompter, .insomnia, .reminders, .usage])
         let upgraded = nine.upgradedToTenTabRow()
-        #expect(upgraded.tabs == TopBarLayout.glanceSeven + [.teleprompter, .insomnia, .polyglot, .reminders, .usage])
+        #expect(upgraded.tabs == [
+            .home, .chat, .notifications, .clipboard, .shelf, .dictation,
+            .teleprompter, .insomnia, .polyglot, .todo, .reminders, .usage,
+        ])
         // Running it again changes nothing.
         #expect(upgraded.upgradedToTenTabRow() == upgraded)
         // Tabs turned off stay off.
