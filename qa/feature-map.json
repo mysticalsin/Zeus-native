@@ -3378,6 +3378,10 @@
             },
             {
               "file": "Tests/ZeusCoreTests/VoiceVisualFixtureTests.swift",
+              "function": "everyEventTypeIsCodableAndApprovalDoesNotDraw"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceVisualFixtureTests.swift",
               "function": "everyKindRoundTripsAndAChartWithoutProvenanceIsRefused"
             },
             {

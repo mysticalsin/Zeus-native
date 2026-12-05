@@ -23,7 +23,7 @@ Linux ran the portable voice-visual tests. It did not play audio, draw an AppKit
 
 | Piece | Path | Status |
 | --- | --- | --- |
-| Scene protocol, validator, reducer | `Sources/ZeusCore/VoiceVisual/VoiceVisualScene.swift` | Implemented and tested. Kinds and operations are the spec list. Unknown fields, kinds, operations, nonfinite numbers, URL assets, sequence gaps, and assistant edits of user-owned objects are rejected without changing the previous scene. |
+| Scene protocol, validator, reducer | `Sources/ZeusCore/VoiceVisual/VoiceVisualScene.swift` | Codable version-1 events. Every event type has a typed payload. Kinds and operations are the spec list. Unknown fields, nonfinite numbers, URL assets, sequence gaps, and assistant edits of user-owned objects do not change the previous scene. Audio on the wire is `pcm-s16le-mono` behind an asset id. Unknown schema versions fail closed. Credentials are not in the event. |
 | Fake clock foundation | `Sources/ZeusCore/VoiceVisual/VoiceVisualFakeClock.swift` | Implemented and tested. Playhead moves only by samples. Phrase spans are cumulative sample counts. Pause, seek, lateness, and a cancelled generation are pure functions. No wall clock and no TTS. |
 | Overlay, composer fixture B | Sibling slice | Not started here. |
 | PlaybackClock, CueScheduler, live TTS sync | Sibling slice. It should call `VoiceVisualFakeClock` for tests and a real player clock for device runs. | Not started here. |

@@ -19,20 +19,45 @@ public enum VoiceVisualEncoder {
             "seq": event.sequence,
             "type": event.type.rawValue,
         ]
-        if event.type == .visualCue, let cue = event.cue {
-            var payload: [String: Any] = [
+        if let payload = wirePayload(event.payload, type: event.type) {
+            object["payload"] = payload
+        }
+        return object
+    }
+
+    private static func wirePayload(_ payload: VoiceVisualPayload, type: VoiceVisualEventType) -> [String: Any]? {
+        switch payload {
+        case .none:
+            return nil
+        case .text(let text, let phraseId):
+            var body: [String: Any] = type == .cancellation ? ["reason": text] : ["text": text]
+            if let phraseId { body["phraseId"] = phraseId }
+            return body
+        case .groundedTarget(let id, let revision):
+            return ["targetId": id, "captureRevision": revision]
+        case .audioMetadata(let phraseId, let rate, let count):
+            return ["phraseId": phraseId, "sampleRate": rate, "sampleCount": count]
+        case .audioReference(let assetId):
+            return ["assetId": assetId]
+        case .alignment(let phraseId, let start, let count):
+            return ["phraseId": phraseId, "startSample": start, "sampleCount": count]
+        case .cue(let cue):
+            var body: [String: Any] = [
                 "cueId": cue.cueId,
-                "clock": "turnAudioMs",
+                "clock": VoiceVisualSchema.clock,
                 "atMs": cue.atMs,
                 "durationMs": cue.durationMs,
                 "ops": cue.ops.map(wireOp),
             ]
-            if let phraseId = cue.phraseId { payload["phraseId"] = phraseId }
-            object["payload"] = payload
-        } else if let text = event.text {
-            object["payload"] = ["text": text]
+            if let phraseId = cue.phraseId { body["phraseId"] = phraseId }
+            return body
+        case .assetStatus(let assetId, let status):
+            return ["assetId": assetId, "status": status]
+        case .approval(let state):
+            return ["state": state]
+        case .error(let code):
+            return ["code": code]
         }
-        return object
     }
 
     private static func wireOp(_ op: VoiceVisualOp) -> [String: Any] {
@@ -178,7 +203,7 @@ public enum VoiceVisualKindCatalog {
 
     public static func event(_ object: VoiceVisualObject, sequence: Int, sessionId: String = "s1", turnId: String = "t1", generationId: String = "g1") -> VoiceVisualEvent {
         VoiceVisualEvent(sessionId: sessionId, turnId: turnId, generationId: generationId, sequence: sequence, type: .visualCue,
-                          cue: VoiceVisualCue(cueId: object.id, atMs: 0, durationMs: 300, ops: [.upsert(object)]))
+                          payload: .cue(VoiceVisualCue(cueId: object.id, atMs: 0, durationMs: 300, ops: [.upsert(object)])))
     }
 }
 
@@ -253,7 +278,7 @@ public enum VoiceVisualComposerFixture {
         let cue = VoiceVisualCue(cueId: "composer-outline", phraseId: "composer", atMs: atMs, durationMs: 400, ops: [
             .upsert(frame), .upsert(pill), .reveal(objectId: frame.id, durationMs: 400),
         ])
-        let event = VoiceVisualEvent(sessionId: sessionId, turnId: turnId, generationId: generationId, sequence: 0, type: .visualCue, cue: cue)
+        let event = VoiceVisualEvent(sessionId: sessionId, turnId: turnId, generationId: generationId, sequence: 0, type: .visualCue, payload: .cue(cue))
         return VoiceVisualComposerOutline(stroke: stroke, strokeWidthPt: 2, cornerRadiusPt: grounding.cornerRadiusPt,
                                            offsetPt: offsetPt, pillText: pillText, pillU: u, pillV: v,
                                            passiveClickThrough: true, sendsMessage: false, events: [event])
@@ -304,7 +329,7 @@ public enum VoiceVisualRoadsterFixture {
             }
             if ops.isEmpty { ops = [] }
             let cue = VoiceVisualCue(cueId: span.id, phraseId: span.id, atMs: clock.milliseconds(for: span.startSample), durationMs: 400, ops: ops)
-            return VoiceVisualEvent(sessionId: sessionId, turnId: turnId, generationId: generationId, sequence: index, type: .visualCue, cue: cue)
+            return VoiceVisualEvent(sessionId: sessionId, turnId: turnId, generationId: generationId, sequence: index, type: .visualCue, payload: .cue(cue))
         }
     }
 
@@ -313,7 +338,7 @@ public enum VoiceVisualRoadsterFixture {
         let cue = VoiceVisualCue(cueId: "larger-thrust", phraseId: "thrust", atMs: 0, durationMs: 300, ops: [
             .scale(objectId: thrustId, durationMs: 300, factor: 1.6),
         ])
-        return VoiceVisualEvent(sessionId: sessionId, turnId: turnId, generationId: generationId, sequence: sequence, type: .visualCue, cue: cue)
+        return VoiceVisualEvent(sessionId: sessionId, turnId: turnId, generationId: generationId, sequence: sequence, type: .visualCue, payload: .cue(cue))
     }
 
     private static func box(_ id: String, x: Double, y: Double) -> VoiceVisualObject {

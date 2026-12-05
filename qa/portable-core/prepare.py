@@ -46,7 +46,7 @@ GROUPS = {
               "ExplanationChartMathTests", "ExplanationCardPlacementTests"),
     ),
     "voice-visual": (
-        core("VoiceVisual/VoiceVisualScene.swift", "VoiceVisual/VoiceVisualFakeClock.swift", "VoiceVisual/VoiceVisualFixtures.swift"),
+        core("JSONValue.swift", "VoiceVisual/VoiceVisualScene.swift", "VoiceVisual/VoiceVisualFakeClock.swift", "VoiceVisual/VoiceVisualFixtures.swift"),
         tests("VoiceVisualSceneTests", "VoiceVisualFixtureTests"),
     ),
     "socket-safety": (

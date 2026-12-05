@@ -219,6 +219,34 @@ public enum VoiceVisualEventType: String, Equatable, Sendable, CaseIterable {
     case completion, cancellation, recoverableError
 }
 
+/// Typed payload. Model text and scene ops stay separate from trusted ids and from audio bytes.
+public enum VoiceVisualPayload: Equatable, Sendable {
+    case none
+    case text(String, phraseId: String?)
+    case groundedTarget(id: String, captureRevision: Int)
+    case audioMetadata(phraseId: String, sampleRate: Int, sampleCount: Int)
+    case audioReference(assetId: String)
+    case alignment(phraseId: String, startSample: Int, sampleCount: Int)
+    case cue(VoiceVisualCue)
+    case assetStatus(assetId: String, status: String)
+    case approval(state: String)
+    case error(code: String)
+}
+
+/// Schema rules for version 1. Credentials are not part of the event.
+public enum VoiceVisualSchema {
+    public static let version = VoiceVisualLimits.version
+    public static let clock = "turnAudioMs"
+    public static let audioEncoding = "pcm-s16le-mono"
+    public static let credentialsInAppBundle = false
+    /// A different version fails closed. This wire is not a rewrite of `ExplanationProtocol`.
+    public static let migration = "reject-unknown-version"
+    public static let transport = "in-process JSON, or the existing explanation stream. Audio bytes stay behind an asset id."
+    public static let approvalStates: Set<String> = ["proposed", "awaitingApproval", "denied", "expired", "failed", "outcomeUnknown"]
+    public static let assetStates: Set<String> = ["ready", "failed", "placeholder"]
+    public static let errorCodes: Set<String> = ["schema", "provider", "permission", "asset", "clock"]
+}
+
 public struct VoiceVisualEvent: Equatable, Sendable {
     public var version: Int
     public var sessionId: String
@@ -226,18 +254,20 @@ public struct VoiceVisualEvent: Equatable, Sendable {
     public var generationId: String
     public var sequence: Int
     public var type: VoiceVisualEventType
-    public var cue: VoiceVisualCue?
-    public var text: String?
+    public var payload: VoiceVisualPayload
+    public var cue: VoiceVisualCue? {
+        if case .cue(let cue) = payload { return cue }
+        return nil
+    }
     public init(version: Int = VoiceVisualLimits.version, sessionId: String, turnId: String, generationId: String,
-                sequence: Int, type: VoiceVisualEventType, cue: VoiceVisualCue? = nil, text: String? = nil) {
+                sequence: Int, type: VoiceVisualEventType, payload: VoiceVisualPayload = .none) {
         self.version = version
         self.sessionId = sessionId
         self.turnId = turnId
         self.generationId = generationId
         self.sequence = sequence
         self.type = type
-        self.cue = cue
-        self.text = text
+        self.payload = payload
     }
 }
 
@@ -394,18 +424,69 @@ public enum VoiceVisualDecoder {
         }
         let payload = root["payload"] as? [String: Any] ?? [:]
         if root["payload"] != nil, !(root["payload"] is [String: Any]) { throw VoiceVisualFailure.missingField("payload") }
-        var cue: VoiceVisualCue?
-        var text: String?
-        if type == .visualCue {
-            cue = try decodeCue(payload)
-        } else if payload["text"] != nil {
-            text = try boundedText(payload["text"], name: "text")
-        } else if !payload.isEmpty {
-            try allow(payload, keys: ["text", "reason"])
-            if payload["reason"] != nil { text = try boundedText(payload["reason"], name: "reason") }
-        }
+        let body = try decodePayload(type, payload)
         return VoiceVisualEvent(version: version, sessionId: sessionId, turnId: turnId, generationId: generationId,
-                                 sequence: sequence, type: type, cue: cue, text: text)
+                                 sequence: sequence, type: type, payload: body)
+    }
+
+    private static func decodePayload(_ type: VoiceVisualEventType, _ payload: [String: Any]) throws -> VoiceVisualPayload {
+        switch type {
+        case .turnStart, .completion:
+            try allow(payload, keys: [])
+            return .none
+        case .transcriptPartial, .transcriptFinal:
+            try allow(payload, keys: ["text"])
+            return .text(try boundedText(payload["text"], name: "text"), phraseId: nil)
+        case .textSegment, .visualPlan:
+            try allow(payload, keys: ["text", "phraseId"])
+            return .text(try boundedText(payload["text"], name: "text"), phraseId: try optionalIdentifier(payload["phraseId"], name: "phraseId"))
+        case .groundedTarget:
+            try allow(payload, keys: ["targetId", "captureRevision"])
+            let revision = try integer(payload["captureRevision"], name: "captureRevision")
+            guard revision >= 0 else { throw VoiceVisualFailure.outOfRange("captureRevision") }
+            return .groundedTarget(id: try identifier(payload["targetId"], name: "targetId"), captureRevision: revision)
+        case .audioMetadata:
+            try allow(payload, keys: ["phraseId", "sampleRate", "sampleCount"])
+            let rate = try integer(payload["sampleRate"], name: "sampleRate")
+            let count = try integer(payload["sampleCount"], name: "sampleCount")
+            guard (8_000...96_000).contains(rate), count > 0 else { throw VoiceVisualFailure.outOfRange("sampleRate") }
+            return .audioMetadata(phraseId: try identifier(payload["phraseId"], name: "phraseId"), sampleRate: rate, sampleCount: count)
+        case .audioReference:
+            try allow(payload, keys: ["assetId"])
+            return .audioReference(assetId: try asset(payload["assetId"]))
+        case .alignment:
+            try allow(payload, keys: ["phraseId", "startSample", "sampleCount"])
+            let start = try integer(payload["startSample"], name: "startSample")
+            let count = try integer(payload["sampleCount"], name: "sampleCount")
+            guard start >= 0, count > 0 else { throw VoiceVisualFailure.outOfRange("sampleCount") }
+            return .alignment(phraseId: try identifier(payload["phraseId"], name: "phraseId"), startSample: start, sampleCount: count)
+        case .visualCue:
+            return .cue(try decodeCue(payload))
+        case .assetStatus:
+            try allow(payload, keys: ["assetId", "status"])
+            let status = try identifier(payload["status"], name: "status")
+            guard VoiceVisualSchema.assetStates.contains(status) else { throw VoiceVisualFailure.outOfRange("status") }
+            return .assetStatus(assetId: try asset(payload["assetId"]), status: status)
+        case .approvalState:
+            try allow(payload, keys: ["state"])
+            let state = try identifier(payload["state"], name: "state")
+            guard VoiceVisualSchema.approvalStates.contains(state) else { throw VoiceVisualFailure.outOfRange("state") }
+            return .approval(state: state)
+        case .cancellation:
+            try allow(payload, keys: ["reason"])
+            if payload["reason"] == nil { return .none }
+            return .text(try boundedText(payload["reason"], name: "reason"), phraseId: nil)
+        case .recoverableError:
+            try allow(payload, keys: ["code"])
+            let code = try identifier(payload["code"], name: "code")
+            guard VoiceVisualSchema.errorCodes.contains(code) else { throw VoiceVisualFailure.outOfRange("code") }
+            return .error(code: code)
+        }
+    }
+
+    private static func asset(_ value: Any?) throws -> String {
+        guard let raw = try optionalAsset(value) else { throw VoiceVisualFailure.unauthorizedAsset }
+        return raw
     }
 
     private static func decodeCue(_ payload: [String: Any]) throws -> VoiceVisualCue {
@@ -710,5 +791,19 @@ public enum VoiceVisualDecoder {
         if folded.contains("://") || folded.contains("javascript:") || folded.contains("<script") || text.contains("\u{0000}") {
             throw VoiceVisualFailure.executableContent
         }
+    }
+}
+
+extension VoiceVisualEvent: Codable {
+    public init(from decoder: Decoder) throws {
+        let value = try JSONValue(from: decoder)
+        let data = try JSONEncoder().encode(value)
+        guard let json = String(data: data, encoding: .utf8) else { throw VoiceVisualFailure.missingField("event") }
+        self = try VoiceVisualDecoder.event(from: json)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        let value = try JSONDecoder().decode(JSONValue.self, from: Data(VoiceVisualEncoder.json(self).utf8))
+        try value.encode(to: encoder)
     }
 }
