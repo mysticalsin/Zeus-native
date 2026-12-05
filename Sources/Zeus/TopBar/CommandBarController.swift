@@ -830,135 +830,15 @@ private struct CommandBarView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(Theme.cloudSecondary)
-                TextField("Search apps, actions, math, emoji, files, :ports…", text: Binding(
-                    get: { controller.query },
-                    set: { controller.query = $0 }
-                ))
-                .textFieldStyle(.plain)
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(Theme.cloudPrimary)
-                .focused($queryFocused)
-                .accessibilityLabel("Zeus command search")
-                Button {
-                    if !controller.query.isEmpty {
-                        controller.query = ""
-                        queryFocused = true
-                    } else {
-                        controller.close()
-                    }
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 14))
-                        .foregroundStyle(Theme.cloudQuiet)
-                        .frame(width: 24, height: 24)
-                        .contentShape(Circle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(controller.query.isEmpty ? "Close search" : "Clear search")
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 13)
-            .onAppear { queryFocused = true }
-            .onChange(of: controller.openToken) { _, _ in
-                hoveredIndex = nil
-                queryFocused = true
-            }
-
+            searchHeader
             Divider().overlay(Color.white.opacity(0.1))
-
             if controller.results.isEmpty {
-                VStack(spacing: 8) {
-                    Image(systemName: "magnifyingglass")
-                        .font(.system(size: 20))
-                        .foregroundStyle(Theme.cloudQuiet)
-                    Text("No matches for \"\(controller.query)\"")
-                        .font(TopBarStyle.label(12))
-                        .foregroundStyle(Theme.cloudSecondary)
-                    if !controller.query.isEmpty {
-                        Button("Clear search") {
-                            controller.query = ""
-                            queryFocused = true
-                        }
-                        .buttonStyle(GSButtonStyle())
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                emptyResultsView
             } else {
-                ScrollViewReader { proxy in
-                    ScrollView {
-                        LazyVStack(spacing: 2) {
-                            ForEach(Array(controller.results.enumerated()), id: \.element.id) { index, item in
-                                let selected = index == controller.selectedIndex
-                                let hovered = index == hoveredIndex
-                                Button {
-                                    controller.execute(item)
-                                } label: {
-                                    HStack(spacing: 10) {
-                                        Image(systemName: item.symbol)
-                                            .font(.system(size: 12, weight: .semibold))
-                                            .foregroundStyle(selected ? Theme.accent : Theme.cloudSecondary)
-                                            .frame(width: 20)
-                                        VStack(alignment: .leading, spacing: 1) {
-                                            Text(item.title)
-                                                .font(TopBarStyle.label(12.5, .semibold))
-                                                .foregroundStyle(Theme.cloudPrimary)
-                                                .lineLimit(1)
-                                            if !item.subtitle.isEmpty {
-                                                Text(item.subtitle)
-                                                    .font(TopBarStyle.label(10.5))
-                                                    .foregroundStyle(Theme.cloudQuiet)
-                                                    .lineLimit(1)
-                                            }
-                                        }
-                                        Spacer(minLength: 8)
-                                        Text(item.category.label)
-                                            .font(TopBarStyle.label(10, .medium))
-                                            .foregroundStyle(Theme.cloudQuiet)
-                                            .padding(.horizontal, 7)
-                                            .padding(.vertical, 2)
-                                            .background(Capsule().fill(Color.white.opacity(0.08)))
-                                    }
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 7)
-                                    .background(
-                                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                            .fill(selected ? Color.white.opacity(0.14) : (hovered ? Color.white.opacity(0.06) : Color.clear))
-                                    )
-                                    .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-                                .onHover { inside in
-                                    hoveredIndex = inside ? index : (hoveredIndex == index ? nil : hoveredIndex)
-                                }
-                                .accessibilityAddTraits(selected ? [.isSelected] : [])
-                                .id(index)
-                            }
-                        }
-                        .padding(8)
-                    }
-                    .onChange(of: controller.selectedIndex) { _, next in
-                        proxy.scrollTo(next, anchor: .center)
-                    }
-                }
+                resultsList
             }
-
             Divider().overlay(Color.white.opacity(0.08))
-            HStack(spacing: 12) {
-                Text("↑↓ or Tab to move")
-                Text("Return to run")
-                Text("Esc to close")
-                Spacer()
-                Text("\(controller.results.count) shown")
-                    .monospacedDigit()
-            }
-            .font(TopBarStyle.label(10))
-            .foregroundStyle(Theme.cloudQuiet)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 6)
+            footerLegend
         }
         .background(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
@@ -970,5 +850,142 @@ private struct CommandBarView: View {
         )
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .preferredColorScheme(.dark)
+    }
+
+    private var searchHeader: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(Theme.cloudSecondary)
+            TextField("Search apps, actions, math, emoji, files, :ports…", text: Binding(
+                get: { controller.query },
+                set: { controller.query = $0 }
+            ))
+            .textFieldStyle(.plain)
+            .font(.system(size: 15, weight: .medium))
+            .foregroundStyle(Theme.cloudPrimary)
+            .focused($queryFocused)
+            .accessibilityLabel("Zeus command search")
+            Button {
+                if !controller.query.isEmpty {
+                    controller.query = ""
+                    queryFocused = true
+                } else {
+                    controller.close()
+                }
+            } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.system(size: 14))
+                    .foregroundStyle(Theme.cloudQuiet)
+                    .frame(width: 24, height: 24)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(controller.query.isEmpty ? "Close search" : "Clear search")
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 13)
+        .onAppear { queryFocused = true }
+        .onChange(of: controller.openToken) { _, _ in
+            hoveredIndex = nil
+            queryFocused = true
+        }
+    }
+
+    private var emptyResultsView: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 20))
+                .foregroundStyle(Theme.cloudQuiet)
+            Text("No matches for \"\(controller.query)\"")
+                .font(TopBarStyle.label(12))
+                .foregroundStyle(Theme.cloudSecondary)
+            if !controller.query.isEmpty {
+                Button("Clear search") {
+                    controller.query = ""
+                    queryFocused = true
+                }
+                .buttonStyle(GSButtonStyle())
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var resultsList: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(spacing: 2) {
+                    ForEach(Array(controller.results.enumerated()), id: \.element.id) { index, item in
+                        resultRow(index: index, item: item)
+                    }
+                }
+                .padding(8)
+            }
+            .onChange(of: controller.selectedIndex) { _, next in
+                proxy.scrollTo(next, anchor: .center)
+            }
+        }
+    }
+
+    private func resultRow(index: Int, item: CommandBarEngine.Item) -> some View {
+        let selected = index == controller.selectedIndex
+        let hovered = index == hoveredIndex
+        let rowFill: Color = selected
+            ? Color.white.opacity(0.14)
+            : (hovered ? Color.white.opacity(0.06) : Color.clear)
+        return Button {
+            controller.execute(item)
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: item.symbol)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(selected ? Theme.accent : Theme.cloudSecondary)
+                    .frame(width: 20)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(item.title)
+                        .font(TopBarStyle.label(12.5, .semibold))
+                        .foregroundStyle(Theme.cloudPrimary)
+                        .lineLimit(1)
+                    if !item.subtitle.isEmpty {
+                        Text(item.subtitle)
+                            .font(TopBarStyle.label(10.5))
+                            .foregroundStyle(Theme.cloudQuiet)
+                            .lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 8)
+                Text(item.category.label)
+                    .font(TopBarStyle.label(10, .medium))
+                    .foregroundStyle(Theme.cloudQuiet)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 2)
+                    .background(Capsule().fill(Color.white.opacity(0.08)))
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(rowFill))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { inside in
+            hoveredIndex = inside ? index : (hoveredIndex == index ? nil : hoveredIndex)
+        }
+        .accessibilityAddTraits(selected ? [.isSelected] : [])
+        .id(index)
+    }
+
+    private var footerLegend: some View {
+        HStack(spacing: 12) {
+            Text("↑↓ or Tab to move")
+            Text("Return to run")
+            Text("Esc to close")
+            Spacer()
+            Text("\(controller.results.count) shown")
+                .monospacedDigit()
+        }
+        .font(TopBarStyle.label(10))
+        .foregroundStyle(Theme.cloudQuiet)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 6)
     }
 }

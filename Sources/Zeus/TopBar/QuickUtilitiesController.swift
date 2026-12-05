@@ -1358,110 +1358,9 @@ private struct QuitAppsPanelView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Image(systemName: "xmark.app")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Theme.accent)
-                Text("Quit Apps")
-                    .font(TopBarStyle.label(12, .bold))
-                    .foregroundStyle(Theme.cloudPrimary)
-                Spacer()
-                Button {
-                    controller.closeQuitApps()
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 14))
-                        .foregroundStyle(Theme.cloudQuiet)
-                        .frame(width: 24, height: 24)
-                        .contentShape(Circle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Close quit apps")
-            }
-
-            HStack(spacing: 6) {
-                Button(confirmQuitAll ? "Confirm Quit All" : "Quit All") {
-                    if confirmQuitAll {
-                        confirmQuitAll = false
-                        let count = controller.quitAllApps()
-                        topBar.show(.hint(count == 0 ? "No other apps to quit." : "Asked \(count) apps to quit."))
-                        scheduleReload()
-                    } else {
-                        confirmQuitAll = true
-                        Task { @MainActor in
-                            try? await Task.sleep(for: .seconds(3))
-                            confirmQuitAll = false
-                        }
-                    }
-                }
-                .buttonStyle(PressableStyle())
-                .font(TopBarStyle.label(10.5, .semibold))
-                .foregroundStyle(confirmQuitAll ? .white : Color.red.opacity(0.92))
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(Capsule().fill(confirmQuitAll ? Color.red.opacity(0.85) : Color.red.opacity(0.16)))
-
-                Button("Quit All Except Front") {
-                    confirmQuitAll = false
-                    let count = controller.quitAllApps(excludeFrontmost: true)
-                    topBar.show(.hint(count == 0 ? "No background apps to quit." : "Asked \(count) apps to quit."))
-                    scheduleReload()
-                }
-                .buttonStyle(PressableStyle())
-                .font(TopBarStyle.label(10.5, .semibold))
-                .foregroundStyle(Theme.cloudPrimary)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(Capsule().fill(Color.white.opacity(0.10)))
-                Spacer()
-            }
-
-            ScrollView {
-                VStack(alignment: .leading, spacing: 4) {
-                    ForEach(apps, id: \.bundleID) { app in
-                        let isProtected = excluded.contains(app.bundleID)
-                        let isQuitting = quittingBundleIDs.contains(app.bundleID)
-                        HStack(spacing: 6) {
-                            Text(app.name)
-                                .font(TopBarStyle.label(11, .medium))
-                                .foregroundStyle(isQuitting ? Theme.cloudQuiet : Theme.cloudPrimary)
-                                .lineLimit(1)
-                            Spacer(minLength: 0)
-                            Button(isProtected ? "Kept" : "Keep") {
-                                controller.toggleExcludedQuitApp(app.bundleID)
-                                reload()
-                            }
-                            .buttonStyle(PressableStyle())
-                            .font(TopBarStyle.label(9.5, .semibold))
-                            .foregroundStyle(isProtected ? Theme.accent : Theme.cloudQuiet)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(Capsule().fill(Color.white.opacity(isProtected ? 0.14 : 0.06)))
-                            Button(isQuitting ? "Quitting…" : "Quit") {
-                                quittingBundleIDs.insert(app.bundleID)
-                                _ = controller.quitApp(bundleID: app.bundleID)
-                                scheduleReload()
-                            }
-                            .disabled(isQuitting)
-                            .buttonStyle(PressableStyle())
-                            .font(TopBarStyle.label(9.5, .semibold))
-                            .foregroundStyle(isQuitting ? Theme.cloudQuiet : Theme.cloudPrimary)
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 2)
-                            .background(Capsule().fill(Color.white.opacity(0.1)))
-                        }
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 5)
-                        .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.white.opacity(0.05)))
-                    }
-                    if apps.isEmpty {
-                        Text("No other running apps.")
-                            .font(TopBarStyle.label(11))
-                            .foregroundStyle(Theme.cloudQuiet)
-                            .padding(.vertical, 8)
-                    }
-                }
-            }
+            headerRow
+            bulkActionsRow
+            appList
         }
         .padding(14)
         .background(
@@ -1470,6 +1369,123 @@ private struct QuitAppsPanelView: View {
                 .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
         )
         .onAppear { reload() }
+    }
+
+    private var headerRow: some View {
+        HStack {
+            Image(systemName: "xmark.app")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Theme.accent)
+            Text("Quit Apps")
+                .font(TopBarStyle.label(12, .bold))
+                .foregroundStyle(Theme.cloudPrimary)
+            Spacer()
+            Button {
+                controller.closeQuitApps()
+            } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.system(size: 14))
+                    .foregroundStyle(Theme.cloudQuiet)
+                    .frame(width: 24, height: 24)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Close quit apps")
+        }
+    }
+
+    private var bulkActionsRow: some View {
+        let quitAllForeground: Color = confirmQuitAll ? .white : Color.red.opacity(0.92)
+        let quitAllFill: Color = confirmQuitAll ? Color.red.opacity(0.85) : Color.red.opacity(0.16)
+        return HStack(spacing: 6) {
+            Button(confirmQuitAll ? "Confirm Quit All" : "Quit All") {
+                if confirmQuitAll {
+                    confirmQuitAll = false
+                    let count = controller.quitAllApps()
+                    topBar.show(.hint(count == 0 ? "No other apps to quit." : "Asked \(count) apps to quit."))
+                    scheduleReload()
+                } else {
+                    confirmQuitAll = true
+                    Task { @MainActor in
+                        try? await Task.sleep(for: .seconds(3))
+                        confirmQuitAll = false
+                    }
+                }
+            }
+            .buttonStyle(PressableStyle())
+            .font(TopBarStyle.label(10.5, .semibold))
+            .foregroundStyle(quitAllForeground)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(Capsule().fill(quitAllFill))
+
+            Button("Quit All Except Front") {
+                confirmQuitAll = false
+                let count = controller.quitAllApps(excludeFrontmost: true)
+                topBar.show(.hint(count == 0 ? "No background apps to quit." : "Asked \(count) apps to quit."))
+                scheduleReload()
+            }
+            .buttonStyle(PressableStyle())
+            .font(TopBarStyle.label(10.5, .semibold))
+            .foregroundStyle(Theme.cloudPrimary)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(Capsule().fill(Color.white.opacity(0.10)))
+            Spacer()
+        }
+    }
+
+    private var appList: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(apps, id: \.bundleID) { app in
+                    appRow(app)
+                }
+                if apps.isEmpty {
+                    Text("No other running apps.")
+                        .font(TopBarStyle.label(11))
+                        .foregroundStyle(Theme.cloudQuiet)
+                        .padding(.vertical, 8)
+                }
+            }
+        }
+    }
+
+    private func appRow(_ app: QuitAllPolicy.AppInfo) -> some View {
+        let isProtected = excluded.contains(app.bundleID)
+        let isQuitting = quittingBundleIDs.contains(app.bundleID)
+        return HStack(spacing: 6) {
+            Text(app.name)
+                .font(TopBarStyle.label(11, .medium))
+                .foregroundStyle(isQuitting ? Theme.cloudQuiet : Theme.cloudPrimary)
+                .lineLimit(1)
+            Spacer(minLength: 0)
+            Button(isProtected ? "Kept" : "Keep") {
+                controller.toggleExcludedQuitApp(app.bundleID)
+                reload()
+            }
+            .buttonStyle(PressableStyle())
+            .font(TopBarStyle.label(9.5, .semibold))
+            .foregroundStyle(isProtected ? Theme.accent : Theme.cloudQuiet)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(Capsule().fill(Color.white.opacity(isProtected ? 0.14 : 0.06)))
+            Button(isQuitting ? "Quitting…" : "Quit") {
+                quittingBundleIDs.insert(app.bundleID)
+                _ = controller.quitApp(bundleID: app.bundleID)
+                scheduleReload()
+            }
+            .disabled(isQuitting)
+            .buttonStyle(PressableStyle())
+            .font(TopBarStyle.label(9.5, .semibold))
+            .foregroundStyle(isQuitting ? Theme.cloudQuiet : Theme.cloudPrimary)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 2)
+            .background(Capsule().fill(Color.white.opacity(0.1)))
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
+        .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.white.opacity(0.05)))
     }
 
     private func reload() {
