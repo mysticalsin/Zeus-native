@@ -34,6 +34,46 @@ public enum GuidanceMarkKind: String, Sendable, Equatable {
     case pill
 }
 
+/// One window a capture might photograph.
+public struct GuidanceCaptureWindow: Equatable, Sendable {
+    public var windowID: Int
+    public var title: String
+    /// True for a guidance overlay panel. Those windows are transparent marks and must not be captured.
+    public var isGuidanceOverlay: Bool
+
+    public init(windowID: Int, title: String, isGuidanceOverlay: Bool) {
+        self.windowID = windowID
+        self.title = title
+        self.isGuidanceOverlay = isGuidanceOverlay
+    }
+}
+
+/// Capture keeps the composer and every other window. It drops guidance overlay windows so a
+/// transparent mark cannot be photographed back into the next frame.
+public enum GuidanceCaptureFilter {
+    public static func included(_ windows: [GuidanceCaptureWindow]) -> [GuidanceCaptureWindow] {
+        windows.filter { !$0.isGuidanceOverlay }
+    }
+
+    public static func excludedIDs(_ windows: [GuidanceCaptureWindow]) -> Set<Int> {
+        Set(windows.filter(\.isGuidanceOverlay).map(\.windowID))
+    }
+
+    public static func excludedIDs(registered overlayIDs: Set<Int>, candidates: Set<Int>) -> Set<Int> {
+        overlayIDs.intersection(candidates)
+    }
+
+    /// Windows a caller may put back into a capture that excludes this app.
+    /// Guidance overlay windows are never put back, so the transparent marks cannot re-enter the image.
+    public static func exceptedContentWindows(candidates: [Int], overlayIDs: Set<Int>) -> [Int] {
+        var seen = Set<Int>()
+        return candidates.filter { candidate in
+            guard !overlayIDs.contains(candidate), seen.insert(candidate).inserted else { return false }
+            return true
+        }
+    }
+}
+
 public enum GuidancePointerMode: String, Sendable, Equatable {
     /// The full-screen panel ignores the pointer. Underlying controls receive clicks and keys.
     case passive

@@ -35,6 +35,18 @@ import Testing
         #expect(abs(frames[0].minY - 568) < 0.001)
     }
 
+    @Test func aCaptureDropsTheTransparentOverlayAndKeepsTheComposer() {
+        let windows = [
+            GuidanceCaptureWindow(windowID: 10, title: "Zeus Chat", isGuidanceOverlay: false),
+            GuidanceCaptureWindow(windowID: 11, title: "composer outline", isGuidanceOverlay: true),
+            GuidanceCaptureWindow(windowID: 12, title: "Mail", isGuidanceOverlay: false),
+        ]
+        #expect(GuidanceCaptureFilter.included(windows).map(\.windowID) == [10, 12])
+        #expect(GuidanceCaptureFilter.excludedIDs(windows) == [11])
+        #expect(GuidanceCaptureFilter.excludedIDs(registered: [11, 99], candidates: [10, 11]) == [11])
+        #expect(GuidanceCaptureFilter.exceptedContentWindows(candidates: [10, 11, 10], overlayIDs: [11]) == [10])
+    }
+
     @Test func clearingATurnKeepsAUserMark() {
         var store = GuidanceMarkStore()
         store.upsert(GuidanceFrameMark(id: "composer-frame", scope: .turn, displayID: 1,

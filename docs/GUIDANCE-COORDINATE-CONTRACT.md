@@ -70,11 +70,7 @@ target, or an accessibility frame that disagrees with the control clears the
 outline instead of leaving it in the old place. A moved window with a new
 confident sample is reacquired.
 
-The panel's sharing type is `.none`, same as the other Zeus overlays, so a
-capture that honors `sharingType` does not include the outline. A capture API
-that ignores that flag is not separately measured here. Spaces, full-screen
-apps, protected content, and screen sharing were not executed on a device in
-this change.
+The full-screen surface is clear: the panel background is clear, the hosting view is not opaque, and its hit test returns nothing. `ignoresMouseEvents` stays on, so the Message Zeus field receives clicks and keys. The panel's sharing type is `.none`. `GuidanceCaptureFilter` also refuses to except an overlay window back into a capture, so the transparent marks are not photographed into the next frame. The existing display capture still excludes the Zeus process. A capture API that ignores both `sharingType` and the window list is not separately measured here. Spaces, full-screen apps, protected content, and screen sharing were not executed on a device in this change.
 
 ## Fixture B
 

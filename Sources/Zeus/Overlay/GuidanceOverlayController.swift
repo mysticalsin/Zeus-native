@@ -61,6 +61,7 @@ final class GuidanceOverlayController {
         panels.removeAll()
         models.removeAll()
         hitPanels.removeAll()
+        GuidanceOverlayRegistry.shared.replace([])
     }
 
     private func render(screens: [GuidanceDisplay], reduceMotion: Bool, animate: Bool, cue: ComposerOutlineCue) {
@@ -80,21 +81,25 @@ final class GuidanceOverlayController {
             let model = models[screen.id] ?? GuidanceCanvasModel()
             model.frames = store.frames(on: screen.id)
             model.pills = store.pills(on: screen.id)
-            let host: NSHostingView<GuidanceOverlayCanvas>
-            if let existing = panel.contentView as? NSHostingView<GuidanceOverlayCanvas> {
+            let host: GuidanceClearHost
+            if let existing = panel.contentView as? GuidanceClearHost {
                 host = existing
             } else {
-                host = NSHostingView(rootView: GuidanceOverlayCanvas(model: model))
+                host = GuidanceClearHost(rootView: GuidanceOverlayCanvas(model: model))
+                host.sizingOptions = []
                 host.autoresizingMask = [.width, .height]
+                host.makeTransparent()
                 panel.contentView = host
             }
             host.frame = CGRect(origin: .zero, size: screen.frame.size)
             host.rootView = GuidanceOverlayCanvas(model: model)
+            host.makeTransparent()
             panels[screen.id] = panel
             models[screen.id] = model
             panel.orderFrontRegardless()
         }
         syncHitPanels(layout: layout)
+        GuidanceOverlayRegistry.shared.replace(Set(ownedWindows.map(\.windowNumber)))
         if animate {
             for model in models.values {
                 model.trim = 0
@@ -221,6 +226,7 @@ private struct GuidanceOverlayCanvas: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.clear)
         .opacity(model.opacity)
         .allowsHitTesting(false)
         .accessibilityElement(children: .contain)
@@ -246,6 +252,25 @@ private struct GuidanceOutlineShape: Shape {
         get { trim }
         set { trim = newValue }
     }
+}
+
+/// The full-screen mark surface. It does not paint a backing color and it does not accept hits.
+private final class GuidanceClearHost: NSHostingView<GuidanceOverlayCanvas> {
+    override var isOpaque: Bool { false }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    func makeTransparent() {
+        wantsLayer = true
+        layer?.backgroundColor = NSColor.clear.cgColor
+        layer?.isOpaque = false
+    }
+}
+
+/// Window numbers of the guidance panels. A capture that can see Zeus drops these and keeps the composer.
+@MainActor
+final class GuidanceOverlayRegistry {
+    static let shared = GuidanceOverlayRegistry()
+    private(set) var windowIDs: Set<Int> = []
+    func replace(_ ids: Set<Int>) { windowIDs = ids }
 }
 
 private final class GuidancePanel: NSPanel {
