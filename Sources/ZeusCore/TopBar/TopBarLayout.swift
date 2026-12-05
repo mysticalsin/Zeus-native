@@ -97,9 +97,9 @@ public struct TopBarLayout: Codable, Equatable, Sendable {
     /// Glance's seven, as the live app labels them when selected (glance-clone-proof/parity/tabs):
     /// Home, Chat, Alerts, Clipboard, Shelf, then Zeus To-do and Murmure.
     public static let glanceSeven: [TopBarTab] = [.home, .chat, .notifications, .clipboard, .shelf, .todo, .dictation]
-    /// Primary capsule: Home, Tiling, Agents, Chat, Alerts, Clipboard, Shelf, Murmure, Teleprompter,
-    /// Insomnia, Polyglot, Recordly and Scribe. To-do lives on the daily quick capsule (right) with
-    /// Music, Calendar and Weather so the checklist glyph is not duplicated in both pills.
+    /// Primary row: Home, Tiling, Agents, Chat, Alerts, Clipboard, Shelf, Murmure, Teleprompter,
+    /// Insomnia, Polyglot, Recordly and Scribe. Today/Music/Calendar/To-do/Weather join the same
+    /// top-bar capsule when omitted here, so the checklist glyph is not duplicated in the row.
     public static let defaultRow: [TopBarTab] = [
         .home, .tiling, .agents, .chat, .notifications, .clipboard, .shelf, .dictation,
         .teleprompter, .insomnia, .polyglot, .recordly, .scribe,
@@ -145,9 +145,9 @@ public struct TopBarLayout: Codable, Equatable, Sendable {
         TopBarLayout(tabs: tabs + [.tiling].filter { !tabs.contains($0) }).defaultRowOrdered()
     }
 
-    /// One-time upgrade: drop To-do and the other daily-quick tabs from the saved row. The right pill
-    /// still surfaces Today/Music/Calendar/To-do/Weather via `dailyQuickTabs` even when they are off
-    /// in Settings › Top Bar, so the left capsule never shows a second checklist.
+    /// One-time upgrade: drop To-do and the other daily-quick tabs from the saved primary row.
+    /// The same top-bar capsule still surfaces Today/Music/Calendar/To-do/Weather via
+    /// `dailyQuickTabs` even when they are off in Settings › Top Bar, without a duplicate checklist.
     public func upgradedToDailyTodoRow() -> TopBarLayout {
         let daily: Set<TopBarTab> = [.today, .music, .calendar, .todo, .weather, .reminders]
         return TopBarLayout(tabs: tabs.filter { !daily.contains($0) }).defaultRowOrdered()

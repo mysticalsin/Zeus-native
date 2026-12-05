@@ -296,26 +296,18 @@ struct TopBarHeader: View {
         let quickWidth: CGFloat = crowded ? 20 : 22
         let circleSize: CGFloat = crowded ? 28 : GlanceTopBar.moreSize
         HStack(spacing: crowded ? 4 : (tight ? 5 : 6)) {
+            // One continuous capsule: primary tabs + daily logos (Today/Music/Calendar/To-do/Weather).
             HStack(spacing: mainSpacing) {
                 ForEach(rowTabs) { tab in item(tab, unselectedPadding: compactPadding) }
+                ForEach(quickTabs) { tab in quickItem(tab, width: quickWidth) }
             }
             .padding(.horizontal, GlanceTopBar.capsuleInset.width)
             .padding(.vertical, GlanceTopBar.capsuleInset.height)
             .frame(height: GlanceTopBar.tabRowHeight)
             .background(Capsule().fill(GlanceTint.capsule))
             .overlay(Capsule().strokeBorder(GlanceTint.capsuleRim, lineWidth: 1))
-            if !quickTabs.isEmpty {
-                HStack(spacing: crowded ? 1 : 2) {
-                    ForEach(quickTabs) { tab in quickItem(tab, width: quickWidth) }
-                }
-                .padding(.horizontal, crowded ? 3 : 4)
-                .padding(.vertical, GlanceTopBar.capsuleInset.height)
-                .frame(height: GlanceTopBar.tabRowHeight)
-                .background(Capsule().fill(GlanceTint.capsule))
-                .overlay(Capsule().strokeBorder(GlanceTint.capsuleRim, lineWidth: 1))
-                .accessibilityElement(children: .contain)
-                .accessibilityLabel("Daily tabs")
-            }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Top bar tabs")
             Spacer(minLength: 0)
             if let earbuds = topBar.earbudsStatus {
                 HStack(spacing: 4) {
@@ -397,8 +389,8 @@ struct TopBarHeader: View {
         GlanceTabRow.visible(topBar.layout.tabs, selected: topBar.selectedTab)
     }
 
-    /// Daily-driver tabs kept one click away beside the primary capsule when omitted from the default row.
-    /// To-do sits here with Music/Calendar/Weather (Tony) so the checklist is not also in the left capsule.
+    /// Daily-driver tabs kept one click away in the same capsule when omitted from the default row.
+    /// To-do sits here with Music/Calendar/Weather so the checklist is not duplicated in the primary row.
     private var dailyQuickTabs: [TopBarTab] {
         guard !TopBarStyle.isSnapshot else { return [] }
         let wanted: [TopBarTab] = [.today, .music, .calendar, .todo, .weather]

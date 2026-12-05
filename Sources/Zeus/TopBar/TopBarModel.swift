@@ -472,7 +472,7 @@ final class TopBarModel {
         let addTiling = !defaults.bool(forKey: "topBar.row14.v1")
         if addTiling, !TopBarStyle.isSnapshot, !StartupPolicy.current.isQA { defaults.set(true, forKey: "topBar.row14.v1") }
         if addTiling { upgraded = upgraded.upgradedToTilingRow() }
-        // To-do moves to the daily quick capsule (right) with Music/Calendar/Weather — no left duplicate.
+        // To-do joins the daily logos (Today/Music/Calendar/Weather) in the one top-bar capsule — no row duplicate.
         let dailyTodo = !defaults.bool(forKey: "topBar.row15.dailyTodo.v1")
         if dailyTodo, !TopBarStyle.isSnapshot, !StartupPolicy.current.isQA { defaults.set(true, forKey: "topBar.row15.dailyTodo.v1") }
         if dailyTodo { upgraded = upgraded.upgradedToDailyTodoRow() }

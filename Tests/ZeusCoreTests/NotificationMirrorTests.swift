@@ -13,8 +13,24 @@ import Testing
         #expect(NotificationMirror.shortName("com.apple.MobileSMS") == "MobileSMS")
     }
 
-    @Test func missingDatabaseIsNoAccess() {
+    @Test func missingDatabaseWithFullDiskAccessIsEmptyHistory() {
+        // When FDA is granted (Safari Bookmarks openable) a missing store is empty, not a permissions wall.
         let result = NotificationMirror.recent(url: URL(fileURLWithPath: "/nonexistent/db"))
-        #expect(result == .failure(.noAccess))
+        if NotificationMirror.hasFullDiskAccess() {
+            #expect(result == .success([]))
+        } else {
+            #expect(result == .failure(.noAccess))
+        }
+    }
+
+    @Test func hasFullDiskAccessMatchesOpenableBookmarksOrStore() {
+        // Bookmarks or the store must open with FileHandle; merely listing usernoted is not enough.
+        let bookmarks = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Safari/Bookmarks.plist")
+        let bookmarksHandle = FileHandle(forReadingAtPath: bookmarks.path)
+        defer { try? bookmarksHandle?.close() }
+        let storeHandle = FileHandle(forReadingAtPath: NotificationMirror.databaseURL.path)
+        defer { try? storeHandle?.close() }
+        #expect(NotificationMirror.hasFullDiskAccess() == (bookmarksHandle != nil || storeHandle != nil))
     }
 }

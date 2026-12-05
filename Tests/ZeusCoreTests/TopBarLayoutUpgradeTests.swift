@@ -21,7 +21,7 @@ import Testing
 
 @Suite struct TenTabRowTests {
     @Test func defaultRowIsThirteenWithTilingSecondAgentsThirdAndScribeLast() {
-        // To-do left the primary capsule for the daily quick row; thirteen tabs stay on the left.
+        // To-do left the primary row for the shared daily logos; thirteen tabs stay in defaultRow.
         #expect(TopBarLayout.defaultRow.count == 13)
         #expect(!TopBarLayout.defaultRow.contains(.todo))
         #expect(TopBarLayout.defaultRow[1] == .tiling)
@@ -76,7 +76,7 @@ import Testing
     @Test func recordlyLayoutUpgradesToScribeOnce() {
         let eleven = TopBarLayout(tabs: TopBarLayout.glanceSeven + [.teleprompter, .insomnia, .polyglot, .recordly, .reminders, .usage])
         let upgraded = eleven.upgradedToScribeRow()
-        // defaultRowOrdered parks To-do after the primary capsule (To-do is a daily-quick tab now).
+        // defaultRowOrdered parks To-do after the primary row (To-do is a daily-quick tab now).
         #expect(upgraded.tabs == [
             .home, .chat, .notifications, .clipboard, .shelf, .dictation,
             .teleprompter, .insomnia, .polyglot, .recordly, .scribe, .todo, .reminders, .usage,

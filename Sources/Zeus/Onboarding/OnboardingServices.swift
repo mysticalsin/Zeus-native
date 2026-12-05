@@ -224,21 +224,9 @@ final class OnboardingServices: OnboardingServing {
     /// UNUserNotificationCenter needs an app bundle (a bare `swift run` binary has none).
     static var hasBundle: Bool { Bundle.main.bundleIdentifier != nil }
 
-    /// Reading the notification store needs Full Disk Access. Uses real read-only `open(2)` / directory
-    /// reads (never `access(2)` / `isReadableFile`) so macOS TCC Full Disk Access is enforced truthfully.
+    /// Reading the notification store needs Full Disk Access. Same probe as `NotificationMirror`
+    /// (real `open(2)` on the store or Safari Bookmarks — never `access(2)` / directory listing).
     nonisolated static func hasFullDiskAccess() -> Bool {
-        if canOpenReadOnly(NotificationMirror.databaseURL.path) { return true }
-        let fm = FileManager.default
-        let usernoted = fm.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Group Containers/group.com.apple.usernoted")
-        if (try? fm.contentsOfDirectory(atPath: usernoted.path)) != nil { return true }
-        let bookmarks = fm.homeDirectoryForCurrentUser.appendingPathComponent("Library/Safari/Bookmarks.plist")
-        return canOpenReadOnly(bookmarks.path)
-    }
-
-    nonisolated private static func canOpenReadOnly(_ path: String) -> Bool {
-        guard let handle = FileHandle(forReadingAtPath: path) else { return false }
-        try? handle.close()
-        return true
+        NotificationMirror.hasFullDiskAccess()
     }
 }
