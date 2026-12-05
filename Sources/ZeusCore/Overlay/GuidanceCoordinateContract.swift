@@ -285,6 +285,35 @@ public struct GuidanceDisplaySlice: Equatable, Sendable {
     public var physicalPixelHeight: Double
 }
 
+/// Desktop points to one display's overlay points.
+/// `x' = ax * x + tx`, `y' = ay * y + ty`. For AppKit this is `ax = 1`, `ay = -1`,
+/// `tx = -frame.minX`, `ty = frame.maxY`. The capture record keeps this transform
+/// so a later frame can be checked against the display it was measured on.
+public struct GuidanceOverlayTransform: Equatable, Sendable {
+    public var displayID: Int
+    public var ax: Double
+    public var ay: Double
+    public var tx: Double
+    public var ty: Double
+
+    public init(displayID: Int, ax: Double, ay: Double, tx: Double, ty: Double) {
+        self.displayID = displayID
+        self.ax = ax
+        self.ay = ay
+        self.tx = tx
+        self.ty = ty
+    }
+
+    public static func overlay(of display: GuidanceDisplay) -> GuidanceOverlayTransform {
+        GuidanceOverlayTransform(displayID: display.id, ax: 1, ay: -1, tx: -display.frame.minX, ty: display.frame.maxY)
+    }
+
+    public func overlayPoint(fromDesktop point: CGPoint) -> CGPoint? {
+        guard point.x.isFinite, point.y.isFinite, ax.isFinite, ay.isFinite, tx.isFinite, ty.isFinite else { return nil }
+        return CGPoint(x: ax * point.x + tx, y: ay * point.y + ty)
+    }
+}
+
 /// Cursor location at one instant. It is a hint. `isProof` is always false.
 public struct GuidanceCursorHint: Equatable, Sendable {
     public var desktopPoint: CGPoint
@@ -328,6 +357,11 @@ public enum GuidanceCoordinates {
 
     /// Splits a desktop rect across displays. A mark that crosses a boundary becomes one slice per display.
     /// Mirrored displays that share a frame each receive a slice. An unknown display contributes nothing.
+    /// The overlay transform for one display. Nil when that display is not in the layout.
+    public static func overlayTransform(displayID: Int, layout: GuidanceDisplayLayout) -> GuidanceOverlayTransform? {
+        layout.display(id: displayID).map(GuidanceOverlayTransform.overlay(of:))
+    }
+
     public static func clip(desktopRect: CGRect, layout: GuidanceDisplayLayout) -> [GuidanceDisplaySlice] {
         guard GuidanceGeometry.rect(desktopRect) else { return [] }
         let mapper = mapper(layout)

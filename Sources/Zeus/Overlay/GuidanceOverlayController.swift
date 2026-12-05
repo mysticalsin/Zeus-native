@@ -29,13 +29,14 @@ final class GuidanceOverlayController {
 
     /// Replaces turn-scoped marks and keeps user-scoped marks.
     func replaceTurn(with incoming: GuidanceMarkStore, policy: GuidanceOverlayPolicy, screens: [GuidanceDisplay],
-                     reduceMotion: Bool, announcement: String?) {
+                     reduceMotion: Bool, announcement: String?, cue: ComposerOutlineCue = .staticFallback) {
         store.clear(scope: .turn)
         for frame in incoming.frames where frame.scope == .turn { store.upsert(frame) }
         for pill in incoming.pills where pill.scope == .turn { store.upsert(pill) }
         let firstShow = announced == nil && (!store.frames.isEmpty || !store.pills.isEmpty)
         self.policy = policy
-        render(screens: screens, reduceMotion: reduceMotion, animate: firstShow && !reduceMotion)
+        let phraseTimed = cue.source == .phraseOnset && cue.onsetSeconds != nil
+        render(screens: screens, reduceMotion: reduceMotion, animate: firstShow && !reduceMotion && phraseTimed, cue: cue)
         if let announcement, announcement != announced, !store.frames.isEmpty || !store.pills.isEmpty {
             announced = announcement
             NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [
@@ -62,7 +63,7 @@ final class GuidanceOverlayController {
         hitPanels.removeAll()
     }
 
-    private func render(screens: [GuidanceDisplay], reduceMotion: Bool, animate: Bool) {
+    private func render(screens: [GuidanceDisplay], reduceMotion: Bool, animate: Bool, cue: ComposerOutlineCue) {
         let layout = GuidanceDisplayLayout(displays: screens)
         let needed = Set(store.frames.map(\.displayID) + store.pills.map(\.displayID))
         let screenIDs = Set(screens.map(\.id))
@@ -71,7 +72,7 @@ final class GuidanceOverlayController {
             models.removeValue(forKey: id)
         }
         for screen in screens where needed.contains(screen.id) {
-            let panel = panels[screen.id] ?? makePanel(frame: screen.frame, displayID: screen.id, ignoresMouse: true)
+            let panel = panels[screen.id] ?? makePanel(frame: screen.frame, displayID: screen.id, ignoresMouse: true, hidesFromAccessibility: true)
             panel.setFrame(screen.frame, display: false)
             panel.ignoresMouseEvents = policy.fullScreenIgnoresMouse
             panel.level = Self.overlayLevel
@@ -99,8 +100,8 @@ final class GuidanceOverlayController {
                 model.trim = 0
                 model.opacity = 0
             }
-            startAnimation(reduceMotion: false)
-        } else if reduceMotion || animation == nil {
+            startAnimation(reduceMotion: false, cue: cue)
+        } else if reduceMotion || animation == nil || cue.source == .staticFallback {
             for model in models.values {
                 model.trim = 1
                 model.opacity = 1
@@ -118,7 +119,7 @@ final class GuidanceOverlayController {
         for target in policy.hitTargets {
             guard let frame = GuidanceCoordinates.convert(rect: target.overlayRect, from: .overlay, to: .desktop,
                                                           layout: layout, context: GuidanceMapContext(displayID: target.displayID)) else { continue }
-            let panel = hitPanels[target.id] ?? makePanel(frame: frame, displayID: target.displayID, ignoresMouse: false)
+            let panel = hitPanels[target.id] ?? makePanel(frame: frame, displayID: target.displayID, ignoresMouse: false, hidesFromAccessibility: false)
             panel.setFrame(frame, display: false)
             panel.ignoresMouseEvents = false
             panel.level = Self.overlayLevel
@@ -126,7 +127,9 @@ final class GuidanceOverlayController {
             let view = (panel.contentView as? GuidanceHitView) ?? GuidanceHitView(frame: CGRect(origin: .zero, size: frame.size))
             view.frame = CGRect(origin: .zero, size: frame.size)
             view.onClick = { [weak self] in self?.hitPanels[target.id]?.onHit?(target) }
+            view.setAccessibilityElement(true)
             view.setAccessibilityLabel(target.accessibilityLabel)
+            view.setAccessibilityRole(.button)
             if panel.contentView !== view { panel.contentView = view }
             next[target.id] = panel
             panel.orderFrontRegardless()
@@ -135,25 +138,26 @@ final class GuidanceOverlayController {
         hitPanels = next
     }
 
-    private func startAnimation(reduceMotion: Bool) {
+    private func startAnimation(reduceMotion: Bool, cue: ComposerOutlineCue) {
         animation?.cancel()
         let started = Date()
         animation = Task { @MainActor [weak self] in
+            let horizon = (cue.onsetSeconds ?? 0) + ComposerOutlineFixture.revealDuration + 0.05
             while !Task.isCancelled {
                 let time = Date().timeIntervalSince(started)
-                let trim = ComposerOutlineMotion.trim(at: time, reduceMotion: reduceMotion)
-                let opacity = ComposerOutlineMotion.opacity(at: time, clearAt: nil, reduceMotion: reduceMotion)
+                let trim = ComposerOutlineMotion.trim(at: time, cue: cue, reduceMotion: reduceMotion)
+                let opacity = trim
                 self?.models.values.forEach {
                     $0.trim = trim
                     $0.opacity = opacity
                 }
-                if time >= ComposerOutlineFixture.revealDuration { break }
+                if time >= horizon { break }
                 try? await Task.sleep(for: .milliseconds(16))
             }
         }
     }
 
-    private func makePanel(frame: CGRect, displayID: Int, ignoresMouse: Bool) -> GuidancePanel {
+    private func makePanel(frame: CGRect, displayID: Int, ignoresMouse: Bool, hidesFromAccessibility: Bool) -> GuidancePanel {
         let panel = GuidancePanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.displayID = displayID
         panel.isOpaque = false
@@ -165,8 +169,8 @@ final class GuidanceOverlayController {
         panel.ignoresMouseEvents = ignoresMouse
         panel.level = Self.overlayLevel
         panel.collectionBehavior = [.fullScreenAuxiliary, .moveToActiveSpace, .ignoresCycle]
-        panel.setAccessibilityElement(false)
-        panel.setAccessibilityHidden(true)
+        panel.setAccessibilityElement(!hidesFromAccessibility)
+        panel.setAccessibilityHidden(hidesFromAccessibility)
         applyCaptureExclusion(panel)
         return panel
     }
@@ -256,4 +260,8 @@ private final class GuidanceHitView: NSView {
     var onClick: () -> Void = {}
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func mouseUp(with event: NSEvent) { onClick() }
+    override func accessibilityPerformPress() -> Bool {
+        onClick()
+        return true
+    }
 }

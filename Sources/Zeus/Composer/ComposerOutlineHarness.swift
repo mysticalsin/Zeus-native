@@ -19,14 +19,24 @@ final class ComposerOutlineHarness {
     private var tokens: [NSObjectProtocol] = []
     private var captureRevision: UInt64 = 1
     private var lastRect: CGRect?
+    private var lastScroll: CGPoint = .zero
     private var lastReceipt = ""
     private var sawLiveBounds = false
     private var mockTask: Task<Void, Never>?
+    private var cue: ComposerOutlineCue = .staticFallback
 
     func launch() {
+        cue = Self.cue(from: CommandLine.arguments)
         let controller = ChatWindowController()
         chat = controller
         controller.showComposerOutlineFixture()
+    }
+
+    /// Ends the outline because the session was canceled. The composer is left as it is.
+    func cancelSession() {
+        mockTask?.cancel()
+        overlay.clearAll()
+        lastReceipt = ""
     }
 
     func attach(to window: NSWindow) {
@@ -68,17 +78,32 @@ final class ComposerOutlineHarness {
             captureRevision += 1
         }
         if let anchor { lastRect = anchor }
+        let scroll = ComposerFieldAnchor.shared.scrollOffset
+        if Self.movement(CGRect(origin: lastScroll, size: .zero), CGRect(origin: scroll, size: .zero)) >= 0.5 {
+            captureRevision += 1
+        }
+        lastScroll = scroll
+        let occlusion = window.occlusionState
+        // An empty occlusion state has not been measured yet. Do not treat that as covered.
+        let covered = !occlusion.isEmpty && !occlusion.contains(.visible)
         let input = ComposerGroundingInput(
             appProvidedRect: probe, accessibilityRect: accessibility,
             accessibilityTrusted: AXIsProcessTrusted(),
             cornerRadiusPt: ComposerFieldAnchor.shared.cornerRadiusPt,
             cursorDesktop: NSEvent.mouseLocation, displayID: display.id, windowID: window.windowNumber,
             layoutRevision: layout.revision, captureRevision: captureRevision,
-            timestamp: ProcessInfo.processInfo.systemUptime, placeholder: "Message")
+            timestamp: ProcessInfo.processInfo.systemUptime, placeholder: "Message",
+            scrollOffset: scroll, covered: covered)
         let mock = ComposerOutlineFixture.mockDesktopRect(on: display)
         guard let grounding = ComposerGrounding.resolve(input, mockRect: allowMock ? mock : nil),
               let plan = ComposerOutlineFixture.plan(grounding: grounding, layout: layout, reduceMotion: Motion.reduced,
-                                                    timestamp: input.timestamp) else {
+                                                    timestamp: input.timestamp, stroke: Self.strokeColor(), cue: cue) else {
+            overlay.clear(scope: .turn)
+            return
+        }
+        let check = ComposerTargetCheck(windowID: window.windowNumber, scrollOffset: scroll, covered: covered,
+                                        displayID: display.id, layoutRevision: layout.revision)
+        if case .clear = ComposerOutlineFixture.revalidate(plan, check: check, layout: layout) {
             overlay.clear(scope: .turn)
             return
         }
@@ -91,7 +116,7 @@ final class ComposerOutlineHarness {
             ? "Mock outline. The Message Zeus field could not be measured."
             : ComposerOutlineFixture.frameAccessibility
         overlay.replaceTurn(with: plan.store, policy: plan.policy, screens: layout.displays,
-                            reduceMotion: Motion.reduced, announcement: announcement)
+                            reduceMotion: Motion.reduced, announcement: announcement, cue: plan.cue)
     }
 
     private func observe(_ window: NSWindow) {
@@ -106,6 +131,9 @@ final class ComposerOutlineHarness {
         })
         tokens.append(center.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.reground(allowMock: false) }
+        })
+        tokens.append(center.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.cancelSession() }
         })
     }
 
@@ -133,6 +161,25 @@ final class ComposerOutlineHarness {
                                    refreshHz: Double(screen.maximumFramesPerSecond), mirrored: mirrored)
         }
         return GuidanceDisplayLayout(displays: displays)
+    }
+
+    /// `Zeus --composer-outline --phrase-onset 1.2` starts the stroke 1.2 s after launch.
+    /// Without the flag the stroke is a static fallback and is not claimed to match speech.
+    static func cue(from arguments: [String]) -> ComposerOutlineCue {
+        guard let index = arguments.firstIndex(of: "--phrase-onset"), arguments.indices.contains(index + 1),
+              let onset = Double(arguments[index + 1]), onset.isFinite, onset >= 0 else {
+            return .staticFallback
+        }
+        return ComposerOutlineCue(phraseID: "message-zeus", onsetSeconds: onset, source: .phraseOnset)
+    }
+
+    static func strokeColor() -> GuidanceColor {
+        let raw = UserDefaults(suiteName: "com.apple.universalaccess")?.dictionary(forKey: "cursorFill")
+        let numbers = raw?.compactMapValues { ($0 as? NSNumber)?.doubleValue }
+        if let fill = PointerFillColor.parse(numbers), let color = GuidanceColor(red: fill.red, green: fill.green, blue: fill.blue) {
+            return color
+        }
+        return .composerRed
     }
 
     private static func screenNumber(_ screen: NSScreen) -> Int {

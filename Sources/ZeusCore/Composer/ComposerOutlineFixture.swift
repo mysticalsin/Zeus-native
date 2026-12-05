@@ -21,7 +21,9 @@ public enum ComposerOutlineFixture {
     public static let frameAccessibility = "Red outline around the Message Zeus field. Typing still reaches the field."
 
     public static func plan(grounding: ComposerGrounding, layout: GuidanceDisplayLayout, reduceMotion: Bool,
-                            timestamp: TimeInterval = 0) -> ComposerOutlinePlan? {
+                            timestamp: TimeInterval = 0, stroke: GuidanceColor = .composerRed,
+                            cue: ComposerOutlineCue = .staticFallback,
+                            retention: ComposerOutlineRetention = .clearOnFollowUp) -> ComposerOutlinePlan? {
         let capture = GuidanceCaptureRecord.boundsOnly(
             revision: grounding.captureRevision, timestamp: timestamp, sourceID: identifier,
             displayID: grounding.displayID, windowID: grounding.windowID, sourceBounds: grounding.desktopRect,
@@ -29,20 +31,23 @@ public enum ComposerOutlineFixture {
             backingScale: layout.display(id: grounding.displayID)?.backingScale ?? 1,
             excludesOverlay: true)
         guard let capture else { return nil }
+        let transform = GuidanceCoordinates.overlayTransform(displayID: grounding.displayID, layout: layout)
         guard grounding.drawsOutline else {
             return ComposerOutlinePlan(grounding: grounding, capture: capture, layout: layout, slices: [],
                                        measurement: .failed, pill: .unplaced(displayID: grounding.displayID, mock: grounding.labeledMock),
                                        policy: .passive(space: .activeSpace), store: GuidanceMarkStore(),
-                                       sendsMessage: false, reduceMotion: reduceMotion, draws: false)
+                                       sendsMessage: false, reduceMotion: reduceMotion, draws: false,
+                                       cue: cue, retention: retention, overlayTransform: transform, stroke: stroke)
         }
         let outline = grounding.desktopRect.insetBy(dx: CGFloat(-outlineOffsetPt), dy: CGFloat(-outlineOffsetPt))
         guard GuidanceGeometry.rect(outline) else { return nil }
         let slices = GuidanceCoordinates.clip(desktopRect: outline, layout: layout)
         guard !slices.isEmpty else { return nil }
-        let radius = min(grounding.cornerRadiusPt + outlineOffsetPt, min(outline.width, outline.height) / 2)
+        let radius = min(grounding.cornerRadiusPt + outlineOffsetPt, Double(min(outline.width, outline.height)) / 2)
         let measurement = ComposerGeometryMeasurement.measure(
             control: grounding.desktopRect, outline: outline,
-            controlRadius: grounding.cornerRadiusPt, outlineRadius: radius)
+            controlRadius: grounding.cornerRadiusPt, outlineRadius: radius,
+            uncertaintyPt: grounding.uncertaintyPt)
         let centerDisplay = slices.max { lhs, rhs in
             lhs.desktopRect.width * lhs.desktopRect.height < rhs.desktopRect.width * rhs.desktopRect.height
         }?.displayID ?? grounding.displayID
@@ -52,7 +57,7 @@ public enum ComposerOutlineFixture {
             let id = slices.count == 1 ? "composer-frame" : "composer-frame-\(slice.displayID)"
             store.upsert(GuidanceFrameMark(
                 id: id, scope: .turn, displayID: slice.displayID, overlayRect: slice.overlayRect,
-                cornerRadiusPt: radius, strokeWidthPt: strokeWidthPt, color: .composerRed,
+                cornerRadiusPt: radius, strokeWidthPt: strokeWidthPt, color: stroke,
                 accessibilityLabel: frameAccessibility))
         }
         if let pillRect = pill.overlayRect {
@@ -62,7 +67,35 @@ public enum ComposerOutlineFixture {
         }
         return ComposerOutlinePlan(grounding: grounding, capture: capture, layout: layout, slices: slices,
                                    measurement: measurement, pill: pill, policy: .passive(space: .activeSpace),
-                                   store: store, sendsMessage: false, reduceMotion: reduceMotion, draws: true)
+                                   store: store, sendsMessage: false, reduceMotion: reduceMotion, draws: true,
+                                   cue: cue, retention: retention, overlayTransform: transform, stroke: stroke)
+    }
+
+    /// A mark never authorizes a click or a send, including when the geometry is confident.
+    public static func authorizeClick(_ plan: ComposerOutlinePlan) -> Bool { false }
+
+    /// A follow-up keeps the outline only when the scene policy says to retain it.
+    public static func followUp(_ plan: ComposerOutlinePlan) -> ComposerOutlineUpdate {
+        switch plan.retention {
+        case .clearOnFollowUp: return .clear(.followUp)
+        case .retainForFollowUp: return .keep
+        }
+    }
+
+    /// Re-check the window, scroll offset, occlusion, and display before the mark stays up.
+    /// A failed check clears the mark. It does not click the control.
+    public static func revalidate(_ plan: ComposerOutlinePlan, check: ComposerTargetCheck,
+                                  layout: GuidanceDisplayLayout) -> ComposerOutlineUpdate {
+        guard layout.display(id: check.displayID) != nil else { return .clear(.displayRemoved) }
+        if check.covered || plan.grounding.covered { return .clear(.covered) }
+        if check.windowID != plan.grounding.windowID { return .clear(.windowChanged) }
+        if check.layoutRevision != plan.layout.revision || check.layoutRevision != plan.grounding.layoutRevision {
+            return .clear(.stale)
+        }
+        let scroll = max(abs(check.scrollOffset.x - plan.grounding.scrollOffset.x),
+                         abs(check.scrollOffset.y - plan.grounding.scrollOffset.y))
+        if scroll > ComposerGeometryMeasurement.maxBudget { return .clear(.scrolled) }
+        return .keep
     }
 
     /// A labeled mock rectangle near the bottom of a display, used only when live bounds are missing.
@@ -178,13 +211,16 @@ public struct ComposerGeometryMeasurement: Equatable, Sendable {
     public var maxEdgeDeviationPt: Double
     public var cornerRadiusDifferencePt: Double
     public var passesBudget: Bool
+    /// Nil when the sample is a labeled mock and the error was not measured.
+    public var uncertaintyPt: Double?
 
     public static let failed = ComposerGeometryMeasurement(
         edgeDeviationsPt: [], medianEdgeDeviationPt: .infinity, maxEdgeDeviationPt: .infinity,
-        cornerRadiusDifferencePt: .infinity, passesBudget: false)
+        cornerRadiusDifferencePt: .infinity, passesBudget: false, uncertaintyPt: nil)
 
     /// Centerline distance from each grounded edge to the outline, plus the radius difference.
-    public static func measure(control: CGRect, outline: CGRect, controlRadius: Double, outlineRadius: Double) -> ComposerGeometryMeasurement {
+    public static func measure(control: CGRect, outline: CGRect, controlRadius: Double, outlineRadius: Double,
+                               uncertaintyPt: Double? = nil) -> ComposerGeometryMeasurement {
         let edges = [
             abs(outline.minX - control.minX), abs(outline.maxX - control.maxX),
             abs(outline.minY - control.minY), abs(outline.maxY - control.maxY),
@@ -195,7 +231,7 @@ public struct ComposerGeometryMeasurement: Equatable, Sendable {
         let passes = median <= medianBudget && maxEdge <= maxBudget && radiusDelta <= radiusBudget
         return ComposerGeometryMeasurement(edgeDeviationsPt: edges, medianEdgeDeviationPt: median,
                                            maxEdgeDeviationPt: maxEdge, cornerRadiusDifferencePt: radiusDelta,
-                                           passesBudget: passes)
+                                           passesBudget: passes, uncertaintyPt: uncertaintyPt)
     }
 
     public static func median(_ values: [Double]) -> Double {
@@ -219,6 +255,10 @@ public struct ComposerOutlinePlan: Equatable, Sendable {
     public var sendsMessage: Bool
     public var reduceMotion: Bool
     public var draws: Bool
+    public var cue: ComposerOutlineCue
+    public var retention: ComposerOutlineRetention
+    public var overlayTransform: GuidanceOverlayTransform?
+    public var stroke: GuidanceColor
 
     public var clickThrough: Bool { policy.mode == .passive && policy.fullScreenIgnoresMouse && policy.hitTargets.isEmpty }
 
@@ -226,7 +266,9 @@ public struct ComposerOutlinePlan: Equatable, Sendable {
         let source = grounding.labeledMock ? "mock" : grounding.source.rawValue
         let pillSide = pill.overlayRect == nil ? "unplaced" : (pill.compact ? "compact" : "placed")
         let mock = grounding.labeledMock ? " MOCK coordinates." : ""
-        return "composer-outline source=\(source) confident=\(grounding.confident) click-through=\(clickThrough) sendsMessage=\(sendsMessage) median=\(Self.two(measurement.medianEdgeDeviationPt)) max=\(Self.two(measurement.maxEdgeDeviationPt)) radiusDelta=\(Self.two(measurement.cornerRadiusDifferencePt)) pill=\(pillSide) draws=\(draws).\(mock)"
+        let uncertainty = measurement.uncertaintyPt.map { "uncertainty=\(Self.two($0))" } ?? "uncertainty=unmeasured"
+        let timing = cue.source.rawValue
+        return "composer-outline source=\(source) confident=\(grounding.confident) click-through=\(clickThrough) sendsMessage=\(sendsMessage) median=\(Self.two(measurement.medianEdgeDeviationPt)) max=\(Self.two(measurement.maxEdgeDeviationPt)) radiusDelta=\(Self.two(measurement.cornerRadiusDifferencePt)) \(uncertainty) timing=\(timing) pill=\(pillSide) draws=\(draws).\(mock)"
     }
 
     private static func two(_ value: Double) -> String {
@@ -242,6 +284,56 @@ public enum ComposerOutlineClearReason: String, Sendable, Equatable {
     case dismissed
     case sessionCanceled
     case appExit
+    case covered
+    case windowChanged
+    case scrolled
+    case followUp
+}
+
+/// Whether the next turn keeps the composer outline.
+public enum ComposerOutlineRetention: String, Sendable, Equatable {
+    /// The default. A follow-up removes the outline.
+    case clearOnFollowUp
+    /// Kept only when the caller sets this policy on purpose.
+    case retainForFollowUp
+}
+
+/// What was true about the composer the last time it was measured.
+public struct ComposerTargetCheck: Equatable, Sendable {
+    public var windowID: Int?
+    public var scrollOffset: CGPoint
+    public var covered: Bool
+    public var displayID: Int
+    public var layoutRevision: UInt64
+
+    public init(windowID: Int?, scrollOffset: CGPoint, covered: Bool, displayID: Int, layoutRevision: UInt64) {
+        self.windowID = windowID
+        self.scrollOffset = scrollOffset
+        self.covered = covered
+        self.displayID = displayID
+        self.layoutRevision = layoutRevision
+    }
+}
+
+/// When the outline stroke is allowed to start.
+public struct ComposerOutlineCue: Equatable, Sendable {
+    public var phraseID: String
+    public var onsetSeconds: Double?
+    public var source: ComposerOutlineTimingSource
+
+    public init(phraseID: String, onsetSeconds: Double?, source: ComposerOutlineTimingSource) {
+        self.phraseID = phraseID
+        self.onsetSeconds = onsetSeconds
+        self.source = source
+    }
+
+    /// No playback clock was supplied. The stroke is shown whole and is not claimed to match speech.
+    public static let staticFallback = ComposerOutlineCue(phraseID: "message-zeus", onsetSeconds: nil, source: .staticFallback)
+}
+
+public enum ComposerOutlineTimingSource: String, Sendable, Equatable {
+    case phraseOnset
+    case staticFallback
 }
 
 public enum ComposerOutlineUpdate: Equatable, Sendable {
@@ -336,12 +428,18 @@ public enum ComposerOutlinePath {
 }
 
 public enum ComposerOutlineMotion {
-    /// Smoothstep trim. Reduced Motion shows the finished outline immediately.
+    /// Smoothstep trim from a local zero. Reduced Motion shows the finished outline immediately.
     public static func trim(at time: Double, reduceMotion: Bool) -> Double {
         if reduceMotion { return time >= 0 ? 1 : 0 }
         guard time.isFinite else { return 0 }
         let progress = min(max(time / ComposerOutlineFixture.revealDuration, 0), 1)
         return progress * progress * (3 - 2 * progress)
+    }
+
+    /// Phrase onset is the zero of the stroke. A static fallback is already complete and is labeled as such.
+    public static func trim(at time: Double, cue: ComposerOutlineCue, reduceMotion: Bool) -> Double {
+        guard cue.source == .phraseOnset, let onset = cue.onsetSeconds, onset.isFinite else { return 1 }
+        return trim(at: time - onset, reduceMotion: reduceMotion)
     }
 
     /// Opacity follows the trim until `clearAt`, then fades. Reduced Motion clears immediately.

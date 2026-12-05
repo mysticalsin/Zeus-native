@@ -9,15 +9,17 @@ final class ComposerFieldAnchor {
     static let shared = ComposerFieldAnchor()
     private(set) var desktopRect: CGRect?
     private(set) var cornerRadiusPt = ComposerOutlineFixture.controlCornerRadiusPt
+    private(set) var scrollOffset: CGPoint = .zero
     var onChange: (@MainActor () -> Void)?
     /// Reads the composer's current screen bounds. Window moves do not relayout the field.
     var republish: (@MainActor () -> Void)?
 
-    func publish(desktopRect: CGRect, cornerRadiusPt: Double) {
-        guard GuidanceGeometry.rect(desktopRect) else { return }
-        guard self.desktopRect != desktopRect || self.cornerRadiusPt != cornerRadiusPt else { return }
+    func publish(desktopRect: CGRect, cornerRadiusPt: Double, scrollOffset: CGPoint) {
+        guard GuidanceGeometry.rect(desktopRect), scrollOffset.x.isFinite, scrollOffset.y.isFinite else { return }
+        guard self.desktopRect != desktopRect || self.cornerRadiusPt != cornerRadiusPt || self.scrollOffset != scrollOffset else { return }
         self.desktopRect = desktopRect
         self.cornerRadiusPt = cornerRadiusPt
+        self.scrollOffset = scrollOffset
         onChange?()
     }
 }
@@ -64,9 +66,10 @@ final class ComposerProbeView: NSView {
         guard let window, bounds.width > 1, bounds.height > 1 else { return }
         let onScreen = window.convertToScreen(convert(bounds, to: nil))
         let radius = Double(cornerRadius)
+        let scroll = enclosingScrollView?.contentView.bounds.origin ?? .zero
         MainActor.assumeIsolated {
             ComposerFieldAnchor.shared.republish = { [weak self] in self?.publish() }
-            ComposerFieldAnchor.shared.publish(desktopRect: onScreen, cornerRadiusPt: radius)
+            ComposerFieldAnchor.shared.publish(desktopRect: onScreen, cornerRadiusPt: radius, scrollOffset: scroll)
         }
     }
 }

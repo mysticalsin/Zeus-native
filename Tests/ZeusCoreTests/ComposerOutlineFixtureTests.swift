@@ -147,6 +147,80 @@ import Testing
         #expect(measurement.maxEdgeDeviationPt > 6)
     }
 
+    @Test func visionAboveTheThresholdIsUsedAndAWeakSampleAsksInsteadOfDrawing() throws {
+        let seen = CGRect(x: 300, y: 120, width: 280, height: 44)
+        let clear = ComposerVisionSample(desktopRect: seen, confidence: 0.9, captureRevision: 4, text: "Message Zeus")
+        let input = ComposerGroundingInput(
+            appProvidedRect: nil, accessibilityRect: nil, accessibilityTrusted: false, cornerRadiusPt: 12,
+            cursorDesktop: CGPoint(x: 1, y: 1), displayID: 1, windowID: 2, layoutRevision: layout.revision,
+            captureRevision: 4, timestamp: 1, placeholder: "Message", vision: clear)
+        let grounding = try #require(ComposerGrounding.resolve(input, mockRect: nil))
+        #expect(grounding.source == .vision && grounding.confident && grounding.drawsOutline)
+        #expect(grounding.desktopRect == seen)
+        #expect(ComposerGrounding.cursorDoesNotMove(grounding, rect: seen))
+        let plan = try #require(ComposerOutlineFixture.plan(grounding: grounding, layout: layout, reduceMotion: true))
+        #expect(plan.overlayTransform?.displayID == 1)
+        #expect(plan.overlayTransform?.ay == -1)
+        #expect(!ComposerOutlineFixture.authorizeClick(plan))
+
+        let weak = ComposerVisionSample(desktopRect: seen, confidence: 0.4, captureRevision: 4, text: "Message")
+        var low = input
+        low.vision = weak
+        let unsure = try #require(ComposerGrounding.resolve(low, mockRect: nil))
+        #expect(!unsure.drawsOutline && unsure.clarification == ComposerGrounding.lowConfidencePrompt)
+
+        var stale = input
+        stale.vision = ComposerVisionSample(desktopRect: seen, confidence: 0.95, captureRevision: 1, text: "Message Zeus")
+        let old = try #require(ComposerGrounding.resolve(stale, mockRect: nil))
+        #expect(!old.drawsOutline)
+    }
+
+    @Test func aCoveredScrolledOrMovedWindowClearsAndAFollowUpKeepsOnlyWhenAsked() throws {
+        let grounding = try grounded(rect: CGRect(x: 200, y: 80, width: 300, height: 44), source: .appProvided)
+        let plan = try #require(ComposerOutlineFixture.plan(grounding: grounding, layout: layout, reduceMotion: true))
+        let same = ComposerTargetCheck(windowID: grounding.windowID, scrollOffset: .zero, covered: false,
+                                       displayID: 1, layoutRevision: layout.revision)
+        #expect(ComposerOutlineFixture.revalidate(plan, check: same, layout: layout) == .keep)
+        let covered = ComposerTargetCheck(windowID: grounding.windowID, scrollOffset: .zero, covered: true,
+                                          displayID: 1, layoutRevision: layout.revision)
+        #expect(ComposerOutlineFixture.revalidate(plan, check: covered, layout: layout) == .clear(.covered))
+        let otherWindow = ComposerTargetCheck(windowID: 99, scrollOffset: .zero, covered: false,
+                                              displayID: 1, layoutRevision: layout.revision)
+        #expect(ComposerOutlineFixture.revalidate(plan, check: otherWindow, layout: layout) == .clear(.windowChanged))
+        let scrolled = ComposerTargetCheck(windowID: grounding.windowID, scrollOffset: CGPoint(x: 0, y: 40), covered: false,
+                                           displayID: 1, layoutRevision: layout.revision)
+        #expect(ComposerOutlineFixture.revalidate(plan, check: scrolled, layout: layout) == .clear(.scrolled))
+        #expect(ComposerOutlineFixture.followUp(plan) == .clear(.followUp))
+        let retained = try #require(ComposerOutlineFixture.plan(
+            grounding: grounding, layout: layout, reduceMotion: true, retention: .retainForFollowUp))
+        #expect(ComposerOutlineFixture.followUp(retained) == .keep)
+        #expect(!ComposerOutlineFixture.authorizeClick(plan))
+
+        var hidden = ComposerGroundingInput(
+            appProvidedRect: grounding.desktopRect, accessibilityRect: nil, accessibilityTrusted: true,
+            cornerRadiusPt: 12, cursorDesktop: nil, displayID: 1, windowID: 9, layoutRevision: layout.revision,
+            captureRevision: 1, timestamp: 1, placeholder: "Message", covered: true)
+        let coveredGrounding = try #require(ComposerGrounding.resolve(hidden, mockRect: nil))
+        #expect(!coveredGrounding.drawsOutline)
+        hidden.covered = false
+        let ink = try #require(GuidanceColor(red: 0.1, green: 0.4, blue: 0.9))
+        let colored = try #require(ComposerOutlineFixture.plan(grounding: try #require(ComposerGrounding.resolve(hidden, mockRect: nil)),
+                                                              layout: layout, reduceMotion: true, stroke: ink))
+        #expect(colored.store.frames.first?.color == ink)
+        #expect(colored.cue.source == .staticFallback)
+        #expect(colored.receipt.contains("timing=staticFallback"))
+    }
+
+    @Test func theStrokeWaitsForTheSpokenPhraseAndAMissingClockIsAStaticFallback() {
+        let cue = ComposerOutlineCue(phraseID: "message-zeus", onsetSeconds: 1.2, source: .phraseOnset)
+        #expect(ComposerOutlineMotion.trim(at: 1.0, cue: cue, reduceMotion: false) == 0)
+        #expect(ComposerOutlineMotion.trim(at: 1.2, cue: cue, reduceMotion: false) == 0)
+        #expect(abs(ComposerOutlineMotion.trim(at: 1.4, cue: cue, reduceMotion: false) - 0.5) < 0.001)
+        #expect(ComposerOutlineMotion.trim(at: 1.6, cue: cue, reduceMotion: false) == 1)
+        #expect(ComposerOutlineMotion.trim(at: 0, cue: cue, reduceMotion: true) == 1)
+        #expect(ComposerOutlineMotion.trim(at: 0, cue: .staticFallback, reduceMotion: false) == 1)
+    }
+
     @Test func trimFollowsPathLengthAndReducedMotionIsImmediate() {
         let rect = CGRect(x: 10, y: 20, width: 100, height: 40)
         let radius = 10.0

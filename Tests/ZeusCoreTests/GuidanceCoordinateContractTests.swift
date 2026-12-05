@@ -176,6 +176,16 @@ import Testing
             layoutRevision: 1, backingScale: 1) == nil)
     }
 
+    @Test func theStoredOverlayTransformMatchesTheDesktopConversion() throws {
+        let transform = try #require(GuidanceCoordinates.overlayTransform(displayID: 2, layout: desk))
+        let desktop = CGPoint(x: -1700, y: 400)
+        let direct = try #require(transform.overlayPoint(fromDesktop: desktop))
+        let converted = try #require(GuidanceCoordinates.convert(GuidancePoint(.desktop, x: desktop.x, y: desktop.y), to: .overlay, layout: desk, context: GuidanceMapContext(displayID: 2)))
+        #expect(abs(direct.x - converted.x) < 0.001)
+        #expect(abs(direct.y - converted.y) < 0.001)
+        #expect(transform.ax == 1 && transform.ay == -1)
+    }
+
     @Test func accessibilityFramesUseTheQuartzFlip() {
         let ax = GuidanceCoordinates.convert(GuidancePoint(.desktop, x: 40, y: 80), to: .accessibility, layout: desk, context: GuidanceMapContext())
         let quartz = CursorAnchor.flipToQuartz(CGRect(x: 40, y: 80, width: 0, height: 0), mainScreenHeight: 1080)
