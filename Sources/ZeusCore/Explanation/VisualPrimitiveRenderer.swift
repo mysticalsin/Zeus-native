@@ -38,7 +38,7 @@ public enum VisualPathMath {
 public struct VisualDrawMark: Equatable, Sendable {
     public enum Kind: String, Equatable, Sendable {
         case path, arrow, underline, card, chart, highlight, callout, pill, frame, ring, point
-        case connector, primitive
+        case connector, primitive, photo
     }
 
     public var id: String
@@ -52,10 +52,20 @@ public struct VisualDrawMark: Equatable, Sendable {
     /// Supplied chart values after `ExplanationChartMath` accepts them. Nil when the chart is refused.
     public var chartValues: [Double]?
     public var chartRejected: String?
+    public var clickThrough: Bool
+    public var performsAction: Bool
+    public var arrowhead: [ExplanationVector3]
+    public var units: String?
+    public var provenance: String?
+    public var includesBaseline: Bool
+    public var shade: Double?
 
     public init(id: String, kind: Kind, points: [ExplanationVector3] = [], text: String? = nil,
                 accessibleDescription: String, reveal: Double = 1, flatFallback: Bool = false,
-                chartValues: [Double]? = nil, chartRejected: String? = nil) {
+                chartValues: [Double]? = nil, chartRejected: String? = nil,
+                clickThrough: Bool = true, performsAction: Bool = false,
+                arrowhead: [ExplanationVector3] = [], units: String? = nil, provenance: String? = nil,
+                includesBaseline: Bool = false, shade: Double? = nil) {
         self.id = id
         self.kind = kind
         self.points = points
@@ -65,6 +75,13 @@ public struct VisualDrawMark: Equatable, Sendable {
         self.flatFallback = flatFallback
         self.chartValues = chartValues
         self.chartRejected = chartRejected
+        self.clickThrough = clickThrough
+        self.performsAction = performsAction
+        self.arrowhead = arrowhead
+        self.units = units
+        self.provenance = provenance
+        self.includesBaseline = includesBaseline
+        self.shade = shade
     }
 }
 
@@ -86,11 +103,12 @@ public struct VisualDrawFrame: Equatable, Sendable {
 /// this evaluates the same scene data into marks a harness can measure.
 /// Reduced Motion snaps a partial reveal to fully shown. Reveal at zero stays hidden.
 public enum VisualPrimitiveRenderer {
-    public static func render(_ scene: ExplanationScene, reduceMotion: Bool = false) -> VisualDrawFrame {
+    public static func render(_ scene: ExplanationScene, reduceMotion: Bool = false,
+                              assets: [String: VisualAssetRecord] = [:]) -> VisualDrawFrame {
         var marks: [VisualDrawMark] = []
         let viewport = scene.canvasSize
         for object in scene.objects.values.sorted(by: { $0.id < $1.id }) {
-            if let mark = canvasMark(object, scene: scene, reduceMotion: reduceMotion, viewport: viewport) {
+            if let mark = canvasMark(object, scene: scene, reduceMotion: reduceMotion, viewport: viewport, assets: assets) {
                 marks.append(mark)
             }
         }
@@ -108,7 +126,8 @@ public enum VisualPrimitiveRenderer {
     }
 
     private static func canvasMark(_ object: ExplanationObject, scene: ExplanationScene,
-                                   reduceMotion: Bool, viewport: ExplanationSize2) -> VisualDrawMark? {
+                                   reduceMotion: Bool, viewport: ExplanationSize2,
+                                   assets: [String: VisualAssetRecord]) -> VisualDrawMark? {
         var reveal = object.reveal
         if reduceMotion, reveal > 0, reveal < 1 { reveal = 1 }
         guard object.style.opacity > 0, reveal > 0 else { return nil }
@@ -118,8 +137,10 @@ public enum VisualPrimitiveRenderer {
             let shown = VisualPathMath.prefix(mapped, fraction: reveal)
             guard shown.count >= 2 else { return nil }
             let kind: VisualDrawMark.Kind = object.geometry.kind == .arrow ? .arrow : object.geometry.kind == .underline ? .underline : .path
+            let headed = object.geometry.kind == .arrow || (object.geometry.kind == .path && object.text != nil)
+            let arrowhead = headed ? VisualArrowhead.head(tail: shown[shown.count - 2], tip: shown[shown.count - 1]) : []
             return VisualDrawMark(id: object.id, kind: kind, points: shown, text: object.text,
-                                  accessibleDescription: object.accessibleDescription, reveal: reveal)
+                                  accessibleDescription: object.accessibleDescription, reveal: reveal, arrowhead: arrowhead)
         case .connector:
             let from = object.geometry.fromID.flatMap { scene.objects[$0] }.flatMap(center)
             let to = object.geometry.toID.flatMap { scene.objects[$0] }.flatMap(center)
@@ -134,13 +155,13 @@ public enum VisualPrimitiveRenderer {
                 return chartMark(object, reveal: reveal)
             }
             if object.geometry.kind == .image {
-                return VisualDrawMark(id: object.id, kind: .card, text: "Image unavailable",
-                                      accessibleDescription: object.accessibleDescription, reveal: reveal, flatFallback: true)
+                return photoMark(object, reveal: reveal, assets: assets)
             }
             let corners = rectCorners(object)
             let kind: VisualDrawMark.Kind = object.geometry.kind == .card ? .card
                 : object.geometry.kind == .highlight ? .highlight : .frame
-            return VisualDrawMark(id: object.id, kind: kind, points: corners, text: object.text,
+            let text = kind == .card ? VisualCardText.visible(object.text ?? "", reveal: reveal) : object.text
+            return VisualDrawMark(id: object.id, kind: kind, points: corners, text: text,
                                   accessibleDescription: object.accessibleDescription, reveal: reveal)
         case .badge:
             let center = apply(object.transform, 0, 0)
@@ -176,9 +197,36 @@ public enum VisualPrimitiveRenderer {
                                   accessibleDescription: object.accessibleDescription, reveal: reveal,
                                   flatFallback: true, chartRejected: reason)
         case .plan(let chart):
+            let summary = VisualChartReadout.summarize(kind: geometry.kind, values: geometry.values ?? [],
+                                                      labels: geometry.labels ?? [], axis: geometry.axis,
+                                                      accessible: object.accessibleDescription)
             return VisualDrawMark(id: object.id, kind: .chart, text: chart.sourceNote,
-                                  accessibleDescription: object.accessibleDescription, reveal: reveal,
-                                  chartValues: chart.marks.map(\.value))
+                                  accessibleDescription: summary?.accessible ?? object.accessibleDescription, reveal: reveal,
+                                  chartValues: chart.marks.map(\.value), units: summary?.units,
+                                  provenance: chart.sourceNote, includesBaseline: summary?.includesBaseline ?? false)
+        }
+    }
+
+    private static func photoMark(_ object: ExplanationObject, reveal: Double,
+                                 assets: [String: VisualAssetRecord]) -> VisualDrawMark {
+        let record = object.assetID.flatMap { assets[$0] }
+        switch VisualAssetPolicy.decide(record) {
+        case .fallback(let message):
+            return VisualDrawMark(id: object.id, kind: .photo, text: message,
+                                  accessibleDescription: object.accessibleDescription, reveal: reveal, flatFallback: true)
+        case .show(let aspect, let caption):
+            let width = object.geometry.size?.x ?? 0
+            let height = object.geometry.size?.y ?? 0
+            let fitted = VisualAssetPolicy.fit(containerWidth: width, containerHeight: height, aspect: aspect)
+            let origin = apply(object.transform, 0, 0)
+            let corners = [
+                origin,
+                apply(object.transform, fitted.width, 0),
+                apply(object.transform, fitted.width, fitted.height),
+                apply(object.transform, 0, fitted.height),
+            ]
+            return VisualDrawMark(id: object.id, kind: .photo, points: corners, text: caption,
+                                  accessibleDescription: object.accessibleDescription + " " + caption, reveal: reveal)
         }
     }
 
@@ -188,10 +236,7 @@ public enum VisualPrimitiveRenderer {
         case .recipe:
             guard let recipe = part.recipe else { return [] }
             return ExplanationRecipes.primitives(recipe).map { primitive in
-                let world = ExplanationVector3(
-                    x: part.transform.position.x + primitive.position.x,
-                    y: part.transform.position.y + primitive.position.y,
-                    z: part.transform.position.z + primitive.position.z)
+                let world = worldPoint(primitive.position, part.transform)
                 let shape: String
                 switch primitive.shape {
                 case .box: shape = "box"
@@ -200,13 +245,14 @@ public enum VisualPrimitiveRenderer {
                 }
                 return primitiveMark(id: "\(part.id).\(primitive.name)", shape: shape,
                                     description: part.accessibleDescription, world: world,
-                                    camera: camera, viewport: viewport)
+                                    camera: camera, viewport: viewport, metalness: part.material.metalness)
             }
         case .box, .cylinder, .sphere, .group:
             let shape = part.kind == .group ? "group" : part.kind.rawValue
             guard part.kind != .group else { return [] }
             return [primitiveMark(id: part.id, shape: shape, description: part.accessibleDescription,
-                                 world: part.transform.position, camera: camera, viewport: viewport)]
+                                 world: part.transform.position, camera: camera, viewport: viewport,
+                                 metalness: part.material.metalness)]
         }
     }
 
@@ -224,13 +270,25 @@ public enum VisualPrimitiveRenderer {
 
     private static func primitiveMark(id: String, shape: String, description: String,
                                       world: ExplanationVector3, camera: ExplanationCamera,
-                                      viewport: ExplanationSize2) -> VisualDrawMark {
+                                      viewport: ExplanationSize2, metalness: Double? = nil) -> VisualDrawMark {
         if let projected = ExplanationProjection.project(world, camera: camera, viewport: viewport) {
             return VisualDrawMark(id: id, kind: .primitive,
                                   points: [.init(x: projected.x, y: projected.y, z: 0)],
-                                  text: shape, accessibleDescription: description)
+                                  text: shape, accessibleDescription: description,
+                                  shade: shape == "callout" ? nil : VisualShade.factor(metalness: metalness))
         }
         return VisualDrawMark(id: id, kind: .primitive, text: shape, accessibleDescription: description, flatFallback: true)
+    }
+
+    /// Yaw around Y, then scale, then translate. A zero rotation leaves the local point unchanged.
+    private static func worldPoint(_ local: ExplanationVector3, _ transform: ExplanationTransform) -> ExplanationVector3 {
+        let yaw = transform.rotation.y
+        let cosine = cos(yaw), sine = sin(yaw)
+        let x = local.x * cosine + local.z * sine
+        let z = -local.x * sine + local.z * cosine
+        return .init(x: transform.position.x + x * transform.scale.x,
+                     y: transform.position.y + local.y * transform.scale.y,
+                     z: transform.position.z + z * transform.scale.z)
     }
 
     private static func apply(_ transform: ExplanationTransform, _ x: Double, _ y: Double) -> ExplanationVector3 {

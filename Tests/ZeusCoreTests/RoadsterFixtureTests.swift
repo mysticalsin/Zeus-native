@@ -113,7 +113,14 @@ import Testing
         player.clock.seek(to: upward.onset + RoadsterFixture.revealDuration)
         let thrust = try #require(try player.frame().mark("thrust"))
         #expect(thrust.kind == .arrow)
+        #expect(thrust.clickThrough)
+        #expect(thrust.performsAction == false)
+        #expect(thrust.arrowhead.first == thrust.points.last)
         #expect((thrust.points.last?.y ?? 0) < (thrust.points.first?.y ?? 1))
+        #expect(try player.frame().mark("thrust-label")?.text == "reaction force")
+        player.clock.seek(to: upward.onset - 0.01)
+        #expect(try player.frame().mark("thrust-label") == nil)
+        player.clock.seek(to: upward.onset + RoadsterFixture.revealDuration)
         let done = try player.frame()
         #expect(done.mark("ramp-card")?.accessibleDescription.contains("ramp jump") == true)
         #expect(done.mark("hover-card")?.accessibleDescription.contains("hypothetical hover") == true)
@@ -149,6 +156,21 @@ import Testing
         do { _ = try ExplanationSceneReducer.applying(stale, to: reserved, activeTurn: stale.turnID) }
         catch let error as ExplanationFailure { failure = error }
         #expect(failure == .revisionConflict)
+        var hiddenStyle = beforeThrust?.style ?? .init()
+        hiddenStyle.opacity = 0
+        let hidden = try ExplanationSceneReducer.applyingOperations([
+            .update(id: "thrust", patch: .init(style: hiddenStyle)),
+        ], to: before, resultingRevision: before.revision + 1)
+        #expect(hidden.objects["thrust"]?.style.opacity == 0)
+        #expect(VisualPrimitiveRenderer.render(hidden).mark("thrust") == nil)
+        #expect(hidden.objects["ramp"] == before.objects["ramp"])
+        var late = RoadsterFixture.followUp(baseRevision: before.revision)
+        late.revision = before.revision + 1
+        var blocked: ExplanationFailure?
+        do { _ = try ExplanationSceneReducer.applying(late, to: hidden, activeTurn: late.turnID) }
+        catch let error as ExplanationFailure { blocked = error }
+        #expect(blocked == .revisionConflict)
+        #expect(hidden.objects["thrust"]?.style.opacity == 0)
     }
 
     @Test func pauseSeekAndBufferingDoNotAdvanceTheFixtureClock() throws {

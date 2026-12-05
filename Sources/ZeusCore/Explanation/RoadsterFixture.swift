@@ -95,6 +95,8 @@ public enum RoadsterFixture {
                       style: .init(fill: .orange, stroke: .orange, lineWidth: 3),
                       description: "Upward reaction force. Not a verified vehicle feature."),
                 reveal("thrust"),
+                shown("thrust-label", .init(kind: .label), at: pt(948, 260), text: "reaction force",
+                      description: "Label for the upward reaction force."),
             ])]),
             event(6, "distinction", distinctionSpeech, [], final: true),
         ]
