@@ -7853,6 +7853,26 @@
             {
               "file": "Tests/ZeusCoreTests/SpeechCueSchedulerTests.swift",
               "function": "reducedMotionKeepsOrderWithoutTravel"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SpeechCueSchedulerTests.swift",
+              "function": "outputLatencyHoldsVisualsUntilTheSoundIsHeard"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SpeechCueSchedulerTests.swift",
+              "function": "deviceChangeRestartsTheTimelineWithoutDroppingPersistentCues"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SpeechCueSchedulerTests.swift",
+              "function": "phraseSampleCountsResolveTheNextCue"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SpeechCueSchedulerTests.swift",
+              "function": "echoFromTheSpeakerIsNotUserSpeech"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SpeechCueSchedulerTests.swift",
+              "function": "timingReportMarksAShortSamplePreliminary"
             }
           ]
         },

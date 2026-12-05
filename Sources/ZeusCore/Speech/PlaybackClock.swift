@@ -66,6 +66,8 @@ public protocol PlaybackClock: AnyObject {
 /// Deterministic clock. `advance(to:)` is the only way playhead moves, and it never passes audible audio.
 public final class ManualPlaybackClock: PlaybackClock {
     public private(set) var sample: PlaybackSample
+    /// Set after a device change. The next sample is added to the frozen playhead instead of replacing it.
+    private var restartPending = false
 
     public init() {
         sample = PlaybackSample(generation: .idle, playhead: 0, audibleThrough: 0, rate: 1,
@@ -82,6 +84,7 @@ public final class ManualPlaybackClock: PlaybackClock {
     @discardableResult
     public func begin() -> PlaybackSample {
         let next = sample.generation.raw &+ 1
+        restartPending = false
         sample = PlaybackSample(generation: PlaybackGeneration(raw: next == 0 ? 1 : next), playhead: 0,
                                  audibleThrough: 0, rate: sample.rate, state: .waiting, timingAvailable: true, failure: nil)
         return sample
@@ -101,9 +104,15 @@ public final class ManualPlaybackClock: PlaybackClock {
     public func advance(to playhead: Double) -> PlaybackSample {
         guard acceptsMedia, sample.state != .paused, sample.timingAvailable,
               playhead.isFinite, playhead >= 0 else { return sample }
-        if playhead + 0.000_001 < sample.playhead { return sample }
-        let target = min(playhead, sample.audibleThrough)
-        if playhead > sample.audibleThrough + 0.000_001 {
+        var content = playhead
+        if restartPending {
+            // The player timeline went back to zero. Content that already played stays put.
+            content = sample.playhead + playhead
+            restartPending = false
+        }
+        if content + 0.000_001 < sample.playhead { return sample }
+        let target = min(content, sample.audibleThrough)
+        if content > sample.audibleThrough + 0.000_001 {
             sample.state = .buffering
         } else if sample.state == .waiting || sample.state == .buffering {
             sample.state = .playing
@@ -143,6 +152,15 @@ public final class ManualPlaybackClock: PlaybackClock {
         guard acceptsMedia, rate.isFinite, (0.5...2).contains(rate) else { return false }
         sample.rate = rate
         return true
+    }
+
+    /// The output device changed. Timing is unavailable until the next render sample, which continues after the frozen playhead.
+    @discardableResult
+    public func noteDeviceChange() -> PlaybackSample {
+        guard acceptsMedia else { return sample }
+        restartPending = true
+        sample.timingAvailable = false
+        return sample
     }
 
     @discardableResult
@@ -192,6 +210,7 @@ public final class ManualPlaybackClock: PlaybackClock {
     @discardableResult
     public func bargeIn() -> PlaybackSample {
         let next = sample.generation.raw &+ 1
+        restartPending = false
         let rate = sample.rate
         sample = PlaybackSample(generation: PlaybackGeneration(raw: next == 0 ? 1 : next), playhead: 0,
                                  audibleThrough: 0, rate: rate, state: .waiting, timingAvailable: true, failure: nil)

@@ -173,6 +173,7 @@ import Testing
         #expect(cut.invalidated == old)
         #expect(cut.generation != old)
         #expect(cut.preservedIDs == ["ring"])
+        #expect(cut.stopsPlayback)
         #expect(cut.duckSupported == false)
         #expect(session.clock.sample.playhead == 0)
         let stale = session.ingest(playhead: 0.9, audibleThrough: 2, generation: old)
@@ -185,8 +186,76 @@ import Testing
         #expect(!frame.onsets.contains { $0.id == "ink" })
         #expect(frame.poses.contains { $0.id == "ring" })
         let ducked = session.bargeIn(policy: .duck)
-        #expect(ducked.duckSupported == false)
+        #expect(ducked.duckSupported)
+        #expect(!ducked.stopsPlayback)
         #expect(ducked.preservedIDs == ["ring"])
+        let decision = SpeechBargeInDecision.decide(.duck)
+        #expect(decision.duckFraction == SpeechBargeInDecision.duckFraction)
+        #expect(AudioQuiet.duckTarget(snapshotVolume: 1, snapshotMuted: false, fraction: SpeechBargeInDecision.duckFraction) == 0.35)
+    }
+
+    @Test func outputLatencyHoldsVisualsUntilTheSoundIsHeard() {
+        let session = spoken()
+        session.outputLatency = 0.08
+        _ = session.scheduleCue(at: .media(0.05), id: "heard", duration: 0.4)
+        let early = session.ingest(playhead: 0.10, audibleThrough: 5, generation: session.generation)
+        #expect(early.onsets.isEmpty)
+        #expect(abs(early.playhead - 0.02) < 0.000_001)
+        let heard = session.ingest(playhead: 0.14, audibleThrough: 5, generation: session.generation)
+        #expect(heard.onsets.contains { $0.id == "heard" })
+    }
+
+    @Test func deviceChangeRestartsTheTimelineWithoutDroppingPersistentCues() {
+        let session = spoken()
+        _ = session.scheduleCue(at: .media(0.2), id: "kept", duration: 0, persistence: .persistent, kind: .hold)
+        _ = session.scheduleCue(at: .media(1.5), id: "later", duration: 0.4)
+        _ = session.advance(to: 0.4)
+        let frozen = session.noteDeviceChange()
+        #expect(!frozen.timingAvailable)
+        #expect(frozen.playhead == 0.4)
+        #expect(frozen.poses.contains { $0.id == "kept" })
+        let continued = session.ingest(playhead: 0.05, audibleThrough: 5, generation: session.generation)
+        #expect(abs(continued.playhead - 0.45) < 0.000_001)
+        #expect(continued.onsets.isEmpty)
+        #expect(continued.poses.contains { $0.id == "kept" })
+    }
+
+    @Test func phraseSampleCountsResolveTheNextCue() {
+        let session = spoken()
+        #expect(session.openChunk(phraseID: "spoken-1", atFrame: 0, sampleRate: 24_000) == nil)
+        let closed = session.openChunk(phraseID: "spoken-2", atFrame: 24_000, sampleRate: 24_000)
+        #expect(closed?.phraseID == "spoken-1")
+        #expect(closed?.sampleCount == 24_000)
+        #expect(closed?.end == 1)
+        let receipt = session.scheduleCue(at: .phrase(id: "spoken-1", edge: .end), id: "join", duration: 0.4)
+        guard case .scheduled(let time, let quality, _) = receipt.status else {
+            Issue.record("sample range did not resolve")
+            return
+        }
+        #expect(time == 1)
+        #expect(quality == .phrase)
+    }
+
+    @Test func echoFromTheSpeakerIsNotUserSpeech() {
+        #expect(!SpeechEchoGate.acceptsUserSpeech(inputLevel: 0.2, outputLevel: 0.2, outputActive: true))
+        #expect(SpeechEchoGate.acceptsUserSpeech(inputLevel: 0.4, outputLevel: 0.2, outputActive: true))
+        #expect(SpeechEchoGate.acceptsUserSpeech(inputLevel: 0.2, outputLevel: 0, outputActive: false))
+        #expect(!SpeechEchoGate.acceptsUserSpeech(inputLevel: .nan, outputLevel: 0.2, outputActive: true))
+    }
+
+    @Test func timingReportMarksAShortSamplePreliminary() {
+        let session = spoken()
+        for index in 1...40 {
+            _ = session.scheduleCue(at: .media(Double(index * 3) / 100), id: "n-\(index)", duration: 0.4)
+        }
+        _ = fire(session, through: 1.3, quantum: 0.03)
+        let report = session.timingReport
+        #expect(!report.preliminary)
+        #expect(report.meetsFakeClockBudget)
+        #expect(report.p95 != nil && report.worst != nil && report.p50 != nil)
+        let short = CueTimingReport(absoluteErrors: [0, 0.01, 0.02])
+        #expect(short.preliminary)
+        #expect(!short.meetsFakeClockBudget)
     }
 
     @Test func cancelDropsFutureCues() {
@@ -404,6 +473,7 @@ import Testing
         #expect(time == 0.8)
         #expect(session.clock.sample.rate == 1.5)
         let frame = session.advance(to: 0.8)
+        #expect(frame.playhead == 0.8)
         #expect(frame.onsets.first?.scheduledAt == 0.8)
     }
 

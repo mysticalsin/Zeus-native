@@ -307,6 +307,12 @@ struct CueScheduler: Equatable {
         resolvePending()
     }
 
+    /// Adds or replaces one phrase after its sample range is known. Does not drop the others.
+    mutating func upsertPhrase(_ audio: SpeechPhraseAudio) {
+        phrases[audio.phraseID] = audio
+        resolvePending()
+    }
+
     mutating func noteBoundary(_ boundary: PhraseBoundary) {
         guard !boundary.phraseID.isEmpty else { return }
         let key = boundary.phraseID + "/" + boundary.edge.rawValue
