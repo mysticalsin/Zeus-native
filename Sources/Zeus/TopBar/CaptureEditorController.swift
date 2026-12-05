@@ -1549,6 +1549,8 @@ private struct ScreenshotEditorWindowView: View {
     @Bindable var controller: CaptureEditorController
     let topBar: TopBarModel
 
+    private enum EditorTextField: Hashable { case label, watermark }
+
     @State private var dragStart: NormalizedPoint?
     @State private var dragCurrent: NormalizedPoint?
     @State private var dragStartView: CGPoint?
@@ -1556,7 +1558,8 @@ private struct ScreenshotEditorWindowView: View {
     @State private var freehandPoints: [NormalizedPoint] = []
     @State private var freehandViewPoints: [CGPoint] = []
     @State private var watermarkDraft: String = ""
-    @FocusState private var editingText: Bool
+    @FocusState private var focusedField: EditorTextField?
+    private var editingText: Bool { focusedField != nil }
 
     private static let swatches: [(hex: String, name: String)] = [
         ("#F59E0B", "Amber"),
@@ -1583,8 +1586,8 @@ private struct ScreenshotEditorWindowView: View {
             if watermarkDraft != updated { watermarkDraft = updated }
         }
         .onExitCommand {
-            if editingText {
-                editingText = false
+            if focusedField != nil {
+                focusedField = nil
             } else if dragStart != nil {
                 cancelActiveDrag()
             } else {
@@ -1691,7 +1694,7 @@ private struct ScreenshotEditorWindowView: View {
                         .gesture(
                             DragGesture(minimumDistance: 0)
                                 .onChanged { value in
-                                    if editingText { editingText = false }
+                                    if focusedField != nil { focusedField = nil }
                                     let clampedStart = CGPoint(
                                         x: min(max(value.startLocation.x, 0), displaySize.width),
                                         y: min(max(value.startLocation.y, 0), displaySize.height)
@@ -1833,13 +1836,13 @@ private struct ScreenshotEditorWindowView: View {
                 if controller.selectedTool == .text {
                     TextField("Label text", text: $controller.pendingTextLabel)
                         .textFieldStyle(.roundedBorder)
-                        .focused($editingText)
+                        .focused($focusedField, equals: .label)
                         .frame(width: 130)
                 }
 
                 TextField("Watermark", text: $watermarkDraft)
                     .textFieldStyle(.roundedBorder)
-                    .focused($editingText)
+                    .focused($focusedField, equals: .watermark)
                     .frame(width: 150)
                     .onChange(of: watermarkDraft) { _, val in
                         controller.setWatermarkTextDebounced(val)
