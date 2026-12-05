@@ -274,7 +274,7 @@ final class VoiceTurnController {
     func clearDrawingForNewTurn() {
         explainReveal?.cancel()
         explainReveal = nil
-        explainAudioStarts = [nil, nil, nil]
+        explainAudioStarts = []
         guard drawActive else { return }
         drawActive = false
         presenter.clear()
@@ -1642,6 +1642,12 @@ final class VoiceTurnController {
         drawActive = ready
         explainBegan = Date()
         explainFrozen = 0
+        explainAudioStarts = Array(repeating: nil, count: plan.sentences.count)
+        if speak {
+            speaker.armExplainCues(plan.sentences.enumerated().map { index, text in
+                ExplainLine(text: text, cueID: "explain-\(index)")
+            })
+        }
         VoiceLog.log("draw", "explain marks=\(draw.marks.count) pen=\(plan.stroke.count) display=\(Int(shot.displayFrame.width))x\(Int(shot.displayFrame.height))")
         // Leave listening before the pen flies. idle() clears a flight, so it has to run first.
         buddy.idle()

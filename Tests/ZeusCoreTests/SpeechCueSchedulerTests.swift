@@ -516,6 +516,51 @@ import Testing
         #expect(!bad.available)
     }
 
+    @Test func anyExplainScriptUsesTheSamePhraseClock() {
+        let tides = [
+            ExplainLine(text: "The moon pulls the ocean.", cueID: "moon", anchor: "when the tide is named"),
+            ExplainLine(text: "Water rises and falls.", cueID: "rise"),
+            ExplainLine(text: "That is a tide, not a wave.", cueID: "tide"),
+        ]
+        let calendar = [
+            ExplainLine(text: "Today has two meetings.", cueID: "meetings"),
+            ExplainLine(text: "The next one is at noon.", cueID: "noon", anchor: "when noon is named"),
+        ]
+        let tidePlan = ExplainCueTimeline.make(lines: tides)
+        let calendarPlan = ExplainCueTimeline.make(lines: calendar)
+        #expect(tidePlan.script.phrases.map(\.id) == ["phrase-0", "phrase-1", "phrase-2"])
+        #expect(tidePlan.phraseID(anchor: "when the tide is named") == "phrase-0")
+        #expect(tidePlan.phraseID(anchor: "when noon is named") == nil)
+        #expect(calendarPlan.phraseID(anchor: "when noon is named") == "phrase-1")
+        #expect(!tidePlan.script.phrases.contains { $0.text.localizedCaseInsensitiveContains("ramp") })
+
+        let session = SpeechCueSession()
+        let tideSpeech = session.armExplain(tides, seconds: [0.40, 0.50, 0.60])
+        #expect(tideSpeech?.phrases.count == 3)
+        var seen: [String] = []
+        var step = 0
+        while step < 200 {
+            step += 1
+            seen.append(contentsOf: session.advance(to: Double(step) / 100).onsets.map(\.id))
+        }
+        #expect(seen == ["moon", "rise", "tide"])
+
+        let next = session.armExplain(calendar, seconds: [0.30, 0.40])
+        #expect(next?.scriptID == "explain")
+        seen = []
+        step = 0
+        while step < 100 {
+            step += 1
+            let ids = session.advance(to: Double(step) / 100).onsets.map(\.id)
+            #expect(!ids.contains("moon") && !ids.contains("tide"))
+            seen.append(contentsOf: ids)
+        }
+        #expect(seen == ["meetings", "noon"])
+        #expect(session.takeLivePhraseID(fallback: 1) == "phrase-0")
+        #expect(session.takeLivePhraseID(fallback: 1) == "phrase-1")
+        #expect(session.takeLivePhraseID(fallback: 4) == "spoken-4")
+    }
+
     @Test func speakerAndMicLevelsShareOneScale() {
         #expect(SpeechLevelScale.unit(rms: 0) == 0)
         #expect(SpeechLevelScale.unit(rms: 0.008) == 0)

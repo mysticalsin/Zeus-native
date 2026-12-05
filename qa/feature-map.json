@@ -7449,6 +7449,10 @@
             {
               "file": "Tests/ZeusCoreTests/SpeechCueSchedulerTests.swift",
               "function": "speakerAndMicLevelsShareOneScale"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SpeechCueSchedulerTests.swift",
+              "function": "anyExplainScriptUsesTheSamePhraseClock"
             }
           ]
         },
