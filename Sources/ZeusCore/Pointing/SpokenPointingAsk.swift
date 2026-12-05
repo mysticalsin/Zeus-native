@@ -80,6 +80,23 @@ public enum SpokenPointingAsk {
         return Show(spoken: "\(name) is right here.", bolt: bolt, targetID: match.id)
     }
 
+    /// One line of text read off the screen, when the accessibility tree had no matching control.
+    public struct ScreenTextBox: Equatable, Sendable {
+        public var id: String
+        public var text: String
+
+        public init(id: String, text: String) {
+            self.id = id
+            self.text = text
+        }
+    }
+
+    /// The same allowlist as a control label, applied to OCR lines. A secret word is not a guide.
+    public static func screenTextGuide(in utterance: String, boxes: [ScreenTextBox]) -> Show? {
+        let candidates = boxes.map { PointingProposalCandidate(id: $0.id, isSecure: false, label: $0.text) }
+        return show(in: utterance, candidates: candidates)
+    }
+
     private static let leads: [(prefix: String, verb: String)] = [
         ("point at ", "Point at"),
         ("point to ", "Point at"),
@@ -167,6 +184,9 @@ public enum SpokenPointingAsk {
     private static func normalized(_ text: String) -> String {
         tokens(text).joined(separator: " ")
     }
+
+    /// Words of a point ask, for callers that decide a miss still draws.
+    public static func words(in utterance: String) -> [String] { tokens(utterance) }
 
     private static func tokens(_ text: String) -> [String] {
         let folded = text.replacingOccurrences(of: "\u{2019}", with: "'")

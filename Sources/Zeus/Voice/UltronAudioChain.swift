@@ -190,8 +190,20 @@ final class UltronAudioChain {
         // re-validates the output and restarts. The wiring uses the fixed chain format, so it stays.
         configObserver = NotificationCenter.default.addObserver(
             forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.player.stop(); self?.pending.reset(); self?.ledger.reset() }
+            MainActor.assumeIsolated { self?.noteConfigurationChange() }
         }
+    }
+
+    /// A route change leaves the engine looking alive on a dead device. Drop the wiring so the
+    /// next spoken line connects again. The restart happens in `prepare()`, not in this callback.
+    private func noteConfigurationChange() {
+        guard VoiceOutputRestore.rewiresAfterConfigurationChange else { return }
+        player.stop()
+        pending.reset()
+        ledger.reset()
+        carry = nil
+        if engine.isRunning { engine.stop() }
+        wired = false
     }
 
     isolated deinit {

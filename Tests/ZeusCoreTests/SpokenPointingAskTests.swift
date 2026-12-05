@@ -103,6 +103,38 @@ import Testing
         #expect(SpokenPointingAsk.show(in: "point at File", candidates: []) == nil)
     }
 
+    @Test func screenTextGuidesARingTheAccessibilityTreeMissed() {
+        let boxes = [
+            SpokenPointingAsk.ScreenTextBox(id: "o1", text: "Ring"),
+            SpokenPointingAsk.ScreenTextBox(id: "o2", text: "File"),
+        ]
+        let shown = SpokenPointingAsk.screenTextGuide(in: "point at the ring", boxes: boxes)
+        #expect(shown?.targetID == "o1")
+        #expect(shown?.spoken == "Ring is right here.")
+        #expect(shown?.bolt == "Point at Ring")
+        #expect(SpokenPointingAsk.screenTextGuide(in: "point at the password", boxes: [
+            SpokenPointingAsk.ScreenTextBox(id: "o3", text: "Password"),
+        ]) == nil)
+        #expect(SpokenPointingAsk.screenTextGuide(in: "open Safari", boxes: boxes) == nil)
+    }
+
+    @Test func aMissedRingAskStillDrawsAtThePointer() {
+        #expect(PointingRingFallback.usesPointerRing(utterance: "point at the ring", matched: false))
+        #expect(PointingRingFallback.spoken == "The ring is right here.")
+        #expect(!PointingRingFallback.usesPointerRing(utterance: "point at the ring", matched: true))
+        #expect(!PointingRingFallback.usesPointerRing(utterance: "point at File", matched: false))
+        #expect(!PointingRingFallback.usesPointerRing(utterance: "point at the password", matched: false))
+        #expect(!PointingRingFallback.usesPointerRing(utterance: "open Safari", matched: false))
+    }
+
+    @Test func aVisibleScreenDoesNotUseTheNotFoundLine() {
+        #expect(PointingVisibleMiss.drawsAnyway(isPointAsk: true, sawLabels: true))
+        #expect(PointingVisibleMiss.spoken != SpokenPointingAsk.notFound.spoken)
+        #expect(!PointingVisibleMiss.spoken.lowercased().contains("couldn't find that on screen"))
+        #expect(!PointingVisibleMiss.drawsAnyway(isPointAsk: true, sawLabels: false))
+        #expect(!PointingVisibleMiss.drawsAnyway(isPointAsk: false, sawLabels: true))
+    }
+
     @Test func aTargetTheGateRefusesIsNotShown() {
         let broken = PointingProposalCandidate(id: "file", isSecure: false, label: "File")
         #expect(SpokenPointingAsk.show(in: "point at File", candidates: [broken]) == nil)

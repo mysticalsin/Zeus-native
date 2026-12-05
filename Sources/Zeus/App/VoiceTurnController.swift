@@ -642,8 +642,10 @@ final class VoiceTurnController {
         if ScreenAwareness.isScreenQuestion(text) {
             screenshots = await ScreenCapture.captureAll()
         }
-        return await deliver(transcript: text, finalAt: .now, screenshots: screenshots, activeTab: nil, turn: turn,
-                             deep: deep, speak: speak, awaitActions: true, loadCaptures: false)
+        let result = await deliver(transcript: text, finalAt: .now, screenshots: screenshots, activeTab: nil, turn: turn,
+                                   deep: deep, speak: speak, awaitActions: true, loadCaptures: false)
+        onTurnFinished()
+        return result
     }
 
     /// Show-me: the marked screenshot plus where the mark is, answered aloud.
@@ -1076,7 +1078,7 @@ final class VoiceTurnController {
         if let showcase = ExplainShowcase.plan(for: transcript) {
             return presentExplain(showcase, transcript: transcript, speak: speak)
         }
-        if let pointed = pointSpokenAsk(transcript, speak: speak) {
+        if let pointed = await pointSpokenAsk(transcript, speak: speak) {
             return pointed
         }
         // "Ask Scout to ..." goes to that agent, not to command understanding.
@@ -2526,32 +2528,91 @@ final class VoiceTurnController {
     /// A spoken "point at" or "show me" becomes one allowlisted guide. The bolt is drawn
     /// whether or not captions or spoken replies are on. Speech uses the speak-replies setting.
     /// A miss stays on this path: the model does not invent a point. A bare secret is not pointed at.
-    private func pointSpokenAsk(_ transcript: String, speak: Bool) -> TurnResult? {
+    /// When the accessibility tree has no match, OCR lines are tried, and a ring ask still draws.
+    private func pointSpokenAsk(_ transcript: String, speak: Bool) async -> TurnResult? {
         guard SpokenPointingAsk.blocksModel(transcript) else { return nil }
-        let snapshot = AXSnapshotter.shared.latest ?? AXSnapshotter.shared.capture(budget: 0.2)
-        if let snapshot {
-            var candidates: [PointingProposalCandidate] = []
-            var frames: [String: CGRect] = [:]
-            var number = 1
-            for element in snapshot.elements {
-                guard number <= 99 else { break }
-                guard let label = element.label?.trimmingCharacters(in: .whitespacesAndNewlines), !label.isEmpty,
-                      !element.isSecure, element.frame.width > 0, element.frame.height > 0 else { continue }
-                let id = "t\(number)"
-                candidates.append(PointingProposalCandidate(id: id, isSecure: false, label: label))
-                frames[id] = element.frame
-                number += 1
-            }
-            if let show = SpokenPointingAsk.show(in: transcript, candidates: candidates),
-               let frame = frames[show.targetID],
-               let screen = axFrameOnScreen(frame), screen.width > 0, screen.height > 0 {
-                if speak { say(show.spoken) }
-                let center = CGPoint(x: screen.midX, y: screen.midY)
-                buddy.point(to: center, label: show.bolt, ring: screen)
-                remember(transcript, show.spoken)
-                return TurnResult(spoken: show.spoken)
+        var sawLabels = false
+        if let guide = accessibilityGuide(for: transcript, sawLabels: &sawLabels) {
+            return presentPoint(spoken: guide.show.spoken, bolt: guide.show.bolt, ring: guide.ring,
+                                transcript: transcript, speak: speak)
+        }
+        if SpokenPointingAsk.held(transcript) == SpokenPointingAsk.secret {
+            return presentHeld(transcript, speak: speak)
+        }
+        if SpokenPointingAsk.isAsk(transcript) {
+            let found = await ScreenTextFinder.frontDisplay()
+            if !found.isEmpty { sawLabels = true }
+            let boxes = found.map { SpokenPointingAsk.ScreenTextBox(id: $0.id, text: $0.text) }
+            if let show = SpokenPointingAsk.screenTextGuide(in: transcript, boxes: boxes),
+               let ring = found.first(where: { $0.id == show.targetID })?.frame,
+               ring.width > 0, ring.height > 0 {
+                return presentPoint(spoken: show.spoken, bolt: show.bolt, ring: ring,
+                                    transcript: transcript, speak: speak)
             }
         }
+        if PointingRingFallback.usesPointerRing(utterance: transcript, matched: false) {
+            return presentPoint(spoken: PointingRingFallback.spoken, bolt: PointingRingFallback.bolt,
+                                ring: pointerRing(), transcript: transcript, speak: speak)
+        }
+        if PointingVisibleMiss.drawsAnyway(isPointAsk: SpokenPointingAsk.isAsk(transcript), sawLabels: sawLabels) {
+            return presentPoint(spoken: PointingVisibleMiss.spoken, bolt: PointingVisibleMiss.bolt,
+                                ring: pointerRing(), transcript: transcript, speak: speak)
+        }
+        return presentHeld(transcript, speak: speak)
+    }
+
+    private func pointerRing() -> CGRect {
+        let anchor = NSEvent.mouseLocation
+        return CGRect(x: anchor.x - 28, y: anchor.y - 28, width: 56, height: 56)
+    }
+
+    private func accessibilityGuide(for transcript: String, sawLabels: inout Bool) -> (show: SpokenPointingAsk.Show, ring: CGRect)? {
+        let snapshot = AXSnapshotter.shared.latest ?? AXSnapshotter.shared.capture(budget: 0.8)
+        if let snapshot, !snapshot.elements.isEmpty { sawLabels = true }
+        if let found = guide(in: snapshot, transcript: transcript) { return found }
+        guard AXSnapshotter.shared.latest != nil else { return nil }
+        let fresh = AXSnapshotter.shared.capture(budget: 0.8)
+        if let fresh, !fresh.elements.isEmpty { sawLabels = true }
+        return guide(in: fresh, transcript: transcript)
+    }
+
+    private func guide(in snapshot: AXSnapshot?, transcript: String) -> (show: SpokenPointingAsk.Show, ring: CGRect)? {
+        guard let snapshot else { return nil }
+        var candidates: [PointingProposalCandidate] = []
+        var frames: [String: CGRect] = [:]
+        var number = 1
+        for element in snapshot.elements {
+            guard number <= 99 else { break }
+            guard let label = element.label?.trimmingCharacters(in: .whitespacesAndNewlines), !label.isEmpty,
+                  !element.isSecure, element.frame.width > 0, element.frame.height > 0 else { continue }
+            let id = "t\(number)"
+            candidates.append(PointingProposalCandidate(id: id, isSecure: false, label: label))
+            frames[id] = element.frame
+            number += 1
+        }
+        guard let show = SpokenPointingAsk.show(in: transcript, candidates: candidates),
+              let frame = frames[show.targetID],
+              let screen = axFrameOnScreen(frame), screen.width > 0, screen.height > 0 else { return nil }
+        return (show, screen)
+    }
+
+    private func presentPoint(spoken: String, bolt: String, ring: CGRect, transcript: String, speak: Bool) -> TurnResult {
+        let center = CGPoint(x: ring.midX, y: ring.midY)
+        buddy.point(to: center, label: bolt, ring: ring)
+        let shown = PointingHighlight.show(ring: ring, label: bolt)
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(8))
+            PointingHighlight.clear(generation: shown)
+        }
+        if speak { say(spoken) } else {
+            buddy.showCaption(spoken)
+            buddy.hideCaption()
+        }
+        remember(transcript, spoken)
+        return TurnResult(spoken: spoken)
+    }
+
+    private func presentHeld(_ transcript: String, speak: Bool) -> TurnResult? {
         guard let held = SpokenPointingAsk.held(transcript) else { return nil }
         if let visual = PointSecretDraw.from(line: held.spoken) {
             showExplainPlan(visual, speak: speak)
@@ -2560,6 +2621,7 @@ final class VoiceTurnController {
         } else {
             if speak { say(held.spoken) }
             buddy.showCaption(held.bolt)
+            buddy.hideCaption()
         }
         remember(transcript, held.spoken)
         return TurnResult(spoken: held.spoken)

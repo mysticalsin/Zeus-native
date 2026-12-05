@@ -10,6 +10,8 @@ struct ApprovalHiddenDetailCardTests {
         #expect(!ApprovalHiddenDetailCard.showsAcceptWithDeny(detailsHidden: true, hasOwnActions: false))
         #expect(ApprovalHiddenDetailCard.acceptTitle == "Accept")
         #expect(ApprovalHiddenDetailCard.denyTitle == "Deny")
+        #expect(ApprovalHiddenDetailCard.primaryTitle == "Accept")
+        #expect(ApprovalHiddenDetailCard.secondaryTitle == "Deny")
         #expect(ApprovalHiddenDetailCard.body.contains("Accept or Deny here"))
         #expect(!ApprovalHiddenDetailCard.body.contains("Answer in the terminal"))
         #expect(ApprovalHiddenDetailCard.body(inMeeting: false) == ApprovalHiddenDetailCard.body)
