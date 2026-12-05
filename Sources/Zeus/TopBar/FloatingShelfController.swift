@@ -314,7 +314,7 @@ private struct FloatingShelfTrayView: View {
         .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.white.opacity(0.06)))
     }
 
-    private func shelfRow(_ item: ShelfItem) -> some View {
+    private func shelfRow(_ item: TopBarModel.ShelfItem) -> some View {
         HStack(spacing: 6) {
             Image(nsImage: NSWorkspace.shared.icon(forFile: item.url.path))
                 .resizable()
