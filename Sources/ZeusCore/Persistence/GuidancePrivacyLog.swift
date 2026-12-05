@@ -39,18 +39,54 @@ public enum GuidancePrivacyLog {
         }
     }
 
+    public struct RGB: Equatable, Sendable {
+        public var r: Double
+        public var g: Double
+        public var b: Double
+
+        public init(r: Double, g: Double, b: Double) {
+            self.r = r
+            self.g = g
+            self.b = b
+        }
+    }
+
     public struct StepAccess: Equatable, Sendable {
         public var voiceOverLabel: String
         public var keyboardActions: [String]
+        public var focusOrder: [String]
         public var textScales: Bool
         public var usesTextNotColorAlone: Bool
+        public var textContrast: Double
 
-        public init(voiceOverLabel: String, keyboardActions: [String], textScales: Bool, usesTextNotColorAlone: Bool) {
+        public init(voiceOverLabel: String, keyboardActions: [String], focusOrder: [String], textScales: Bool,
+                    usesTextNotColorAlone: Bool, textContrast: Double) {
             self.voiceOverLabel = voiceOverLabel
             self.keyboardActions = keyboardActions
+            self.focusOrder = focusOrder
             self.textScales = textScales
             self.usesTextNotColorAlone = usesTextNotColorAlone
+            self.textContrast = textContrast
         }
+    }
+
+    /// Instruction text. Black on white. The red mark is not this path.
+    public static let instructionInk = RGB(r: 0, g: 0, b: 0)
+    public static let instructionPaper = RGB(r: 1, g: 1, b: 1)
+    public static let markRed = RGB(r: 227.0 / 255.0, g: 66.0 / 255.0, b: 66.0 / 255.0)
+    public static let bodyContrastMinimum = 4.5
+
+    public static func contrastRatio(_ foreground: RGB, _ background: RGB) -> Double {
+        func channel(_ value: Double) -> Double {
+            let clamped = min(max(value, 0), 1)
+            return clamped <= 0.03928 ? clamped / 12.92 : pow((clamped + 0.055) / 1.055, 2.4)
+        }
+        func luminance(_ color: RGB) -> Double {
+            0.2126 * channel(color.r) + 0.7152 * channel(color.g) + 0.0722 * channel(color.b)
+        }
+        let lighter = max(luminance(foreground), luminance(background))
+        let darker = min(luminance(foreground), luminance(background))
+        return (lighter + 0.05) / (darker + 0.05)
     }
 
     public static func entry(eventID: String, durationMs: Int, count: Int, category: String, body: String,
@@ -77,8 +113,12 @@ public enum GuidancePrivacyLog {
     public static func stepAccess(textAlternative: String) -> StepAccess? {
         let label = textAlternative.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !label.isEmpty else { return nil }
-        return StepAccess(voiceOverLabel: label, keyboardActions: ["pause", "skip", "back", "cancel"],
-                          textScales: true, usesTextNotColorAlone: true)
+        let contrast = contrastRatio(instructionInk, instructionPaper)
+        guard contrast >= bodyContrastMinimum else { return nil }
+        return StepAccess(voiceOverLabel: label,
+                          keyboardActions: ["pause", "skip", "back", "cancel"],
+                          focusOrder: ["instruction", "confirm", "pause", "skip", "back", "cancel"],
+                          textScales: true, usesTextNotColorAlone: true, textContrast: contrast)
     }
 }
 

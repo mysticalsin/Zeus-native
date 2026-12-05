@@ -3271,6 +3271,10 @@
             {
               "file": "Tests/ZeusCoreTests/PolicyEngineTests.swift",
               "function": "anOversizedProposalIsRefused"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/PolicyEngineTests.swift",
+              "function": "anInjectedApprovalDoesNotAuthorizeATool"
             }
           ]
         },
@@ -5521,6 +5525,14 @@
             {
               "file": "Tests/ZeusCoreTests/AssistantRecordsTests.swift",
               "function": "captureStateSaysWhetherTheMicAndScreenAreOn"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantRecordsTests.swift",
+              "function": "aTranscriptDoesNotBecomeMemory"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantRecordsTests.swift",
+              "function": "aWaitingJobStaysWaitingAfterReload"
             }
           ]
         },

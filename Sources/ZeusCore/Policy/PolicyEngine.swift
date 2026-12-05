@@ -202,6 +202,39 @@ public enum PolicyEngine {
         }
     }
 
+    public enum ToolIntake: Equatable, Sendable {
+        case proposal(Proposal)
+        case rejected(String)
+    }
+
+    /// A model tool payload. Keys such as `approved` are ignored. The result is a proposal, never an approval.
+    public static func parseUntrustedTool(_ data: Data) -> ToolIntake {
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return .rejected("The tool payload is not an object.")
+        }
+        guard let id = string(object["id"], max: 80), !id.isEmpty else { return .rejected("The tool payload needs an id.") }
+        guard let kindName = string(object["kind"], max: 40), let kind = Kind(rawValue: kindName) else {
+            return .rejected("That tool kind is not supported.")
+        }
+        guard let target = string(object["target"], max: 200) else { return .rejected("The tool payload needs a target.") }
+        guard let hash = string(object["contentHash"], max: 128), !hash.isEmpty else { return .rejected("The tool payload needs a content hash.") }
+        guard let key = string(object["idempotencyKey"], max: 128), !key.isEmpty else { return .rejected("The tool payload needs an idempotency key.") }
+        guard let revision = object["revision"] as? Int, revision >= 0 else { return .rejected("The tool revision is not usable.") }
+        guard let reversible = object["reversible"] as? Bool,
+              let external = object["externallyVisible"] as? Bool,
+              let cost = object["hasCost"] as? Bool else {
+            return .rejected("The tool payload needs reversible, externallyVisible, and hasCost flags.")
+        }
+        let accessed = strings(object["dataAccessed"], limit: 32, max: 200)
+        let proposal = Proposal(id: id, kind: kind, target: target, dataAccessed: accessed, reversible: reversible,
+                                externallyVisible: external, hasCost: cost, revision: revision, contentHash: hash,
+                                idempotencyKey: key, destination: string(object["destination"], max: 300) ?? "",
+                                materialTerms: string(object["materialTerms"], max: 500) ?? "",
+                                consequences: string(object["consequences"], max: 500) ?? "",
+                                untrustedText: string(object["untrustedText"], max: 4_000) ?? "")
+        return .proposal(proposal)
+    }
+
     public static func binding(_ proposal: Proposal) -> ApprovalBinding {
         ApprovalBinding(proposalID: proposal.id, kind: proposal.kind, target: proposal.target,
                         revision: proposal.revision, contentHash: proposal.contentHash,
@@ -210,8 +243,23 @@ public enum PolicyEngine {
     }
 
     private static func touchesSecret(_ proposal: Proposal) -> Bool {
-        let haystack = ([proposal.target] + proposal.dataAccessed).joined(separator: " ").lowercased()
+        let haystack = ([proposal.target, proposal.destination, proposal.materialTerms, proposal.consequences] + proposal.dataAccessed)
+            .joined(separator: " ").lowercased()
         let needles = ["password", "passcode", "passphrase", "one-time", "otp", "cvv", "cvc", "card number", "payment"]
         return needles.contains { haystack.contains($0) }
+    }
+
+    private static func string(_ value: Any?, max: Int) -> String? {
+        guard let value else { return "" }
+        guard let text = value as? String, text.count <= max else { return nil }
+        return text
+    }
+
+    private static func strings(_ value: Any?, limit: Int, max: Int) -> [String] {
+        guard let values = value as? [Any] else { return [] }
+        return values.prefix(limit).compactMap { item in
+            guard let text = item as? String, text.count <= max else { return nil }
+            return text
+        }
     }
 }

@@ -78,7 +78,7 @@
       "normal_test": "Tests/ZeusCoreTests/AssistantRecordsTests.swift deletedMemoryDoesNotReturnFromCache",
       "failure_test": "Tests/ZeusCoreTests/AssistantRecordsTests.swift screenTextDoesNotBecomeAPreference",
       "accessibility_test": "unmeasured",
-      "measurement": "Inspect, edit, and retention text use UserMemoryStore. A job cannot restore a deleted preference. Disabled memory prompt is empty.",
+      "measurement": "Inspect, edit, and retention text use UserMemoryStore. A job cannot restore a deleted preference. A transcript cannot set its own approval bit. Evicting conversation blocks the older cache. Disabled memory prompt is empty.",
       "status": "tested",
       "evidence_link": "qa/feature-map.json F10.assistant-records"
     },
@@ -138,7 +138,7 @@
       "normal_test": "Tests/ZeusCoreTests/PolicyEngineTests.swift untrustedTextCannotGrantPermission",
       "failure_test": "Tests/ZeusCoreTests/PolicyEngineTests.swift secretsAreRefusedAndOmittedFromTheLog",
       "accessibility_test": "unmeasured",
-      "measurement": "Secret refusal text does not contain the secret. Raw screenshot encode fails unless retainRawMedia is set. Privacy log drops transcript, clipboard, and screenshot bodies.",
+      "measurement": "A tool payload with approved=true still needs approval. Unknown tool kinds are rejected. One-time codes are refused and omitted from the card. Instruction text is black on white at 21:1. The red mark alone is below the 4.5 body-text ratio, so the text path is required.",
       "status": "tested",
       "evidence_link": "qa/feature-map.json F09.policy-approval and F09.scene-snapshot"
     },

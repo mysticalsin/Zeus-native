@@ -9455,6 +9455,26 @@
         "file": "Tests/ZeusCoreTests/AssistantRecordsTests.swift",
         "function": "aBackgroundJobCannotRestoreDeletedMemory"
       }
+    },
+    {
+      "id": "REG-1059",
+      "failure": "A model tool payload that said it was already approved skipped the approval gate.",
+      "features": ["F09"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/PolicyEngineTests.swift",
+        "function": "anInjectedApprovalDoesNotAuthorizeATool"
+      }
+    },
+    {
+      "id": "REG-1060",
+      "failure": "A transcript was stored as a preference, or evicted conversation text came back from a cache.",
+      "features": ["F10"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantRecordsTests.swift",
+        "function": "aTranscriptDoesNotBecomeMemory"
+      }
     }
   ]
 }

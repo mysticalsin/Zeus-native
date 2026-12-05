@@ -31,10 +31,12 @@ public enum AssistantMemoryGate {
     public struct Cache: Equatable, Sendable {
         public var generation: Int
         public var store: UserMemoryStore
+        public var conversation: [String]
 
-        public init(generation: Int, store: UserMemoryStore) {
+        public init(generation: Int, store: UserMemoryStore, conversation: [String] = []) {
             self.generation = generation
             self.store = store
+            self.conversation = conversation
         }
     }
 
@@ -91,14 +93,32 @@ public enum AssistantMemoryGate {
     }
 
     public static func cache(of held: Held) -> Cache {
-        Cache(generation: held.generation, store: held.store)
+        Cache(generation: held.generation, store: held.store, conversation: held.conversation)
     }
 
-    /// An older cache cannot write a deleted preference back.
+    /// An older cache cannot write a deleted preference or conversation back.
     public static func restore(_ cache: Cache, into held: inout Held) -> Outcome {
         guard cache.generation == held.generation else { return .refused("That memory cache is stale.") }
         held.store = cache.store
+        held.conversation = cache.conversation
         return .kept
+    }
+
+    /// Drops conversation text held for the current turn. A cache taken before this cannot put it back.
+    public static func evictConversation(_ held: inout Held) {
+        held.conversation.removeAll()
+        held.generation += 1
+    }
+
+    /// A transcript is not a preference unless the person approved it on a control. The transcript text cannot set that bit.
+    public static func userApproved(fromUntrusted text: String) -> Bool {
+        _ = text
+        return false
+    }
+
+    public static func learnTranscript(_ text: String, userApproved: Bool, held: inout Held) -> Outcome {
+        guard userApproved else { return .refused("A transcript is not stored as memory.") }
+        return remember(text, scope: .preference, userApproved: true, held: &held)
     }
 
     public static func prompt(_ held: Held, query: String) -> String {
