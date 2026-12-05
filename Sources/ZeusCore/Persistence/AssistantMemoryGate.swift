@@ -105,4 +105,58 @@ public enum AssistantMemoryGate {
         guard held.enabled else { return "" }
         return held.store.promptBlock(for: query)
     }
+
+    public static func inspect(_ held: Held) -> [String] {
+        held.store.rules.map(\.text) + held.store.facts.map(\.text)
+    }
+
+    public struct Retention: Equatable, Sendable {
+        public var enabled: Bool
+        public var preferenceCount: Int
+        public var conversationCount: Int
+        public var explanation: String
+
+        public init(enabled: Bool, preferenceCount: Int, conversationCount: Int, explanation: String) {
+            self.enabled = enabled
+            self.preferenceCount = preferenceCount
+            self.conversationCount = conversationCount
+            self.explanation = explanation
+        }
+    }
+
+    public static func retention(_ held: Held) -> Retention {
+        Retention(enabled: held.enabled, preferenceCount: held.store.facts.count + held.store.rules.count,
+                  conversationCount: held.conversation.count,
+                  explanation: "Preferences you approve stay in Zeus memory on this Mac. Conversation text and job notes are not preferences. Screen text is not stored. Diagnostics are a count. Turning memory off keeps it out of answers. Deleting a preference removes it, and an older cache or a job cannot put it back.")
+    }
+
+    public static func edit(matching phrase: String, replacement: String, userApproved: Bool, held: inout Held) -> Outcome {
+        guard held.enabled else { return .refused("Memory is off.") }
+        guard userApproved else { return .refused("A preference is edited only when you approve it.") }
+        let cleaned = replacement.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty else { return .refused("There is nothing to remember.") }
+        if UserMemoryStore.isSensitive(cleaned) { return .refused("A password, code, or payment is not stored.") }
+        let matches = held.store.matchingEntries(phrase)
+        guard matches.count == 1 else {
+            return .refused(matches.isEmpty ? "No matching preference." : "Say which preference to edit.")
+        }
+        let id = matches[0].id
+        if let index = held.store.facts.firstIndex(where: { $0.id == id }) {
+            held.store.facts[index].text = cleaned
+            held.generation += 1
+            return .kept
+        }
+        if let index = held.store.rules.firstIndex(where: { $0.id == id }) {
+            held.store.rules[index].text = cleaned
+            held.generation += 1
+            return .kept
+        }
+        return .refused("No matching preference.")
+    }
+
+    /// A background job cannot write a preference unless the person approves that text.
+    public static func rememberFromJob(_ text: String, userApproved: Bool, held: inout Held) -> Outcome {
+        guard userApproved else { return .refused("A job cannot store a preference.") }
+        return remember(text, scope: .preference, userApproved: true, held: &held)
+    }
 }

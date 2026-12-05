@@ -129,6 +129,44 @@ import Testing
                                                      accessibilityLabel: "Click the Message Zeus composer. Shown at once. Pause, skip, back, or cancel from the keyboard.",
                                                      immediate: true)))
     }
+
+    @Test func aPointerGuessDoesNotAdvance() {
+        let state = started([clickStep()])
+        let guess = WalkthroughMachine.reduce(state, .pointerGuess(revision: state.revision))
+        #expect(guess.state.receipts.isEmpty)
+        #expect(guess.state.index == 0)
+        #expect(guess.effects.contains(.blocked("A pointer position is not a completed step.")))
+    }
+
+    @Test func aUserConfirmedStepIgnoresAClick() {
+        var step = clickStep()
+        step.success = .userConfirmation
+        let state = started([step])
+        let click = WalkthroughMachine.reduce(state, .verified(action: .click, targetID: "composer", captureRevision: 3,
+                                                              method: .accessibilityEvent, revision: state.revision))
+        #expect(click.state.receipts.isEmpty)
+        let confirmed = WalkthroughMachine.reduce(state, .userConfirmed(revision: state.revision))
+        #expect(confirmed.state.receipts.first?.confirmedByUser == true)
+        #expect(confirmed.state.receipts.first?.clickVerified == false)
+    }
+
+    @Test func unscopedAccessibilityDoesNotRun() {
+        var step = clickStep()
+        step.needsAccessibility = false
+        let state = started([step])
+        let armed = WalkthroughMachine.reduce(state, .authorizeScoped(.accessibility, scoped: true)).state
+        let refused = WalkthroughMachine.reduce(armed, .revalidateAutomation(targetID: "composer", captureRevision: 3, revision: armed.revision))
+        #expect(refused.effects.contains(.refuseAutomation("Use the app's own control for this step.")))
+        #expect(!refused.effects.contains { if case .performAutomation = $0 { return true }; return false })
+        step.needsAccessibility = true
+        let needed = started([step])
+        let unscoped = WalkthroughMachine.reduce(needed, .authorizeScoped(.accessibility, scoped: false)).state
+        let blocked = WalkthroughMachine.reduce(unscoped, .revalidateAutomation(targetID: "composer", captureRevision: 3, revision: unscoped.revision))
+        #expect(!blocked.effects.contains { if case .performAutomation = $0 { return true }; return false })
+        let scoped = WalkthroughMachine.reduce(needed, .authorizeScoped(.accessibility, scoped: true)).state
+        let ran = WalkthroughMachine.reduce(scoped, .revalidateAutomation(targetID: "composer", captureRevision: 3, revision: scoped.revision))
+        #expect(ran.effects.contains(.performAutomation(stepID: "outline", targetID: "composer", captureRevision: 3)))
+    }
 }
 
 private extension WalkthroughMachine.Step {

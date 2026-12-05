@@ -30,6 +30,16 @@ public enum AssistantJobLedger {
                 return false
             }
         }
+
+        /// The destination string itself, when the card is allowed to open it.
+        public func openedDestination() -> String? {
+            guard resolvesLink, let destination else { return nil }
+            let trimmed = destination.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { return nil }
+            let lower = trimmed.lowercased()
+            if lower.hasPrefix("javascript:") || lower.contains("password") || lower.contains("otp") { return nil }
+            return trimmed
+        }
     }
 
     public struct Suggestion: Equatable, Sendable {
@@ -71,12 +81,13 @@ public enum AssistantJobLedger {
         public var progress: String
         public var waitingCondition: String?
         public var idempotencyKey: String
+        public var dependencies: [String]
         public var irreversibleCommitted: Bool
         public var result: ResultCard?
 
         public init(id: UUID = UUID(), goal: String, scope: String, phase: Phase = .draft, progress: String = "",
-                    waitingCondition: String? = nil, idempotencyKey: String, irreversibleCommitted: Bool = false,
-                    result: ResultCard? = nil) {
+                    waitingCondition: String? = nil, idempotencyKey: String, dependencies: [String] = [],
+                    irreversibleCommitted: Bool = false, result: ResultCard? = nil) {
             self.id = id
             self.goal = goal
             self.scope = scope
@@ -84,9 +95,24 @@ public enum AssistantJobLedger {
             self.progress = progress
             self.waitingCondition = waitingCondition
             self.idempotencyKey = idempotencyKey
+            self.dependencies = dependencies
             self.irreversibleCommitted = irreversibleCommitted
             self.result = result
         }
+    }
+
+    public struct Snapshot: Equatable, Sendable, Codable {
+        public var generation: Int
+        public var jobs: [Job]
+
+        public init(generation: Int, jobs: [Job]) {
+            self.generation = generation
+            self.jobs = jobs
+        }
+    }
+
+    public enum FileFailure: Equatable, Error, Sendable {
+        case unreadable, conflict(expected: Int, found: Int), failedToWrite
     }
 
     public enum Event: Equatable, Sendable {
@@ -174,6 +200,31 @@ public enum AssistantJobLedger {
                 return job.irreversibleCommitted ? [.doNotRepeat(job.idempotencyKey)] : []
             }
         }
+    }
+
+    public static func save(_ jobs: [Job], to url: URL, expecting expected: Int) -> Result<Snapshot, FileFailure> {
+        let found: Int
+        if FileManager.default.fileExists(atPath: url.path) {
+            switch load(from: url) {
+            case .success(let snapshot): found = snapshot.generation
+            case .failure(let failure): return .failure(failure)
+            }
+        } else {
+            found = 0
+        }
+        guard found == expected else { return .failure(.conflict(expected: expected, found: found)) }
+        let snapshot = Snapshot(generation: expected + 1, jobs: jobs)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        guard let data = try? encoder.encode(snapshot) else { return .failure(.failedToWrite) }
+        guard GuidanceFile.write(data, to: url) else { return .failure(.failedToWrite) }
+        return .success(snapshot)
+    }
+
+    public static func load(from url: URL) -> Result<Snapshot, FileFailure> {
+        guard let data = GuidanceFile.read(url) else { return .failure(.unreadable) }
+        guard let snapshot = try? JSONDecoder().decode(Snapshot.self, from: data) else { return .failure(.unreadable) }
+        return .success(snapshot)
     }
 
     private static func terminal(_ phase: Phase) -> Bool {

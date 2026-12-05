@@ -18,7 +18,7 @@
       "normal_test": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift verifiedActionAdvancesExactlyOnce",
       "failure_test": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift wrongScrollWindowAmbiguousPermissionTimeoutAndDisappearanceDoNotAdvance",
       "accessibility_test": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift aStepWithoutATextAlternativeDoesNotStart",
-      "measurement": "One receipt per verified step. A second event with the same revision does not advance. Linux portable suite, 2026-12-05, Swift 6.2.1.",
+      "measurement": "One receipt per verified step. A pointer guess and an unscoped accessibility path do not advance or run. Linux portable suite, Swift 6.2.1.",
       "status": "tested",
       "evidence_link": "qa/feature-map.json F09.walkthrough-verification"
     },
@@ -54,7 +54,7 @@
       "normal_test": "Tests/ZeusCoreTests/PolicyEngineTests.swift aReadDoesNotAuthorizeASend",
       "failure_test": "Tests/ZeusCoreTests/PolicyEngineTests.swift changedApprovalCannotExecute",
       "accessibility_test": "unmeasured",
-      "measurement": "Revise moves the ledger back to awaiting approval. Retry of an unknown outcome emits no second execute.",
+      "measurement": "A card names destination, terms, and consequences. Changed terms return to awaiting approval. A timeout is outcome unknown and a cancel has no receipt.",
       "status": "tested",
       "evidence_link": "qa/feature-map.json F09.policy-approval"
     },
@@ -78,7 +78,7 @@
       "normal_test": "Tests/ZeusCoreTests/AssistantRecordsTests.swift deletedMemoryDoesNotReturnFromCache",
       "failure_test": "Tests/ZeusCoreTests/AssistantRecordsTests.swift screenTextDoesNotBecomeAPreference",
       "accessibility_test": "unmeasured",
-      "measurement": "Deleted fact count stays 0 after a stale cache restore. Disabled memory prompt is empty.",
+      "measurement": "Inspect, edit, and retention text use UserMemoryStore. A job cannot restore a deleted preference. Disabled memory prompt is empty.",
       "status": "tested",
       "evidence_link": "qa/feature-map.json F10.assistant-records"
     },
@@ -90,7 +90,7 @@
       "normal_test": "Tests/ZeusCoreTests/AssistantRecordsTests.swift waitingForUserIsNotCompleted",
       "failure_test": "Tests/ZeusCoreTests/AssistantRecordsTests.swift aCrashDoesNotRepeatAnIrreversibleJob",
       "accessibility_test": "unmeasured",
-      "measurement": "waitingForUser is not completed. The second commit returns doNotRepeat for the same idempotency key.",
+      "measurement": "waitingForUser is not completed. A saved job reloads its goal, progress, and dependencies, and the committed effect is doNotRepeat after restart.",
       "status": "tested",
       "evidence_link": "qa/feature-map.json F10.assistant-records"
     },
@@ -114,7 +114,7 @@
       "normal_test": "Tests/ZeusCoreTests/AssistantRecordsTests.swift aScheduledRoutineDoesNotRunNow",
       "failure_test": "Tests/ZeusCoreTests/AssistantRecordsTests.swift aMissedRoutineCatchesUpOnce",
       "accessibility_test": "unmeasured",
-      "measurement": "Schedule stays scheduled until an explicit run now. Catch-up run id is admitted once. Bridge next run is 09:00 America/New_York on 6 March 2026 and 9 March 2026.",
+      "measurement": "Schedule stays scheduled until an explicit run now. Catch-up run id is admitted once and stays admitted after the run file is reloaded. Pause affects only the named routine. Bridge next run is 09:00 America/New_York on 6 March 2026 and 9 March 2026. Missed-run policy is catch-up once, skip earlier days, wait while offline.",
       "status": "tested",
       "evidence_link": "qa/feature-map.json F10.assistant-records and F10.routine-schedule-bridge"
     },

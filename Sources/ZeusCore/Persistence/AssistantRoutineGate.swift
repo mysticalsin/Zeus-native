@@ -5,11 +5,13 @@ import Foundation
 /// admitted once, matching `RoutineSchedule.missed` (the latest missed slot, not one per
 /// missed day). The date itself comes from that existing schedule.
 public enum AssistantRoutineGate {
-    public enum Status: String, Equatable, Sendable {
+    public static let missedPolicy = "The latest missed run is caught up once. Earlier missed days are skipped. An offline Mac does not catch up until it is online."
+
+    public enum Status: String, Equatable, Sendable, Codable {
         case inactive, scheduled, running, paused, failed, stopped
     }
 
-    public struct Record: Equatable, Sendable {
+    public struct Record: Equatable, Sendable, Codable {
         public var id: UUID
         public var status: Status
         public var timeZoneID: String
@@ -42,6 +44,33 @@ public enum AssistantRoutineGate {
     public enum Decision: Equatable, Sendable {
         case updated(Record)
         case refused(String)
+    }
+
+    public struct Summary: Equatable, Sendable {
+        public var frequency: String
+        public var timeZoneID: String
+        public var nextRun: Date?
+        public var status: Status
+        public var missedPolicy: String
+
+        public init(frequency: String, timeZoneID: String, nextRun: Date?, status: Status, missedPolicy: String) {
+            self.frequency = frequency
+            self.timeZoneID = timeZoneID
+            self.nextRun = nextRun
+            self.status = status
+            self.missedPolicy = missedPolicy
+        }
+    }
+
+    public static func summary(_ record: Record) -> Summary {
+        Summary(frequency: record.frequencySummary, timeZoneID: record.timeZoneID, nextRun: record.nextRun,
+                status: record.status, missedPolicy: missedPolicy)
+    }
+
+    /// Pause, resume, change, and stop apply only to the named routine.
+    public static func apply(_ command: Command, intendedID: UUID, userAsked: Bool, to record: Record) -> Decision {
+        guard intendedID == record.id else { return .refused("That is a different routine.") }
+        return apply(command, userAsked: userAsked, to: record)
     }
 
     public static func apply(_ command: Command, userAsked: Bool, to record: Record) -> Decision {
@@ -96,5 +125,20 @@ public enum AssistantRoutineGate {
         record.status = .running
         record.missedSlot = nil
         return runID
+    }
+
+    public static func save(_ record: Record, to url: URL) -> Bool {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        encoder.dateEncodingStrategy = .iso8601
+        guard let data = try? encoder.encode(record) else { return false }
+        return GuidanceFile.write(data, to: url)
+    }
+
+    public static func load(from url: URL) -> Record? {
+        guard let data = GuidanceFile.read(url) else { return nil }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try? decoder.decode(Record.self, from: data)
     }
 }

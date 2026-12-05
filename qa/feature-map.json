@@ -3220,6 +3220,14 @@
             {
               "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
               "function": "reducedMotionAnnouncesImmediately"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
+              "function": "aPointerGuessDoesNotAdvance"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
+              "function": "unscopedAccessibilityDoesNotRun"
             }
           ]
         },
@@ -3251,6 +3259,18 @@
             {
               "file": "Tests/ZeusCoreTests/PolicyEngineTests.swift",
               "function": "appControlReportsAbsenceDenialAndConflict"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/PolicyEngineTests.swift",
+              "function": "approvalCardNamesDestinationTermsAndConsequences"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/PolicyEngineTests.swift",
+              "function": "aTimeoutOrCancelIsNotAConfirmedReceipt"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/PolicyEngineTests.swift",
+              "function": "anOversizedProposalIsRefused"
             }
           ]
         },
@@ -3282,6 +3302,14 @@
             {
               "file": "Tests/ZeusCoreTests/SceneSnapshotStoreTests.swift",
               "function": "rawMediaIsRefusedUnlessThePolicyAllowsIt"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SceneSnapshotStoreTests.swift",
+              "function": "aPersonCanKeepOrTakeAConflictingEdit"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SceneSnapshotStoreTests.swift",
+              "function": "aMalformedOperationIsRejected"
             }
           ]
         },
@@ -5469,6 +5497,30 @@
             {
               "file": "Tests/ZeusCoreTests/AssistantRecordsTests.swift",
               "function": "aPrivacyLogDropsSecretsAndTranscripts"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantRecordsTests.swift",
+              "function": "aPreferenceCanBeInspectedEditedAndExplained"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantRecordsTests.swift",
+              "function": "aBackgroundJobCannotRestoreDeletedMemory"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantRecordsTests.swift",
+              "function": "aJobSurvivesRestartWithoutRepeatingTheSideEffect"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantRecordsTests.swift",
+              "function": "theSummaryNamesTimezoneNextRunAndMissedPolicy"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantRecordsTests.swift",
+              "function": "pauseAffectsOnlyTheNamedRoutine"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantRecordsTests.swift",
+              "function": "captureStateSaysWhetherTheMicAndScreenAreOn"
             }
           ]
         },

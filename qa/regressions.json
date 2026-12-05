@@ -9415,6 +9415,46 @@
         "file": "Tests/ZeusCoreTests/RoutineControlBridgeTests.swift",
         "function": "routineBridgeUsesTheExistingSchedule"
       }
+    },
+    {
+      "id": "REG-1055",
+      "failure": "A walkthrough treated a pointer position as a completed click.",
+      "features": ["F09"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
+        "function": "aPointerGuessDoesNotAdvance"
+      }
+    },
+    {
+      "id": "REG-1056",
+      "failure": "An approval card hid the destination, terms, or consequences, or a timeout was reported as confirmed.",
+      "features": ["F09"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/PolicyEngineTests.swift",
+        "function": "aTimeoutOrCancelIsNotAConfirmedReceipt"
+      }
+    },
+    {
+      "id": "REG-1057",
+      "failure": "A restarted job repeated an irreversible effect that had already been committed.",
+      "features": ["F10"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantRecordsTests.swift",
+        "function": "aJobSurvivesRestartWithoutRepeatingTheSideEffect"
+      }
+    },
+    {
+      "id": "REG-1058",
+      "failure": "A background job wrote a deleted preference back into memory.",
+      "features": ["F10"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantRecordsTests.swift",
+        "function": "aBackgroundJobCannotRestoreDeletedMemory"
+      }
     }
   ]
 }

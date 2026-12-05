@@ -14,6 +14,7 @@ public struct ApprovalLedger: Equatable, Sendable {
         case denied
         case expired
         case failed
+        case canceled
         case outcomeUnknown
     }
 
@@ -36,6 +37,8 @@ public struct ApprovalLedger: Equatable, Sendable {
         case approve(PolicyEngine.ApprovalBinding)
         case deny
         case expire
+        case cancel
+        case timedOut
         case execute
         case succeed(receipt: String)
         case fail
@@ -86,6 +89,23 @@ public struct ApprovalLedger: Equatable, Sendable {
             return finish(&ledger, from: .awaitingApproval, to: .denied)
         case .expire:
             return finish(&ledger, from: .awaitingApproval, to: .expired)
+        case .cancel:
+            guard var record = ledger.record else { return [.blocked("Nothing is open to cancel.")] }
+            switch record.phase {
+            case .awaitingApproval, .approved, .executing:
+                record.phase = .canceled
+                ledger.record = record
+                return [.report(.canceled)]
+            case .proposed, .confirmed, .denied, .expired, .failed, .canceled, .outcomeUnknown:
+                return [.blocked("That action can no longer be canceled.")]
+            }
+        case .timedOut:
+            guard var record = ledger.record, record.phase == .executing else {
+                return [.blocked("There is no execution to time out.")]
+            }
+            record.phase = .outcomeUnknown
+            ledger.record = record
+            return [.checkDestination, .report(.outcomeUnknown)]
         case .execute:
             guard var record = ledger.record else { return [.blocked("Nothing is approved.")] }
             guard record.phase == .approved, !record.executed else {

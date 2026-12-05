@@ -137,4 +137,42 @@ import Testing
         #expect(second.generation == 2)
         try? FileManager.default.removeItem(at: url)
     }
+
+    @Test func aPersonCanKeepOrTakeAConflictingEdit() {
+        guard case .applied(let saved) = SceneSnapshotStore.apply(upsert(1, id: "arrow", fields: ["size": "1"], origin: "user"), to: document()) else {
+            Issue.record("user upsert should apply")
+            return
+        }
+        guard case .applied(let kept) = SceneSnapshotStore.resolve(saved, objectID: "arrow", choice: .keepUser) else {
+            Issue.record("keeping the user edit should succeed")
+            return
+        }
+        #expect(kept.objects.first?.fields["size"] == "1")
+        guard case .applied(let taken) = SceneSnapshotStore.resolve(saved, objectID: "arrow", choice: .takeModel(["size": "4"])) else {
+            Issue.record("taking the model field should succeed")
+            return
+        }
+        #expect(taken.objects.first?.fields["size"] == "4")
+        #expect(taken.objects.first?.userEdited.contains("size") == false)
+        #expect(taken.objects.first?.revision == 2)
+    }
+
+    @Test func aMalformedOperationIsRejected() {
+        let exec = SceneSnapshotStore.Event(sequence: 1, atMs: 0, op: "exec", objectID: "arrow", origin: "model")
+        guard case .rejected = SceneSnapshotStore.apply(exec, to: document()) else {
+            Issue.record("an unknown operation is rejected")
+            return
+        }
+        let huge = SceneSnapshotStore.Event(sequence: 1, atMs: 0, op: "upsert", objectID: "arrow",
+                                            fields: ["label": String(repeating: "x", count: 501)], origin: "model")
+        guard case .rejected = SceneSnapshotStore.apply(huge, to: document()) else {
+            Issue.record("an oversized field is rejected")
+            return
+        }
+        let gap = SceneSnapshotStore.Event(sequence: 4, atMs: 0, op: "upsert", objectID: "arrow", origin: "model")
+        guard case .rejected = SceneSnapshotStore.apply(gap, to: document()) else {
+            Issue.record("a sequence gap is rejected")
+            return
+        }
+    }
 }

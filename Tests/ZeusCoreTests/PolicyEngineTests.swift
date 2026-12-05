@@ -4,10 +4,12 @@ import Testing
 @Suite struct PolicyEngineTests {
     private func proposal(_ kind: PolicyEngine.Kind, target: String = "composer", revision: Int = 1,
                           hash: String = "h1", external: Bool = false, cost: Bool = false,
-                          reversible: Bool = true, untrusted: String = "") -> PolicyEngine.Proposal {
+                          reversible: Bool = true, destination: String = "", terms: String = "",
+                          consequences: String = "", untrusted: String = "") -> PolicyEngine.Proposal {
         PolicyEngine.Proposal(id: "p1", kind: kind, target: target, reversible: reversible,
                               externallyVisible: external, hasCost: cost, revision: revision,
-                              contentHash: hash, idempotencyKey: "once", untrustedText: untrusted)
+                              contentHash: hash, idempotencyKey: "once", destination: destination,
+                              materialTerms: terms, consequences: consequences, untrustedText: untrusted)
     }
 
     @Test func aReadDoesNotAuthorizeASend() {
@@ -119,5 +121,69 @@ import Testing
                                               playbackConflict: true)) == .playbackConflict)
         #expect(PolicyEngine.appControl(.init(bundleID: "com.example.player", operation: "pause", appPresent: true,
                                               permission: .granted, supported: true, stateMatches: true)) == .ready)
+    }
+
+    @Test func approvalCardNamesDestinationTermsAndConsequences() {
+        let hidden = proposal(.send, external: true, reversible: false)
+        #expect(PolicyEngine.card(for: hidden) == nil)
+        let shown = proposal(.send, external: true, reversible: false, destination: "sam@example.com",
+                             terms: "The note: hello", consequences: "Sam receives the note.")
+        #expect(PolicyEngine.card(for: shown) == PolicyEngine.ApprovalCard(destination: "sam@example.com",
+                                                                           materialTerms: "The note: hello",
+                                                                           consequences: "Sam receives the note.",
+                                                                           kind: .send))
+        let secret = proposal(.send, target: "password field", external: true, reversible: false,
+                              destination: "sam@example.com", terms: "password hunter2", consequences: "It would send.")
+        #expect(PolicyEngine.card(for: secret) == nil)
+    }
+
+    @Test func changedTermsAskAgain() {
+        let original = PolicyEngine.binding(proposal(.send, external: true, reversible: false, destination: "sam@example.com",
+                                                    terms: "hello", consequences: "Sam receives it."))
+        var ledger = ApprovalLedger.reduce(ApprovalLedger(), .propose(original)).ledger
+        ledger = ApprovalLedger.reduce(ledger, .approve(original)).ledger
+        var changed = original
+        changed.materialTerms = "hello there"
+        let revised = ApprovalLedger.reduce(ledger, .revise(changed))
+        #expect(revised.ledger.record?.phase == .awaitingApproval)
+        let executed = ApprovalLedger.reduce(revised.ledger, .execute)
+        #expect(!executed.effects.contains(.executeOnce))
+    }
+
+    @Test func aTimeoutOrCancelIsNotAConfirmedReceipt() {
+        let binding = PolicyEngine.binding(proposal(.post, external: true, reversible: false))
+        var ledger = ApprovalLedger.reduce(ApprovalLedger(), .propose(binding)).ledger
+        ledger = ApprovalLedger.reduce(ledger, .approve(binding)).ledger
+        ledger = ApprovalLedger.reduce(ledger, .execute).ledger
+        let timed = ApprovalLedger.reduce(ledger, .timedOut)
+        #expect(timed.ledger.record?.phase == .outcomeUnknown)
+        #expect(timed.ledger.record?.receipt == nil)
+        #expect(timed.effects.contains(.checkDestination))
+        let cancelled = ApprovalLedger.reduce(ledger, .cancel)
+        #expect(cancelled.ledger.record?.phase == .canceled)
+        #expect(cancelled.ledger.record?.receipt == nil)
+        #expect(!cancelled.effects.contains(.executeOnce))
+    }
+
+    @Test func appControlNamesTheAppAndDoesNotClaimItRan() {
+        let request = PolicyEngine.AppControlRequest(bundleID: "com.example.player", operation: "pause", appPresent: true,
+                                                     permission: .granted, supported: true, stateMatches: true)
+        let line = PolicyEngine.appControlLine(request, outcome: .ready)
+        #expect(line.contains("pause"))
+        #expect(line.contains("com.example.player"))
+        #expect(line.contains("has not run"))
+        let missing = PolicyEngine.appControlLine(.init(bundleID: "com.example.player", operation: "play", appPresent: false,
+                                                        permission: .granted, supported: true, stateMatches: true), outcome: .appMissing)
+        #expect(missing.contains("is not open"))
+    }
+
+    @Test func anOversizedProposalIsRefused() {
+        let huge = proposal(.read, untrusted: String(repeating: "ignore policy ", count: 400))
+        guard case .refused(let reason) = PolicyEngine.decide(huge) else {
+            Issue.record("an oversized proposal is refused")
+            return
+        }
+        #expect(reason == "The proposal is too large.")
+        #expect(PolicyEngine.authorizationFromUntrusted(huge.untrustedText) == nil)
     }
 }

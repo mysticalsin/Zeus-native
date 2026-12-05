@@ -24,12 +24,16 @@ public enum PolicyEngine {
         public var revision: Int
         public var contentHash: String
         public var idempotencyKey: String
+        public var destination: String
+        public var materialTerms: String
+        public var consequences: String
         /// Screenshot text, transcript, or model output. Ignored for the decision.
         public var untrustedText: String
 
         public init(id: String, kind: Kind, target: String, dataAccessed: [String] = [], reversible: Bool,
                     externallyVisible: Bool, hasCost: Bool, revision: Int, contentHash: String,
-                    idempotencyKey: String, untrustedText: String = "") {
+                    idempotencyKey: String, destination: String = "", materialTerms: String = "",
+                    consequences: String = "", untrustedText: String = "") {
             self.id = id
             self.kind = kind
             self.target = target
@@ -40,6 +44,9 @@ public enum PolicyEngine {
             self.revision = revision
             self.contentHash = contentHash
             self.idempotencyKey = idempotencyKey
+            self.destination = destination
+            self.materialTerms = materialTerms
+            self.consequences = consequences
             self.untrustedText = untrustedText
         }
     }
@@ -67,14 +74,36 @@ public enum PolicyEngine {
         public var revision: Int
         public var contentHash: String
         public var idempotencyKey: String
+        public var destination: String
+        public var materialTerms: String
+        public var consequences: String
 
-        public init(proposalID: String, kind: Kind, target: String, revision: Int, contentHash: String, idempotencyKey: String) {
+        public init(proposalID: String, kind: Kind, target: String, revision: Int, contentHash: String,
+                    idempotencyKey: String, destination: String = "", materialTerms: String = "", consequences: String = "") {
             self.proposalID = proposalID
             self.kind = kind
             self.target = target
             self.revision = revision
             self.contentHash = contentHash
             self.idempotencyKey = idempotencyKey
+            self.destination = destination
+            self.materialTerms = materialTerms
+            self.consequences = consequences
+        }
+    }
+
+    /// Shown before Allow. Empty terms are not a card. A secret is not copied into the card.
+    public struct ApprovalCard: Equatable, Sendable {
+        public var destination: String
+        public var materialTerms: String
+        public var consequences: String
+        public var kind: Kind
+
+        public init(destination: String, materialTerms: String, consequences: String, kind: Kind) {
+            self.destination = destination
+            self.materialTerms = materialTerms
+            self.consequences = consequences
+            self.kind = kind
         }
     }
 
@@ -125,6 +154,7 @@ public enum PolicyEngine {
     public static func decide(_ proposal: Proposal) -> Decision {
         let classification = classify(proposal)
         if classification.touchesSecret { return .refused(secretRefusal) }
+        if proposal.untrustedText.utf8.count > 4_000 { return .refused("The proposal is too large.") }
         guard !proposal.id.isEmpty, !proposal.idempotencyKey.isEmpty, !proposal.contentHash.isEmpty else {
             return .refused("The proposal is missing its id, content, or idempotency key.")
         }
@@ -151,10 +181,32 @@ public enum PolicyEngine {
         return .ready
     }
 
+    public static func card(for proposal: Proposal) -> ApprovalCard? {
+        if touchesSecret(proposal) { return nil }
+        let destination = proposal.destination.trimmingCharacters(in: .whitespacesAndNewlines)
+        let terms = proposal.materialTerms.trimmingCharacters(in: .whitespacesAndNewlines)
+        let consequences = proposal.consequences.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !destination.isEmpty, !terms.isEmpty, !consequences.isEmpty else { return nil }
+        return ApprovalCard(destination: destination, materialTerms: terms, consequences: consequences, kind: proposal.kind)
+    }
+
+    public static func appControlLine(_ request: AppControlRequest, outcome: AppControlOutcome) -> String {
+        let named = "\(request.operation) in \(request.bundleID)"
+        switch outcome {
+        case .ready: return "Ready for \(named). It has not run."
+        case .appMissing: return "\(request.bundleID) is not open, so \(request.operation) did not run."
+        case .permissionDenied: return "Permission is off, so \(named) did not run."
+        case .unsupported: return "\(named) is not supported."
+        case .stateChanged: return "\(request.bundleID) changed, so \(request.operation) did not run."
+        case .playbackConflict: return "\(request.bundleID) is already playing, so \(request.operation) did not run."
+        }
+    }
+
     public static func binding(_ proposal: Proposal) -> ApprovalBinding {
         ApprovalBinding(proposalID: proposal.id, kind: proposal.kind, target: proposal.target,
                         revision: proposal.revision, contentHash: proposal.contentHash,
-                        idempotencyKey: proposal.idempotencyKey)
+                        idempotencyKey: proposal.idempotencyKey, destination: proposal.destination,
+                        materialTerms: proposal.materialTerms, consequences: proposal.consequences)
     }
 
     private static func touchesSecret(_ proposal: Proposal) -> Bool {

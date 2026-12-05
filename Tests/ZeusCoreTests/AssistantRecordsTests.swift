@@ -154,4 +154,132 @@ import Testing
         #expect(GuidancePrivacyLog.entry(eventID: "cue-1", durationMs: 12, count: 1, category: "cue", body: "clipboard contents") == nil)
         #expect(GuidancePrivacyLog.entry(eventID: "cue-1", durationMs: 12, count: 1, category: "cue", body: "screenshot pixels") == nil)
     }
+
+    @Test func aPreferenceCanBeInspectedEditedAndExplained() {
+        var held = AssistantMemoryGate.Held()
+        _ = AssistantMemoryGate.remember("tea at four", scope: .preference, userApproved: true, held: &held)
+        #expect(AssistantMemoryGate.inspect(held) == ["tea at four"])
+        #expect(AssistantMemoryGate.edit(matching: "tea at four", replacement: "tea at five", userApproved: false, held: &held) == .refused("A preference is edited only when you approve it."))
+        #expect(AssistantMemoryGate.edit(matching: "tea at four", replacement: "tea at five", userApproved: true, held: &held) == .kept)
+        #expect(AssistantMemoryGate.inspect(held) == ["tea at five"])
+        let retention = AssistantMemoryGate.retention(held)
+        #expect(retention.enabled)
+        #expect(retention.preferenceCount == 1)
+        #expect(retention.explanation.contains("Screen text is not stored"))
+    }
+
+    @Test func aBackgroundJobCannotRestoreDeletedMemory() {
+        var held = AssistantMemoryGate.Held()
+        _ = AssistantMemoryGate.remember("tea at four", scope: .preference, userApproved: true, held: &held)
+        _ = AssistantMemoryGate.remember("note", scope: .job, userApproved: false, jobID: "job-1", held: &held)
+        #expect(AssistantMemoryGate.deletePreference(matching: "tea at four", held: &held) == 1)
+        #expect(AssistantMemoryGate.rememberFromJob("tea at four", userApproved: false, held: &held) == .refused("A job cannot store a preference."))
+        #expect(held.store.facts.isEmpty)
+        #expect(held.jobNotes["job-1"] == "note")
+    }
+
+    @Test func aJobSurvivesRestartWithoutRepeatingTheSideEffect() {
+        var job = AssistantJobLedger.Job(goal: "Send the note", scope: "mail", progress: "half",
+                                        idempotencyKey: "send-1", dependencies: ["draft-ready"])
+        job = AssistantJobLedger.reduce(job, .queue).job
+        job = AssistantJobLedger.reduce(job, .start).job
+        job = AssistantJobLedger.reduce(job, .commitIrreversible).job
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("zeus-jobs-\(UUID().uuidString).json")
+        guard case .success = AssistantJobLedger.save([job], to: url, expecting: 0) else {
+            Issue.record("the job should save")
+            return
+        }
+        guard case .success(let loaded) = AssistantJobLedger.load(from: url) else {
+            Issue.record("the job should load")
+            return
+        }
+        #expect(loaded.jobs.first?.goal == "Send the note")
+        #expect(loaded.jobs.first?.dependencies == ["draft-ready"])
+        #expect(loaded.jobs.first?.progress == "half")
+        let recovered = AssistantJobLedger.reduce(loaded.jobs[0], .recover)
+        #expect(recovered.effects == [.doNotRepeat("send-1")])
+        let resumed = AssistantJobLedger.reduce(recovered.job, .resume).job
+        #expect(AssistantJobLedger.reduce(resumed, .commitIrreversible).effects == [.doNotRepeat("send-1")])
+        guard case .failure(.conflict(expected: 0, found: 1)) = AssistantJobLedger.save([job], to: url, expecting: 0) else {
+            Issue.record("a stale job file conflicts")
+            return
+        }
+        try? FileManager.default.removeItem(at: url)
+    }
+
+    @Test func aResultLinkOpensTheGivenDestination() {
+        let file = AssistantJobLedger.ResultCard(kind: .file, title: "Notes", detail: "Saved", destination: "/tmp/notes.txt")
+        #expect(file.openedDestination() == "/tmp/notes.txt")
+        let draft = AssistantJobLedger.ResultCard(kind: .draft, title: "Draft", detail: "Not sent", destination: "/tmp/notes.txt")
+        #expect(draft.openedDestination() == nil)
+        let script = AssistantJobLedger.ResultCard(kind: .file, title: "Bad", detail: "No", destination: "javascript:alert(1)")
+        #expect(script.openedDestination() == nil)
+    }
+
+    @Test func theSummaryNamesTimezoneNextRunAndMissedPolicy() {
+        let next = Date(timeIntervalSince1970: 1_800_000_000)
+        let record = AssistantRoutineGate.Record(id: UUID(), status: .scheduled, timeZoneID: "America/New_York",
+                                                 nextRun: next, frequencySummary: "Weekdays at 09:00")
+        let summary = AssistantRoutineGate.summary(record)
+        #expect(summary.frequency == "Weekdays at 09:00")
+        #expect(summary.timeZoneID == "America/New_York")
+        #expect(summary.nextRun == next)
+        #expect(summary.status == .scheduled)
+        #expect(summary.missedPolicy == AssistantRoutineGate.missedPolicy)
+        #expect(summary.missedPolicy.contains("once"))
+        #expect(summary.missedPolicy.contains("offline"))
+    }
+
+    @Test func pauseAffectsOnlyTheNamedRoutine() {
+        let id = UUID()
+        let record = AssistantRoutineGate.Record(id: id, status: .scheduled, timeZoneID: "Europe/London",
+                                                 frequencySummary: "Every day at 09:00")
+        guard case .refused = AssistantRoutineGate.apply(.pause, intendedID: UUID(), userAsked: true, to: record) else {
+            Issue.record("a different routine is refused")
+            return
+        }
+        guard case .updated(let paused) = AssistantRoutineGate.apply(.pause, intendedID: id, userAsked: true, to: record) else {
+            Issue.record("the named routine pauses")
+            return
+        }
+        #expect(paused.id == id)
+        #expect(paused.status == .paused)
+    }
+
+    @Test func savedRunIDsBlockADuplicateAfterRestart() {
+        var record = AssistantRoutineGate.Record(id: UUID(), status: .scheduled, timeZoneID: "America/New_York",
+                                                 missedSlot: Date(timeIntervalSince1970: 1_700_000_000),
+                                                 frequencySummary: "Weekdays at 09:00")
+        _ = AssistantRoutineGate.catchUp(&record, macOnline: true)
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("zeus-routine-\(UUID().uuidString).json")
+        #expect(AssistantRoutineGate.save(record, to: url))
+        guard let loaded = AssistantRoutineGate.load(from: url) else {
+            Issue.record("the run ids should load")
+            return
+        }
+        var again = loaded
+        again.status = .scheduled
+        again.missedSlot = Date(timeIntervalSince1970: 1_700_000_000)
+        #expect(AssistantRoutineGate.catchUp(&again, macOnline: true) == nil)
+        try? FileManager.default.removeItem(at: url)
+    }
+
+    @Test func captureStateSaysWhetherTheMicAndScreenAreOn() {
+        let off = GuidancePrivacyLog.captureState(microphoneOn: false, screenCaptureOn: false, processing: .local)
+        #expect(off.spoken.contains("The microphone is off."))
+        #expect(off.spoken.contains("Screen capture is off."))
+        #expect(off.spoken.contains("stays on this Mac"))
+        let remote = GuidancePrivacyLog.captureState(microphoneOn: true, screenCaptureOn: true, processing: .remote)
+        #expect(remote.spoken.contains("The microphone is on."))
+        #expect(remote.spoken.contains("leaves this Mac"))
+        #expect(GuidancePrivacyLog.stepAccess(textAlternative: "") == nil)
+        let access = GuidancePrivacyLog.stepAccess(textAlternative: "Click the Message Zeus composer.")
+        #expect(access?.keyboardActions == ["pause", "skip", "back", "cancel"])
+        #expect(access?.usesTextNotColorAlone == true)
+        #expect(access?.textScales == true)
+        let counted = GuidancePrivacyLog.entry(eventID: "cue-2", durationMs: 40, count: 1, category: "cue", body: "",
+                                              cueLateMs: 30, droppedFrames: 2)
+        #expect(counted?.cueLateMs == 30)
+        #expect(counted?.droppedFrames == 2)
+    }
 }

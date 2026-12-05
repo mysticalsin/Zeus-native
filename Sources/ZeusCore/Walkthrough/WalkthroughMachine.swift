@@ -12,7 +12,17 @@ public enum WalkthroughMachine {
     }
 
     public enum Observation: String, Equatable, Sendable {
-        case accessibilityEvent, resultingState, unavailable
+        case accessibilityEvent, resultingState, unavailable, pointerGuess
+    }
+
+    /// What counts as done. A pointer position is never a success condition.
+    public enum SuccessCondition: String, Equatable, Sendable {
+        case verifiedObservation, userConfirmation
+    }
+
+    /// App scripting is preferred. Accessibility runs only when the step needs it and the person scoped it.
+    public enum AutomationPath: String, Equatable, Sendable {
+        case appAPI, accessibility
     }
 
     public enum Recovery: String, Equatable, Sendable {
@@ -50,11 +60,15 @@ public enum WalkthroughMachine {
         public var observation: Observation
         public var timeoutMs: Int
         public var recovery: Recovery
+        public var success: SuccessCondition
+        /// Accessibility automation is allowed only when the app API cannot do this step.
+        public var needsAccessibility: Bool
         /// Spoken and VoiceOver path when the mark cannot be seen.
         public var textAlternative: String
 
         public init(id: String, instruction: String, target: Target? = nil, expected: UserAction,
                     observation: Observation, timeoutMs: Int = 30_000, recovery: Recovery = .reground,
+                    success: SuccessCondition = .verifiedObservation, needsAccessibility: Bool = false,
                     textAlternative: String) {
             self.id = id
             self.instruction = instruction
@@ -63,6 +77,8 @@ public enum WalkthroughMachine {
             self.observation = observation
             self.timeoutMs = timeoutMs
             self.recovery = recovery
+            self.success = success
+            self.needsAccessibility = needsAccessibility
             self.textAlternative = textAlternative
         }
     }
@@ -113,6 +129,8 @@ public enum WalkthroughMachine {
         public var revision: Int
         public var index: Int
         public var automationArmed: Bool
+        public var automationPath: AutomationPath
+        public var automationScoped: Bool
         public var receipts: [Receipt]
 
         public init(guide: Guide) {
@@ -121,6 +139,8 @@ public enum WalkthroughMachine {
             self.revision = 0
             self.index = 0
             self.automationArmed = false
+            self.automationPath = .appAPI
+            self.automationScoped = false
             self.receipts = []
         }
 
@@ -147,7 +167,9 @@ public enum WalkthroughMachine {
         case back
         case cancel
         case regrounded(targetID: String, captureRevision: Int, revision: Int)
+        case pointerGuess(revision: Int)
         case authorizeAutomation
+        case authorizeScoped(AutomationPath, scoped: Bool)
         case revalidateAutomation(targetID: String, captureRevision: Int, revision: Int)
     }
 
@@ -254,12 +276,13 @@ public enum WalkthroughMachine {
             state.guide.steps[state.index].target?.windowID = target.windowID
             state.revision += 1
             return present(&state, keepPhase: false)
+        case .pointerGuess(let revision):
+            guard live(state, revision: revision) else { return [.blocked("That step already moved on.")] }
+            return [.blocked("A pointer position is not a completed step.")]
         case .authorizeAutomation:
-            guard state.phase == .guiding || state.phase == .awaitingConfirmation else {
-                return [.refuseAutomation("Automation is only armed on the current step."), .blocked("Automation is not available.")]
-            }
-            state.automationArmed = true
-            return []
+            return arm(&state, path: .appAPI, scoped: true)
+        case .authorizeScoped(let path, let scoped):
+            return arm(&state, path: path, scoped: scoped)
         case .revalidateAutomation(let targetID, let captureRevision, let revision):
             return revalidate(&state, targetID: targetID, captureRevision: captureRevision, revision: revision)
         }
@@ -288,6 +311,8 @@ public enum WalkthroughMachine {
         state.revision = 1
         state.receipts = []
         state.automationArmed = false
+        state.automationScoped = false
+        state.automationPath = .appAPI
         return present(&state, keepPhase: false)
     }
 
@@ -299,10 +324,13 @@ public enum WalkthroughMachine {
                              ? "This step needs you to confirm it. A click was not observed."
                              : "This step is not waiting for an action.")]
         }
-        guard method != .unavailable else {
+        guard method != .unavailable, method != .pointerGuess else {
             return [.blocked("No click was observed, so the step stays here.")]
         }
         guard let step = state.current else { return [.blocked("This walkthrough has no current step.")] }
+        guard step.success == .verifiedObservation else {
+            return [.blocked("This step is confirmed by you, not by a click.")]
+        }
         guard action == step.expected else { return trouble(&state, .wrongAction, revision: revision, alreadyLive: true) }
         if let target = step.target {
             guard target.id == targetID, target.captureRevision == captureRevision else {
@@ -358,8 +386,12 @@ public enum WalkthroughMachine {
     }
 
     private static func revalidate(_ state: inout State, targetID: String, captureRevision: Int, revision: Int) -> [Effect] {
-        guard state.automationArmed else {
+        guard state.automationArmed, state.automationScoped else {
             return [.refuseAutomation("Automation was not authorized for this step."), .blocked("Automation was not authorized.")]
+        }
+        if state.automationPath == .accessibility, state.current?.needsAccessibility != true {
+            state.automationArmed = false
+            return [.refuseAutomation("Use the app's own control for this step."), .blocked("Accessibility was not needed.")]
         }
         guard live(state, revision: revision), let step = state.current, let target = step.target else {
             state.automationArmed = false
@@ -372,6 +404,16 @@ public enum WalkthroughMachine {
         }
         state.automationArmed = false
         return [.performAutomation(stepID: step.id, targetID: target.id, captureRevision: target.captureRevision)]
+    }
+
+    private static func arm(_ state: inout State, path: AutomationPath, scoped: Bool) -> [Effect] {
+        guard state.phase == .guiding || state.phase == .awaitingConfirmation else {
+            return [.refuseAutomation("Automation is only armed on the current step."), .blocked("Automation is not available.")]
+        }
+        state.automationArmed = true
+        state.automationPath = path
+        state.automationScoped = scoped
+        return []
     }
 
     private static func advance(_ state: inout State, clickVerified: Bool, confirmedByUser: Bool, skipped: Bool) -> [Effect] {
@@ -397,11 +439,11 @@ public enum WalkthroughMachine {
             return [.clearGuidance]
         }
         if !keepPhase {
-            if step.expected == .click && step.target == nil && step.observation != .unavailable {
+            if step.expected == .click && step.target == nil && step.observation != .unavailable && step.success != .userConfirmation {
                 state.phase = .recovering(.ambiguous)
                 return [.speak(step.textAlternative), .blocked("That control is ambiguous.")]
             }
-            if step.observation == .unavailable {
+            if step.observation == .unavailable || step.success == .userConfirmation {
                 state.phase = .awaitingConfirmation
             } else {
                 state.phase = .guiding

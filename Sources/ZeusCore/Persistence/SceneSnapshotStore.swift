@@ -167,6 +167,38 @@ public enum SceneSnapshotStore {
         return .applied(rebuilt)
     }
 
+    public enum Resolution: Equatable, Sendable {
+        case keepUser
+        case takeModel([String: String])
+    }
+
+    /// After a conflict, the person keeps their edits or explicitly takes the model fields.
+    public static func resolve(_ document: Document, objectID: String, choice: Resolution) -> ApplyResult {
+        guard let index = document.objects.firstIndex(where: { $0.id == objectID }) else {
+            return .rejected("There is no object with that id.")
+        }
+        switch choice {
+        case .keepUser:
+            return .applied(document)
+        case .takeModel(let fields):
+            var document = document
+            var object = document.objects[index]
+            var changed = false
+            for (key, value) in fields where object.userEdited.contains(key) {
+                guard value.count <= maxFieldLength else { return .rejected("A field is too long.") }
+                object.fields[key] = value
+                object.userEdited.removeAll { $0 == key }
+                changed = true
+            }
+            guard changed else { return .applied(document) }
+            pushUndo(&document)
+            object.revision += 1
+            object.origin = "user"
+            document.objects[index] = object
+            return .applied(document)
+        }
+    }
+
     public static func undo(_ document: Document) -> Document? {
         guard let previous = document.undo.last else { return nil }
         var document = document
