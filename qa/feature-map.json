@@ -3160,6 +3160,25 @@
           "id": "F08.7"
         },
         {
+          "check": "native-ZeusCoreTests",
+          "acceptance": "A Record button that cannot start uses Music's grayed selection: secondary cloud, the selection border, and no press or hover. A ready button uses the shared press scale. Reduce Motion keeps it still. The capture control and the Music unknown mode read those same numbers.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/RecordButtonAffordanceTests.swift",
+              "function": "aGrayedIdleButtonMatchesMusicSelectionAndDoesNotMove"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/RecordButtonAffordanceTests.swift",
+              "function": "aReadyButtonUsesTheSharedPressAndTheReadyRing"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/RecordButtonAffordanceTests.swift",
+              "function": "theCaptureControlAndMusicUnknownModeReadTheSameGray"
+            }
+          ],
+          "id": "F08.record-button"
+        },
+        {
           "id": "F08.snapshot-countdown",
           "check": "native-RecordlySnapshotFixtureTests",
           "acceptance": "The Record page countdown fixture stays counting after a render ends, so every snapshot copy shows the countdown.",

@@ -209,6 +209,9 @@ public enum ToggleOnLook {
     public static let fillOpacity = 0.30
     /// The border, strong enough to separate the capsule from the dark panel.
     public static let strokeOpacity = 0.50
+    /// Shuffle and repeat before the player has answered, and a Record button that cannot start.
+    /// Secondary cloud at half strength. The control stays a shape.
+    public static let grayedOpacity = 0.5
 
     public static func fill(active: Bool) -> Double { active ? fillOpacity : 0 }
     public static func stroke(active: Bool) -> Double { active ? strokeOpacity : 0 }

@@ -904,8 +904,9 @@ private struct RecordlyControlRow: View {
     }
 }
 
-/// The round glass capture control. Idle: white ring and a filled dot. Countdown: a ring draws around the digits.
-/// Recording: the dot morphs into a rounded square. Red only appears while capturing.
+/// The round glass capture control. Idle and allowed: white ring and a filled dot. Idle and not allowed: Music's
+/// grayed selection (secondary cloud, selection border, no press and no hover). Countdown: a ring draws around
+/// the digits. Recording: the dot morphs into a rounded square. Red only appears while capturing.
 struct RecordlyCaptureControl: View {
     let visual: RecordlyControlVisual
     let enabled: Bool
@@ -942,11 +943,26 @@ struct RecordlyCaptureControl: View {
         reduceMotion ? .easeInOut(duration: Motion.crossfadeDuration) : .spring(response: 0.38, dampingFraction: 0.74)
     }
 
+    private var affordancePhase: RecordButtonAffordance.Phase {
+        switch visual {
+        case .idle: .idle
+        case .countdown: .countdown
+        case .starting: .starting
+        case .recording: .recording
+        case .stopping: .stopping
+        }
+    }
+
+    private var look: RecordButtonAffordance.Look {
+        RecordButtonAffordance.look(phase: affordancePhase, enabled: enabled, reduceMotion: reduceMotion)
+    }
+
     var body: some View {
+        let look = self.look
         Button(action: action) {
             ZStack {
                 Circle().fill(reduceTransparency ? Color(hex: 0x2A2F3A) : Color.white.opacity(0.10))
-                Circle().strokeBorder(Color.white.opacity(visual == .idle && !enabled ? 0.28 : 0.9), lineWidth: 2.5)
+                Circle().strokeBorder((look.grayedSelection ? Theme.cloudSecondary : Color.white).opacity(look.ringOpacity), lineWidth: 2.5)
                 countdownRing
                 glyph
             }
@@ -955,7 +971,9 @@ struct RecordlyCaptureControl: View {
             .shadow(color: reduceTransparency ? .clear : Color.black.opacity(0.35), radius: 8, y: 3)
             .contentShape(Circle())
         }
-        .buttonStyle(RecordlyControlStyle(hovering: hovering, reduceMotion: reduceMotion))
+        .buttonStyle(RecordlyControlStyle(
+            hovering: hovering, reduceMotion: reduceMotion, pressScale: look.pressScale, hoverScale: look.hoverScale
+        ))
         .disabled(!enabled)
         .onHover { hovering = $0 }
         .animation(motion, value: visual)
@@ -1005,11 +1023,13 @@ struct RecordlyCaptureControl: View {
     }
 
     private var shapeColor: Color {
+        let look = self.look
         switch visual {
-        case .idle: enabled ? Theme.cloudPrimary : Color.white.opacity(0.3)
-        case .starting, .countdown: Theme.cloudPrimary.opacity(0.5)
-        case .recording: TopBarStyle.rec
-        case .stopping: TopBarStyle.rec.opacity(0.5)
+        case .idle:
+            look.grayedSelection ? Theme.cloudSecondary.opacity(look.glyphOpacity) : Theme.cloudPrimary
+        case .starting, .countdown: Theme.cloudPrimary.opacity(look.glyphOpacity)
+        case .recording: TopBarStyle.rec.opacity(look.glyphOpacity)
+        case .stopping: TopBarStyle.rec.opacity(look.glyphOpacity)
         }
     }
 
@@ -1018,10 +1038,11 @@ struct RecordlyCaptureControl: View {
         ZStack {
             if reduceMotion {
                 // Cross-fades only: each glyph keeps its own geometry and fades in or out.
-                Circle().fill(Theme.cloudPrimary).frame(width: 30, height: 30)
-                    .opacity(visual == .idle && idleSymbol == nil ? (enabled ? 1 : 0.3) : 0)
+                let look = self.look
+                Circle().fill(look.grayedSelection ? Theme.cloudSecondary : Theme.cloudPrimary).frame(width: 30, height: 30)
+                    .opacity(visual == .idle && idleSymbol == nil ? look.glyphOpacity : 0)
                 RoundedRectangle(cornerRadius: 6, style: .continuous).fill(TopBarStyle.rec).frame(width: 20, height: 20)
-                    .opacity(visual == .recording ? 1 : (visual == .stopping ? 0.5 : 0))
+                    .opacity(visual == .recording || visual == .stopping ? look.glyphOpacity : 0)
             } else {
                 RoundedRectangle(cornerRadius: shapeRadius, style: .continuous)
                     .fill(shapeColor).frame(width: shapeSide, height: shapeSide)
@@ -1040,10 +1061,11 @@ struct RecordlyCaptureControl: View {
     @ViewBuilder
     private var idleSymbolGlyph: some View {
         if let idleSymbol, showsIdleSymbol {
+            let look = self.look
             Image(systemName: idleSymbol)
                 .font(.system(size: 22, weight: .semibold))
-                .foregroundStyle(enabled ? Theme.cloudPrimary : Color.white.opacity(0.3))
-                .opacity(visual == .starting ? 0.5 : 1)
+                .foregroundStyle(look.grayedSelection ? Theme.cloudSecondary : Theme.cloudPrimary)
+                .opacity(look.grayedSelection || visual == .starting ? look.glyphOpacity : 1)
         }
     }
 
@@ -1074,10 +1096,22 @@ struct RecordlyCaptureControl: View {
 struct RecordlyControlStyle: ButtonStyle {
     let hovering: Bool
     let reduceMotion: Bool
+    var pressScale: Double = MotionTokens.pressScale
+    var hoverScale: Double = RecordButtonAffordance.readyHoverScale
 
     func makeBody(configuration: Configuration) -> some View {
+        let scale: CGFloat
+        if reduceMotion {
+            scale = 1
+        } else if configuration.isPressed {
+            scale = CGFloat(pressScale)
+        } else if hovering {
+            scale = CGFloat(hoverScale)
+        } else {
+            scale = 1
+        }
         configuration.label
-            .scaleEffect(reduceMotion ? 1 : (configuration.isPressed ? 0.97 : (hovering ? 1.02 : 1)))
+            .scaleEffect(scale)
             .animation(reduceMotion ? nil : .spring(response: 0.25, dampingFraction: 0.8), value: configuration.isPressed)
             .animation(reduceMotion ? nil : .spring(response: 0.25, dampingFraction: 0.8), value: hovering)
     }
