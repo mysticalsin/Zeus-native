@@ -173,7 +173,7 @@ GROUPS = {
              "Pointing/PointingStaleTarget.swift", "Pointing/PointingShortcutConflicts.swift", "Pointing/ShowMeKey.swift",
              "Pointing/PointingInkTrail.swift", "Pointing/PointingInkTrailBox.swift", "Pointing/PointingInkVariant.swift", "Pointing/PointingTraceSpans.swift",
              "Pointing/MarkLayout.swift", "Present/PlayDemoScript.swift", "Present/PresentCard.swift",
-             "Pointing/SpokenPointingAsk.swift"),
+             "Pointing/SpokenPointingAsk.swift", "Pointing/PointingRingFallback.swift"),
         tests("PointingKeyGestureTests", "PointingSessionTests", "PointerGuidePlanTests",
               "PointerGuideCaptionTests", "PointingProposalValidationTests", "PointingProposalOfferTests",
               "PointingTraceTests", "PointingCoordinateTests",
