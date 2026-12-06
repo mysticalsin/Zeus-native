@@ -127,7 +127,14 @@ def build_reports_displays(text):
 
 
 def closed_wings_ignore_hits(text):
-    return re.search(r"ClosedWings\(topBar: topBar(?:, [^)]*)?\)[^\n]*\n?[^\n]*\.allowsHitTesting\(false\)", text) is not None
+    """Closed wings do not take the pointer. The music bar's play control is the one exception."""
+    pattern = r"ClosedWings\(topBar: topBar(?:, [^)]*)?\)[^\n]*\n?[^\n]*\.allowsHitTesting\((false|musicBar)\)"
+    match = re.search(pattern, text)
+    if match is None:
+        return False
+    if match.group(1) == "false":
+        return True
+    return "ClosedWings.kind(of: topBar) == .music" in text
 
 
 def closed_width_key_free_of_footprint(text):
@@ -275,6 +282,11 @@ class DrawnNotchLintFailsOnItsFailureShapes(unittest.TestCase):
     def test_closed_wings_without_the_modifier_are_caught(self):
         self.assertFalse(closed_wings_ignore_hits("ClosedWings(topBar: topBar).frame(height: barHeight)\n"))
         self.assertTrue(closed_wings_ignore_hits("ClosedWings(topBar: topBar).frame(height: barHeight)\n    .allowsHitTesting(false)"))
+        self.assertFalse(closed_wings_ignore_hits("ClosedWings(topBar: topBar).frame(height: barHeight)\n    .allowsHitTesting(true)"))
+        self.assertFalse(closed_wings_ignore_hits("ClosedWings(topBar: topBar).frame(height: barHeight)\n    .allowsHitTesting(musicBar)"))
+        self.assertTrue(closed_wings_ignore_hits(
+            "let musicBar = ClosedWings.kind(of: topBar) == .music\n"
+            "ClosedWings(topBar: topBar).frame(height: barHeight)\n    .allowsHitTesting(musicBar)"))
 
     def test_a_width_key_that_reads_the_footprint_is_caught(self):
         sample = "var closedWidthKey: ClosedWingsFacts.MotionKey? {\n model.presentation == .closed ? size(for: .closed) : nil\n }"

@@ -102,7 +102,8 @@ final class SystemHUDMonitor {
     }
 
     func volumeChanged(volume: Float, muted: Bool) {
-        guard SystemHUDSettings.isEnabled(.volume, bool: SettingsStore.shared.bool) else { return }
+        // A hardware volume change does not open the notch HUD, including when the old switch is stored on.
+        guard SystemHUDSettings.showsNotchHUD(.volume, enabled: { SettingsStore.shared.bool($0) }) else { return }
         if muted, !SystemHUDSettings.muteEffectsEnabled(bool: SettingsStore.shared.bool) { return }
         let value = Double(volume)
         guard volumeCoalescer.accept(value: value, muted: muted) else { return }

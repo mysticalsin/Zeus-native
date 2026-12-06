@@ -834,8 +834,8 @@ extension VoiceTurnController {
     /// The same word and time the live capsule prints. The source stays unspoken, and nothing is started.
     private func recordlyClockParts() -> (word: String, minutes: String, seconds: String) {
         let recordly = RecordlyController.shared
-        guard recordly.showsRunning else { return ("Hidden", "Hidden", "Hidden") }
-        let word = recordly.isStopping ? "Saving" : "Recording"
+        guard recordly.showsFeedback else { return ("Hidden", "Hidden", "Hidden") }
+        let word = recordly.isStopping ? "Saving" : (recordly.isStarting ? "Starting" : "Recording")
         let raw = recordly.startedAt.map { max(0, Date().timeIntervalSince($0)) } ?? recordly.elapsed
         guard raw.isFinite, let total = Int(exactly: raw.rounded()), total >= 0 else { return ("Bad", "0", "0") }
         let minutes = total / 60

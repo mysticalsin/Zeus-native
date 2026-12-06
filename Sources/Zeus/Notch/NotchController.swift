@@ -3,7 +3,8 @@ import SwiftUI
 import ZeusCore
 
 /// Owns the notch window. It sits over the menu bar at the top centre of the notched screen
-/// (or the main screen as a pill on Macs without a notch) and is click-through while closed.
+/// (or the main screen as a pill on Macs without a notch). Closed, it takes the pointer over a
+/// drawn notch's body, and over a hardware notch or the pill only while the music bar is the wing.
 @MainActor
 final class NotchController {
     /// The General menu speaks where the notch shows. It does not move the notch.
@@ -577,7 +578,8 @@ final class NotchController {
         switch model.presentation {
         case .closed, .peek:
             if PointerZone.shared.overNotchPanel { PointerZone.shared.overNotchPanel = false }
-            // Closed, the window takes the mouse over a drawn notch's body and nowhere else.
+            // Closed, the window takes the mouse over a drawn notch's body, and over a hardware notch
+            // or the pill only while the music bar is asking for the pointer.
             if model.presentation == .closed { setIgnoresMouse(ignoresMouseWhileClosed()) }
             // The slim notification line takes the mouse only while the pointer is on it.
             if model.notificationLine != nil, model.presentation == .closed {
@@ -693,14 +695,22 @@ final class NotchController {
     }
 
     /// Click mode: a left click on the click zone opens the panel from the closed notch or a peek, like a
-    /// completed hover. The click is only observed; the closed window stays click-through. Returns true when
-    /// it opened the panel.
+    /// completed hover. The click is only observed. The closed window takes the pointer on a drawn notch
+    /// body and on the music bar, and stays click-through everywhere else. Returns true when it opened the panel.
     private func openOnClick() -> Bool {
         guard let screen, topBar != nil || !model.sessions.isEmpty || model.approval != nil else { return false }
         guard !drawnNotch.isCalibrating else { return false }
-        let zone = NotchFootprintRules.clickZone(footprint, screenFrame: anchorFrame(screen), topOffset: topOffset)
+        let frame = anchorFrame(screen)
+        let wings = topBar.map { ClosedWingsFacts(of: $0) }
+        let point = NSEvent.mouseLocation
+        // The music bar's play control is the right wing. That press does not also open the panel.
+        if NotchFootprintRules.isMusicBarTransportPress(footprint, point: point, screenFrame: frame,
+                                                        topOffset: topOffset, wings: wings) {
+            return false
+        }
+        let zone = NotchFootprintRules.clickZone(footprint, screenFrame: frame, topOffset: topOffset)
         guard NotchOpenRules.opensOnClick(trigger: Self.openTrigger, panelIsOpen: model.presentation == .panel,
-                                          point: NSEvent.mouseLocation, zone: zone) else { return false }
+                                          point: point, zone: zone) else { return false }
         if model.presentation == .peek, model.canStopAll, !clickThrough,
            NSEvent.mouseLocation.x > anchorFrame(screen).midX {
             return false
@@ -817,8 +827,9 @@ final class NotchController {
         NotchPanel.pickerKey = { [weak self] code in self?.pickerKey(code) ?? false }
     }
 
-    /// Whether the closed window passes the mouse through right now. It takes it only over a drawn notch's body,
-    /// so what the shape hides is not pressed; the hardware notch and the pill stay click-through.
+    /// Whether the closed window passes the mouse through right now. It takes the pointer over a drawn
+    /// notch's body, and over a hardware notch or the pill while the music bar is asking for it.
+    /// Other closed wings stay click-through.
     private func ignoresMouseWhileClosed() -> Bool {
         guard let frame = activeFrame else { return true }
         return !NotchFootprintRules.takesMouse(footprint, closed: true, point: pointer(), screenFrame: frame,

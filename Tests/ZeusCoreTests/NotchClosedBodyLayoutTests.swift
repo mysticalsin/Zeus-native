@@ -23,7 +23,7 @@ import ZeusCore
     }
 
     /// Every extra width `ClosedWings.extraWidth(for:)` can return, plus the idle mascot's and no extra (-36 was the old idle value).
-    private static let everyExtra: [CGFloat] = [-36, NotchClosedBodyLayout.idleMascotExtra, 0, 14, 30, 58, 60, 70, 110, 150, 180, 230, 300]
+    private static let everyExtra: [CGFloat] = [-36, NotchClosedBodyLayout.idleMascotExtra, 0, 14, MusicBarTransport.closedWingExtra, 30, 58, 60, 70, 110, 150, 180, 230, 300]
     private static let notchWidths: [CGFloat] = [160, 185, 200, 220, 250]
 
     @Test func theNotchGapIsExactlyTheNotchForEveryNotchAndExtra() {
