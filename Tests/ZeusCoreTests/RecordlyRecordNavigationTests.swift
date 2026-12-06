@@ -142,6 +142,53 @@ struct RecordlyRecordNavigationTests {
             <= RecordlyRecordLayout.standardTileRoomHeight)
     }
 
+    @Test func startStopAndSavingStayDistinct() {
+        #expect(RecordlyCaptureChrome.headline(.idle) == "Record")
+        #expect(RecordlyCaptureChrome.headline(.countdown(3)) == "Starting in 3")
+        #expect(RecordlyCaptureChrome.headline(.starting) == "Starting")
+        #expect(RecordlyCaptureChrome.headline(.recording) == "Stop")
+        #expect(RecordlyCaptureChrome.headline(.stopping) == "Saving")
+        #expect(RecordlyCaptureChrome.caption(.idle, sourceName: "Built-in Retina", blockedReason: nil) == "Records Built-in Retina")
+        #expect(RecordlyCaptureChrome.caption(.idle, sourceName: nil, blockedReason: "Choose a display or window first.")
+            == "Choose a display or window first.")
+        #expect(RecordlyCaptureChrome.caption(.countdown(2), sourceName: nil, blockedReason: nil) == "Press Esc or the button to cancel")
+        #expect(RecordlyCaptureChrome.caption(.starting, sourceName: nil, blockedReason: nil) == "Checking the source")
+        #expect(RecordlyCaptureChrome.caption(.recording, sourceName: "Desk", blockedReason: nil) == "Saves when you stop")
+        #expect(RecordlyCaptureChrome.caption(.stopping, sourceName: nil, blockedReason: nil) == "Finishing the file")
+        #expect(RecordlyCaptureChrome.spokenLabel(.idle) == "Record")
+        #expect(RecordlyCaptureChrome.spokenLabel(.countdown(1)) == "Cancel countdown, 1")
+        #expect(RecordlyCaptureChrome.spokenLabel(.starting) == "Cancel starting the recording")
+        #expect(RecordlyCaptureChrome.spokenLabel(.recording) == "Stop recording")
+        #expect(RecordlyCaptureChrome.spokenLabel(.stopping) == "Stopping, unavailable")
+        #expect(RecordlyCaptureChrome.press(.idle) == .start)
+        #expect(RecordlyCaptureChrome.press(.countdown(1)) == .cancelCountdown)
+        #expect(RecordlyCaptureChrome.press(.starting) == .cancelStart)
+        #expect(RecordlyCaptureChrome.press(.recording) == .stop)
+        #expect(RecordlyCaptureChrome.press(.stopping) == .ignore)
+        #expect(RecordlyCaptureChrome.controlEnabled(.idle, canRecord: true))
+        #expect(RecordlyCaptureChrome.controlEnabled(.idle, canRecord: false) == false)
+        #expect(RecordlyCaptureChrome.controlEnabled(.recording, canRecord: false))
+        #expect(RecordlyCaptureChrome.controlEnabled(.stopping, canRecord: true) == false)
+    }
+
+    @Test func runningReplacesOptionsWithLiveFeedback() {
+        #expect(RecordlyCaptureChrome.column(running: false) == .setup)
+        #expect(RecordlyCaptureChrome.column(running: true) == .feedback)
+        #expect(RecordlyCaptureChrome.gridIdentifier == "record.grid")
+        #expect(RecordlyCaptureChrome.detailIdentifier == "record.detail")
+        #expect(RecordlyCaptureChrome.controlIdentifier == "record.capture")
+    }
+
+    @Test func aSavedClipOpensTheEditorAndReturnsToTheGrid() {
+        #expect(RecordlyCaptureChrome.result(editorOpen: false) == .capture)
+        #expect(RecordlyCaptureChrome.result(editorOpen: true) == .savedEditor)
+        var navigation = RecordlyRecordNavigation()
+        navigation.open(display)
+        navigation.reconcile(sourceAvailable: true, capturing: false, editor: true)
+        #expect(navigation.screen == .grid)
+        #expect(navigation.isDetail == false)
+    }
+
     @Test func theStandardPageDoesNotScrollAndAnUnfinishedPassDoesNotEither() {
         let minimum = RecordlyRecordLayout.minimumHeight
         #expect(RecordlyPageFit.scrolls(offeredHeight: RecordlyPageLayout.innerHeight, minimumHeight: minimum) == false)
