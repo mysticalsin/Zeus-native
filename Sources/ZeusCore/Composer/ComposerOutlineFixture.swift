@@ -475,8 +475,9 @@ public enum ComposerOutlineMotion {
     public static func opacity(at time: Double, clearAt: Double?, reduceMotion: Bool) -> Double {
         let shown = trim(at: time, reduceMotion: reduceMotion)
         guard let clearAt, time >= clearAt else { return shown }
-        if reduceMotion || time >= clearAt + ComposerOutlineFixture.clearDuration { return 0 }
+        if reduceMotion { return 0 }
         let fade = min(max((time - clearAt) / ComposerOutlineFixture.clearDuration, 0), 1)
+        if fade >= 1 - 1e-12 { return 0 }
         return shown * (1 - fade)
     }
 }
