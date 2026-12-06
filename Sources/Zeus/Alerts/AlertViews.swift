@@ -2,8 +2,8 @@ import AppKit
 import SwiftUI
 import ZeusCore
 
-/// The alert under the notch speaks Open, Snooze, Clear, and Reply when you point at it.
-/// Titles stay unspoken. Nothing is opened, replied to, or cleared.
+/// The alert under the notch speaks Accept, Dismiss, Snooze, and Reply when you point at it.
+/// Titles stay unspoken. Nothing is opened, replied to, or dismissed.
 enum NotchAlertVoice {
     @MainActor static var speakAlert: () -> Void = {}
 }
@@ -71,9 +71,7 @@ private struct CollapseIntoNotch: ViewModifier {
 /// appears in order (icon, title, body, 60 ms apart) and a luminous edge sweeps around it once.
 /// Everything is a one-shot animation: after `AlertMotion.sweepDuration` the card owns no running animation.
 struct AlertCapsule: View {
-    static let width: CGFloat = 360
-    static let restHeight: CGFloat = 64
-    static let actionHeight: CGFloat = 104
+    static let width: CGFloat = AlertCardChrome.cardWidth
     static let notchWidth: CGFloat = 185
     static let notchHeight: CGFloat = 32
 
@@ -100,31 +98,40 @@ struct AlertCapsule: View {
     private var showActions: Bool { hovered && isFront }
     private var accent: Color { AppIconCache.shared.entry(for: item.appID).accent }
     private var radius: CGFloat { settledLook ? 22 : 10 }
-    private var height: CGFloat { settledLook ? (showActions ? Self.actionHeight : Self.restHeight) : Self.notchHeight }
+    private var cardTitle: String { item.title.isEmpty ? item.appName : item.title }
+    private var restHeight: CGFloat { AlertCardChrome.capsuleHeight(title: cardTitle, body: item.body, showsActions: false) }
+    private var actionHeight: CGFloat { AlertCardChrome.capsuleHeight(title: cardTitle, body: item.body, showsActions: true) }
+    private var height: CGFloat { settledLook ? (showActions ? actionHeight : restHeight) : Self.notchHeight }
 
     var body: some View {
-        VStack(spacing: 8) {
-            HStack(spacing: 10) {
-                AlertAppIcon(bundleID: item.appID, size: 30)
+        VStack(alignment: .leading, spacing: AlertCardChrome.contentGap) {
+            HStack(alignment: .top, spacing: AlertCardChrome.contentGap) {
+                AlertAppIcon(bundleID: item.appID, size: AlertCardChrome.icon)
                     .modifier(Stagger(index: 0, on: settledLook, reduceMotion: reduceMotion))
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(item.title.isEmpty ? item.appName : item.title)
-                        .font(TopBarStyle.label(12.5, .semibold)).foregroundStyle(Theme.cloudPrimary).lineLimit(1)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(cardTitle)
+                        .font(TopBarStyle.label(12.5, .semibold)).foregroundStyle(Theme.cloudPrimary)
+                        .lineLimit(AlertCardChrome.maxTitleLines).truncationMode(.tail)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         .modifier(Stagger(index: 1, on: settledLook, reduceMotion: reduceMotion))
                     Text(item.body)
-                        .font(TopBarStyle.label(11.5, .regular)).foregroundStyle(Theme.cloudSecondary).lineLimit(1)
+                        .font(TopBarStyle.label(11.5, .regular)).foregroundStyle(Theme.cloudSecondary)
+                        .lineLimit(AlertCardChrome.maxBodyLines).truncationMode(.tail)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         .modifier(Stagger(index: 2, on: settledLook, reduceMotion: reduceMotion))
                 }
-                Spacer(minLength: 4)
-                badges.modifier(Stagger(index: 2, on: settledLook, reduceMotion: reduceMotion))
+                badges.fixedSize().modifier(Stagger(index: 2, on: settledLook, reduceMotion: reduceMotion))
             }
             if showActions {
-                actionRow.transition(.opacity)
+                utilityRow.transition(.opacity)
+                decisionRow.transition(.opacity)
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.top, showActions ? 12 : 0)
-        .frame(width: settledLook ? Self.width : Self.notchWidth, height: height, alignment: showActions ? .top : .center)
+        .padding(.horizontal, AlertCardChrome.horizontalPadding)
+        .padding(.vertical, settledLook ? AlertCardChrome.verticalPadding : 0)
+        .frame(width: settledLook ? Self.width : Self.notchWidth, height: height, alignment: settledLook ? .top : .center)
         .clipped()
         .alertGlass(accent: accent, radius: radius, lifted: showActions)
         .overlay { sweepLayer.allowsHitTesting(false) }
@@ -143,9 +150,9 @@ struct AlertCapsule: View {
         .accessibilityAddTraits(.isButton)
         .accessibilityHint("Opens the app.")
         .accessibilityAction { actions.open(item.id) }
-        .accessibilityAction(named: "Open") { actions.open(item.id) }
+        .accessibilityAction(named: AlertCardChrome.acceptTitle) { actions.open(item.id) }
         .accessibilityAction(named: "Snooze for 10 minutes") { actions.snooze(item.id) }
-        .accessibilityAction(named: "Clear") { actions.dismiss(item.id) }
+        .accessibilityAction(named: AlertCardChrome.dismissTitle) { actions.dismiss(item.id) }
         .accessibilityAction(.escape) { actions.dismiss(item.id) }
     }
 
@@ -167,17 +174,33 @@ struct AlertCapsule: View {
         }
     }
 
-    private var actionRow: some View {
+    /// Reply and Snooze stay off the decision row so Accept and Dismiss keep their full words.
+    private var utilityRow: some View {
         HStack(spacing: 6) {
             if AlertReply.supportsReply(item) {
                 AlertActionButton(title: "Reply", symbol: "arrowshape.turn.up.left.fill", tint: accent) { actions.reply(item.id) }
+                    .fixedSize(horizontal: true, vertical: true)
             }
-            AlertActionButton(title: "Open", symbol: "arrow.up.forward.app.fill", tint: accent) { actions.open(item.id) }
             AlertActionButton(title: "Snooze", symbol: "moon.zzz.fill", tint: nil) { actions.snooze(item.id) }
-            AlertActionButton(title: "Clear", symbol: "xmark", tint: nil) { actions.dismiss(item.id) }
-                .keyboardShortcut(.cancelAction)
+                .fixedSize(horizontal: true, vertical: true)
             Spacer(minLength: 0)
         }
+        .frame(minHeight: AlertCardChrome.buttonHeight)
+    }
+
+    /// The same Accept then Dismiss pair the notifications page draws, on its own row.
+    private var decisionRow: some View {
+        HStack(spacing: AlertCardChrome.contentGap) {
+            Spacer(minLength: 0)
+            AlertActionButton(title: AlertCardChrome.acceptTitle, symbol: "arrow.up.forward.app.fill", tint: accent) { actions.open(item.id) }
+                .frame(minWidth: AlertCardChrome.acceptButtonWidth)
+                .fixedSize(horizontal: true, vertical: true)
+            AlertActionButton(title: AlertCardChrome.dismissTitle, symbol: "xmark", tint: nil) { actions.dismiss(item.id) }
+                .frame(minWidth: AlertCardChrome.dismissButtonWidth)
+                .fixedSize(horizontal: true, vertical: true)
+                .keyboardShortcut(.cancelAction)
+        }
+        .frame(minHeight: AlertCardChrome.buttonHeight)
     }
 
     /// A conic gradient in the app accent rotates once around the card, masked to a 1.5 pt border and fading out.
@@ -189,8 +212,8 @@ struct AlertCapsule: View {
                 .frame(width: Self.width * 2, height: Self.width * 2)
                 .rotationEffect(.degrees(sweep * 360))
                 .opacity(1 - 0.9 * sweep)
-                .frame(width: Self.width, height: Self.restHeight)
-                .mask { shape.strokeBorder(lineWidth: 1.5).frame(width: Self.width, height: Self.restHeight) }
+                .frame(width: Self.width, height: restHeight)
+                .mask { shape.strokeBorder(lineWidth: 1.5).frame(width: Self.width, height: restHeight) }
         }
     }
 
@@ -253,6 +276,10 @@ struct AlertStackView: View {
     var actions = AlertActions()
     var onHover: (Bool) -> Void = { _ in }
     private var reduceMotion: Bool { Motion.reduced }
+    private var reservedHeight: CGFloat {
+        let cards = stack.visible.map { AlertCardMeasure(title: $0.title.isEmpty ? $0.appName : $0.title, body: $0.body) }
+        return AlertCardChrome.stackHeight(cards, showsActions: stack.isHovered)
+    }
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -260,13 +287,13 @@ struct AlertStackView: View {
                 AlertCapsule(item: item, depth: depth, hovered: stack.isHovered, hiddenCount: stack.hiddenCount,
                              startSettled: settled, actions: actions)
                     .scaleEffect(1 - 0.06 * CGFloat(depth), anchor: .top)
-                    .offset(y: 8 * CGFloat(depth))
+                    .offset(y: AlertCardChrome.fanStep * CGFloat(depth))
                     .opacity(1 - 0.45 * Double(depth))
                     .zIndex(Double(-depth))
                     .transition(AlertStyle.transition(reduceMotion: reduceMotion))
             }
         }
-        .frame(width: AlertCapsule.width, alignment: .top)
+        .frame(width: AlertCapsule.width, height: reservedHeight, alignment: .top)
         .animation(reduceMotion ? AlertStyle.crossfade(true) : AlertStyle.stretch, value: stack.visible.map(\.id))
         .onHover(perform: onHover)
     }

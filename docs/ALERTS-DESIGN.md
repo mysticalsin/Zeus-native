@@ -43,15 +43,18 @@ One view modifier used by every alert surface.
 4. Edge sweep: a 1.5 pt luminous edge in the app accent travels once around the capsule. Implementation: a
    conic gradient layer rotated 0 to 360 degrees over 1.2 s (`linear`), masked by the capsule border, opacity
    fading 1 to 0. One animation, then the layer is removed from the tree. No animation exists after 1.2 s.
-5. Dismiss (timeout, swipe up, Esc, Clear): the capsule collapses back toward the notch silhouette (scale toward
+5. Dismiss (timeout, swipe up, Esc, the Dismiss button): the capsule collapses back toward the notch silhouette (scale toward
    185 x 32 anchored at the top, rising 6 pt, fading). This approximates matched geometry: the notch is drawn by a
    different view, so a true `matchedGeometryEffect` pair is not possible without restructuring it.
-6. Hover: pauses auto-dismiss, lifts the capsule 2 pt (shadow grows), and reveals the action row
-   Reply / Open / Snooze / Clear (capsule grows to height 100 with the same spring). Leaving restarts the timer
+6. Hover: pauses auto-dismiss, lifts the capsule 2 pt (shadow grows), and reveals two action rows.
+   Reply and Snooze stay on the first row when they apply. Accept and Dismiss stay on the second row,
+   the same pair and the same order as the notifications page, each wide enough that the word is whole.
+   The card grows to that full height with the same spring, including a wrapped title and body, so the
+   pair is not clipped. Leaving restarts the timer
    with at least 1.5 s left. Reply is shown only when a real reply target exists (`AlertReply.url`): Messages opens
    the chat when the alert title is a phone number or email, Mail opens a draft ("Re:" plus the subject line, to the
    sender when the title is an address), always in the alert's own app and never sent. Slack and Teams hide Reply
-   (their deep links need workspace and channel ids an alert does not carry), so it never duplicates Open.
+   (their deep links need workspace and channel ids an alert does not carry), so it never duplicates Accept.
    Snooze: all, 10 minutes, re-posts the alert.
 7. Stack: up to three cards fan behind the front one (each 8 pt lower, 0.94 scale step, 0.55 opacity step);
    beyond three a "+2" chip. Newest in front. Duplicates within 5 s coalesce into one card with a "x2" count.
@@ -77,10 +80,12 @@ Swipe up is a click-drag gesture; a trackpad two-finger scroll does not dismiss.
 ## Alerts page
 - Grouped by app, newest group first (`AlertGrouping`). A group is a stack: header (icon, app name, count, chevron)
   and rows. The newest group opens by default; others collapse to a header with the newest line as subtitle.
-- Rows: 22 pt icon from `AppIconCache` (brand logos via `EngineBrandLogo` for agent engines), title, one-line body,
-  relative time in monospaced digits ("now", "2m", "3h", "2d"; `AlertRelativeTime`).
-- Actions: hover reveals Open and Clear on the trailing edge; swipe left (trackpad) clears; context menu and
-  VoiceOver custom actions mirror them.
+- Rows are full cards: a 22 pt icon from `AppIconCache` (brand logos via `EngineBrandLogo` for agent engines),
+  a title of up to two lines, a body of up to three, and the relative time in monospaced digits
+  ("now", "2m", "3h", "2d"; `AlertRelativeTime`). The old blank 40 pt lead is the icon.
+- Actions: Accept and Dismiss stay on the card, in that order, on their own row. Accept opens the app.
+  Dismiss hides the card here. Swipe left (trackpad) still dismisses. The context menu and VoiceOver
+  custom actions use the same two words. Notification Center itself is never modified.
 - Clear all: header button; rows collapse into their group header with a staggered `spring`, then the page shows
   the empty state. Clear all remembers the newest id (kept across launches), a single Clear hides one alert until the
   next launch; Notification Center itself is never modified.
@@ -99,6 +104,7 @@ Swipe up is a click-drag gesture; a trackpad two-finger scroll does not dismiss.
 
 ## Model (ZeusCore, pure, tested)
 `AlertStack`: queue, coalescing duplicates within 5 s, max 3 visible, per-priority deadlines, hover pause.
+`AlertCardChrome`: full card height for a wrapped title and body, and the shared Accept / Dismiss row.
 `AlertGrouping`, `AlertRelativeTime`, `AlertAccent` (dominant colour from RGBA pixels), `AlertIconPixels`
 (blank-icon detector), `AlertMotion` (timings and the `isAnimating` window), `AlertAppGlyph` (fallback symbols).
 

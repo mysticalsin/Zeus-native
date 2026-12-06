@@ -52,6 +52,43 @@ class AlertsIdleLint(unittest.TestCase):
         self.assertFalse(offenders("withAnimation(.linear(duration: 1.2)) { sweep = 1 }"))
 
 
+class AlertCardChromeLint(unittest.TestCase):
+    def test_notification_and_stack_cards_keep_a_full_accept_dismiss_row(self):
+        page = (ALERTS / "AlertsPageViews.swift").read_text(encoding="utf-8")
+        row = page[page.index("struct AlertRow"): page.index("private struct AlertRelativeTimeText")]
+        self.assertIn("AlertCardChrome.acceptTitle", row)
+        self.assertIn("AlertCardChrome.dismissTitle", row)
+        self.assertIn(".lineLimit(AlertCardChrome.maxTitleLines)", row)
+        self.assertIn(".lineLimit(AlertCardChrome.maxBodyLines)", row)
+        self.assertIn(".frame(minWidth: AlertCardChrome.acceptButtonWidth)", row)
+        self.assertIn(".frame(minWidth: AlertCardChrome.dismissButtonWidth)", row)
+        self.assertIn("AlertCardChrome.pageHeight", row)
+        self.assertNotIn(".padding(.leading, 40)", row)
+        self.assertNotIn('title: "Open"', row)
+        self.assertNotIn('title: "Clear"', row)
+
+        capsule = (ALERTS / "AlertViews.swift").read_text(encoding="utf-8")
+        body = capsule[capsule.index("struct AlertCapsule"): capsule.index("private struct Stagger")]
+        self.assertIn("AlertCardChrome.capsuleHeight", body)
+        self.assertIn("private var decisionRow", body)
+        self.assertIn("AlertCardChrome.acceptTitle", body)
+        self.assertIn("AlertCardChrome.dismissTitle", body)
+        self.assertIn(".lineLimit(AlertCardChrome.maxTitleLines)", body)
+        self.assertIn(".lineLimit(AlertCardChrome.maxBodyLines)", body)
+        self.assertNotIn('title: "Open"', body)
+        self.assertNotIn('title: "Clear"', body)
+        stack = capsule[capsule.index("struct AlertStackView"):]
+        self.assertIn("AlertCardChrome.stackHeight", stack)
+
+        controller = CONTROLLER.read_text(encoding="utf-8")
+        rect = controller[controller.index("private func notificationLineRect"):]
+        rect = rect[:rect.index("\n    }\n")]
+        self.assertIn("NotchFootprintRules.closedHeight", rect)
+        self.assertIn("AlertCardChrome.hitRect", rect)
+        self.assertIn("showsActions: true", rect)
+        self.assertNotIn("closedBarHeight", rect)
+
+
 class AlertsStyleLint(unittest.TestCase):
     def test_alert_sources_have_no_em_dash_and_use_the_shared_material(self):
         for path in sorted(ALERTS.glob("*.swift")):
