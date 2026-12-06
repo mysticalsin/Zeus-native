@@ -927,6 +927,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             VoiceStyleVoice.speakStyle = { [weak self] in self?.voice.sayVoiceStyle() }
             LockChimeVoice.speakChimes = { [weak self] in self?.voice.sayLockChimes() }
             FacePresenceSetVoice.speakSet = { [weak self] in self?.voice.sayFacePresenceSet() }
+            FaceAuthVoice.speakAuth = { [weak self] in self?.voice.sayFaceAuth() }
             ResearchSetupVoice.speakSetup = { [weak self] in self?.voice.sayResearchSetup() }
             ScribeSetupVoice.speakSetup = { [weak self] in self?.voice.sayScribeSetup() }
             LanguagePackVoice.speakPacks = { [weak self] in self?.voice.sayLanguagePacks() }
