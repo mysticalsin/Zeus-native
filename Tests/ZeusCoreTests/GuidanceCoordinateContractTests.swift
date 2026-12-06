@@ -129,7 +129,8 @@ import Testing
         let layout = GuidanceDisplayLayout(displays: [primary, twin])
         let slices = GuidanceCoordinates.clip(desktopRect: CGRect(x: 10, y: 10, width: 40, height: 20), layout: layout)
         #expect(slices.map(\.displayID) == [1, 8])
-        #expect(slices.allSatisfy(\.mirrored))
+        let allMirrored = slices.allSatisfy(\.mirrored)
+        #expect(allMirrored)
         #expect(abs(slices[0].overlayRect.width - slices[1].overlayRect.width) < 0.001)
         #expect(abs(slices[0].physicalPixelWidth * 2 - slices[1].physicalPixelWidth) < 0.001)
     }

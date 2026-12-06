@@ -204,7 +204,8 @@ import Testing
         #expect(!coveredGrounding.drawsOutline)
         hidden.covered = false
         let ink = try #require(GuidanceColor(red: 0.1, green: 0.4, blue: 0.9))
-        let colored = try #require(ComposerOutlineFixture.plan(grounding: try #require(ComposerGrounding.resolve(hidden, mockRect: nil)),
+        let visibleGrounding = try #require(ComposerGrounding.resolve(hidden, mockRect: nil))
+        let colored = try #require(ComposerOutlineFixture.plan(grounding: visibleGrounding,
                                                               layout: layout, reduceMotion: true, stroke: ink))
         #expect(colored.store.frames.first?.color == ink)
         #expect(colored.cue.source == .staticFallback)
