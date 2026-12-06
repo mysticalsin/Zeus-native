@@ -9575,6 +9575,46 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1754",
+      "failure": "One click on a monitor no longer selected that display for a local screen preview.",
+      "features": ["F08"],
+      "check": "portable-recordly-geometry",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/RecordlyMonitorPreviewTests.swift",
+        "function": "monitorClickShowsThatDisplaysLocalStill"
+      }
+    },
+    {
+      "id": "REG-1755",
+      "failure": "The monitor preview frame waited on a Screen Recording preflight instead of drawing from the display rect.",
+      "features": ["F08"],
+      "check": "portable-recordly-geometry",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/RecordlyMonitorPreviewTests.swift",
+        "function": "thePreviewFrameIsReadyBeforeScreenRecording"
+      }
+    },
+    {
+      "id": "REG-1756",
+      "failure": "A display to the left of the main display produced no preview frame until a capture existed.",
+      "features": ["F08"],
+      "check": "portable-recordly-geometry",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/RecordlyMonitorPreviewTests.swift",
+        "function": "aDisplayLeftOfMainStillFramesWithoutACapture"
+      }
+    },
+    {
+      "id": "REG-1757",
+      "failure": "The monitor stage frame was present as a rule but not wired to the Record page.",
+      "features": ["F08"],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_source_lint.py",
+        "function": "test_monitor_screen_preview_frame_is_wired"
+      }
     }
   ]
 }
