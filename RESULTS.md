@@ -1,0 +1,100 @@
+# Swarm VM test report
+
+Linux cloud VM only. No Totos Mac, no Mac I/O, no login prompts. One heavy suite at a time.
+
+Swift: **6.2.4** (`swift-6.2.4-RELEASE`, `x86_64-unknown-linux-gnu`), the Swift release that matches Xcode 26.3.
+
+Each tip:
+
+```sh
+./tools/check.sh development --jobs 8 --timeout 1800 --output /tmp/zeus-development-<pr>-<sha>
+```
+
+That is the portable development gate. Native fixtures stay not-run. macOS `swift test` / `xcodebuild` / UI are unmeasured.
+
+Soft Digests are void and are not evidence. **#754 is HOLD.** It was not tested for merge and was not merged. Hydra is the merger. This run does not merge. Nothing here is READY_TO_MERGE.
+
+GitHub `app` and `feature-map` run on `macos-15`. Both were **QUEUED** on every tip checked. They were not started or cancelled from this VM.
+
+Shared Linux failures (same sources as `main`, not introduced by these PRs):
+
+| Suite | Cause |
+| --- | --- |
+| portable-equaliser | `import Darwin` in `EqualiserDSP.swift` |
+| portable-mac-utilities, portable-pocket-jarvis | `UsageLimits.swift` uses Darwin `autoreleasepool` and pointer types |
+| portable-socket-safety | Peer-signature tests need a Darwin audit token (`peer executable unknown`) |
+| portable-bridge-transport | `PeerSigning.captureOwnIdentity()` is `canImport(Darwin)` |
+| closed-loop-selftests | unittest can be OK (518) while the strict parser rejects 6 lines that print a diagnostic on the same line as `... ok` |
+
+## #947 — not READY_TO_MERGE
+
+https://github.com/mysticalsin/Zeus-native/pull/947
+
+- Branch: `cursor/tesla-fly-explain-draw-2564`
+- Tip remasured: `7d16d28d90014a2cc76d4dde9499ea25d0bad4ec`
+- Gate: **failed**, exit 1, ended 2026-12-06T00:48:53Z
+- Evidence: `/tmp/zeus-development-947-7d16d28d`
+- GitHub: release-scripts SUCCESS, extension SUCCESS, app QUEUED, feature-map QUEUED, merge state UNSTABLE
+
+| Suite | Tests | Result |
+| --- | ---: | --- |
+| portable-voice-visual | 13 | passed |
+| portable-pointing | 285 | passed (was a compile failure on `ccb12f52`) |
+| portable-explain-showcase | 1227 | passed |
+| portable-explanation | 183 | passed |
+| portable-scribe | 452 | passed |
+| portable-regressions | 172 | passed |
+| plus the other portable passes listed in the PR comment | | passed |
+| closed-loop-selftests | 518 unittest OK | parser rejected the log |
+| equaliser, mac-utilities, pocket-jarvis, socket-safety, bridge-transport | | failed, Linux/Darwin limits above |
+
+`7d16d28d` adds `PointingRingFallback.swift` to the portable pointing package and teaches `screenTextGuide` to accept OCR ids. Secrets and non-point asks still return nil. Comment is on the PR.
+
+Earlier run of `ccb12f52` is superseded by this remasure. Pointing did not compile there.
+
+## #948 — not READY_TO_MERGE
+
+https://github.com/mysticalsin/Zeus-native/pull/948
+
+- Branch: `cursor/speech-cue-clock-102e`
+- Tip tested: `c8ea5baa8b6310686157394fe49147cbf567ab8d` (moved past `bc2298e6` before the run)
+- Gate: **failed**, exit 1, ended 2026-12-06T00:39:45Z
+- Evidence: `/tmp/zeus-development-948-c8ea5baa8b63`
+- GitHub: release-scripts SUCCESS, extension SUCCESS, app QUEUED, feature-map QUEUED, merge state UNSTABLE
+
+**portable-speech-cues passed, 30 tests.** explain-showcase 1226 passed. Pointing still fails to compile on this branch because it does not contain the #947 ring-file fix. The shared Linux/Darwin failures and the selftest parser miss are the same shape as #947. Comment is on the PR.
+
+## #949 — running
+
+https://github.com/mysticalsin/Zeus-native/pull/949
+
+- Branch: `cursor/heyclicky-walkthrough-policy-7e67`
+- Tip under test: `5d7cfb43a4202bc906d111f4af6800b7306fafb2`
+- Started: 2026-12-06T00:49:17Z
+- Evidence: `/tmp/zeus-development-949-5d7cfb43a420`
+- Follow-ups since `e3d3236a`: reject a bare tool target and a spent approval key; replace a scene file without deleting it first
+- Result: in progress. No other heavy suite is running.
+
+## #950–#957 and #959
+
+Not started. Each tip is fetched again immediately before its suite.
+
+| PR | Branch | Last seen tip before this sweep's fetch |
+| --- | --- | --- |
+| #950 | `cursor/roadster-visual-fixture-ff7e` | `0722d096e9b5` |
+| #951 | `cursor/composer-outline-fixture-84b8` | `7cbecce597c1` |
+| #952 | `cursor/claude-code-full-card-86a7` | `49d312003373` |
+| #953 | `cursor/heyclicky-delivery-matrix-04bd` | `db22ec350b93` |
+| #954 | `cursor/whiteboard-tools-ink-dc51` | `3737a119740d` |
+| #955 | `cursor/assistant-surfaces-state-4af3` | `8aed32383be2` |
+| #956 | `cursor/transparent-whiteboard-overlay-cc77` | `2f425752dbfe` |
+| #957 | `cursor/whiteboard-scene-protocol-226a` | `9c6d6e7c0f13` |
+| #959 | `cursor/topbar-icon-spacing-8bd7` | `c55316ea3539` |
+
+## #754
+
+**HOLD.** Not merged.
+
+## Mac-only
+
+Unmeasured: native fixtures, AppKit UI, `xcodebuild`, device proof, and the queued macOS CI jobs.
