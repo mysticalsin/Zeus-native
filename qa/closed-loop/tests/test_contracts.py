@@ -693,13 +693,36 @@ class NativeBuildBarrierTests(unittest.TestCase):
         result = {"checks": [], "source_snapshot_sha256": "a" * 64}
         with patch.object(runner.platform, "system", return_value="Darwin"), \
              patch.object(runner, "snapshot", return_value={"sha256": "a" * 64}), \
+             patch.object(runner, "prepare_visual_library") as visual, \
              patch.object(runner, "execute", side_effect=execute), patch("builtins.print"), \
              patch.object(runner, "discover_native", return_value={"status": "passed"}), \
              patch.object(runner.native, "validate_discovery_receipt", return_value={}), \
              patch.object(runner.native, "execution", return_value={"tests": 1, "suites": 1, "parameter_cases": 0,
                           "passed_cases": [{"file": "synthetic", "function": "syntheticCase"}]}):
             runner.run_checks(self.definitions(), SimpleNamespace(mode="full", jobs=2, timeout=10), output, None, result)
+        self.assertEqual(visual.call_count, 1)
+        log, timeout = visual.call_args.args
+        self.assertEqual(log.name, "visual-lib.log")
+        self.assertEqual(timeout, 10)
         return result, commands
+
+    def test_visual_library_failure_blocks_every_native_suite_before_swift(self):
+        def fail(log, timeout):
+            raise runner.Invalid("visual library build exited 1; see native-build/visual-lib.log")
+
+        with tempfile.TemporaryDirectory() as directory:
+            result = {"checks": [], "source_snapshot_sha256": "a" * 64}
+            with patch.object(runner.platform, "system", return_value="Darwin"), \
+                 patch.object(runner, "snapshot", return_value={"sha256": "a" * 64}), \
+                 patch.object(runner, "prepare_visual_library", side_effect=fail), \
+                 patch.object(runner, "execute") as execute, patch("builtins.print"):
+                runner.run_checks(self.definitions(), SimpleNamespace(mode="full", jobs=2, timeout=10),
+                                   Path(directory), None, result)
+            execute.assert_not_called()
+            self.assertEqual(result["native_build"]["status"], "failed")
+            self.assertIn("visual library build exited 1", result["native_build"]["reason"])
+            self.assertEqual({row["status"] for row in result["checks"]}, {"blocked"})
+            self.assertTrue((Path(directory) / "native-build/build.log").is_file())
 
     def test_failed_common_build_blocks_every_native_suite_without_executing_tests(self):
         with tempfile.TemporaryDirectory() as directory:
