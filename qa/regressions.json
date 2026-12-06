@@ -9575,6 +9575,56 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1490",
+      "failure": "The yellow mic bars flashed on a fake wave during silence and could stay yellow after the listen ended.",
+      "features": ["F09", "F11"],
+      "check": "portable-buddy",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MicIndicatorTests.swift",
+        "function": "yellowBarsStayOffInSilenceAndAfterTheListenEnds"
+      }
+    },
+    {
+      "id": "REG-1491",
+      "failure": "A repeated mic level republished the yellow bars, so the indicator flashed while the listen had not changed.",
+      "features": ["F11"],
+      "check": "portable-buddy",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MicIndicatorTests.swift",
+        "function": "aRepeatedLevelDoesNotFlashTheYellowBars"
+      }
+    },
+    {
+      "id": "REG-1492",
+      "failure": "After a task finished with Always On off, Playing beside Zeus stayed instead of leaving on the three-second clock.",
+      "features": ["F09"],
+      "check": "portable-buddy",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/PostTaskStatusClearTests.swift",
+        "function": "playingWithZeusClearsWhenAlwaysOnIsOff"
+      }
+    },
+    {
+      "id": "REG-1493",
+      "failure": "Finishing an explain idled a guide that was still flying or on its way home, and stuck pointing was snapped away before the three-second clock.",
+      "features": ["F09"],
+      "check": "portable-buddy",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/PostTaskStatusClearTests.swift",
+        "function": "aFlyingOrReturningGuideIsNotIdledWhenExplainFinishes"
+      }
+    },
+    {
+      "id": "REG-1494",
+      "failure": "The stuck-chrome clock idled a guide that was still flying or returning instead of waiting and then clearing Playing.",
+      "features": ["F09"],
+      "check": "portable-buddy",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/PostTaskStatusClearTests.swift",
+        "function": "stuckChromeWaitsOutAFlightThenClearsPlaying"
+      }
     }
   ]
 }
