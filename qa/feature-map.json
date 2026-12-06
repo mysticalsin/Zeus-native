@@ -464,7 +464,7 @@
       "kind": "portable",
       "tier": "contract",
       "group": "mac-utilities",
-      "scope": "Pure policies for telemetry alerts, unified command search, Quit All, radial geometry, cleaning lock, Dock preview/click, mouse wheel/side-buttons/debounce, Finder cut/paste and DMG rollback plan, and Maintenance parsers. No AppKit, network, or subprocess."
+      "scope": "Pure policies for telemetry alerts, unified command search, Quit All, radial geometry, cleaning lock, Dock preview/click, mouse wheel/side-buttons/debounce, Finder cut/paste and DMG rollback plan, Maintenance parsers, and the screenshot whiteboard tool card. The card floats on a clear overlay, names the selected tool, and rings a swatch with a contrasting edge. No AppKit, network, or subprocess."
     },
     {
       "id": "portable-pocket-jarvis",
@@ -3412,7 +3412,7 @@
         {
           "id": "F09.mac-utilities",
           "check": "portable-mac-utilities",
-          "acceptance": "Pure utility policies guard GPU/fan/network/load alerts with cooldown, unified command search with :port narrowing, Quit All exclusions, radial geometry, cleaning lock fail-safes, Dock preview/click clamping, external mouse transforms with trackpad passthrough, Finder text-field safe cut/paste and DMG rollback planning, and Maintenance port/Homebrew/Trash-only/Sparkle HTTPS parsing.",
+          "acceptance": "Pure utility policies guard GPU/fan/network/load alerts with cooldown, unified command search with :port narrowing, Quit All exclusions, radial geometry, cleaning lock fail-safes, Dock preview/click clamping, external mouse transforms with trackpad passthrough, Finder text-field safe cut/paste and DMG rollback planning, and Maintenance port/Homebrew/Trash-only/Sparkle HTTPS parsing. Screenshot whiteboard tools float on a clear overlay: each tool has one shortcut and a named gesture, the card is translucent unless Reduce Transparency is on, and a selected swatch uses a ring that is not the swatch color.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/Wave4UtilitiesTests.swift",
@@ -3465,6 +3465,10 @@
             {
               "file": "Tests/ZeusCoreTests/Wave5UtilitiesTests.swift",
               "function": "maintenanceModelsParsePortsBrewLeftoversAndSparkleAppcast"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/Wave4CaptureMediaTests.swift",
+              "function": "whiteboardToolsFloatOnAClearOverlayWithAContrastingSelection"
             }
           ]
         },
