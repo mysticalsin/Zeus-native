@@ -24,7 +24,7 @@ or a double click on a window, opens a setup screen of its own.
                       flexible                                   264
 ```
 
-While recording, the options and notice slot are replaced by the live capsule (dot, timer, meters).
+While starting, recording, or saving, the options and notice slot are replaced by the live capsule. The dot and the timer are red only while a recording is running. Meters appear only then.
 The capture control stays in the same place in every state.
 
 ## Detail screen (a display click, or a window double click)

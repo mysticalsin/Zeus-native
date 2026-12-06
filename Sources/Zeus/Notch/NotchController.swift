@@ -3,7 +3,8 @@ import SwiftUI
 import ZeusCore
 
 /// Owns the notch window. It sits over the menu bar at the top centre of the notched screen
-/// (or the main screen as a pill on Macs without a notch) and is click-through while closed.
+/// (or the main screen as a pill on Macs without a notch). Closed, it takes the pointer over a
+/// drawn notch's body, and over a hardware notch or the pill only while the music bar is the wing.
 @MainActor
 final class NotchController {
     /// The General menu speaks where the notch shows. It does not move the notch.
@@ -694,8 +695,8 @@ final class NotchController {
     }
 
     /// Click mode: a left click on the click zone opens the panel from the closed notch or a peek, like a
-    /// completed hover. The click is only observed; the closed window stays click-through. Returns true when
-    /// it opened the panel.
+    /// completed hover. The click is only observed. The closed window takes the pointer on a drawn notch
+    /// body and on the music bar, and stays click-through everywhere else. Returns true when it opened the panel.
     private func openOnClick() -> Bool {
         guard let screen, topBar != nil || !model.sessions.isEmpty || model.approval != nil else { return false }
         guard !drawnNotch.isCalibrating else { return false }
@@ -818,8 +819,9 @@ final class NotchController {
         NotchPanel.pickerKey = { [weak self] code in self?.pickerKey(code) ?? false }
     }
 
-    /// Whether the closed window passes the mouse through right now. It takes it only over a drawn notch's body,
-    /// so what the shape hides is not pressed; the hardware notch and the pill stay click-through.
+    /// Whether the closed window passes the mouse through right now. It takes the pointer over a drawn
+    /// notch's body, and over a hardware notch or the pill while the music bar is asking for it.
+    /// Other closed wings stay click-through.
     private func ignoresMouseWhileClosed() -> Bool {
         guard let frame = activeFrame else { return true }
         return !NotchFootprintRules.takesMouse(footprint, closed: true, point: pointer(), screenFrame: frame,

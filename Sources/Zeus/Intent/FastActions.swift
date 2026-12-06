@@ -418,17 +418,21 @@ enum MediaKeys {
         }
     }
 
-    /// True while a press Zeus posted is still in flight, so our own event tap does not eat it.
-    nonisolated(unsafe) private static var postsInFlight = 0
-    static var isPosting: Bool { postsInFlight > 0 }
+    /// Uptime until which a press Zeus posted is still in flight, so our own event tap and the
+    /// Music launch blocker do not eat the key-up. Cleared by the clock, not in the key-up turn.
+    nonisolated(unsafe) private static var coveredUntil: TimeInterval = 0
+    static var isPosting: Bool {
+        MediaKeyFlight.inFlight(coveredUntil: coveredUntil, now: ProcessInfo.processInfo.systemUptime)
+    }
 
     static func post(_ key: Key) {
-        postsInFlight += 1
+        let now = ProcessInfo.processInfo.systemUptime
+        coveredUntil = MediaKeyFlight.coveredUntil(postedAt: now, existing: coveredUntil)
         send(key, down: true)
         // A key-up in the same turn is dropped, so Now Playing never sees the press.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+        // The in-flight cover stays up past this key-up. Clearing it here lets the launch blocker swallow it.
+        DispatchQueue.main.asyncAfter(deadline: .now() + MediaKeyFlight.holdSeconds) {
             send(key, down: false)
-            postsInFlight = max(0, postsInFlight - 1)
         }
     }
 

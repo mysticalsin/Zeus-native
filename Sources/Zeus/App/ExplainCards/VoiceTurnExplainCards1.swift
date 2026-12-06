@@ -3437,12 +3437,12 @@ extension VoiceTurnController {
         deliverExplainPlan(plan, line: line, speak: speak)
     }
 
-    /// Mute, the system HUD, the screen edge, shortcut peeks, and an added event, for each one that is on.
+    /// The system HUD, the screen edge, shortcut peeks, and an added event, for each one that is on.
+    /// The notch mute pulse is retired with the volume HUD, so it is not spoken here.
     /// Reading them does not change the lights.
     private func hudExtraWords() -> [String] {
         let store = SettingsStore.shared
         let pairs = [
-            ("lights.hud.mute", "Mute"),
             ("lights.hud.replaceSystem", "HUD"),
             ("lights.hud.screenEdge", "Edge"),
             ("lights.shortcutPeeks", "Peeks"),

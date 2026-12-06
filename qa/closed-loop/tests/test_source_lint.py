@@ -1953,6 +1953,11 @@ class RecordPageGridLint(unittest.TestCase):
         self.assertFalse(display_tile_claims_a_double_click(record))
         self.assertIn("double-click", _type_body(record, "RecordlyWindowGrid").lower())
         self.assertIn("Click to open this display's setup", record)
+        self.assertIn("editor: editorOpen", record)
+        self.assertNotIn("editor: false", record)
+        self.assertIn("showsFeedback", record)
+        glass = (APP / "Recordly/RecordlyGlass.swift").read_text(encoding="utf-8")
+        self.assertIn("Starting and Saving stay quiet", glass)
         scrolling = "\n".join([
             'accessibilityIdentifier("record.captureSurface")',
             "struct RecordlyWindowList: View {}",

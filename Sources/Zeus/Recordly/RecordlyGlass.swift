@@ -204,8 +204,8 @@ struct RecordlyLiveMeters: View {
 
 // MARK: Live capsule
 
-/// Glass capsule while capturing: live dot, "Recording", the timer in monospaced digits, then the meters.
-/// Red is only the dot and the timer.
+/// Glass capsule while a capture is starting, recording, or saving.
+/// Starting and Saving stay quiet. The red dot and the red timer appear only while recording.
 struct RecordlyLiveCapsule: View {
     let recordly: RecordlyController
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency

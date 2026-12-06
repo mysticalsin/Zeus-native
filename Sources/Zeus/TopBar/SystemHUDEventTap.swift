@@ -73,6 +73,7 @@ final class SystemHUDEventTap: @unchecked Sendable {
         let state = (data & 0xFF00) >> 8
         let down = state == 0xA
         let up = state == 0xB
+        // A press Zeus just posted, including its key-up, is not a launch to block.
         if (down || up), !MediaKeys.isPosting, shouldSwallowPlaybackKey(Int(key)) {
             return nil
         }

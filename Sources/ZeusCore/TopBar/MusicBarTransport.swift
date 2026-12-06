@@ -66,3 +66,23 @@ public enum MusicKeyEvent {
         UInt((down ? 0xA : 0xB) << 8)
     }
 }
+
+/// How long a media key Zeus posted stays "ours".
+///
+/// The key-up waits `holdSeconds`, because a key-up in the same turn is dropped. The press stays
+/// in flight for `afterKeyUpSeconds` after that key-up is posted, so the launch-blocker tap still
+/// sees the key-up as ours and does not swallow it. Nothing here posts an event.
+public enum MediaKeyFlight {
+    public static let holdSeconds: TimeInterval = 0.05
+    public static let afterKeyUpSeconds: TimeInterval = 0.05
+
+    /// The uptime until which a press posted at `postedAt` is still in flight. A later existing
+    /// cover is kept, so a second press does not clear the first.
+    public static func coveredUntil(postedAt: TimeInterval, existing: TimeInterval = 0) -> TimeInterval {
+        max(existing, postedAt + holdSeconds + afterKeyUpSeconds)
+    }
+
+    public static func inFlight(coveredUntil: TimeInterval, now: TimeInterval) -> Bool {
+        now < coveredUntil
+    }
+}

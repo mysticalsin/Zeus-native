@@ -41,4 +41,17 @@ import Testing
         #expect(MusicKeyEvent.modifierFlags(down: true) == 0x0A00)
         #expect(MusicKeyEvent.modifierFlags(down: false) == 0x0B00)
     }
+
+    @Test func thePressStaysInFlightPastTheKeyUp() {
+        let posted: TimeInterval = 10
+        let covered = MediaKeyFlight.coveredUntil(postedAt: posted)
+        let keyUp = posted + MediaKeyFlight.holdSeconds
+        #expect(MediaKeyFlight.inFlight(coveredUntil: covered, now: posted))
+        #expect(MediaKeyFlight.inFlight(coveredUntil: covered, now: keyUp))
+        #expect(MediaKeyFlight.inFlight(coveredUntil: covered, now: keyUp + MediaKeyFlight.afterKeyUpSeconds - 0.001))
+        #expect(!MediaKeyFlight.inFlight(coveredUntil: covered, now: keyUp + MediaKeyFlight.afterKeyUpSeconds))
+        let later = MediaKeyFlight.coveredUntil(postedAt: posted + 1, existing: covered)
+        #expect(later > covered)
+        #expect(MediaKeyFlight.coveredUntil(postedAt: posted, existing: later) == later)
+    }
 }
