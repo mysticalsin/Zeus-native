@@ -9715,6 +9715,16 @@
         "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
         "function": "aVerifiedClickDuringAWindowChangeDoesNotAdvance"
       }
+    },
+    {
+      "id": "REG-1434",
+      "failure": "A walkthrough advanced on a hover, a wrong click, a scroll, or a window change, or the press after a stale move to another display advanced more than once.",
+      "features": ["F09"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift",
+        "function": "aDeviceJourneyStaysPutUntilTheRegroundedPress"
+      }
     }
   ]
 }

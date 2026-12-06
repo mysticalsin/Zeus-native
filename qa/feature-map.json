@@ -3337,6 +3337,10 @@
             {
               "file": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift",
               "function": "anUnobservedStepDoesNotInventAClick"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift",
+              "function": "aDeviceJourneyStaysPutUntilTheRegroundedPress"
             }
           ]
         },

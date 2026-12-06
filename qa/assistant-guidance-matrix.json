@@ -150,7 +150,7 @@
       "normal_test": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift anAccessibilityPressAdvancesExactlyOnce",
       "failure_test": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift aWrongClickDoesNotAdvance",
       "accessibility_test": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift voiceOverUsesTheTextAlternative",
-      "measurement": "Synthetic snapshots only. One receipt per verified accessibility press or resulting state change. A wrong click, scroll, window change, stale capture, stale accessibility ref, and a move to another display do not advance until the control is grounded again. A pointer inside the control does not advance. A point on a display with a negative origin does not hit a control on the other display. VoiceOver is given the text alternative. Reduce Motion from the device is immediate. No live Accessibility tree was read.",
+      "measurement": "Synthetic snapshots only, including one composed journey: hover, wrong click, scroll, and window change stay on the step, a move onto a display with a negative origin is grounded again, and the following press advances once. VoiceOver is given the text alternative. Reduce Motion from the device is immediate. The in-app tour controller still sleeps before it advances; that controller was not switched to this check. No live Accessibility tree was read.",
       "status": "tested",
       "evidence_link": "qa/feature-map.json F09.walkthrough-ax-ui"
     },
