@@ -89,12 +89,60 @@ public enum FanControlPolicy {
     ) -> [String]? {
         guard fanIndex >= 0, fanIndex < 8 else { return nil }
         guard let targetRPM else {
-            return ["set-auto", String(fanIndex)]
+            return automaticRestoreArguments(fanIndex: fanIndex)
         }
         let lo = max(0, minRPM)
         let hi = max(lo, maxRPM)
         guard hi > 0 else { return nil }
         let clamped = min(hi, max(lo, targetRPM))
         return ["set-rpm", String(fanIndex), String(clamped)]
+    }
+
+    /// Arguments that hand one fan back to macOS. Independent of the RPM range.
+    public static func automaticRestoreArguments(fanIndex: Int) -> [String]? {
+        guard fanIndex >= 0, fanIndex < 8 else { return nil }
+        return ["set-auto", String(fanIndex)]
+    }
+
+    /// Proximity temperature at or above this value forces the helper onto automatic restore,
+    /// even if the caller asked for an RPM. Matches the helper's own backstop.
+    public static let helperHeatBackstopC: Double = 95
+
+    /// SMC writes an automatic restore must attempt, in order.
+    /// Clearing only the mode byte leaves a force bit set from an earlier manual engage.
+    public static let automaticRestoreWrites: [String] = ["mode-auto", "clear-force-bit"]
+
+    /// SMC writes a manual RPM must attempt before the target. The target is written only
+    /// when at least one engage write lands.
+    public static let manualEngageWrites: [String] = ["mode-manual", "set-force-bit", "target-rpm"]
+
+    public enum HelperCommand: Equatable, Sendable {
+        case setAuto
+        case setRPM
+    }
+
+    /// A finite proximity reading at or above `helperHeatBackstopC` turns a requested RPM into automatic restore.
+    /// A missing or non-finite reading does not invent a trip.
+    public static func helperCommand(requestedRPM: Bool, proximityC: Double?) -> HelperCommand {
+        if requestedRPM, let proximityC, proximityC.isFinite, proximityC >= helperHeatBackstopC {
+            return .setAuto
+        }
+        return requestedRPM ? .setRPM : .setAuto
+    }
+
+    /// Automatic restore succeeds when either the mode byte or this fan's force bit is cleared.
+    /// Both are attempted. A missing key is not success by itself.
+    public static func releaseSucceeded(modeWriteOK: Bool, forceMaskWriteOK: Bool) -> Bool {
+        modeWriteOK || forceMaskWriteOK
+    }
+
+    /// The target RPM may be written only after a mode byte or a force bit actually engages.
+    public static func manualTargetMayBeWritten(modeWriteOK: Bool, forceMaskWriteOK: Bool) -> Bool {
+        modeWriteOK || forceMaskWriteOK
+    }
+
+    /// A failed force-mask read must not be followed by a zero write. That write would clear every fan.
+    public static func forceMaskWriteAllowed(readOK: Bool) -> Bool {
+        readOK
     }
 }

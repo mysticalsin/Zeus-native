@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1417",
+      "failure": "Automatic fan restore cleared only the mode byte and left the force bit set, a failed force-mask read wrote a zero mask, or a proximity reading at or above 95°C still accepted a manual RPM.",
+      "features": ["F09"],
+      "check": "portable-mac-utilities",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/Wave2UtilitiesTests.swift",
+        "function": "automaticFanRestoreClearsModeAndForceBitAndHeatRefusesManualRPM"
+      }
     }
   ]
 }
