@@ -2083,7 +2083,10 @@ final class VoiceTurnController {
             system += "\n\n" + awareness.promptPrefix
             NSLog("[ZEUS] screen awareness: axTokens=%d preferPixels=%@", awareness.axTokenEstimate, awareness.preferPixels ? "yes" : "no")
         }
-        let memoryBlock = UserMemoryPersistence.shared.load().promptBlock(for: transcript)
+        let memoryStore = UserMemoryPersistence.shared
+        let memoryOn = AssistantMemorySwitch.isOn(at: AssistantMemorySwitch.url(beside: memoryStore.url))
+        let memoryHeld = AssistantMemoryGate.Held(enabled: memoryOn, store: memoryStore.load())
+        let memoryBlock = AssistantMemoryGate.prompt(memoryHeld, query: transcript)
         if !memoryBlock.isEmpty { system += "\n\n" + memoryBlock }
         var shots = restricted ? [] : screenshots
         if !restricted, !pageText, awareness.needsCapture, shots.isEmpty {

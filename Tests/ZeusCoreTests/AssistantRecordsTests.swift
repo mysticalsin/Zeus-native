@@ -323,4 +323,131 @@ import Testing
         #expect(finished.job.phase == .waitingForUser)
         try? FileManager.default.removeItem(at: url)
     }
+
+    /// Settings controls for memory, jobs, routines, and result cards. A preference is stored only
+    /// from the Remember or Edit button, one row at a time. Resume is the way out of waiting.
+    /// Changing a schedule does not run it. A draft does not say it was confirmed and does not open.
+    @Test func controlsKeepMemoryJobsRoutinesAndResultCardsDistinct() throws {
+        var held = AssistantMemoryGate.Held()
+        #expect(AssistantMemoryGate.remember("call me Sam", scope: .preference, userApproved: false, held: &held) == .refused("A preference is stored only when you approve it."))
+        #expect(AssistantControlBoard.remember("call me Sam", held: &held) == .kept)
+        #expect(AssistantControlBoard.remember("tea at four", held: &held) == .kept)
+        let face = AssistantControlBoard.memoryControls(held)
+        #expect(face.rows.count == 2)
+        #expect(face.remember)
+        let tea = try #require(face.rows.first { $0.text == "tea at four" })
+        let sam = try #require(face.rows.first { $0.text == "call me Sam" })
+        #expect(AssistantControlBoard.delete(id: tea.id, held: &held) == .kept)
+        #expect(held.store.facts.map(\.text) == ["call me Sam"])
+        #expect(AssistantControlBoard.edit(id: sam.id, replacement: "call me Samuel", held: &held) == .kept)
+        #expect(held.store.facts.map(\.text) == ["call me Samuel"])
+        #expect(AssistantMemoryGate.editPreference(id: sam.id, replacement: "call me Sam", userApproved: false, held: &held) == .refused("A preference is edited only when you approve it."))
+        AssistantControlBoard.setMemory(enabled: false, held: &held)
+        #expect(AssistantMemoryGate.prompt(held, query: "Samuel").isEmpty)
+        #expect(AssistantControlBoard.memoryControls(held).rows.count == 1)
+        #expect(!AssistantControlBoard.memoryControls(held).remember)
+        #expect(AssistantControlBoard.remember("another", held: &held) == .refused("Memory is off."))
+
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("zeus-controls-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let switchURL = directory.appendingPathComponent("user-memory-enabled")
+        #expect(AssistantMemorySwitch.isOn(at: switchURL))
+        #expect(AssistantMemorySwitch.write(false, to: switchURL))
+        #expect(!AssistantMemorySwitch.isOn(at: switchURL))
+
+        var waiting = AssistantJobLedger.Job(goal: "Outline the composer", scope: "screen", idempotencyKey: "job-controls")
+        waiting = AssistantJobLedger.reduce(waiting, .queue).job
+        waiting = AssistantJobLedger.reduce(waiting, .start).job
+        waiting = AssistantJobLedger.reduce(waiting, .wait("Choose the display")).job
+        let waitingFace = AssistantControlBoard.jobControls(waiting)
+        #expect(waitingFace.phase == "Waiting for you")
+        #expect(waitingFace.resume)
+        #expect(waitingFace.cancel)
+        #expect(waitingFace.result == nil)
+        let blocked = AssistantJobLedger.reduce(waiting, .complete(AssistantJobLedger.ResultCard(kind: .confirmedChange, title: "Done", detail: "Sent")))
+        #expect(blocked.job.phase == .waitingForUser)
+        let resumed = AssistantControlBoard.press(.resume, job: waiting)
+        #expect(resumed.changed)
+        #expect(resumed.job.phase == .running)
+        #expect(resumed.note == "Running again.")
+        let canceled = AssistantControlBoard.press(.cancel, job: resumed.job)
+        #expect(canceled.job.phase == .canceled)
+        #expect(!AssistantControlBoard.jobControls(canceled.job).resume)
+        let again = AssistantControlBoard.press(.resume, job: canceled.job)
+        #expect(!again.changed)
+        #expect(again.job.phase == .canceled)
+
+        let jobsURL = directory.appendingPathComponent("jobs.json")
+        var board = AssistantJobBoard.load(from: jobsURL)
+        board.replace(waiting)
+        guard case .success(let saved) = board.saved(to: jobsURL) else {
+            Issue.record("the job list should save")
+            return
+        }
+        let loaded = AssistantJobBoard.load(from: jobsURL)
+        #expect(loaded.generation == saved.generation)
+        #expect(loaded.jobs.first?.phase == .waitingForUser)
+        var recovered = AssistantJobBoard(generation: 1, jobs: [resumed.job], unreadable: false)
+        let recoveredChanged = recovered.recover()
+        #expect(recoveredChanged)
+        #expect(recovered.jobs.first?.phase == .interrupted)
+        var stillWaiting = AssistantJobBoard(generation: 1, jobs: [waiting], unreadable: false)
+        let waitingChanged = stillWaiting.recover()
+        #expect(!waitingChanged)
+        #expect(stillWaiting.jobs.first?.phase == .waitingForUser)
+
+        let draft = AssistantControlBoard.resultControls(AssistantJobLedger.ResultCard(kind: .draft, title: "Draft", detail: "Not sent", destination: "mailbox://1"))
+        #expect(draft.kind == "Draft")
+        #expect(draft.confirmation == "Draft. Nothing was sent.")
+        #expect(!draft.confirmation.localizedCaseInsensitiveContains("confirmed"))
+        #expect(!draft.open)
+        let confirmed = AssistantControlBoard.resultControls(AssistantJobLedger.ResultCard(kind: .confirmedChange, title: "Sent", detail: "Delivered", destination: "mailbox://1"))
+        #expect(confirmed.kind == "Confirmed change")
+        #expect(confirmed.open)
+        #expect(confirmed.openDestination == "mailbox://1")
+        let script = AssistantControlBoard.resultControls(AssistantJobLedger.ResultCard(kind: .file, title: "Bad", detail: "No", destination: "javascript:alert(1)"))
+        #expect(!script.open)
+        let routineCard = AssistantControlBoard.resultControls(AssistantControlBoard.routineResult(name: "Morning", output: "Three repos changed.", failed: false))
+        #expect(routineCard.kind == "Finding")
+        #expect(!routineCard.open)
+        #expect(!routineCard.confirmation.localizedCaseInsensitiveContains("confirmed"))
+        let failedCard = AssistantControlBoard.resultControls(AssistantControlBoard.routineResult(name: "Morning", output: "No answer.", failed: true))
+        #expect(failedCard.kind == "Blocked")
+        #expect(failedCard.confirmation == "Blocked. Nothing was changed.")
+
+        let id = UUID()
+        let inactive = AssistantRoutineGate.Record(id: id, status: .inactive, timeZoneID: "America/New_York", frequencySummary: "Weekdays at 09:00")
+        let scheduled = AssistantControlBoard.press(.schedule(nextRun: nil, frequencySummary: "Weekdays at 09:00"), record: inactive)
+        guard case .updated(let onSchedule) = scheduled else {
+            Issue.record("scheduling should not run")
+            return
+        }
+        #expect(onSchedule.status == .scheduled)
+        #expect(AssistantControlBoard.routineControls(onSchedule).runNow)
+        #expect(AssistantControlBoard.routineControls(onSchedule).pause)
+        let changed = AssistantControlBoard.press(.change(nextRun: nil, frequencySummary: "Weekdays at 10:00"), record: onSchedule)
+        guard case .updated(let moved) = changed else {
+            Issue.record("a schedule change should stay scheduled")
+            return
+        }
+        #expect(moved.status == .scheduled)
+        #expect(moved.frequencySummary == "Weekdays at 10:00")
+        let silent = AssistantRoutineGate.apply(.pause, userAsked: false, to: moved)
+        #expect(silent == .refused("A routine changes only when you ask."))
+        guard case .updated(let paused) = AssistantControlBoard.press(.pause, record: moved) else {
+            Issue.record("pause should ask")
+            return
+        }
+        #expect(paused.status == .paused)
+        #expect(!AssistantControlBoard.keepsSchedule(.paused))
+        #expect(AssistantControlBoard.routineControls(paused).resume)
+        #expect(!AssistantControlBoard.routineControls(paused).pause)
+        guard case .updated(let stopped) = AssistantControlBoard.press(.stop, record: paused) else {
+            Issue.record("stop should ask")
+            return
+        }
+        #expect(stopped.status == .stopped)
+        let refusedRun = AssistantControlBoard.press(.runNow, record: stopped)
+        #expect(refusedRun == .refused("There is no routine to run."))
+    }
 }

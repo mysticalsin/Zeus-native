@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1417",
+      "failure": "Memory, job, routine, and result-card controls could store an unapproved preference, finish a job that was still waiting, run a routine when its schedule changed, or present a draft as a confirmed change that opens.",
+      "features": ["F10"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantRecordsTests.swift",
+        "function": "controlsKeepMemoryJobsRoutinesAndResultCardsDistinct"
+      }
     }
   ]
 }

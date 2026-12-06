@@ -92,6 +92,38 @@ public enum AssistantMemoryGate {
         return removed
     }
 
+    /// Removes one preference the person pointed at. A shared word in another row is left alone.
+    public static func deletePreference(id: UUID, held: inout Held) -> Outcome {
+        let before = held.store.facts.count + held.store.rules.count
+        held.store.facts.removeAll { $0.id == id }
+        held.store.rules.removeAll { $0.id == id }
+        guard held.store.facts.count + held.store.rules.count < before else {
+            return .refused("No matching preference.")
+        }
+        held.generation += 1
+        return .kept
+    }
+
+    /// Replaces one preference the person pointed at. The button is the approval. Memory that is off does not change.
+    public static func editPreference(id: UUID, replacement: String, userApproved: Bool, held: inout Held) -> Outcome {
+        guard held.enabled else { return .refused("Memory is off.") }
+        guard userApproved else { return .refused("A preference is edited only when you approve it.") }
+        let cleaned = replacement.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty else { return .refused("There is nothing to remember.") }
+        if UserMemoryStore.isSensitive(cleaned) { return .refused("A password, code, or payment is not stored.") }
+        if let index = held.store.facts.firstIndex(where: { $0.id == id }) {
+            held.store.facts[index].text = cleaned
+            held.generation += 1
+            return .kept
+        }
+        if let index = held.store.rules.firstIndex(where: { $0.id == id }) {
+            held.store.rules[index].text = cleaned
+            held.generation += 1
+            return .kept
+        }
+        return .refused("No matching preference.")
+    }
+
     public static func cache(of held: Held) -> Cache {
         Cache(generation: held.generation, store: held.store, conversation: held.conversation)
     }

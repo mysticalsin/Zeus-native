@@ -5616,7 +5616,7 @@
         {
           "id": "F10.assistant-records",
           "check": "portable-assistant-guidance",
-          "acceptance": "Preferences go through the existing memory store. Screen text and an unapproved transcript do not become preferences. A deleted preference does not return from an older cache, and disabled memory stays out of the prompt. A job waiting on the user is not completed, and an irreversible effect is not repeated after recovery. A suggestion does nothing until it is selected. A routine schedule is not a run now, a missed slot is admitted once, and pause, change, and stop need the person to ask.",
+          "acceptance": "Preferences go through the existing memory store. Screen text and an unapproved transcript do not become preferences. A deleted preference does not return from an older cache, and disabled memory stays out of the prompt. A job waiting on the user is not completed, and an irreversible effect is not repeated after recovery. A suggestion does nothing until it is selected. A routine schedule is not a run now, a missed slot is admitted once, and pause, change, and stop need the person to ask. The memory, job, routine, and result-card controls use those gates: Remember stores one approved preference, Resume is the way out of waiting, a schedule change stays scheduled, and a draft result does not say confirmed or offer Open.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/AssistantRecordsTests.swift",
@@ -5685,6 +5685,10 @@
             {
               "file": "Tests/ZeusCoreTests/AssistantRecordsTests.swift",
               "function": "aWaitingJobStaysWaitingAfterReload"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantRecordsTests.swift",
+              "function": "controlsKeepMemoryJobsRoutinesAndResultCardsDistinct"
             }
           ]
         },

@@ -77,8 +77,8 @@
       "implementation": "Sources/ZeusCore/Persistence/AssistantMemoryGate.swift using UserMemoryStore",
       "normal_test": "Tests/ZeusCoreTests/AssistantRecordsTests.swift deletedMemoryDoesNotReturnFromCache",
       "failure_test": "Tests/ZeusCoreTests/AssistantRecordsTests.swift screenTextDoesNotBecomeAPreference",
-      "accessibility_test": "unmeasured",
-      "measurement": "Inspect, edit, and retention text use UserMemoryStore. A job cannot restore a deleted preference. A transcript cannot set its own approval bit. Evicting conversation blocks the older cache. Disabled memory prompt is empty.",
+      "accessibility_test": "Tests/ZeusCoreTests/AssistantRecordsTests.swift controlsKeepMemoryJobsRoutinesAndResultCardsDistinct",
+      "measurement": "Inspect, edit, and retention text use UserMemoryStore. A job cannot restore a deleted preference. A transcript cannot set its own approval bit. Evicting conversation blocks the older cache. Disabled memory prompt is empty. The Remember control stores one approved preference and names it as a preference. VoiceOver on a Mac was not run.",
       "status": "tested",
       "evidence_link": "qa/feature-map.json F10.assistant-records"
     },
@@ -89,8 +89,8 @@
       "implementation": "Sources/ZeusCore/Persistence/AssistantJobLedger.swift",
       "normal_test": "Tests/ZeusCoreTests/AssistantRecordsTests.swift waitingForUserIsNotCompleted",
       "failure_test": "Tests/ZeusCoreTests/AssistantRecordsTests.swift aCrashDoesNotRepeatAnIrreversibleJob",
-      "accessibility_test": "unmeasured",
-      "measurement": "waitingForUser is not completed. A saved job reloads its goal, progress, and dependencies, and the committed effect is doNotRepeat after restart.",
+      "accessibility_test": "Tests/ZeusCoreTests/AssistantRecordsTests.swift controlsKeepMemoryJobsRoutinesAndResultCardsDistinct",
+      "measurement": "waitingForUser is not completed. A saved job reloads its goal, progress, and dependencies, and the committed effect is doNotRepeat after restart. The job control says Waiting for you and offers Resume, not a finish control. VoiceOver on a Mac was not run.",
       "status": "tested",
       "evidence_link": "qa/feature-map.json F10.assistant-records"
     },
@@ -101,8 +101,8 @@
       "implementation": "Sources/ZeusCore/Persistence/AssistantJobLedger.swift ResultCard",
       "normal_test": "Tests/ZeusCoreTests/AssistantRecordsTests.swift aResultCardDoesNotCallADraftConfirmed",
       "failure_test": "Tests/ZeusCoreTests/AssistantRecordsTests.swift aResultCardDoesNotCallADraftConfirmed",
-      "accessibility_test": "unmeasured",
-      "measurement": "Draft and blocker do not resolve a link. Confirmed change and file do when a destination is present. No live file was opened.",
+      "accessibility_test": "Tests/ZeusCoreTests/AssistantRecordsTests.swift controlsKeepMemoryJobsRoutinesAndResultCardsDistinct",
+      "measurement": "Draft and blocker do not resolve a link. Confirmed change and file do when a destination is present. No live file was opened. The draft control says Draft and Nothing was sent, and Open stays off. VoiceOver on a Mac was not run.",
       "status": "tested",
       "evidence_link": "qa/feature-map.json F10.assistant-records"
     },
@@ -113,8 +113,8 @@
       "implementation": "Sources/ZeusCore/Persistence/AssistantRoutineGate.swift and Sources/ZeusCore/Persistence/RoutineControlBridge.swift using RoutineSchedule",
       "normal_test": "Tests/ZeusCoreTests/AssistantRecordsTests.swift aScheduledRoutineDoesNotRunNow",
       "failure_test": "Tests/ZeusCoreTests/AssistantRecordsTests.swift aMissedRoutineCatchesUpOnce",
-      "accessibility_test": "unmeasured",
-      "measurement": "Schedule stays scheduled until an explicit run now. Catch-up run id is admitted once and stays admitted after the run file is reloaded. Pause affects only the named routine. Bridge next run is 09:00 America/New_York on 6 March 2026 and 9 March 2026. Missed-run policy is catch-up once, skip earlier days, wait while offline.",
+      "accessibility_test": "Tests/ZeusCoreTests/AssistantRecordsTests.swift controlsKeepMemoryJobsRoutinesAndResultCardsDistinct",
+      "measurement": "Schedule stays scheduled until an explicit run now. Catch-up run id is admitted once and stays admitted after the run file is reloaded. Pause affects only the named routine. Bridge next run is 09:00 America/New_York on 6 March 2026 and 9 March 2026. Missed-run policy is catch-up once, skip earlier days, wait while offline. Pause, change, and stop stay on the named routine, and a schedule change does not start a run. VoiceOver on a Mac was not run.",
       "status": "tested",
       "evidence_link": "qa/feature-map.json F10.assistant-records and F10.routine-schedule-bridge"
     },

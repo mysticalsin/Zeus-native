@@ -24,6 +24,13 @@ final class RoutineRunner {
     private(set) var problem: String?
     /// Set when an unreadable file could not be moved aside; nothing is saved over it.
     private var saveBlocked = false
+    /// Pause, stop, and off. A missing entry follows `enabled`: on is scheduled, off is inactive.
+    private(set) var controlStatus: [UUID: AssistantRoutineGate.Status] = [:]
+    private var controlBlocked = false
+    private var jobBoard = AssistantJobBoard(generation: 0, jobs: [], unreadable: false)
+    /// Jobs Zeus has queued. A waiting job stays waiting until Resume.
+    private(set) var jobs: [AssistantJobLedger.Job] = []
+    private(set) var jobsUnreadable = false
 
     init(store: RoutineStore = .standard) {
         self.store = store
@@ -40,6 +47,25 @@ final class RoutineRunner {
             }
             NSLog("Zeus routines: %@", problem ?? "")
         }
+        loadControl()
+        repairControl()
+        loadJobs()
+    }
+
+    private var controlURL: URL {
+        store.url.deletingLastPathComponent().appendingPathComponent("routine-control.json")
+    }
+
+    private var jobURL: URL {
+        store.url.deletingLastPathComponent().appendingPathComponent("assistant-jobs.json")
+    }
+
+    func status(for routine: Routine) -> AssistantRoutineGate.Status {
+        controlStatus[routine.id] ?? (routine.enabled ? .scheduled : .inactive)
+    }
+
+    func routineControls(for routine: Routine) -> AssistantControlBoard.RoutineControls {
+        AssistantControlBoard.routineControls(record(for: routine))
     }
 
     /// Run Now or Running, and whether the result card is up. Names and prompts stay unspoken.
@@ -82,23 +108,118 @@ final class RoutineRunner {
     func update(_ routine: Routine) {
         guard let index = routines.firstIndex(where: { $0.id == routine.id }) else { return }
         var updated = routine
+        let scheduleChanged = updated.schedule != routines[index].schedule
         // Editing the time never fires a run for a slot that already passed today.
-        if updated.schedule != routines[index].schedule, updated.lastRun == nil { updated.created = Date() }
+        if scheduleChanged, updated.lastRun == nil { updated.created = Date() }
         routines[index] = updated
+        if scheduleChanged {
+            // Ask the gate so a time change stays a change. It does not start a run.
+            _ = AssistantControlBoard.press(.change(nextRun: nil, frequencySummary: updated.schedule.summary), record: record(for: updated))
+        }
         persist()
     }
 
     func delete(_ id: UUID) {
         routines.removeAll { $0.id == id }
+        controlStatus[id] = nil
+        persistControl()
         persist()
+    }
+
+    func pause(_ routine: Routine) {
+        switch AssistantControlBoard.press(.pause, record: record(for: routine)) {
+        case .refused(let reason):
+            problem = reason
+        case .updated:
+            setSchedule(false, id: routine.id, status: .paused)
+        }
+    }
+
+    func resume(_ routine: Routine) {
+        switch AssistantControlBoard.press(.resume, record: record(for: routine)) {
+        case .refused(let reason):
+            problem = reason
+        case .updated:
+            setSchedule(true, id: routine.id, status: .scheduled)
+        }
+    }
+
+    func stop(_ routine: Routine) {
+        switch AssistantControlBoard.press(.stop, record: record(for: routine)) {
+        case .refused(let reason):
+            problem = reason
+        case .updated:
+            setSchedule(false, id: routine.id, status: .stopped)
+        }
+    }
+
+    /// Turns a stopped or off routine back on. A schedule is not a run.
+    func schedule(_ routine: Routine) {
+        switch AssistantControlBoard.press(.schedule(nextRun: nil, frequencySummary: routine.schedule.summary), record: record(for: routine)) {
+        case .refused(let reason):
+            problem = reason
+        case .updated:
+            setSchedule(true, id: routine.id, status: .scheduled)
+        }
+    }
+
+    func runNow(_ routine: Routine) {
+        guard !routine.prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        switch AssistantControlBoard.press(.runNow, record: record(for: routine)) {
+        case .refused(let reason):
+            problem = reason
+        case .updated:
+            clearControlProblem()
+            run(routine, manual: true)
+        }
+    }
+
+    func resumeJob(_ id: UUID) {
+        guard let job = jobBoard.jobs.first(where: { $0.id == id }) else { return }
+        let pressed = AssistantControlBoard.press(.resume, job: job)
+        guard pressed.changed else {
+            problem = pressed.note
+            return
+        }
+        guard let routineID = Self.routineID(in: job.scope), let routine = routines.first(where: { $0.id == routineID }) else {
+            jobBoard.replace(pressed.job)
+            jobs = jobBoard.jobs
+            persistJobs()
+            problem = "No longer waiting. Nothing else is set to run."
+            return
+        }
+        guard !running.contains(routine.id) else {
+            problem = "That routine is already running."
+            return
+        }
+        jobBoard.replace(pressed.job)
+        jobs = jobBoard.jobs
+        persistJobs()
+        clearControlProblem()
+        run(routine, manual: true, existingJob: id)
+    }
+
+    func cancelJob(_ id: UUID) {
+        guard let job = jobBoard.jobs.first(where: { $0.id == id }) else { return }
+        let pressed = AssistantControlBoard.press(.cancel, job: job)
+        guard pressed.changed else {
+            problem = pressed.note
+            return
+        }
+        jobBoard.replace(pressed.job)
+        jobs = jobBoard.jobs
+        persistJobs()
+        clearControlProblem()
     }
 
     // MARK: Running
 
     /// Runs whatever is due now, then arms the scheduler for the next one.
+    /// A paused, stopped, or off routine is not due, even if its enabled bit was left on.
     func runDue() {
         let now = Date()
         for routine in RoutinePlanner.due(routines, now: now) where !running.contains(routine.id) {
+            guard AssistantControlBoard.keepsSchedule(status(for: routine)) else { continue }
             guard let slot = routine.schedule.missed(lastRun: routine.lastRun, created: routine.created, now: now),
                   relaunchGuard.shouldRun(routine: routine, scheduled: slot) else { continue }
             relaunchGuard.markRan(routineID: routine.id, scheduled: slot)
@@ -107,10 +228,11 @@ final class RoutineRunner {
         armScheduler()
     }
 
-    func run(_ routine: Routine, manual: Bool = false) {
+    func run(_ routine: Routine, manual: Bool = false, existingJob: UUID? = nil) {
         guard !running.contains(routine.id) else { return }
         running.insert(routine.id)
         mark(routine.id, ranAt: Date())
+        let jobID = existingJob ?? beginJob(for: routine)
         Task {
             let result = await Self.execute(routine)
             running.remove(routine.id)
@@ -118,6 +240,7 @@ final class RoutineRunner {
                                  output: result.text, failed: result.failed)
             runs.insert(run, at: 0)
             persist()
+            if let jobID { finishJob(jobID, name: routine.name, output: run.output, failed: run.failed) }
             showCard(run, manual: manual)
         }
     }
@@ -165,7 +288,8 @@ final class RoutineRunner {
     private func armScheduler() {
         scheduler?.invalidate()
         scheduler = nil
-        guard let next = RoutinePlanner.nextWake(routines, now: Date()) else { return }
+        let eligible = routines.filter { AssistantControlBoard.keepsSchedule(status(for: $0)) }
+        guard let next = RoutinePlanner.nextWake(eligible, now: Date()) else { return }
         let activity = NSBackgroundActivityScheduler(identifier: "app.zeus.mac.routines")
         activity.repeats = false
         activity.interval = max(next.timeIntervalSinceNow, 60)
@@ -184,7 +308,7 @@ final class RoutineRunner {
         if !saveBlocked {
             do {
                 try store.save(.init(routines: routines, runs: runs))
-                if problem?.hasPrefix("Couldn't save") == true { problem = nil }
+                if problem?.hasPrefix("Couldn't save your routines") == true { problem = nil }
             } catch {
                 problem = "Couldn't save your routines: \(error.localizedDescription)"
                 NSLog("Zeus routines: %@", problem ?? "")
@@ -192,6 +316,142 @@ final class RoutineRunner {
         }
         runs = Array(runs.prefix(RoutineStore.historyLimit))
         armScheduler()
+    }
+
+    private func record(for routine: Routine) -> AssistantRoutineGate.Record {
+        let status = status(for: routine)
+        if routine.enabled, status == .scheduled || status == .running {
+            return RoutineControlBridge.record(routine: routine, status: status == .running ? .scheduled : status,
+                                               timeZone: .current, now: Date(), ranSlotIDs: [])
+        }
+        return AssistantRoutineGate.Record(id: routine.id, status: status, timeZoneID: TimeZone.current.identifier,
+                                           frequencySummary: routine.schedule.summary)
+    }
+
+    private func setSchedule(_ enabled: Bool, id: UUID, status: AssistantRoutineGate.Status) {
+        guard let index = routines.firstIndex(where: { $0.id == id }) else { return }
+        routines[index].enabled = enabled
+        controlStatus[id] = status
+        persistControl()
+        persist()
+        clearControlProblem()
+    }
+
+    private func clearControlProblem() {
+        guard let problem else { return }
+        if problem.hasPrefix("Couldn't save") || problem.hasPrefix("Your routines")
+            || problem.hasPrefix("Your jobs") || problem.hasPrefix("Your routine controls") { return }
+        self.problem = nil
+    }
+
+    private struct RoutineControlFile: Codable {
+        var status: [String: String]
+    }
+
+    private func loadControl() {
+        guard let data = try? Data(contentsOf: controlURL) else { return }
+        guard let file = try? JSONDecoder().decode(RoutineControlFile.self, from: data) else {
+            controlBlocked = true
+            problem = "Your routine controls couldn't be read, so pause and stop were left as they are."
+            return
+        }
+        var parsed: [UUID: AssistantRoutineGate.Status] = [:]
+        for (key, raw) in file.status {
+            guard let id = UUID(uuidString: key), let status = AssistantRoutineGate.Status(rawValue: raw) else { continue }
+            parsed[id] = status
+        }
+        controlStatus = parsed
+    }
+
+    /// A paused routine must not stay enabled, and a scheduled one must not stay off.
+    private func repairControl() {
+        guard !controlBlocked else { return }
+        var changed = false
+        for index in routines.indices {
+            let id = routines[index].id
+            guard var status = controlStatus[id] else { continue }
+            if status == .running { status = .scheduled }
+            let enabled = AssistantControlBoard.keepsSchedule(status)
+            if routines[index].enabled != enabled {
+                routines[index].enabled = enabled
+                changed = true
+            }
+            if controlStatus[id] != status {
+                controlStatus[id] = status
+                changed = true
+            }
+        }
+        guard changed else { return }
+        persistControl()
+        persist()
+    }
+
+    private func persistControl() {
+        guard !controlBlocked else { return }
+        let file = RoutineControlFile(status: Dictionary(uniqueKeysWithValues: controlStatus.map { ($0.key.uuidString, $0.value.rawValue) }))
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        guard let data = try? encoder.encode(file) else {
+            problem = "Couldn't save routine controls."
+            return
+        }
+        do {
+            try FileManager.default.createDirectory(at: controlURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try data.write(to: controlURL, options: .atomic)
+        } catch {
+            problem = "Couldn't save routine controls."
+        }
+    }
+
+    private func loadJobs() {
+        jobBoard = AssistantJobBoard.load(from: jobURL)
+        jobsUnreadable = jobBoard.unreadable
+        if jobBoard.unreadable {
+            problem = "Your jobs file couldn't be read, so it was left alone."
+            return
+        }
+        if jobBoard.recover() { persistJobs() }
+        jobs = jobBoard.jobs
+    }
+
+    private func persistJobs() {
+        guard !jobBoard.unreadable else { return }
+        switch jobBoard.saved(to: jobURL) {
+        case .success(let saved):
+            jobBoard = saved
+            jobs = saved.jobs
+            jobsUnreadable = false
+        case .failure:
+            jobsUnreadable = true
+            problem = "Couldn't save jobs."
+        }
+    }
+
+    private func beginJob(for routine: Routine) -> UUID? {
+        guard !jobBoard.unreadable else { return nil }
+        let jobID = UUID()
+        var job = AssistantJobLedger.Job(id: jobID, goal: routine.name, scope: "routine:\(routine.id.uuidString)",
+                                         idempotencyKey: "\(routine.id.uuidString.lowercased())-\(jobID.uuidString.lowercased())")
+        job = AssistantJobLedger.reduce(job, .queue).job
+        job = AssistantJobLedger.reduce(job, .start).job
+        jobBoard.replace(job)
+        persistJobs()
+        return job.id
+    }
+
+    private func finishJob(_ id: UUID, name: String, output: String, failed: Bool) {
+        guard let current = jobBoard.jobs.first(where: { $0.id == id }) else { return }
+        let card = AssistantControlBoard.routineResult(name: name, output: String(output.prefix(2000)), failed: failed)
+        let reduced = AssistantJobLedger.reduce(current, .complete(card))
+        guard reduced.job.phase == .completed else { return }
+        jobBoard.replace(reduced.job)
+        persistJobs()
+    }
+
+    private static func routineID(in scope: String) -> UUID? {
+        let prefix = "routine:"
+        guard scope.hasPrefix(prefix) else { return nil }
+        return UUID(uuidString: String(scope.dropFirst(prefix.count)))
     }
 }
 
@@ -250,6 +510,10 @@ struct RoutineCardView: View {
     let run: RoutineRun
     let dismiss: () -> Void
 
+    private var resultFace: AssistantControlBoard.ResultControls {
+        AssistantControlBoard.resultControls(AssistantControlBoard.routineResult(name: run.routineName, output: run.output, failed: run.failed))
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
@@ -269,12 +533,18 @@ struct RoutineCardView: View {
             }
             MarkdownBlocksView(text: String(run.output.prefix(600)), size: 12, color: run.failed ? Theme.danger : Theme.cloudPrimary)
                 .lineLimit(8)
+            Text(resultFace.confirmation)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(Theme.cloudSecondary)
+                .accessibilityLabel(resultFace.confirmation)
             HStack {
                 Button("Copy") {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(run.output, forType: .string)
                 }
+                .accessibilityLabel("Copy")
                 Button("Save to Brain…") { BrainCaptureWindow.shared.show(title: run.routineName, body: run.output, source: "routine") }
+                    .accessibilityLabel("Save to Brain")
                 Spacer()
             }
             .buttonStyle(PlainTextButtonStyle())

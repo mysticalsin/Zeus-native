@@ -134,6 +134,7 @@ struct MemorySettingsPage: View {
 
     var body: some View {
         VStack(spacing: Glass.gap) {
+            MemoryPreferenceCard()
             GlassCard(title: "Second brain") {
                 GlassRow(title: "Vault folder",
                          note: model.connection.map { "\($0.source.name) · \($0.source.path)" }
