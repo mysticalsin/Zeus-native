@@ -58,9 +58,10 @@ GROUPS = {
              "Explanation/ExplanationChartMath.swift",
              "Explanation/PlaybackClock.swift", "Explanation/ExplainCueScheduler.swift",
              "Explanation/VisualPrimitiveRenderer.swift", "Explanation/VisualCapabilityKit.swift",
-             "Explanation/VisualCapabilityMatrix.swift",
+             "Explanation/VisualCapabilityMatrix.swift", "Explanation/OverlayWorldClock.swift",
              "Explanation/RoadsterFixture.swift", "Explanation/ExplainSceneBuilder.swift"),
-        tests("RoadsterFixtureTests", "VisualPrimitiveRendererTests", "ExplainSceneBuilderTests"),
+        tests("RoadsterFixtureTests", "VisualPrimitiveRendererTests", "ExplainSceneBuilderTests",
+              "OverlayWorldClockTests"),
     ),
     "socket-safety": (
         core("UnixSocket.swift", "PeerCredentials.swift", "PeerSigning.swift", "PeerBinaryRule.swift", "ZeusPaths.swift"),

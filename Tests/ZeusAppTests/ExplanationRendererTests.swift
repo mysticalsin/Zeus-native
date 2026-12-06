@@ -261,6 +261,33 @@ struct ExplanationRendererTests {
         #expect(view.modelPartIDs.isEmpty && view.modelFlowIDs.isEmpty)
     }
 
+    @Test func mediaClockPosesTheModelWithoutADisplayLink() throws {
+        _ = NSApplication.shared
+        let view = ExplanationSCNHostView()
+        defer { view.dispose() }
+        var input = scene([])
+        input.model = ExplanationModel3D(parts: [
+            "wheels": .init(id: "wheels", kind: .recipe, recipe: .wheel,
+                            spin: .init(radiansPerSecond: 1, axis: .z), accessibleDescription: "Wheels"),
+        ])
+        view.apply(input, mediaTime: .pi / 2)
+        #expect(!view.isRunningModelClock && !view.isPlaying && !view.rendersContinuously)
+        let node = try #require(view.modelPartNode("wheels"))
+        let angle = try #require(Self.firstSpin(node))
+        #expect(abs(Double(angle) - .pi / 2) < 0.001)
+        view.apply(input, reduceMotion: true, mediaTime: 4)
+        #expect(!view.isRunningModelClock)
+        #expect(Self.firstSpin(node) == nil)
+    }
+
+    private static func firstSpin(_ node: SCNNode) -> CGFloat? {
+        if abs(node.rotation.w) > 0.001 { return node.rotation.w }
+        for child in node.childNodes {
+            if let found = firstSpin(child) { return found }
+        }
+        return nil
+    }
+
     @Test func nativeSceneRejectsMalformedGeometryAndReadOnlyModeNeverEmitsKeyboardEdits() throws {
         _ = NSApplication.shared
         let view = ExplanationSCNHostView()

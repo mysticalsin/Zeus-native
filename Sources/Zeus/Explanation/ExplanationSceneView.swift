@@ -31,6 +31,21 @@ private enum ExplanationSceneCapability {
     static let hasMetalDevice = MTLCreateSystemDefaultDevice() != nil
 }
 
+/// SceneKit whenever Metal can build an SCNView. RealityKit as well on macOS 15, so the clock can
+/// select it when SceneKit is not the host. Neither flag is a pixel proof.
+enum ExplanationWorldAvailabilityProbe {
+    static var current: OverlayWorldAvailability {
+        let metal = MTLCreateSystemDefaultDevice() != nil
+        let realityKit = metal && isRealityKitRuntime
+        return OverlayWorldAvailability(sceneKit: metal, realityKit: realityKit)
+    }
+
+    private static var isRealityKitRuntime: Bool {
+        if #available(macOS 15, *) { return true }
+        return false
+    }
+}
+
 /// SceneKit renders only explicitly supplied presentation snapshots. There are no
 /// SCNActions, implicit transitions, physics, or autonomous speech-sync clocks.
 @MainActor
@@ -43,7 +58,11 @@ struct ExplanationSceneView: View {
     var compact = false
     var registry: ExplanationRegistry = .empty
     var onEdit: (ExplanationOperation) -> Void = { _ in }
-    private var reduceMotion: Bool { Motion.reduced }
+    /// Speech time for the overlay clock. Nil keeps the chat view's display link.
+    var mediaTime: Double? = nil
+    /// The overlay passes the playback preference. Nil reads the system setting, which the chat view uses.
+    var forcedReduceMotion: Bool? = nil
+    private var reduceMotion: Bool { forcedReduceMotion ?? Motion.reduced }
     @State private var pauseMotion = false
     @State private var frozenScene: ExplanationScene?
     @State private var resetCamera = ExplanationCamera()
@@ -54,12 +73,15 @@ struct ExplanationSceneView: View {
                 ContentUnavailableView("Scene unavailable", systemImage: "exclamationmark.triangle",
                     description: Text("The scene did not pass geometry validation."))
             } else if !ExplanationSceneCapability.hasMetalDevice {
-                ContentUnavailableView("3D rendering unavailable", systemImage: "cube",
-                    description: Text("The objects and their descriptions remain available below."))
+                ExplanationFlatWorldView(frame: OverlayWorldClock.sample(
+                    scene, presentationTime: mediaTime ?? 0, reduceMotion: reduceMotion,
+                    availability: .init(sceneKit: false, realityKit: false)))
+                    .frame(minHeight: compact ? 0 : 180)
             } else {
                 ExplanationSceneSurface(scene: pauseMotion ? frozenScene ?? scene : scene,
                     selection: $selection, isActive: isActive, isInteractive: isInteractive,
-                    reduceMotion: reduceMotion, motionPaused: pauseMotion, registry: registry, onEdit: onEdit)
+                    reduceMotion: reduceMotion, motionPaused: pauseMotion, registry: registry, onEdit: onEdit,
+                    mediaTime: mediaTime)
                     .frame(minHeight: compact ? 0 : 260).clipShape(RoundedRectangle(cornerRadius: 12))
                     .accessibilityLabel("Interactive procedural 3D illustration")
             }
@@ -143,12 +165,14 @@ private struct ExplanationSceneSurface: NSViewRepresentable {
     var motionPaused = false
     let registry: ExplanationRegistry
     let onEdit: (ExplanationOperation) -> Void
+    var mediaTime: Double? = nil
     func makeNSView(context: Context) -> ExplanationSCNHostView { ExplanationSCNHostView() }
     func updateNSView(_ view: ExplanationSCNHostView, context: Context) {
         view.onSelection = { selection = $0 }
         view.onEdit = onEdit
         view.apply(scene, registry: registry, selectedID: selection, active: isActive,
-                   interactive: isInteractive, reduceMotion: reduceMotion, motionPaused: motionPaused)
+                   interactive: isInteractive, reduceMotion: reduceMotion, motionPaused: motionPaused,
+                   mediaTime: mediaTime)
     }
     static func dismantleNSView(_ view: ExplanationSCNHostView, coordinator: ()) { view.dispose() }
 }
@@ -180,6 +204,8 @@ final class ExplanationSCNHostView: SCNView {
     private var labelSlots: [String: Int] = [:]
     static let cameraTweenSeconds = 0.8
     private var lastCamera: ExplanationCamera?
+    /// Set while the overlay clock owns the pose, so the display link stays stopped.
+    private var usesMediaClock = false
     private var sceneID: UUID?
     private var selectedID: String?
     private var interactive = true
@@ -222,7 +248,8 @@ final class ExplanationSCNHostView: SCNView {
     required init?(coder: NSCoder) { nil }
 
     func apply(_ value: ExplanationScene, registry: ExplanationRegistry = .empty, selectedID: String? = nil,
-               active: Bool = true, interactive: Bool = true, reduceMotion: Bool = false, motionPaused: Bool = false) {
+               active: Bool = true, interactive: Bool = true, reduceMotion: Bool = false, motionPaused: Bool = false,
+               mediaTime: Double? = nil) {
         guard !disposed else { return }
         self.reduceMotion = reduceMotion; self.motionPaused = motionPaused; isActiveSurface = active
         self.interactive = interactive && active
@@ -243,6 +270,12 @@ final class ExplanationSCNHostView: SCNView {
         }
         model = value.model
         modelRenderer.apply(value.model)
+        if let mediaTime, let current = value.model {
+            clock = ExplanationModelClock.at(presentationTime: mediaTime, model: current, reduceMotion: reduceMotion)
+            usesMediaClock = true
+        } else {
+            usesMediaClock = mediaTime != nil
+        }
         if let model { modelRenderer.update(model: model, clock: clock, reduceMotion: reduceMotion) }
         for object in objects {
             // The playback sampler has already removed optional motion. Static
@@ -293,7 +326,11 @@ final class ExplanationSCNHostView: SCNView {
         for id in Set(entries.keys).subtracting(currentIDs) {
             if let removed = entries.removeValue(forKey: id) { Self.release(removed.node) }
         }
-        if lastCamera != value.camera {
+        if usesMediaClock {
+            cameraTween = nil
+            setCamera(value.camera)
+            lastCamera = value.camera
+        } else if lastCamera != value.camera {
             // A model scene turns the camera over a short, timestamped sweep; every other scene,
             // and Reduce Motion, jumps as before. The sweep starts from the pose on screen, so a
             // camera the user just dragged to is not swept back and forth.
@@ -340,6 +377,10 @@ final class ExplanationSCNHostView: SCNView {
     /// One display link, only while something moves and the view can be seen. Hidden, occluded,
     /// minimised, paused and idle views run no timer at all.
     private func updateRunState() {
+        if usesMediaClock {
+            if let link = modelLink { link.invalidate(); modelLink = nil }
+            return
+        }
         let wanted = !disposed && isActiveSurface && onScreen && (cameraTween != nil || userInteracting || motionActive)
         if wanted {
             guard modelLink == nil else { return }
