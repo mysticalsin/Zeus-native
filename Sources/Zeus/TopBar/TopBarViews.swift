@@ -306,6 +306,8 @@ struct TopBarHeader: View {
             .frame(height: GlanceTopBar.tabRowHeight)
             .background(Capsule().fill(GlanceTint.capsule))
             .overlay(Capsule().strokeBorder(GlanceTint.capsuleRim, lineWidth: 1))
+            // The fill is clear, so the capsule names its own hit shape. That shape stays on the row.
+            .contentShape(Capsule())
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Top bar tabs")
             Spacer(minLength: 0)
@@ -3145,6 +3147,7 @@ struct TabEditorRow: View {
             .frame(height: GlanceTopBar.tabRowHeight)
             .background(Capsule().fill(GlanceTint.capsule))
             .overlay(Capsule().strokeBorder(GlanceTint.capsuleRim, lineWidth: 1))
+            .contentShape(Capsule())
             Text(topBar.tabEditorNote ?? "Drag to reorder. Tap \u{2715} to remove.")
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(topBar.tabEditorNote == nil ? Color.white.opacity(0.5) : Theme.ember)

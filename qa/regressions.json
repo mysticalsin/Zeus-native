@@ -9575,6 +9575,18 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1417",
+      "failure": "The open notch took the pointer on the whole screen-wide window, including points below that window when the panel was taller than 470 pt, and the tab capsule painted a second slab that could take hits past the body.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/GlanceTopBarTests.swift",
+        "function": "anOpenPanelHitStaysInsideTheWindow"
+      }
     }
   ]
 }
