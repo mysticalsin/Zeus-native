@@ -153,6 +153,54 @@
       "measurement": "No authorized reference recording was compared.",
       "status": "unmeasured",
       "evidence_link": ""
+    },
+    {
+      "id": "F41",
+      "capability": "Top-bar walkthrough advances once per verified tab",
+      "evidence": "proposed",
+      "implementation": "Sources/ZeusCore/Walkthrough/WalkthroughPaths.swift WalkthroughTopBarPath",
+      "normal_test": "Tests/ZeusCoreTests/WalkthroughPathTests.swift topbarJourneyAdvancesOncePerVerifiedTab",
+      "failure_test": "Tests/ZeusCoreTests/WalkthroughPathTests.swift topbarJourneyAdvancesOncePerVerifiedTab",
+      "accessibility_test": "Tests/ZeusCoreTests/WalkthroughPathTests.swift topbarJourneyAdvancesOncePerVerifiedTab",
+      "measurement": "The default row plus More is one receipt per verified tab. A pointer on the tab, a point in the gap, and a repeat of the same revision do not add a receipt. Music and To-do are absent from that row. Reduced motion says Shown at once. The notch window stays closed.",
+      "status": "tested",
+      "evidence_link": "qa/feature-map.json F09.walkthrough-paths"
+    },
+    {
+      "id": "F42",
+      "capability": "Music-page walkthrough leaves the player alone",
+      "evidence": "proposed",
+      "implementation": "Sources/ZeusCore/Walkthrough/WalkthroughPaths.swift WalkthroughMusicPath",
+      "normal_test": "Tests/ZeusCoreTests/WalkthroughPathTests.swift musicJourneyDoesNotPlayAndOmitsNextOnChrome",
+      "failure_test": "Tests/ZeusCoreTests/WalkthroughPathTests.swift musicJourneyDoesNotPlayAndOmitsNextOnChrome",
+      "accessibility_test": "Tests/ZeusCoreTests/WalkthroughPathTests.swift musicJourneyDoesNotPlayAndOmitsNextOnChrome",
+      "measurement": "Chrome keeps Play and Open and leaves Next out. Idle keeps Play while nothing is playing. Shuffle and Lyrics are wrong clicks. App automation may be armed and is not executed. commandsIssued stays empty.",
+      "status": "tested",
+      "evidence_link": "qa/feature-map.json F09.walkthrough-paths"
+    },
+    {
+      "id": "F43",
+      "capability": "Whiteboard ink walkthrough waits for a mark and keeps the host closed",
+      "evidence": "proposed",
+      "implementation": "Sources/ZeusCore/Walkthrough/WalkthroughPaths.swift WalkthroughWhiteboardPath",
+      "normal_test": "Tests/ZeusCoreTests/WalkthroughPathTests.swift whiteboardJourneyKeepsEmptyGlassAndDoesNotOpenAPanel",
+      "failure_test": "Tests/ZeusCoreTests/WalkthroughPathTests.swift whiteboardJourneyKeepsEmptyGlassAndDoesNotOpenAPanel",
+      "accessibility_test": "Tests/ZeusCoreTests/WalkthroughPathTests.swift whiteboardJourneyKeepsEmptyGlassAndDoesNotOpenAPanel",
+      "measurement": "A pointer on the pen or on the glass adds no receipt. A mark shorter than 4 points stays on the ink step. A resulting-state observation of 4 points advances once. liveHostOpened stays false. The glass panel is not in this tree.",
+      "status": "tested",
+      "evidence_link": "qa/feature-map.json F09.walkthrough-paths"
+    },
+    {
+      "id": "F44",
+      "capability": "HeyClicky ring click is guidance and is not a walkthrough receipt",
+      "evidence": "proposed",
+      "implementation": "Sources/ZeusCore/Walkthrough/WalkthroughPaths.swift WalkthroughHeyClickyPath",
+      "normal_test": "Tests/ZeusCoreTests/WalkthroughPathTests.swift heyClickyRingClickDoesNotBecomeAWalkthroughReceipt",
+      "failure_test": "Tests/ZeusCoreTests/WalkthroughPathTests.swift heyClickyRingClickDoesNotBecomeAWalkthroughReceipt",
+      "accessibility_test": "Tests/ZeusCoreTests/WalkthroughPathTests.swift heyClickyRingClickDoesNotBecomeAWalkthroughReceipt",
+      "measurement": "A point on the Share ring's far edge moves ringIndex and leaves the receipt list empty. The same revision cannot advance Copy. An authorized accessibility effect is not executed. PointerGuidePlan is not called from this path.",
+      "status": "tested",
+      "evidence_link": "qa/feature-map.json F09.walkthrough-paths"
     }
   ]
 }
