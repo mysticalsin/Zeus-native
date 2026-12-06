@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1417",
+      "failure": "The menu-bar shell admitted a second status item beside the Zeus icon.",
+      "features": ["F03"],
+      "check": "portable-menu-bar-patterns",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MenuBarPatternsTests.swift",
+        "function": "aSecondIconIsRefused"
+      }
     }
   ]
 }

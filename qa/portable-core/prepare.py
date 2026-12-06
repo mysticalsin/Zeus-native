@@ -246,6 +246,12 @@ GROUPS = {
         core("MenuBar/MenuBarMeters.swift", "TopBar/MachineGlance.swift"),
         tests("MachineGlanceTests"),
     ),
+    # Foundation only. Four faces on the one Zeus icon. No device, sample, capture or second item.
+    "menu-bar-patterns": (
+        core("MenuBar/MenuBarPatterns.swift", "MenuBar/MenuBarMeters.swift", "MenuBar/MenuBarAppSwitcher.swift",
+             "TopBar/SoundDesk.swift", "StartupPolicy.swift"),
+        tests("MenuBarPatternsTests"),
+    ),
     # Foundation only. The desk decides per-display level and shade. It does not read a screen.
     "display-desk": (
         core("TopBar/DisplayDesk.swift"),
