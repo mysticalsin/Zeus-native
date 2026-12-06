@@ -722,6 +722,21 @@
       "scope": "t89u visual-scene JSON, validator, and reducer, plus a sample fake clock. No overlay, no TTS, no capture, no reference-recording parity."
     },
     {
+      "id": "portable-glass-whiteboard",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "glass-whiteboard",
+      "scope": "Placement, see-through glass tint, Reduce Transparency solid contrast, Reduce Motion snap, and turn ownership for a glass whiteboard. No window, no capture, no click, and no device proof."
+    },
+    {
+      "id": "native-GlassWhiteboardOverlayTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "GlassWhiteboardOverlayTests",
+      "file": "Tests/ZeusAppTests/GlassWhiteboardOverlayTests.swift",
+      "scope": "Own-process nonactivating panels for the glass whiteboard: click-through slab, close control, blur versus Reduce Transparency, and dismiss. No capture, permission prompt, screen recording, or device proof."
+    },
+    {
       "id": "portable-roadster-visuals",
       "kind": "portable",
       "tier": "contract",
@@ -3509,6 +3524,56 @@
           "acceptance": "Automated native multi-display/scale/Spaces/removal traces, velocity continuity, speech-to-drawing motion and exact targets; optional physical actions remain disabled by default.",
           "cases": [],
           "id": "F09.4"
+        },
+        {
+          "id": "F09.glass-whiteboard",
+          "check": "portable-glass-whiteboard",
+          "acceptance": "A glass whiteboard sits inside the display, clear of the menu bar and Dock, and ignores the pointer except a 28 point close control. The tint stays see-through. Reduce Transparency uses the solid window palette and that text pair clears 4.5:1. Reduce Motion records a zero fade. A stale token and a board the owner closed do not draw again. Marks outside the logical canvas are dropped. A display that cannot hold the board stays hidden. This does not open a window or measure a Mac.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/GlassWhiteboardHostTests.swift",
+              "function": "aGlassBoardSitsInsideTheDisplayAndStaysClickThrough"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GlassWhiteboardHostTests.swift",
+              "function": "reduceTransparencyUsesASolidPairThatClearsContrast"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GlassWhiteboardHostTests.swift",
+              "function": "reducedMotionSnapsAndAStaleOrDismissedTurnCannotReturn"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GlassWhiteboardHostTests.swift",
+              "function": "marksMapIntoTheBoardAndAPointOutsideTheCanvasIsDropped"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GlassWhiteboardHostTests.swift",
+              "function": "aDisplayThatCannotHoldTheBoardStaysHidden"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GlassWhiteboardHostTests.swift",
+              "function": "menuBarAndDockComeFromTheVisibleFrame"
+            }
+          ]
+        },
+        {
+          "id": "F09.GlassWhiteboardOverlayTests",
+          "check": "native-GlassWhiteboardOverlayTests",
+          "acceptance": "The own-process host shows a click-through glass panel and a close control that is the only hit target. Neither panel can become key. Reduce Transparency draws no blur. Closing the board rejects the same turn until a new one begins. This is not device proof and does not capture the screen.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/GlassWhiteboardOverlayTests.swift",
+              "function": "theBoardIsClickThroughAndTheCloseControlIsTheOnlyHitTarget"
+            },
+            {
+              "file": "Tests/ZeusAppTests/GlassWhiteboardOverlayTests.swift",
+              "function": "aDismissedBoardStaysHiddenUntilTheNextTurn"
+            },
+            {
+              "file": "Tests/ZeusAppTests/GlassWhiteboardOverlayTests.swift",
+              "function": "reduceTransparencyShowsNoBlurAndHideLeavesNoPanel"
+            }
+          ]
         },
         {
           "id": "F09.voice-visual-scene",

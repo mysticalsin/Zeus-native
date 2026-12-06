@@ -155,3 +155,13 @@ Speech sync. Cues use the existing playback admission, so parts appear or change
 Rendering. One display link runs only while a model has motion or the camera is turning, the view is visible, not occluded or minimised, and motion is not paused. Reduce Motion shows a static pose with arrows. Callout chips are projected every tick from the real camera pose and placed with the same rule as 2D labels (right, left, above, below; 4 point margins; never over an anchor); a label with no free slot is hidden.
 
 The EV fixture, `examples/visual-explanation/ev-drivetrain.ndjson`, is labelled "Generic EV, explanatory animation, not an engineering simulation". `ExplanationEVReplayTests` decodes it and checks the scene after every beat and every follow-up.
+
+## Transparent glass whiteboard
+
+`GlassWhiteboardHost` plans a slab for an explanation that is not a mark on a captured control. The rectangle stays inside one display, clear of the menu bar, the Dock, and a 24 point margin. Talk-draw points use a 1280 by 720 logical canvas and land inside the slab. A point outside that canvas is dropped. The board ignores the pointer. A 28 point close control is the only hit target.
+
+The ordinary surface is a see-through tint (alpha 0.28) over a desktop blur. That tint does not claim a contrast ratio, because the desktop behind it is unknown. Reduce Transparency replaces it with the solid window palette, and that text pair must clear 4.5:1. Reduce Motion sets the fade budget to 0. The window host snaps to full opacity in that case. A positive fade is an alpha animation on first show only, not a measured frame-time claim.
+
+`GlassWhiteboardSession` gives the board to one turn. A callback with another token does nothing. After the owner closes it, the same turn stays hidden until a new turn begins. `GlassWhiteboardOverlayHost` is the AppKit panel: nonactivating, never key, excluded from capture unless screen sharing is turned on for Zeus windows. It does not capture the screen and does not ask for a permission.
+
+The portable tests cover the plan. The native suite covers the owned panels. Neither is device proof, and neither is a tip-exact pass of the full gate.
