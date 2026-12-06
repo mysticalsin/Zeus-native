@@ -146,9 +146,10 @@ enum AgentAlert: Equatable, Sendable {
         case .finished(_, _, let summary, _):
             title = "\(name) finished\(titled)"
             body = showDetails ? Self.oneSentence(summary) : "Open the notch to review."
-        case .failed(_, _, let reason, _):
-            title = "\(name) failed\(titled)"
-            body = showDetails ? Self.oneSentence(reason) : "Open the notch for details."
+        case .failed:
+            // The failure notice keeps the full agent name and the whole reason. Finished and quiet banners stay short.
+            title = "\(parts.agent) failed\(titled)"
+            body = showDetails ? FailedNoticeChrome.shownReason(parts.eventText) : "Open the notch for details."
         case .stalled(_, _, let minutes, _):
             title = "\(name) went quiet\(titled)"
             body = "No activity for \(minutes) min."

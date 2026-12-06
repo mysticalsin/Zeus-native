@@ -229,6 +229,26 @@ import ZeusCore
         #expect(short.rows.allSatisfy { $0.textLines == 1 && $0.height == 15 })
     }
 
+    @Test func aClaudeCodeFailurePeekKeepsTheFullNoticeAndAcceptInsideTheWindow() {
+        let reason = "Rate limit reached: " + String(repeating: "retry later. ", count: 24) + "done"
+        let failure = NotchModel.Failure(sessionID: "s", agent: "Claude Code", project: "zeus", reason: reason)
+        let model = NotchModel()
+        model.failure = failure
+        model.presentation = .peek
+        let size = NotchView.peekSize(model: model, footprint: notch)
+        let layout = NotchView.failureNoticeLayout(failure, footprint: notch, barHeight: 32)
+        #expect(layout.notice == reason)
+        #expect(layout.lines.joined() == reason)
+        #expect(!layout.notice.contains("…"))
+        #expect(layout.agentFits && layout.statusFits)
+        #expect(size.width >= layout.peekWidth)
+        #expect(size.height == 32 + 10 + layout.cardHeight)
+        #expect(layout.acceptFits())
+        #expect(CGFloat(TopBarPosition.maximum) + size.height <= GlanceTopBar.windowHeight)
+        #expect(takes(model, x: screen.midX, fromTop: layout.acceptFromScreenTop(topOffset: 0)))
+        #expect(!takes(model, x: screen.midX, fromTop: size.height + 40))
+    }
+
     @Test func aCappedSelectionEditCardTakesTheMouseOverItsAcceptRow() {
         let model = editPeek(longEdit(lines: 60))
         let size = NotchView.peekSize(model: model, footprint: notch)

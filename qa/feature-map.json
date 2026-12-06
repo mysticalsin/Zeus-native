@@ -5514,6 +5514,10 @@
             {
               "file": "Tests/ZeusAppTests/SystemNotificationServiceTests.swift",
               "function": "replaceIdentifierIsStableAndOpaque"
+            },
+            {
+              "file": "Tests/ZeusAppTests/SystemNotificationServiceTests.swift",
+              "function": "aClaudeCodeFailureBannerKeepsTheFullNameAndReason"
             }
           ]
         },
@@ -9162,6 +9166,37 @@
             {
               "file": "Tests/ZeusAppTests/NotchPeekClickThroughTests.swift",
               "function": "aCappedSelectionEditCardTakesTheMouseOverItsAcceptRow"
+            },
+            {
+              "file": "Tests/ZeusAppTests/NotchPeekClickThroughTests.swift",
+              "function": "aClaudeCodeFailurePeekKeepsTheFullNoticeAndAcceptInsideTheWindow"
+            }
+          ]
+        },
+        {
+          "id": "F13.failed-notice-chrome",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "A Claude Code failure notice keeps the whole reason, the words Claude Code and Failed fit beside the notch, and Accept stays inside the window where it can take the mouse.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/FailedNoticeChromeTests.swift",
+              "function": "fullClaudeCodeFailureNoticeIsNotCut"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/FailedNoticeChromeTests.swift",
+              "function": "aLongFailureNoticeStaysWholeAndKeepsAcceptInsideTheWindow"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/FailedNoticeChromeTests.swift",
+              "function": "aWideNotchUsedToClipClaudeCodeAndNowFitsFailed"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/FailedNoticeChromeTests.swift",
+              "function": "aHugeFailureNoticeScrollsAndAcceptStaysInsideTheWindow"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/FailedNoticeChromeTests.swift",
+              "function": "acceptOnTheFailureNoticeTakesTheMouse"
             }
           ]
         },

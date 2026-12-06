@@ -9567,6 +9567,16 @@
       }
     },
     {
+      "id": "REG-1417",
+      "failure": "A Claude Code failure notice was ellipsized to one short line, and on a wide notch the name Claude Code was clipped beside the camera, so the reason and Accept could not both be read and used.",
+      "features": ["F13"],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/FailedNoticeChromeTests.swift",
+        "function": "aLongFailureNoticeStaysWholeAndKeepsAcceptInsideTheWindow"
+      }
+    },
+    {
       "id": "REG-1150",
       "failure": "A Roadster explanation could not show a ramp jump as a ballistic arc distinct from a hypothetical hover, or a follow-up could rebuild the scene instead of scaling the upward arrow. The fixture clock now admits those marks in speech order and the patch keeps every other object.",
       "features": ["F09"],
