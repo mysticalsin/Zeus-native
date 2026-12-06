@@ -380,13 +380,15 @@ def swift_summary(log, returncode):
     count, suites, status = summaries[0]
     require(status == "passed" and int(count) > 0 and int(suites) > 0, "zero, failed, or skipped-only tests cannot pass")
     require(not swift_log_has_failure(log), "failure diagnostic in otherwise passing log")
-    functions = sorted(set(re.findall(r"✔ Test ([A-Za-z_][A-Za-z_0-9]*)\([^\n]*\) passed after", log)))
+    functions = sorted(set(re.findall(
+        r"✔ Test ([A-Za-z_][A-Za-z_0-9]*)\([^\n]*\)(?: with \d+ test cases?)? passed after", log)))
     require(functions, "no passed test cases")
     return int(count), int(suites), functions
 
 
 SWIFT_OUTCOME_LINE = re.compile(
-    r'^(?:✔|➜|✘) Test (?:[A-Za-z_]\w*\([^\n]*?\)|"[^\n]*?") (?:passed after|skipped|failed after)\b', re.MULTILINE)
+    r'^(?:✔|➜|✘) Test (?:[A-Za-z_]\w*\([^\n]*?\)|"[^\n]*?")(?: with \d+ test cases?)? (?:passed after|skipped|failed after)\b',
+    re.MULTILINE)
 
 
 def swift_log_has_failure(log):

@@ -1460,16 +1460,7 @@ struct RecordlyControlStyle: ButtonStyle {
     var hoverScale: Double = RecordButtonAffordance.readyHoverScale
 
     func makeBody(configuration: Configuration) -> some View {
-        let scale: CGFloat
-        if reduceMotion {
-            scale = 1
-        } else if configuration.isPressed {
-            scale = CGFloat(pressScale)
-        } else if hovering {
-            scale = CGFloat(hoverScale)
-        } else {
-            scale = 1
-        }
+        let scale: CGFloat = reduceMotion ? 1 : (configuration.isPressed ? CGFloat(pressScale) : (hovering ? CGFloat(hoverScale) : 1))
         configuration.label
             .scaleEffect(scale)
             .animation(reduceMotion ? nil : .spring(response: 0.25, dampingFraction: 0.8), value: configuration.isPressed)

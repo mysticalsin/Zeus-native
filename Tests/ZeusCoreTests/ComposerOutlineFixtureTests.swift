@@ -242,7 +242,7 @@ import Testing
         #expect(ComposerOutlineMotion.trim(at: 0.4, reduceMotion: false) == 1)
         #expect(ComposerOutlineMotion.trim(at: 0, reduceMotion: true) == 1)
         #expect(ComposerOutlineMotion.opacity(at: 0.4, clearAt: nil, reduceMotion: false) == 1)
-        #expect(ComposerOutlineMotion.opacity(at: 0.5, clearAt: 0.4, reduceMotion: false) == 0.5)
+        #expect(abs(ComposerOutlineMotion.opacity(at: 0.5, clearAt: 0.4, reduceMotion: false) - 0.5) < 1e-9)
         #expect(ComposerOutlineMotion.opacity(at: 0.6, clearAt: 0.4, reduceMotion: false) == 0)
         #expect(ComposerOutlineMotion.opacity(at: 0.4, clearAt: 0.4, reduceMotion: true) == 0)
     }

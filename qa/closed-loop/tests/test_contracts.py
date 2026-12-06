@@ -696,6 +696,16 @@ class PortableRetryTests(unittest.TestCase):
         row, calls, kept = self.run_portable([swift_log(["one", "two"])])
         self.assertEqual((row["status"], calls, kept), ("passed", 1, ["test.log"]))
 
+    def test_parameterized_swift_testing_log_is_complete(self):
+        log = (
+            "✔ Test plainCase() passed after 0.001 seconds.\n"
+            "✔ Test parameterizedCase(_:) with 7 test cases passed after 0.003 seconds.\n"
+            "✔ Test run with 2 tests in 1 suite passed after 0.01 seconds.\n"
+        )
+        self.assertTrue(c.swift_log_complete(log))
+        count, suites, functions = c.swift_summary(log, 0)
+        self.assertEqual((count, suites, functions), (2, 1, ["parameterizedCase", "plainCase"]))
+
     def test_a_log_that_stays_incomplete_stops_at_the_attempt_limit_and_is_not_a_pass(self):
         lossy = swift_log(["one", "two"], lost=("two",))
         row, calls, _ = self.run_portable([lossy])

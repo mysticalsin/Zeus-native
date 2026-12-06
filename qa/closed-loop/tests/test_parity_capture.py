@@ -212,7 +212,7 @@ class ParityCaptureEvidenceTests(unittest.TestCase):
         self.assertIs(body["recordingsSupplied"], True)
         self.assertIn("referenceSha256", body)
 
-    def test_a_file_inside_the_checkout_is_not_scored(self):
+    def test_a_file_inside_the_checkout_is_not_scored_parity_capture(self):
         body = evidence.evidence_from_request({
             "suppliedBy": "tony",
             "authorized": True,
@@ -300,7 +300,7 @@ class ParityCaptureEvidenceTests(unittest.TestCase):
         self.assertEqual(body["studyVerdict"], "measured")
         self.assertEqual(body["pull953Harness"], "not-used")
 
-    def test_a_symlink_is_not_a_recording(self):
+    def test_a_symlink_is_not_a_recording_parity_capture(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             target = root / "real.bin"
@@ -337,7 +337,7 @@ class ParityCaptureEvidenceTests(unittest.TestCase):
         self.assertEqual(body["deltas"], [])
         self.assertGreaterEqual(body["missingBeats"], 1)
 
-    def test_a_missing_onset_is_not_filled_with_zero(self):
+    def test_a_missing_onset_is_not_filled_with_zero_parity_capture(self):
         with tempfile.TemporaryDirectory() as directory:
             request, _reference, _zeus = _manifest(Path(directory), [{
                 "index": 1,
@@ -364,7 +364,7 @@ class ParityCaptureEvidenceTests(unittest.TestCase):
             self.assertFalse(output.exists())
             self.assertIn("duplicate JSON key", completed.stderr)
 
-    def test_check_posture_command(self):
+    def test_check_posture_command_parity_capture(self):
         completed = subprocess.run(
             [sys.executable, str(ROOT / "qa/parity-capture/evidence.py"), "--check-posture"],
             check=False, capture_output=True, text=True,
