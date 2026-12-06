@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1417",
+      "failure": "When SceneKit could not draw, the desktop overlay said the 3D descriptions were listed below and drew nothing, including a primitive behind the camera. The flat overlay now parks that primitive inside the viewport, keeps its shade, and speaks the description.",
+      "features": ["F09"],
+      "check": "portable-roadster-visuals",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VisualPrimitiveRendererTests.swift",
+        "function": "sceneKitOverlayParksAPrimitiveBehindTheCameraAndKeepsShade"
+      }
     }
   ]
 }
