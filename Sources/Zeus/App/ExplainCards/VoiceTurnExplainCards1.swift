@@ -2086,9 +2086,9 @@ extension VoiceTurnController {
         deliverExplainPlan(plan, line: line, speak: speak)
     }
 
-    /// Volume, then brightness, then the keyboard, for each light that is on. Unset values follow the page default, on.
+    /// Brightness, then the keyboard, for each light that is on. The notch volume HUD is not one of these.
     private func notchLightWords() -> [String] {
-        let pairs = [("lights.hud.volume", "Volume"), ("lights.hud.brightness", "Brightness"), ("lights.hud.keyboard", "Keyboard")]
+        let pairs = [("lights.hud.brightness", "Brightness"), ("lights.hud.keyboard", "Keyboard")]
         return pairs.compactMap { SettingsStore.shared.bool($0.0) ? $0.1 : nil }
     }
 
