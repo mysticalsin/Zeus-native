@@ -116,8 +116,16 @@ final class RecordlyController {
     var isStopping: Bool { phase == .stopping }
     var canChooseSource: Bool { phase == .idle && !isCountingDown }
     var isLoadingSources: Bool { if case .loading = sourcePicker.state { true } else { false } }
-    /// The running page stays up while a recording that was running is stopping, so Stop shows as disabled.
-    var showsRunning: Bool { isRecording || (isStopping && startedAt != nil) }
+    /// Red frame, red dot, and meters. Starting is omitted on purpose: the capsule is up, the red is not.
+    /// A save keeps the red only when a recording had already started.
+    var showsRunning: Bool {
+        RecordlyRunningTreatment.showsRunning(recording: isRecording, stoppingAfterStart: isStopping && startedAt != nil)
+    }
+
+    /// The side column replaces options with the live capsule while starting, recording, or saving.
+    var showsFeedback: Bool {
+        RecordlyRunningTreatment.showsFeedback(starting: isStarting, recording: isRecording, stopping: isStopping)
+    }
 
     static let loadTimeoutSeconds = 15
     static let startTimeoutSeconds = 15

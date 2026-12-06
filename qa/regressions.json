@@ -9557,6 +9557,28 @@
       }
     },
     {
+      "id": "REG-1417",
+      "failure": "The Record page went back to a scrolling source list beside a fixed preview, so options, notices and the start/stop control no longer stayed in the preferred fixed grid.",
+      "features": ["F08"],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_source_lint.py",
+        "function": "test_record_page_keeps_the_preferred_fixed_grid"
+      }
+    },
+    {
+      "id": "REG-1642",
+      "failure": "Starting a recording left the live capsule off in the visual tokens, animated the side column only when the red running flag flipped, described the capsule as Recording only, and reconciled the capture screen as if the editor were closed.",
+      "features": [
+        "F08"
+      ],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_source_lint.py",
+        "function": "test_record_starting_shows_the_capsule_without_the_red_treatment"
+      }
+    },
+    {
       "id": "REG-1416",
       "failure": "A model clear or remove deleted objects the person owned when the event claimed a user origin.",
       "features": ["F09"],
