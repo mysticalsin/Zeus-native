@@ -9615,6 +9615,36 @@
         "file": "Tests/ZeusCoreTests/AgentPeekCardLayoutTests.swift",
         "function": "aLongFailureReservesTheBodyAndTheActionRowInsideTheWindow"
       }
+    },
+    {
+      "id": "REG-1419",
+      "failure": "The gold mic bars flashed on a fake wave during silence and could stay yellow after the listen ended.",
+      "features": ["F09", "F11"],
+      "check": "portable-buddy",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MicIndicatorTests.swift",
+        "function": "yellowBarsStayOffInSilenceAndAfterTheListenEnds"
+      }
+    },
+    {
+      "id": "REG-1420",
+      "failure": "After a task finished, the post-task message stayed up, and Playing beside Zeus stayed when Always On was off.",
+      "features": ["F09"],
+      "check": "portable-buddy",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/PostTaskStatusClearTests.swift",
+        "function": "playingWithZeusClearsWhenAlwaysOnIsOff"
+      }
+    },
+    {
+      "id": "REG-1421",
+      "failure": "A repeated mic level republished the gold bars, so the indicator flashed while the listen had not changed.",
+      "features": ["F11"],
+      "check": "portable-buddy",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MicIndicatorTests.swift",
+        "function": "aRepeatedLevelDoesNotFlashTheYellowBars"
+      }
     }
   ]
 }

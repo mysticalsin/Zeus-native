@@ -1,0 +1,47 @@
+import Testing
+@testable import ZeusCore
+
+@Suite struct MicIndicatorTests {
+    @Test func yellowBarsStayOffInSilenceAndAfterTheListenEnds() {
+        var meter = MicIndicator()
+        #expect(meter.phase == .off)
+        #expect(!meter.showsYellowBars)
+
+        let quiet = meter.sample(listening: true, level: nil)
+        #expect(quiet.phase == .off)
+        #expect(meter.sample(listening: true, level: 0).phase == .off)
+        #expect(meter.sample(listening: true, level: MicIndicator.silence).phase == .off)
+        #expect(meter.sample(listening: true, level: .nan).phase == .off)
+        #expect(meter.sample(listening: true, level: -.infinity).phase == .off)
+        #expect(!MicIndicator.showsYellowBars(listening: true, level: 0))
+
+        let heard = meter.sample(listening: true, level: 0.4)
+        #expect(heard.changed)
+        #expect(meter.phase == .live(level: 0.4))
+        #expect(meter.showsYellowBars)
+        #expect(MicIndicator.liveLevel(listening: true, level: 1.4) == 1)
+
+        let stopped = meter.sample(listening: false, level: 0.9)
+        #expect(stopped.changed)
+        #expect(stopped.phase == .off)
+        #expect(meter.level == nil)
+        #expect(!MicIndicator.showsYellowBars(listening: false, level: 0.9))
+    }
+
+    @Test func aRepeatedLevelDoesNotFlashTheYellowBars() {
+        var meter = MicIndicator()
+        #expect(meter.sample(listening: true, level: 0.5).changed)
+        let again = meter.sample(listening: true, level: 0.5 + MicIndicator.republishEpsilon * 0.5)
+        #expect(!again.changed)
+        #expect(meter.phase == .live(level: 0.5))
+
+        let louder = meter.sample(listening: true, level: 0.8)
+        #expect(louder.changed)
+        #expect(meter.phase == .live(level: 0.8))
+        #expect(meter.showsYellowBars)
+
+        let dropped = meter.sample(listening: true, level: 0)
+        #expect(dropped.changed)
+        #expect(dropped.phase == .off)
+    }
+}
