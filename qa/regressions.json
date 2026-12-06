@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1417",
+      "failure": "A short screen digest on a tip-exact CI receipt could be treated as a lock. A 16-digit digest is void and is not a pass.",
+      "features": ["F13"],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_gate.py",
+        "function": "test_a_short_receipt_digest_is_void"
+      }
     }
   ]
 }
