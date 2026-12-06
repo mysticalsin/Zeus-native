@@ -441,6 +441,9 @@ struct AssistantSurfaceTests {
         #expect(AssistantAssetPolicy.isPrivate("fdroid.org") == false)
         #expect(AssistantAssetPolicy.isPrivate("fd00::1"))
         #expect(AssistantAssetPolicy.isPrivate("fe80::1"))
+        #expect(AssistantAssetPolicy.isPrivate("::ffff:127.0.0.1"))
+        #expect(AssistantAssetPolicy.isPrivate("0177.0.0.1"))
+        #expect(AssistantAssetPolicy.isPrivate("1.2.3.4") == false)
     }
 
     @Test func aHeldShortcutDoesNotStartASecondCaptureUntilItIsReleased() {
