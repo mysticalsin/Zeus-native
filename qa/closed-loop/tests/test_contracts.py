@@ -600,6 +600,16 @@ class DroppedLogLineTests(unittest.TestCase):
         self.assertFalse(c.swift_log_complete(""))
         self.assertFalse(c.swift_log_complete(swift_log(["one"]) * 2))
 
+    def test_a_recorded_failure_is_not_a_dropped_line(self):
+        torn = swift_log(["one", "two"], lost=("two",))
+        self.assertFalse(c.portable_attempt_failed(torn))
+        self.assertTrue(c.portable_attempt_failed(torn + "✘ Test two() failed after 0.1 seconds.\n"))
+        self.assertFalse(c.text_records_failure("Executed 0 tests, with 0 failures\n"))
+        self.assertFalse(c.text_records_failure("◇ Test failuresAreClassifiedWithSpecificCopy() started.\n"))
+        self.assertTrue(c.text_records_failure("", '<testsuite failures="1" errors="0" skipped="0">'))
+        self.assertFalse(c.text_records_failure("", '<testsuite failures="0" errors="0" skipped="0">'))
+        self.assertTrue(c.text_records_failure("", '<testcase name="two()"><failure message="flaky">x</failure></testcase>'))
+
 
 class PortableRetryTests(unittest.TestCase):
     ATTEMPT_LIMIT = 3
@@ -649,6 +659,68 @@ class PortableRetryTests(unittest.TestCase):
         self.assertEqual(calls, self.ATTEMPT_LIMIT)
         # The structured results (PR #7) are the evidence: they keep the case the console log kept dropping.
         self.assertEqual(row["passed_functions"], ["one", "two"])
+
+    def test_an_exit_zero_xunit_failure_is_not_retried_into_a_pass(self):
+        # A torn console log and exit 0 must not replace an xUnit failure with a later pass.
+        torn = swift_log(["one", "two"], lost=("two",))
+        calls = []
+
+        def execute(command, log, timeout, environment=None):
+            calls.append(command)
+            log.write_text(torn if len(calls) == 1 else swift_log(["one", "two"]))
+            failed = len(calls) == 1
+            two = ('<testcase classname="S" name="two()" time="0.1"><failure message="flaky">x</failure></testcase>'
+                   if failed else '<testcase classname="S" name="two()" time="0.1"/>')
+            c.swift_testing_xunit_path(log.parent / "results.xml").write_text(
+                '<?xml version="1.0" encoding="UTF-8"?><testsuites><testsuite name="TestResults" errors="0" '
+                f'tests="2" failures="{"1" if failed else "0"}" skipped="0" time="0.1">'
+                f'<testcase classname="S" name="one()" time="0.1"/>{two}</testsuite></testsuites>')
+            return 0, 0.1
+
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+
+            def prepare(folder, group, **keywords):
+                package = Path(folder) / "package"
+                package.mkdir(exist_ok=True)
+                return package
+
+            portable = SimpleNamespace(prepare=prepare)
+            definition = {"id": "portable-synthetic", "kind": "portable", "scope": "Synthetic.", "group": "synthetic"}
+            with patch.object(runner, "execute", side_effect=execute), patch("builtins.print"):
+                row = runner.run_check(definition, SimpleNamespace(mode="development", jobs=1, timeout=5), output, portable)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(row["status"], "failed")
+        self.assertIn("failures is 1", row.get("reason", ""))
+
+    def test_an_exit_zero_torn_failure_line_is_not_retried(self):
+        torn = "✘ Test two() failed after 0.1 seconds.\n✔ Test run with 2 tests in 1 suite passed after 0.1 seconds.\n"
+        calls = []
+
+        def execute(command, log, timeout, environment=None):
+            calls.append(command)
+            log.write_text(torn if len(calls) == 1 else swift_log(["one", "two"]))
+            c.swift_testing_xunit_path(log.parent / "results.xml").write_text(
+                '<?xml version="1.0" encoding="UTF-8"?><testsuites><testsuite name="TestResults" errors="0" '
+                'tests="2" failures="0" skipped="0" time="0.1">'
+                '<testcase classname="S" name="one()" time="0.1"/>'
+                '<testcase classname="S" name="two()" time="0.1"/></testsuite></testsuites>')
+            return 0, 0.1
+
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+
+            def prepare(folder, group, **keywords):
+                package = Path(folder) / "package"
+                package.mkdir(exist_ok=True)
+                return package
+
+            portable = SimpleNamespace(prepare=prepare)
+            definition = {"id": "portable-synthetic", "kind": "portable", "scope": "Synthetic.", "group": "synthetic"}
+            with patch.object(runner, "execute", side_effect=execute), patch("builtins.print"):
+                row = runner.run_check(definition, SimpleNamespace(mode="development", jobs=1, timeout=5), output, portable)
+        self.assertEqual((row["status"], len(calls)), ("failed", 1))
+        self.assertIn("failure diagnostic", row.get("reason", ""))
 
     def test_a_failing_run_is_never_retried(self):
         failed = "✘ Test one() recorded an issue: expected value\n✘ Test run with 1 test in 1 suite failed after 0.1 seconds.\n"

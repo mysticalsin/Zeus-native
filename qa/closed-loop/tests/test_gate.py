@@ -486,6 +486,32 @@ class RequiredGateTests(unittest.TestCase):
         (self.root("feature-map") / "closed-loop-selftests/test.log").write_text("changed")
         self.assert_blocked()
 
+    def test_a_dropped_line_attempt_log_still_passes(self):
+        folder = next(path for path in self.root("feature-map").iterdir()
+                      if path.is_dir() and path.name.startswith("portable-"))
+        (folder / "test.attempt-1.log").write_text("✔ Test one() passed after 0.1 seconds.\n")
+        self.assertEqual(self.evaluate()["status"], "passed")
+
+    def test_a_recorded_feature_map_failure_cannot_become_a_pass(self):
+        folder = next(path for path in self.root("feature-map").iterdir()
+                      if path.is_dir() and path.name.startswith("portable-"))
+        (folder / "test.attempt-1.log").write_text(
+            "✘ Test example() failed after 0.1 seconds.\n"
+            "✘ Test run with 1 test in 1 suite failed after 0.1 seconds.\n")
+        result = self.evaluate()
+        self.assertEqual(result["status"], "failed", result)
+        self.assertTrue(any("records a failure" in error for error in result["errors"]), result)
+        (folder / "test.attempt-1.log").unlink()
+        xunit = folder / "results-swift-testing.attempt-1.xml"
+        xunit.write_text(
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<testsuites><testsuite name="TestResults" errors="0" tests="1" failures="1" skipped="0">'
+            '<testcase classname="S" name="example()" time="0.1">'
+            '<failure message="flaky">x</failure></testcase></testsuite></testsuites>')
+        result = self.evaluate()
+        self.assertEqual(result["status"], "failed", result)
+        self.assertTrue(any("records a failure" in error for error in result["errors"]), result)
+
     def test_missing_native_guard_blocks_despite_other_passing_tests(self):
         _, _, _, feature_map, definitions, _ = gate.load_policy()
         case = next(case for feature in feature_map["features"] for obligation in feature["obligations"]

@@ -381,6 +381,7 @@ def validate_feature_map(root: Path, expected_sha: str, head_sha: str, mode: str
             raise ValueError(f"feature check must have exactly one test log: {ident}")
         log = logs[0].read_text()
         if definition["kind"] == "portable":
+            contracts.reject_preserved_attempt_failures(logs[0].parent)
             if len(structured) != 1:
                 raise ValueError(f"feature check must have exactly one Swift Testing result: {ident}")
             actual_tests, _, functions = contracts.swift_structured_results(

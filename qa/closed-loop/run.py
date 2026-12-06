@@ -18,9 +18,9 @@ import trusted_ax
 import shutil
 
 from contracts import (ROOT, Invalid, case_passed, digest, evaluate_features, load,
-                       manifest_matches, read_swift_testing_xunit, require, source_snapshot, swift_log_complete,
-                       swift_structured_results, swift_summary, swift_testing_xunit_path, validate_map, validate_registry,
-                       validate_native_build)
+                       manifest_matches, portable_attempt_failed, read_swift_testing_xunit, require, source_snapshot,
+                       swift_log_complete, swift_structured_results, swift_summary, swift_testing_xunit_path,
+                       validate_map, validate_registry, validate_native_build)
 
 
 TRUSTED_COMMAND = "scripts/trusted-ax-journey.sh"
@@ -359,11 +359,17 @@ def run_check(definition, args, output, portable, native_build=None, discovery_r
             code, seconds = execute(command, log, args.timeout,
                                     {"ZEUS_QA_ARTIFACT_DIR": str(folder / "native-artifacts")})
             # A passing run whose console log lost lines is rerun, not trusted or failed: the runner
-            # drops lines under machine load. Failing runs and complete logs are never rerun.
-            if kind != "portable" or code != 0 or attempt == PORTABLE_LOG_ATTEMPTS or swift_log_complete(log.read_text()):
-                break
-            shutil.copyfile(log, folder / f"test.attempt-{attempt}.log")
-            attempt += 1
+            # drops lines under machine load. A recorded failure is never rerun, including when
+            # swift test exits 0 and the failure line was torn. Complete logs are never rerun.
+            if (kind == "portable" and code == 0 and attempt < PORTABLE_LOG_ATTEMPTS
+                    and log.is_file() and not log.is_symlink()):
+                log_text = log.read_text(errors="replace")
+                xunit_paths = (folder / "results.xml", swift_testing_xunit_path(folder / "results.xml"))
+                if (not portable_attempt_failed(log_text, *xunit_paths)) and not swift_log_complete(log_text):
+                    shutil.copyfile(log, folder / f"test.attempt-{attempt}.log")
+                    attempt += 1
+                    continue
+            break
         row.update(exit_code=code, duration_seconds=seconds)
         if kind == "portable":
             structured = swift_testing_xunit_path(xunit)
