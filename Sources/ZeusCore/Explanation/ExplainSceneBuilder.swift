@@ -61,15 +61,13 @@ public enum ExplainSceneBuilder {
                                 subject: parsed.subject, asked: parsed.asked)
     }
 
-    /// Scales the first arrow already in the scene. A request that names no arrow returns nil
-    /// and does not rebuild the other marks.
+    /// Scales one arrow already in the scene. The words have to name it when several arrows exist.
+    /// A miss returns nil and does not rebuild the other marks.
     public static func followUp(_ request: String, on scene: ExplanationScene, turnID: UUID = followTurnID,
                                 baseRevision: Int) -> ExplanationEvent? {
         let key = normalize(request)
         guard key.contains("larger"), key.contains("arrow") else { return nil }
-        guard let arrow = scene.objects.values.filter({ $0.geometry.kind == .arrow }).sorted(by: { $0.id < $1.id }).first else {
-            return nil
-        }
+        guard let arrow = namedArrow(in: scene, request: key) else { return nil }
         var transform = arrow.transform
         transform.scale = .init(x: transform.scale.x * arrowScale, y: transform.scale.y * arrowScale, z: 1)
         return ExplanationEvent(sessionID: scene.sessionID, turnID: turnID, sceneID: scene.sceneID, sequence: 0,
@@ -122,38 +120,80 @@ public enum ExplainSceneBuilder {
     }
 
     private static func beats(subject: String, asked: String, contrast: (String, String)?) -> [Beat] {
+        let steps = steps(subject: subject, asked: asked)
+        let line = pathPoints(steps.count)
         let subjectSpeech = "This sketch is about \(subject). The shapes are an illustration, not a measurement."
-        let pathSpeech = "A path shows the order of the question. It is not a measured trace."
+        let pathSpeech = "The path marks \(steps.count) steps for \(subject). It is not a measured trace."
         let arrowSpeech = "The arrow marks the direction of the question. The drawing does not prove that the end happens."
         let closeSpeech: String
         let closeOps: [ExplanationOperation]
         if let contrast {
             closeSpeech = "Two cards name \(contrast.0) and \(contrast.1). Neither card is proof."
             closeOps = [
-                card("contrast-left", 80, 40, contrast.0, "Left side of the contrast."),
-                card("contrast-right", 420, 40, contrast.1, "Right side of the contrast."),
+                card("contrast-left", 80, 600, contrast.0, "Left side of the contrast."),
+                card("contrast-right", 440, 600, contrast.1, "Right side of the contrast."),
             ]
         } else {
             closeSpeech = "The card names the question. It is not evidence about a measured result."
-            closeOps = [card("closing-card", 80, 40, "sketch", "Closing card. The sketch is not a measurement.")]
+            closeOps = [card("closing-card", 80, 600, "sketch", "Closing card. The sketch is not a measurement.")]
         }
+        let start = line[0]
+        let end = line[line.count - 1]
         return [
             Beat(id: "subject", speech: subjectSpeech, operations: [
-                box("subject-body", 80, 160, 320, 80, "Subject \(subject)."),
-                highlight("subject-highlight", 72, 152, 336, 96, "Highlight around \(subject)."),
-                card("subject-card", 80, 48, subject, "Card naming \(subject)."),
+                box("subject-body", 80, 140, 320, 72, "Subject \(subject)."),
+                highlight("subject-highlight", 80, 140, 320, 72, "Highlight around \(subject)."),
+                card("subject-card", 80, 36, clip(subject, limit: 28) ?? subject, "Card naming \(subject)."),
             ]),
             Beat(id: "path", speech: pathSpeech, operations: [
-                path("mechanism-path", [pt(80, 420), pt(360, 340), pt(680, 420)], "Path for the question."),
+                path("mechanism-path", line, "Path for \(subject)."),
                 reveal("mechanism-path"),
             ]),
             Beat(id: "arrow", speech: arrowSpeech, operations: [
-                arrow("direction-arrow", pt(80, 500), pt(360, 500), "Arrow for the question."),
+                arrow("direction-arrow", pt(start.x, start.y + 70), pt(end.x, start.y + 70), "Arrow for \(subject)."),
                 reveal("direction-arrow"),
-                label("direction-label", 380, 476, asked, "Label for the asked end."),
+                label("direction-label", end.x + 16, start.y + 48, asked, "Label for the asked end."),
             ]),
             Beat(id: "close", speech: closeSpeech, operations: closeOps),
         ]
+    }
+
+    /// Content words of the subject and the asked end, at most four. One word still yields a path.
+    private static func steps(subject: String, asked: String) -> [String] {
+        let stop: Set<String> = ["a", "an", "the", "to", "of", "and", "or", "for"]
+        var unique: [String] = []
+        for word in (subject + " " + asked).split(separator: " ").map(String.init) where !stop.contains(word) && !unique.contains(word) {
+            unique.append(word)
+            if unique.count == 4 { break }
+        }
+        if unique.isEmpty, let fallback = clip(subject, limit: 24) { return [fallback] }
+        return unique
+    }
+
+    private static func pathPoints(_ count: Int) -> [ExplanationVector3] {
+        let total = max(2, min(count, 4))
+        return (0..<total).map { index in
+            let x = 80.0 + Double(index) * 160
+            let y = index % 2 == 0 ? 360.0 : 300.0
+            return pt(x, y)
+        }
+    }
+
+    /// Words other than the verb pick among arrows. A tie, or several unnamed arrows, does not guess.
+    private static func namedArrow(in scene: ExplanationScene, request: String) -> ExplanationObject? {
+        let arrows = scene.objects.values.filter { $0.geometry.kind == .arrow }
+        guard !arrows.isEmpty else { return nil }
+        let ignored: Set<String> = ["make", "the", "a", "an", "arrow", "larger", "please"]
+        let hints = request.split(separator: " ").map(String.init).filter { !ignored.contains($0) }
+        func score(_ object: ExplanationObject) -> Int {
+            let hay = (object.id + " " + object.accessibleDescription).lowercased()
+            return hints.reduce(0) { $0 + (hay.contains($1) ? 1 : 0) }
+        }
+        let best = arrows.map { ($0, score($0)) }.filter { $0.1 > 0 }.sorted { $0.1 > $1.1 }
+        if let top = best.first, best.filter({ $0.1 == top.1 }).count == 1 { return top.0 }
+        if !best.isEmpty { return nil }
+        if arrows.count == 1 { return arrows.first }
+        return arrows.first { $0.id == "direction-arrow" }
     }
 
     private static func box(_ id: String, _ x: Double, _ y: Double, _ w: Double, _ h: Double, _ description: String) -> ExplanationOperation {
@@ -163,7 +203,7 @@ public enum ExplainSceneBuilder {
 
     private static func highlight(_ id: String, _ x: Double, _ y: Double, _ w: Double, _ h: Double, _ description: String) -> ExplanationOperation {
         object(id, .init(kind: .highlight, size: .init(x: w, y: h, z: 0), radius: 14),
-               at: pt(x, y), text: nil, description: description)
+               at: pt(x, y), text: nil, style: .init(lineWidth: 8), description: description)
     }
 
     private static func card(_ id: String, _ x: Double, _ y: Double, _ text: String, _ description: String) -> ExplanationOperation {

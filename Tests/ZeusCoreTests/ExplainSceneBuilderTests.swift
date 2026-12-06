@@ -18,6 +18,19 @@ import Testing
         #expect(!lever.subject.contains("roadster"))
         #expect(roadster.events != RoadsterFixture.buildEvents)
         #expect(roadster.events != lever.events)
+        let short = try #require(ExplainSceneBuilder.plan(for: "What is a lever"))
+        #expect(pathCount(lever) > pathCount(short))
+        #expect(pathCount(short) >= 2)
+        for plan in [roadster, lever, contrast] {
+            let placed = try placedScene(plan)
+            let subjectCard = try #require(rect(placed, "subject-card"))
+            let body = try #require(rect(placed, "subject-body"))
+            #expect(subjectCard.overlaps(body) == false)
+            if let closing = rect(placed, "closing-card") {
+                #expect(subjectCard.overlaps(closing) == false)
+                #expect(closing.y > body.maxY)
+            }
+        }
 
         for plan in [roadster, lever, contrast] {
             let speech = plan.events.map(\.speech.text).joined(separator: " ")
@@ -58,5 +71,41 @@ import Testing
         #expect(try goldenPlayer.frame().mark("ramp-card")?.text == "ramp jump")
         #expect(try goldenPlayer.frame().mark("hover-card")?.text == "hypothetical hover")
         #expect(contrast.events.contains { $0.speech.text.contains("lift") && $0.speech.text.contains("weight") })
+
+        let goldenScene = try goldenPlayer.admittedScene()
+        let named = try #require(ExplainSceneBuilder.followUp("make the upward arrow larger", on: goldenScene,
+                                                              baseRevision: goldenScene.revision))
+        let patched = try ExplanationSceneReducer.applying(named, to: goldenScene, activeTurn: named.turnID)
+        #expect(patched.objects["thrust"]?.transform.scale.x == ExplainSceneBuilder.arrowScale)
+        #expect(patched.objects["air-1"]?.transform.scale == goldenScene.objects["air-1"]?.transform.scale)
+        #expect(patched.objects["ramp"] == goldenScene.objects["ramp"])
+        #expect(ExplainSceneBuilder.followUp("make the arrow larger", on: goldenScene, baseRevision: goldenScene.revision) == nil)
+        #expect(ExplainSceneBuilder.followUp("make the downward arrow larger", on: goldenScene, baseRevision: goldenScene.revision) == nil)
+    }
+
+    private func pathCount(_ plan: ExplainScenePlan) -> Int {
+        for event in plan.events {
+            for cue in event.cues {
+                for operation in cue.operations {
+                    if case .create(let object) = operation, object.id == "mechanism-path" {
+                        return object.geometry.points?.count ?? 0
+                    }
+                }
+            }
+        }
+        return 0
+    }
+
+    private func placedScene(_ plan: ExplainScenePlan) throws -> ExplanationScene {
+        var scene = ExplanationScene(sessionID: plan.sessionID, sceneID: plan.sceneID, canvasSize: plan.canvas)
+        for event in plan.events {
+            scene = try ExplanationSceneReducer.applying(event, to: scene, activeTurn: event.turnID)
+        }
+        return scene
+    }
+
+    private func rect(_ scene: ExplanationScene, _ id: String) -> VisualRect? {
+        guard let object = scene.objects[id], let size = object.geometry.size else { return nil }
+        return VisualRect(x: object.transform.position.x, y: object.transform.position.y, width: size.x, height: size.y)
     }
 }
