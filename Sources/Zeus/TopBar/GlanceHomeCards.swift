@@ -63,10 +63,12 @@ enum GlanceTint {
     /// Ambient Home glow: Zeus purple lighting (COLOR DIRECTION; was copper).
     static let glow = Theme.glow
 
-    // Tab row, from the live pair (parity/N4).
-    /// Capsule fill (19,19,21) and its 1 pt rim, lit at the top (56) and dim at the bottom (37).
+    // Tab row, from the live pair (parity/N4). The fill stays black. The rim is the pass-2 hairline.
+    /// Capsule fill is black. The rim is brighter on top and quieter below, a half point wide.
     static let capsule = Color.black
-    static let capsuleRim = LinearGradient(colors: [.white.opacity(0.16), .white.opacity(0.075)], startPoint: .top, endPoint: .bottom)
+    static let capsuleRim = LinearGradient(
+        colors: [.white.opacity(IslandCapsuleChrome.rimTop), .white.opacity(IslandCapsuleChrome.rimBottom)],
+        startPoint: .top, endPoint: .bottom)
     /// Selected pill (53,53,55) with a highlight along its top edge (96).
     static let pill = Color(red: 53 / 255, green: 53 / 255, blue: 55 / 255)
     static let pillRim = LinearGradient(colors: [.white.opacity(0.21), .clear], startPoint: .top, endPoint: .center)

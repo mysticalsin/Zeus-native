@@ -299,13 +299,19 @@ struct TopBarHeader: View {
             // One continuous capsule: primary tabs + daily logos (Today/Music/Calendar/To-do/Weather).
             HStack(spacing: mainSpacing) {
                 ForEach(rowTabs) { tab in item(tab, unselectedPadding: compactPadding) }
-                ForEach(quickTabs) { tab in quickItem(tab, width: quickWidth) }
+                ForEach(quickTabs) { tab in
+                    if IslandCapsuleChrome.usesSelectedPill(selected: topBar.selectedTab == tab) {
+                        item(tab, unselectedPadding: compactPadding)
+                    } else {
+                        quickItem(tab, width: quickWidth)
+                    }
+                }
             }
             .padding(.horizontal, GlanceTopBar.capsuleInset.width)
             .padding(.vertical, GlanceTopBar.capsuleInset.height)
             .frame(height: GlanceTopBar.tabRowHeight)
             .background(Capsule().fill(GlanceTint.capsule))
-            .overlay(Capsule().strokeBorder(GlanceTint.capsuleRim, lineWidth: 1))
+            .overlay(Capsule().stroke(GlanceTint.capsuleRim, lineWidth: IslandCapsuleChrome.hairline))
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Top bar tabs")
             Spacer(minLength: 0)
@@ -402,9 +408,9 @@ struct TopBarHeader: View {
             topBar.selectedTab = tab
         } label: {
             Image(systemName: tab.symbol)
-                .font(.system(size: 12, weight: .semibold))
+                .font(.system(size: IslandCapsuleChrome.symbolPoints, weight: .semibold))
                 .symbolRenderingMode(.monochrome)
-                .foregroundStyle(Color.white.opacity(0.78))
+                .foregroundStyle(Color.white.opacity(IslandCapsuleChrome.unselectedIcon))
                 .frame(width: width, height: GlanceTopBar.selectedPill.height)
                 .contentShape(Capsule())
         }
@@ -425,9 +431,9 @@ struct TopBarHeader: View {
         } label: {
             HStack(spacing: selected ? 7 : 4) {
                 Image(systemName: tab.symbol)
-                    .font(.system(size: 12.5, weight: .semibold))
+                    .font(.system(size: IslandCapsuleChrome.symbolPoints, weight: .semibold))
                     .symbolRenderingMode(.monochrome)
-                    .foregroundStyle(Color.white.opacity(selected ? 1 : 0.78))
+                    .foregroundStyle(Color.white.opacity(selected ? IslandCapsuleChrome.selectedIcon : IslandCapsuleChrome.unselectedIcon))
                     // A fixed 13 pt slot: symbol boxes are wider than their ink, which spread the row.
                     .frame(width: GlanceTopBar.tabIcon)
                 if selected {
@@ -3144,7 +3150,7 @@ struct TabEditorRow: View {
             .padding(.horizontal, GlanceTopBar.capsuleInset.width + 2)
             .frame(height: GlanceTopBar.tabRowHeight)
             .background(Capsule().fill(GlanceTint.capsule))
-            .overlay(Capsule().strokeBorder(GlanceTint.capsuleRim, lineWidth: 1))
+            .overlay(Capsule().stroke(GlanceTint.capsuleRim, lineWidth: IslandCapsuleChrome.hairline))
             Text(topBar.tabEditorNote ?? "Drag to reorder. Tap \u{2715} to remove.")
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(topBar.tabEditorNote == nil ? Color.white.opacity(0.5) : Theme.ember)
