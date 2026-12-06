@@ -150,7 +150,7 @@ final class GlanceSettingsWindowController: NSObject, NSWindowDelegate {
     func show(_ section: GSSection? = nil) {
         if let section { navigation.section = section }
         if window == nil {
-            let window = NSWindow(contentRect: NSRect(origin: .zero, size: GS.size),
+            let window = SettingsDismissWindow(contentRect: NSRect(origin: .zero, size: GS.size),
                                   styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
                                   backing: .buffered, defer: false)
             window.titleVisibility = .hidden
@@ -158,7 +158,10 @@ final class GlanceSettingsWindowController: NSObject, NSWindowDelegate {
             window.isReleasedWhenClosed = false
             window.title = "Zeus Settings"
             window.delegate = self
-            let hosting = NSHostingView(rootView: GlanceSettingsRoot(navigation: navigation, context: context))
+            window.onEscape = { [weak self] in self?.handleEscape() ?? false }
+            let hosting = NSHostingView(rootView: GlanceSettingsRoot(
+                navigation: navigation, context: context,
+                onSystemClose: { [weak self] in self?.window?.performClose(nil) }))
             hosting.sizingOptions = []
             window.contentView = hosting
             window.setFrame(NSRect(origin: .zero, size: GS.size), display: false)
@@ -198,13 +201,16 @@ final class GlanceSettingsWindowController: NSObject, NSWindowDelegate {
         ))
     }
 
-    /// Command-W and the red button end calibration without saving, whether or not the page's `onDisappear` fires.
+    /// Command-W, the red button, and Close end calibration without saving, whether or not the page's `onDisappear` fires.
+    /// They also stop a shortcut recorder so the hot keys come back.
     func windowWillClose(_ notification: Notification) {
+        releaseCapturesForClose()
         MarkButtonVoice.settingsUp = false
         context.drawnNotch?.send(.surfaceGone(.settingsClosed))
     }
 
     func windowDidMiniaturize(_ notification: Notification) {
+        ShortcutRecorderModel.cancelListening()
         MarkButtonVoice.settingsUp = false
         context.drawnNotch?.send(.surfaceGone(.settingsMinimised))
     }
@@ -218,11 +224,81 @@ final class GlanceSettingsWindowController: NSObject, NSWindowDelegate {
         let index = list.firstIndex(of: navigation.section) ?? 0
         navigation.section = list[min(max(index + delta, 0), list.count - 1)]
     }
+
+    /// Escape peels one layer. Close, the red button, and Command-W take the system-close plan.
+    private func handleEscape() -> Bool {
+        let effects = SettingsDismiss.plan(request: .escape, layers: currentLayers())
+        return apply(effects, allowClose: true)
+    }
+
+    private func releaseCapturesForClose() {
+        let effects = SettingsDismiss.plan(request: .systemClose, layers: currentLayers())
+        _ = apply(effects, allowClose: false)
+    }
+
+    private func currentLayers() -> [SettingsDismiss.Layer] {
+        var layers: [SettingsDismiss.Layer] = []
+        if window?.attachedSheet != nil { layers.append(.sheet) }
+        if ShortcutRecorderModel.isListening { layers.append(.shortcut) }
+        if window?.firstResponder is NSTextView { layers.append(.field) }
+        return layers
+    }
+
+    /// Applies the plan. A window that is already closing does not close again, and it does not
+    /// end its sheet by hand: AppKit drops the sheet with the window.
+    private func apply(_ effects: [SettingsDismiss.Effect], allowClose: Bool) -> Bool {
+        var handled = false
+        for effect in effects {
+            switch effect {
+            case .dismissSheet:
+                guard allowClose, let window, let sheet = window.attachedSheet else { continue }
+                window.endSheet(sheet)
+                handled = true
+            case .cancelShortcut:
+                guard ShortcutRecorderModel.isListening else { continue }
+                ShortcutRecorderModel.cancelListening()
+                handled = true
+            case .endFieldEditing:
+                guard window?.firstResponder is NSTextView else { continue }
+                window?.makeFirstResponder(nil)
+                handled = true
+            case .clearSearch, .cancelReset:
+                continue
+            case .closeWindow:
+                guard allowClose else { continue }
+                window?.performClose(nil)
+                handled = true
+            }
+        }
+        return handled
+    }
+}
+
+/// Escape reaches the dismiss ladder. The red button and Command-W stay the system close.
+private final class SettingsDismissWindow: NSWindow {
+    var onEscape: (() -> Bool)?
+
+    override func cancelOperation(_ sender: Any?) {
+        if onEscape?() == true { return }
+        super.cancelOperation(sender)
+    }
+}
+
+private struct SettingsSystemCloseKey: EnvironmentKey {
+    static let defaultValue: () -> Void = {}
+}
+
+extension EnvironmentValues {
+    var settingsSystemClose: () -> Void {
+        get { self[SettingsSystemCloseKey.self] }
+        set { self[SettingsSystemCloseKey.self] = newValue }
+    }
 }
 
 struct GlanceSettingsRoot: View {
     let navigation: GSNavigation
     let context: GSContext
+    var onSystemClose: () -> Void = {}
     @Environment(\.colorScheme) private var systemScheme
     @State private var storedTheme = UserDefaults.standard.string(forKey: WindowGlassPalette.storageKey)
 
@@ -238,6 +314,7 @@ struct GlanceSettingsRoot: View {
         }
         .frame(width: GS.size.width, height: GS.size.height)
         .ignoresSafeArea()
+        .environment(\.settingsSystemClose, onSystemClose)
         .preferredColorScheme(resolved == .light ? .light : .dark)
         .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification).receive(on: RunLoop.main)) { _ in
             storedTheme = UserDefaults.standard.string(forKey: WindowGlassPalette.storageKey)
@@ -344,6 +421,46 @@ struct GSPanelHost: View {
             RoundedRectangle(cornerRadius: GS.panelRadius, style: .continuous).strokeBorder(GS.panelStroke, lineWidth: 1)
                 .allowsHitTesting(false)
         }
+        .overlay(alignment: .topTrailing) {
+            SettingsCloseControl()
+                .padding(.top, 27)
+                .padding(.trailing, 31)
+        }
+    }
+}
+
+/// Close stays on the panel corner. It does not scroll away with the page.
+private struct SettingsCloseControl: View {
+    @Environment(\.settingsSystemClose) private var close
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Button(action: close) {
+            Image(systemName: "xmark")
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(GS.controlText)
+                .frame(width: 30, height: 30)
+                .background(Circle().fill(GS.controlFill))
+                .overlay(Circle().strokeBorder(GS.controlStroke, lineWidth: 1))
+                .contentShape(Circle())
+        }
+        .buttonStyle(SettingsCloseButtonStyle(reduceMotion: reduceMotion))
+        .help("Close Settings")
+        .accessibilityLabel("Close Settings")
+        .accessibilityHint("Closes Settings. Escape closes it when no sheet, shortcut, or text field is in front.")
+        .accessibilityIdentifier("settings.close")
+    }
+}
+
+private struct SettingsCloseButtonStyle: ButtonStyle {
+    var reduceMotion: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        let press = SettingsDismiss.closePress(pressed: configuration.isPressed, reduceMotion: reduceMotion)
+        configuration.label
+            .opacity(press.opacity)
+            .scaleEffect(press.scale)
+            .animation(Motion.feedback(reduceMotion: reduceMotion), value: configuration.isPressed)
     }
 }
 
@@ -358,9 +475,11 @@ struct GSPageHeading: View {
                 Text(section.title).font(GS.pageTitle).tracking(-1.1).foregroundStyle(GS.text)
                     .accessibilityAddTraits(.isHeader)
             }
-            Spacer()
+            Spacer(minLength: 12)
             Image(systemName: section.symbol).font(.system(size: 24, weight: .regular)).foregroundStyle(GS.text)
                 .padding(.top, 8).accessibilityHidden(true)
+            // Room for the pinned Close control, which sits on the panel and does not scroll.
+            Color.clear.frame(width: 30, height: 30).padding(.top, 2).accessibilityHidden(true)
         }
         .padding(.trailing, 3)
         .padding(.bottom, 31)

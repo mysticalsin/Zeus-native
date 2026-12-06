@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-2206",
+      "failure": "Escape closed Settings while a sheet, a shortcut recorder, a text field, search text, or an armed reset was still in front.",
+      "features": ["F13"],
+      "check": "portable-settings-dismiss",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/SettingsDismissTests.swift",
+        "function": "escapePeelsTheFrontLayerAndThenCloses"
+      }
     }
   ]
 }

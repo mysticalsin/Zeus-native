@@ -13,6 +13,15 @@ final class ShortcutRecorderModel: ObservableObject {
     /// How many recorders listen now. The hot keys are let go when the first starts and given back when the last stops, so
     /// two recorders, or one that begins again, cannot hand them back while another still listens.
     private static var listening = 0
+    private static var cancellers: [ObjectIdentifier: () -> Void] = [:]
+
+    static var isListening: Bool { listening > 0 }
+
+    /// Close, the red button, and Command-W stop every recorder and give the hot keys back.
+    static func cancelListening() {
+        let pending = Array(cancellers.values)
+        pending.forEach { $0() }
+    }
 
     @Published var recording = false
     @Published var preview = ""
@@ -27,6 +36,7 @@ final class ShortcutRecorderModel: ObservableObject {
             Self.listening += 1
             if Self.listening == 1 { Self.pauseGlobalHotkeys(true) }
         }
+        Self.cancellers[ObjectIdentifier(self)] = { [weak self] in self?.end() }
         self.onCapture = onCapture
         state = ShortcutRecorderState()
         recording = true
@@ -49,6 +59,7 @@ final class ShortcutRecorderModel: ObservableObject {
     isolated deinit { end() }
 
     func end() {
+        Self.cancellers.removeValue(forKey: ObjectIdentifier(self))
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
         if let resignObserver { NotificationCenter.default.removeObserver(resignObserver) }

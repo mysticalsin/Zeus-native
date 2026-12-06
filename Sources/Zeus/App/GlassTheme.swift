@@ -1,6 +1,7 @@
 import AppKit
 import CoreText
 import SwiftUI
+import ZeusCore
 
 // The one shared look for every ZEUS window: Settings, setup, the menu bar panel, and any
 // window other branches add (chat, usage). Glance-style dark glass: a near-black canvas with
@@ -564,6 +565,13 @@ private struct GlassSearchText: NSViewRepresentable {
 
         func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
             if selector == #selector(NSResponder.insertNewline(_:)) { parent.onSubmit(); return true }
+            if selector == #selector(NSResponder.cancelOperation(_:)) {
+                let layers: [SettingsDismiss.Layer] = parent.text.wrappedValue.isEmpty ? [] : [.search]
+                guard SettingsDismiss.plan(request: .escape, layers: layers) == [.clearSearch] else { return false }
+                parent.text.wrappedValue = ""
+                if let field = control as? NSTextField { field.stringValue = "" }
+                return true
+            }
             return false
         }
     }

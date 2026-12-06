@@ -62,6 +62,10 @@ GROUPS = {
              "Explanation/RoadsterFixture.swift", "Explanation/ExplainSceneBuilder.swift"),
         tests("RoadsterFixtureTests", "VisualPrimitiveRendererTests", "ExplainSceneBuilderTests"),
     ),
+    "settings-dismiss": (
+        core("Settings/SettingsDismiss.swift", "TopBar/MotionTokens.swift"),
+        tests("SettingsDismissTests"),
+    ),
     "socket-safety": (
         core("UnixSocket.swift", "PeerCredentials.swift", "PeerSigning.swift", "PeerBinaryRule.swift", "ZeusPaths.swift"),
         tests("UnixSocketSafetyTests", "PeerCredentialsTests", "PeerBinaryRuleTests", "PollingWait"),

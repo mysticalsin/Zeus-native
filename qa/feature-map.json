@@ -729,6 +729,13 @@
       "scope": "Section 13 visual rules, a general ExplainSceneBuilder for arbitrary explanation requests, and Roadster fixture A as the golden regression. The builder and the fixture share ExplainScenePlayer and the same path, arrow, card, and highlight primitives. No new geometry kind, no TalkDraw fork, no URL fetch, no live provider, no SceneKit, no capture, and no hardware frame-time claim."
     },
     {
+      "id": "portable-settings-dismiss",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "settings-dismiss",
+      "scope": "Settings dismiss ladder: Escape peels one layer, and Close, the red button, and Command-W release every layer then close. Pressed Close stays visible when motion is reduced. No AppKit window, no live click, and no device appearance proof."
+    },
+    {
       "id": "native-ExplanationAudioTests",
       "kind": "native-fixture",
       "tier": "native-integration",
@@ -9485,6 +9492,25 @@
             {
               "file": "Tests/ZeusAppTests/UIPolishSourceTests.swift",
               "function": "theOpenPanelIgnoresThePointerLeavingWhileVoiceOverDrives"
+            }
+          ]
+        },
+        {
+          "id": "F13.settings-dismiss",
+          "check": "portable-settings-dismiss",
+          "acceptance": "Escape releases the front layer and leaves Settings open: a sheet, then a shortcut recorder, then a text field, then search text, then an armed section reset. With nothing in front, Escape closes. Close, the red button, and Command-W release every layer and then close. A pressed Close control drops to opacity 0.72 and the shared press scale; with Reduce Motion the opacity still drops and the scale stays 1. This is the ladder, not a live Mac window or a click.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/SettingsDismissTests.swift",
+              "function": "escapePeelsTheFrontLayerAndThenCloses"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SettingsDismissTests.swift",
+              "function": "theRedButtonAndCommandWReleaseEveryLayerThenClose"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SettingsDismissTests.swift",
+              "function": "closePressStaysVisibleWhenMotionIsReduced"
             }
           ]
         },
