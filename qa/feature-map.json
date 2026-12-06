@@ -1427,6 +1427,13 @@
       "suite": "ComposerOutlineOverlayTests",
       "file": "Tests/ZeusAppTests/ComposerOutlineOverlayTests.swift",
       "scope": "Own-process non-activating transparent click-through guidance panels and bounded hit panels on a synthetic display, screen-share exclusion, and Theme.cardRadius parity with ComposerOutlineFixture. No physical screen, capture, or message send."
+    },
+    {
+      "id": "portable-windows-path",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "windows-path",
+      "scope": "Shared support-folder layout for a Mac home and a Windows roaming app-data root. The macOS app target, its Package.swift executable, and Apple-only transports are not in this package. Not a tip-exact pass of any other commit."
     }
   ],
   "features": [
@@ -3657,6 +3664,10 @@
             {
               "file": "Tests/ZeusCoreTests/Wave5UtilitiesTests.swift",
               "function": "maintenanceModelsParsePortsBrewLeftoversAndSparkleAppcast"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/Wave2UtilitiesTests.swift",
+              "function": "automaticFanRestoreClearsModeAndForceBitAndHeatRefusesManualRPM"
             }
           ]
         },
@@ -4419,6 +4430,14 @@
             {
               "file": "Tests/ZeusCoreTests/ListeningModeTests.swift",
               "function": "aWriteIsReadBackBeforeReady"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CanopyDropReadoutTests.swift",
+              "function": "aBlankIdSaysBlankEvenOverAProtectedCueAndANoteKeepsTheThreeScalars"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CanopySlotTests.swift",
+              "function": "theSlotDropReadoutMatchesThePolicyAndOmitsTheName"
             }
           ]
         },
@@ -5924,6 +5943,29 @@
             {
               "file": "Tests/ZeusAppTests/ComposerOutlineOverlayTests.swift",
               "function": "theComposerCornerRadiusMatchesTheFixtureConstant"
+            }
+          ]
+        },
+        {
+          "id": "F09.walkthrough-paths",
+          "check": "portable-assistant-guidance",
+          "acceptance": "Synthetic top-bar, music, whiteboard, and HeyClicky walkthrough paths advance once per verified observation, refuse pointers, short whiteboard strokes, and ring clicks as receipts, and never run a player script or open a live host.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughPathTests.swift",
+              "function": "topbarJourneyAdvancesOncePerVerifiedTab"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughPathTests.swift",
+              "function": "musicJourneyDoesNotPlayAndOmitsNextOnChrome"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughPathTests.swift",
+              "function": "whiteboardJourneyKeepsEmptyGlassAndDoesNotOpenAPanel"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughPathTests.swift",
+              "function": "heyClickyRingClickDoesNotBecomeAWalkthroughReceipt"
             }
           ]
         }
@@ -10849,6 +10891,29 @@
           "acceptance": "Developer ID signature+secure timestamp+runtime, accepted notarization, stapled app/DMG, Gatekeeper clean-machine launch and rollback; exact app/DMG hashes, licenses/assets/version and commercial gating settled.",
           "cases": [],
           "id": "S06.3"
+        },
+        {
+          "id": "S06.4",
+          "check": "portable-windows-path",
+          "acceptance": "The shared support layout puts a Mac home under Library/Application Support/Zeus and a Windows roaming root under Zeus with backslashes. The same interior names are used on both. The readout does not speak the path. This does not build the macOS app target and it is not a tip-exact pass of any other commit.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/ZeusPathLayoutTests.swift",
+              "function": "macOSSupportStaysUnderLibraryApplicationSupport"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ZeusPathLayoutTests.swift",
+              "function": "windowsSupportIsTheRoamingZeusFolder"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ZeusPathLayoutTests.swift",
+              "function": "sharedInteriorNamesMatchOnBothHosts"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ZeusPathLayoutTests.swift",
+              "function": "theReadoutDoesNotSpeakEitherPath"
+            }
+          ]
         }
       ]
     },

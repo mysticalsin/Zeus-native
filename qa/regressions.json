@@ -10180,6 +10180,90 @@
         "file": "qa/closed-loop/tests/test_contracts.py",
         "function": "test_native_budget_stays_above_the_hosted_core_module"
       }
+    },
+    {
+      "id": "REG-1453",
+      "failure": "A Canopy blank id or a levels update that could not stay on the connected device was dropped without a sentence, or that sentence was spoken for a shown offer or a protected hold, or named the device.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-regressions",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/CanopyDropReadoutTests.swift",
+        "function": "aBlankIdSaysBlankEvenOverAProtectedCueAndANoteKeepsTheThreeScalars"
+      }
+    },
+    {
+      "id": "REG-1454",
+      "failure": "A Windows support path that reused the Mac Library/Application Support suffix would create that Mac folder under the Windows profile.",
+      "features": [
+        "S06"
+      ],
+      "check": "portable-windows-path",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ZeusPathLayoutTests.swift",
+        "function": "windowsSupportIsTheRoamingZeusFolder"
+      }
+    },
+    {
+      "id": "REG-1455",
+      "failure": "A pointer on a top-bar tab was stored as a completed walkthrough click, or a second observation of the same revision advanced the next tab.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughPathTests.swift",
+        "function": "topbarJourneyAdvancesOncePerVerifiedTab"
+      }
+    },
+    {
+      "id": "REG-1456",
+      "failure": "A music walkthrough ran a player script, or included Next for a source that cannot skip.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughPathTests.swift",
+        "function": "musicJourneyDoesNotPlayAndOmitsNextOnChrome"
+      }
+    },
+    {
+      "id": "REG-1457",
+      "failure": "Empty whiteboard glass, or a mark shorter than 4 points, completed the stroke step, or the portable path opened a panel.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughPathTests.swift",
+        "function": "whiteboardJourneyKeepsEmptyGlassAndDoesNotOpenAPanel"
+      }
+    },
+    {
+      "id": "REG-1458",
+      "failure": "A HeyClicky ring click was stored as a verified walkthrough receipt.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughPathTests.swift",
+        "function": "heyClickyRingClickDoesNotBecomeAWalkthroughReceipt"
+      }
+    },
+    {
+      "id": "REG-1459",
+      "failure": "Automatic fan restore cleared only the mode byte and left the force bit set, a failed force-mask read wrote a zero mask, or a proximity reading at or above 95\u00b0C still accepted a manual RPM.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-mac-utilities",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/Wave2UtilitiesTests.swift",
+        "function": "automaticFanRestoreClearsModeAndForceBitAndHeatRefusesManualRPM"
+      }
     }
   ]
 }
