@@ -49,7 +49,7 @@ public enum VisualCapabilityMatrix {
         "FixturePlaybackClock and ExplainCueScheduler are stubs. #947 schedules marks with ExplainBeatSchedule and sentence-start wall time. Speech CueScheduler from #948 is a different type and is not renamed here.",
         "Photos and generated images use in-memory approved records. A missing record or missing bytes draws a labeled fallback. Generated images also require consent and spending approval, and the caption says they are not documentary photos. No URL is fetched and no provider is called.",
         "Scroll, hover, and click guidance are visual badges only. VisualMarkPolicy.performsUserAction is false. Walkthrough advancement stays with the sibling that owns that policy.",
-        "Composer Fixture B, the live overlay, and the base protocol belong to other slices.",
+        "Composer Fixture B click-through and edge error live on VoiceVisualComposerFixture. The live overlay is not drawn here. The base protocol belongs to another slice.",
     ]
 
     public static let rows: [VisualCapabilityRow] = [
@@ -113,9 +113,10 @@ public enum VisualCapabilityMatrix {
             "existing kinds and model callout", "roadsterBeatsStayInSpeechOrderOnTheFixtureClock",
             "theBuildEventsRoundTripAndRejectABrokenPath", "both labels stay in accessible text",
             "RoadsterAlignmentReport records phrase-plus-fixture-word-marks; live provider not run", "tested"),
-        row("spec-F23", "Message Zeus composer outline", "not this slice",
-            "TalkDraw ring on the sibling overlay", "none", "sibling owns Fixture B",
-            "not this slice", "not measured here", "notStarted"),
+        row("spec-F23", "Message Zeus composer outline", "VoiceVisualComposerFixture",
+            "frame and pill; no new geometry kind", "theComposerOutlineHugsCallerBoundsAndDoesNotSend",
+            "aComposerClickPassesThroughAndDoesNotSend", "Outline of the message composer",
+            "offset 2 pt; fixture edge error is the gap minus that offset; field, stroke, and label stay click-through and do not send; live overlay unmeasured", "tested"),
         row("spec-F24", "Pause, seek, buffering, and cue onset on the shared clock", "FixturePlaybackClock + ExplainCueScheduler",
             "cue anchor start, end, word", "pauseSeekAndBufferingDoNotAdvanceTheFixtureClock",
             "staticFallbackLabelsEveryCueAndShowsTheFinalDiagram", "order of labels follows speech",
