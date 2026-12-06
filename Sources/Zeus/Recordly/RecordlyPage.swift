@@ -1383,7 +1383,7 @@ struct RecordlyCaptureControl: View {
 
     private var shapeColor: Color {
         let look = self.look
-        switch visual {
+        return switch visual {
         case .idle:
             look.grayedSelection ? Theme.cloudSecondary.opacity(look.glyphOpacity) : Theme.cloudPrimary
         case .starting, .countdown, .stopping: Theme.cloudPrimary.opacity(look.glyphOpacity)
