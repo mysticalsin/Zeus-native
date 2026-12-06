@@ -262,6 +262,7 @@ private struct GuidanceOutlineShape: Shape {
 }
 
 /// The full-screen mark surface. It does not paint a backing color and it does not accept hits.
+@MainActor
 private final class GuidanceClearHost: NSHostingView<GuidanceOverlayCanvas> {
     override var isOpaque: Bool { false }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }

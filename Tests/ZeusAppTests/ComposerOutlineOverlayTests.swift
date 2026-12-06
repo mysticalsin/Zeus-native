@@ -25,7 +25,7 @@ struct ComposerOutlineOverlayTests {
         let panel = controller.passiveWindows[0]
         #expect(panel.ignoresMouseEvents)
         #expect(!panel.isOpaque)
-        #expect(panel.backgroundColor?.alphaComponent == 0)
+        #expect(panel.backgroundColor?.cgColor.alpha == 0)
         #expect(panel.contentView?.isOpaque == false)
         #expect(!panel.canBecomeKey && !panel.canBecomeMain)
         #expect(panel.styleMask.contains(.nonactivatingPanel))
