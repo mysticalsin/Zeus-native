@@ -532,6 +532,63 @@ class EvidenceContractTests(unittest.TestCase):
             package = portable.prepare(Path(directory), "polyglot", platform_name="darwin")
             self.assertIn('platforms: [.macOS("14.2")]', (package / "Package.swift").read_text())
 
+    def test_windows_path_package_omits_the_macos_floor_and_the_app_target(self):
+        portable = runner.portable_module()
+        share = self._windows_share()
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+            package = portable.prepare(output / "win", "windows-path", platform_name="win32")
+            text = (package / "Package.swift").read_text()
+            self.assertNotIn('platforms: [.macOS("14.2")]', text)
+            self.assertNotIn('.executable(name: "Zeus"', text)
+            manifest = c.load(package / "validation-manifest.json")
+            self.assertEqual(manifest["platform"], "win32")
+            sources = [row["source"] for row in manifest["files"]]
+            self.assertEqual(sources, [
+                "Sources/ZeusCore/ZeusPaths.swift",
+                "Tests/ZeusCoreTests/ZeusPathLayoutTests.swift",
+                "Tests/ZeusCoreTests/ZeusPathReadoutTests.swift",
+            ])
+            self.assertEqual(share.windows_package_rejects(text, sources), [])
+            self.assertEqual(share.blocking_imports((c.ROOT / "Sources/ZeusCore/ZeusPaths.swift").read_text()), [])
+            self.assertIn("Glibc", share.blocking_imports((c.ROOT / "Sources/ZeusCore/UnixSocket.swift").read_text()))
+            darwin = portable.prepare(output / "mac", "windows-path", platform_name="darwin")
+            self.assertIn('platforms: [.macOS("14.2")]', (darwin / "Package.swift").read_text())
+            with self.assertRaises(ValueError):
+                portable.prepare(output / "refused", "polyglot", platform_name="win32")
+
+    def test_windows_share_markers_match_the_app_package_and_the_doc(self):
+        share = self._windows_share()
+        markers = share.mac_os_only_markers()
+        self.assertIn("Sources/Zeus", markers)
+        self.assertIn("FluidAudio", markers)
+        self.assertNotIn("Sources/ZeusCore", markers)
+        package = share.production_package_text()
+        self.assertIn('platforms: [.macOS("14.2")]', package)
+        self.assertIn('.executable(name: "Zeus", targets: ["Zeus"])', package)
+        for marker in ("ZeusFling", "ZeusObjCGuard", "ZeusWhisperKit", "CZeusVisual", "FluidAudio"):
+            self.assertIn(marker, package)
+        self.assertEqual(share.shared_source(), "Sources/ZeusCore/ZeusPaths.swift")
+        self.assertIn("bin", share.shared_interior_names())
+        self.assertEqual(share.windows_workflow_installs_swift_62(), [])
+        doc = (c.ROOT / "docs/WINDOWS-BUILD.md").read_text()
+        self.assertIn("tip_exact_pass", doc)
+        self.assertIn("Soft digests are void", doc)
+        self.assertIn("Pull request 754", doc)
+        self.assertIn("Sources/ZeusCore/ZeusPaths.swift", doc)
+        self.assertIn("%APPDATA%\\Zeus", doc)
+        self.assertIn("does not record a tip-exact PASS", doc)
+        self.assertIn("compnerd/gha-setup-swift", doc)
+        self.assertNotIn("tip-exact PASS of f808aa66 stands", doc)
+
+    def _windows_share(self):
+        import importlib.util
+        path = c.ROOT / "qa/windows-build/share.py"
+        spec = importlib.util.spec_from_file_location("zeus_windows_share", path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
     def test_mac_geometry_excerpts_preserve_their_required_framework_import(self):
         portable = runner.portable_module()
         for group, original in [("presentation", "Mac/AXSnapshot.swift"),

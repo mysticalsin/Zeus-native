@@ -1,0 +1,66 @@
+name: Windows path
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Separate from the macOS required-checks aggregate. A Windows receipt is not a
+# feature-map pass, and a Mac receipt is not a Windows pass.
+concurrency:
+  group: zeus-windows-path-${{ github.event_name }}-${{ github.ref }}-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  mac-path:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Select Xcode 26.3
+        run: sudo xcode-select --switch /Applications/Xcode_26.3.app/Contents/Developer
+      - name: Shared path end to end
+        id: path
+        run: python3 qa/windows-build/run.py --output "$RUNNER_TEMP/zeus-windows-path"
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.path.conclusion != 'skipped'
+        with:
+          name: zeus-windows-path-mac-${{ github.sha }}
+          path: ${{ runner.temp }}/zeus-windows-path
+          if-no-files-found: error
+          retention-days: 14
+
+  windows-path:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # swift-actions/setup-swift@v2 reports that version "6.2" is not available
+      # on windows-latest. The swift.org Windows installer for 6.2-RELEASE is
+      # what this job installs.
+      - uses: compnerd/gha-setup-swift@v0.5.1
+        with:
+          source: swift.org
+          swift-version: swift-6.2-release
+          swift-build: 6.2-RELEASE
+      - name: Shared path end to end
+        id: path
+        shell: bash
+        run: python qa/windows-build/run.py --output "$RUNNER_TEMP/zeus-windows-path"
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.path.conclusion != 'skipped'
+        with:
+          name: zeus-windows-path-windows-${{ github.sha }}
+          path: ${{ runner.temp }}/zeus-windows-path
+          if-no-files-found: error
+          retention-days: 14
