@@ -9567,6 +9567,86 @@
       }
     },
     {
+      "id": "REG-1417",
+      "failure": "Turning memory off left Edit able to store a preference, and the prompt still included it.",
+      "features": ["F10"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantControlBoardTests.swift",
+        "function": "memoryOffDisablesEditAndClearsThePrompt"
+      }
+    },
+    {
+      "id": "REG-1418",
+      "failure": "Deleting a preference from the control put it back from the cache taken before the delete.",
+      "features": ["F10"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantControlBoardTests.swift",
+        "function": "deletedPreferenceDoesNotReturnFromTheControlCache"
+      }
+    },
+    {
+      "id": "REG-1419",
+      "failure": "A job waiting on the person offered Done, and finishing it marked the job completed.",
+      "features": ["F10"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantControlBoardTests.swift",
+        "function": "aWaitingJobHasNoDoneButton"
+      }
+    },
+    {
+      "id": "REG-1420",
+      "failure": "After recovery the board offered Send again and the irreversible step ran a second time.",
+      "features": ["F10"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantControlBoardTests.swift",
+        "function": "recoveryDoesNotOfferSendAgain"
+      }
+    },
+    {
+      "id": "REG-1421",
+      "failure": "A draft result card said Confirmed and offered Open.",
+      "features": ["F10"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantControlBoardTests.swift",
+        "function": "aDraftResultDoesNotSayConfirmedOrOpen"
+      }
+    },
+    {
+      "id": "REG-1422",
+      "failure": "A scheduled routine was already running, and pause, change, or stop applied without the person asking or moved a different routine.",
+      "features": ["F10"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantControlBoardTests.swift",
+        "function": "aScheduledRoutineDoesNotRunUntilRunNow"
+      }
+    },
+    {
+      "id": "REG-1423",
+      "failure": "Escape stored an in-progress preference edit, and activating a disabled control changed it.",
+      "features": ["F10"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantControlBoardTests.swift",
+        "function": "escapeCancelsAnEditAndADisabledControlDoesNothing"
+      }
+    },
+    {
+      "id": "REG-1424",
+      "failure": "A result that carried a password could be copied or saved.",
+      "features": ["F10"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantControlBoardTests.swift",
+        "function": "aPrivateResultIsNotCopied"
+      }
+    },
+    {
       "id": "REG-1150",
       "failure": "A Roadster explanation could not show a ramp jump as a ballistic arc distinct from a hypothetical hover, or a follow-up could rebuild the scene instead of scaling the upward arrow. The fixture clock now admits those marks in speech order and the patch keeps every other object.",
       "features": ["F09"],

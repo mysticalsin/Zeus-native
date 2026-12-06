@@ -250,11 +250,17 @@ struct RoutineCardView: View {
     let run: RoutineRun
     let dismiss: () -> Void
 
+    private var offer: AssistantControlBoard.ResultOffer {
+        AssistantControlBoard.resultOffer(AssistantControlBoard.routineCard(name: run.routineName, output: run.output, failed: run.failed))
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 Image(systemName: run.failed ? "exclamationmark.triangle.fill" : "clock.arrow.circlepath")
                     .foregroundStyle(run.failed ? Theme.ember : Theme.bolt).accessibilityHidden(true)
+                Text(offer.kindWord).font(.system(size: 11, weight: .semibold)).foregroundStyle(run.failed ? Theme.ember : Theme.cloudSecondary)
+                    .accessibilityLabel(offer.spoken)
                 Text(run.routineName).font(.system(size: 13.5, weight: .bold, design: .rounded)).foregroundStyle(Theme.cloudPrimary)
                     .accessibilityAddTraits(.isHeader)
                 if let engine = run.engine.flatMap(RouterEngine.init(rawValue:)) { RouterEngineBadge(engine: engine, reason: nil) }
@@ -270,11 +276,15 @@ struct RoutineCardView: View {
             MarkdownBlocksView(text: String(run.output.prefix(600)), size: 12, color: run.failed ? Theme.danger : Theme.cloudPrimary)
                 .lineLimit(8)
             HStack {
-                Button("Copy") {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(run.output, forType: .string)
+                if let copy = offer.copyText {
+                    Button("Copy") {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(copy, forType: .string)
+                    }
                 }
-                Button("Save to Brain…") { BrainCaptureWindow.shared.show(title: run.routineName, body: run.output, source: "routine") }
+                if let saved = offer.saveDetail {
+                    Button("Save to Brain…") { BrainCaptureWindow.shared.show(title: offer.saveTitle, body: saved, source: "routine") }
+                }
                 Spacer()
             }
             .buttonStyle(PlainTextButtonStyle())
