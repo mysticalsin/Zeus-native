@@ -69,11 +69,8 @@ public enum VoiceVisualExplainRouter {
         guard let topic = subject(in: key) else { return nil }
         let shown = String(topic.prefix(TalkDraw.maxTextCharacters))
         let seen = mentionsOnScreen(topic, words: grounding.words)
-        let phrases = [
-            VoiceVisualSpokenPhrase(id: "subject", text: seen ? "You asked about \(shown). A matching word is on the screen." : "You asked about \(shown)."),
-            VoiceVisualSpokenPhrase(id: "relation", text: "The arrow marks \(shown). The line is only an outline."),
-            VoiceVisualSpokenPhrase(id: "question", text: "The card holds the question. This drawing does not prove an outcome that was not supplied."),
-        ]
+        let motion = asksMotion(topic)
+        let phrases = motion ? motionPhrases(shown: shown, seen: seen) : stillPhrases(shown: shown, seen: seen)
         let ringAnchor: VoiceVisualAnchor
         if let targetId = grounding.targetId, let revision = grounding.captureRevision, !targetId.isEmpty, revision >= 0 {
             ringAnchor = VoiceVisualAnchor(kind: .target, targetId: targetId, captureRevision: revision)
@@ -83,7 +80,7 @@ public enum VoiceVisualExplainRouter {
         let objects: [(String, Int, VoiceVisualObject)] = [
             ("subject", 0, VoiceVisualObject(id: "subject-ring", revision: 1, owner: .assistant, scope: .turn, kind: .ring, anchor: ringAnchor, accessibleDescription: "Ring on the subject")),
             ("subject", 0, VoiceVisualObject(id: "subject-label", revision: 1, owner: .assistant, scope: .turn, kind: .label, anchor: VoiceVisualAnchor(kind: .normalized, u: 0.34, v: 0.34), text: shown, accessibleDescription: shown)),
-            ("relation", 500, VoiceVisualObject(id: "relation-ink", revision: 1, owner: .assistant, scope: .turn, kind: .path, points: [VoiceVisualPoint(u: 0.28, v: 0.62), VoiceVisualPoint(u: 0.62, v: 0.48)], accessibleDescription: "Outline")),
+            ("subject", 0, VoiceVisualObject(id: "relation-ink", revision: 1, owner: .assistant, scope: .turn, kind: .path, points: stroke(motion: motion), accessibleDescription: "Outline")),
             ("relation", 500, VoiceVisualObject(id: "relation-arrow", revision: 1, owner: .assistant, scope: .turn, kind: .arrow, points: [VoiceVisualPoint(u: 0.28, v: 0.62), VoiceVisualPoint(u: 0.62, v: 0.48)], accessibleDescription: "Arrow")),
             ("question", 1000, VoiceVisualObject(id: "question-card", revision: 1, owner: .assistant, scope: .turn, kind: .card, text: shown, accessibleDescription: "Question")),
         ]
@@ -192,6 +189,52 @@ public enum VoiceVisualExplainRouter {
         }
     }
 
+    /// Same 0.7 s beat as the Tesla pen. This slice does not compile `ExplainBeatSchedule`.
+    public static let flyGap: TimeInterval = 0.7
+
+    private static func motionPhrases(shown: String, seen: Bool) -> [VoiceVisualSpokenPhrase] {
+        let seenLine = seen ? " A matching word is on the screen." : ""
+        return [
+            VoiceVisualSpokenPhrase(id: "subject", text: "You asked about \(shown).\(seenLine) An upward force would have to beat its weight. This sketch does not prove that the end happens."),
+            VoiceVisualSpokenPhrase(id: "relation", text: "The arrow marks that upward force. The line is only an outline."),
+            VoiceVisualSpokenPhrase(id: "question", text: "The card holds the question. This drawing does not prove an outcome that was not supplied."),
+        ]
+    }
+
+    private static func stillPhrases(shown: String, seen: Bool) -> [VoiceVisualSpokenPhrase] {
+        [
+            VoiceVisualSpokenPhrase(id: "subject", text: seen ? "You asked about \(shown). A matching word is on the screen." : "You asked about \(shown)."),
+            VoiceVisualSpokenPhrase(id: "relation", text: "The arrow marks \(shown). The line is only an outline."),
+            VoiceVisualSpokenPhrase(id: "question", text: "The card holds the question. This drawing does not prove an outcome that was not supplied."),
+        ]
+    }
+
+    /// Open climb for a motion ask. Closed box otherwise. Neither stroke is the Roadster ramp.
+    private static func stroke(motion: Bool) -> [VoiceVisualPoint] {
+        if motion {
+            return [
+                VoiceVisualPoint(u: 0.16, v: 0.72), VoiceVisualPoint(u: 0.30, v: 0.70),
+                VoiceVisualPoint(u: 0.42, v: 0.60), VoiceVisualPoint(u: 0.54, v: 0.50),
+                VoiceVisualPoint(u: 0.66, v: 0.40), VoiceVisualPoint(u: 0.78, v: 0.28),
+            ]
+        }
+        return [
+            VoiceVisualPoint(u: 0.18, v: 0.32), VoiceVisualPoint(u: 0.42, v: 0.32),
+            VoiceVisualPoint(u: 0.42, v: 0.58), VoiceVisualPoint(u: 0.18, v: 0.58),
+            VoiceVisualPoint(u: 0.18, v: 0.32),
+        ]
+    }
+
+    private static func asksMotion(_ topic: String) -> Bool {
+        let words: Set<String> = [
+            "fly", "flying", "flight", "flies", "move", "moving", "moves", "motion",
+            "path", "travel", "traveling", "travels", "rise", "rising", "rises",
+            "lift", "lifts", "drive", "drives", "roll", "rolls", "spin", "spins",
+            "jump", "jumps", "fall", "falls", "swim", "swims", "run", "runs",
+        ]
+        return !Set(topic.split(separator: " ").map(String.init)).isDisjoint(with: words)
+    }
+
     private static func mentionsOnScreen(_ topic: String, words: [String]) -> Bool {
         let skip: Set<String> = ["password", "secret", "token", "pin"]
         let wanted = Set(topic.split(separator: " ").map(String.init).filter { $0.count > 2 && !skip.contains($0) })
@@ -216,5 +259,79 @@ public enum VoiceVisualExplainRouter {
             CharacterSet.alphanumerics.contains(scalar) ? Character(scalar) : " "
         }
         return String(spaced).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+}
+
+/// One moment of an explain-anything pen. The opening ink is a prefix of the finished stroke.
+public struct VoiceVisualFlyFrame: Equatable, Sendable {
+    public var draw: TalkDraw
+    public var bolt: TalkDraw.Point
+    public var inkCount: Int
+    public var beat: Int
+    public var finished: Bool
+
+    public init(draw: TalkDraw, bolt: TalkDraw.Point, inkCount: Int, beat: Int, finished: Bool) {
+        self.draw = draw
+        self.bolt = bolt
+        self.inkCount = inkCount
+        self.beat = beat
+        self.finished = finished
+    }
+}
+
+extension VoiceVisualExplainTurn {
+    /// Grows the overlay ink one point at a time while later beats stay hidden.
+    /// With sentence start times, points stay inside the sentence that is playing.
+    /// Nil when the overlay has no stroke. The Roadster fixture is not read.
+    public func flyFrame(at elapsed: TimeInterval, audioStarts: [TimeInterval?] = []) -> VoiceVisualFlyFrame? {
+        guard let ink = overlay.marks.first(where: { mark in
+            if case .ink = mark.shape { return true }
+            return false
+        }), case .ink(let stroke) = ink.shape, stroke.count >= 2 else { return nil }
+        let steps = stroke.count - 1
+        let time = elapsed.isFinite && elapsed > 0 ? elapsed : 0
+        let due = (0..<steps).filter { stepTime($0, steps: steps, audioStarts: audioStarts) <= time }
+        let step = due.max() ?? 0
+        let count = min(stroke.count, step + 2)
+        let shown = Array(stroke.prefix(count))
+        let maxBeat = overlay.marks.map(\.at).max() ?? 0
+        let beat = min(maxBeat, step * 3 / steps)
+        var marks: [TalkDraw.Mark] = [snapped(TalkDraw.Mark(shape: .ink(shown), at: 0))]
+        for mark in overlay.marks {
+            if case .ink = mark.shape { continue }
+            if mark.at <= beat, marks.count < TalkDraw.maxMarks { marks.append(snapped(mark)) }
+        }
+        guard case .ink(let ink) = marks[0].shape, let tip = ink.last else { return nil }
+        return VoiceVisualFlyFrame(draw: TalkDraw(screen: overlay.screen, marks: marks), bolt: tip,
+                                   inkCount: count, beat: beat, finished: count == stroke.count)
+    }
+
+    /// Whole pixels. Normalized fractions do not round-trip through the talk-draw JSON.
+    private func snapped(_ mark: TalkDraw.Mark) -> TalkDraw.Mark {
+        func point(_ value: TalkDraw.Point) -> TalkDraw.Point {
+            TalkDraw.Point(x: value.x.rounded(), y: value.y.rounded())
+        }
+        switch mark.shape {
+        case .ring(let center, let radius):
+            return TalkDraw.Mark(shape: .ring(center: point(center), radius: max(TalkDraw.minRingRadius, radius.rounded())), at: mark.at)
+        case .arrow(let from, let to):
+            return TalkDraw.Mark(shape: .arrow(from: point(from), to: point(to)), at: mark.at)
+        case .ink(let points):
+            return TalkDraw.Mark(shape: .ink(points.map(point)), at: mark.at)
+        case .card(let origin, let text):
+            return TalkDraw.Mark(shape: .card(origin: point(origin), text: text), at: mark.at)
+        }
+    }
+
+    private func stepTime(_ step: Int, steps: Int, audioStarts: [TimeInterval?]) -> TimeInterval {
+        let beat = min(2, step * 3 / steps)
+        let inBeat = (0..<steps).filter { min(2, $0 * 3 / steps) == beat }
+        let local = inBeat.firstIndex(of: step) ?? 0
+        if audioStarts.contains(where: { $0 != nil }), beat < audioStarts.count, let start = audioStarts[beat] {
+            let next = beat + 1 < audioStarts.count ? audioStarts[beat + 1] : nil
+            let window = next.map { max($0 - start, 0.05) } ?? VoiceVisualExplainRouter.flyGap * Double(max(inBeat.count, 1))
+            return start + window * Double(local) / Double(max(inBeat.count, 1))
+        }
+        return Double(step) * VoiceVisualExplainRouter.flyGap
     }
 }

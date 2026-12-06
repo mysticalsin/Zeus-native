@@ -9567,6 +9567,26 @@
       }
     },
     {
+      "id": "REG-1152",
+      "failure": "How could a Tesla Roadster appear to fly, and other motion explains, missed the traveling speak-draw or copied the ramp-jump fixture. Those asks now use the same open pen as the Tesla line, and the fixture script stays an example.",
+      "features": ["F11"],
+      "check": "portable-explain-showcase",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ExplainShowcaseTests.swift",
+        "function": "aRoadsterQuestionUsesTheTravelingExplainNotTheFixtureScript"
+      }
+    },
+    {
+      "id": "REG-1151",
+      "failure": "An explain of anything other than the Tesla line, including a Roadster question, either spoke without a growing pen or recited the ramp-jump fixture. The opening ink is now a prefix while the spoken lines are armed, and the stroke grows. The Roadster fixture stays the golden example and is not that spoken script.",
+      "features": ["F09", "F11"],
+      "check": "portable-voice-visual",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceVisualExplainTests.swift",
+        "function": "anyExplainGrowsTheInkWhileTheLinesAreArmed"
+      }
+    },
+    {
       "id": "REG-1150",
       "failure": "A Roadster explanation could not show a ramp jump as a ballistic arc distinct from a hypothetical hover, or a follow-up could rebuild the scene instead of scaling the upward arrow. The fixture clock now admits those marks in speech order and the patch keeps every other object.",
       "features": ["F09"],

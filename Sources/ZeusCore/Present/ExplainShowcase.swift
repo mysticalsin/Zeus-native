@@ -422,8 +422,8 @@ public struct ExplainShowcase: Equatable, Sendable {
     ]
 
     private static let motionWords: Set<String> = [
-        "fly", "flying", "flight", "move", "moving", "motion", "path", "travel", "traveling",
-        "rise", "rising", "lift", "drive", "roll", "spin", "jump", "fall", "swim", "run",
+        "fly", "flying", "flight", "flies", "move", "moving", "moves", "motion", "path", "travel", "traveling", "travels",
+        "rise", "rising", "rises", "lift", "lifts", "drive", "drives", "roll", "rolls", "spin", "spins", "jump", "jumps", "fall", "falls", "swim", "swims", "run", "runs",
     ]
 
     private static func subject(in request: String) -> String? {

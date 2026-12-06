@@ -1075,17 +1075,19 @@ final class VoiceTurnController {
             }
             return speakInstant(local, transcript: transcript, speak: speak)
         }
+        if ExplainShowcase.plan(for: transcript) != nil {
+            // Already-granted capture only. `frontDisplay` returns nothing and does not prompt otherwise.
+            // Tesla-fly and any other showcase plan speak while the pen is already moving.
+            // The Roadster fixture is not this path.
+            let words = await ScreenTextFinder.frontDisplay().map(\.text)
+            if let showcase = ExplainShowcase.plan(for: transcript, screenWords: words) {
+                return presentExplain(showcase, transcript: transcript, speak: speak)
+            }
+        }
         if VoiceVisualExplainRouter.handles(transcript) {
             let words = await ScreenTextFinder.frontDisplay().map(\.text)
             if let turn = VoiceVisualExplainRouter.plan(utterance: transcript, grounding: VoiceVisualScreenHint(words: words)) {
                 return presentProtocolExplain(turn, transcript: transcript, speak: speak)
-            }
-        }
-        if ExplainShowcase.plan(for: transcript) != nil {
-            // Already-granted capture only. `frontDisplay` returns nothing and does not prompt otherwise.
-            let words = await ScreenTextFinder.frontDisplay().map(\.text)
-            if let showcase = ExplainShowcase.plan(for: transcript, screenWords: words) {
-                return presentExplain(showcase, transcript: transcript, speak: speak)
             }
         }
         if let pointed = await pointSpokenAsk(transcript, speak: speak) {
@@ -1627,19 +1629,45 @@ final class VoiceTurnController {
         return TurnResult(spoken: question)
     }
 
-    /// Any explain request: the scene protocol is already built, then speech is queued in the same turn.
+    /// Any explain the showcase does not draw: the opening ink is already scheduled, then speech
+    /// is queued in the same turn. The pen grows one point at a time. The Roadster fixture is not read.
     private func presentProtocolExplain(_ turn: VoiceVisualExplainTurn, transcript: String, speak: Bool) -> TurnResult {
         VoiceLog.log("route", "explain-protocol")
         VoiceLog.log("brain", "engine=\(turn.usedModelDraft ? "draft" : "local") model=none first_token_ms=0 done_ms=0")
         clearDrawingForNewTurn()
         explainAudioStarts = Array(repeating: nil, count: max(turn.phrases.count, 1))
         let shot = illustrationShot()
-        let draw = ExplainShowcase.scaled(turn.overlay, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let opening = turn.flyFrame(at: 0)
+        let draw = ExplainShowcase.scaled(opening?.draw ?? turn.overlay, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
         let token = UUID()
         let ready = presenter.begin(draw, shot: shot, token: token)
         drawActive = ready
         explainBegan = Date()
-        if ready {
+        buddy.idle()
+        if let opening, ready {
+            showPen(ExplainPenFrame(draw: opening.draw, bolt: opening.bolt, pointCount: opening.inkCount, beat: opening.beat, finished: opening.finished),
+                    shot: shot, token: token, label: Self.boltLine(turn.phrases.first?.text ?? ""))
+            explainReveal = Task { @MainActor [weak self] in
+                var shown = opening.inkCount
+                var shownBeat = opening.beat
+                while !Task.isCancelled {
+                    guard let self else { return }
+                    let elapsed = Date().timeIntervalSince(self.explainBegan)
+                    guard let frame = turn.flyFrame(at: elapsed, audioStarts: self.explainAudioStarts) else { return }
+                    if frame.inkCount != shown || frame.beat != shownBeat {
+                        shown = frame.inkCount
+                        shownBeat = frame.beat
+                        let line = frame.beat < turn.phrases.count ? turn.phrases[frame.beat].text : (turn.phrases.last?.text ?? "")
+                        self.showPen(ExplainPenFrame(draw: frame.draw, bolt: frame.bolt, pointCount: frame.inkCount, beat: frame.beat, finished: frame.finished),
+                                     shot: shot, token: token, label: Self.boltLine(line))
+                    }
+                    if frame.finished { break }
+                    try? await Task.sleep(for: .milliseconds(40))
+                }
+                guard let self, !Task.isCancelled else { return }
+                await self.finishExplainDrawing(token: token, speak: speak)
+            }
+        } else if ready {
             presenter.reveal(sentence: 0, token: token)
             let indexes = Array(Set(draw.marks.map(\.at))).sorted()
             explainReveal = Task { @MainActor [weak self] in
@@ -2767,6 +2795,19 @@ final class VoiceTurnController {
     }
 
     /// The last ~240 characters of the reply, cut at a word boundary.
+    /// One caption line beside the bolt, matching the showcase's 40-character limit.
+    static func boltLine(_ raw: String) -> String {
+        var current = ""
+        for word in raw.split(whereSeparator: \.isWhitespace) {
+            let piece = String(word)
+            let next = current.isEmpty ? piece : current + " " + piece
+            if next.count > 40 { break }
+            current = next
+        }
+        let line = current.trimmingCharacters(in: .whitespacesAndNewlines)
+        return line.isEmpty ? "Here" : line
+    }
+
     static func captionTail(_ text: String) -> String {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmed.count > 240 else { return trimmed }

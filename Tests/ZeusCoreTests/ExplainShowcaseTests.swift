@@ -292,6 +292,36 @@ private func elapsedShowcaseNanos(_ work: () -> Void) -> Double {
         #expect(ExplainShowcase.blocksModelRace(Self.tesla) == true)
     }
 
+    @Test func aRoadsterQuestionUsesTheTravelingExplainNotTheFixtureScript() throws {
+        let prompts = [
+            "How could a Tesla Roadster appear to fly?",
+            "explain how a lever lifts a load",
+            "explain how bread rises",
+        ]
+        for prompt in prompts {
+            let showcase = try #require(ExplainShowcase.plan(for: prompt))
+            #expect(showcase.travels)
+            let spoken = showcase.explanation.lowercased()
+            #expect(spoken.contains("upward force"))
+            #expect(spoken.contains("does not prove that the end happens"))
+            #expect(!spoken.contains("ramp jump"))
+            #expect(!spoken.contains("hypothetical hover"))
+            #expect(!spoken.contains("ballistic"))
+            #expect(!spoken.contains("it flies"))
+            let narration = try #require(showcase.speakDraw(speakReplies: true))
+            #expect(narration.speaksWhileDrawing)
+            #expect(narration.lines == showcase.sentences)
+            #expect(narration.opening.marks.count > 1)
+            let early = inkPoints(narration.opening)
+            let late = inkPoints(narration.finished)
+            #expect(early.count >= 2)
+            #expect(late.count > early.count)
+            #expect(late.starts(with: early))
+            #expect(shapeKinds(narration.finished).isSuperset(of: ["ring", "arrow", "ink", "card"]))
+        }
+        #expect(ExplainShowcase.plan(for: "what is a tide") == nil)
+    }
+
     @Test func theModelRaceGateDoesNotBuildTheDrawing() {
         let requests = [
             "what time is it", "open Safari", "explain", "explain how",
