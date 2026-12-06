@@ -719,7 +719,7 @@
       "kind": "portable",
       "tier": "contract",
       "group": "voice-visual",
-      "scope": "t89u visual-scene JSON, validator, and reducer, plus a sample fake clock. No overlay, no TTS, no capture, no reference-recording parity."
+      "scope": "t89u visual-scene JSON, validator, and reducer, plus a sample fake clock and a speech playback clock aligned to caller-supplied word marks. No overlay, no TTS, no capture, no reference-recording parity."
     },
     {
       "id": "portable-roadster-visuals",
@@ -3513,7 +3513,7 @@
         {
           "id": "F09.voice-visual-scene",
           "check": "portable-voice-visual",
-          "acceptance": "A t89u visualCue decodes only known fields, kinds, and operations. A sequence gap, a conflicting duplicate, a nonfinite number, an unknown operation, a URL asset, and a chart with no values do not change the scene. An assistant patch of a user-owned object is refused. A wire upsert cannot mint or escalate owner user, so clear and cancel do not keep that mark. An event past the byte limit is refused. Clearing the turn scope keeps a user mark and a persistent mark. Cancellation drops later cues. The fake clock advances only by samples: a phrase starts at its sample boundary, pause holds the playhead, a late cue reports lateness, and a cancelled generation drops the cue. A bare why question is not a local explain, so a speculative brain run can revise it; explain why still draws. This does not play audio, draw a window, or measure HeyClicky.",
+          "acceptance": "A t89u visualCue decodes only known fields, kinds, and operations. A sequence gap, a conflicting duplicate, a nonfinite number, an unknown operation, a URL asset, and a chart with no values do not change the scene. An assistant patch of a user-owned object is refused. A wire upsert cannot mint or escalate owner user, so clear and cancel do not keep that mark. An event past the byte limit is refused. Clearing the turn scope keeps a user mark and a persistent mark. Cancellation drops later cues. The fake clock advances only by samples: a phrase starts at its sample boundary, pause holds the playhead, a late cue reports lateness, and a cancelled generation drops the cue. Speech PlaybackClock seeks that sample playhead onto caller-supplied phrase and word boundaries. Advance stops on the next phrase start, word start, or phrase end. A media time between marks stays on the earlier mark. CueScheduler leaves out a word that has no mark instead of estimating one, and two boundaries that share a time do not admit each other early. Pause and cancel hold the playhead. A bare why question is not a local explain, so a speculative brain run can revise it; explain why still draws. This does not play audio, draw a window, or measure HeyClicky.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/VoiceVisualSceneTests.swift",
@@ -3542,6 +3542,14 @@
             {
               "file": "Tests/ZeusCoreTests/VoiceVisualSceneTests.swift",
               "function": "aZeroSamplePhraseAndABadRateAreRefused"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SpeechPlaybackClockTests.swift",
+              "function": "wordMarksAlignThePlayheadAndAdvanceStopsOnPhraseAndWordBoundaries"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SpeechPlaybackClockTests.swift",
+              "function": "aMediaTimeBetweenMarksStaysOnTheCallerWordAndAMissingWordIsNotEstimated"
             },
             {
               "file": "Tests/ZeusCoreTests/VoiceVisualFixtureTests.swift",

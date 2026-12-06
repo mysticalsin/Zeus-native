@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1417",
+      "failure": "The speech playhead moved by wall time or an estimated word rate instead of caller-supplied phrase and word boundaries, so a media time between marks was reported as the clock time and a missing word was given a guessed onset.",
+      "features": ["F09"],
+      "check": "portable-voice-visual",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/SpeechPlaybackClockTests.swift",
+        "function": "aMediaTimeBetweenMarksStaysOnTheCallerWordAndAMissingWordIsNotEstimated"
+      }
     }
   ]
 }

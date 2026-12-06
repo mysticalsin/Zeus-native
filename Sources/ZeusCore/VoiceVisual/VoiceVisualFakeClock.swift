@@ -1,11 +1,11 @@
 import Foundation
 
-/// Sample-clock foundation for a later playback scheduler.
+/// Sample-clock foundation for the speech playback clock.
 ///
 /// The playhead moves only when a caller advances samples. It does not read a
 /// wall clock, estimate words per minute, or talk to a TTS engine. Phrase spans
 /// are cumulative sample counts. Cue timing is a pure function of that playhead.
-/// `PlaybackClock` and `CueScheduler` should call this instead of inventing time.
+/// `PlaybackClock` and `CueScheduler` call this instead of inventing time.
 public struct VoiceVisualPhraseSpan: Equatable, Sendable {
     public var id: String
     public var startSample: Int
