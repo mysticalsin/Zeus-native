@@ -179,6 +179,24 @@ def python_summary(log, code):
     return int(summaries[0]), 1, functions
 
 
+VISUAL_LIBRARY_COMMAND = ["bash", "scripts/build-visual-lib.sh"]
+
+
+def prepare_visual_library(log, timeout):
+    """Produce the gitignored static library before the Zeus link.
+
+    bundle.sh and the macOS app job already run this. The full-mode compiler
+    barrier links the same package, and a fresh checkout has no
+    libzeus_visual.a. The archive stays under Sources/CZeusVisual/lib, which
+    git excludes, so the source snapshot does not move.
+    """
+    script = ROOT / "scripts/build-visual-lib.sh"
+    require(script.is_file() and not script.is_symlink(), "visual library script is missing")
+    code, seconds = execute(VISUAL_LIBRARY_COMMAND, log, timeout)
+    require(code == 0, f"visual library command exited {code}")
+    return seconds
+
+
 def compile_native(args, output, source_hash):
     folder = output / "native-build"
     folder.mkdir()
@@ -187,9 +205,10 @@ def compile_native(args, output, source_hash):
            "source_snapshot_sha256": source_hash, "artifacts": [], "duration_seconds": 0}
     try:
         require(snapshot(output)["sha256"] == source_hash, "Source changed before the native compiler barrier")
+        visual_seconds = prepare_visual_library(log, args.timeout)
         row["command"] = ["swift", "build", "--build-tests", "--jobs", str(args.jobs)]
         code, seconds = execute(row["command"], log, args.timeout)
-        row.update(exit_code=code, duration_seconds=seconds, artifacts=[artifact(log, output)])
+        row.update(exit_code=code, duration_seconds=round(visual_seconds + seconds, 3), artifacts=[artifact(log, output)])
         require(code == 0, f"native compiler command exited {code}")
         require(snapshot(output)["sha256"] == source_hash, "Source changed during the native compiler barrier")
         row["status"] = "passed"

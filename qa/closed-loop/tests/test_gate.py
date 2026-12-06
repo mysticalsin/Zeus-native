@@ -841,6 +841,14 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertLess(bundle_check, archive)
         self.assertLess(archive, upload)
 
+    def test_feature_map_builds_the_visual_library_before_the_closed_loop(self):
+        workflow = (Path(__file__).resolve().parents[3] / ".github/workflows/build.yml").read_text()
+        feature = workflow.split("  feature-map:\n", 1)[1].split("\n  required-checks:", 1)[0]
+        visual = feature.index("bash scripts/build-visual-lib.sh")
+        closed_loop = feature.index("qa/closed-loop/run.py")
+        self.assertLess(visual, closed_loop)
+        self.assertIn("Sources/CZeusVisual/lib", feature)
+
     def test_native_filter_is_anchored_to_only_reviewed_map_suites(self):
         _, _, _, _, definitions, _ = gate.load_policy()
         pattern = gate.native_filter()
