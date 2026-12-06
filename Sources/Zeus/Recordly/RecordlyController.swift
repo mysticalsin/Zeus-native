@@ -94,6 +94,8 @@ final class RecordlyController {
     private(set) var screenRecordingGranted = false
     /// A still of the selected display. Only taken when Screen Recording is already granted, on open and on selection.
     private(set) var thumbnail: CGImage?
+    /// True after a monitor click that may fill the stage. Sources and leaving the page clear it.
+    private(set) var monitorStageShowsStill = false
     @ObservationIgnored private var thumbnailTask: Task<Void, Never>?
     @ObservationIgnored private var thumbnailDisplayID: UInt32?
 
@@ -271,6 +273,7 @@ final class RecordlyController {
 
     func selectSourceKind(_ kind: RecordlyCaptureSource.Kind) {
         guard phase == .idle, !isCountingDown else { return }
+        monitorStageShowsStill = false
         sourceKind = kind
         sourcePicker.clearSelection()
         // Display used to re-select the main / remembered monitor without another click.
@@ -313,6 +316,48 @@ final class RecordlyController {
         guard isLoadingSources else { return }
         sourcePicker.reset()
         actionNotice = "Loading sources was cancelled."
+    }
+
+    /// A click on a display tile, a display chip, or the Display control.
+    func previewMonitor(_ place: RecordlyMonitorPreview.Place) {
+        guard canChooseSource else { return }
+        screenRecordingGranted = RecordlyPermissionGate.screenRecordingReady()
+        let selectedID: UInt32?
+        if case .display(let id)? = sourcePicker.selectionIntent { selectedID = id } else { selectedID = nil }
+        let isSelected: Bool
+        switch place {
+        case .tile(let id), .chip(let id):
+            isSelected = selectedID == id
+        case .monitorIcon:
+            if selectedID == nil {
+                refreshDisplays()
+            }
+            isSelected = {
+                if case .display = sourcePicker.selectionIntent { return true }
+                return false
+            }()
+        }
+        let effect = RecordlyMonitorPreview.decide(
+            place: place, count: 1, canChoose: true, isSelected: isSelected,
+            screenRecordingGranted: screenRecordingGranted
+        )
+        switch effect {
+        case .pass, .blocked:
+            monitorStageShowsStill = false
+        case .show(let displayID, let select, let refreshStill):
+            if select { selectSource(.display(id: displayID)) }
+            monitorStageShowsStill = RecordlyMonitorPreview.stage(refreshStill: refreshStill, sourcesPressed: false) == .still
+        case .refreshSelected(let refreshStill):
+            if case .display(let id)? = sourcePicker.selectionIntent {
+                selectSource(.display(id: id))
+            }
+            monitorStageShowsStill = RecordlyMonitorPreview.stage(refreshStill: refreshStill, sourcesPressed: false) == .still
+        }
+    }
+
+    /// Sources: the stage returns to the monitor diagram. The selected display stays selected.
+    func showMonitorDiagram() {
+        monitorStageShowsStill = false
     }
 
     func selectSource(_ intent: RecordlySourceSelection.SelectionIntent) {
@@ -502,6 +547,7 @@ final class RecordlyController {
         // A seeded snapshot fixture is drawn more than once (1x, 2x, flat); each render ending must not cancel its
         // countdown. The thumbnail request still stops, so a snapshot never keeps a real screen capture.
         if !holdsSeededStateForSnapshot { perform(countdown.send(.cancel)) }
+        monitorStageShowsStill = false
         thumbnailTask?.cancel()
         NoticeButtonVoice.close()
     }

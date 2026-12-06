@@ -56,7 +56,7 @@ The capture control stays in the same place in every state.
 
 Pure rules in `ZeusCore/Recordly/RecordlyRecordNavigation.swift`, tested with Swift Testing.
 
-- Display (monitor) tiles: one click selects and opens or refreshes the display preview with a live still.
+- Display (monitor) tiles, the display chip, and the Display control: one click selects that screen. When Screen Recording is already granted, the stage fills with a local still. Sources returns to the monitor diagram. A still is never taken, and Screen Recording is never requested, from this click.
 - Window tiles: one click selects on the grid; a double click opens the detail screen. While capturing,
   nothing can be selected, so only the selected source opens.
 - Back (button, or the accessibility action) returns to the grid.

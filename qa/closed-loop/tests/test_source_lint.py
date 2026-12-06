@@ -702,6 +702,24 @@ class Pass3RaceRunWiring(unittest.TestCase):
         self.assertGreaterEqual(text.count("guard state.isLive(id) else { break }"), 2)
 
 
+class Pass3MonitorSettingsCloseWiring(unittest.TestCase):
+    def test_monitor_clicks_and_settings_close_use_the_restore_rules(self):
+        page = pass3_source("Sources/Zeus/Recordly/RecordlyPage.swift")
+        self.assertIn("recordly.previewMonitor(.monitorIcon)", page)
+        self.assertIn("recordly.previewMonitor(.chip(display.id))", page)
+        self.assertIn("recordly.previewMonitor(.tile(display.id))", page)
+        self.assertIn("recordly.showMonitorDiagram()", page)
+        controller = pass3_source("Sources/Zeus/Recordly/RecordlyController.swift")
+        self.assertIn("RecordlyMonitorPreview.decide(", controller)
+        self.assertIn("RecordlyMonitorPreview.stage(", controller)
+        window = pass3_source("Sources/Zeus/Settings/GlanceSettingsWindow.swift")
+        self.assertIn("SettingsWindowPlacement.origin(", window)
+        header = pass3_source("Sources/Zeus/TopBar/TopBarViews.swift")
+        self.assertIn("TopBarHeaderChrome.placement(", header)
+        self.assertIn("let circleSize = GlanceTopBar.moreSize", header)
+        self.assertNotIn("crowded ? 28", header)
+
+
 class Pass3RecordlyWiring(unittest.TestCase):
     def test_leaving_the_record_page_cancels_the_countdown(self):
         self.assertIn(".onDisappear { recordly.pageDisappeared() }", pass3_source("Sources/Zeus/Recordly/RecordlyPage.swift"))
