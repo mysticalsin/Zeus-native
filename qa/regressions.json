@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1151",
+      "failure": "The open notch packed daily tabs on the left of the tab cluster, and the full-screen window kept hits that sat inside the window but off the open capsule.",
+      "features": ["F13"],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/OpenNotchCapsuleTests.swift",
+        "function": "dailyTabsSitOnTheRightAndWindowHitsOutsideTheCapsuleAreCleared"
+      }
     }
   ]
 }

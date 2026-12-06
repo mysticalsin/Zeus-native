@@ -614,23 +614,11 @@ final class NotchController {
             }
         case .panel:
             let mouse = NSEvent.mouseLocation
-            let top = screen.frame.maxY
             let centre = anchorFrame(screen)
-            let barHeight = max(footprint.layoutSize.height, 30)
-            let size: CGSize
-            if topBar != nil {
-                size = NotchView.topBarPanelSize(barHeight: barHeight, hasApproval: model.approval != nil,
-                                                 extra: model.approval?.extraHeight ?? 0, home: topBar?.selectedTab == .home,
-                                                 homeStrip: topBar?.homeExtraHeight ?? 0)
-            } else {
-                let rows = CGFloat(max(model.sessions.count, 1))
-                size = CGSize(width: 560, height: barHeight + 34 + rows * 62 + (model.approval != nil ? 110 : 0))
-            }
+            let size = openPanelSize()
             // Glance-like slack: a little room past the sides and bottom before it closes.
-            let outside = abs(mouse.x - centre.midX) > size.width / 2 + 36 || mouse.y < top - size.height - 48
-            let over = topBar != nil
-                ? GlanceTopBar.openShapeContains(mouse, screen: centre, size: size)
-                : abs(mouse.x - centre.midX) <= size.width / 2 && mouse.y >= top - size.height
+            let outside = abs(mouse.x - centre.midX) > size.width / 2 + 36 || mouse.y < centre.maxY - size.height - 48
+            let over = openPanelContains(mouse, screenFrame: centre, size: size)
             if PointerZone.shared.overNotchPanel != over { PointerZone.shared.overNotchPanel = over }
             // The window spans the screen: it takes the mouse only over the notch's shape, so clicks
             // beside or below it reach the app underneath, even while kept open by prompter/menu/editing.
@@ -832,7 +820,8 @@ final class NotchController {
                                      screenFrame: screenFrame, topOffset: topOffset)
     }
 
-    /// Closed and peek take the mouse only over their own shape; the open panel is handled as the pointer moves.
+    /// Closed, peek, and the open panel take the mouse only over their own shape. The rest of the
+    /// full-screen window stays click-through.
     private func ignoresMouse(for presentation: NotchModel.Presentation) -> Bool {
         switch presentation {
         case .closed: return ignoresMouseWhileClosed()
@@ -842,8 +831,45 @@ final class NotchController {
             guard let frame = activeFrame else { return true }
             return !Self.peekTakesMouse(model: model, footprint: footprint, pointer: pointer(),
                                         screenFrame: frame, topOffset: topOffset)
-        case .panel: return false
+        case .panel:
+            // The window is the full screen. It takes the mouse only on the open capsule, so a hit
+            // inside the window but off that capsule is cleared.
+            guard let frame = activeFrame else { return false }
+            let size = openPanelSize()
+            return !openPanelContains(pointer(), screenFrame: frame, size: size)
         }
+    }
+
+    /// The open panel's drawn size. The top bar uses the notch capsule; the classic panel is a plain card.
+    private func openPanelSize() -> CGSize {
+        let barHeight = max(footprint.layoutSize.height, 30)
+        if topBar != nil {
+            return NotchView.topBarPanelSize(barHeight: barHeight, hasApproval: model.approval != nil,
+                                             extra: model.approval?.extraHeight ?? 0, home: topBar?.selectedTab == .home,
+                                             homeStrip: topBar?.homeExtraHeight ?? 0)
+        }
+        let rows = CGFloat(max(model.sessions.count, 1))
+        return CGSize(width: 560, height: barHeight + 34 + rows * 62 + (model.approval != nil ? 110 : 0))
+    }
+
+    /// Whether `point` is on the open notch capsule (the drawn shape, or the classic card).
+    private func openPanelContains(_ point: CGPoint, screenFrame: CGRect, size: CGSize) -> Bool {
+        if topBar != nil {
+            return GlanceTopBar.openShapeContains(point, screen: screenFrame, size: size)
+        }
+        return abs(point.x - screenFrame.midX) <= size.width / 2 && point.y >= screenFrame.maxY - size.height
+    }
+
+    /// A point inside this window but off the open capsule. The hosting view drops that hit.
+    func clearsOpenPanelHit(in windowFrame: CGRect, at screenPoint: CGPoint) -> Bool {
+        guard model.presentation == .panel else { return false }
+        let onCapsule: Bool
+        if let frame = activeFrame {
+            onCapsule = openPanelContains(screenPoint, screenFrame: frame, size: openPanelSize())
+        } else {
+            onCapsule = true
+        }
+        return OpenNotchCapsule.clearsHitInWindow(screenPoint, window: windowFrame, onCapsule: onCapsule)
     }
 
     /// Re-reads what the window should take for the cards now up. Closed is kept by its own events and the open
@@ -1120,8 +1146,15 @@ final class NotchController {
 
 /// The notch panel never becomes key (so it never takes the keyboard from your app); its first
 /// click must still press the tab or button under it, not just wake the window.
+/// Hits inside the full-screen window but off the open capsule are cleared.
 private final class NotchHostingView<Content: View>: NSHostingView<Content> {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let clear = MainActor.assumeIsolated { NotchControllerBridge.clearsOpenNotchHit(self, point) }
+        if clear { return nil }
+        return super.hitTest(point)
+    }
 }
 
 /// AppKit normally keeps windows below the menu bar; the notch window has to sit on top of it.

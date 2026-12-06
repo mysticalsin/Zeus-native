@@ -16,6 +16,15 @@ enum NotchControllerBridge {
     static func closePeek() { if controller?.model.presentation == .peek { controller?.show(.closed) } }
     /// Close the open panel even when pinned (the header X).
     static func dismissExplicitly() { controller?.dismissExplicitly() }
+
+    /// Drop a hit that lands in the notch window but off the open capsule.
+    static func clearsOpenNotchHit(_ view: NSView, _ point: NSPoint) -> Bool {
+        guard let controller, let window = view.window else { return false }
+        let local = view.convert(point, from: view.superview)
+        let inWindow = view.convert(local, to: nil)
+        let screenPoint = window.convertToScreen(NSRect(origin: inWindow, size: .zero)).origin
+        return controller.clearsOpenPanelHit(in: window.frame, at: screenPoint)
+    }
     static func stopAll() { controller?.stopAllSupervised() }
     static func applyScreenSharePolicy(visibleInShare: Bool) { controller?.applyScreenSharePolicy(visibleInShare: visibleInShare) }
 

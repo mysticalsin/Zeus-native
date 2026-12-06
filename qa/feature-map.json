@@ -8054,6 +8054,10 @@
           "acceptance": "All current Core test declarations must be discovered in the compiled target and each selected function/parameter case must start and finish successfully, with no skipped tests or issues; named injected-input guards remain mandatory. This is not whole-app or hardware QA.",
           "cases": [
             {
+              "file": "Tests/ZeusCoreTests/OpenNotchCapsuleTests.swift",
+              "function": "dailyTabsSitOnTheRightAndWindowHitsOutsideTheCapsuleAreCleared"
+            },
+            {
               "file": "Tests/ZeusCoreTests/ScreenshotDetectorTests.swift",
               "function": "configuredScreenshotLocationUsesTheExpandedExistingPath"
             },

@@ -149,6 +149,28 @@ import ZeusCore
         #expect(controller.clickThrough)
     }
 
+    @Test func anOpenPanelClearsHitsInsideTheWindowButOffTheCapsule() {
+        let suite = NSTemporaryDirectory() + "zeus.notch-capsule.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let outside = controller(pointerFromTop: 400, x: 20)
+        defer { outside.show(.closed) }
+        outside.topBar = TopBarModel(defaults: defaults)
+        outside.show(.panel)
+        #expect(outside.model.presentation == .panel)
+        let inside = controller(pointerFromTop: 40)
+        defer { inside.show(.closed) }
+        inside.topBar = TopBarModel(defaults: defaults)
+        inside.show(.panel)
+        #expect(inside.model.presentation == .panel)
+        // frameOverride exists in debug builds. Release has no fixture frame, so the synthetic pointer is not on a screen.
+        #if DEBUG
+        #expect(outside.clickThrough)
+        #expect(!inside.clickThrough)
+        #endif
+    }
+
     @Test func aBarOnlyPeekFollowsTheClosedRuleSoTheMenuBarStaysClickable() {
         let controller = controller(pointerFromTop: 10)
         defer { controller.show(.closed) }

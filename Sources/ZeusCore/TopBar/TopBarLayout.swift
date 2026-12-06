@@ -146,8 +146,8 @@ public struct TopBarLayout: Codable, Equatable, Sendable {
     }
 
     /// One-time upgrade: drop To-do and the other daily-quick tabs from the saved primary row.
-    /// The same top-bar capsule still surfaces Today/Music/Calendar/To-do/Weather via
-    /// `dailyQuickTabs` even when they are off in Settings › Top Bar, without a duplicate checklist.
+    /// The same top-bar capsule still surfaces Today/Music/Calendar/To-do/Weather on the right
+    /// via `OpenNotchCapsule` even when they are off in Settings › Top Bar, without a duplicate checklist.
     public func upgradedToDailyTodoRow() -> TopBarLayout {
         let daily: Set<TopBarTab> = [.today, .music, .calendar, .todo, .weather, .reminders]
         return TopBarLayout(tabs: tabs.filter { !daily.contains($0) }).defaultRowOrdered()

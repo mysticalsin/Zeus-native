@@ -267,8 +267,8 @@ enum NotchShapeVoice {
     @MainActor static var speakShape: () -> Void = {}
 }
 
-/// Tab icons along the top of the open notch, split around the camera housing like the
-/// menu bar itself. The selected tab sits on a sliding pill.
+/// Tab icons along the top of the open notch. One capsule: the primary row on the left,
+/// daily tabs on the right, and the selected tab on a sliding pill.
 struct TopBarHeader: View {
     let topBar: TopBarModel
     let agentCount: Int
@@ -287,7 +287,8 @@ struct TopBarHeader: View {
         if topBar.tabEditing {
             TabEditorRow(topBar: topBar)
         } else {
-        let quickTabs = dailyQuickTabs
+        let capsule = openCapsule
+        let quickTabs = capsule.daily
         let hasEarbuds = topBar.earbudsStatus != nil
         let tight = !quickTabs.isEmpty || hasEarbuds
         let crowded = !quickTabs.isEmpty && hasEarbuds
@@ -296,19 +297,20 @@ struct TopBarHeader: View {
         let quickWidth: CGFloat = crowded ? 20 : 22
         let circleSize: CGFloat = crowded ? 28 : GlanceTopBar.moreSize
         HStack(spacing: crowded ? 4 : (tight ? 5 : 6)) {
-            // One continuous capsule: primary tabs + daily logos (Today/Music/Calendar/To-do/Weather).
+            // One capsule across the open notch. Primary tabs stay left. Daily tabs sit on the right.
             HStack(spacing: mainSpacing) {
-                ForEach(rowTabs) { tab in item(tab, unselectedPadding: compactPadding) }
-                ForEach(quickTabs) { tab in quickItem(tab, width: quickWidth) }
+                ForEach(capsule.primary) { tab in item(tab, unselectedPadding: compactPadding) }
+                Spacer(minLength: 8)
+                ForEach(quickTabs) { tab in dailyControl(tab, unselectedPadding: compactPadding, width: quickWidth) }
             }
             .padding(.horizontal, GlanceTopBar.capsuleInset.width)
             .padding(.vertical, GlanceTopBar.capsuleInset.height)
             .frame(height: GlanceTopBar.tabRowHeight)
             .background(Capsule().fill(GlanceTint.capsule))
             .overlay(Capsule().strokeBorder(GlanceTint.capsuleRim, lineWidth: 1))
+            .contentShape(Capsule())
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Top bar tabs")
-            Spacer(minLength: 0)
             if let earbuds = topBar.earbudsStatus {
                 HStack(spacing: 4) {
                     Image(systemName: "headphones")
@@ -355,6 +357,7 @@ struct TopBarHeader: View {
                 .accessibilityIdentifier("notch.more")
                 .accessibilityAction { MoreMenu.show(topBar: topBar) }
             }
+            .layoutPriority(1)
         }
         .frame(height: GlanceTopBar.tabRowHeight)
         // N9 (parity/N9-glance-switch): new label appears at once; pill slides about 3 frames later
@@ -384,17 +387,18 @@ struct TopBarHeader: View {
         .accessibilityAction { action() }
     }
 
-    /// At most fourteen tabs, in your order; the selected one always shows.
-    private var rowTabs: [TopBarTab] {
-        GlanceTabRow.visible(topBar.layout.tabs, selected: topBar.selectedTab)
+    /// One capsule: at most fourteen primary tabs on the left, daily tabs on the right.
+    private var openCapsule: OpenNotchCapsule.Row {
+        OpenNotchCapsule.row(primary: topBar.layout.tabs, selected: topBar.selectedTab, snapshot: TopBarStyle.isSnapshot)
     }
 
-    /// Daily-driver tabs kept one click away in the same capsule when omitted from the default row.
-    /// To-do sits here with Music/Calendar/Weather so the checklist is not duplicated in the primary row.
-    private var dailyQuickTabs: [TopBarTab] {
-        guard !TopBarStyle.isSnapshot else { return [] }
-        let wanted: [TopBarTab] = [.today, .music, .calendar, .todo, .weather]
-        return wanted.filter { !rowTabs.contains($0) }
+    @ViewBuilder
+    private func dailyControl(_ tab: TopBarTab, unselectedPadding: CGFloat, width: CGFloat) -> some View {
+        if topBar.selectedTab == tab {
+            item(tab, unselectedPadding: unselectedPadding)
+        } else {
+            quickItem(tab, width: width)
+        }
     }
 
     private func quickItem(_ tab: TopBarTab, width: CGFloat = 24) -> some View {
