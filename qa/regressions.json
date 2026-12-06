@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1502",
+      "failure": "Beat-compare evidence pass 2 scored reference parity without an authorized recording and system-audio consent, treated an unnamed beat or a capture request as a measurement, or copied a tip-exact result, a matched result, or a soft digest.",
+      "features": ["F13"],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_beat_compare_pass2.py",
+        "function": "test_absent_manifest_stays_unmeasured"
+      }
     }
   ]
 }
