@@ -314,7 +314,8 @@ GROUPS = {
               "AssistantRecordsTests"),
     ),
     # HeyClicky-like delivery record: matrix, budgets, parity refusal, and the clock seam.
-    # Sibling protocol, overlay, and speech-clock files are not copied into this package.
+    # Pull 947's voice-visual package landed on main and stays in its own group.
+    # This package does not copy it. The other sibling protocol files stay out.
     "assistant-delivery": (
         core("Assistant/AssistantProductFlags.swift", "Assistant/AssistantClockBridge.swift",
              "Assistant/AssistantTimingBudget.swift", "Assistant/AssistantParityStudy.swift",

@@ -2,8 +2,9 @@ import Foundation
 
 /// One linked or unlinked clock the delivery harness can see.
 ///
-/// `linked` means the type is compiled into this process. Open sibling pull
-/// requests are recorded with `linked: false` until they are on this branch.
+/// `linked` means this harness selects that clock. Open sibling clocks stay
+/// unlinked. PR #947's fake clock landed on main and stays unlinked here
+/// because this harness does not call it.
 public struct AssistantClockCandidate: Equatable, Sendable {
     public var source: String
     public var linked: Bool
@@ -33,8 +34,8 @@ public struct AssistantClockSelection: Equatable, Sendable {
 /// PR #950 publishes `PlaybackClockStub.source` as `stub-pending-voice-clock`.
 /// That source never wins while another linked clock exists, and it is not
 /// authoritative on its own. PR #948's manual clock is preferred when linked.
-/// PR #947's sample clock is next. This branch's fixture clock is the fallback
-/// that is actually linked here.
+/// PR #947's sample clock landed on main at 634a75d1. This harness does not
+/// call `VoiceVisualFakeClock`, so the fixture clock stays the linked delivery clock.
 public enum AssistantClockBridge {
     public static let stubSource = "stub-pending-voice-clock"
     public static let speechSource = "speech-manual-playback-clock"
@@ -62,7 +63,8 @@ public enum AssistantClockBridge {
         return AssistantClockSelection(source: "none", authoritative: false, reason: "No clock is linked.")
     }
 
-    /// Sources known to this checkout. Only the adapter fixture is linked.
+    /// Sources known to this harness. PR #947's fake clock is on main and is not
+    /// selected here. Only the adapter fixture is linked.
     public static func thisCheckout() -> [AssistantClockCandidate] {
         [
             AssistantClockCandidate(source: speechSource, linked: false),

@@ -5,7 +5,7 @@ extension AssistantProductMatrix {
     public static let document = #"""
 {
   "schema": 1,
-  "note": "Master traceability matrix for the HeyClicky-like product spec. General explain anything is required. Roadster and Message Zeus are golden fixtures only. tested means a deterministic test on this branch executed that behavior. Sibling results are cited and were not re-run. No row is matched. referenceParity is unmeasured on every row. Soft Digests are void. Pull 754 is hold.",
+  "note": "Master traceability matrix for the HeyClicky-like product spec. General explain anything is required. Roadster and Message Zeus are golden fixtures only. tested means a deterministic test on this branch executed that behavior. Sibling results are cited and were not re-run. Pull 947 landed on main at 634a75d1 and was not re-run here. No row is matched. referenceParity is unmeasured on every row. Soft Digests are void. Pull 754 is hold.",
   "whiteboard": {
     "present": false,
     "lookedFor": "Open pull requests and branch names containing whiteboard.",
@@ -665,8 +665,8 @@ extension AssistantProductMatrix {
       "status": "implemented",
       "evidenceLink": "https://github.com/mysticalsin/Zeus-native/pull/947",
       "referenceParity": "unmeasured",
-      "execution": "sibling-reported-not-rerun",
-      "blocker": "PR 947 is not compiled here. Head 7efdf1b9690a.",
+      "execution": "main-module-present-not-rerun",
+      "blocker": "Landed on main at 634a75d1. This harness did not re-run those tests.",
       "requirement": "row"
     },
     {
@@ -762,7 +762,7 @@ extension AssistantProductMatrix {
       "evidenceLink": "Sources/ZeusCore/Assistant/AssistantClockBridge.swift",
       "referenceParity": "unmeasured",
       "execution": "this-branch-clock-bridge",
-      "blocker": "Sibling clocks are not linked on this checkout.",
+      "blocker": "PR 947's fake clock landed on main and is not this delivery clock. PR 948 and the Roadster stub are not linked.",
       "requirement": "row"
     },
     {

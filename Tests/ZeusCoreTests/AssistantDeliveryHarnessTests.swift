@@ -17,6 +17,25 @@ struct AssistantDeliveryHarnessTests {
         #expect(document.rows.contains { $0.id == "F38" && $0.status == "blocked" && $0.evidence == "unmeasured" })
     }
 
+    @Test func sceneProtocolLandedOnMainAndWasNotRerun() throws {
+        let document = try matrix()
+        let seam = try #require(document.rows.first { $0.id == "SEAM-947" })
+        #expect(seam.status == "implemented")
+        #expect(seam.execution == "main-module-present-not-rerun")
+        #expect(seam.referenceParity == "unmeasured")
+        #expect(seam.blocker.contains("634a75d1"))
+        #expect(!seam.blocker.contains("not compiled"))
+        #expect(document.note.contains("634a75d1"))
+        #expect(document.productRule.softDigests == "void")
+        #expect(document.productRule.zeusDeskPull == 754)
+        let contracts = AssistantPhasePlan.snapshot(parityUnmeasured: true).first { $0.id == 2 }
+        #expect(contracts?.state == AssistantPhasePlan.siblingReported)
+        #expect(contracts?.note.contains("634a75d1") == true)
+        #expect(contracts?.note.contains("does not compile") != true)
+        let checkout = AssistantClockBridge.select(AssistantClockBridge.thisCheckout())
+        #expect(checkout.source == AssistantFixtureClock.source)
+    }
+
     @Test func noRowClaimsParityOrAMatch() throws {
         let document = try matrix()
         #expect(document.rows.allSatisfy { $0.referenceParity == "unmeasured" && $0.status != "matched" && $0.evidence != "observed" })

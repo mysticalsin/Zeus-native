@@ -1,8 +1,9 @@
 import Foundation
 
 /// One phase from the product spec. `contractTested` means a deterministic check
-/// on this branch passed. `siblingReported` means an open pull request reported
-/// its own tests and this branch did not re-run them.
+/// on this branch passed. `siblingReported` means a pull request reported its
+/// own tests and this branch did not re-run them. A landed pull stays in that
+/// state until this harness runs those tests.
 public struct AssistantPhaseSnapshot: Equatable, Sendable {
     public var id: Int
     public var name: String
@@ -31,7 +32,7 @@ public enum AssistantPhasePlan {
             AssistantPhaseSnapshot(id: 1, name: "Baseline", state: contractTested,
                                    note: "Inventory and the master matrix are on this branch."),
             AssistantPhaseSnapshot(id: 2, name: "Contracts", state: siblingReported,
-                                   note: "PR 947 owns the scene protocol. This branch does not compile it."),
+                                   note: "PR 947 landed on main at 634a75d1. This harness did not re-run the scene protocol tests."),
             AssistantPhaseSnapshot(id: 3, name: "Screen guidance", state: siblingReported,
                                    note: "PR 951 owns the composer outline. Those tests were not executed here."),
             AssistantPhaseSnapshot(id: 4, name: "Voice and timing", state: siblingReported,

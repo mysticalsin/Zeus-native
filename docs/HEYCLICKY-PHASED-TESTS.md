@@ -5,7 +5,7 @@
 | Phase | State on this branch | Where the work lives |
 | --- | --- | --- |
 | 1 Baseline | contractTested | This matrix and the delivery record |
-| 2 Contracts | siblingReported | PR #947 scene protocol and fake clock |
+| 2 Contracts | siblingReported | Landed on main at 634a75d1 (PR #947). Scene protocol and fake clock. Those tests were not re-run here |
 | 3 Screen guidance | siblingReported | PR #951 composer outline. Those tests were not executed |
 | 4 Voice and timing | siblingReported | PR #948 speech clock. Live playback not run |
 | 5 Rich visuals | siblingReported | PR #950 Roadster fixture. Its clock stub is not authoritative |
