@@ -21,7 +21,7 @@ import Testing
 
 @Suite struct TenTabRowTests {
     @Test func defaultRowIsThirteenWithTilingSecondAgentsThirdAndScribeLast() {
-        // To-do left the primary row for the shared daily logos; thirteen tabs stay in defaultRow.
+        // To-do left the primary row; thirteen tabs stay in defaultRow. Calendar, Weather, and To-do sit to the right of the capsule.
         #expect(TopBarLayout.defaultRow.count == 13)
         #expect(!TopBarLayout.defaultRow.contains(.todo))
         #expect(TopBarLayout.defaultRow[1] == .tiling)

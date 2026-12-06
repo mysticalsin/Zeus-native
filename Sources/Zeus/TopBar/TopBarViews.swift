@@ -280,6 +280,7 @@ struct TopBarHeader: View {
 
     /// Glance's layout: the menu-bar row stays clear around the notch (Mini ZEUS sits left of it),
     /// and the tabs live in one glass capsule just under it, the selected one showing its name.
+    /// Calendar, Weather, and To-do sit to the right of that capsule, in that order. They are not a second capsule.
     /// Glance's tab row (TOPBAR-SPEC §3): one 34 pt capsule of mono icons on white 10 %, the
     /// selected tab on an 80 x 28 pill with its name, plain grey counts, and only a 30 pt
     /// "more" circle on the right. The notch row above stays empty.
@@ -287,19 +288,24 @@ struct TopBarHeader: View {
         if topBar.tabEditing {
             TabEditorRow(topBar: topBar)
         } else {
-        let quickTabs = dailyQuickTabs
+        let placement = TopBarCapsulePlacement.split(
+            tabs: topBar.layout.tabs,
+            selected: topBar.selectedTab,
+            snapshot: TopBarStyle.isSnapshot
+        )
         let hasEarbuds = topBar.earbudsStatus != nil
-        let tight = !quickTabs.isEmpty || hasEarbuds
-        let crowded = !quickTabs.isEmpty && hasEarbuds
+        let hasSide = !placement.inside.isEmpty || !placement.right.isEmpty
+        let tight = hasSide || hasEarbuds
+        let crowded = hasSide && hasEarbuds
         let mainSpacing: CGFloat = crowded ? 2 : (tight ? 3 : 5)
         let compactPadding: CGFloat = crowded ? 3 : (tight ? 4 : 6)
         let quickWidth: CGFloat = crowded ? 20 : 22
         let circleSize: CGFloat = crowded ? 28 : GlanceTopBar.moreSize
         HStack(spacing: crowded ? 4 : (tight ? 5 : 6)) {
-            // One continuous capsule: primary tabs + daily logos (Today/Music/Calendar/To-do/Weather).
+            // One capsule. Today and Music stay in it when the primary row omitted them.
             HStack(spacing: mainSpacing) {
-                ForEach(rowTabs) { tab in item(tab, unselectedPadding: compactPadding) }
-                ForEach(quickTabs) { tab in quickItem(tab, width: quickWidth) }
+                ForEach(placement.capsule) { tab in item(tab, unselectedPadding: compactPadding) }
+                ForEach(placement.inside) { tab in logoItem(tab, width: quickWidth, unselectedPadding: compactPadding) }
             }
             .padding(.horizontal, GlanceTopBar.capsuleInset.width)
             .padding(.vertical, GlanceTopBar.capsuleInset.height)
@@ -308,6 +314,17 @@ struct TopBarHeader: View {
             .overlay(Capsule().strokeBorder(GlanceTint.capsuleRim, lineWidth: 1))
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Top bar tabs")
+            if !placement.right.isEmpty {
+                // Calendar, then Weather, then To-do. Beside the capsule, not inside it, and not a second capsule.
+                HStack(spacing: mainSpacing) {
+                    ForEach(placement.right) { tab in
+                        logoItem(tab, width: quickWidth, unselectedPadding: compactPadding)
+                    }
+                }
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("Calendar, Weather, and To-do")
+                .accessibilityIdentifier("notch.right-of-capsule")
+            }
             Spacer(minLength: 0)
             if let earbuds = topBar.earbudsStatus {
                 HStack(spacing: 4) {
@@ -321,7 +338,7 @@ struct TopBarHeader: View {
                 }
                 .padding(.horizontal, 6)
                 .frame(height: 24)
-                .frame(maxWidth: quickTabs.isEmpty ? 148 : 96)
+                .frame(maxWidth: hasSide ? 96 : 148)
                 .layoutPriority(1)
                 .background(Capsule().fill(Color.white.opacity(0.08)))
                 .overlay(Capsule().strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
@@ -384,17 +401,14 @@ struct TopBarHeader: View {
         .accessibilityAction { action() }
     }
 
-    /// At most fourteen tabs, in your order; the selected one always shows.
-    private var rowTabs: [TopBarTab] {
-        GlanceTabRow.visible(topBar.layout.tabs, selected: topBar.selectedTab)
-    }
-
-    /// Daily-driver tabs kept one click away in the same capsule when omitted from the default row.
-    /// To-do sits here with Music/Calendar/Weather so the checklist is not duplicated in the primary row.
-    private var dailyQuickTabs: [TopBarTab] {
-        guard !TopBarStyle.isSnapshot else { return [] }
-        let wanted: [TopBarTab] = [.today, .music, .calendar, .todo, .weather]
-        return wanted.filter { !rowTabs.contains($0) }
+    /// A logo beside or inside the capsule: the selected one shows its name, the others stay an icon.
+    @ViewBuilder
+    private func logoItem(_ tab: TopBarTab, width: CGFloat, unselectedPadding: CGFloat) -> some View {
+        if topBar.selectedTab == tab {
+            item(tab, unselectedPadding: unselectedPadding)
+        } else {
+            quickItem(tab, width: width)
+        }
     }
 
     private func quickItem(_ tab: TopBarTab, width: CGFloat = 24) -> some View {

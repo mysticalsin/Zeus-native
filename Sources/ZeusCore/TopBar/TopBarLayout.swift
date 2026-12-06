@@ -98,8 +98,8 @@ public struct TopBarLayout: Codable, Equatable, Sendable {
     /// Home, Chat, Alerts, Clipboard, Shelf, then Zeus To-do and Murmure.
     public static let glanceSeven: [TopBarTab] = [.home, .chat, .notifications, .clipboard, .shelf, .todo, .dictation]
     /// Primary row: Home, Tiling, Agents, Chat, Alerts, Clipboard, Shelf, Murmure, Teleprompter,
-    /// Insomnia, Polyglot, Recordly and Scribe. Today/Music/Calendar/To-do/Weather join the same
-    /// top-bar capsule when omitted here, so the checklist glyph is not duplicated in the row.
+    /// Insomnia, Polyglot, Recordly and Scribe. Today and Music join this one capsule when omitted
+    /// here. Calendar, Weather, and To-do stay off the row; the header places them to its right.
     public static let defaultRow: [TopBarTab] = [
         .home, .tiling, .agents, .chat, .notifications, .clipboard, .shelf, .dictation,
         .teleprompter, .insomnia, .polyglot, .recordly, .scribe,
@@ -145,9 +145,9 @@ public struct TopBarLayout: Codable, Equatable, Sendable {
         TopBarLayout(tabs: tabs + [.tiling].filter { !tabs.contains($0) }).defaultRowOrdered()
     }
 
-    /// One-time upgrade: drop To-do and the other daily-quick tabs from the saved primary row.
-    /// The same top-bar capsule still surfaces Today/Music/Calendar/To-do/Weather via
-    /// `dailyQuickTabs` even when they are off in Settings › Top Bar, without a duplicate checklist.
+    /// One-time upgrade: drop To-do and the other daily tabs from the saved primary row so the
+    /// checklist is not duplicated. Calendar, Weather, and To-do are drawn to the right of the one
+    /// capsule. Today and Music stay inside it. Reminders stays off both.
     public func upgradedToDailyTodoRow() -> TopBarLayout {
         let daily: Set<TopBarTab> = [.today, .music, .calendar, .todo, .weather, .reminders]
         return TopBarLayout(tabs: tabs.filter { !daily.contains($0) }).defaultRowOrdered()
