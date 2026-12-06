@@ -48,6 +48,26 @@ public enum EarbudsCuePolicyBox {
         }
     }
 
+    /// The occupant an offer decides against.
+    ///
+    /// A protected cue and any other visible cue stay in front of the remembered device.
+    /// A remembered earbuds id that trims to blank is an empty session, and an empty
+    /// session does not adopt a visible earbuds cue. A clear notch keeps a remembered
+    /// device whose id still has a scalar after the trim, so a levels update can return
+    /// after the cue times out. A zero-width space stays in that id.
+    public static func sessionOccupant(visible: EarbudsCueOccupant, remembered: EarbudsCueOccupant) -> EarbudsCueOccupant {
+        switch visible {
+        case .protected, .other:
+            return visible
+        case .none, .earbuds:
+            break
+        }
+        if case .earbuds(let id, _, _) = remembered, !trimmedID(id).isEmpty {
+            return remembered
+        }
+        return .none
+    }
+
     /// A blank id is refused. A levels update stays on the connected cue of the same id.
     /// A connect or a disconnect may replace an ordinary cue. A protected cue is never covered.
     public static func mayShow(_ cue: EarbudsCueShow, over current: EarbudsCueOccupant) -> Bool {

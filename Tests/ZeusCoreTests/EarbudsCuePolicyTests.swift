@@ -66,6 +66,42 @@ struct EarbudsCuePolicyTests {
         #expect(EarbudsCuePolicy.mayShow(show(.connected, id: "device-1"), over: .none) == true)
     }
 
+    @Test func anEmptySessionDoesNotAdoptAVisibleCueAndAClearNotchKeepsTheDevice() {
+        let placeholder = EarbudsCueOccupant.earbuds(id: "shown", name: "", connected: true)
+        let blanks = ["", " ", "\n", "\t", "\u{00A0}", "\u{3000}", "\u{000B}", " \n\t\u{3000}"]
+        #expect(EarbudsCuePolicy.sessionOccupant(visible: placeholder, remembered: .none) == .none)
+        #expect(EarbudsCuePolicyBox.sessionOccupant(visible: .none, remembered: .none) == .none)
+        for id in blanks {
+            let blank = EarbudsCueOccupant.earbuds(id: id, name: "Left Bud", connected: true)
+            #expect(EarbudsCuePolicy.sessionOccupant(visible: placeholder, remembered: blank) == .none)
+            #expect(EarbudsCuePolicy.sessionOccupant(visible: .none, remembered: blank) == .none)
+            let occupant = EarbudsCuePolicy.sessionOccupant(visible: placeholder, remembered: blank)
+            #expect(EarbudsCuePolicy.mayShow(show(.levels, id: "shown"), over: occupant) == false)
+            #expect(EarbudsCuePolicy.mayShow(show(.levels, id: id), over: occupant) == false)
+        }
+
+        let padded = EarbudsCueOccupant.earbuds(id: " device-1 ", name: "Left Bud", connected: true)
+        #expect(EarbudsCuePolicy.sessionOccupant(visible: .none, remembered: padded) == padded)
+        #expect(EarbudsCuePolicy.sessionOccupant(visible: placeholder, remembered: padded) == padded)
+        #expect(EarbudsCuePolicy.mayShow(show(.levels, id: "device-1"), over: padded) == true)
+        #expect(EarbudsCuePolicy.mayShow(show(.levels, id: "device-2"), over: padded) == false)
+        #expect(EarbudsCuePolicy.mayShow(show(.levels, id: " \n"), over: padded) == false)
+
+        let gone = EarbudsCueOccupant.earbuds(id: "device-1", name: "Left Bud", connected: false)
+        #expect(EarbudsCuePolicy.sessionOccupant(visible: .none, remembered: gone) == gone)
+        #expect(EarbudsCuePolicy.mayShow(show(.levels), over: gone) == false)
+
+        let zero = EarbudsCueOccupant.earbuds(id: "\u{200B}device-1", name: "Left Bud", connected: true)
+        #expect(EarbudsCuePolicy.sessionOccupant(visible: .none, remembered: zero) == zero)
+        #expect(EarbudsCuePolicy.mayShow(show(.levels, id: " \u{200B}device-1 "), over: zero) == true)
+        #expect(EarbudsCuePolicy.mayShow(show(.levels, id: "device-1"), over: zero) == false)
+
+        let connected = EarbudsCueOccupant.earbuds(id: "device-1", name: "Left Bud", connected: true)
+        #expect(EarbudsCuePolicy.sessionOccupant(visible: .protected(.volume), remembered: connected) == .protected(.volume))
+        #expect(EarbudsCuePolicy.sessionOccupant(visible: .other, remembered: connected) == .other)
+        #expect(EarbudsCuePolicy.mayShow(show(.connected, id: "device-1"), over: .none) == true)
+    }
+
     @Test func durationsAreFourSecondsConnectedAndThreeDisconnected() {
         #expect(EarbudsCuePolicy.duration(.connected) == 4)
         #expect(EarbudsCuePolicy.duration(.levels) == 4)

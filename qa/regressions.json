@@ -10516,6 +10516,18 @@
         "file": "Tests/ZeusCoreTests/OpenPanelFitTests.swift",
         "function": "anApprovalShrinksThePageBeforeYieldingTheNotchDropAndStaysInsideTheWindow"
       }
+    },
+    {
+      "id": "REG-1481",
+      "failure": "An empty Canopy session treated a visible earbuds cue as the connected device, and a clear notch forgot the device the session still remembered. A blank id could also publish levels before the refusal.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-regressions",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/EarbudsCuePolicyTests.swift",
+        "function": "anEmptySessionDoesNotAdoptAVisibleCueAndAClearNotchKeepsTheDevice"
+      }
     }
   ]
 }
