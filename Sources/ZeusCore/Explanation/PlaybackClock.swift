@@ -6,15 +6,35 @@ import Foundation
 ///
 /// PR #947 schedules TalkDraw with `ExplainBeatSchedule` and sentence-start wall
 /// timestamps. PR #948 owns Speech `PlaybackClock` and `CueScheduler`; those names stay
-/// there. This scene uses `FixturePlaybackClock` and `ExplainCueScheduler`. Neither is
-/// an AVAudioEngine timeline, and a measurement on this clock is not a hardware percentile.
+/// there. This scene uses `FixturePlaybackClock` and `ExplainCueScheduler`. Pass 2
+/// (`PlaybackClockLiveAlignment`) places this playhead from a caller-supplied media
+/// position and retimes word cues from caller-supplied marks. Neither the clock nor
+/// that pass reads an AVAudioEngine timeline or calls a provider. A measurement on
+/// this clock is not a hardware percentile.
 public enum PlaybackClockStub {
     public static let source = "stub-pending-voice-clock"
     public static let note = """
-    PlaybackClock is stubbed. PR #947 does not provide one; it uses ExplainBeatSchedule \
-    and wall-clock sentence starts for the six-mark TalkDraw overlay. This clock advances \
-    only when a test calls advance or seek. Live provider playback was not run.
+    PlaybackClock advances only when a test calls advance, seek, or align. \
+    Align takes a caller-supplied media position and does not read a player. \
+    Pass 2 applies caller-supplied word marks. A partial mark set falls that \
+    chunk back to the phrase start. Live provider playback was not run.
     """
+}
+
+/// A media position the caller already measured.
+/// Constructing one does not read a player, a wall clock, or a provider.
+public struct PlaybackClockObservation: Equatable, Sendable {
+    public var mediaPosition: Double
+    public var rate: Double
+    public var paused: Bool
+    public var buffering: Bool
+
+    public init(mediaPosition: Double, rate: Double = 1, paused: Bool = false, buffering: Bool = false) {
+        self.mediaPosition = mediaPosition
+        self.rate = rate
+        self.paused = paused
+        self.buffering = buffering
+    }
 }
 
 public struct PlaybackClockSample: Equatable, Sendable {
@@ -50,6 +70,30 @@ public struct FixturePlaybackClock: Equatable, Sendable {
     public mutating func resume() { sample.paused = false }
 
     public mutating func setBuffering(_ buffering: Bool) { sample.buffering = buffering }
+
+    /// Places the playhead at `origin + mediaPosition`.
+    /// A clock that is already paused or buffering ignores another held observation,
+    /// so a queued sample cannot run ahead. A playing observation releases the hold
+    /// and takes the new time. A non-finite or negative position leaves the clock unchanged.
+    public mutating func align(to observation: PlaybackClockObservation, origin: Double) {
+        guard observation.mediaPosition.isFinite, observation.mediaPosition >= 0,
+              origin.isFinite, origin >= 0 else { return }
+        let next = origin + observation.mediaPosition
+        guard next.isFinite else { return }
+        let holding = sample.paused || sample.buffering
+        let nextHolding = observation.paused || observation.buffering
+        if holding && nextHolding {
+            sample.paused = observation.paused
+            sample.buffering = observation.buffering
+            return
+        }
+        sample.presentationTime = next
+        if observation.rate.isFinite, observation.rate > 0, observation.rate <= 4 {
+            sample.rate = observation.rate
+        }
+        sample.paused = observation.paused
+        sample.buffering = observation.buffering
+    }
 
     /// Ignores a non-finite, non-positive, or above-4 rate and keeps the previous rate.
     public mutating func setRate(_ rate: Double) {

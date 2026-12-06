@@ -7,7 +7,8 @@ import Foundation
 /// and nothing here claims an ordinary Roadster has a verified hover capability.
 ///
 /// Timing uses `FixturePlaybackClock`. Phrase chunks are the master boundaries. Two beats also
-/// carry fixture word marks. That is not a live provider alignment.
+/// carry fixture word marks. Pass 2 can replace those marks with caller-supplied times.
+/// The golden report still records that no live provider was run.
 public enum RoadsterFixture {
     public static let prompt = "How could a Tesla Roadster appear to fly?"
     public static let canvasWidth = 1280.0
@@ -253,6 +254,11 @@ public struct RoadsterPlayer: Equatable, Sendable {
         get { player.clock }
         set { player.clock = newValue }
     }
+    public var liveMarks: [String: [ExplanationAlignmentMark]] {
+        get { player.liveMarks }
+        set { player.liveMarks = newValue }
+    }
+    public func liveAlignment() -> PlaybackClockLiveAlignment.Report { player.liveAlignment() }
     public var reduceMotion: Bool {
         get { player.reduceMotion }
         set { player.reduceMotion = newValue }

@@ -31,7 +31,9 @@ public struct SystemSpeechMarkerFact: Equatable, Sendable {
 /// one whitespace-delimited word. The time is the caller's measured time.
 /// A word with no word fact is left out. No time is invented from a word count.
 /// Sentence and phoneme facts are ignored. Nothing here calls the synthesizer,
-/// reads a clock, or opens a connection. The marks are not applied to playback.
+/// reads a clock, or opens a connection.
+/// `wordMarks` uses a dense index and is not applied to playback.
+/// `playbackMarks` keeps the utterance word index for PlaybackClock live alignment.
 /// A blank is read from `SystemSpeechMarkerAlignmentBox`.
 public enum SystemSpeechMarkerAlignment {
     public static let maxMarks = 4_096
@@ -43,6 +45,35 @@ public enum SystemSpeechMarkerAlignment {
         markers: [SystemSpeechMarkerFact],
         duration: Double
     ) -> [ExplanationAlignmentMark] {
+        selected(text: text, markers: markers, duration: duration).enumerated().map { offset, mark in
+            ExplanationAlignmentMark(wordIndex: offset, start: mark.start, end: mark.end)
+        }
+    }
+
+    /// Same measured times as `wordMarks`, with `wordIndex` equal to the utterance word.
+    /// A missing word leaves a gap, so a cue for that word does not land on a later token.
+    /// This does not call the synthesizer.
+    public static func playbackMarks(
+        text: String,
+        markers: [SystemSpeechMarkerFact],
+        duration: Double
+    ) -> [ExplanationAlignmentMark] {
+        selected(text: text, markers: markers, duration: duration).map { mark in
+            ExplanationAlignmentMark(wordIndex: mark.utteranceIndex, start: mark.start, end: mark.end)
+        }
+    }
+
+    private struct SelectedMark {
+        var utteranceIndex: Int
+        var start: Double
+        var end: Double
+    }
+
+    private static func selected(
+        text: String,
+        markers: [SystemSpeechMarkerFact],
+        duration: Double
+    ) -> [SelectedMark] {
         guard text.utf8.count <= maxTextBytes, markers.count <= maxMarkers,
               duration.isFinite, duration > 0 else { return [] }
         let spans = wordSpans(in: text)
@@ -69,7 +100,7 @@ public enum SystemSpeechMarkerAlignment {
             }
         }
         let kept = chosen.keys.sorted().prefix(maxMarks)
-        var marks: [ExplanationAlignmentMark] = []
+        var marks: [SelectedMark] = []
         var previousEnd = 0.0
         for (offset, wordIndex) in kept.enumerated() {
             guard let choice = chosen[wordIndex] else { continue }
@@ -81,7 +112,7 @@ public enum SystemSpeechMarkerAlignment {
             }
             let start = min(max(choice.time, previousEnd), duration)
             let end = min(max(nextTime, start), duration)
-            marks.append(ExplanationAlignmentMark(wordIndex: marks.count, start: start, end: end))
+            marks.append(SelectedMark(utteranceIndex: wordIndex, start: start, end: end))
             previousEnd = end
         }
         return marks

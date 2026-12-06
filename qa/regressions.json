@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1151",
+      "failure": "A partial live word-mark set kept the fixture time for the missing word, or a caller-supplied playhead was treated as a provider playback run.",
+      "features": ["F09"],
+      "check": "portable-roadster-visuals",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/PlaybackClockLiveAlignmentTests.swift",
+        "function": "aPartialLiveMarkSetFallsTheChunkBackToThePhrase"
+      }
     }
   ]
 }
