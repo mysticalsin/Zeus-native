@@ -3513,7 +3513,7 @@
         {
           "id": "F09.voice-visual-scene",
           "check": "portable-voice-visual",
-          "acceptance": "A t89u visualCue decodes only known fields, kinds, and operations. A sequence gap, a conflicting duplicate, a nonfinite number, an unknown operation, a URL asset, and a chart with no values do not change the scene. An assistant patch of a user-owned object is refused. A wire upsert cannot mint or escalate owner user, so clear and cancel do not keep that mark. An event past the byte limit is refused. Clearing the turn scope keeps a user mark and a persistent mark. Cancellation drops later cues. The fake clock advances only by samples: a phrase starts at its sample boundary, pause holds the playhead, a late cue reports lateness, and a cancelled generation drops the cue. A bare why question is not a local explain, so a speculative brain run can revise it; explain why still draws. This does not play audio, draw a window, or measure HeyClicky.",
+          "acceptance": "A t89u visualCue decodes only known fields, kinds, and operations. A sequence gap, a conflicting duplicate, a nonfinite number, an unknown operation, a URL asset, and a chart with no values do not change the scene. An assistant patch of a user-owned object is refused. A wire upsert cannot mint or escalate owner user, so clear and cancel do not keep that mark. An event past the byte limit is refused. Clearing the turn scope keeps a user mark and a persistent mark. Cancellation drops later cues. The composer wire outline sits 2 pt outside caller bounds, measures that edge deviation, keeps the pill off the field, treats a shared edge as not covering, and shows the mark whole when Reduce Motion is on. The fake clock advances only by samples: a phrase starts at its sample boundary, pause holds the playhead, a late cue reports lateness, and a cancelled generation drops the cue. A bare why question is not a local explain, so a speculative brain run can revise it; explain why still draws. This does not play audio, draw a window, or measure HeyClicky.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/VoiceVisualSceneTests.swift",
@@ -3558,6 +3558,14 @@
             {
               "file": "Tests/ZeusCoreTests/VoiceVisualFixtureTests.swift",
               "function": "theComposerOutlineHugsCallerBoundsAndDoesNotSend"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceVisualFixtureTests.swift",
+              "function": "reducedMotionShowsTheComposerOutlineOutsideTheField"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceVisualFixtureTests.swift",
+              "function": "aSharedEdgeDoesNotCoverTheComposerField"
             },
             {
               "file": "Tests/ZeusCoreTests/VoiceVisualFixtureTests.swift",

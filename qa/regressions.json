@@ -9567,6 +9567,16 @@
       }
     },
     {
+      "id": "REG-1420",
+      "failure": "The composer wire outline reported a 2 pt offset without placing the stroke outside the field, so the pill could sit on the control and Reduce Motion still revealed over 400 ms.",
+      "features": ["F09"],
+      "check": "portable-voice-visual",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceVisualFixtureTests.swift",
+        "function": "reducedMotionShowsTheComposerOutlineOutsideTheField"
+      }
+    },
+    {
       "id": "REG-1150",
       "failure": "A Roadster explanation could not show a ramp jump as a ballistic arc distinct from a hypothetical hover, or a follow-up could rebuild the scene instead of scaling the upward arrow. The fixture clock now admits those marks in speech order and the patch keeps every other object.",
       "features": ["F09"],

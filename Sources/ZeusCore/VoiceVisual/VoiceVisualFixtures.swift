@@ -236,52 +236,111 @@ public struct VoiceVisualComposerOutline: Equatable, Sendable {
     public var strokeWidthPt: Double
     public var cornerRadiusPt: Double
     public var offsetPt: Double
+    public var medianEdgeDeviationPt: Double
+    public var maxEdgeDeviationPt: Double
     public var pillText: String
     public var pillU: Double
     public var pillV: Double
+    public var pillCoversField: Bool
+    public var reduceMotion: Bool
     public var passiveClickThrough: Bool
     public var sendsMessage: Bool
     public var events: [VoiceVisualEvent]
 }
 
 public enum VoiceVisualComposerFixture {
+    /// Wire-sample offset. The stroke center sits this far outside every edge of the field.
     public static let offsetPt = 2.0
+    public static let strokeWidthPt = 2.0
     public static let pillText = "Message Zeus"
+    public static let compactPillText = "Message"
     public static let stroke = "#E34242"
+    public static let pillGapPt = 8.0
+    public static let pillWidthPt = 112.0
+    public static let pillHeightPt = 24.0
+    public static let compactPillWidthPt = 72.0
+    public static let compactPillHeightPt = 20.0
+    public static let frameDescription = "Red outline around the Message Zeus field. Typing still reaches the field."
 
-    /// The outline sits `offsetPt` outside every edge of the grounded control.
-    public static func edgeDeviationPt() -> (median: Double, max: Double) {
-        (offsetPt, offsetPt)
+    /// Measured from the outline that was built. A constant is not a measurement.
+    public static func edgeDeviationPt(_ outline: VoiceVisualComposerOutline) -> (median: Double, max: Double) {
+        (outline.medianEdgeDeviationPt, outline.maxEdgeDeviationPt)
     }
 
-    public static func outline(grounding: VoiceVisualComposerGrounding, displayWidth: Double, displayHeight: Double, originX: Double = 0, originY: Double = 0, atMs: Int = 0, sessionId: String = "s1", turnId: String = "t1", generationId: String = "g1") throws -> VoiceVisualComposerOutline {
+    /// A shared edge is not a cover. Overlap is strict, so a pill can sit against the field.
+    public static func fieldOverlap(pillX: Double, pillY: Double, pillWidth: Double, pillHeight: Double, fieldX: Double, fieldY: Double, fieldWidth: Double, fieldHeight: Double) -> Bool {
+        let values = [pillX, pillY, pillWidth, pillHeight, fieldX, fieldY, fieldWidth, fieldHeight]
+        guard values.allSatisfy(\.isFinite), pillWidth > 0, pillHeight > 0, fieldWidth > 0, fieldHeight > 0 else { return true }
+        return pillX < fieldX + fieldWidth && fieldX < pillX + pillWidth && pillY < fieldY + fieldHeight && fieldY < pillY + pillHeight
+    }
+
+    public static func outline(grounding: VoiceVisualComposerGrounding, displayWidth: Double, displayHeight: Double, originX: Double = 0, originY: Double = 0, atMs: Int = 0, reduceMotion: Bool = false, sessionId: String = "s1", turnId: String = "t1", generationId: String = "g1") throws -> VoiceVisualComposerOutline {
         guard displayWidth > 0, displayHeight > 0, [displayWidth, displayHeight, originX, originY].allSatisfy(\.isFinite) else {
             throw VoiceVisualFailure.outOfRange("display")
         }
         let localX = grounding.x - originX
         let localY = grounding.y - originY
-        let above = (localY - 28) / displayHeight
-        let below = (localY + grounding.height + 28) / displayHeight
-        let v = above >= 0.02 ? above : below
-        let u = (localX + grounding.width / 2) / displayWidth
-        guard u >= 0, u <= 1, v >= 0, v <= 1 else { throw VoiceVisualFailure.outOfRange("pill") }
-        let composer = (u0: localX / displayWidth, v0: localY / displayHeight, u1: (localX + grounding.width) / displayWidth, v1: (localY + grounding.height) / displayHeight)
-        let covers = u >= composer.u0 && u <= composer.u1 && v >= composer.v0 && v <= composer.v1
-        guard !covers else { throw VoiceVisualFailure.outOfRange("pill") }
+        guard localX >= 0, localY >= 0, localX + grounding.width <= displayWidth, localY + grounding.height <= displayHeight else {
+            throw VoiceVisualFailure.outOfRange("grounding")
+        }
+        let left = localX - offsetPt
+        let top = localY - offsetPt
+        let right = localX + grounding.width + offsetPt
+        let bottom = localY + grounding.height + offsetPt
+        guard left >= 0, top >= 0, right <= displayWidth, bottom <= displayHeight else {
+            throw VoiceVisualFailure.outOfRange("outline")
+        }
+        let outlineWidth = right - left
+        let outlineHeight = bottom - top
+        let radius = min(grounding.cornerRadiusPt + offsetPt, min(outlineWidth, outlineHeight) / 2, VoiceVisualLimits.maxCornerRadiusPt)
+        let deviations = [localX - left, localY - top, right - (localX + grounding.width), bottom - (localY + grounding.height)].sorted()
+        let median = (deviations[1] + deviations[2]) / 2
+        let placed = try placePill(fieldX: localX, fieldY: localY, fieldWidth: grounding.width, fieldHeight: grounding.height, displayWidth: displayWidth, displayHeight: displayHeight)
+        let points = [
+            VoiceVisualPoint(u: left / displayWidth, v: top / displayHeight),
+            VoiceVisualPoint(u: right / displayWidth, v: top / displayHeight),
+            VoiceVisualPoint(u: right / displayWidth, v: bottom / displayHeight),
+            VoiceVisualPoint(u: left / displayWidth, v: bottom / displayHeight),
+        ]
+        let motionMs = reduceMotion ? 0 : 400
         let frame = VoiceVisualObject(id: "composer-frame", revision: 1, owner: .assistant, scope: .turn, kind: .frame,
                                        anchor: VoiceVisualAnchor(kind: .target, targetId: grounding.targetId, captureRevision: grounding.captureRevision),
-                                       style: VoiceVisualStyle(stroke: stroke, strokeWidthPt: 2, cornerRadiusPt: grounding.cornerRadiusPt),
-                                       accessibleDescription: "Outline of the message composer")
+                                       style: VoiceVisualStyle(stroke: stroke, strokeWidthPt: strokeWidthPt, cornerRadiusPt: radius),
+                                       points: points, accessibleDescription: frameDescription)
         let pill = VoiceVisualObject(id: "composer-pill", revision: 1, owner: .assistant, scope: .turn, kind: .pill,
-                                      anchor: VoiceVisualAnchor(kind: .normalized, u: u, v: v),
-                                      text: pillText, accessibleDescription: pillText)
-        let cue = VoiceVisualCue(cueId: "composer-outline", phraseId: "composer", atMs: atMs, durationMs: 400, ops: [
-            .upsert(frame), .upsert(pill), .reveal(objectId: frame.id, durationMs: 400),
+                                      anchor: VoiceVisualAnchor(kind: .normalized, u: placed.u, v: placed.v),
+                                      text: placed.text, accessibleDescription: placed.text)
+        let cue = VoiceVisualCue(cueId: "composer-outline", phraseId: "composer", atMs: atMs, durationMs: motionMs, ops: [
+            .upsert(frame), .upsert(pill),
+            .reveal(objectId: frame.id, durationMs: motionMs),
+            .reveal(objectId: pill.id, durationMs: motionMs),
         ])
         let event = VoiceVisualEvent(sessionId: sessionId, turnId: turnId, generationId: generationId, sequence: 0, type: .visualCue, payload: .cue(cue))
-        return VoiceVisualComposerOutline(stroke: stroke, strokeWidthPt: 2, cornerRadiusPt: grounding.cornerRadiusPt,
-                                           offsetPt: offsetPt, pillText: pillText, pillU: u, pillV: v,
-                                           passiveClickThrough: true, sendsMessage: false, events: [event])
+        return VoiceVisualComposerOutline(stroke: stroke, strokeWidthPt: strokeWidthPt, cornerRadiusPt: radius,
+                                           offsetPt: offsetPt, medianEdgeDeviationPt: median, maxEdgeDeviationPt: deviations[3],
+                                           pillText: placed.text, pillU: placed.u, pillV: placed.v, pillCoversField: false,
+                                           reduceMotion: reduceMotion, passiveClickThrough: true, sendsMessage: false, events: [event])
+    }
+
+    /// Above, then below, then the sides. A compact label is used only when the full pill does not fit.
+    private static func placePill(fieldX: Double, fieldY: Double, fieldWidth: Double, fieldHeight: Double, displayWidth: Double, displayHeight: Double) throws -> (text: String, u: Double, v: Double) {
+        let sizes = [(pillWidthPt, pillHeightPt, pillText), (compactPillWidthPt, compactPillHeightPt, compactPillText)]
+        let midX = fieldX + fieldWidth / 2
+        let midY = fieldY + fieldHeight / 2
+        for (width, height, text) in sizes {
+            let origins = [
+                (midX - width / 2, fieldY - pillGapPt - height),
+                (midX - width / 2, fieldY + fieldHeight + pillGapPt),
+                (fieldX + fieldWidth + pillGapPt, midY - height / 2),
+                (fieldX - pillGapPt - width, midY - height / 2),
+            ]
+            for (x, y) in origins {
+                guard x >= 0, y >= 0, x + width <= displayWidth, y + height <= displayHeight else { continue }
+                guard !fieldOverlap(pillX: x, pillY: y, pillWidth: width, pillHeight: height, fieldX: fieldX, fieldY: fieldY, fieldWidth: fieldWidth, fieldHeight: fieldHeight) else { continue }
+                return (text, (x + width / 2) / displayWidth, (y + height / 2) / displayHeight)
+            }
+        }
+        throw VoiceVisualFailure.outOfRange("pill")
     }
 }
 
