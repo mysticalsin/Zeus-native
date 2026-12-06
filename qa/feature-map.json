@@ -457,7 +457,7 @@
       "kind": "portable",
       "tier": "contract",
       "group": "assistant-guidance",
-      "scope": "Screenshot walkthrough verification, approval and app-control gates, scene snapshot save/load/conflict, and memory, job, routine, and result-card records. No overlay, capture, microphone, network, or live app control."
+      "scope": "Screenshot walkthrough verification, surface guides for the top bar, Music, whiteboard marks, Today, stickies, and Clipboard, approval and app-control gates, scene snapshot save/load/conflict, and memory, job, routine, and result-card records. No overlay draw, capture, microphone, network, or live app control."
     },
     {
       "id": "portable-mac-utilities",
@@ -3250,6 +3250,45 @@
             {
               "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
               "function": "unscopedAccessibilityDoesNotRun"
+            }
+          ]
+        },
+        {
+          "id": "F09.surface-walkthroughs",
+          "check": "portable-assistant-guidance",
+          "acceptance": "Guides for the top bar, Music, the whiteboard marks (ring, arrow, ink, and card), Today, stickies, and Clipboard each start with a text alternative on every step. A verified look advances once. A pointer guess does not finish Music or the whiteboard. Play, skip, seek, erase, capture, paste, and clear do not complete a step. Automation does not press those controls. Soft Digests and Zeus Desk #754 are not surfaces. Reduced motion shows the first top-bar step at once. This portable contract does not run the Mac human-qa driver and is not tip-exact acceptance of a running app.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/SurfaceWalkthroughsTests.swift",
+              "function": "journeysCoverTopBarMusicWhiteboardAndRelatedSurfaces"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SurfaceWalkthroughsTests.swift",
+              "function": "aVerifiedJourneyFinishesOnce"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SurfaceWalkthroughsTests.swift",
+              "function": "aPointerGuessDoesNotFinishMusicOrTheWhiteboard"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SurfaceWalkthroughsTests.swift",
+              "function": "aClickDoesNotPlaySkipEraseOrCapture"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SurfaceWalkthroughsTests.swift",
+              "function": "automationDoesNotPressASurfaceControl"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SurfaceWalkthroughsTests.swift",
+              "function": "aControlFromAnotherSurfaceIsRefused"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SurfaceWalkthroughsTests.swift",
+              "function": "reducedMotionShowsTheTopBarAtOnce"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SurfaceWalkthroughsTests.swift",
+              "function": "cancelLeavesMusicUnpressed"
             }
           ]
         },

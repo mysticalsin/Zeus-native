@@ -65,11 +65,13 @@ public enum WalkthroughMachine {
         public var needsAccessibility: Bool
         /// Spoken and VoiceOver path when the mark cannot be seen.
         public var textAlternative: String
+        /// Surface guides leave this false. A revalidation then cannot press the control.
+        public var allowsAutomation: Bool
 
         public init(id: String, instruction: String, target: Target? = nil, expected: UserAction,
                     observation: Observation, timeoutMs: Int = 30_000, recovery: Recovery = .reground,
                     success: SuccessCondition = .verifiedObservation, needsAccessibility: Bool = false,
-                    textAlternative: String) {
+                    textAlternative: String, allowsAutomation: Bool = true) {
             self.id = id
             self.instruction = instruction
             self.target = target
@@ -80,6 +82,7 @@ public enum WalkthroughMachine {
             self.success = success
             self.needsAccessibility = needsAccessibility
             self.textAlternative = textAlternative
+            self.allowsAutomation = allowsAutomation
         }
     }
 
@@ -396,6 +399,11 @@ public enum WalkthroughMachine {
         guard live(state, revision: revision), let step = state.current, let target = step.target else {
             state.automationArmed = false
             return [.refuseAutomation("The step changed before automation ran."), .blocked("The step changed.")]
+        }
+        guard step.allowsAutomation else {
+            state.automationArmed = false
+            return [.refuseAutomation("This walkthrough only guides. It does not press the control."),
+                    .blocked("This walkthrough only guides.")]
         }
         guard target.id == targetID, target.captureRevision == captureRevision else {
             state.automationArmed = false

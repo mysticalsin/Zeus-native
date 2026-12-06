@@ -9575,6 +9575,46 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1417",
+      "failure": "A surface walkthrough finished from a pointer guess, or a verified look advanced the same step twice.",
+      "features": ["F09"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/SurfaceWalkthroughsTests.swift",
+        "function": "aPointerGuessDoesNotFinishMusicOrTheWhiteboard"
+      }
+    },
+    {
+      "id": "REG-1418",
+      "failure": "A click on Play or skip, a drag on the progress line, or a capture or erase name completed a surface step.",
+      "features": ["F09"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/SurfaceWalkthroughsTests.swift",
+        "function": "aClickDoesNotPlaySkipEraseOrCapture"
+      }
+    },
+    {
+      "id": "REG-1419",
+      "failure": "Automation pressed a top bar, Music, whiteboard, Today, stickies, or Clipboard control. Those guides only show the step.",
+      "features": ["F09"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/SurfaceWalkthroughsTests.swift",
+        "function": "automationDoesNotPressASurfaceControl"
+      }
+    },
+    {
+      "id": "REG-1420",
+      "failure": "A verified surface journey recorded a confirmation as a click, or a second confirmation added another receipt.",
+      "features": ["F09"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/SurfaceWalkthroughsTests.swift",
+        "function": "aVerifiedJourneyFinishesOnce"
+      }
     }
   ]
 }
