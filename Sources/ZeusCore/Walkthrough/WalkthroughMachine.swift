@@ -3,7 +3,9 @@ import Foundation
 /// Verified screenshot walkthrough. A ring, frame, or spoken line is guidance.
 /// The in-app click tour stays in `Walkthrough` / `WalkthroughSession`. This machine
 /// advances a step only after a verified action, or after the person confirms when
-/// observation is unavailable. It never invents a click receipt and never sends a message.
+/// observation is unavailable. A step that names a display stays there until the
+/// verified action is on that display. It never invents a click receipt and never sends a message.
+/// A portable display check is not a measured multi-display end-to-end pass.
 public enum WalkthroughMachine {
     public static let maxSteps = 15
 
@@ -44,11 +46,14 @@ public enum WalkthroughMachine {
         public var id: String
         public var captureRevision: Int
         public var windowID: String
+        /// 1-based display. Nil does not constrain which display can complete the step.
+        public var displayID: Int?
 
-        public init(id: String, captureRevision: Int, windowID: String) {
+        public init(id: String, captureRevision: Int, windowID: String, displayID: Int? = nil) {
             self.id = id
             self.captureRevision = captureRevision
             self.windowID = windowID
+            self.displayID = displayID
         }
     }
 
@@ -151,7 +156,7 @@ public enum WalkthroughMachine {
 
     public enum Event: Equatable, Sendable {
         case start
-        case verified(action: UserAction, targetID: String, captureRevision: Int, method: Observation, revision: Int)
+        case verified(action: UserAction, targetID: String, captureRevision: Int, method: Observation, revision: Int, displayID: Int?)
         case wrongAction(UserAction, revision: Int)
         case scrolled(revision: Int)
         case windowChanged(windowID: String, revision: Int)
@@ -174,7 +179,7 @@ public enum WalkthroughMachine {
     }
 
     public enum Effect: Equatable, Sendable {
-        case showGuidance(stepID: String, instruction: String, accessibilityLabel: String, immediate: Bool)
+        case showGuidance(stepID: String, instruction: String, accessibilityLabel: String, immediate: Bool, displayID: Int?)
         case askConfirmation(stepID: String, instruction: String, accessibilityLabel: String)
         case speak(String)
         case reground(String)
@@ -200,9 +205,9 @@ public enum WalkthroughMachine {
         switch event {
         case .start:
             return start(&state)
-        case .verified(let action, let targetID, let captureRevision, let method, let revision):
+        case .verified(let action, let targetID, let captureRevision, let method, let revision, let displayID):
             return verified(&state, action: action, targetID: targetID, captureRevision: captureRevision,
-                            method: method, revision: revision)
+                            method: method, revision: revision, displayID: displayID)
         case .wrongAction(_, let revision):
             return trouble(&state, .wrongAction, revision: revision)
         case .scrolled(let revision):
@@ -317,7 +322,7 @@ public enum WalkthroughMachine {
     }
 
     private static func verified(_ state: inout State, action: UserAction, targetID: String, captureRevision: Int,
-                                 method: Observation, revision: Int) -> [Effect] {
+                                 method: Observation, revision: Int, displayID: Int?) -> [Effect] {
         guard live(state, revision: revision) else { return [.blocked("That step already moved on.")] }
         // A wrong click, scroll, or ambiguous match stays on the step. A later verified
         // observation can still complete it. Permission, timeout, disappearance, a window
@@ -338,6 +343,9 @@ public enum WalkthroughMachine {
         if let target = step.target {
             guard target.id == targetID, target.captureRevision == captureRevision else {
                 return trouble(&state, .staleCapture, revision: revision, alreadyLive: true)
+            }
+            if let required = target.displayID, displayID != required {
+                return [.blocked("That click was on another display. The step stays here.")]
             }
         }
         return advance(&state, clickVerified: true, confirmedByUser: false, skipped: false)
@@ -462,7 +470,7 @@ public enum WalkthroughMachine {
         default:
             return [.showGuidance(stepID: step.id, instruction: step.instruction,
                                   accessibilityLabel: label(for: step, guide: state.guide),
-                                  immediate: state.guide.reduceMotion)]
+                                  immediate: state.guide.reduceMotion, displayID: step.target?.displayID)]
         }
     }
 

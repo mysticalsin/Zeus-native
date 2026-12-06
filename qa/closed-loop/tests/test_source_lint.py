@@ -211,6 +211,12 @@ class SourceLint(unittest.TestCase):
         self.assertIn("—", strip_trailing_comment('Text("see https://x.test — now") // ok'))
         self.assertNotIn("—", strip_trailing_comment('Text("ok") // https://x.test — note'))
 
+    def test_walkthrough_controller_does_not_advance_on_a_sleep(self):
+        path = ROOT / "Sources/Zeus/Mac/WalkthroughController.swift"
+        text = "\n".join(line for _, line in code_lines(path))
+        self.assertNotIn("Task.sleep", text)
+        self.assertNotIn("/ 15", text)
+
     def test_helper_is_nonisolated_and_covers_each_api(self):
         text = "\n".join(line for _, line in code_lines(HELPER))
         self.assertNotIn("@MainActor", text)

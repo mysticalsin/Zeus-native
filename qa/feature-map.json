@@ -3335,7 +3335,7 @@
         {
           "id": "F09.walkthrough-verification",
           "check": "portable-assistant-guidance",
-          "acceptance": "A screenshot walkthrough advances once after a verified action. A wrong click, scroll, window change, ambiguous control, permission denial, timeout, or disappearance does not advance. Unavailable observation asks for confirmation and does not invent a click receipt. Automation runs only after the current capture is revalidated. Each step has a text alternative, and reduced motion is immediate.",
+          "acceptance": "A screenshot walkthrough advances once after a verified action. A wrong click, scroll, window change, ambiguous control, permission denial, timeout, or disappearance does not advance. A verified action on another display does not advance, and the next guidance names that step's display. Unavailable observation asks for confirmation and does not invent a click receipt. Automation runs only after the current capture is revalidated. Each step has a text alternative, and reduced motion is immediate. This display check is not a measured multi-display end-to-end pass.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
@@ -3364,6 +3364,10 @@
             {
               "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
               "function": "aPointerGuessDoesNotAdvance"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
+              "function": "aClickOnAnotherDisplayDoesNotAdvance"
             },
             {
               "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
@@ -3459,6 +3463,33 @@
             {
               "file": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift",
               "function": "aDeviceJourneyStaysPutUntilTheRegroundedPress"
+            }
+          ]
+        },
+        {
+          "id": "F09.walkthrough-ax-display",
+          "check": "portable-assistant-guidance",
+          "acceptance": "A fresh accessibility read advances a walkthrough step only when that read still names one enabled, non-secret control on the step's display. A read of the same label on another display, a missing display, a click that is not on a display, a stale snapshot, two matches, a secure field, a changed window, a partial label, a dwell, a speech-length estimate, and a pointer with no read do not advance and do not invent a click receipt. These tests supply the reads. A Mac multi-display journey was not measured. This is not an end-to-end pass.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughAXVerifiedAdvanceTests.swift",
+              "function": "aFreshReadOnTheSameDisplayAdmitsTheStep"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughAXVerifiedAdvanceTests.swift",
+              "function": "aReadOnAnotherDisplayDoesNotAdmitTheStep"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughAXVerifiedAdvanceTests.swift",
+              "function": "aDwellPointerOrSpeechEstimateIsNotARead"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughAXVerifiedAdvanceTests.swift",
+              "function": "aMissingDisplayDoesNotAdmitTheStep"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughAXVerifiedAdvanceTests.swift",
+              "function": "twoControlsOrAHiddenFieldOrAStaleReadDoNotAdmitTheStep"
             }
           ]
         },
@@ -3707,11 +3738,15 @@
         },
         {
           "check": "portable-presentation",
-          "acceptance": "Old tour callbacks and late word timings cannot revive cancelled/replaced work.",
+          "acceptance": "Old tour callbacks and late word timings cannot revive cancelled/replaced work. A click on another display does not advance a step that names its display, and a label on the other display is not chosen when that display is not the step. This is not a measured multi-display end-to-end pass.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/WalkthroughRevisionTests.swift",
               "function": "lateClickCannotAdvanceAReplacementTourAtTheSameIndex"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughRevisionTests.swift",
+              "function": "aClickOnTheOtherDisplayDoesNotAdvance"
             },
             {
               "file": "Tests/ZeusCoreTests/SpeechTimelineTests.swift",

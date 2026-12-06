@@ -10516,6 +10516,42 @@
         "file": "Tests/ZeusCoreTests/OpenPanelFitTests.swift",
         "function": "anApprovalShrinksThePageBeforeYieldingTheNotchDropAndStaysInsideTheWindow"
       }
+    },
+    {
+      "id": "REG-1481",
+      "failure": "A verified walkthrough click on another display advanced the step, or the next guidance forgot that step's display.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
+        "function": "aClickOnAnotherDisplayDoesNotAdvance"
+      }
+    },
+    {
+      "id": "REG-1482",
+      "failure": "A walkthrough step advanced from a dwell, a speech-length estimate, a pointer, or an accessibility read of the same control on another display.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughAXVerifiedAdvanceTests.swift",
+        "function": "aReadOnAnotherDisplayDoesNotAdmitTheStep"
+      }
+    },
+    {
+      "id": "REG-1483",
+      "failure": "A walkthrough step that named a display advanced on a click from the other display, or took that display's control as its own.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-presentation",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughRevisionTests.swift",
+        "function": "aClickOnTheOtherDisplayDoesNotAdvance"
+      }
     }
   ]
 }

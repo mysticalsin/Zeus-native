@@ -22,10 +22,10 @@ import Testing
         var state = started([clickStep(), clickStep().withID("second")])
         let revision = state.revision
         let first = WalkthroughMachine.reduce(state, .verified(action: .click, targetID: "composer", captureRevision: 3,
-                                                               method: .accessibilityEvent, revision: revision))
+                                                               method: .accessibilityEvent, revision: revision, displayID: nil))
         state = first.state
         let again = WalkthroughMachine.reduce(state, .verified(action: .click, targetID: "composer", captureRevision: 3,
-                                                               method: .accessibilityEvent, revision: revision))
+                                                               method: .accessibilityEvent, revision: revision, displayID: nil))
         #expect(first.state.receipts == [WalkthroughMachine.Receipt(stepID: "outline", clickVerified: true, confirmedByUser: false, skipped: false)])
         #expect(first.state.index == 1)
         #expect(again.state.index == 1)
@@ -36,7 +36,7 @@ import Testing
     @Test func aLateVerificationCannotAdvanceTheNextStep() {
         let state = started([clickStep(), clickStep().withID("second")])
         let late = WalkthroughMachine.reduce(state, .verified(action: .click, targetID: "composer", captureRevision: 3,
-                                                             method: .resultingState, revision: state.revision + 9))
+                                                             method: .resultingState, revision: state.revision + 9, displayID: nil))
         #expect(late.state.index == 0)
         #expect(late.state.receipts.isEmpty)
     }
@@ -45,7 +45,7 @@ import Testing
         let state = started([clickStep(observation: .unavailable)])
         #expect(state.phase == .awaitingConfirmation)
         let forged = WalkthroughMachine.reduce(state, .verified(action: .click, targetID: "composer", captureRevision: 3,
-                                                               method: .unavailable, revision: state.revision))
+                                                               method: .unavailable, revision: state.revision, displayID: nil))
         #expect(forged.state.receipts.isEmpty)
         #expect(forged.state.index == 0)
         let confirmed = WalkthroughMachine.reduce(state, .userConfirmed(revision: state.revision))
@@ -127,7 +127,7 @@ import Testing
         let startedEffects = WalkthroughMachine.reduce(WalkthroughMachine.State(guide: state.guide), .start).effects
         #expect(startedEffects.contains(.showGuidance(stepID: "outline", instruction: "Click the composer",
                                                      accessibilityLabel: "Click the Message Zeus composer. Shown at once. Pause, skip, back, or cancel from the keyboard.",
-                                                     immediate: true)))
+                                                     immediate: true, displayID: nil)))
     }
 
     @Test func aPointerGuessDoesNotAdvance() {
@@ -143,7 +143,7 @@ import Testing
         step.success = .userConfirmation
         let state = started([step])
         let click = WalkthroughMachine.reduce(state, .verified(action: .click, targetID: "composer", captureRevision: 3,
-                                                              method: .accessibilityEvent, revision: state.revision))
+                                                              method: .accessibilityEvent, revision: state.revision, displayID: nil))
         #expect(click.state.receipts.isEmpty)
         let confirmed = WalkthroughMachine.reduce(state, .userConfirmed(revision: state.revision))
         #expect(confirmed.state.receipts.first?.confirmedByUser == true)
@@ -200,6 +200,45 @@ import Testing
         let scoped = WalkthroughMachine.reduce(needed, .authorizeScoped(.accessibility, scoped: true)).state
         let ran = WalkthroughMachine.reduce(scoped, .revalidateAutomation(targetID: "composer", captureRevision: 3, revision: scoped.revision))
         #expect(ran.effects.contains(.performAutomation(stepID: "outline", targetID: "composer", captureRevision: 3)))
+    }
+
+    @Test func aClickOnAnotherDisplayDoesNotAdvance() {
+        let here = WalkthroughMachine.Target(id: "share", captureRevision: 4, windowID: "main", displayID: 1)
+        let there = WalkthroughMachine.Target(id: "share", captureRevision: 4, windowID: "side", displayID: 2)
+        let first = WalkthroughMachine.Step(id: "one", instruction: "Click Share on this display", target: here,
+                                             expected: .click, observation: .accessibilityEvent,
+                                             textAlternative: "Click Share on the main display.")
+        let second = WalkthroughMachine.Step(id: "two", instruction: "Click Share on the other display", target: there,
+                                              expected: .click, observation: .accessibilityEvent,
+                                              textAlternative: "Click Share on the second display.")
+        let state = started([first, second])
+        let wrong = WalkthroughMachine.reduce(state, .verified(action: .click, targetID: "share", captureRevision: 4,
+                                                               method: .accessibilityEvent, revision: state.revision, displayID: 2))
+        #expect(wrong.state.index == 0)
+        #expect(wrong.state.receipts.isEmpty)
+        #expect(wrong.state.phase == .guiding)
+        #expect(wrong.effects.contains(.blocked("That click was on another display. The step stays here.")))
+        let omitted = WalkthroughMachine.reduce(state, .verified(action: .click, targetID: "share", captureRevision: 4,
+                                                                 method: .accessibilityEvent, revision: state.revision, displayID: nil))
+        #expect(omitted.state.index == 0)
+        #expect(omitted.state.receipts.isEmpty)
+        let right = WalkthroughMachine.reduce(state, .verified(action: .click, targetID: "share", captureRevision: 4,
+                                                               method: .accessibilityEvent, revision: state.revision, displayID: 1))
+        #expect(right.state.index == 1)
+        #expect(right.state.receipts.count == 1)
+        #expect(right.effects.contains(.showGuidance(stepID: "two", instruction: "Click Share on the other display",
+                                                     accessibilityLabel: "Click Share on the second display. Guidance only. Pause, skip, back, or cancel from the keyboard.",
+                                                     immediate: false, displayID: 2)))
+        let stale = WalkthroughMachine.reduce(right.state, .verified(action: .click, targetID: "share", captureRevision: 4,
+                                                                     method: .accessibilityEvent, revision: right.state.revision, displayID: 1))
+        #expect(stale.state.index == 1)
+        #expect(stale.state.receipts.count == 1)
+        #expect(stale.state.phase == .guiding)
+        let done = WalkthroughMachine.reduce(right.state, .verified(action: .click, targetID: "share", captureRevision: 4,
+                                                                    method: .accessibilityEvent, revision: right.state.revision, displayID: 2))
+        #expect(done.state.phase == .finished)
+        #expect(done.state.receipts.count == 2)
+        #expect(done.state.receipts.last?.clickVerified == true)
     }
 }
 

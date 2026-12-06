@@ -354,13 +354,14 @@ GROUPS = {
     # No overlay, capture, microphone, network, live Accessibility, or Totos run.
     "assistant-guidance": (
         core("Walkthrough/WalkthroughMachine.swift", "Walkthrough/WalkthroughAXVerifier.swift",
+             "Walkthrough/WalkthroughAXVerifiedAdvance.swift",
              "Walkthrough/WalkthroughPaths.swift", "TopBar/GlanceTopBar.swift", "TopBar/MotionTokens.swift",
              "Policy/PolicyEngine.swift", "Policy/ApprovalLedger.swift",
              "Persistence/SceneSnapshotStore.swift", "Persistence/AssistantMemoryGate.swift",
              "Persistence/AssistantJobLedger.swift", "Persistence/AssistantRoutineGate.swift",
              "Persistence/GuidancePrivacyLog.swift",
              "UserMemory.swift", "Intent/Utterance.swift", "Intent/WakePhrase.swift", "ZeusPaths.swift"),
-        tests("WalkthroughMachineTests", "WalkthroughAXVerifierTests", "WalkthroughPathTests", "PolicyEngineTests", "SceneSnapshotStoreTests",
+        tests("WalkthroughMachineTests", "WalkthroughAXVerifierTests", "WalkthroughAXVerifiedAdvanceTests", "WalkthroughPathTests", "PolicyEngineTests", "SceneSnapshotStoreTests",
               "AssistantRecordsTests"),
     ),
     # HeyClicky-like delivery record: matrix, budgets, parity refusal, and the clock seam.

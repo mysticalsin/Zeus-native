@@ -133,6 +133,18 @@
       "evidence_link": "qa/feature-map.json F09.walkthrough-verification"
     },
     {
+      "id": "F39",
+      "capability": "A walkthrough step advances only when a fresh accessibility read names that control on its own display",
+      "evidence": "proposed",
+      "implementation": "Sources/ZeusCore/Walkthrough/WalkthroughAXVerifiedAdvance.swift and Sources/Zeus/Mac/WalkthroughController.swift",
+      "normal_test": "Tests/ZeusCoreTests/WalkthroughAXVerifiedAdvanceTests.swift aFreshReadOnTheSameDisplayAdmitsTheStep",
+      "failure_test": "Tests/ZeusCoreTests/WalkthroughAXVerifiedAdvanceTests.swift aReadOnAnotherDisplayDoesNotAdmitTheStep",
+      "accessibility_test": "Tests/ZeusCoreTests/WalkthroughAXVerifiedAdvanceTests.swift aDwellPointerOrSpeechEstimateIsNotARead",
+      "measurement": "One matching read on the step display admits the step. A dwell, a speech-length estimate, a pointer, a missing display, and the same label on another display stay put and do not invent a click receipt. Swift 6.2.1 on Linux: assistant-guidance 67 tests in 5 suites passed, and presentation 40 tests in 6 suites passed. The reads were supplied by the tests. VoiceOver was not run. No Mac multi-display journey was measured. This is not an end-to-end pass.",
+      "status": "tested",
+      "evidence_link": "qa/feature-map.json F09.walkthrough-ax-display"
+    },
+    {
       "id": "F36",
       "capability": "Untrusted content, secrets, raw media, and private log bodies are refused",
       "evidence": "proposed",
