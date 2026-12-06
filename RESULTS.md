@@ -88,28 +88,45 @@ https://github.com/mysticalsin/Zeus-native/pull/950
 
 **portable-roadster-visuals passed, 11 tests.** explanation 183 passed. explain-showcase 1226 passed. The same Linux/Darwin failures and the pointing compile gap block the gate. Not merged.
 
-## #951 — running
+## #951 — measured, not merged
 
 https://github.com/mysticalsin/Zeus-native/pull/951
 
 - Branch: `cursor/composer-outline-fixture-84b8`
-- Tip under test: `7dd55690906da484efd1accdab603a3661c6e125` (`fix(guidance): keep the clear overlay host on the main actor`)
-- Started: 2026-12-06T01:04:31Z
-- The queue then runs #952, #953, #954, #955, **#956**, #957, #959, fetching each tip at start.
+- Tip: `7dd55690906da484efd1accdab603a3661c6e125`
+- Gate: **exit 1**, ended 2026-12-06T01:12:02Z
+- Evidence: `/tmp/zeus-development-951-7dd55690906d`
 
-## #952–#957 and #959
+This tip does not add a portable group. The composer outline sources are not selected by `prepare.py`, so those new tests are **unmeasured** on Linux. Shared portable groups that this PR does not change passed (explain-showcase 1226, explanation 183, scribe 452, regressions 172, and the rest of the passing list). `portable-pointing` failed to compile. Darwin-only suites are Linux-host limitations, not passes. Not merged.
 
-Not started yet.
+## #952 — measured at `a3209674`, not merged
 
-| PR | Branch | Last seen tip |
+https://github.com/mysticalsin/Zeus-native/pull/952
+
+- Branch: `cursor/claude-code-full-card-86a7`
+- Tip: `a3209674fb330d2644b8b823f599e7a5438815fc` (`fix(qa): move the Claude Code card regression to REG-1101`)
+- Gate: **exit 1**, ended 2026-12-06T01:19:31Z
+- Evidence: `/tmp/zeus-development-952-a3209674fb33`
+
+No PR-owned portable group. `AgentPeekCardLayout` tests are not in the portable package, so they are **unmeasured** here. Passing shared groups match #951's counts (2441 tests in groups that passed). Pointing failed to compile. Darwin-only suites are Linux-host limitations, not passes. Not merged.
+
+## #953 — running
+
+https://github.com/mysticalsin/Zeus-native/pull/953
+
+- Tip under test: `0c750cd0796f79d1bf1a619f5d884a24e490337a` (fetched at start; newer than `8907c6a4`)
+- Started: 2026-12-06T01:19:31Z
+- Then, one at a time: **#954 `45a632db`**, #955, **#956**, #957, **#959 `5342b3b1`**. Those SHAs were the branch tips when the queue was armed. Each is fetched again at start.
+
+## Still queued
+
+| PR | Branch | SHA to measure |
 | --- | --- | --- |
-| #952 | `cursor/claude-code-full-card-86a7` | `49d312003373` |
-| #953 | `cursor/heyclicky-delivery-matrix-04bd` | `db22ec350b93` |
-| #954 | `cursor/whiteboard-tools-ink-dc51` | `3737a119740d` |
-| #955 | `cursor/assistant-surfaces-state-4af3` | `8aed32383be2` |
-| #956 | `cursor/transparent-whiteboard-overlay-cc77` | `0fdc55441647` (included; refetched at start) |
-| #957 | `cursor/whiteboard-scene-protocol-226a` | `9c6d6e7c0f13` |
-| #959 | `cursor/topbar-icon-spacing-8bd7` | `c55316ea3539` |
+| #954 | `cursor/whiteboard-tools-ink-dc51` | `45a632dba0de` |
+| #955 | `cursor/assistant-surfaces-state-4af3` | `8caec916bdf9` unless the branch moves before fetch |
+| #956 | `cursor/transparent-whiteboard-overlay-cc77` | `0fdc55441647` unless the branch moves before fetch |
+| #957 | `cursor/whiteboard-scene-protocol-226a` | `07f12b601fa6` (branch was force-updated; previous `9c6d6e7c` is not the tip) |
+| #959 | `cursor/topbar-icon-spacing-8bd7` | `5342b3b17b75` |
 
 ## #754
 
