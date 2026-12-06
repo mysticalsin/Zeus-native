@@ -197,8 +197,14 @@ struct NotchView: View {
         let shoulder: CGFloat = 8
         if let approval = model.approval {
             let wide = (approval.detail?.height ?? 0) > 0
-            // 6 pt more than before for the avatar header row of the shared card grammar.
-            return CGSize(width: max(notch.width + 2 * shoulder + 240, wide ? 520 : 440), height: barHeight + 98 + approval.extraHeight)
+            // The command and the verdict buttons are separate rows. The window follows that stack
+            // so Deny and Approve stay inside the clickable card.
+            let placed = NeedsYouPermissionCard.measure(
+                hasOwnActions: approval.detail?.hasOwnActions == true,
+                detailsHidden: MeetingState.hideDetails,
+                detailHeight: approval.detail?.height ?? 0,
+                previewHeight: approval.previewHeight)
+            return CGSize(width: max(notch.width + 2 * shoulder + 240, wide ? 520 : 440), height: barHeight + placed.belowBar)
         }
         if model.completion != nil {
             return CGSize(width: max(notch.width + 2 * shoulder + 240, 460), height: barHeight + 10 + CompletionCardView.height)
@@ -280,13 +286,14 @@ struct NotchView: View {
                                             home: topBar.selectedTab == .home, homeStrip: topBar.homeExtraHeight)
             }
             let rows = CGFloat(max(model.sessions.count, 1))
-            return CGSize(width: 540, height: barHeight + 20 + rows * 62 + (model.approval != nil ? 110 : 0) + 14)
+            let approvalSlot = model.approval != nil ? NeedsYouPermissionCard.legacyPanelSlot : 0
+            return CGSize(width: 540, height: barHeight + 20 + rows * 62 + approvalSlot + 14)
         }
     }
 
     /// Glance's open panel: 870 x 210 on Home (taller pages get more room), plus the ears.
     static func topBarPanelSize(barHeight: CGFloat, hasApproval: Bool, extra: CGFloat = 0, home: Bool = false, homeStrip: CGFloat = 0) -> CGSize {
-        GlanceTopBar.panelSize(home: home, extra: (hasApproval ? 126 + extra + 8 : 0) + (home ? homeStrip : 0))
+        GlanceTopBar.panelSize(home: home, extra: (hasApproval ? NeedsYouPermissionCard.topBarSlot + extra : 0) + (home ? homeStrip : 0))
     }
 
     /// The closed outline the lights follow: the black shape with wings, or the bare notch.
@@ -676,131 +683,223 @@ private struct ApprovalBody: View {
         return .needsYou
     }
 
-    /// Shared card grammar: avatar (in the peek), agent and project, the tool, danger flag, status chip.
+    /// Peek: avatar, project and tool. The bar already names the agent and says Needs you.
+    /// Panel: the agent name, then the project and tool, then the status chip. Blank names add no dot.
+    /// Danger keeps its own width.
     private var header: some View {
-        let hidden = MeetingState.hideDetails
+        let identity = NeedsYouPermissionCard.identity(
+            compact: compact, agent: approval.agent, project: approval.project, tool: approval.tool,
+            danger: approval.risk == .high, detailsHidden: MeetingState.hideDetails)
         return HStack(spacing: 6) {
             if compact {
-                // The peek bar above already names the agent and says "Needs you"; the card shows each once.
                 BotAvatarView.forAgent(approval.agent, state: cardKind.avatarState, size: 22)
+                    .accessibilityHidden(identity.namesAgent)
                     .accessibilityLabel(approval.agent)
             }
-            if !hidden {
-                Text(approval.project)
-                    .font(.system(size: 10.5, weight: .medium, design: .rounded))
-                    .foregroundStyle(compact ? Theme.cloudQuiet : Theme.cloudSecondary)
-                    .lineLimit(1)
-                Text("·").foregroundStyle(Theme.cloudQuiet)
+            HStack(spacing: 4) {
+                ForEach(Array(identity.line.enumerated()), id: \.element.id) { index, part in
+                    HStack(spacing: 4) {
+                        if index > 0 {
+                            Text("·")
+                                .foregroundStyle(Theme.cloudQuiet)
+                                .accessibilityHidden(true)
+                        }
+                        Text(part.text)
+                            .font(Self.identityFont(part.role))
+                            .foregroundStyle(Self.identityColor(part.role, compact: compact))
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                            .layoutPriority(part.role == .agent ? 1 : 0)
+                    }
+                }
             }
-            Text(approval.tool.uppercased())
-                .font(.system(size: 9.5, weight: .bold, design: .rounded))
-                .foregroundStyle(Theme.cloudSecondary)
-                .lineLimit(1)
+            .layoutPriority(0)
             Spacer(minLength: 4)
-            if approval.risk == .high {
-                Label("DANGER", systemImage: "exclamationmark.triangle.fill")
-                    .labelStyle(.titleAndIcon)
-                    .font(.system(size: 9, weight: .heavy, design: .rounded))
-                    .padding(.horizontal, 6).padding(.vertical, 2)
-                    .foregroundStyle(Theme.danger)
-                    .background(Theme.danger.opacity(0.15), in: Capsule())
+            if identity.danger {
+                PermissionDangerChip()
+                    .layoutPriority(2)
             }
-            if !compact { AgentStatusChip(kind: cardKind) }
+            if identity.status != nil {
+                AgentStatusChip(kind: cardKind)
+                    .layoutPriority(2)
+            }
         }
-        .frame(minHeight: compact ? 22 : 18)
+        .frame(height: NeedsYouPermissionCard.headerHeight)
         .accessibilityElement(children: .combine)
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let gap = NeedsYouPermissionCard.rowGap
+        // Header, the middle bands, then the footer. The middle is one stack whose own gaps match
+        // NeedsYouPermissionCard, so a band that is absent does not leave a hole.
+        VStack(alignment: .leading, spacing: gap) {
             header
-            if ApprovalHiddenDetailCard.showsAcceptWithDeny(detailsHidden: MeetingState.hideDetails,
-                                                           hasOwnActions: approval.detail?.hasOwnActions == true) {
-                // Rich question/plan text stays private; Accept and Deny still resolve in-app.
-                let hiddenBody = ApprovalHiddenDetailCard.body(inMeeting: MeetingState.active)
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(hiddenBody)
-                        .font(.system(size: 12, weight: .medium, design: .rounded))
-                        .foregroundStyle(Theme.cloudSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .accessibilityLabel(hiddenBody)
-                    HStack(spacing: 8) {
-                        Spacer(minLength: 0)
-                        NotchButton(title: ApprovalHiddenDetailCard.secondaryTitle, tint: Theme.cloudSecondary, filled: false) {
-                            if case .plan = approval.detail?.kind {
-                                approval.detail?.denyMessage = AgentPlan.feedbackMessage("")
-                            }
-                            approval.resolve(.deny)
-                        }
-                        .accessibilityHint("Stops \(approval.agent) from running this.")
-                        NotchButton(title: ApprovalHiddenDetailCard.primaryTitle, tint: Theme.leaf, filled: true) {
-                            approval.resolve(.allow)
-                        }
-                        .accessibilityHint("Lets \(approval.agent) continue.")
-                    }
-                }
-            } else if let detail = approval.detail, !MeetingState.hideDetails {
-                // Never built while details are hidden: a diff's file name and source text are the content too.
+            middle
+            footer
+        }
+    }
+
+    @ViewBuilder
+    private var middle: some View {
+        let gap = NeedsYouPermissionCard.rowGap
+        let hidden = MeetingState.hideDetails
+        let own = approval.detail?.hasOwnActions == true
+        let hiddenOwn = ApprovalHiddenDetailCard.showsAcceptWithDeny(detailsHidden: hidden, hasOwnActions: own)
+        if hiddenOwn {
+            VStack(alignment: .leading, spacing: gap) {
+                hiddenNotice
+                verdict(hiddenOwn: true)
+            }
+        } else if let detail = approval.detail, !hidden, own {
+            // A plan or a question brings its own buttons. Never built while details are hidden.
+            ApprovalDetailView(detail: detail, agent: approval.agent, resolve: approval.resolve)
+        } else if let detail = approval.detail, !hidden {
+            VStack(alignment: .leading, spacing: gap) {
                 ApprovalDetailView(detail: detail, agent: approval.agent, resolve: approval.resolve)
+                commandBand
+                verdict(hiddenOwn: false)
             }
-            if approval.detail?.hasOwnActions != true {
-                let preview = NotchModel.Approval.isChangePreview(approval.command) && !MeetingState.hideDetails
-                if preview {
-                    Text(CommandDisplay.plain(approval.command))
-                        .accessibilityLabel(approval.command)
-                        .font(.system(size: 12, weight: .medium, design: .monospaced))
-                        .foregroundStyle(Theme.cloudPrimary)
-                        .lineLimit(8)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 10).padding(.vertical, 7)
-                        .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                }
-                HStack(spacing: 8) {
-                    if !preview {
-                        Text(MeetingState.hideDetails ? (MeetingState.active ? "Details hidden (Meeting mode)" : "Details hidden (Settings > Privacy)") : CommandDisplay.plain(approval.command))
-                            .accessibilityLabel(MeetingState.hideDetails ? "Details hidden" : approval.command)
-                            .font(.system(size: 12, weight: .medium, design: .monospaced))
-                            .foregroundStyle(Theme.cloudPrimary)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 10).padding(.vertical, 7)
-                            .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    }
-                    // Neither button is the default: approving shouldn't be one reflexive keypress.
-                    NotchButton(title: "Deny", tint: Theme.cloudSecondary, filled: false) { approval.resolve(.deny) }
-                        .accessibilityHint("Stops \(approval.agent) from running this.")
-                    NotchButton(title: "Approve", tint: Theme.ember, filled: true) { approval.resolve(.allow) }
-                        .accessibilityHint("Lets \(approval.agent) run this once.")
-                }
+        } else if !own {
+            VStack(alignment: .leading, spacing: gap) {
+                commandBand
+                verdict(hiddenOwn: false)
             }
-            HStack(spacing: 6) {
-                if let deadline = approval.deadline {
-                    TickingView(interval: 1) { context in
-                        let left = max(Int(deadline.timeIntervalSince(context.date).rounded(.up)), 0)
-                        Text("\(left) s left, \(approval.timeoutNote)")
-                            .monospacedDigit()
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.85)
+        }
+    }
+
+    private var hiddenNotice: some View {
+        let hiddenBody = ApprovalHiddenDetailCard.body(inMeeting: MeetingState.active)
+        return Text(hiddenBody)
+            .font(.system(size: 12, weight: .medium, design: .rounded))
+            .foregroundStyle(Theme.cloudSecondary)
+            .lineLimit(2)
+            .frame(maxWidth: .infinity, height: NeedsYouPermissionCard.noticeHeight, alignment: .leading)
+            .accessibilityLabel(hiddenBody)
+    }
+
+    @ViewBuilder
+    private var commandBand: some View {
+        let hidden = MeetingState.hideDetails
+        if approval.previewHeight > 0 {
+            commandRow(text: CommandDisplay.plain(approval.command), label: approval.command, help: approval.command,
+                       lines: 8, height: max(0, approval.previewHeight - NeedsYouPermissionCard.rowGap), top: true)
+        } else {
+            let text = hidden
+                ? (MeetingState.active ? "Details hidden (Meeting mode)" : "Details hidden (Settings > Privacy)")
+                : CommandDisplay.plain(approval.command)
+            commandRow(text: text, label: hidden ? "Details hidden" : approval.command,
+                       help: hidden ? nil : approval.command, lines: 1,
+                       height: NeedsYouPermissionCard.commandRowHeight, top: false)
+        }
+    }
+
+    /// Deny at the leading edge, Approve or Accept at the trailing edge. Neither is the default.
+    private func verdict(hiddenOwn: Bool) -> some View {
+        verdictPair(
+            denyTitle: hiddenOwn ? ApprovalHiddenDetailCard.secondaryTitle : NeedsYouPermissionCard.denyTitle,
+            allowTitle: hiddenOwn ? ApprovalHiddenDetailCard.primaryTitle : NeedsYouPermissionCard.approveTitle,
+            allowTint: hiddenOwn ? Theme.leaf : Theme.ember,
+            denyHint: "Stops \(approval.agent) from running this.",
+            allowHint: hiddenOwn ? "Lets \(approval.agent) continue." : "Lets \(approval.agent) run this once.",
+            deny: {
+                if hiddenOwn {
+                    if case .plan = approval.detail?.kind {
+                        approval.detail?.denyMessage = AgentPlan.feedbackMessage("")
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                } else {
-                    Spacer(minLength: 0)
                 }
-                if let trust = approval.trustChat, approval.detail?.hasOwnActions != true {
-                    Button(action: trust) {
-                        Text("Allow this whole chat")
-                            .font(.system(size: 10.5, weight: .semibold, design: .rounded))
-                            .foregroundStyle(Theme.cloudSecondary)
-                            .underline()
-                    }
-                    .buttonStyle(PressableStyle())
-                    .accessibilityHint("Approves this and later requests from \(approval.agent) in this chat, except risky commands, until Zeus quits.")
+                approval.resolve(.deny)
+            },
+            allow: { approval.resolve(.allow) })
+    }
+
+    private var footer: some View {
+        let offersTrust = approval.trustChat != nil && approval.detail?.hasOwnActions != true
+        return HStack(spacing: 8) {
+            if let deadline = approval.deadline {
+                TickingView(interval: 1) { context in
+                    let left = max(Int(deadline.timeIntervalSince(context.date).rounded(.up)), 0)
+                    let line = NeedsYouPermissionCard.footer(secondsLeft: left, timeoutNote: approval.timeoutNote, offersTrust: offersTrust)
+                    Text(line.countdown ?? "")
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .truncationMode(.tail)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                Spacer(minLength: 0)
             }
-            .font(.system(size: 10.5, design: .rounded))
-            .foregroundStyle(Theme.cloudQuiet)
+            if offersTrust, let trust = approval.trustChat {
+                if approval.deadline != nil {
+                    Capsule()
+                        .fill(Theme.cloudQuiet.opacity(0.45))
+                        .frame(width: 1, height: 12)
+                        .accessibilityHidden(true)
+                }
+                Button(action: trust) {
+                    Text(NeedsYouPermissionCard.trustTitle)
+                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                        .foregroundStyle(Theme.cloudSecondary)
+                        .frame(minHeight: 24)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(PressableStyle())
+                .fixedSize(horizontal: true, vertical: false)
+                .layoutPriority(1)
+                .accessibilityHint("Approves this and later requests from \(approval.agent) in this chat, except risky commands, until Zeus quits.")
+            }
+        }
+        .font(.system(size: 10.5, design: .rounded))
+        .foregroundStyle(Theme.cloudQuiet)
+        .frame(height: NeedsYouPermissionCard.footerHeight)
+    }
+
+    /// Deny leading, the allow answer trailing, each a fixed hit target.
+    private func verdictPair(denyTitle: String, allowTitle: String, allowTint: Color, denyHint: String, allowHint: String,
+                             deny: @escaping () -> Void, allow: @escaping () -> Void) -> some View {
+        let width = NeedsYouPermissionCard.verdictMinWidth
+        let height = NeedsYouPermissionCard.verdictHitHeight
+        return HStack(spacing: 8) {
+            NotchButton(title: denyTitle, tint: Theme.cloudSecondary, filled: false, hitWidth: width, hitHeight: height, action: deny)
+                .accessibilityHint(denyHint)
+            Spacer(minLength: 8)
+            NotchButton(title: allowTitle, tint: allowTint, filled: true, hitWidth: width, hitHeight: height, action: allow)
+                .accessibilityHint(allowHint)
+        }
+        .frame(height: height)
+    }
+
+    @ViewBuilder
+    private func commandRow(text: String, label: String, help: String?, lines: Int, height: CGFloat, top: Bool) -> some View {
+        let line = Text(text)
+            .accessibilityLabel(label)
+            .font(.system(size: 12, weight: .medium, design: .monospaced))
+            .foregroundStyle(Theme.cloudPrimary)
+            .lineLimit(lines)
+            .truncationMode(NeedsYouPermissionCard.commandTruncatesTail ? .tail : .middle)
+            .padding(.horizontal, 10)
+            .padding(.vertical, top ? 7 : 0)
+            .frame(maxWidth: .infinity, height: height, alignment: top ? .topLeading : .leading)
+            .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        if let help, !help.isEmpty {
+            line.help(help)
+        } else {
+            line
+        }
+    }
+
+    private static func identityFont(_ role: NeedsYouPermissionCard.Part.Role) -> Font {
+        switch role {
+        case .agent: .system(size: 12, weight: .semibold, design: .rounded)
+        case .project: .system(size: 10.5, weight: .medium, design: .rounded)
+        case .tool: .system(size: 9.5, weight: .bold, design: .rounded)
+        }
+    }
+
+    private static func identityColor(_ role: NeedsYouPermissionCard.Part.Role, compact: Bool) -> Color {
+        switch role {
+        case .agent: Theme.cloudPrimary
+        case .project: compact ? Theme.cloudQuiet : Theme.cloudSecondary
+        case .tool: Theme.cloudSecondary
         }
     }
 }
@@ -818,15 +917,28 @@ private struct NotchButton: View {
     let title: String
     let tint: Color
     let filled: Bool
+    var hitWidth: CGFloat?
+    var hitHeight: CGFloat
     let action: () -> Void
+    @FocusState private var focused: Bool
+
+    init(title: String, tint: Color, filled: Bool, hitWidth: CGFloat? = nil, hitHeight: CGFloat = 28, action: @escaping () -> Void) {
+        self.title = title
+        self.tint = tint
+        self.filled = filled
+        self.hitWidth = hitWidth
+        self.hitHeight = hitHeight
+        self.action = action
+    }
 
     var body: some View {
         Button(action: action) {
             Text(title)
                 .font(.system(size: 12, weight: .semibold, design: .rounded))
                 .foregroundStyle(filled ? Theme.storm : tint)
-                .padding(.horizontal, 14)
-                .frame(minHeight: 28)
+                .lineLimit(1)
+                .padding(.horizontal, hitWidth == nil ? 14 : 0)
+                .frame(width: hitWidth, height: hitHeight)
                 .background(
                     Capsule().fill(filled ? tint : Color.white.opacity(0.12))
                 )
@@ -834,6 +946,33 @@ private struct NotchButton: View {
                 .contentShape(Capsule())
         }
         .buttonStyle(PressableStyle())
+        .focused($focused)
+        .overlay {
+            Capsule()
+                .strokeBorder(Theme.cloudPrimary, lineWidth: focused ? 1.5 : 0)
+                .padding(2)
+                .allowsHitTesting(false)
+        }
+    }
+}
+
+/// Danger on a permission card. It keeps its width when the project or the tool name is long.
+private struct PermissionDangerChip: View {
+    var body: some View {
+        HStack(spacing: 3) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 8.5, weight: .bold))
+            Text(NeedsYouPermissionCard.dangerLabel)
+                .font(.system(size: 10, weight: .semibold, design: .rounded))
+                .lineLimit(1)
+        }
+        .foregroundStyle(Theme.danger)
+        .padding(.horizontal, 7)
+        .frame(height: 18)
+        .background(Capsule().fill(Theme.danger.opacity(0.16)))
+        .fixedSize()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(NeedsYouPermissionCard.dangerLabel)
     }
 }
 
