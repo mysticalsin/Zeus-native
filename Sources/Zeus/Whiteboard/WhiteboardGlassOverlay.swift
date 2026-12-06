@@ -158,6 +158,8 @@ final class WhiteboardGlassOverlay {
         }
         root.onEvent = { [weak self] event in self?.handle(event) }
         root.onChip = { [weak self] id in self?.pressChip(id) }
+        root.onCommitEditor = { [weak self] in self?.finishEditor(commit: true) }
+        root.onCancelEditor = { [weak self] in self?.finishEditor(commit: false) }
         glass.setAccessibilityElement(false)
         glass.setAccessibilityHidden(false)
         let canvas = WhiteboardGlassRoot(model: model)
@@ -220,7 +222,7 @@ final class WhiteboardGlassOverlay {
         guard var session, let panel else { return }
         let size = panelSize(panel)
         let editor = editorBounds(session)
-        if global, let event {
+        if let event, global || event.window !== panel {
             switch event.type {
             case .leftMouseDown:
                 // Click-through glass does not own this mouse-down. Remember the press.
@@ -313,7 +315,7 @@ final class WhiteboardGlassOverlay {
         refresh(pointer: point)
     }
 
-    private func presentEditorIfNeeded(_ session: WhiteboardOverlaySession, on panel: NSPanel) {
+    private func presentEditorIfNeeded(_ session: WhiteboardOverlaySession, on panel: WhiteboardGlassPanel) {
         guard let field = editorBounds(session), let id = session.editingID,
               let root = panel.contentView as? WhiteboardEventView else {
             (panel.contentView as? WhiteboardEventView)?.removeEditor()
@@ -321,6 +323,29 @@ final class WhiteboardGlassOverlay {
         }
         let text = session.marks.first { $0.id == id }?.text ?? ""
         root.showEditor(id: id, text: text.isEmpty ? "Text" : text, frame: field)
+        panel.ignoresMouseEvents = false
+        panel.allowsKey = true
+        panel.makeKey()
+        if let editor = root.editor {
+            panel.makeFirstResponder(editor)
+        }
+    }
+
+    private func finishEditor(commit: Bool) {
+        guard var session, let panel else { return }
+        if commit {
+            commitEditor(into: &session)
+        } else {
+            (panel.contentView as? WhiteboardEventView)?.removeEditor()
+            if let id = session.editingID {
+                let existing = session.marks.first { $0.id == id }?.text ?? ""
+                _ = session.commitText(id: id, text: existing)
+            }
+        }
+        self.session = session
+        let point = localPoint(NSEvent.mouseLocation, on: panel)
+        applyPolicy(session.policy(at: point, panelSize: panelSize(panel), tools: tools, editorBounds: editorBounds(session), visible: visible), on: panel)
+        refresh(pointer: point)
     }
 
     private func commitEditor(into session: inout WhiteboardOverlaySession) {
@@ -506,9 +531,11 @@ private final class ClearGlassHosting: NSHostingView<WhiteboardGlassRoot> {
     override var isOpaque: Bool { false }
 }
 
-private final class WhiteboardEventView: NSView {
+private final class WhiteboardEventView: NSView, NSTextFieldDelegate {
     var onEvent: ((NSEvent) -> Void)?
     var onChip: ((String) -> Void)?
+    var onCommitEditor: (() -> Void)?
+    var onCancelEditor: (() -> Void)?
     weak var hosting: ClearGlassHosting?
     private(set) var editorMarkID: String?
     private(set) var editor: NSTextField?
@@ -538,16 +565,16 @@ private final class WhiteboardEventView: NSView {
                 let button = NSButton(title: "", target: self, action: #selector(chipPressed(_:)))
                 button.isBordered = false
                 button.wantsLayer = true
-                button.layer?.backgroundColor = NSColor.white.withAlphaComponent(0.08).cgColor
-                button.contentTintColor = .white
-                button.font = .systemFont(ofSize: 11, weight: .medium)
+                // Canvas draws the visible chip plate, selection pill, and label; keep the NSButton
+                // hit/accessibility overlay transparent so labels never double-draw.
+                button.layer?.backgroundColor = NSColor.clear.cgColor
                 button.setAccessibilityRole(.button)
                 addSubview(button)
                 return button
             }
         }
         for (button, item) in zip(chipButtons, items) {
-            button.title = item.title
+            button.title = ""
             button.identifier = NSUserInterfaceItemIdentifier(item.id)
             button.setAccessibilityLabel(item.title)
             button.setAccessibilityElement(true)
@@ -564,6 +591,7 @@ private final class WhiteboardEventView: NSView {
         let field = editor ?? NSTextField(frame: .zero)
         if editorMarkID != id { field.stringValue = text }
         editorMarkID = id
+        field.delegate = self
         field.isBezeled = false
         field.isBordered = false
         field.drawsBackground = false
@@ -580,7 +608,25 @@ private final class WhiteboardEventView: NSView {
         }
     }
 
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+        if commandSelector == #selector(NSResponder.insertNewline(_:)) {
+            onCommitEditor?()
+            return true
+        }
+        if commandSelector == #selector(NSResponder.cancelOperation(_:)) {
+            onCancelEditor?()
+            return true
+        }
+        return false
+    }
+
+    func controlTextDidEndEditing(_ obj: Notification) {
+        guard editor != nil else { return }
+        onCommitEditor?()
+    }
+
     func removeEditor() {
+        editor?.delegate = nil
         editor?.removeFromSuperview()
         editor = nil
         editorMarkID = nil
