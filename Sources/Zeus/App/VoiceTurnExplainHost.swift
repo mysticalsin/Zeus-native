@@ -2,7 +2,7 @@ import AppKit
 import ZeusCore
 
 /// Common contract shared by ZeusCore's visual explain-card plans so `VoiceTurnController`
-/// drives all 585 card animations through one generic presentation host instead of 585 copies.
+/// drives all 586 card animations through one generic presentation host instead of 586 copies.
 protocol ExplainDrawPlan: Sendable {
     var draw: TalkDraw { get }
     var schedule: ExplainBeatSchedule { get }
@@ -112,6 +112,7 @@ extension VoiceTurnController {
     }
 
     static let explainAskRoutesGroup1: [ExplainAskRoute] = [
+        ExplainAskRoute(match: WeatherAgendaPickupAsk.matches, answer: { $0.answerWeatherAgendaPickup(speak: $1) }),
         ExplainAskRoute(match: NowPlayingAsk.matches, answer: { $0.answerNowPlaying(speak: $1) }),
         ExplainAskRoute(match: WeatherAsk.matches, answer: { $0.answerWeather(speak: $1) }),
         ExplainAskRoute(match: BatteryAsk.matches, answer: { $0.answerBattery(speak: $1) }),
@@ -1154,6 +1155,7 @@ extension WatchDraw: ExplainDrawPlan {}
 extension WavesHintDraw: ExplainDrawPlan {}
 extension WavesLiveDraw: ExplainDrawPlan {}
 extension WavesSetupDraw: ExplainDrawPlan {}
+extension WeatherAgendaPickupDraw: ExplainDrawPlan {}
 extension WeatherAirDraw: ExplainDrawPlan {}
 extension WeatherDraw: ExplainDrawPlan {}
 extension WeatherPageDraw: ExplainDrawPlan {}

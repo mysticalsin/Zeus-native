@@ -687,6 +687,51 @@ extension VoiceTurnController {
         deliverExplainPlan(plan, line: line, speak: speak)
     }
 
+    /// A spoken "what's the weather and my agenda" says both and draws them.
+    /// It reads the forecast and the events already on the notch. It does not fetch or ask for Calendar.
+    func answerWeatherAgendaPickup(speak: Bool) -> TurnResult {
+        let pickup = weatherAgendaPickup()
+        presentWeatherAgendaPickup(pickup, speak: speak)
+        return TurnResult(spoken: pickup.spoken)
+    }
+
+    private func presentWeatherAgendaPickup(_ pickup: WeatherAgendaPickup, speak: Bool) {
+        let plan = WeatherAgendaPickupDraw.plan(weather: pickup.weatherCard, agenda: pickup.agendaCard)
+        deliverExplainPlan(plan, line: pickup.spoken, speak: speak)
+    }
+
+    /// The same forecast and remaining events the weather and agenda asks already speak.
+    private func weatherAgendaPickup() -> WeatherAgendaPickup {
+        let degrees: Int?
+        let phrase: String
+        let place: String
+        if let topBar = notch.topBar, let weather = topBar.weather {
+            let celsius = weather.temperature
+            let value = topBar.useCelsius ? celsius : celsius * 9 / 5 + 32
+            degrees = Int(value.rounded())
+            phrase = weather.phrase
+            place = topBar.weatherPlace
+        } else {
+            degrees = nil
+            phrase = ""
+            place = ""
+        }
+        let items = upcomingAgenda()
+        if let first = items.first {
+            let when = NextEventAsk.whenLine(first.start, allDay: first.isAllDay)
+            return WeatherAgendaPickupAsk.compose(
+                degrees: degrees, phrase: phrase, place: place,
+                agendaCount: items.count, agendaTitle: first.title, agendaWhen: when,
+                agendaAllDay: first.isAllDay, agendaDenied: notch.topBar?.calendarAccess == .denied
+            )
+        }
+        return WeatherAgendaPickupAsk.compose(
+            degrees: degrees, phrase: phrase, place: place,
+            agendaCount: 0, agendaTitle: "", agendaWhen: "", agendaAllDay: false,
+            agendaDenied: notch.topBar?.calendarAccess == .denied
+        )
+    }
+
     /// The notch focus controls, or a spoken focus command, say the session and draw it.
     func sayFocus(_ speech: TopBarModel.FocusSpeech) {
         presentFocus(speech, speak: true)
