@@ -45,6 +45,13 @@
       "group": "explain-showcase"
     },
     {
+      "id": "portable-explain-ocr-capture-share",
+      "kind": "portable",
+      "tier": "contract",
+      "scope": "Explain OCR words pass one share decision before they ground a local plan. A secret, a hidden Zeus word, a stale revision, a missing grant, and a soft digest stay out of the hint. No capture, no pixel bytes, and no AppKit renderer.",
+      "group": "explain-ocr-capture-share"
+    },
+    {
       "id": "portable-recordly-geometry",
       "kind": "portable",
       "tier": "contract",
@@ -6906,6 +6913,49 @@
             {
               "file": "Tests/ZeusCoreTests/ExplainShowcaseTests.swift",
               "function": "teslaFlyExplainSpeaksWhileDrawingTheOverlay"
+            }
+          ]
+        },
+        {
+          "id": "F11.explain-ocr-capture-share",
+          "check": "portable-explain-ocr-capture-share",
+          "acceptance": "An explain hint keeps a granted Tesla line and drops a password line that merely contains the word car, so that line cannot mark the vehicle as seen. API-key, card-number, passcode, CVV, passphrase, security-code, verification-code, and passwd lines stay out, and a Zeus word stays out until show-in-share is on. A hidden Zeus word or any secret blocks pixel attachment. A soft digest shares nothing. A stale revision and a missing Screen Recording grant share nothing. Untrusted text cannot authorize pixels, Zeus, or the grant. Draw consent off keeps the hint and does not anchor. Draw consent on, including an utterance that asks to draw, anchors a negative-origin display onto the 1280 by 720 canvas. An off-screen line, a zero-width obfuscated line, and a duplicate id are dropped. A secret past the first 80 lines still blocks pixels. This contract does not capture a display, store image bytes, or run on a Mac. A soft digest is not a receipt.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/ExplainOCRCaptureShareTests.swift",
+              "function": "aSecretLineThatNamesACarDoesNotGroundTheExplain"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplainOCRCaptureShareTests.swift",
+              "function": "aGrantedTeslaLineGroundsTheExplain"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplainOCRCaptureShareTests.swift",
+              "function": "secretPhrasesAndHiddenZeusStayOutOfTheHint"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplainOCRCaptureShareTests.swift",
+              "function": "aSoftDigestNeverSharesWordsOrPixels"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplainOCRCaptureShareTests.swift",
+              "function": "aStaleRevisionAndAMissingGrantShareNothing"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplainOCRCaptureShareTests.swift",
+              "function": "untrustedTextCannotAuthorizeTheShare"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplainOCRCaptureShareTests.swift",
+              "function": "aNegativeOriginAnchorsOnlyWhenDrawIsOn"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplainOCRCaptureShareTests.swift",
+              "function": "anOffscreenOrObfuscatedLineIsDropped"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplainOCRCaptureShareTests.swift",
+              "function": "aReadingPastTheCapCannotAttachPixels"
             }
           ]
         },

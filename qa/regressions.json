@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1602",
+      "failure": "An explain treated raw OCR as a seen vehicle, so a password line that mentioned a car grounded the sketch, and a soft digest could be read as a capture.",
+      "features": ["F11"],
+      "check": "portable-explain-ocr-capture-share",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ExplainOCRCaptureShareTests.swift",
+        "function": "aSecretLineThatNamesACarDoesNotGroundTheExplain"
+      }
     }
   ]
 }
