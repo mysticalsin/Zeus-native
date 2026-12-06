@@ -434,7 +434,7 @@ final class DictationController {
         case .begin:
             let classic = MurmurHoldCue.playsClassicFiles(effectiveBehavior)
             if classic { InstalledTalkCuePlayer.shared.playStart() }
-            begin(pageCue: MurmurHoldCue.playsPageCue(effectiveBehavior))
+            begin(pageCue: MurmurHoldCue.playsPageCue(effectiveBehavior), hotkey: dictateHotkey(stillDown: true))
             if classic, !flow.isListening {
                 InstalledTalkCuePlayer.shared.playEnd()
                 pageCueEnabled = true
@@ -601,10 +601,39 @@ final class DictationController {
         topBar.dictationPartial = ""
     }
 
+    /// The monitor admitted this event. A global monitor exists only after the key grant,
+    /// so an event that arrives without that grant is inside Zeus's own windows.
+    private func dictateHotkey(stillDown: Bool) -> FlowPermissionHotkey.Hotkey {
+        FlowPermissionHotkey.Hotkey(own: true, foreign: false, stillDown: stillDown, global: KeyListenAccess.granted)
+    }
+
+    private func dictateGrants(real: Seams.Access?, local: Bool) -> FlowPermissionHotkey.Grants {
+        let microphone: FlowPermissionHotkey.Grant
+        let speech: FlowPermissionHotkey.Grant
+        if let real {
+            microphone = real.microphone ? .ready : .denied
+            speech = real.speech ? .ready : .denied
+        } else {
+            microphone = Self.flowGrant(VoicePermissions.mic)
+            speech = Self.flowGrant(VoicePermissions.speech)
+        }
+        return FlowPermissionHotkey.Grants(
+            keys: KeyListenAccess.granted, typing: KeyListenAccess.accessibility,
+            microphone: microphone, speech: speech, localEngine: local)
+    }
+
+    private static func flowGrant(_ state: PermissionState) -> FlowPermissionHotkey.Grant {
+        switch state {
+        case .authorized: .init(authorized: true, denied: false)
+        case .denied: .init(authorized: false, denied: true)
+        case .notDetermined: .init(authorized: false, denied: false)
+        }
+    }
+
     /// Page cues are Crystal and the other Settings sounds. A Command hold plays the classic files instead.
     private var pageCueEnabled = true
 
-    func begin(pageCue: Bool = true) {
+    func begin(pageCue: Bool = true, hotkey: FlowPermissionHotkey.Hotkey = .admittedPress) {
         pageCueEnabled = pageCue
         guard flow.canStartJob else {
             pageCueEnabled = true
@@ -613,18 +642,28 @@ final class DictationController {
         ExplanationAudioArbitration.yieldToNewCapture()
         fallbackNote = nil
         let real = seams.access?(speech, settings)
-        let speechAllowed = real?.speech ?? (SFSpeechRecognizer.authorizationStatus() == .authorized)
         let languageAvailable = real?.language ?? speech.configure(localeIdentifier: settings.language.localeIdentifier)
         if let override = seams.readyEngine { turnEngine = override() } else { turnEngine = readyEngine }
+        let local = turnEngine != nil
+        let grants = dictateGrants(real: real, local: local)
+        let step = FlowPermissionHotkey.press(flow: .dictate, grants: grants, hotkey: hotkey)
+        // A hotkey that is not ours, or a global key with no key grant, never opens the microphone.
+        switch step {
+        case .refuse, .wait:
+            pageCueEnabled = true
+            return
+        case .start, .ask, .degrade:
+            break
+        }
         // Key down: start loading the speech model now so it is ready when the first chunk is.
         (turnEngine as? ParakeetEngine)?.prewarm()
-        let local = turnEngine != nil
         // A local model only needs the microphone; Apple also needs Speech Recognition.
-        let microphoneAllowed = real?.microphone ?? (AVCaptureDevice.authorizationStatus(for: .audio) == .authorized)
+        let speechAllowed = grants.speech == .ready
+        let microphoneAllowed = grants.microphone == .ready
         // Apple recognition only runs on this Mac: a language without on-device support fails
         // closed (or is skipped when a local engine listens) instead of reaching Apple's servers.
         let appleOnDevice = speechAllowed && languageAvailable && (real?.onDevice ?? speech.supportsOnDevice)
-        guard microphoneAllowed, appleOnDevice || local else {
+        guard step == .start, microphoneAllowed, (appleOnDevice || local) else {
             let reason = !speechAllowed
                 ? "Allow Microphone and Speech Recognition in Zeus setup first."
                 : languageAvailable

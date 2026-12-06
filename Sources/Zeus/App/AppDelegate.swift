@@ -1445,7 +1445,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Whether a turn opened: false tells the key machine nothing is listening, so no release or cancel is owed.
     private func talkKeyPressed(builtinCue: Bool = true) -> Bool {
         guard on(.talkHotkey), voice != nil else { return false }
-        switch CommandHotkeyAccess.press(voice: hotkeyVoice(VoicePermissions.access)) {
+        switch FlowPermissionHotkey.press(flow: .talk, grants: talkGrants(VoicePermissions.access), hotkey: talkHotkey(stillDown: true)) {
         case .start:
             return beginTalkHold(builtinCue: builtinCue)
         case .ask:
@@ -1456,38 +1456,46 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             NotificationCenter.default.post(name: Speaker.talkKeyPressed, object: nil)
             Task { @MainActor in
                 let access = await VoicePermissions.ensure(explicit: true)
-                switch CommandHotkeyAccess.recover(voice: self.hotkeyVoice(access), keyStillDown: self.hotkey.shortcutIsDown()) {
+                switch FlowPermissionHotkey.recover(flow: .talk, grants: self.talkGrants(access), hotkey: self.talkHotkey(stillDown: self.hotkey.shortcutIsDown())) {
                 case .start:
                     self.hotkey.noteRecoveredHold()
                     if !self.beginTalkHold(builtinCue: builtinCue) { self.hotkey.cancelRecoveredHold() }
-                case .degradeVoice:
+                case .degrade:
                     WakeWordController.shared.talkKeyHeld = false
                 case .wait:
                     WakeWordController.shared.talkKeyHeld = false
                     if access == .ready {
                         self.topBar.show(.hint("Zeus can hear you now: hold Control + Option again"))
                     }
-                case .ask:
+                case .ask, .refuse:
                     WakeWordController.shared.talkKeyHeld = false
                 }
             }
             return false
-        case .degradeVoice:
+        case .degrade:
             WakeWordController.shared.talkKeyHeld = false
             Task { @MainActor in _ = await VoicePermissions.ensure(explicit: true) }
             return false
-        case .wait:
+        case .wait, .refuse:
             WakeWordController.shared.talkKeyHeld = false
             return false
         }
     }
 
-    private func hotkeyVoice(_ access: VoiceAccess) -> CommandHotkeyAccess.Voice {
+    /// The monitor admitted this event. A global monitor exists only after the key grant,
+    /// so an event that arrives without that grant is inside Zeus's own windows.
+    private func talkHotkey(stillDown: Bool) -> FlowPermissionHotkey.Hotkey {
+        FlowPermissionHotkey.Hotkey(own: true, foreign: false, stillDown: stillDown, global: KeyListenAccess.granted)
+    }
+
+    private func talkGrants(_ access: VoiceAccess) -> FlowPermissionHotkey.Grants {
+        let picture: FlowPermissionHotkey.VoicePicture
         switch access {
-        case .ready: .ready
-        case .needsPrompt: .needsPrompt
-        case .denied: .denied
+        case .ready: picture = .ready
+        case .needsPrompt: picture = .needsPrompt
+        case .denied(let microphone, let speech): picture = .denied(microphone: microphone, speech: speech)
         }
+        return .talk(picture: picture, keys: KeyListenAccess.granted, typing: KeyListenAccess.accessibility)
     }
 
     /// Opens the talk hold. False means the microphone did not start.

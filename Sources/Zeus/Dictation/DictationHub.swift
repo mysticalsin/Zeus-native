@@ -20,7 +20,13 @@ extension TextInserter {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(text, forType: .string)
         }
-        guard AXIsProcessTrusted() else {
+        let step = FlowPermissionHotkey.press(
+            flow: .type,
+            grants: FlowPermissionHotkey.Grants(
+                keys: KeyListenAccess.granted, typing: AXIsProcessTrusted(),
+                microphone: .ready, speech: .ready),
+            hotkey: .admittedRelease)
+        guard case .start = step else {
             copy()
             return .copiedOnly
         }

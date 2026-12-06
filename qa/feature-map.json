@@ -7000,6 +7000,45 @@
           ]
         },
         {
+          "id": "F11.flow-permission-hotkey",
+          "check": "portable-regressions",
+          "acceptance": "Talk, type, and dictate share one permission and hotkey decision. A foreign key or a global key without a key grant does not start. Talk matches the command hotkey: ready listens, an undecided grant asks, a denial does not ask again, and a key that came up waits. Dictation with a local engine listens on the microphone alone. Type waits while the key is held and does not emit without Accessibility. Input Monitoring alone does not type. A wait and a foreign key stay quiet. No microphone, prompt, or key event is raised.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/FlowPermissionHotkeyTests.swift",
+              "function": "talkPressMatchesTheCommandHotkey"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/FlowPermissionHotkeyTests.swift",
+              "function": "wrongHotkeyOrMissingPermissionDoesNotStart"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/FlowPermissionHotkeyTests.swift",
+              "function": "anOwnWindowPressListensWithoutTheKeyGrant"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/FlowPermissionHotkeyTests.swift",
+              "function": "aLocalDictationEngineListensWithTheMicrophoneAlone"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/FlowPermissionHotkeyTests.swift",
+              "function": "aDeniedGrantDoesNotAskAgain"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/FlowPermissionHotkeyTests.swift",
+              "function": "typeWaitsUntilTheKeyIsUpAndAccessibilityIsOn"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/FlowPermissionHotkeyTests.swift",
+              "function": "aWaitingOrForeignPressStaysQuiet"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/FlowPermissionHotkeyTests.swift",
+              "function": "aSpokenDecisionKeepsTheThreeScalars"
+            }
+          ]
+        },
+        {
           "id": "F11.speech-input-recovery",
           "check": "native-SpeechInputRecoveryTests",
           "acceptance": "A stop that lands during capture recovery never reopens the microphone, an input with no format is retried a bounded number of times and ends the turn, a turn that is already over schedules no retry, and a changed format with no converter ends the turn. A fake capture engine: no audio hardware or speech recognition.",

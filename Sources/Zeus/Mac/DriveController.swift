@@ -39,7 +39,7 @@ final class DriveController {
     func perform(_ plan: DrivePlan, screenshots: [ScreenShot]) async -> String? {
         guard !Task.isCancelled else { return "Stopped." }
         guard !isDriving else { return "I'm already driving. Press Esc to stop that first." }
-        guard AXIsProcessTrusted() else { return "I need Accessibility access to drive your Mac. It's in System Settings, Privacy." }
+        guard case .start = Self.typeStep() else { return "I need Accessibility access to drive your Mac. It's in System Settings, Privacy." }
         // Refs take their label from the snapshot that issued them, so the card and the risk
         // describe what is really on screen.
         let plan = plan.labelled { AXSnapshotter.shared.model(for: $0) }
@@ -269,7 +269,20 @@ final class DriveController {
 
     private static let pointerDisabled = DriveError.unsupported("Physical pointer control is off, so I can't move to or click that target.")
 
+    /// Type emits only after the key is up and Accessibility is on. Input Monitoring does not type.
+    private static func typeStep() -> FlowPermissionHotkey.Step {
+        FlowPermissionHotkey.press(
+            flow: .type,
+            grants: FlowPermissionHotkey.Grants(
+                keys: KeyListenAccess.granted, typing: AXIsProcessTrusted(),
+                microphone: .ready, speech: .ready),
+            hotkey: .admittedRelease)
+    }
+
     private func type(_ text: String, replacing: Bool, into intended: AXUIElement) async -> DriveError? {
+        guard case .start = Self.typeStep() else {
+            return .unsupported("I need Accessibility access to drive your Mac. It's in System Settings, Privacy.")
+        }
         guard !AXFinder.isSecure(intended) else { return .secureField("The focused field") }
         let result = await DriveTypingFlow.run(
             chunks: Self.chunks(text), replacing: replacing,
