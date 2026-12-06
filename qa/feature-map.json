@@ -711,7 +711,7 @@
       "tier": "native-integration",
       "suite": "OnboardingFilmLifecycleTests",
       "file": "Tests/ZeusAppTests/OnboardingFilmLifecycleTests.swift",
-      "scope": "Actual muted AVQueuePlayer and bundled local films in owned AppKit windows. Positive playback precedes hide/minimize/occlusion/reduction/detach checks; natural owned completion and foreign same-URL rejection verify bounded queue ownership. No screen/audio capture, OS preference writes, private media, physical FPS or measured CPU/energy acceptance."
+      "scope": "Actual muted AVQueuePlayer and bundled local films in owned AppKit windows. Positive playback precedes hide/minimize/occlusion/reduction/detach checks; natural owned completion and foreign same-URL rejection verify bounded queue ownership. No screen/audio capture, private media, physical FPS or measured CPU/energy acceptance. The suite command does not write OS preferences; the feature-map runner applies and restores the disposable hosted normal-motion profile around this suite only."
     },
     {
       "id": "native-AudioSamplesConversionTests",

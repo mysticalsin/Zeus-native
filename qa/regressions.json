@@ -10516,6 +10516,18 @@
         "file": "Tests/ZeusCoreTests/OpenPanelFitTests.swift",
         "function": "anApprovalShrinksThePageBeforeYieldingTheNotchDropAndStaysInsideTheWindow"
       }
+    },
+    {
+      "id": "REG-1481",
+      "failure": "Feature-map runs the decorative-film suite on a separate hosted Mac image that leaves Reduce Motion on. All four real-player guards then waited for playback while the ready, muted player stayed correctly ineligible. That suite now uses the same disposable hosted-profile transaction as the app job: normal motion is written only around it, the fresh host must observe the marker, and the original boolean is restored before later suites. An already-active app-job profile is left untouched. Product accessibility policy is unchanged.",
+      "features": [
+        "F13"
+      ],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_ci_motion_profile.py",
+        "function": "test_feature_map_film_suite_uses_hosted_normal_motion_and_restores_it"
+      }
     }
   ]
 }

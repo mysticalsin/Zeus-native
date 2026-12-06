@@ -1,10 +1,12 @@
 """Isolated transaction/host contracts; never read or change this machine's preferences."""
 import contextlib
 import io
+import json
 import os
 import re
 from pathlib import Path
 import sys
+import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -252,6 +254,124 @@ class CIMotionProfileTests(unittest.TestCase):
         self.assertLess(host.index("!NSWorkspace.shared.accessibilityDisplayShouldReduceMotion"), host.index("dlopen(args[2]"))
         workflow = (repo / ".github/workflows/build.yml").read_text()
         self.assertIn("python3 qa/closed-loop/ci_motion_profile.py --output", workflow)
+
+    def test_feature_map_film_suite_uses_hosted_normal_motion_and_restores_it(self):
+        import run as runner
+        repo = Path(__file__).resolve().parents[3]
+        feature_map = json.loads((repo / "qa/feature-map.json").read_text())
+        film = next(row for row in feature_map["checks"] if row["id"] == profile.FILM_CHECK)
+        self.assertEqual(film["suite"], "OnboardingFilmLifecycleTests")
+        self.assertIn("hosted_normal_motion(definition[\"id\"])", (repo / "qa/closed-loop/run.py").read_text())
+        non_mac = DefaultsFixture(True)
+        with self.context(non_mac, lambda _: 0, system="Linux") as (command, _, _), \
+             patch.object(runner.platform, "system", return_value="Linux"):
+            blocked = runner.run_native_check(self.film_definition(), SimpleNamespace(mode="full", jobs=1, timeout=5),
+                                               Path("/unused"), {"status": "passed"}, {"status": "passed"}, [self.film_definition()])
+            command.assert_not_called()
+        self.assertEqual((blocked["status"], blocked["command"], non_mac.writes), ("blocked", [], []))
+
+        refused = [
+            ("Linux", {}),
+            ("Darwin", {"GITHUB_ACTIONS": "false"}),
+            ("Darwin", {"RUNNER_ENVIRONMENT": "self-hosted"}),
+        ]
+        for system, environment in refused:
+            fixture = DefaultsFixture(True)
+            with self.context(fixture, lambda _: 0, system=system, environment=environment) as (command, _, _):
+                with profile.hosted_normal_motion(profile.FILM_CHECK) as active:
+                    self.assertFalse(active)
+                command.assert_not_called()
+                self.assertIs(fixture.value, True)
+                self.assertEqual(fixture.writes, [])
+
+        holding = DefaultsFixture(True)
+        with self.context(holding, lambda _: 0, environment={profile.MARKER: "1"}) as (command, _, _):
+            with profile.hosted_normal_motion(profile.FILM_CHECK) as active:
+                self.assertFalse(active)
+                self.assertEqual(os.environ.get(profile.MARKER), "1")
+            command.assert_not_called()
+            self.assertEqual(holding.writes, [])
+            self.assertIs(holding.value, True)
+            self.assertEqual(os.environ.get(profile.MARKER), "1")
+
+        passed = self.run_hosted_film(DefaultsFixture(True))
+        self.assertEqual(passed["status"], "passed")
+        self.assertEqual(passed["during"], [{"marker": "1", "reduced": False}])
+        self.assertEqual(passed["after_marker"], None)
+        self.assertIs(passed["fixture"].value, True)
+        self.assertEqual(passed["fixture"].writes, [False, True])
+        self.assertEqual(passed["later_during"], [{"marker": None, "reduced": True}])
+        self.assertEqual(passed["fixture"].writes, [False, True])
+        self.assertNotIn("defaults", " ".join(passed["command"]))
+        self.assertIn("original_reduce_motion=true", passed["output"])
+        self.assertIn("restored=true", passed["output"])
+        self.assertIn("native-OnboardingFilmLifecycleTests: passed", passed["output"])
+
+        missing = self.run_hosted_film(DefaultsFixture(None), execute=False)
+        self.assertEqual(missing["status"], "failed")
+        self.assertIn("existing boolean preference could not be read", missing["reason"])
+        self.assertEqual(missing["during"], [])
+        self.assertEqual(missing["fixture"].writes, [])
+        self.assertIsNone(missing["after_marker"])
+
+        unrestored = self.run_hosted_film(DefaultsFixture(True, "ignored-restore"))
+        self.assertEqual(unrestored["status"], "failed")
+        self.assertIn("CI motion profile restoration failed", unrestored["reason"])
+        self.assertEqual(unrestored["during"], [{"marker": "1", "reduced": False}])
+        self.assertEqual(unrestored["fixture"].writes, [False, True])
+        self.assertIs(unrestored["fixture"].value, False)
+        self.assertIsNone(unrestored["after_marker"])
+        self.assertIn("restored=false", unrestored["output"])
+        self.assertNotIn("native-OnboardingFilmLifecycleTests: passed", unrestored["output"])
+
+    def film_definition(self, ident=None):
+        return {"id": ident or profile.FILM_CHECK, "kind": "native-fixture", "tier": "native-integration",
+                "scope": "Synthetic film profile fixture.", "suite": "OnboardingFilmLifecycleTests",
+                "file": "Tests/ZeusAppTests/OnboardingFilmLifecycleTests.swift"}
+
+    def run_hosted_film(self, fixture, execute=True):
+        import run as runner
+        observed = []
+
+        def run_command(selection, jobs, output, ident, repo):
+            return ["swift", "test", ident]
+
+        def fake_execute(command, log, timeout, environment=None):
+            observed.append({"marker": os.environ.get(profile.MARKER), "reduced": fixture.value})
+            log.write_text("✔ Test actualPlayerPausesForMiniaturizationHiddenAppAndOrderedOutWindow() passed after 0.1 seconds.\n"
+                           "✔ Test run with 1 test in 1 suite passed after 0.1 seconds.\n")
+            return 0, 0.1
+
+        metrics = {"tests": 1, "suites": 1, "parameter_cases": 0,
+                   "passed_cases": [{"file": self.film_definition()["file"], "function": "actualPlayerPausesForMiniaturizationHiddenAppAndOrderedOutWindow"}]}
+        with tempfile.TemporaryDirectory() as directory, self.context(fixture, lambda _: 0) as (_, _, output), \
+             patch.object(runner.platform, "system", return_value="Darwin"), \
+             patch.object(runner, "snapshot", return_value={"sha256": "a" * 64}), \
+             patch.object(runner, "validate_native_build"), \
+             patch.object(runner.native, "validate_discovery_receipt", return_value={}), \
+             patch.object(runner.native, "run_command", side_effect=run_command), \
+             patch.object(runner.native, "execution", return_value=metrics), \
+             patch.object(runner.native.native_app_host, "selected", return_value=False), \
+             patch.object(runner, "execute", side_effect=fake_execute):
+            film = self.film_definition()
+            args = SimpleNamespace(mode="development", jobs=1, timeout=5, native_timeout=30)
+            skipped = runner.run_native_check(film, args, Path(directory), {"status": "passed"}, {"status": "passed"}, [film])
+            self.assertEqual(skipped["status"], "not-run")
+            self.assertEqual(fixture.writes, [])
+            args.mode = "full"
+            if not execute:
+                row = runner.run_native_check(film, args, Path(directory), {"status": "passed"}, {"status": "passed"}, [film])
+                return {"status": row["status"], "reason": row.get("reason", ""), "during": observed,
+                        "fixture": fixture, "after_marker": os.environ.get(profile.MARKER), "command": row["command"],
+                        "output": output.getvalue()}
+            row = runner.run_native_check(film, args, Path(directory), {"status": "passed"}, {"status": "passed"}, [film])
+            during = list(observed)
+            other = self.film_definition("native-AudioSamplesConversionTests")
+            later = runner.run_native_check(other, args, Path(directory), {"status": "passed"}, {"status": "passed"}, [other])
+            self.assertEqual(later["status"], "passed", later.get("reason"))
+            return {"status": row["status"], "reason": row.get("reason", ""), "during": during,
+                    "later_during": observed[len(during):], "fixture": fixture,
+                    "after_marker": os.environ.get(profile.MARKER), "command": row["command"], "output": output.getvalue()}
 
     def test_style_make_body_tracks_motion_through_one_modifier(self):
         repo = Path(__file__).resolve().parents[3]
