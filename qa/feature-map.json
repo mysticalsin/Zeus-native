@@ -48,7 +48,7 @@
       "id": "portable-assistant-delivery",
       "kind": "portable",
       "tier": "contract",
-      "scope": "Master HeyClicky-like matrix, proposed timing budgets, parity refusal, and the clock seam. Sibling suites are not re-run. No device, recording, or permission proof.",
+      "scope": "Master HeyClicky-like matrix, proposed timing budgets, parity refusal, and the clock seam. PR 947 landed on main and its voice-visual suite is not re-run here. Other sibling suites are not re-run. No device, recording, or permission proof.",
       "group": "assistant-delivery"
     },
     {
@@ -7890,6 +7890,10 @@
             {
               "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
               "function": "tenEmptyTakesStayUnmeasured"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
+              "function": "sceneProtocolLandedOnMainAndWasNotRerun"
             }
           ]
         }

@@ -4,11 +4,11 @@ This record covers sections 22–27 of the product specification. It is the chec
 
 General explain anything is required. The path is `ExplainShowcase.plan`, which builds a local explanation for an explain subject. The Roadster scene and the Message Zeus composer outline are golden fixtures. A fixture pass does not replace explain anything. Soft Digests are void. Pull #754 is hold. Totos and Mac hosts are not proof for this record.
 
-Sibling pull requests #947–#952 stay on their own branches. This branch does not rewrite their files. The clock adapter in `AssistantClockBridge` is the seam those branches can call.
+Pull #947 landed on main at 634a75d1. Sibling pull requests #948–#952 stay on their own branches. This branch does not rewrite their files. The clock adapter in `AssistantClockBridge` is the seam those branches can call.
 
 ## 1. Architecture reused
 
-Zeus already has onboarding, a notch and a notchless layout, chat, dictation, pointing, explanation playback, routines, user memory, and permission gates. The open sibling work adds a scene protocol (#947), a speech clock (#948), walkthrough and approval records (#949), the Roadster fixture (#950), the composer outline (#951), and the Claude Code card (#952). This branch adds the master matrix, the budget math, the parity harness, and the delivery record.
+Zeus already has onboarding, a notch and a notchless layout, chat, dictation, pointing, explanation playback, routines, user memory, and permission gates. The scene protocol landed with #947. The open sibling work adds a speech clock (#948), walkthrough and approval records (#949), the Roadster fixture (#950), the composer outline (#951), and the Claude Code card (#952). This branch adds the master matrix, the budget math, the parity harness, and the delivery record.
 
 ## 2. Files
 
@@ -23,11 +23,11 @@ No migration is required. Feature flags default to off. `#754` stays held. `#944
 
 ## 3. Selected paths
 
-Talk, type, and dictate stay on the existing voice, chat, and dictation code. Speech output stays on the existing speaker. The clock linked on this checkout is `adapter-fixture-clock`. PR #948 is the preferred clock when it is linked. PR #950's `stub-pending-voice-clock` is not a delivery clock. Live TTS, ScreenCaptureKit, and SceneKit were not run.
+Talk, type, and dictate stay on the existing voice, chat, and dictation code. Speech output stays on the existing speaker. The clock linked on this checkout is `adapter-fixture-clock`. PR #947's fake clock is on main and is not this delivery clock. PR #948 is the preferred clock when it is linked. PR #950's `stub-pending-voice-clock` is not a delivery clock. Live TTS, ScreenCaptureKit, and SceneKit were not run.
 
 ## 4. Event schema
 
-Versioned scene events are owned by PR #947 (`VoiceVisualScene.swift`). This branch does not publish a second schema. The composer-outline JSON in the specification is an example contract.
+Versioned scene events landed with PR #947 on main (`VoiceVisualScene.swift` at 634a75d1). This branch does not publish a second schema. The composer-outline JSON in the specification is an example contract.
 
 ## 5. Permissions and environment
 
@@ -59,6 +59,6 @@ No authorized comparison recording was created. Section 9 of the harness stays `
 
 ## 10. Limitations and next work
 
-Link PRs #947–#951 without duplicating their types. Point the Roadster stub at `AssistantClockBridge` instead of treating `stub-pending-voice-clock` as a result. Run the Mac permission, VoiceOver, and recording checks. PR #952 is the Claude card, not this protocol. There is no whiteboard module.
+PR #947 is on main. Link PRs #948–#951 without duplicating their types. Point the Roadster stub at `AssistantClockBridge` instead of treating `stub-pending-voice-clock` as a result. Run the Mac permission, VoiceOver, and recording checks. PR #952 is the Claude card, not this protocol. There is no whiteboard module.
 
 Entry point: `AssistantDeliveryHarness.report`. `AssistantSpecChecklist` checks that sections 22–27 each have an artifact and that none of them is marked device-proven. `AssistantMeasurementHook` is the timing hook: it scores proposed budgets from supplied samples and keeps a fixture off the device percentile. It is not a `Zeus --` flag, because `DebugCommands.swift` belongs to PR #951.
