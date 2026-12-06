@@ -38,7 +38,7 @@ GROUPS = {
              "Explanation/ExplanationCoordinates.swift",
              "Explanation/ExplanationHistory.swift", "Explanation/ExplanationDiagnostics.swift",
              "Explanation/ExplanationChartMath.swift", "Explanation/ExplanationCardPlacement.swift",
-             "Explanation/ExplanationCardContentBuilder.swift"),
+             "Explanation/ExplanationCardContentBuilder.swift", "Explanation/ExplanationOverlayFit.swift"),
         tests("ExplanationProtocolTests", "ExplanationReducerTests", "ExplanationStreamTests",
               "ExplanationCompletionStreamTests", "ExplanationPlaybackTests", "ExplanationCoordinatesTests",
               "ExplanationHistoryTests", "ExplanationDiagnosticsTests", "ExplanationModelSchemaTests",
