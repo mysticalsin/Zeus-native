@@ -9607,6 +9607,7 @@
       }
     },
     {
+<<<<<<< HEAD
       "id": "REG-1101",
       "failure": "A failed Claude Code peek drew a red outline around the whole island, clipped the status word, and replaced the message with a one-line privacy stub, so the card looked broken and the body and actions were not fully shown.",
       "features": ["F13"],
@@ -9644,6 +9645,18 @@
       "guard": {
         "file": "Tests/ZeusCoreTests/MicIndicatorTests.swift",
         "function": "aRepeatedLevelDoesNotFlashTheYellowBars"
+      }
+    },
+    {
+      "id": "REG-1100",
+      "failure": "Visual cues had no playback clock, so a drawing could move ahead of speech or survive a barge-in on the old generation.",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-speech-cues",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/SpeechCueSchedulerTests.swift",
+        "function": "fixtureScriptSpeaksPhraseMarksAndFiresCuesTogether"
       }
     }
   ]
