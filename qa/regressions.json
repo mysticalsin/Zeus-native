@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1418",
+      "failure": "A voice turn that had already been replaced could still stop the new microphone, send the old transcript to a model, and speak the old reply. An Apple recognition restart that lost the race could still install its task. Recovery opens another Apple request only while Apple recognition is on, the session is current, and that attempt is still the newest one.",
+      "features": ["F11"],
+      "check": "portable-voice-path-seams",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoicePathSeamTests.swift",
+        "function": "appleRecoveryInstallsOnlyTheCurrentAttempt"
+      }
     }
   ]
 }

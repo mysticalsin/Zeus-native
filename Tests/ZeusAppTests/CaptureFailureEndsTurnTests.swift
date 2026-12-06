@@ -47,7 +47,7 @@ struct CaptureFailureEndsTurnTests {
             mic.session = session
             return session
         }
-        seams.speechStop = { _ in mic.stops += 1; return mic.heard }
+        seams.speechStop = { _, _ in mic.stops += 1; return mic.heard }
         controller.seams = seams
         return (controller, bar)
     }
@@ -65,7 +65,7 @@ struct CaptureFailureEndsTurnTests {
             mic.starts += 1
             return session
         }
-        seams.speechStop = { _, _ in mic.stops += 1; return mic.heard }
+        seams.speechStop = { _, _, _ in mic.stops += 1; return mic.heard }
         controller.seams = seams
         return controller
     }
