@@ -507,29 +507,76 @@ final class NotchController {
         return await withCheckedContinuation { continuation in
             let id = UUID().uuidString
             var finished = false
-            let finish: @MainActor (HookDecision.Verdict) -> Void = { [weak self] verdict in
+            var pendingTrust: (@MainActor () -> Void)?
+            let biometricOn = SettingsStore.shared.bool(BiometricApproval.settingID)
+            let commit: @MainActor (HookDecision.Verdict) -> Void = { [weak self] verdict in
                 guard !finished else { return }
                 finished = true
+                LocalAuthenticationApproval.cancel()
+                let trustAction = verdict == .allow ? pendingTrust : nil
+                pendingTrust = nil
+                trustAction?()
                 if self?.model.approval?.id == id { self?.model.approval = nil }
                 if self?.openChoice?.id == id { self?.openChoice = nil }
                 continuation.resume(returning: verdict)
             }
+            let showLine: @MainActor (String) -> Void = { [weak self] line in
+                guard var card = self?.model.approval, card.id == id, card.biometricLine != line else { return }
+                card.biometricLine = line
+                self?.model.approval = card
+            }
+            let apply: @MainActor (BiometricApprovalGate.Step) -> Void = { [weak self] step in
+                switch step {
+                case .clearBoth(let verdict):
+                    commit(BiometricApprovalBridge.hook(verdict))
+                case .hold(let line):
+                    showLine(line)
+                case .prompt(let line):
+                    showLine(line)
+                    Task { @MainActor in
+                        let reading = await LocalAuthenticationApproval.evaluate(reason: "Confirm this Zeus approval")
+                        guard !finished, self?.model.approval?.id == id else { return }
+                        guard SettingsStore.shared.bool(BiometricApproval.settingID) else { return }
+                        let next = BiometricApprovalSession.shared.receive(reading, approvalID: id)
+                        switch next {
+                        case .clearBoth(let verdict):
+                            commit(BiometricApprovalBridge.hook(verdict))
+                        case .hold(let line):
+                            showLine(line)
+                        case .prompt(let line):
+                            showLine(line)
+                        }
+                    }
+                }
+            }
+            let finish: @MainActor (HookDecision.Verdict) -> Void = { verdict in
+                guard !finished else { return }
+                if verdict != .allow { pendingTrust = nil }
+                let enabled = SettingsStore.shared.bool(BiometricApproval.settingID)
+                let step = BiometricApprovalSession.shared.userChose(
+                    BiometricApprovalBridge.core(verdict), approvalID: id, enabled: enabled)
+                apply(step)
+            }
+            let resolveCard: @MainActor (HookDecision.Verdict) -> Void = { verdict in
+                pendingTrust = nil
+                finish(verdict)
+            }
             let seconds = Double(timeout.components.seconds)
             let note = switch onTimeout {
             case .ask: "then your terminal asks"
-            case .allow: "then it's approved"
+            case .allow: biometricOn ? "then it stays denied without Touch ID" : "then it's approved"
             case .deny: "then it's denied"
             }
             var trustChat: (@MainActor () -> Void)?
             if let onTrust = trust?.onTrust {
-                trustChat = { onTrust(); finish(.allow) }
+                trustChat = { pendingTrust = onTrust; finish(.allow) }
             }
             model.approval = NotchModel.Approval(
                 id: id, agent: agent, project: project, tool: tool, command: command, risk: risk,
                 deadline: Date().addingTimeInterval(seconds), timeoutNote: note, detail: detail,
                 sessionID: trust?.session,
                 trustChat: trustChat,
-                resolve: finish
+                resolve: resolveCard
             )
             openChoice = OpenChoice(id: id, session: choiceSession ?? "", tool: sourceTool ?? tool)
             // The peer app closed its side of this decision (it took the choice there). Clear this card.
@@ -548,7 +595,12 @@ final class NotchController {
             setIgnoresMouse(ignoresMouse(for: model.presentation))
             Task { @MainActor in
                 try? await Task.sleep(for: timeout)
-                finish(onTimeout)
+                guard !finished else { return }
+                pendingTrust = nil
+                let enabled = SettingsStore.shared.bool(BiometricApproval.settingID)
+                let step = BiometricApprovalSession.shared.deadline(
+                    BiometricApprovalBridge.core(onTimeout), approvalID: id, enabled: enabled)
+                apply(step)
             }
         }
     }

@@ -304,7 +304,7 @@ final class SettingsStore {
         "voice.answers", "voice.heyZeus", "privacy.lyrics", "music.browserMedia", "lights.liveSpectrum", "lights.shortcutPeeks", "present.physicalPointer",
         "notify.system", "notify.replaceBanners", "notify.mirror", "general.showInScreenSharing", "general.launchAtLogin",
         "lights.airDrop", "lights.screenshot", "lights.earbuds", "earbuds.listeningMode", "about.autoUpdate",
-        "face.presence", "audio.equaliser", "camera.preview",
+        "face.presence", "privacy.biometricApproval", "audio.equaliser", "camera.preview",
         "talk.seeScreen", "talk.drawOnScreen", "pointing.enabled", "pointing.sendScreenshot", "pointing.textEntry", "pointing.dictationFnControl",
         "dictation.enabled", "prompter.followPresentation", "prompter.followAdvances",
         "browserAgent.enabled", "explanation.enabled", "insomnia.lidClosed", "beamer.autoStart",

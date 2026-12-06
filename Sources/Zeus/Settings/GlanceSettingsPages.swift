@@ -2099,6 +2099,7 @@ private struct PrivacyPage: View {
             }
         }
         GSFacePresenceCardHost()
+        GSBiometricApprovalCardHost()
         GSCard("Control from the notch") {
             GSRow(symbol: "accessibility", title: "Accessibility", text: "Lets Zeus press keys and click when you ask it to drive the Mac.", detail: "Off until you allow it in System Settings.") {
                 Button("Open Accessibility settings") { store.actions["privacy.openAccessibility"]?() }.buttonStyle(GSButtonStyle())

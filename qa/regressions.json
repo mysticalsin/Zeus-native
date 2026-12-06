@@ -10768,6 +10768,90 @@
         "file": "Tests/ZeusAppTests/SystemHUDLiveTests.swift",
         "function": "aRepeatedHudLevelDoesNotOpenTheHudAgain"
       }
+    },
+    {
+      "id": "REG-1502",
+      "failure": "Today's spoken brief formatted Celsius values directly when Fahrenheit was selected, and daily pages lacked consistent spoken pickup helpers.",
+      "features": [
+        "F07"
+      ],
+      "check": "portable-explain-showcase",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DailyPagePickupTests.swift",
+        "function": "theWeatherPageSpeaksTheLoadedForecastInTheUnitsItShows"
+      }
+    },
+    {
+      "id": "REG-1503",
+      "failure": "The weather page buried place, feels-like, humidity, and wind in one line, and a night hour used a daytime symbol. The agenda count used the title face, and the time could crush the event name.",
+      "features": [
+        "F07"
+      ],
+      "check": "portable-weather-agenda-bar",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WeatherAgendaBarLayoutTests.swift",
+        "function": "weatherFactsStayInOrderAndANightHourUsesTheMoon"
+      }
+    },
+    {
+      "id": "REG-1504",
+      "failure": "A camera reading or a reported Face ID could approve a Zeus card.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-biometric-approval",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/BiometricApprovalTests.swift",
+        "function": "aCameraOrReportedFaceIDCannotApprove"
+      }
+    },
+    {
+      "id": "REG-1505",
+      "failure": "Five failures, or turning the Touch ID switch off and on, still let a later match approve.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-biometric-approval",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/BiometricApprovalTests.swift",
+        "function": "theSwitchDoesNotClearTheLock"
+      }
+    },
+    {
+      "id": "REG-1506",
+      "failure": "A timeout counted as a biometric match and approved the card.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-biometric-approval",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/BiometricApprovalTests.swift",
+        "function": "aTimeoutAllowIsNotAMatch"
+      }
+    },
+    {
+      "id": "REG-1507",
+      "failure": "The approval audit line could carry a password, an image, or a template.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-biometric-approval",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/BiometricApprovalTests.swift",
+        "function": "theAuditLineKeepsNoSecret"
+      }
+    },
+    {
+      "id": "REG-1508",
+      "failure": "A Mac without built-in Touch ID paired with an Apple Watch failed biometric approval availability checks.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-biometric-approval",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/BiometricApprovalTests.swift",
+        "function": "anAppleWatchMatchClearsWithoutBuiltInTouchID"
+      }
     }
   ]
 }

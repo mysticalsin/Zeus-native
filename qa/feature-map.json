@@ -481,6 +481,13 @@
       "scope": "Screenshot walkthrough verification, synthetic AX and UI-state observations, approval and app-control gates, scene snapshot save/load/conflict, and memory, job, routine, and result-card records. No overlay, capture, microphone, network, live Accessibility, VoiceOver, Totos run, or live app control."
     },
     {
+      "id": "portable-biometric-approval",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "biometric-approval",
+      "scope": "Touch ID, Optic ID, or Apple Watch can clear one approval. A miss, a cancel, a timeout, a camera reading, or a reported Face ID cannot. Five failures lock the session. The audit line is a clock, a card id, a result, and a method. No system sheet and no stored secret."
+    },
+    {
       "id": "portable-mac-utilities",
       "kind": "portable",
       "tier": "contract",
@@ -832,6 +839,13 @@
       "tier": "device-proof",
       "scope": "New voice-driven visual explanation end-to-end acceptance on a consented Mac.",
       "reason": "Native compilation/execution of this isolated local feature, real ASR/TTS/model exchanges, full Chat control journeys, screenshot references, multi-display annotations and CPU/GPU/memory/frame-time traces remain unverified. No physical Mac executor is connected."
+    },
+    {
+      "id": "missing-biometric-approval-device",
+      "kind": "unimplemented",
+      "tier": "device-proof",
+      "scope": "On a Mac, turn on Touch ID for approvals, match, cancel, fail five times, and confirm the system sheet. The card and the terminal choice clear together only after a match.",
+      "reason": "This host cannot present LocalAuthentication or build the macOS app. A real Touch ID or Apple Watch prompt is still an open device check."
     },
     {
       "id": "native-ExplanationChatLifecycleTests",
@@ -1463,6 +1477,13 @@
       "tier": "contract",
       "group": "notification-decision",
       "scope": "Accept and dismiss remove one notification id from both the notch list and the Alerts page list. Accept opens the source. Dismiss does not. A later action does not reopen or restore it. No Notification Center, no window, and no live app open."
+    },
+    {
+      "id": "portable-weather-agenda-bar",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "weather-agenda-bar",
+      "scope": "Pass 2 layout for the weather page and the Home agenda list: separate fact chips, night hour symbols, a reserved agenda time column, and two agenda rows. No forecast fetch, no Calendar prompt, no notch window, and no device frame."
     }
   ],
   "features": [
@@ -3234,6 +3255,36 @@
               "function": "longBatchLaysOutOnlyTheActualEligiblePrefix"
             }
           ]
+        },
+        {
+          "id": "F07.weather-agenda-bar-2",
+          "check": "portable-weather-agenda-bar",
+          "acceptance": "Weather facts stay in order as separate chips, a night hour uses a night symbol, and the agenda list keeps two rows with a reserved time column. This does not draw the notch or fetch a forecast.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/WeatherAgendaBarLayoutTests.swift",
+              "function": "weatherFactsStayInOrderAndANightHourUsesTheMoon"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WeatherAgendaBarLayoutTests.swift",
+              "function": "agendaKeepsTwoRowsAndReservesTheTime"
+            }
+          ]
+        },
+        {
+          "id": "F07.daily-page-pickup",
+          "check": "portable-explain-showcase",
+          "acceptance": "Daily page spoken weather converts Celsius/Fahrenheit consistently with the page, rejects non-finite readings, and speaks upcoming titled agenda items without fetching new data.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/DailyPagePickupTests.swift",
+              "function": "theWeatherPageSpeaksTheLoadedForecastInTheUnitsItShows"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DailyPagePickupTests.swift",
+              "function": "theAgendaPickupKeepsALiveTitledEventAndRefusesABlankOrFinishedOne"
+            }
+          ]
         }
       ]
     },
@@ -3626,6 +3677,63 @@
               "function": "cancelDuringExecutionChecksTheDestination"
             }
           ]
+        },
+        {
+          "id": "F09.biometric-approval",
+          "check": "portable-biometric-approval",
+          "acceptance": "With the switch on, Touch ID, Optic ID, or Apple Watch clears the approval card and the terminal choice together. A miss, a cancel, a timeout allow, a camera reading, or a reported Face ID leaves the approval unconfirmed. Five failures lock the session, and turning the switch off and on does not clear that lock. The audit line is a clock, a card id, a result, and a method. macOS has no Face ID. The status word stays in place.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/BiometricApprovalTests.swift",
+              "function": "anOffSwitchApprovesWithoutAPrompt"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BiometricApprovalTests.swift",
+              "function": "aMatchClearsTheCardAndTheTerminalChoice"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BiometricApprovalTests.swift",
+              "function": "anAppleWatchMatchClearsWithoutBuiltInTouchID"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BiometricApprovalTests.swift",
+              "function": "aMissLeavesTheCardAndTheTerminalChoice"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BiometricApprovalTests.swift",
+              "function": "fiveFailuresLockTheSession"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BiometricApprovalTests.swift",
+              "function": "theSwitchDoesNotClearTheLock"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BiometricApprovalTests.swift",
+              "function": "aTimeoutAllowIsNotAMatch"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BiometricApprovalTests.swift",
+              "function": "aCameraOrReportedFaceIDCannotApprove"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BiometricApprovalTests.swift",
+              "function": "theAuditLineKeepsNoSecret"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BiometricApprovalTests.swift",
+              "function": "theStatusWordStaysInPlace"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BiometricApprovalTests.swift",
+              "function": "anImportedFileCannotTurnTheSwitchOn"
+            }
+          ]
+        },
+        {
+          "id": "F09.biometric-approval-device",
+          "check": "missing-biometric-approval-device",
+          "acceptance": "A person on a Mac turns the switch on, sees the system Touch ID or Apple Watch sheet, and the approval clears only after a match. This is not claimed from a Linux run.",
+          "cases": []
         },
         {
           "id": "F09.scene-snapshot",
