@@ -270,13 +270,32 @@ jobs:
 
   feature-map:
     runs-on: macos-15
-    timeout-minutes: 90
+    # Full mode on main links Zeus, then runs the native suites. Those suites
+    # need the same visual archive as the app job, and the app job allows 120
+    # minutes for them after this job has already run the portable checks.
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
       - name: Select Xcode 26.3
         run: sudo xcode-select --switch /Applications/Xcode_26.3.app/Contents/Developer
+      - name: Cache Rust visual staticlib layer
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            crates/zeus-visual/target
+            Sources/CZeusVisual/lib
+          key: zeus-visual-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('crates/zeus-visual/Cargo.lock') }}-${{ hashFiles('crates/zeus-visual/Cargo.toml', 'crates/zeus-visual/src/**', 'crates/zeus-utils/Cargo.toml', 'crates/zeus-utils/src/**', 'tools/hide-visual-personality.sh', 'tools/rename-personality-object.py', 'scripts/build-visual-lib.sh') }}
+          restore-keys: |
+            zeus-visual-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('crates/zeus-visual/Cargo.lock') }}-
+            zeus-visual-${{ runner.os }}-${{ runner.arch }}-
+          save-always: true
+      - name: Visual math library
+        run: bash scripts/build-visual-lib.sh
       - name: Cache portable-core SwiftPM scratch layers
         uses: actions/cache@v4
         with:

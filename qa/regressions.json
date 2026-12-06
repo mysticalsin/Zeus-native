@@ -9567,6 +9567,16 @@
       }
     },
     {
+      "id": "REG-1417",
+      "failure": "Full-mode feature-map on 634a75d1 linked Zeus without libzeus_visual.a. The archive is gitignored, and only the app job and bundle.sh built it, so the native compiler barrier stopped with library 'zeus_visual' not found and every native fixture stayed blocked. The barrier and the feature-map job now run scripts/build-visual-lib.sh before swift build.",
+      "features": ["F09"],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_contracts.py",
+        "function": "test_visual_library_failure_blocks_the_compiler_before_swift"
+      }
+    },
+    {
       "id": "REG-1150",
       "failure": "A Roadster explanation could not show a ramp jump as a ballistic arc distinct from a hypothetical hover, or a follow-up could rebuild the scene instead of scaling the upward arrow. The fixture clock now admits those marks in speech order and the patch keeps every other object.",
       "features": ["F09"],
