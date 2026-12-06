@@ -621,10 +621,12 @@ final class NotchController {
             if topBar != nil {
                 size = NotchView.topBarPanelSize(barHeight: barHeight, hasApproval: model.approval != nil,
                                                  extra: model.approval?.extraHeight ?? 0, home: topBar?.selectedTab == .home,
-                                                 homeStrip: topBar?.homeExtraHeight ?? 0)
+                                                 homeStrip: topBar?.homeExtraHeight ?? 0,
+                                                 commandOnItsOwnRow: model.approval?.commandOnItsOwnRow == true)
             } else {
                 let rows = CGFloat(max(model.sessions.count, 1))
-                size = CGSize(width: 560, height: barHeight + 34 + rows * 62 + (model.approval != nil ? 110 : 0))
+                let approvalReserve = model.approval == nil ? 0 : NeedsYouPermissionCard.plainPanelReserve(commandOnItsOwnRow: model.approval?.commandOnItsOwnRow == true)
+                size = CGSize(width: 560, height: barHeight + 34 + rows * 62 + approvalReserve)
             }
             // Glance-like slack: a little room past the sides and bottom before it closes.
             let outside = abs(mouse.x - centre.midX) > size.width / 2 + 36 || mouse.y < top - size.height - 48
@@ -795,10 +797,9 @@ final class NotchController {
     /// Where the Approve button sits on screen while an approval peek is open (global AppKit coordinates).
     var approveButtonPoint: CGPoint? {
         guard let screen else { return nil }
-        // Mirrors NotchView's approval peek: a diff card is 520 wide, the plain one 440. The button row
-        // sits 10 pt under the bar, after the 22 pt header row and 8 pt of spacing (its centre is about 55 pt
-        // below the bar); a diff detail above the buttons pushes them down by its height plus 8 pt, and a
-        // multi-line change preview by its own height.
+        // Mirrors NotchView's approval peek: a diff card is 520 wide, the plain one 440.
+        // The filled button's centre follows NeedsYouPermissionCard: a plain command row moves it down,
+        // and a diff, a compact privacy card, or a change preview adds its own push.
         let hiddenOwn = ApprovalHiddenDetailCard.showsAcceptWithDeny(
             detailsHidden: MeetingState.hideDetails,
             hasOwnActions: model.approval?.detail?.hasOwnActions == true
@@ -806,7 +807,10 @@ final class NotchController {
         let detailHeight = hiddenOwn ? ApprovalHiddenDetailCard.compactExtraHeight : (model.approval?.detail?.height ?? 0)
         let wide = (model.approval?.detail?.height ?? 0) > 0
         let peekWidth = max(footprint.layoutSize.width + 16 + 240, wide ? 520 : 440)
-        let rowOffset: CGFloat = 55 + (hiddenOwn ? 24 : (detailHeight > 0 ? detailHeight + 8 : 0)) + (hiddenOwn ? 0 : (model.approval?.previewHeight ?? 0))
+        let detailPush: CGFloat = hiddenOwn ? 24 : ((detailHeight > 0 ? detailHeight + 8 : 0) + (model.approval?.previewHeight ?? 0))
+        let rowOffset = NeedsYouPermissionCard.approveCenterBelowBar(
+            commandOnItsOwnRow: model.approval?.commandOnItsOwnRow == true,
+            detailPush: detailPush)
         return CGPoint(x: anchorFrame(screen).midX + peekWidth / 2 - 60, y: screen.frame.maxY - topOffset - max(footprint.layoutSize.height, 30) - rowOffset)
     }
 

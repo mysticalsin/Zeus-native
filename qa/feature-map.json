@@ -9127,6 +9127,25 @@
           ]
         },
         {
+          "id": "F13.needs-you-permission-card",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "The Needs you permission card keeps the command on its own row and gives Deny, Approve, and Allow this whole chat a 28 pt hit target. The hub still shows that card when the preview lists nothing. This is layout geometry, not a clicked approval on a Mac.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/NeedsYouPermissionCardTests.swift",
+              "function": "theCommandSitsAboveActionsThatStayTallEnoughToUse"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/NeedsYouPermissionCardTests.swift",
+              "function": "theNotchCardDrawsTheCommandBeforeTheVerdictButtons"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/NeedsYouPermissionCardTests.swift",
+              "function": "theHubShowsTheCardEvenWhenThePreviewListsNothing"
+            }
+          ]
+        },
+        {
           "id": "F13.peek-click-through-wiring",
           "check": "native-NotchPeekClickThroughTests",
           "acceptance": "The notch controller re-reads click-through when a completion, failure, recap, selection edit, work-behind card or stalled session appears under a peek and when an approval is answered, without a mouse move; a bar-only peek follows the closed rule.",
