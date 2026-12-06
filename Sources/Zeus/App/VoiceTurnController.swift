@@ -1641,6 +1641,8 @@ final class VoiceTurnController {
         explainBegan = Date()
         if ready {
             presenter.reveal(sentence: 0, token: token)
+            // Sample playback is CueScheduler's job. This presenter has no rendered
+            // sample count yet, so later sentences still use the beat gap.
             let indexes = Array(Set(draw.marks.map(\.at))).sorted()
             explainReveal = Task { @MainActor [weak self] in
                 for beat in indexes.dropFirst() {
