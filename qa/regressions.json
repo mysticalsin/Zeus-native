@@ -9575,6 +9575,26 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1417",
+      "failure": "The gold mic bars flashed on a fake wave during silence and could stay yellow after the listen ended.",
+      "features": ["F09", "F11"],
+      "check": "portable-buddy",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MicIndicatorTests.swift",
+        "function": "yellowBarsStayOffInSilenceAndAfterTheListenEnds"
+      }
+    },
+    {
+      "id": "REG-1419",
+      "failure": "A repeated mic level republished the gold bars, so the indicator flashed while the listen had not changed.",
+      "features": ["F11"],
+      "check": "portable-buddy",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MicIndicatorTests.swift",
+        "function": "aRepeatedLevelDoesNotFlashTheYellowBars"
+      }
     }
   ]
 }

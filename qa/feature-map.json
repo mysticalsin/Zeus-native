@@ -401,7 +401,7 @@
       "kind": "portable",
       "tier": "contract",
       "group": "buddy",
-      "scope": "Actual companion pointing, flight and coordinate math; Linux Foundation geometry shim, no native display or renderer proof."
+      "scope": "Actual companion pointing, flight and coordinate math, and the gold mic-bar gate. Linux Foundation geometry shim, no native display or renderer proof."
     },
     {
       "id": "portable-right-option-hold",
@@ -3358,8 +3358,16 @@
         {
           "id": "F09.buddy",
           "check": "portable-buddy",
-          "acceptance": "Display moves rebase in-flight and arrived targets consistently; reduced motion reveals the full label immediately.",
+          "acceptance": "Display moves rebase in-flight and arrived targets consistently; reduced motion reveals the full label immediately. The gold mic bars stay off in silence and after the listen ends, and a repeated level does not flash them.",
           "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/MicIndicatorTests.swift",
+              "function": "yellowBarsStayOffInSilenceAndAfterTheListenEnds"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MicIndicatorTests.swift",
+              "function": "aRepeatedLevelDoesNotFlashTheYellowBars"
+            },
             {
               "file": "Tests/ZeusCoreTests/CompanionPointingTests.swift",
               "function": "movingDisplayDuringFlightKeepsLandingAndPointingAtTheSameTarget"
