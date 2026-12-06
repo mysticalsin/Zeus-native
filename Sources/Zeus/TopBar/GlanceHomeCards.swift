@@ -64,8 +64,9 @@ enum GlanceTint {
     static let glow = Theme.glow
 
     // Tab row, from the live pair (parity/N4).
-    /// Capsule fill (19,19,21) and its 1 pt rim, lit at the top (56) and dim at the bottom (37).
-    static let capsule = Color.black
+    /// The open tab capsule does not paint a fill. The panel body is the black slab; a filled
+    /// capsule is a second shape that can draw and take hits past that body. The rim still marks the row.
+    static let capsule = Color.clear
     static let capsuleRim = LinearGradient(colors: [.white.opacity(0.16), .white.opacity(0.075)], startPoint: .top, endPoint: .bottom)
     /// Selected pill (53,53,55) with a highlight along its top edge (96).
     static let pill = Color(red: 53 / 255, green: 53 / 255, blue: 55 / 255)

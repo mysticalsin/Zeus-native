@@ -71,6 +71,22 @@ import ZeusCore
         controller.show(.peek)
     }
 
+    @Test func anOpenPanelKeepsHitsInsideTheWindow() {
+        _ = NSApplication.shared
+        let below = controller(pointerFromTop: 500)
+        defer { below.show(.closed) }
+        below.show(.panel)
+        #expect(below.clickThrough)
+        let beside = controller(pointerFromTop: 40, x: 20)
+        defer { beside.show(.closed) }
+        beside.show(.panel)
+        #expect(beside.clickThrough)
+        let inside = controller(pointerFromTop: 40)
+        defer { inside.show(.closed) }
+        inside.show(.panel)
+        #expect(!inside.clickThrough)
+    }
+
     @Test func showingAnApprovalPeekWithThePointerOutsideTheCardIsClickThrough() {
         let outside = controller(pointerFromTop: 60, x: 1500)
         defer { outside.show(.closed) }

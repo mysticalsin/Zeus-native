@@ -9127,10 +9127,25 @@
           ]
         },
         {
+          "id": "F13.open-panel-window-hits",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "The open panel takes a point only when it is inside the 470 pt notch window and on the panel. A point below that window is not a hit when the shape is taller, a point past the screen edge is not a hit when the shape is wider, and a shifted anchor does not pull a hit off the window.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/GlanceTopBarTests.swift",
+              "function": "anOpenPanelHitStaysInsideTheWindow"
+            }
+          ]
+        },
+        {
           "id": "F13.peek-click-through-wiring",
           "check": "native-NotchPeekClickThroughTests",
-          "acceptance": "The notch controller re-reads click-through when a completion, failure, recap, selection edit, work-behind card or stalled session appears under a peek and when an approval is answered, without a mouse move; a bar-only peek follows the closed rule.",
+          "acceptance": "The notch controller re-reads click-through when a completion, failure, recap, selection edit, work-behind card or stalled session appears under a peek and when an approval is answered, without a mouse move; a bar-only peek follows the closed rule. Opening the panel with the pointer below the window or beside the body stays click-through, and a point on the body does not.",
           "cases": [
+            {
+              "file": "Tests/ZeusAppTests/NotchPeekClickThroughTests.swift",
+              "function": "anOpenPanelKeepsHitsInsideTheWindow"
+            },
             {
               "file": "Tests/ZeusAppTests/NotchPeekClickThroughTests.swift",
               "function": "aCompletionSetWhileABarOnlyPeekIsUpTakesTheMouseWithoutAMouseMove"

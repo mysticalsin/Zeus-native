@@ -151,7 +151,8 @@ public enum GlanceTopBar {
 
     /// Whether a point is on the open notch's drawn shape (the same outline NotchShape draws): the body,
     /// the concave ears in the top `earHeight`, and the rounded bottom corners. `size` includes the ears.
-    /// The full-width window only takes the mouse there; clicks anywhere else reach the app below.
+    /// This is the outline only. `openPanelTakesMouse` is what the window uses, so a point past the
+    /// 470 pt window is not a hit even when this outline still contains it.
     /// AppKit coordinates (origin bottom-left).
     public static func openShapeContains(_ point: CGPoint, screen: CGRect, size: CGSize,
                                          ear: CGFloat = ear, earHeight: CGFloat = earHeight, radius: CGFloat = bottomRadius) -> Bool {
@@ -169,6 +170,26 @@ public enum GlanceTopBar {
         guard fromTop > cornerTop, dx > half - radius else { return true }
         let cx = half - radius, cy = cornerTop
         return pow(dx - cx, 2) + pow(fromTop - cy, 2) <= radius * radius
+    }
+
+    /// Whether the open panel takes this point. The point has to sit inside the notch window
+    /// (the screen width, 470 pt from the top of `windowScreen`) and on the panel. `glance` uses the
+    /// drawn outline centred on `anchor`; otherwise the panel is a rectangle of `size` under the top
+    /// of `anchor`. A point below the window, or beside the body, is not a hit when the shape is
+    /// taller or wider than the window. The top row and the side edges count. The bottom edge counts
+    /// when it is still on the shape. AppKit coordinates (origin bottom-left).
+    public static func openPanelTakesMouse(_ point: CGPoint, windowScreen: CGRect, anchor: CGRect, size: CGSize,
+                                           glance: Bool, ear: CGFloat = ear, earHeight: CGFloat = earHeight,
+                                           radius: CGFloat = bottomRadius) -> Bool {
+        let window = windowFrame(screen: windowScreen)
+        let insideWindow = point.x >= window.minX && point.x <= window.maxX
+            && point.y >= window.minY && point.y <= window.maxY
+        guard insideWindow else { return false }
+        if glance {
+            return openShapeContains(point, screen: anchor, size: size, ear: ear, earHeight: earHeight, radius: radius)
+        }
+        let fromTop = anchor.maxY - point.y
+        return abs(point.x - anchor.midX) <= size.width / 2 && fromTop >= 0 && fromTop <= size.height
     }
 
     /// Whether the pointer is in the hover zone. The top edge counts (the pointer can rest on the

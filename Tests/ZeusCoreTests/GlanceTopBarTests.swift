@@ -106,6 +106,41 @@ struct GlanceTopBarTests {
         #expect(on(451, 205))                                     // inside the corner curve
     }
 
+    @Test func anOpenPanelHitStaysInsideTheWindow() {
+        let screen = CGRect(x: 0, y: 0, width: 1728, height: 1117)
+        let home = GlanceTopBar.panelSize(home: true)
+        func hit(_ x: CGFloat, _ top: CGFloat, size: CGSize, glance: Bool = true, anchor: CGRect? = nil) -> Bool {
+            GlanceTopBar.openPanelTakesMouse(CGPoint(x: x, y: screen.maxY - top), windowScreen: screen,
+                                             anchor: anchor ?? screen, size: size, glance: glance)
+        }
+        #expect(hit(864, 100, size: home))
+        #expect(!hit(425, 100, size: home))
+        // Taller than the 470 pt window: a hit on the window's lower edge, and nowhere below it.
+        let tall = CGSize(width: home.width, height: 644)
+        #expect(hit(864, 460, size: tall))
+        #expect(hit(864, 470, size: tall))
+        #expect(!hit(864, 471, size: tall))
+        #expect(!hit(864, 600, size: tall))
+        #expect(GlanceTopBar.openShapeContains(CGPoint(x: 864, y: screen.maxY - 600), screen: screen, size: tall))
+        // Wider than the screen: the outline crosses the window, the hit does not.
+        let wide = CGSize(width: 2000, height: 210)
+        #expect(!hit(-10, 40, size: wide))
+        #expect(!hit(1738, 40, size: wide))
+        #expect(hit(20, 40, size: wide))
+        let shifted = screen.offsetBy(dx: 500, dy: 0)
+        #expect(!hit(864, 100, size: home, anchor: shifted))
+        #expect(hit(1364, 100, size: home, anchor: shifted))
+        let classic = CGSize(width: 560, height: 800)
+        #expect(hit(864, 40, size: classic, glance: false))
+        #expect(!hit(864, 500, size: classic, glance: false))
+        #expect(!hit(100, 40, size: classic, glance: false))
+        let left = CGRect(x: -1920, y: 0, width: 1920, height: 1080)
+        let onLeft = CGPoint(x: left.midX, y: left.maxY - 40)
+        #expect(GlanceTopBar.openPanelTakesMouse(onLeft, windowScreen: left, anchor: left, size: home, glance: true))
+        let pastLeft = CGPoint(x: left.minX - 4, y: left.maxY - 40)
+        #expect(!GlanceTopBar.openPanelTakesMouse(pastLeft, windowScreen: left, anchor: left, size: home, glance: true))
+    }
+
     @Test func openFollowsGlancesMeasuredCurve() {
         let spring = GlanceTopBar.openSpring
         let body = 870.0, closed = Double(GlanceTopBar.closedSize.width)
