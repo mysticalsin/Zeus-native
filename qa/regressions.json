@@ -9557,7 +9557,7 @@
       }
     },
     {
-      "id": "REG-1492",
+      "id": "REG-1972",
       "failure": "The Record page went back to a scrolling source list beside a fixed preview, so options, notices and the start/stop control no longer stayed in the preferred fixed grid.",
       "features": ["F08"],
       "check": "closed-loop-selftests",
@@ -9587,7 +9587,7 @@
       }
     },
     {
-      "id": "REG-1490",
+      "id": "REG-1970",
       "failure": "The closed music bar hid while a track was paused and had no play control the pointer could press on a hardware notch.",
       "features": ["F13"],
       "check": "native-ZeusCoreTests",
@@ -9597,7 +9597,7 @@
       }
     },
     {
-      "id": "REG-1491",
+      "id": "REG-1971",
       "failure": "A volume change still opened the notch volume HUD when the stored switch was on.",
       "features": ["F13"],
       "check": "native-ZeusCoreTests",
@@ -9607,7 +9607,7 @@
       }
     },
     {
-      "id": "REG-1493",
+      "id": "REG-1973",
       "failure": "A media key Zeus posted cleared its in-flight flag in the key-up turn, so the Music launch blocker swallowed that key-up.",
       "features": ["F13"],
       "check": "native-ZeusCoreTests",
@@ -9617,7 +9617,7 @@
       }
     },
     {
-      "id": "REG-1494",
+      "id": "REG-1974",
       "failure": "Starting a capture hid the live capsule and treated that phase like idle.",
       "features": ["F08"],
       "check": "native-ZeusCoreTests",
