@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1490",
+      "failure": "A Claude Code Accept prompt and Failed notice were cut to one ellipsized line, and the hook stored only eighty characters, so the card hid the rest of the command or the error.",
+      "features": ["F13"],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AgentPeekCardLayoutTests.swift",
+        "function": "aFailureLongerThanTheOldCutStaysWholeAndTheActionRowStaysInsideTheWindow"
+      }
     }
   ]
 }

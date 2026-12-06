@@ -31,6 +31,27 @@ public enum AgentFailureParser {
         }
     }
 
+    /// The same words as `reason`, with no eighty- or hundred-character ellipsis.
+    /// The Failed card shows this. `reason` stays short for the older one-line callers.
+    public static func cardReason(code: String?, detail: String?) -> String {
+        let cleaned = detail.map { AgentHealthBox.trimmedDetail($0.replacingOccurrences(of: "\n", with: " ")) }
+        let lead = code.flatMap(friendly)
+        switch (lead, cleaned) {
+        case (let lead?, let detail?) where !detail.isEmpty && !detail.localizedCaseInsensitiveContains(lead):
+            return "\(lead): \(detail)"
+        case (let lead?, _): return lead
+        case (nil, let detail?) where !detail.isEmpty: return detail
+        default: return "The agent stopped with an error"
+        }
+    }
+
+    public static func cardReason(from payload: JSONValue) -> String {
+        let code = payload["error"]?.stringValue ?? payload["error_type"]?.stringValue
+        let detail = payload["error_details"]?.stringValue ?? payload["message"]?.stringValue
+            ?? payload["last_assistant_message"]?.stringValue
+        return cardReason(code: code, detail: detail)
+    }
+
     /// Claude Code's error kinds in words.
     public static func friendly(_ code: String) -> String? {
         switch code {
