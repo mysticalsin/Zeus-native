@@ -3576,7 +3576,7 @@
         {
           "id": "F09.explanation-contracts",
           "check": "portable-explanation",
-          "acceptance": "Versioned typed events reject untrusted operations, incorrect identities, revision conflicts and resource exhaustion. A plain JSON string matches a decoder, and an escape or a raw control byte stays on the decoder. Escaped speech still round-trips. Only real playback observations or explicit caption advance admit cues; interruption/replay, history/undo and coordinate transforms retain their stated boundaries. Bounded numeric diagnostics reject stale/invalid samples, exclude content and identity, and do not infer physical sound, photons or process metrics.",
+          "acceptance": "Versioned typed events reject untrusted operations, incorrect identities, revision conflicts and resource exhaustion. A plain JSON string matches a decoder, and an escape or a raw control byte stays on the decoder. Escaped speech still round-trips. Only real playback observations or explicit caption advance admit cues; interruption/replay, history/undo and coordinate transforms retain their stated boundaries. Bounded numeric diagnostics reject stale/invalid samples, exclude content and identity, and do not infer physical sound, photons or process metrics. A word mark waits until the sample playhead reaches its rounded-up sample, including when the reported position already equals the raw start or the millisecond display already matches. A cue scheduled at the chunk end still meets the playhead when that chunk ends on a partial sample. Pause holds that playhead. No provider is called.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/ExplanationCompletionStreamTests.swift",
@@ -4153,6 +4153,10 @@
             {
               "file": "Tests/ZeusCoreTests/ExplanationPlaybackTests.swift",
               "function": "onScreenPoseUsesTheSharedMotionBlend"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplanationPlaybackTests.swift",
+              "function": "aWordMarkWaitsForItsSample"
             }
           ]
         },
@@ -5559,7 +5563,7 @@
         {
           "id": "F09.roadster-visuals",
           "check": "portable-roadster-visuals",
-          "acceptance": "ExplainSceneBuilder turns an arbitrary explanation into path, arrow, card, and highlight marks on ExplainScenePlayer. A lever request does not reuse the Roadster script. Golden fixture A still distinguishes a ramp jump from a hypothetical hover. The car, ground, ramp, ballistic arc, ramp-jump label, hover label, downward airflow, and the upward reaction arrow plus its label appear in speech order on the stub playback clock. A follow-up scales only the upward arrow. A user hide blocks a stale model patch. Section 13 covers click-through points and rings, frames that do not cover text, resize-stable paths, curved and straight arrowheads, collision-aware pills, heading cards, charts with units and provenance, licensed photos with a failure label, generated images that require consent, shaded 3D primitives, and guidance marks that do not perform an action. No geometry kind is added. Pause, seek, and buffering hold the stub clock. Interrupt cancels later cues and keeps the ramp. A hover card scales in and the thrust label fades in on the clock. RoadsterAlignmentReport records phrase-plus-fixture-word-marks and that the live provider was not run. SceneKit, URL fetch, and reference-recording parity are not claimed.",
+          "acceptance": "ExplainSceneBuilder turns an arbitrary explanation into path, arrow, card, and highlight marks on ExplainScenePlayer. A lever request does not reuse the Roadster script. Golden fixture A still distinguishes a ramp jump from a hypothetical hover. The car, ground, ramp, ballistic arc, ramp-jump label, hover label, downward airflow, and the upward reaction arrow plus its label appear in speech order on the stub playback clock. A follow-up scales only the upward arrow. A user hide blocks a stale model patch. A word mark that begins at or after its phrase is held on that phrase boundary and does not start inside the next phrase. A non-finite, negative, or conflicting mark falls back to the phrase start. Section 13 covers click-through points and rings, frames that do not cover text, resize-stable paths, curved and straight arrowheads, collision-aware pills, heading cards, charts with units and provenance, licensed photos with a failure label, generated images that require consent, shaded 3D primitives, and guidance marks that do not perform an action. No geometry kind is added. Pause, seek, and buffering hold the stub clock. Interrupt cancels later cues and keeps the ramp. A hover card scales in and the thrust label fades in on the clock. RoadsterAlignmentReport records phrase-plus-fixture-word-marks and that the live provider was not run. SceneKit, URL fetch, and reference-recording parity are not claimed.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
@@ -5568,6 +5572,10 @@
             {
               "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
               "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
+              "function": "aWordMarkPastItsPhraseStaysOnThePhraseBoundary"
             },
             {
               "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",

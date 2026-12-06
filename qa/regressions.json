@@ -9575,6 +9575,26 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1420",
+      "failure": "A TTS word mark became due when the reported position equalled its raw start, one sample before the playhead reached the spoken sample, or an end cue on a partial final sample never became due.",
+      "features": ["F09"],
+      "check": "portable-explanation",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ExplanationPlaybackTests.swift",
+        "function": "aWordMarkWaitsForItsSample"
+      }
+    },
+    {
+      "id": "REG-1421",
+      "failure": "A word mark that began after its phrase was scheduled inside the next phrase, and a non-finite mark failed the schedule instead of falling back to the phrase start.",
+      "features": ["F09"],
+      "check": "portable-roadster-visuals",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
+        "function": "aWordMarkPastItsPhraseStaysOnThePhraseBoundary"
+      }
     }
   ]
 }

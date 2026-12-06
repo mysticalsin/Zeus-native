@@ -412,4 +412,57 @@ struct ExplanationPlaybackTests {
         #expect(sampled == expected)
         #expect(abs(unit - 0.15625) < 0.0000001)
     }
+
+    @Test func aWordMarkWaitsForItsSample() throws {
+        let start = 0.0001
+        let dueAt = 2.0 / 16_000.0
+        #expect(TTSPlayheadAlignment.pass == 4)
+        #expect(TTSPlayheadAlignment.providerCalled == false)
+        #expect(TTSPlayheadAlignment.playheadReached(onset: start, position: start, sampleRate: 16_000, audibleEnd: 1) == false)
+        #expect(TTSPlayheadAlignment.playheadReached(onset: start, position: dueAt, sampleRate: 16_000, audibleEnd: 1) == true)
+        let earlyDisplay = 17.0 / 16_000.0
+        #expect(TTSPlayheadAlignment.playheadReached(onset: earlyDisplay, position: 0.001, sampleRate: 16_000, audibleEnd: 1) == false)
+        #expect(TTSPlayheadAlignment.playheadReached(onset: earlyDisplay, position: earlyDisplay, sampleRate: 16_000, audibleEnd: 1) == true)
+        let partialRate = 16_000.0
+        let partialEnd = 100.5 / partialRate
+        let tail = 100.25 / partialRate
+        #expect(tail < partialEnd)
+        #expect(TTSPlayheadAlignment.playheadReached(onset: partialEnd, position: tail, sampleRate: partialRate, audibleEnd: partialEnd) == false)
+        #expect(TTSPlayheadAlignment.playheadReached(onset: partialEnd, position: partialEnd, sampleRate: partialRate, audibleEnd: partialEnd) == true)
+        #expect(TTSPlayheadAlignment.playheadReached(onset: tail, position: tail, sampleRate: partialRate, audibleEnd: partialEnd) == false)
+        #expect(TTSPlayheadAlignment.playheadReached(onset: tail, position: partialEnd, sampleRate: partialRate, audibleEnd: partialEnd) == true)
+
+        let f = Fixture(); var playback = try f.playback()
+        _ = try playback.enqueue(f.event(cues: [.init(id: "word", anchor: .word(0), operations: [.create(object())])]))
+        var chunk = f.audio(duration: 1, alignment: [.init(wordIndex: 0, start: start, end: 0.01)])
+        chunk.sampleRate = 16_000
+        _ = try playback.prepare(chunk)
+        let ticket = try #require(playback.ticket)
+        #expect(reveals(try playback.observe(.init(ticketID: ticket.id, position: start, state: .playing))).isEmpty)
+        #expect(playback.position == start)
+        _ = playback.pause()
+        #expect(try playback.observe(.init(ticketID: ticket.id, position: dueAt, state: .playing)).isEmpty)
+        #expect(playback.position == start)
+        _ = playback.resume()
+        let resumed = try #require(playback.ticket)
+        #expect(resumed.id != ticket.id)
+        let due = reveals(try playback.observe(.init(ticketID: resumed.id, position: dueAt, state: .playing)))
+        #expect(due.count == 1)
+        #expect(due.first?.cue.id == "word")
+        #expect(due.first?.presentationTime == start)
+
+        var tailPlayback = try f.playback()
+        _ = try tailPlayback.enqueue(f.event(cues: [
+            .init(id: "tail", anchor: .word(0), operations: [.create(object())]),
+            .init(id: "end", anchor: .end, operations: [.highlight(id: "object", highlighted: true)]),
+        ]))
+        var partial = f.audio(duration: partialEnd, alignment: [.init(wordIndex: 0, start: tail, end: partialEnd)])
+        partial.sampleRate = partialRate
+        _ = try tailPlayback.prepare(partial)
+        let partialTicket = try #require(tailPlayback.ticket)
+        #expect(reveals(try tailPlayback.observe(.init(ticketID: partialTicket.id, position: tail, state: .playing))).isEmpty)
+        let closed = reveals(try tailPlayback.observe(.init(ticketID: partialTicket.id, position: partialEnd, state: .playing)))
+        #expect(closed.map(\.cue.id) == ["tail", "end"])
+        #expect(closed.map(\.presentationTime) == [tail, partialEnd])
+    }
 }

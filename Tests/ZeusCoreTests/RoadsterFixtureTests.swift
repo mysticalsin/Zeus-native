@@ -150,6 +150,59 @@ import Testing
         #expect(try cut.frame().mark("thrust-label") == nil)
     }
 
+    @Test func aWordMarkPastItsPhraseStaysOnThePhraseBoundary() throws {
+        let session = UUID(uuidString: "10000000-0000-4000-8000-0000000000d4")!
+        let turn = UUID(uuidString: "30000000-0000-4000-8000-0000000000d4")!
+        let scene = UUID(uuidString: "20000000-0000-4000-8000-0000000000d4")!
+        func event(_ sequence: Int, _ beat: String, _ anchor: ExplanationAnchor, final: Bool = false) -> ExplanationEvent {
+            ExplanationEvent(sessionID: session, turnID: turn, sceneID: scene, sequence: sequence,
+                             baseRevision: sequence, revision: sequence + 1, beatID: beat,
+                             speech: .init(chunkID: "\(beat)-speech", text: "one two"),
+                             cues: [.init(id: "\(beat)-cue", anchor: anchor, operations: [])],
+                             isFinal: final)
+        }
+        let phrases = [PhraseSpan(beatID: "first", duration: 1), PhraseSpan(beatID: "second", duration: 1)]
+        let spilled = try ExplainCueScheduler.schedule(
+            events: [event(0, "first", .word(0)), event(1, "second", .start, final: true)],
+            phrases: phrases,
+            alignment: ["first-speech": [ExplanationAlignmentMark(wordIndex: 0, start: 1.4, end: 1.6)]],
+            staticFallback: false)
+        let late = try #require(spilled.first { $0.cueID == "first-cue" })
+        let next = try #require(spilled.first { $0.cueID == "second-cue" })
+        #expect(late.onset == 1)
+        #expect(late.alignment == .phrase)
+        #expect(next.onset == 1)
+        #expect(late.onset <= next.onset)
+        #expect(TTSPlayheadAlignment.providerCalled == false)
+        #expect(RoadsterFixture.alignmentReport.liveProvider == "not run")
+
+        let held = try ExplainCueScheduler.schedule(
+            events: [event(0, "first", .word(0), final: true)],
+            phrases: [PhraseSpan(beatID: "first", duration: 1)],
+            alignment: ["first-speech": [ExplanationAlignmentMark(wordIndex: 0, start: 0.25, end: 0.4)]],
+            staticFallback: false)
+        #expect(held[0].alignment == .word)
+        #expect(abs(held[0].onset - 0.25) < 0.000001)
+
+        let bad = try ExplainCueScheduler.schedule(
+            events: [
+                event(0, "first", .word(0)),
+                event(1, "second", .word(1), final: true),
+            ],
+            phrases: phrases,
+            alignment: ["first-speech": [
+                ExplanationAlignmentMark(wordIndex: 0, start: .nan, end: 0.2),
+                ExplanationAlignmentMark(wordIndex: 0, start: -0.2, end: 0.1),
+                ExplanationAlignmentMark(wordIndex: 0, start: 0.2, end: 0.3),
+                ExplanationAlignmentMark(wordIndex: 0, start: 0.5, end: 0.6),
+            ]],
+            staticFallback: false)
+        #expect(bad[0].alignment == .phrase)
+        #expect(bad[0].onset == 0)
+        #expect(bad[1].alignment == .phrase)
+        #expect(bad[1].onset == 1)
+    }
+
     @Test func theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp() throws {
         var player = RoadsterPlayer()
         player.clock.seek(to: 100)

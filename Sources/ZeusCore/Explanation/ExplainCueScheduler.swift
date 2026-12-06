@@ -36,8 +36,10 @@ public struct CueScheduleEntry: Equatable, Sendable {
 ///
 /// Named `ExplainCueScheduler` so it does not redeclare Speech `CueScheduler` from #948.
 /// That speech scheduler stays unchanged. Word anchors use a matching mark when one was
-/// supplied. A word anchor without a mark falls back to the phrase start and is labeled
-/// `.phrase`, never a guessed words-per-minute time. `staticFallback` places every cue at zero.
+/// supplied and its start lies inside the phrase. A mark that begins at or after the
+/// phrase end is held on that boundary, so it does not start inside the next phrase.
+/// A missing, non-finite, or conflicting mark falls back to the phrase start and is
+/// labeled `.phrase`, never a guessed words-per-minute time. `staticFallback` places every cue at zero.
 public enum ExplainCueScheduler {
     public static let stubNote = PlaybackClockStub.note
 
@@ -69,10 +71,15 @@ public enum ExplainCueScheduler {
                         onset = cursor + phrase.duration
                         kind = .phrase
                     case .word:
-                        if let index = cue.anchor.wordIndex, let mark = marks.first(where: { $0.wordIndex == index }) {
-                            onset = cursor + mark.start
+                        switch TTSPlayheadAlignment.place(wordIndex: cue.anchor.wordIndex, marks: marks,
+                                                           duration: phrase.duration) {
+                        case .interior(let start):
+                            onset = cursor + start
                             kind = .word
-                        } else {
+                        case .phraseEnd:
+                            onset = cursor + phrase.duration
+                            kind = .phrase
+                        case .phraseStart:
                             onset = cursor
                             kind = .phrase
                         }

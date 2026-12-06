@@ -146,6 +146,8 @@ public struct ExplanationPlayback: Equatable, Sendable {
         }
         // A partial provider alignment never invents missing word positions. Fall back
         // for the entire beat, preserving declared cue order at the beat boundary.
+        // Pass 4 holds a mark that begins past the phrase on the phrase end and
+        // admits a word only once the sample playhead reaches it.
         cueTimes[chunk.beatID] = resolvedTimes(event, chunk: chunk)
         audio[chunk.beatID] = chunk
         return requestStart()
@@ -189,7 +191,9 @@ public struct ExplanationPlayback: Equatable, Sendable {
             if started.insert(event.beatID).inserted { effects.append(.startBeat(event)) }
             let times = times(for: event)
             var next = revealed[event.beatID] ?? 0
-            while next < times.count, times[next] <= position {
+            while next < times.count,
+                  TTSPlayheadAlignment.playheadReached(onset: times[next], position: position,
+                                                       sampleRate: chunk.sampleRate, audibleEnd: chunk.duration) {
                 effects.append(.reveal(.init(event: event, cueIndex: next, presentationTime: offset(before: index) + times[next],
                                             remainingMediaDuration: max(0, chunk.duration - times[next]))))
                 next += 1
@@ -331,21 +335,20 @@ public struct ExplanationPlayback: Equatable, Sendable {
         }
     }
     private func resolvedTimes(_ event: ExplanationEvent, chunk: ExplanationAudioChunk?) -> [Double] {
-        let marks = Dictionary(uniqueKeysWithValues: (chunk?.alignment ?? []).map { ($0.wordIndex, $0.start) })
-        let aligned = event.cues.allSatisfy { $0.anchor.kind != .word || marks[$0.anchor.wordIndex ?? -1] != nil }
-        return event.cues.map { cue in
-            switch cue.anchor.kind {
-            case .start: return 0
-            case .end: return chunk?.duration ?? 0
-            case .word: return aligned ? (marks[cue.anchor.wordIndex ?? -1] ?? 0) : 0
-            }
-        }
+        TTSPlayheadAlignment.playbackTimes(cues: event.cues, marks: chunk?.alignment ?? [],
+                                           duration: chunk?.duration ?? 0)
     }
     private func times(for event: ExplanationEvent) -> [Double] {
         cueTimes[event.beatID] ?? Array(repeating: 0, count: event.cues.count)
     }
     private mutating func replayEffect(force: Bool = false) -> ExplanationPlaybackEffect {
-        let count = currentEvent.map { times(for: $0).prefix(while: { $0 <= position }).count } ?? 0
+        let count = currentEvent.map { event -> Int in
+            let rate = audio[event.beatID]?.sampleRate ?? 0
+            let end = audio[event.beatID]?.duration ?? 0
+            return times(for: event).prefix(while: {
+                TTSPlayheadAlignment.playheadReached(onset: $0, position: position, sampleRate: rate, audibleEnd: end)
+            }).count
+        } ?? 0
         let prefix = ReplayPrefix(beat: index, cues: count)
         if !force, replayPrefix == prefix { return .replayFrame(presentationTime: presentationTime) }
         replayPrefix = prefix
@@ -356,7 +359,10 @@ public struct ExplanationPlayback: Equatable, Sendable {
         var result: [ExplanationCueAdmission] = []
         for i in 0...target where events.indices.contains(i) {
             let event = events[i], times = times(for: event)
-            for (cue, time) in times.enumerated() where i < target || time <= position {
+            let rate = audio[event.beatID]?.sampleRate ?? 0
+            let end = audio[event.beatID]?.duration ?? 0
+            for (cue, time) in times.enumerated() where i < target || TTSPlayheadAlignment.playheadReached(
+                onset: time, position: position, sampleRate: rate, audibleEnd: end) {
                 result.append(.init(event: event, cueIndex: cue, presentationTime: offset(before: i) + time,
                                     remainingMediaDuration: max(0, (audio[event.beatID]?.duration ?? 0) - time)))
             }
