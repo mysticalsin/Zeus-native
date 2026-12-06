@@ -80,6 +80,13 @@ struct WarmFieldInsertBoxTests {
         #expect(onlyValue == [.setValue("xword")])
     }
 
+    @Test func anUnchangedFieldDoesNotCountAsLanded() {
+        #expect(!WarmFieldInsertBox.landed(fieldValue: "hello", selectedText: nil, expected: "hello", before: "hello"))
+        #expect(WarmFieldInsertBox.landed(fieldValue: "hello again", selectedText: nil, expected: "again", before: "hello"))
+        #expect(WarmFieldInsert.landed(fieldValue: "hello", selectedText: "hello", expected: "hello", before: "hello"))
+        #expect(!WarmFieldInsertBox.landed(fieldValue: "hello", selectedText: "nope", expected: "hello", before: "hello"))
+    }
+
     @Test func landedKeepsAZeroWidthSpaceAndStillFindsTheWords() {
         #expect(WarmFieldInsertBox.landed(fieldValue: "\u{200B}", selectedText: nil, expected: "\u{200B}"))
         #expect(WarmFieldInsertBox.landed(fieldValue: "hello again", selectedText: nil, expected: " again "))

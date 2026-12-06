@@ -712,6 +712,10 @@ public enum VoiceVisualDecoder {
         guard raw.range(of: #"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"#, options: .regularExpression) != nil else {
             throw VoiceVisualFailure.unauthorizedAsset
         }
+        // A single dot may separate an id. `..` is a path segment and is not an asset id.
+        if raw.contains("..") || raw.hasPrefix(".") || raw.hasSuffix(".") {
+            throw VoiceVisualFailure.unauthorizedAsset
+        }
         return raw
     }
 

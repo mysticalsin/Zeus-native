@@ -60,6 +60,22 @@ struct DriveTypingFlowTests {
         #expect(effects == ["selectAll", "delete"])
     }
 
+    @Test func aNullOrOversizedPieceIsNotTyped() async {
+        #expect(TypePieceSafety.admits("hello"))
+        #expect(!TypePieceSafety.admits(""))
+        #expect(!TypePieceSafety.admits("\u{0000}"))
+        #expect(!TypePieceSafety.admits("a\nb"))
+        #expect(!TypePieceSafety.admits(String(repeating: "a", count: TypePieceSafety.maxUnits + 1)))
+        var effects: [String] = []
+        let result = await DriveTypingFlow.run(
+            chunks: ["ok", "\u{0000}bad", "later"], replacing: false, mayEmit: { true }, sleep: { _ in },
+            selectAll: { effects.append("selectAll") }, delete: { effects.append("delete") },
+            type: { effects.append($0) }
+        )
+        #expect(result == .interrupted(piecesTyped: 1))
+        #expect(effects == ["ok"])
+    }
+
     @Test func onlyExplicitlyAttributedEventsRetainAgentOwnership() {
         #expect(DriveInputAttribution.isOwnEvent(userData: DriveInputAttribution.eventTag))
         #expect(!DriveInputAttribution.isOwnEvent(userData: nil))
