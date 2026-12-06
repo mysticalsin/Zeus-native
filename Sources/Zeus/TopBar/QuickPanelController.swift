@@ -95,7 +95,7 @@ final class QuickPanelController {
         case "commandBar":
             CommandBarController.shared.open(topBar: tb)
         case "clipboard":
-            tb.selectedTab = .clipboard
+            tb.select(.clipboard)
             NotchControllerBridge.controller?.openFromAccessibility()
         case "scratchpad":
             QuickUtilitiesController.shared.openScratchpad(topBar: tb)

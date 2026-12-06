@@ -384,44 +384,55 @@ struct TopBarHeader: View {
         .accessibilityAction { action() }
     }
 
-    /// At most fourteen tabs, in your order; the selected one always shows.
-    private var rowTabs: [TopBarTab] {
-        GlanceTabRow.visible(topBar.layout.tabs, selected: topBar.selectedTab)
+    /// Primary pages, then the daily logos, from the one selection rule.
+    private var selectionRow: [TopBarTab] {
+        TopBarTabSelection.row(layout: topBar.layout.tabs, selected: topBar.selectedTab, includeDaily: !TopBarStyle.isSnapshot)
     }
 
-    /// Daily-driver tabs kept one click away in the same capsule when omitted from the default row.
-    /// To-do sits here with Music/Calendar/Weather so the checklist is not duplicated in the primary row.
+    /// At most fourteen primary tabs, in your order. Daily logos are not repeated here.
+    private var rowTabs: [TopBarTab] {
+        selectionRow.filter { !TopBarTabSelection.dailyOrder.contains($0) }
+    }
+
+    /// Today, Music, Calendar, To-do, and Weather, once, on the right of the same capsule.
     private var dailyQuickTabs: [TopBarTab] {
         guard !TopBarStyle.isSnapshot else { return [] }
-        let wanted: [TopBarTab] = [.today, .music, .calendar, .todo, .weather]
-        return wanted.filter { !rowTabs.contains($0) }
+        return TopBarTabSelection.dailyOrder.filter { selectionRow.contains($0) }
     }
 
     private func quickItem(_ tab: TopBarTab, width: CGFloat = 24) -> some View {
-        Button {
-            topBar.selectedTab = tab
+        let selected = TopBarTabSelection.wearsHomeGrayPill(tab: tab, selected: topBar.selectedTab, row: selectionRow)
+        let slot = selected ? CGFloat(TopBarTabSelection.selectedLogoSlot) : width
+        return Button {
+            topBar.select(tab)
         } label: {
-            Image(systemName: tab.symbol)
+            Image(systemName: TopBarTabSelection.logo(tab))
                 .font(.system(size: 12, weight: .semibold))
                 .symbolRenderingMode(.monochrome)
-                .foregroundStyle(Color.white.opacity(0.78))
-                .frame(width: width, height: GlanceTopBar.selectedPill.height)
+                .foregroundStyle(Color.white.opacity(selected ? 1 : 0.78))
+                .frame(width: slot, height: GlanceTopBar.selectedPill.height)
+                .background {
+                    if selected {
+                        Capsule().fill(GlanceTint.pill)
+                            .overlay(Capsule().strokeBorder(GlanceTint.pillRim, lineWidth: 1))
+                    }
+                }
                 .contentShape(Capsule())
         }
         .buttonStyle(PressableStyle())
         .help(tab.help)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(tab.help)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityHint("Shows \(tab.title).")
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityHint(selected ? "" : "Shows \(tab.title).")
         .accessibilityIdentifier("notch.tab.\(tab.rawValue)")
-        .accessibilityAction { topBar.selectedTab = tab }
+        .accessibilityAction { topBar.select(tab) }
     }
 
     private func item(_ tab: TopBarTab, unselectedPadding: CGFloat = GlanceTopBar.tabPadding) -> some View {
         let selected = topBar.selectedTab == tab
         return Button {
-            topBar.selectedTab = tab
+            topBar.select(tab)
         } label: {
             HStack(spacing: selected ? 7 : 4) {
                 Image(systemName: tab.symbol)
@@ -479,7 +490,7 @@ struct TopBarHeader: View {
         .accessibilityIdentifier("notch.tab.\(tab.rawValue)")
         // `.ignore` replaces the Button with a new element that has no default action of its own, so AXPress
         // from outside (VoiceOver, Switch Control) did nothing. Say what pressing it does.
-        .accessibilityAction { topBar.selectedTab = tab }
+        .accessibilityAction { topBar.select(tab) }
     }
 
     /// Counts shown as numbers (Glance): alerts from the last day, files in the Inbox, clipboard items.
@@ -635,7 +646,7 @@ final class MoreMenuTarget: NSObject {
     @objc func openSettings() { topBar?.openSettings() }
     @objc func selectTab(_ item: NSMenuItem) {
         guard let raw = item.representedObject as? String, let tab = TopBarTab(rawValue: raw) else { return }
-        topBar?.selectedTab = tab
+        topBar?.select(tab)
     }
     @objc func editTabs() { topBar?.beginTabEditing() }
     @objc func customizeHome() { topBar?.beginHomeCustomize() }

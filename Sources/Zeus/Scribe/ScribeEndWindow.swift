@@ -147,7 +147,7 @@ private struct ScribeEndWindowView: View {
                 guard let panel = NotchControllerBridge.controller, let topBar = panel.topBar,
                       scribe.openRecap(id) else { return }
                 dismiss()
-                topBar.selectedTab = .scribe
+                topBar.select(.scribe)
                 panel.show(.panel)
             }
             .buttonStyle(.borderedProminent)

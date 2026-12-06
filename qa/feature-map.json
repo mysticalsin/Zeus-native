@@ -474,6 +474,13 @@
       "scope": "Pure ZeusCLI parsing, CLIGate access policy, ZeusControlMCPServer JSON-RPC 2.0 tool mapping and recursion guard, Gemini CLI MCP settings.json registration, and ~/.gemini/.env key parsing. No AppKit, real microphone, or network."
     },
     {
+      "id": "portable-top-bar-tab-selection",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "top-bar-tab-selection",
+      "scope": "One selection rule for the open top bar: daily logos once on the right, and Home's gray pill on Music and those logos. No notch window and no live click."
+    },
+    {
       "id": "portable-dictation-insertion",
       "kind": "portable",
       "tier": "contract",
@@ -7973,6 +7980,29 @@
             {
               "file": "Tests/ZeusCoreTests/AgentChoiceDismissTests.swift",
               "function": "anotherSessionsChoiceLeavesThisPopupUp"
+            }
+          ]
+        },
+        {
+          "id": "F12.tab-selection",
+          "check": "portable-top-bar-tab-selection",
+          "acceptance": "The default row keeps Today, Music, Calendar, To-do, and Weather once on the right. Selecting Music does not drop a primary tab. Music and those logos wear Home's gray pill (53, 53, 55) and do not show a second title. A repeated choice stays on the same page. No notch was drawn.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/TopBarTabSelectionTests.swift",
+              "function": "theDefaultRowKeepsDailyLogosOnceOnTheRight"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TopBarTabSelectionTests.swift",
+              "function": "aSavedDailyLogoIsNotDrawnTwiceAndDoesNotEvictAPrimaryTab"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TopBarTabSelectionTests.swift",
+              "function": "musicAndTheDailyLogosShareHomesGrayPill"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TopBarTabSelectionTests.swift",
+              "function": "dailyLogosStayDistinctAndAChoiceRepeatsInPlace"
             }
           ]
         }

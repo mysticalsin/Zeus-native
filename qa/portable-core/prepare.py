@@ -313,6 +313,12 @@ GROUPS = {
         tests("WalkthroughMachineTests", "PolicyEngineTests", "SceneSnapshotStoreTests",
               "AssistantRecordsTests"),
     ),
+    # Foundation only. Which page is selected, and which icon wears Home's gray pill.
+    # No AppKit, no notch window, no screen sample.
+    "top-bar-tab-selection": (
+        core("TopBar/TopBarTabSelection.swift"),
+        tests("TopBarTabSelectionTests"),
+    ),
     # Optional: the Linux Foundation replaceItemAt limitation affects persistence tests here.
     "wiki": (
         core("MeetingCopilot.swift", "ZeusPaths.swift", "Scribe/ScribeCapture.swift", "Scribe/ScribeNotes.swift", "Scribe/ScribeNotesLineBox.swift",
@@ -412,6 +418,11 @@ def write_excerpts(root, group, manifest):
         manifest["excerpts"].append(evidence)
         text, evidence = section(CORE + "Present/CompanionMotion.swift", "private extension CGPoint {",
                                  "private extension CompanionFlight {")
+        pieces.append(text)
+        manifest["excerpts"].append(evidence)
+    elif group == "top-bar-tab-selection":
+        # TopBarLayout.swift also declares cues and earbuds. The tab enum is the only piece this group needs.
+        text, evidence = section(CORE + "TopBar/TopBarLayout.swift", "public enum TopBarTab:", "public struct TopBarLayout:")
         pieces.append(text)
         manifest["excerpts"].append(evidence)
     elif group == "assistant-guidance":

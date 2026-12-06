@@ -241,7 +241,7 @@ final class CaptureEditorController {
                 topBar.show(.hint("Drag a larger area to record."))
                 return
             }
-            topBar.selectedTab = .recordly
+            topBar.select(.recordly)
             NotchControllerBridge.controller?.openFromAccessibility()
             Task { @MainActor in
                 await RecordlyController.shared.startAreaRecording(crop: crop, topBar: topBar)

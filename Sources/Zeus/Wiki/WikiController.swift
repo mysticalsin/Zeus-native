@@ -222,7 +222,7 @@ final class WikiController {
         guard !scribe.phase.isActive else { return .busy }
         guard let panel = NotchControllerBridge.controller, let topBar = panel.topBar else { return .panelUnavailable }
         guard scribe.openRecap(ScribeSessionID(rawValue: id)) else { return .unavailable }
-        topBar.selectedTab = .scribe
+        topBar.select(.scribe)
         panel.show(.panel)
         return .opened
     }

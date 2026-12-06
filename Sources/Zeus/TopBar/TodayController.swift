@@ -89,7 +89,7 @@ enum LocalTurns {
             guard let item = TodoController.shared.complete(matching: words) else { return "I couldn't find a to-do called \(words)." }
             return "Done: \(item.title)."
         case .today, .brief:
-            if let topBar { topBar.selectedTab = .today }
+            if let topBar { topBar.select(.today) }
             return await TodayController.shared.brief(events: topBar?.events ?? [], weather: topBar?.weather)
         }
     }

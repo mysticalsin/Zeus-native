@@ -101,7 +101,7 @@ struct HomeWidgetCard: View {
     }
 
     private func openCalendar() -> some View {
-        GlanceRoundButton(symbol: "arrow.up.right", filled: true, label: "Open Calendar") { topBar.selectedTab = .calendar }
+        GlanceRoundButton(symbol: "arrow.up.right", filled: true, label: "Open Calendar") { topBar.select(.calendar) }
     }
 
     private var animatesFreely: Bool { !TopBarStyle.isSnapshot && !Motion.reduced }
@@ -149,7 +149,7 @@ struct HomeWidgetCard: View {
 
     private func musicArt(_ playing: NowPlaying?) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Button { topBar.selectedTab = .music } label: {
+            Button { topBar.select(.music) } label: {
                 HStack(alignment: .top, spacing: 10) {
                     AlbumTile(playing: playing, size: 48).accessibilityHidden(true)
                     titles(playing)
@@ -267,7 +267,7 @@ struct HomeWidgetCard: View {
                 default: weatherSummary(weather)
                 }
             } else {
-                Button { topBar.selectedTab = .weather } label: {
+                Button { topBar.select(.weather) } label: {
                     VStack(alignment: .leading, spacing: 0) {
                         HStack(alignment: .top) {
                             caption("Weather", "Set location")
@@ -429,7 +429,7 @@ struct HomeWidgetCard: View {
     }
 
     private func calendarMonth(compact: Bool) -> some View {
-        MiniMonth(events: topBar.events + topBar.calendarEvents, open: { topBar.selectedTab = .calendar }, sayDate: { sayTheDate() })
+        MiniMonth(events: topBar.events + topBar.calendarEvents, open: { topBar.select(.calendar) }, sayDate: { sayTheDate() })
     }
 
     private var calendarWeek: some View {
@@ -465,7 +465,7 @@ struct HomeWidgetCard: View {
     }
 
     private var calendarAgenda: some View {
-        AgendaList(events: upcoming, open: { topBar.selectedTab = .calendar }, say: { topBar.speakAgenda() })
+        AgendaList(events: upcoming, open: { topBar.select(.calendar) }, say: { topBar.speakAgenda() })
     }
 
     // MARK: Clock (analog, digital, elastic, blue halo)
@@ -687,7 +687,7 @@ struct HomeWidgetCard: View {
                 HStack(alignment: .top) {
                     caption("Agents", agentSummary)
                     Spacer(minLength: 4)
-                    GlanceRoundButton(symbol: "arrow.up.right", filled: true, label: "Open Agents") { topBar.selectedTab = .agents }
+                    GlanceRoundButton(symbol: "arrow.up.right", filled: true, label: "Open Agents") { topBar.select(.agents) }
                 }
                 Spacer(minLength: 0)
                 Image(systemName: "bolt.fill").font(.system(size: 26)).foregroundStyle(Theme.glow).accessibilityHidden(true)
