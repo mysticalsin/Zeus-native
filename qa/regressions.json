@@ -9575,6 +9575,26 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1842",
+      "failure": "A locked biometric unlock could still approve, or a failed check cleared only one side.",
+      "features": ["F14"],
+      "check": "portable-biometric-unlock",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/BiometricUnlockTests.swift",
+        "function": "lockoutAfterNFailuresCannotApprove"
+      }
+    },
+    {
+      "id": "REG-1843",
+      "failure": "The biometric unlock path stored a secret, posted an input event, or called the system prompt from the pure gate.",
+      "features": ["F14"],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_source_lint.py",
+        "function": "test_biometric_unlock_never_unlocks_the_mac_or_stores_a_password"
+      }
     }
   ]
 }

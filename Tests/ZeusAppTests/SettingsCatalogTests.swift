@@ -346,6 +346,31 @@ struct SettingsCatalogTests {
         #expect(!store.bool("face.presence"))
     }
 
+    /// Touch ID approvals start off. An import can turn them off, never on, and the catalog default stays false.
+    @MainActor @Test func biometricApprovalsStartOffAndAnImportNeverTurnsThemOn() throws {
+        let option = try #require(SettingsCatalog.option(BiometricUnlock.settingID))
+        #expect(option.defaultValue == "false")
+        #expect(option.kind == .toggle)
+        #expect(option.section == .privacy)
+        #expect(SettingsStore.neverEnabledByImport.contains(BiometricUnlock.settingID))
+        let (store, defaults, suiteName) = try Self.isolatedStore()
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        #expect(!store.bool(BiometricUnlock.settingID))
+        func file(_ options: [String: String]) throws -> Data {
+            try JSONSerialization.data(withJSONObject: ["format": "zeus.settings", "version": 1, "options": options, "app": [String: String]()])
+        }
+        let applied = try store.importJSON(file(["biometric.approvals": "true", "face.lockAfter": "5 minutes"]))
+        #expect(!store.bool(BiometricUnlock.settingID))
+        #expect(defaults.string(forKey: SettingsStore.key(BiometricUnlock.settingID)) == nil)
+        #expect(store.string("face.lockAfter") == "5 minutes")
+        #expect(applied == 1)
+        store.set(BiometricUnlock.settingID, "true")
+        try store.importJSON(file(["biometric.approvals": "false"]))
+        #expect(!store.bool(BiometricUnlock.settingID))
+        try store.importJSON(file(["biometric.approvals": "true"]))
+        #expect(!store.bool(BiometricUnlock.settingID))
+    }
+
     /// REG-684: Fling is an explicit opt-in. It starts off, and an import can leave it alone or turn it off, never on.
     @MainActor @Test func flingStartsOffAndAnImportNeverTurnsItOn() throws {
         let (store, defaults, suiteName) = try Self.isolatedStore()

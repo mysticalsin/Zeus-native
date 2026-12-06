@@ -1264,6 +1264,45 @@ class FacePresenceLint(unittest.TestCase):
         self.assertEqual(face_presence_offenders("_ = ScreenLock.lockWithoutEventsAnyway()", pattern=FACE_LOCK_CALL), ["sample:1"])
 
 
+# --- Biometric unlock: Touch ID approvals, never a login unlock, a stored secret, or a posted event ----------
+BIOMETRIC_CORE = ROOT / "Sources/ZeusCore/BiometricUnlock"
+BIOMETRIC_APP = ROOT / "Sources/Zeus/BiometricUnlock"
+BIOMETRIC_CARD = APP / "Settings/GSBiometricUnlockCard.swift"
+BIOMETRIC_FORBIDDEN = re.compile(
+    r"CGEvent|post\(tap|IOHIDPost|AXUIElementPostKeyboardEvent|keystroke|kSecClassInternetPassword|"
+    r"SACLockScreenImmediate|URLSession|pngData|ArcFace|loginPassword|unlockScreen|ScreenLock\.lock\(")
+
+
+def biometric_unlock_files():
+    files = []
+    for folder in (BIOMETRIC_CORE, BIOMETRIC_APP):
+        if folder.exists():
+            files.extend(sorted(folder.glob("*.swift")))
+    if BIOMETRIC_CARD.exists():
+        files.append(BIOMETRIC_CARD)
+    return files
+
+
+class BiometricUnlockLint(unittest.TestCase):
+    def test_biometric_unlock_never_unlocks_the_mac_or_stores_a_password(self):
+        files = biometric_unlock_files()
+        self.assertTrue(files, "biometric unlock sources are missing")
+        offenders = []
+        for path in files:
+            offenders.extend(face_presence_offenders(path.read_text(), str(path.relative_to(ROOT)), BIOMETRIC_FORBIDDEN))
+            if path.name != "BiometricSystemPrompt.swift" and "LAContext" in path.read_text():
+                offenders.append(f"{path.relative_to(ROOT)}: LAContext")
+        self.assertEqual(offenders, [])
+        prompt = (BIOMETRIC_APP / "BiometricSystemPrompt.swift").read_text()
+        self.assertIn("LAContext", prompt)
+        self.assertIn("deviceOwnerAuthenticationWithBiometricsOrWatch", prompt)
+        self.assertNotIn("password", prompt.lower())
+        card = BIOMETRIC_CARD.read_text()
+        self.assertNotIn("withAnimation", card)
+        self.assertNotIn(".spring", card)
+        self.assertIn("macOS has no Face ID.", (BIOMETRIC_CORE / "BiometricUnlock.swift").read_text())
+
+
 # --- Per-app equaliser (docs/NOTCH-EQUALISER-PLAN.md, ticket B2b) --------------------------------------------
 # The render callback runs on a realtime thread; the lints below keep it free of allocation and main-actor hops,
 # keep IOProc blocks in audited files, keep every Core Audio listener block in a nonisolated function, and keep

@@ -460,6 +460,13 @@
       "scope": "Screenshot walkthrough verification, approval and app-control gates, scene snapshot save/load/conflict, and memory, job, routine, and result-card records. No overlay, capture, microphone, network, or live app control."
     },
     {
+      "id": "portable-biometric-unlock",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "biometric-unlock",
+      "scope": "Touch ID approval copy, face-order refusal without a measured threshold, lockout, and audit lines. No login unlock, camera, network, or model call."
+    },
+    {
       "id": "portable-mac-utilities",
       "kind": "portable",
       "tier": "contract",
@@ -10536,6 +10543,53 @@
             {
               "file": "Tests/ZeusAppTests/SettingsCatalogTests.swift",
               "function": "unknownLockAfterFallsBackToTwoMinutes"
+            }
+          ]
+        },
+        {
+          "id": "F14.9",
+          "check": "portable-biometric-unlock",
+          "acceptance": "macOS has no Face ID and Zeus cannot unlock the login screen. Each camera failure has its own sentence and offers Touch ID. Five failures lock the gate so a later face or Touch ID attempt cannot approve. A successful check clears the card and the terminal together. The audit line holds no embedding. No measured face threshold is claimed, so a face does not approve. Network and model stubs are never entered. Reduce Motion keeps the status in place with no press travel.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/BiometricUnlockTests.swift",
+              "function": "macOSHasNoFaceIDAndZeusCannotUnlockTheLoginScreen"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BiometricUnlockTests.swift",
+              "function": "genuineAndImpostorVectorsAreOrderedByDistance"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BiometricUnlockTests.swift",
+              "function": "photoReplayAndVirtualCameraAreRejected"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BiometricUnlockTests.swift",
+              "function": "lowLightFarNearOccludedNoCameraDeniedAndTimeoutEachHaveASentenceAndATouchIDFallback"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BiometricUnlockTests.swift",
+              "function": "lockoutAfterNFailuresCannotApprove"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BiometricUnlockTests.swift",
+              "function": "theAuditLineHasNoEmbeddingAndTheKillSwitchStopsTheCamera"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BiometricUnlockTests.swift",
+              "function": "enrolmentStoresNoImage"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BiometricUnlockTests.swift",
+              "function": "approvalSyncUsesFaceBeforeItClearsBothSides"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BiometricUnlockTests.swift",
+              "function": "faceUnlockWithNetworkAndLLMStubbedToThrowDoesNotCallEither"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BiometricUnlockTests.swift",
+              "function": "reduceMotionKeepsTheUnlockStill"
             }
           ]
         }

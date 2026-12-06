@@ -313,6 +313,11 @@ GROUPS = {
         tests("WalkthroughMachineTests", "PolicyEngineTests", "SceneSnapshotStoreTests",
               "AssistantRecordsTests"),
     ),
+    # Foundation only. Touch ID approval copy, lockout, and audit. No LocalAuthentication, camera, or login unlock.
+    "biometric-unlock": (
+        core("BiometricUnlock/BiometricUnlock.swift"),
+        tests("BiometricUnlockTests"),
+    ),
     # Optional: the Linux Foundation replaceItemAt limitation affects persistence tests here.
     "wiki": (
         core("MeetingCopilot.swift", "ZeusPaths.swift", "Scribe/ScribeCapture.swift", "Scribe/ScribeNotes.swift", "Scribe/ScribeNotesLineBox.swift",
