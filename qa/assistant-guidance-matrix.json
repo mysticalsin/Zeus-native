@@ -3,6 +3,9 @@
   "evidence_note": "Rows are proposed product requirements. Reference parity is unmeasured. No row is matched to a HeyClicky recording.",
   "held": [
     "Soft Digests were not added.",
+    "Soft Digests are void.",
+    "Pull 754 was not modified.",
+    "Evidence pass 3 did not capture the screen, microphone, or system audio.",
     "Cap3 was not restored.",
     "Invent remasure was not performed.",
     "Metis was not changed.",
@@ -146,13 +149,13 @@
       "id": "F38",
       "capability": "Reference parity for this slice",
       "evidence": "unmeasured",
-      "implementation": "none",
-      "normal_test": "not run",
-      "failure_test": "not run",
-      "accessibility_test": "not run",
-      "measurement": "No authorized reference recording was compared.",
+      "implementation": "qa/beat-compare/pass3.py",
+      "normal_test": "qa/closed-loop/tests/test_beat_compare_pass3.py test_absent_manifest_stays_unmeasured",
+      "failure_test": "qa/closed-loop/tests/test_beat_compare_pass3.py test_a_caller_measured_pass_is_refused",
+      "accessibility_test": "unmeasured",
+      "measurement": "No authorized recording was compared. A path string is not a recording. Identical bytes are not a pair. Sample onsets are the only delta. measuredPass stays false. qa/beat-compare/f38-pass3-posture.json keeps F38 unmeasured.",
       "status": "unmeasured",
-      "evidence_link": ""
+      "evidence_link": "qa/beat-compare/f38-pass3-posture.json"
     }
   ]
 }

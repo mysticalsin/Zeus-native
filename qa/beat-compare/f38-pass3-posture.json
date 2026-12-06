@@ -1,0 +1,56 @@
+{
+  "capturePerformed": false,
+  "captureRefused": "This tool does not capture the screen, the microphone, or system audio.",
+  "captureRequested": false,
+  "channels": {
+    "microphone": "not-authorized",
+    "screen": "not-authorized",
+    "systemAudio": "not-authorized"
+  },
+  "claimParity": false,
+  "consentIsNotARecording": true,
+  "deltas": [],
+  "deviceConditions": "not-a-device",
+  "deviceProven": false,
+  "distinctTakes": 0,
+  "distribution": {
+    "devicePercentile": false,
+    "p50Seconds": null,
+    "p95Seconds": null,
+    "sampleCount": 0,
+    "worstSeconds": null
+  },
+  "evidencePass": 3,
+  "exactClone": false,
+  "f38": {
+    "evidence": "unmeasured",
+    "id": "F38",
+    "status": "unmeasured"
+  },
+  "matched": false,
+  "measuredPass": false,
+  "missingBeats": 0,
+  "namedBeatsOnly": true,
+  "preliminary": true,
+  "pull1046Report": "not-updated",
+  "pull754": "untouched",
+  "pull953Harness": "not-used",
+  "pull968Report": "not-updated",
+  "recordingsSupplied": false,
+  "refusedClaims": [],
+  "rejectedBeatIDs": [],
+  "rejectedTakeIndexes": [],
+  "sampleOnsetsOnly": true,
+  "schema": 3,
+  "softDigests": "void",
+  "studyVerdict": "unmeasured",
+  "systemAudioConsent": "not-authorized",
+  "tipExact": "not-run",
+  "tipExactPass": false,
+  "uncertainty": "No authorized Zeus or reference recording was supplied. Evidence pass 3 does not score reference parity. This tool does not capture the screen, the microphone, or system audio. A measured pass is not recorded.",
+  "uncertaintyComponents": {
+    "captureOffset": "unmeasured",
+    "frameQuantization": "unmeasured",
+    "outputDeviceLatency": "unmeasured"
+  }
+}

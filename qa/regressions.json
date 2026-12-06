@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1969",
+      "failure": "Beat-compare evidence pass 3 scored reference parity without an authorized recording, treated identical bytes, a repeated take, wall-clock seconds, or a caller measured pass as a measurement, or copied a tip-exact result, a matched result, or a soft digest.",
+      "features": ["F13"],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_beat_compare_pass3.py",
+        "function": "test_absent_manifest_stays_unmeasured"
+      }
     }
   ]
 }

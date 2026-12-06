@@ -32,7 +32,7 @@ Linux ran the portable voice-visual tests. It did not play audio, draw an AppKit
 
 ## Matrix
 
-Zeus status is `not started`, `tested` (portable contract only), or `blocked`. `matched` is not used. F38 stays unmeasured until Totos compares recordings.
+Zeus status is `not started`, `tested` (portable contract only), or `blocked`. `matched` is not used. F38 stays unmeasured. Evidence pass 3 in `qa/beat-compare/pass3.py` does not capture the screen, the microphone, or system audio. A report stays unmeasured until Tony supplies two different authorized recordings. Sample onsets can be subtracted after that. `measuredPass` stays false.
 
 | ID | Capability | Reference evidence | Zeus status |
 | --- | --- | --- | --- |
@@ -45,4 +45,4 @@ Zeus status is `not started`, `tested` (portable contract only), or `blocked`. `
 | F23 | Composer outline | User-described. The example event decodes. A screenshot is not geometry. | Hook tested from caller-supplied bounds. Live edge error unmeasured. |
 | F24 | Speech/visual sync | Proposed budgets | Fake clock tested. Live sync unmeasured. |
 | F25–F37 | Walkthrough through performance | User-described or proposed | Not started here, except user-edit rejection and scoped clear in the reducer. |
-| F38 | Reference parity | Unmeasured | No recording in this checkout. |
+| F38 | Reference parity | Unmeasured | No authorized recording in this checkout. Evidence pass 3: `qa/beat-compare/f38-pass3-posture.json`. |
