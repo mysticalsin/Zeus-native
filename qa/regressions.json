@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1602",
+      "failure": "A Claude Code Accept card put the command on the same row as the buttons, so a long line could shrink Accept, Deny, or Approve, and the pointer target stayed on that one-line row. The island also drew a status outline and repeated Needs you in the bar.",
+      "features": ["F12"],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ClaudeAcceptCardLayoutTests.swift",
+        "function": "theAcceptCardKeepsTheButtonInsideTheWindow"
+      }
     }
   ]
 }

@@ -136,7 +136,7 @@ final class AgentEventServer {
                 agent: agent,
                 project: project,
                 tool: Self.cardTitle(tool: event.tool),
-                command: Self.command(tool: event.tool, input: event.input),
+                command: Self.cardCommand(tool: event.tool, input: event.input),
                 risk: risk,
                 timeout: .seconds(100),
                 onTimeout: .ask,
@@ -249,10 +249,13 @@ final class AgentEventServer {
         return flat.count > 80 ? String(flat.prefix(79)) + "…" : flat
     }
 
-    static func command(tool: String?, input: JSONValue?) -> String {
-        if let command = input?["command"]?.stringValue { return oneLine(command) }
-        if let path = input?["file_path"]?.stringValue { return "\(tool ?? "Edit") \(URL(fileURLWithPath: path).lastPathComponent)" }
-        if let url = input?["url"]?.stringValue { return "\(tool ?? "Fetch") \(url)" }
+    /// The approval card keeps the command. The session line still uses the short `oneLine` form.
+    static func cardCommand(tool: String?, input: JSONValue?) -> String {
+        if let command = input?["command"]?.stringValue { return ClaudeAcceptCardLayout.displayCopy(command) }
+        if let path = input?["file_path"]?.stringValue {
+            return ClaudeAcceptCardLayout.displayCopy("\(tool ?? "Edit") \(URL(fileURLWithPath: path).lastPathComponent)")
+        }
+        if let url = input?["url"]?.stringValue { return ClaudeAcceptCardLayout.displayCopy("\(tool ?? "Fetch") \(url)") }
         return tool ?? "tool call"
     }
 

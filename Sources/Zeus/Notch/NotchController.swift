@@ -504,10 +504,9 @@ final class NotchController {
         if Task.isCancelled { return .deny }
         return await withCheckedContinuation { continuation in
             let id = UUID().uuidString
-            var finished = false
+            let gate = ClaudeAcceptGate()
             let finish: @MainActor (HookDecision.Verdict) -> Void = { [weak self] verdict in
-                guard !finished else { return }
-                finished = true
+                guard gate.answer(verdict.rawValue) else { return }
                 if self?.model.approval?.id == id { self?.model.approval = nil }
                 if self?.openChoice?.id == id { self?.openChoice = nil }
                 continuation.resume(returning: verdict)
@@ -792,21 +791,19 @@ final class NotchController {
         localDragEndMonitor = nil
     }
 
-    /// Where the Approve button sits on screen while an approval peek is open (global AppKit coordinates).
+    /// Where the Accept or Approve button sits on screen while an approval peek is open (global AppKit coordinates).
     var approveButtonPoint: CGPoint? {
-        guard let screen else { return nil }
-        // Mirrors NotchView's approval peek: a diff card is 520 wide, the plain one 440. The button row
-        // sits 10 pt under the bar, after the 22 pt header row and 8 pt of spacing (its centre is about 55 pt
-        // below the bar); a diff detail above the buttons pushes them down by its height plus 8 pt, and a
-        // multi-line change preview by its own height.
-        let hiddenOwn = ApprovalHiddenDetailCard.showsAcceptWithDeny(
-            detailsHidden: MeetingState.hideDetails,
-            hasOwnActions: model.approval?.detail?.hasOwnActions == true
-        )
-        let detailHeight = hiddenOwn ? ApprovalHiddenDetailCard.compactExtraHeight : (model.approval?.detail?.height ?? 0)
+        guard let screen, let fit = NotchView.approvalFit(model: model, footprint: footprint) else { return nil }
+        if fit.ownsActions {
+            let originX = anchorFrame(screen).midX - CGFloat(fit.cardWidth) / 2
+            return CGPoint(x: originX + CGFloat(fit.primaryCenterX),
+                           y: screen.frame.maxY - topOffset - CGFloat(fit.primaryCenterY))
+        }
+        // A shown plan or question keeps its own buttons inside the detail block.
         let wide = (model.approval?.detail?.height ?? 0) > 0
         let peekWidth = max(footprint.layoutSize.width + 16 + 240, wide ? 520 : 440)
-        let rowOffset: CGFloat = 55 + (hiddenOwn ? 24 : (detailHeight > 0 ? detailHeight + 8 : 0)) + (hiddenOwn ? 0 : (model.approval?.previewHeight ?? 0))
+        let detailHeight = model.approval?.detail?.height ?? 0
+        let rowOffset: CGFloat = 55 + (detailHeight > 0 ? detailHeight + 8 : 0)
         return CGPoint(x: anchorFrame(screen).midX + peekWidth / 2 - 60, y: screen.frame.maxY - topOffset - max(footprint.layoutSize.height, 30) - rowOffset)
     }
 
