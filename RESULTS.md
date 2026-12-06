@@ -64,30 +64,40 @@ https://github.com/mysticalsin/Zeus-native/pull/948
 
 **portable-speech-cues passed, 30 tests.** explain-showcase 1226 passed. Pointing still fails to compile on this branch because it does not contain the #947 ring-file fix. The shared Linux/Darwin failures and the selftest parser miss are the same shape as #947. Comment is on the PR.
 
-## #949 — running
+## #949 — not READY_TO_MERGE
 
 https://github.com/mysticalsin/Zeus-native/pull/949
 
 - Branch: `cursor/heyclicky-walkthrough-policy-7e67`
-- Tip under test: `5d7cfb43a4202bc906d111f4af6800b7306fafb2`
-- Started: 2026-12-06T00:49:17Z
+- Tip tested: `5d7cfb43a4202bc906d111f4af6800b7306fafb2`
+- Gate: **failed**, exit 1, ended 2026-12-06T00:56:52Z
 - Evidence: `/tmp/zeus-development-949-5d7cfb43a420`
-- Follow-ups since `e3d3236a`: reject a bare tool target and a spent approval key; replace a scene file without deleting it first
-- Result: in progress. No other heavy suite is running.
+- GitHub: release-scripts SUCCESS, extension SUCCESS, app QUEUED, feature-map QUEUED, merge state UNSTABLE
 
-## #950–#957 and #959
+**portable-assistant-guidance passed, 58 tests.** explain-showcase 1226 passed. Pointing still fails to compile (no #947 ring-file fix on this branch). Shared Linux/Darwin failures and the selftest parser miss match #947. Mac jobs were not touched.
 
-Not started. Each tip is fetched again immediately before its suite.
+## #950 — running
 
-| PR | Branch | Last seen tip before this sweep's fetch |
+https://github.com/mysticalsin/Zeus-native/pull/950
+
+- Branch: `cursor/roadster-visual-fixture-ff7e`
+- Tip under test: `24b05886b8e030ef778ca078690c8e2fca624c03` (`feat(explanation): reveal each step on its own word`)
+- Started: 2026-12-06T00:56:55Z
+- Follow-ups since `0722d096`: keep general scenes from stacking cards; each question its own step cards; reveal each step on its own word
+- The serialized queue then runs #951, #952, #953, #954, #955, **#956**, #957, #959. #956 will be fetched again at start so the finished glass tip is the one measured.
+
+## #951–#957 and #959
+
+Not started. Each tip is fetched immediately before its suite.
+
+| PR | Branch | Last seen tip |
 | --- | --- | --- |
-| #950 | `cursor/roadster-visual-fixture-ff7e` | `0722d096e9b5` |
 | #951 | `cursor/composer-outline-fixture-84b8` | `7cbecce597c1` |
 | #952 | `cursor/claude-code-full-card-86a7` | `49d312003373` |
 | #953 | `cursor/heyclicky-delivery-matrix-04bd` | `db22ec350b93` |
 | #954 | `cursor/whiteboard-tools-ink-dc51` | `3737a119740d` |
 | #955 | `cursor/assistant-surfaces-state-4af3` | `8aed32383be2` |
-| #956 | `cursor/transparent-whiteboard-overlay-cc77` | `2f425752dbfe` |
+| #956 | `cursor/transparent-whiteboard-overlay-cc77` | `0fdc55441647` (fetched; suite not started) |
 | #957 | `cursor/whiteboard-scene-protocol-226a` | `9c6d6e7c0f13` |
 | #959 | `cursor/topbar-icon-spacing-8bd7` | `c55316ea3539` |
 
