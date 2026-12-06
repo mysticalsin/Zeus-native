@@ -27,6 +27,7 @@ Linux ran the portable voice-visual tests. It did not play audio, draw an AppKit
 | Fake clock foundation | `Sources/ZeusCore/VoiceVisual/VoiceVisualFakeClock.swift` | Implemented and tested. Playhead moves only by samples. Phrase spans are cumulative sample counts. Pause, seek, lateness, and a cancelled generation are pure functions. No wall clock and no TTS. |
 | Overlay, composer fixture B | Sibling slice | Not started here. |
 | PlaybackClock, CueScheduler, live TTS sync | Sibling slice. It should call `VoiceVisualFakeClock` for tests and a real player clock for device runs. | Not started here. |
+| Beat compare | `Sources/ZeusCore/VoiceVisual/VoiceVisualBeatCompare.swift` | Compares two supplied cue traces. A soft digest or a cited tip other than the checkout tip is void. Fixture agreement is not reference parity. |
 | General explain path | `Sources/ZeusCore/VoiceVisual/VoiceVisualExplain.swift` | Any explain-shaped ask becomes rings, an arrow, ink, a label, and a card, plus spoken lines in the same turn. A valid model JSON array is the scene. Its target id and capture revision are replaced by Zeus's grounding. The Roadster and composer fixtures stay regression hooks, not the only content. Live model calls are not made here. |
 | Walkthrough, policy, persistence | Sibling slice. Cancellation already drops turn-scoped assistant objects and keeps persistent ones and user-owned objects. | Not started here. |
 
@@ -45,4 +46,4 @@ Zeus status is `not started`, `tested` (portable contract only), or `blocked`. `
 | F23 | Composer outline | User-described. The example event decodes. A screenshot is not geometry. | Hook tested from caller-supplied bounds. Live edge error unmeasured. |
 | F24 | Speech/visual sync | Proposed budgets | Fake clock tested. Live sync unmeasured. |
 | F25–F37 | Walkthrough through performance | User-described or proposed | Not started here, except user-edit rejection and scoped clear in the reducer. |
-| F38 | Reference parity | Unmeasured | No recording in this checkout. |
+| F38 | Reference parity | Unmeasured | Beat compare can void a soft digest. No recording in this checkout. |

@@ -146,13 +146,13 @@
       "id": "F38",
       "capability": "Reference parity for this slice",
       "evidence": "unmeasured",
-      "implementation": "none",
-      "normal_test": "not run",
-      "failure_test": "not run",
+      "implementation": "Sources/ZeusCore/VoiceVisual/VoiceVisualBeatCompare.swift",
+      "normal_test": "Tests/ZeusCoreTests/VoiceVisualBeatCompareTests.swift aTipExactTraceCompareStaysUnmeasured",
+      "failure_test": "Tests/ZeusCoreTests/VoiceVisualBeatCompareTests.swift aSoftDigestVoidsTheCitation",
       "accessibility_test": "not run",
-      "measurement": "No authorized reference recording was compared.",
+      "measurement": "A tip-exact fixture compare stays unmeasured. A soft digest and a different tip are void. No authorized reference recording was compared.",
       "status": "unmeasured",
-      "evidence_link": ""
+      "evidence_link": "qa/feature-map.json F09.voice-visual-scene"
     }
   ]
 }
