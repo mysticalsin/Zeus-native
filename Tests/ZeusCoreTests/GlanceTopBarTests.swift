@@ -145,4 +145,71 @@ struct GlanceTopBarTests {
         #expect(GlanceTopBar.bloomRim >= 8 && GlanceTopBar.bloomRim <= 10)
         #expect(GlanceTopBar.bloomDuration <= 0.4)
     }
+
+    @Test func oneCapsulePutsCalendarMusicTodoAndWeatherOnTheRight() {
+        let row = TopBarSection.capsule(primary: TopBarLayout.defaultRow, selected: .home)
+        #expect(row.first == .home)
+        #expect(Array(row.suffix(4)) == TopBarSection.standardRight)
+        #expect(TopBarSection.standardRight == [.calendar, .music, .todo, .weather])
+        #expect(!row.contains(.today))
+        let symbols = row.map(\.symbol)
+        #expect(Set(symbols).count == symbols.count)
+        for left in symbols.indices {
+            for right in symbols.indices where right > left {
+                #expect(!TopBarSection.symbolsCollide(symbols[left], symbols[right]))
+            }
+        }
+        #expect(row.filter { $0 == .music }.count == 1)
+        #expect(row.filter { $0 == .todo }.count == 1)
+    }
+
+    @Test func aSelectedTodayReplacesWeatherSoTheSunsAreNotBothShown() {
+        let row = TopBarSection.capsule(primary: [.home, .today, .chat, .music], selected: .today)
+        #expect(Array(row.suffix(4)) == [.calendar, .music, .todo, .today])
+        #expect(!row.contains(.weather))
+        #expect(row.filter { $0 == .music }.count == 1)
+        #expect(row.filter { $0 == .today }.count == 1)
+        let suns = row.map(\.symbol).filter { TopBarSection.symbolsCollide($0, "cloud.sun.fill") }
+        #expect(suns.count == 1)
+    }
+
+    @Test func musicAndTheRightFourUseHomesGraySelectionAndPressScale() {
+        #expect(TopBarSection.usesHomeSelection(.home))
+        #expect(TopBarSection.usesHomeSelection(.music))
+        for tab in TopBarSection.standardRight {
+            #expect(TopBarSection.usesHomeSelection(tab))
+        }
+        #expect(TopBarSection.usesHomeSelection(.today))
+        #expect(TopBarSection.pressScale == MotionTokens.pressScale)
+        #expect(abs(TopBarSection.pressScale - 0.98) < 0.000_001)
+        #expect(GlanceTopBar.selectedPill.width > GlanceTopBar.tabIcon)
+    }
+
+    @Test func gapsAreEqualAcrossTheBarIncludingTheLastIcon() {
+        let widths: [CGFloat] = [20, 24, 20, 28, 20]
+        let starts = TopBarSection.slotStarts(barWidth: 200, itemWidths: widths, inset: 6, minimum: 4)
+        var gaps: [CGFloat] = []
+        for index in widths.indices.dropFirst() {
+            gaps.append(starts[index] - (starts[index - 1] + widths[index - 1]))
+        }
+        #expect(gaps.count == widths.count - 1)
+        #expect(gaps.allSatisfy { abs($0 - gaps[0]) < 0.001 })
+        let end = starts[widths.count - 1] + widths[widths.count - 1]
+        #expect(abs(Double(end) - 194) < 0.001)
+        #expect(abs(Double(TopBarSection.equalGap(barWidth: 40, itemWidths: [30, 30], inset: 0, minimum: 4)) - 4) < 0.001)
+        #expect(abs(Double(TopBarSection.equalGap(barWidth: .infinity, itemWidths: [10, 10], inset: 0, minimum: 3)) - 3) < 0.001)
+        #expect(abs(Double(TopBarSection.equalGap(barWidth: 100, itemWidths: [10], inset: 0, minimum: 8))) < 0.001)
+    }
+
+    @Test func homeSitsAboutTwoPercentLowerThanTheNotch() {
+        let body = GlanceTopBar.cardTop + GlanceTopBar.cardHeight + GlanceTopBar.bottomGap
+        #expect(abs(Double(body) - 210) < 0.001)
+        #expect(abs(Double(TopBarSection.homeDrop - body * TopBarSection.homeDropFraction)) < 0.05)
+        #expect(Double(TopBarSection.homeDrop) > 4)
+        #expect(TopBarSection.homeRowTop > GlanceTopBar.tabRowTop)
+        #expect(TopBarSection.homeRowTop > 38)
+        let stacked = GlanceTopBar.tabRowTop + TopBarSection.homeDrop + GlanceTopBar.tabRowHeight + TopBarSection.gapUnderTabRow()
+        #expect(abs(stacked - GlanceTopBar.cardTop) < 0.001)
+        #expect(TopBarSection.gapUnderTabRow() > 0)
+    }
 }
