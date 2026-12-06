@@ -33,7 +33,7 @@ public enum InkToolSketch {
     public static let stickyRadius = 10.0
     public static let minimumShape: Double = 3
 
-    public static func path(for mark: WhiteboardMark, reduceMotion: Bool) -> InkToolSketchPath {
+    public static func path(for mark: InkToolMark, reduceMotion: Bool) -> InkToolSketchPath {
         switch mark.tool {
         case .line:
             return openStroke(from: mark.start, to: mark.end, style: mark.style, reduceMotion: reduceMotion, arrow: false)

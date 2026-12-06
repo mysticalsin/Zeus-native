@@ -4,7 +4,7 @@ import Testing
 
 @Suite("Whiteboard tools")
 struct WhiteboardToolTests {
-    private let harness = WhiteboardOverlayHarness()
+    private let harness = InkToolBuffer()
 
     @Test func shortcutsSelectTheInventoryTools() {
         var session = WhiteboardToolSession()

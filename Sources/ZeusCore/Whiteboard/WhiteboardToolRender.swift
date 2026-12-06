@@ -13,8 +13,8 @@ public enum WhiteboardToolRender {
     public static let selectionColor = InkToolColor(red: 0.357, green: 0.486, blue: 0.980)
 
     public static func commands(
-        marks: [WhiteboardMark],
-        draft: WhiteboardMark?,
+        marks: [InkToolMark],
+        draft: InkToolMark?,
         marquee: InkToolBox?,
         selection: [String],
         reduceMotion: Bool
@@ -48,7 +48,7 @@ public enum WhiteboardToolRender {
         return coversWidth && coversHeight
     }
 
-    private static func markCommands(_ mark: WhiteboardMark, reduceMotion: Bool) -> [WhiteboardDrawCommand] {
+    private static func markCommands(_ mark: InkToolMark, reduceMotion: Bool) -> [WhiteboardDrawCommand] {
         let sketch = InkToolSketch.path(for: mark, reduceMotion: reduceMotion)
         var commands: [WhiteboardDrawCommand] = []
         if sketch.fill.count >= 3, sketch.fillAlpha > 0 {
@@ -69,7 +69,7 @@ public enum WhiteboardToolRender {
         return .stroke(points: corners, style: style, closed: true)
     }
 
-    private static func unionBounds(_ marks: [WhiteboardMark]) -> InkToolBox? {
+    private static func unionBounds(_ marks: [InkToolMark]) -> InkToolBox? {
         guard let first = marks.first else { return nil }
         var minX = first.bounds.minX
         var minY = first.bounds.minY

@@ -98,7 +98,7 @@ public enum WhiteboardBackdrop: String, Sendable, Equatable {
     case transparent
 }
 
-public struct WhiteboardMark: Equatable, Sendable, Identifiable {
+public struct InkToolMark: Equatable, Sendable, Identifiable {
     public var id: String
     public var tool: WhiteboardTool
     public var start: InkToolPoint
@@ -195,9 +195,9 @@ public struct WhiteboardToolSession: Sendable {
     public var style: InkToolStyle
     public var staysArmed: Bool
     public var reduceMotion: Bool
-    public private(set) var marks: [WhiteboardMark]
+    public private(set) var marks: [InkToolMark]
     public private(set) var selection: [String]
-    public private(set) var draft: WhiteboardMark?
+    public private(set) var draft: InkToolMark?
     public private(set) var marquee: InkToolBox?
     public private(set) var editingMarkID: String?
 
@@ -212,8 +212,8 @@ public struct WhiteboardToolSession: Sendable {
     private var phase = Phase.idle
     private var anchor = InkToolPoint.zero
     private var baselines: [String: Baseline] = [:]
-    private var undoStack: [[WhiteboardMark]] = []
-    private var redoStack: [[WhiteboardMark]] = []
+    private var undoStack: [[InkToolMark]] = []
+    private var redoStack: [[InkToolMark]] = []
     private var pushedThisGesture = false
 
     private enum Phase: Equatable, Sendable {
@@ -313,7 +313,7 @@ public struct WhiteboardToolSession: Sendable {
             phase = .placingText
             placeText(at: point)
         case .sticky, .rect, .diamond, .ellipse, .arrow, .line, .ink:
-            var mark = WhiteboardMark(id: makeID(), tool: tool, start: point, end: point, style: style)
+            var mark = InkToolMark(id: makeID(), tool: tool, start: point, end: point, style: style)
             if tool == .ink { mark.points = [point] }
             draft = mark
             phase = .drawing
@@ -447,7 +447,7 @@ public struct WhiteboardToolSession: Sendable {
         if editingMarkID != nil { finishEditing(commit: true) }
         pushUndo(marks)
         pushedThisGesture = true
-        let mark = WhiteboardMark(id: makeID(), tool: .text, start: point, end: point, style: style)
+        let mark = InkToolMark(id: makeID(), tool: .text, start: point, end: point, style: style)
         marks.append(mark)
         selection = [mark.id]
         editingMarkID = mark.id
@@ -516,7 +516,7 @@ public struct WhiteboardToolSession: Sendable {
         }
     }
 
-    private func baselineMarks() -> [WhiteboardMark] {
+    private func baselineMarks() -> [InkToolMark] {
         marks.map { mark in
             guard let base = baselines[mark.id] else { return mark }
             var copy = mark
@@ -527,7 +527,7 @@ public struct WhiteboardToolSession: Sendable {
         }
     }
 
-    private mutating func pushUndo(_ snapshot: [WhiteboardMark]) {
+    private mutating func pushUndo(_ snapshot: [InkToolMark]) {
         undoStack.append(snapshot)
         if undoStack.count > 40 { undoStack.removeFirst(undoStack.count - 40) }
         redoStack.removeAll()

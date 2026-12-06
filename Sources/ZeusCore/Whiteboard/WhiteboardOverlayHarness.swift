@@ -2,7 +2,7 @@ import Foundation
 
 /// A stand-in for the transparent overlay. Pixels start clear. Tool ink is stamped on top.
 /// This is not the overlay host: it does not open a window or take a screenshot.
-public struct WhiteboardOverlayHarness: Sendable {
+public struct InkToolBuffer: Sendable {
     public static let maxEdge = 512
     public let backdrop = WhiteboardOverlaySurface.backdrop
 
