@@ -168,4 +168,92 @@ private func day(_ s: String) -> Date { ISO8601DateFormatter().date(from: s + "T
         let stored = KeychainStore(backend: MemoryKeychain(["com.zeus.app|jev-api-key": "k"]), defaults: UserDefaults(suiteName: NSTemporaryDirectory() + "zeus.test.jk.\(UUID().uuidString)")!)
         #expect(JevKey.load(from: stored, env: ["JEV_API_KEY": "e"]) == "k")
     }
+
+    @Test func rulesWinBeforeKevAndPaidJev() async {
+        let router = DecisionRouter(
+            rules: { _ in Decision(source: .rules, answers: [:]) },
+            kev: Fixed(source: .kev, confidence: 0.95, fails: false),
+            jev: Fixed(source: .jev, confidence: 0.98, fails: false)
+        )
+        #expect(await router.decide(sample())?.source == .rules)
+    }
+
+    @Test func localFirstRoutingPrefersKevOverPaidJevAndFallsBackOnFailure() async {
+        let (jev, store) = jevGuard(key: "k", cap: 5)
+        var router = DecisionRouter(
+            kev: Fixed(source: .kev, confidence: 0.93, fails: false),
+            jev: jev,
+            ollama: Fixed(source: .ollama, confidence: 0.6, fails: false)
+        )
+        let first = await router.decide(sample())
+        #expect(first?.source == .kev)
+        #expect(first?.cost == 0)
+        // Paid Jev was never invoked while Kev answered.
+        #expect(store.load().calls == 0)
+
+        // When Kev is unavailable, routing falls through to paid Jev.
+        router.kev = Fixed(source: .kev, confidence: nil, fails: true)
+        let second = await router.decide(sample())
+        #expect(second?.source == .jev)
+        #expect(store.load().calls == 1)
+
+        // When both Kev and Jev fail, routing falls back to Ollama.
+        router.jev = Fixed(source: .jev, confidence: nil, fails: true)
+        let third = await router.decide(sample())
+        #expect(third?.source == .ollama)
+    }
+
+    @Test func constrainedSkipsLocalKevButAllowsRemoteHTTPSKev() async {
+        var localRouter = DecisionRouter(
+            kev: Fixed(source: .kev, confidence: 0.94, fails: false),
+            kevIsLocal: true,
+            jev: Fixed(source: .jev, confidence: 0.96, fails: false),
+            ollama: Fixed(source: .ollama, confidence: 0.6, fails: false)
+        )
+        localRouter.constrained = true
+        #expect(await localRouter.decide(sample())?.source == .jev)
+
+        localRouter.jev = Fixed(source: .jev, confidence: nil, fails: true)
+        #expect(await localRouter.decide(sample()) == nil)
+
+        // A remote HTTPS Kev server runs off-device, so local thermal throttling keeps it active.
+        var remoteRouter = DecisionRouter(
+            kev: Fixed(source: .kev, confidence: 0.94, fails: false),
+            kevIsLocal: false,
+            jev: Fixed(source: .jev, confidence: 0.96, fails: false)
+        )
+        remoteRouter.constrained = true
+        #expect(await remoteRouter.decide(sample())?.source == .kev)
+    }
+
+    @Test func forceKevAndForceJevTargetTheirEnginesDirectly() async {
+        let router = DecisionRouter(
+            rules: { _ in Decision(source: .rules, answers: [:]) },
+            kev: Fixed(source: .kev, confidence: 0.91, fails: false),
+            jev: Fixed(source: .jev, confidence: 0.97, fails: false)
+        )
+        #expect(await router.decide(sample(), forceKev: true)?.source == .kev)
+        #expect(await router.decide(sample(), forceJev: true)?.source == .jev)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func slowFailingKevPastBudgetDoesNotBillJev() async {
+        struct HeldFailingKev: DecisionProvider {
+            let source = Decision.Source.kev
+            let hold: Latch
+            func decide(_ request: SystemOneRequest) async throws -> Decision {
+                await hold.wait()
+                throw DecisionError.unavailable("kev")
+            }
+        }
+        let latch = Latch()
+        let (jev, store) = jevGuard(key: "k", cap: 5)
+        let router = DecisionRouter(kev: HeldFailingKev(hold: latch), jev: jev, budget: .milliseconds(150))
+        let result = await router.decide(sample())
+        #expect(result == nil)
+        // Release slow failing Kev after deadline; router must NOT advance to paid Jev.
+        await latch.open()
+        try? await Task.sleep(for: .milliseconds(100))
+        #expect(store.load().calls == 0)
+        #expect(store.reservationStatus == .clear)
+    }
 }

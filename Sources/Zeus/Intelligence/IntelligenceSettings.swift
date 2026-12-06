@@ -9,12 +9,16 @@ struct IntelligenceSettings: View {
     var body: some View {
         VStack(spacing: Glass.gap) {
             GlassCard(title: "Instant commands") {
+                GlassRow(title: "Kev", note: center.kevReadiness.statusText) {
+                    GlassStatus(ok: center.kevReadiness.isReady, text: center.kevReadiness.statusPillText)
+                }
+                GlassDivider()
                 GlassRow(title: "Jev", note: center.jevReadiness.statusText) {
                     GlassStatus(ok: center.jevReadiness == .ready, text: center.jevReadiness == .ready ? "On" : "Off")
                 }
             }
             GlassCard(title: "Usage") {
-                GlassRow(title: "Local (free)", note: "Rules answers since launch.") {
+                GlassRow(title: "Local (free)", note: "Rules and Kev answers since launch.") {
                     Text("\(center.localCount)").font(Glass.font(12, .semibold).monospacedDigit()).foregroundStyle(Glass.secondary)
                 }
                 GlassDivider()
@@ -31,6 +35,11 @@ struct IntelligenceSettings: View {
                     GlassRow(title: record.utterance, note: record.intent) {
                         HStack(spacing: 8) {
                             EngineBadge(engine: record.engineName)
+                            if record.decision?.source != .kev, center.kevAvailable {
+                                Button("Try with Kev") { Task { await center.tryWithKev(record) } }
+                                    .buttonStyle(GlassButtonStyle(kind: .secondary, compact: true))
+                                    .accessibilityLabel("Run \(record.utterance) again with Kev")
+                            }
                             if record.decision?.source != .jev {
                                 Button("Try with Jev") { Task { await center.tryWithJev(record) } }
                                     .buttonStyle(GlassButtonStyle(kind: .secondary, compact: true))
@@ -42,6 +51,7 @@ struct IntelligenceSettings: View {
                 }
             }
         }
+        .onAppear { center.refreshKevStatus(probeNetwork: true) }
     }
 }
 

@@ -194,6 +194,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         GeminiVoiceStudio.shared.stopAudio()
         OpenAILiveController.shared.stop()
         GeminiLiveController.shared.stop()
+        KevSidecarController.shared.shutdown()
         MachineGlanceModel.shared.stopAll()
     }
 

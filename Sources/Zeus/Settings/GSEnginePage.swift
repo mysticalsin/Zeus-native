@@ -66,11 +66,13 @@ enum LimitButtonVoice {
     }
 }
 
-/// Draft for the Jev key field (this toolchain has no SwiftUI `@State` macro).
+/// Draft for the Engine page text fields (this toolchain has no SwiftUI `@State` macro).
 @MainActor
 @Observable
 final class EnginePageState {
     static let shared = EnginePageState()
+    var kevEndpointDraft = ""
+    var kevKeyDraft = ""
     var jevKeyDraft = ""
     var jevInputTokensDraft = ""
     /// "Confirm no charge" needs a second click before it clears the pending request.
@@ -79,8 +81,8 @@ final class EnginePageState {
     var capDraft = ""
 }
 
-/// Settings > Engine: the "Instant commands" card. Jev (TypeSafe System One, paid) is the only model
-/// stage after the local rules, behind a key in the Keychain and a monthly limit the owner sets.
+/// Settings > Engine: optional local/self-hosted Kev (free, calibrated probabilities, runs first)
+/// and paid cloud Jev (TypeSafe System One, behind a key in the Keychain and a monthly limit).
 /// The estimate is local; provider billing remains authoritative.
 @MainActor
 struct EnginePage: View {
@@ -98,6 +100,7 @@ struct EnginePage: View {
         if testMode { testModeBanner }
         GSPageHeading(section: .engine, subtitle: "How instant commands are understood, and what it costs.")
             .padding(.bottom, -GS.cardGap)
+        kevCard
         GSCard("Instant commands") {
             GSRow(symbol: "bolt", title: "Jev", text: center.jevReadiness.statusText) {
                 HStack(spacing: 8) {
@@ -190,6 +193,10 @@ struct EnginePage: View {
             if let message = center.jevMessage { GSInfo(text: message) }
         }
         .onAppear {
+            if !testMode {
+                if page.kevEndpointDraft.isEmpty { page.kevEndpointDraft = center.kevConfig.endpoint }
+                center.refreshKevStatus(probeNetwork: true)
+            }
             publishJevButtons()
             publishJevKeyButtons()
             publishLimitButtons()
@@ -211,6 +218,10 @@ struct EnginePage: View {
                 GSRow(title: record.utterance, text: record.intent) {
                     HStack(spacing: 8) {
                         EngineBadge(engine: record.engineName)
+                        if !testMode, record.decision?.source != .kev, center.kevAvailable {
+                            Button("Try with Kev") { Task { await center.tryWithKev(record) } }
+                                .buttonStyle(GSButtonStyle()).accessibilityLabel("Run \(record.utterance) again with Kev")
+                        }
                         if !testMode, record.decision?.source != .jev, center.jevAvailable {
                             Button("Try with Jev") { Task { await center.tryWithJev(record) } }
                                 .buttonStyle(GSButtonStyle()).accessibilityLabel("Run \(record.utterance) again with Jev")
@@ -220,6 +231,158 @@ struct EnginePage: View {
             }
         }
         .task { await center.refreshBudget() }
+    }
+
+    @ViewBuilder
+    private var kevCard: some View {
+        GSCard(testMode || center.kevConfig.isLocalEndpoint ? "Kev (local)" : "Kev (remote)") {
+            if testMode {
+                GSRow(symbol: "cpu", title: "Kev", text: "Disabled in Test Mode. No local server, network probe, or Keychain item is used.") {
+                    Text("Unavailable").font(OB.font(13.5, .semibold)).foregroundStyle(GS.secondary)
+                }
+            } else {
+                GSRow(symbol: "cpu", title: "Kev", text: center.kevReadiness.statusText) {
+                    HStack(spacing: 12) {
+                        GSStatus(ok: center.kevReadiness.isReady, text: center.kevReadiness.statusPillText)
+                        Toggle("Enable Kev", isOn: Binding(
+                            get: { center.kevConfig.enabled },
+                            set: { center.setKevEnabled($0) }
+                        ))
+                        .toggleStyle(GSToggleStyle())
+                        .labelsHidden()
+                        .accessibilityIdentifier("settings.engine.kevEnabled")
+                    }
+                }
+                if center.kevConfig.enabled {
+                    if center.kevConfig.isLocalEndpoint {
+                        GSDivider()
+                        GSRow(symbol: "server.rack", title: "Local server", text: center.kevConfig.model.memoryHint) {
+                            HStack(spacing: 0) {
+                                GSPopup(
+                                    selection: Binding(
+                                        get: { center.kevConfig.model.displayName },
+                                        set: { if let choice = KevModelChoice.fromDisplayName($0) { center.setKevModel(choice) } }
+                                    ),
+                                    options: KevModelChoice.allDisplayNames,
+                                    label: "Kev model"
+                                )
+                                .disabled(center.kevReadiness.isBusy)
+                                kevLocalActionControl
+                            }
+                        }
+                    }
+                    GSDivider()
+                    GSRow(
+                        symbol: "network",
+                        title: "Endpoint",
+                        text: center.kevConfig.isLocalEndpoint
+                            ? "Local loopback URL. Enter an https:// URL for a remote or Modal Kev server."
+                            : "Remote HTTPS server. Stays active even when your Mac is on Low Power Mode."
+                    ) {
+                        HStack(spacing: 8) {
+                            TextField(KevEndpointPolicy.defaultBaseURLString, text: Binding(
+                                get: { page.kevEndpointDraft },
+                                set: { page.kevEndpointDraft = $0 }
+                            ))
+                            .textFieldStyle(.plain)
+                            .snapshotSafeText(page.kevEndpointDraft, placeholder: KevEndpointPolicy.defaultBaseURLString)
+                            .font(OB.font(13.5)).foregroundStyle(GS.text)
+                            .padding(.horizontal, 10).frame(width: 210, height: 30)
+                            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(GS.window))
+                            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(GS.buttonStroke, lineWidth: 1))
+                            .accessibilityLabel("Kev server endpoint")
+                            .accessibilityIdentifier("settings.engine.kevEndpoint")
+                            .onSubmit(saveKevEndpoint)
+                            Button("Save", action: saveKevEndpoint)
+                                .buttonStyle(GSButtonStyle())
+                                .disabled(page.kevEndpointDraft.trimmingCharacters(in: .whitespacesAndNewlines) == center.kevConfig.endpoint)
+                            Button("Test") { center.probeKev() }
+                                .buttonStyle(GSButtonStyle())
+                                .disabled(center.kevReadiness.isBusy)
+                        }
+                    }
+                    GSDivider()
+                    GSRow(
+                        symbol: "key",
+                        title: "API key",
+                        text: center.hasKevKey
+                            ? "Saved in your Keychain as bearer auth for Kev requests."
+                            : "Optional locally. Set only if your Kev server requires KEV_API_KEY."
+                    ) {
+                        HStack(spacing: 10) {
+                            SecureField(center.hasKevKey ? "Saved" : "Optional key", text: Binding(
+                                get: { page.kevKeyDraft },
+                                set: { page.kevKeyDraft = $0 }
+                            ))
+                            .textFieldStyle(.plain)
+                            .snapshotSafeText(page.kevKeyDraft, placeholder: center.hasKevKey ? "Saved" : "Optional key", secure: true)
+                            .font(OB.font(13.5)).foregroundStyle(GS.text)
+                            .padding(.horizontal, 10).frame(width: 170, height: 30)
+                            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(GS.window))
+                            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(GS.buttonStroke, lineWidth: 1))
+                            .accessibilityLabel("Kev API key")
+                            .onSubmit(saveKevKey)
+                            Button("Save key", action: saveKevKey).buttonStyle(GSButtonStyle()).disabled(page.kevKeyDraft.isEmpty)
+                            if center.hasKevKey {
+                                Button("Remove") { center.saveKevKey("") }.buttonStyle(GSButtonStyle())
+                            }
+                        }
+                    }
+                    if let message = center.kevStatusMessage { GSInfo(text: message) }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var kevLocalActionControl: some View {
+        switch center.kevReadiness {
+        case .installing:
+            HStack(spacing: 8) {
+                Button("Setting up...") {}
+                    .buttonStyle(GSButtonStyle())
+                    .disabled(true)
+                Button("Cancel") { center.stopKev() }
+                    .buttonStyle(GSButtonStyle())
+            }
+        case .starting:
+            HStack(spacing: 8) {
+                Button("Starting...") {}
+                    .buttonStyle(GSButtonStyle())
+                    .disabled(true)
+                Button("Stop") { center.stopKev() }
+                    .buttonStyle(GSButtonStyle())
+            }
+        case .ready:
+            if center.kevManagedRunning {
+                Button("Stop") { center.stopKev() }
+                    .buttonStyle(GSButtonStyle())
+            } else {
+                Text("External")
+                    .font(OB.font(13, .semibold))
+                    .foregroundStyle(GS.secondary)
+            }
+        default:
+            if center.kevInstalled {
+                Button("Start") { center.startKev() }
+                    .buttonStyle(GSButtonStyle(prominent: true))
+                    .disabled(center.kevConfig.sidecarPort == nil)
+            } else {
+                Button("Set up Kev") { center.setUpKev() }
+                    .buttonStyle(GSButtonStyle(prominent: true))
+            }
+        }
+    }
+
+    private func saveKevEndpoint() {
+        if center.saveKevEndpoint(page.kevEndpointDraft) {
+            page.kevEndpointDraft = center.kevConfig.endpoint
+        }
+    }
+
+    private func saveKevKey() {
+        guard !page.kevKeyDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        if center.saveKevKey(page.kevKeyDraft) { page.kevKeyDraft = "" }
     }
 
     private var testModeBanner: some View {
