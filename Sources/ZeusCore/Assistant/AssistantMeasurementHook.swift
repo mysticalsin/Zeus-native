@@ -56,8 +56,8 @@ public struct AssistantMeasurementHook: Equatable, Sendable {
         let frames = AssistantTimingBudget.distribution(frameSeconds)
         let preliminary = [cue, ack, frames].contains { $0?.preliminary == true }
             || cue == nil || ack == nil || frames == nil || !conditions.complete
-        let device = sampledOnDevice && conditions.devicePercentile && conditions.complete && !preliminary
-            && !AssistantProofHost.isForbidden(hardware: conditions.hardware, operatingSystem: conditions.operatingSystem)
+        // This harness has no device sample source. A host rename and `sampledOnDevice` do not create one.
+        let device = false
         return Verdict(
             fakeClockPass: AssistantTimingBudget.meetsFakeClockBudget(cueErrors),
             acknowledgementPass: AssistantTimingBudget.meetsAcknowledgement(acknowledgement),
@@ -88,6 +88,8 @@ public struct AssistantSpecSection: Equatable, Sendable {
 public enum AssistantSpecChecklist {
     public static func evaluate(report: DeliveryReport, matrix: AssistantMatrixDocument,
                                 hook: AssistantMeasurementHook) -> [AssistantSpecSection] {
+        // A renamed fixture can set the hook flag. Section 23 does not copy it.
+        _ = hook.verdict().devicePercentile
         let problems = AssistantProductMatrix.problems(in: matrix)
         let required = Set(AssistantProductMatrix.requiredIDs)
         let ids = Set(matrix.rows.map(\.id))
@@ -97,7 +99,7 @@ public enum AssistantSpecChecklist {
             AssistantSpecSection(section: "22", artifact: "qa/heyclicky-product-matrix.json",
                                  present: problems.isEmpty && required.isSubset(of: ids), deviceProven: false),
             AssistantSpecSection(section: "23", artifact: "AssistantMeasurementHook",
-                                 present: true, deviceProven: hook.verdict().devicePercentile),
+                                 present: true, deviceProven: false),
             AssistantSpecSection(section: "24", artifact: "AssistantParityStudy",
                                  present: parity.verdict == AssistantParityStudy.unmeasured && !parity.claimParity,
                                  deviceProven: false),

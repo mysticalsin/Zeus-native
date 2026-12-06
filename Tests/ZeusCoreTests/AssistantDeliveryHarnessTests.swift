@@ -410,7 +410,7 @@ struct AssistantDeliveryHarnessTests {
         #expect(report.deltas.isEmpty)
     }
 
-    @Test func theMeasurementHookKeepsFixtureResultsOffTheDevicePercentile() {
+    @Test func theMeasurementHookKeepsFixtureResultsOffTheDevicePercentile() throws {
         let hook = AssistantMeasurementHook(
             cueErrors: Array(repeating: 0.02, count: 12),
             acknowledgement: Array(repeating: 0.04, count: 12),
@@ -430,7 +430,10 @@ struct AssistantDeliveryHarnessTests {
         #expect(!named.verdict().devicePercentile)
         named.conditions = MeasurementConditions(hardware: "lab-host", operatingSystem: "fixture",
                                                   displayScale: "1x", refreshHz: 60, provider: "fixture", network: "none")
-        #expect(named.verdict().devicePercentile)
+        #expect(!named.verdict().devicePercentile)
+        let sections = AssistantSpecChecklist.evaluate(
+            report: AssistantDeliveryHarness.report(), matrix: try matrix(), hook: named)
+        #expect(sections.first { $0.section == "23" }?.deviceProven == false)
     }
 
     @Test func totosAndMacHostsStayUnmeasured() {
@@ -458,6 +461,8 @@ struct AssistantDeliveryHarnessTests {
         #expect(!AssistantCIRecord.isDeliveryProof(AssistantCICheck(name: "app", state: "passed", host: "macos-15")))
         #expect(AssistantCIRecord.isLinuxPass(AssistantCICheck(name: "extension", state: "passed", host: "ubuntu-latest")))
         #expect(!AssistantCIRecord.isLinuxPass(AssistantCICheck(name: "feature-map", state: "queued", host: "ubuntu-latest")))
+        #expect(!AssistantCIRecord.isLinuxPass(AssistantCICheck(name: "app", state: "passed", host: "")))
+        #expect(!AssistantCIRecord.isLinuxPass(AssistantCICheck(name: "app", state: "passed", host: "darwin")))
         let duplicated = ParityTake(index: 1, reference: [
             ParityAnnotation(beatID: "thrust", onsetSeconds: 1),
             ParityAnnotation(beatID: "thrust", onsetSeconds: 2),
@@ -468,6 +473,21 @@ struct AssistantDeliveryHarnessTests {
         let compared = AssistantParityStudy.study(attested)
         #expect(compared.deltas.contains { $0.beatID == "thrust" && $0.deltaSeconds == nil })
         #expect(compared.missingBeats == 1)
+    }
+
+    @Test func tenEmptyTakesStayUnmeasured() {
+        let takes = (1...10).map { ParityTake(index: $0, reference: [], zeus: []) }
+        let input = ParityStudyInput(
+            authorized: true, referenceRecordingPath: "/tmp/reference.mov", zeusRecordingPath: "/tmp/zeus.mov",
+            systemAudioConsent: true, takes: takes, conditions: .notADevice, recordingsAttested: true)
+        let study = AssistantParityStudy.study(input)
+        #expect(study.verdict == AssistantParityStudy.unmeasured)
+        #expect(study.preliminary)
+        #expect(study.deltas.isEmpty)
+        #expect(!study.claimParity)
+        let report = AssistantDeliveryHarness.report(parity: input)
+        #expect(report.sections.first { $0.index == 9 }?.state == "unmeasured")
+        #expect(!report.truthfulDeliveryRecorded)
     }
 
     @Test func aGeneralExplainSubjectStaysRequired() {

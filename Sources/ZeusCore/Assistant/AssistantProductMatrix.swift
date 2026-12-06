@@ -196,7 +196,9 @@ public enum AssistantCIRecord {
     public static let selfMerge = false
 
     public static func isLinuxPass(_ check: AssistantCICheck) -> Bool {
-        check.state == "passed" && !AssistantProofHost.isForbidden(hardware: check.host, operatingSystem: "")
+        guard check.state == "passed" else { return false }
+        let host = check.host.lowercased()
+        return host.contains("linux") || host.contains("ubuntu")
     }
 
     public static func isDeliveryProof(_ check: AssistantCICheck) -> Bool {
