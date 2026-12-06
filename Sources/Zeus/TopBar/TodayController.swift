@@ -40,8 +40,13 @@ final class TodayController {
         self.summary = summary; vaultName = vault; scannedAt = .distantFuture
     }
 
-    func brief(events: [TopBarModel.CalendarItem], weather: WeatherSnapshot?) async -> String {
+    func brief(events: [TopBarModel.CalendarItem], weather: WeatherSnapshot?, useCelsius: Bool = true) async -> String {
         await refresh()
+        return briefText(events: events, weather: weather, useCelsius: useCelsius)
+    }
+
+    /// The brief from what is already loaded. The weather sentence uses the same degrees as the weather page.
+    func briefText(events: [TopBarModel.CalendarItem], weather: WeatherSnapshot?, useCelsius: Bool = true) -> String {
         let today = Calendar.current
         let formatter = DateFormatter()
         formatter.timeStyle = .short
@@ -49,7 +54,9 @@ final class TodayController {
             .map { (title: $0.title, time: $0.isAllDay ? "all day" : formatter.string(from: $0.start)) }
         let summary = summary ?? TodaySummary(day: TodoQuickAdd.dayString(Date()))
         let facts = DailyBrief.board(summary: summary, events: todays, zeusTodos: TodoController.shared.items)
-        let weatherLine = weather.map { "It's \(Int($0.temperature.rounded())) degrees, high of \(Int($0.high.rounded()))." }
+        let weatherLine = weather.flatMap {
+            DailyPagePickup.briefWeather(celsius: $0.temperature, high: $0.high, useCelsius: useCelsius)
+        }
         board = TodayBoardDraw.plan(events: TodayBoardDraw.eventLine(count: facts.eventCount, first: facts.firstEvent),
                                     todos: TodayBoardDraw.todoLine(count: facts.todoCount, overdue: facts.overdue, first: facts.firstTodo),
                                     meetings: TodayBoardDraw.meetingLine(count: facts.meetingCount, first: facts.firstMeeting),
@@ -90,7 +97,8 @@ enum LocalTurns {
             return "Done: \(item.title)."
         case .today, .brief:
             if let topBar { topBar.selectedTab = .today }
-            return await TodayController.shared.brief(events: topBar?.events ?? [], weather: topBar?.weather)
+            return await TodayController.shared.brief(events: topBar?.events ?? [], weather: topBar?.weather,
+                                                       useCelsius: topBar?.useCelsius ?? true)
         }
     }
 }

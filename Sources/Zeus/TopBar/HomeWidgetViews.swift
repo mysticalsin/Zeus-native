@@ -1127,6 +1127,11 @@ struct AgendaList: View {
                     Text(events.isEmpty ? "Nothing coming up" : "\(events.count) coming up").font(GlanceType.title).foregroundStyle(Color.white.opacity(0.55))
                 }
                 Spacer()
+                if !TopBarStyle.isSnapshot {
+                    GlanceRoundButton(symbol: "speaker.wave.2", size: 24, label: "Hear the agenda",
+                                      identifier: "agenda.hear", action: say)
+                        .accessibilityHint("Speaks what is still coming up. Nothing is opened.")
+                }
                 GlanceRoundButton(symbol: "arrow.up.right", size: 24, filled: true, label: "Open Calendar", action: open)
             }
             ForEach(events.prefix(AgendaCardAsk.shown)) { event in

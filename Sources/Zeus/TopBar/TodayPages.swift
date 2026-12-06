@@ -94,6 +94,7 @@ enum DayButtonVoice {
 }
 
 /// What you have today: events, due to-dos and tasks from your second brain, today's note.
+/// Hear today speaks the weather and the agenda already loaded. It does not fetch a new forecast.
 struct TodayPage: View {
     let topBar: TopBarModel
     let today: TodayController
@@ -121,6 +122,11 @@ struct TodayPage: View {
                 Text(Self.dayTitle())
                     .font(TopBarStyle.label(13, .bold)).foregroundStyle(Theme.cloudPrimary)
                 Spacer()
+                if !TopBarStyle.isSnapshot {
+                    GlyphButton(symbol: "speaker.wave.2", size: 11, tint: Theme.cloudSecondary,
+                                label: "Hear today", identifier: "today.hear") { speakBrief() }
+                        .accessibilityHint("Speaks today's weather and agenda. Nothing is added.")
+                }
                 if topBar.calendarAccess == .unknown, !TopBarStyle.isSnapshot {
                     Button("Allow Calendar") { topBar.requestCalendarAccess() }
                         .buttonStyle(PressableStyle())
@@ -213,8 +219,9 @@ struct TodayPage: View {
     }
 
     private func speakBrief() {
+        guard !TopBarStyle.isSnapshot else { return }
         Task { @MainActor in
-            let text = await today.brief(events: topBar.events, weather: topBar.weather)
+            let text = await today.brief(events: topBar.events, weather: topBar.weather, useCelsius: topBar.useCelsius)
             topBar.speakBrief(text)
         }
     }
