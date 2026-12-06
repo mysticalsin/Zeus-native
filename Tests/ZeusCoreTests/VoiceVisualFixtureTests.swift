@@ -70,7 +70,7 @@ import Testing
         #expect(outline.stroke == "#E34242")
         #expect(outline.cornerRadiusPt == 16)
         #expect(outline.offsetPt == 2)
-        let deviation = VoiceVisualComposerFixture.edgeDeviationPt()
+        let deviation = VoiceVisualComposerFixture.edgeDeviationPt(grounding: grounding)
         #expect(deviation.median <= 3)
         #expect(deviation.max <= 6)
         #expect(abs(outline.cornerRadiusPt - grounding.cornerRadiusPt) <= 4)
@@ -85,6 +85,66 @@ import Testing
         let tight = try VoiceVisualComposerGrounding(targetId: "message-composer", captureRevision: 1, x: 10, y: 4, width: 200, height: 40, cornerRadiusPt: 12)
         let moved = try VoiceVisualComposerFixture.outline(grounding: tight, displayWidth: 800, displayHeight: 600)
         #expect(moved.pillV > (4 + 40) / 600)
+    }
+
+    @Test func theComposerOutlineIsClickThroughAndDoesNotSend() throws {
+        let grounding = try VoiceVisualComposerGrounding(targetId: "message-composer", captureRevision: 7, x: -1200, y: 40, width: 420, height: 52, cornerRadiusPt: 16)
+        let outline = try VoiceVisualComposerFixture.outline(grounding: grounding, displayWidth: 1440, displayHeight: 900, originX: -1920, originY: 0, atMs: 1200)
+        let center = VoiceVisualComposerClickThrough.resolve(x: grounding.x + grounding.width / 2, y: grounding.y + grounding.height / 2,
+                                                              grounding: grounding, displayWidth: 1440, displayHeight: 900)
+        #expect(outline.passiveClickThrough)
+        #expect(outline.sendsMessage == false)
+        #expect(outline.pillText == "Message Zeus")
+        #expect(center.outlineShown)
+        #expect(center.capturedByOutline == false)
+        #expect(center.sendsMessage == false)
+        #expect(center.reachesComposer)
+        #expect(center.onStroke == false)
+        let stroke = VoiceVisualComposerClickThrough.resolve(x: grounding.x - VoiceVisualComposerFixture.offsetPt, y: grounding.y + grounding.height / 2,
+                                                              grounding: grounding, displayWidth: 1440, displayHeight: 900)
+        #expect(stroke.outlineShown)
+        #expect(stroke.onStroke)
+        #expect(stroke.capturedByOutline == false)
+        #expect(stroke.sendsMessage == false)
+        #expect(stroke.reachesComposer == false)
+        let pill = VoiceVisualComposerFixture.pillGlobal(outline: outline, displayWidth: 1440, displayHeight: 900, originX: -1920, originY: 0)
+        let onPill = VoiceVisualComposerClickThrough.resolve(x: pill.x, y: pill.y, grounding: grounding, displayWidth: 1440, displayHeight: 900)
+        #expect(onPill.capturedByOutline == false)
+        #expect(onPill.sendsMessage == false)
+        #expect(onPill.reachesComposer == false)
+        #expect(onPill.onStroke == false)
+        let band = VoiceVisualComposerClickThrough.frame(grounding: grounding)
+        #expect(band.x == grounding.x - 2)
+        #expect(band.y == grounding.y - 2)
+        #expect(band.width == grounding.width + 4)
+        #expect(band.height == grounding.height + 4)
+        #expect(grounding.x > band.x && grounding.y > band.y)
+        #expect(grounding.x + grounding.width < band.x + band.width)
+        #expect(grounding.y + grounding.height < band.y + band.height)
+        let deviation = VoiceVisualComposerFixture.edgeDeviationPt(grounding: grounding)
+        #expect(deviation.median == 2)
+        #expect(deviation.max == 2)
+        let badPoint = VoiceVisualComposerClickThrough.resolve(x: .infinity, y: 10, grounding: grounding, displayWidth: 1440, displayHeight: 900)
+        #expect(badPoint.outlineShown)
+        #expect(badPoint.capturedByOutline == false)
+        #expect(badPoint.sendsMessage == false)
+        #expect(badPoint.reachesComposer == false)
+        let frame = try #require(outline.events.first?.cue?.ops.compactMap { op -> VoiceVisualObject? in
+            if case .upsert(let object) = op, object.id == "composer-frame" { return object }
+            return nil
+        }.first)
+        #expect(frame.accessibleDescription == "Outline of the message composer")
+    }
+
+    @Test func aMissingGroundingDrawsNoOutlineAndDoesNotSend() {
+        let missing = VoiceVisualComposerClickThrough.resolve(x: 12, y: 18, grounding: nil, displayWidth: 1440, displayHeight: 900)
+        #expect(missing.outlineShown == false)
+        #expect(missing.capturedByOutline == false)
+        #expect(missing.sendsMessage == false)
+        #expect(missing.reachesComposer == false)
+        #expect(missing.onStroke == false)
+        let blind = VoiceVisualComposerClickThrough.resolve(x: 12, y: 18, grounding: nil, displayWidth: 0, displayHeight: 900)
+        #expect(blind == missing)
     }
 
     @Test func theRoadsterHookKeepsTheJumpAndOnlyScalesTheThrustArrow() throws {

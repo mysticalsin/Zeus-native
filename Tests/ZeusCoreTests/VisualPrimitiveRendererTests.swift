@@ -311,7 +311,7 @@ import Testing
         #expect(VisualCapabilityMatrix.rows.contains { $0.id == "spec-F19" && $0.status == "tested" })
         #expect(VisualCapabilityMatrix.rows.contains { $0.id == "spec-F20" && $0.status == "tested" })
         #expect(VisualCapabilityMatrix.rows.contains { $0.id == "spec-guidance" && $0.status == "tested" })
-        #expect(VisualCapabilityMatrix.rows.contains { $0.id == "spec-F23" && $0.status == "notStarted" })
+        #expect(VisualCapabilityMatrix.rows.contains { $0.id == "spec-F23" && $0.status == "tested" })
         #expect(VisualCapabilityMatrix.protocolMergeNotes.joined(separator: " ").contains("947"))
         #expect(VisualCapabilityMatrix.protocolMergeNotes.joined(separator: " ").contains("No geometry kind was added"))
         #expect(PlaybackClockStub.note.contains("not run") || PlaybackClockStub.note.contains("not an") || PlaybackClockStub.note.contains("Live provider"))
