@@ -719,7 +719,14 @@
       "kind": "portable",
       "tier": "contract",
       "group": "voice-visual",
-      "scope": "t89u visual-scene JSON, validator, and reducer, plus a sample fake clock. No overlay, no TTS, no capture, no reference-recording parity."
+      "scope": "t89u visual-scene JSON, validator, and reducer, plus a sample fake clock. The voice-visual group also compiles the #956 glass session so stroke adoption, callout placement, and the harness report can be checked. No window, no TTS, no capture, no reference-recording parity."
+    },
+    {
+      "id": "portable-whiteboard-overlay",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "whiteboard-overlay",
+      "scope": "Glass whiteboard session: clear board fill, click-through except ink and the tool chip, reference tools, arc-length reveal, reduced motion, undo, persistence, and the overlay-local projection handed to the explanation scene. No native window, capture, speech clock, or device acceptance."
     },
     {
       "id": "native-ExplanationAudioTests",
@@ -3567,6 +3574,53 @@
           ]
         },
         {
+          "id": "F09.whiteboard-strokes",
+          "check": "portable-voice-visual",
+          "acceptance": "Freehand, sticky, and shape strokes are cases on the t89u scene kind list. An assistant frame, an assistant freehand stroke, a user sticky, and a persistent shape share one scene. Clearing the turn drops the assistant turn marks and keeps the user sticky and the persistent shape. A user append replaces the assistant stroke; a later assistant patch of that id is refused and the scene is unchanged. A one-point stroke, a zero-length stroke, an oversized point list, a URL sticky, a rectangle without a size, a zero-length line, a collinear triangle, and an unknown kind are rejected. Stroke reveal follows the sample clock: a 400 ms stroke is partway through at 100 ms, the next phrase's stroke is still waiting, pause holds the playhead, seek back restores the prefix, and a 100 ms or 900 ms reveal is clamped into 300...500 ms. Reduced motion shows the finished stroke at the cue time. Barge-in drops the turn stroke, keeps the user mark and the persistent mark, and a cancelled clock does not wipe that persistent reveal. A late pulse is obsolete. An unresolved phrase cue is labeled staticFallback and is not word sync. The handoff media times are the phrase starts in seconds for SpeechCueSession.scheduleCue. A snapshot round-trips objects, reveal, and the event log. An unknown version, an oversized file, and a symlink are refused. The same strokes adopt onto the #956 glass session: freehand is ink, a sticky is a card, a rectangle is a rectangle, a user stroke stays locked when an assistant copy arrives, and empty glass stays click-through with a clear fill. Labels, badges, and pills keep that session's callout placement and hit test. While text is editing, empty glass still ignores the pointer and is not the key window. The editor hit can stay key. The harness report keeps measured fill, chip area, and motion. A future cue stays off the glass until its sample, then the host trims the ink. A wire upsert that names owner user is refused for freehand, sticky, and shape, and an assistant wire mark is stored as assistant. A local user stroke still uses applyUserStroke. This does not open an NSPanel, call a live CueScheduler type, play audio, or measure HeyClicky.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/WhiteboardSceneTests.swift",
+              "function": "freehandStickyAndShapeShareOneSceneWithAnExplainDrawFrame"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WhiteboardSceneTests.swift",
+              "function": "aUserStrokeSurvivesAnAssistantPatch"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WhiteboardSceneTests.swift",
+              "function": "aWireUpsertCannotMintAUserOwnedFreehandStickyOrShape"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WhiteboardSceneTests.swift",
+              "function": "malformedWhiteboardStrokesAreRejected"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WhiteboardSceneTests.swift",
+              "function": "voiceAndDrawStayOnOneSampleClock"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WhiteboardSceneTests.swift",
+              "function": "reducedMotionAndBargeInKeepPersistentUserMarks"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WhiteboardSceneTests.swift",
+              "function": "aLatePulseIsSkippedAndStaticFallbackIsLabeled"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WhiteboardSceneTests.swift",
+              "function": "aWhiteboardSceneRoundTripsAndABadFileDoesNot"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WhiteboardSceneTests.swift",
+              "function": "whiteboardStrokesAdoptOntoTheGlassOverlay"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WhiteboardSceneTests.swift",
+              "function": "glassHostKeepsCalloutsPassThroughAndHarnessMeasures"
+            }
+          ]
+        },
+        {
           "id": "F09.explanation-contracts",
           "check": "portable-explanation",
           "acceptance": "Versioned typed events reject untrusted operations, incorrect identities, revision conflicts and resource exhaustion. A plain JSON string matches a decoder, and an escape or a raw control byte stays on the decoder. Escaped speech still round-trips. Only real playback observations or explicit caption advance admit cues; interruption/replay, history/undo and coordinate transforms retain their stated boundaries. Bounded numeric diagnostics reject stale/invalid samples, exclude content and identity, and do not infer physical sound, photons or process metrics.",
@@ -5546,6 +5600,21 @@
             {
               "file": "Tests/ZeusAppTests/ActCanopyGuardsTests.swift",
               "function": "driveApprovalCardKeepsFullStepsAlongsideChangePreview"
+            }
+          ]
+        },
+        {
+          "id": "F09.whiteboard-overlay",
+          "check": "portable-whiteboard-overlay",
+          "acceptance": "Empty glass stays click-through while a capturing tool is armed. Mouse-down on that glass does not enter drawing or accept clicks until the pointer travels into a stroke. A click that does not move leaves the glass armed and click-through. Text still places on mouse-up.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/WhiteboardOverlayTests.swift",
+              "function": "glassBoardHasNoFillAndEmptySpacePassesClicks"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WhiteboardOverlayTests.swift",
+              "function": "emptyGlassMouseDownWhileArmedStaysClickThroughUntilTheStrokeMoves"
             }
           ]
         }
