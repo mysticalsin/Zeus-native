@@ -228,4 +228,107 @@ struct ClosedWingsNotchTests {
         #expect(abs(rect.height - expected.height) < 0.5, "the open panel kept its own height")
         #expect(GlanceTopBar.tabRowTop >= Self.notch.height, "the tab row starts below the 38 pt bar")
     }
+
+    /// The open Home bar, read back from the real header, on a measured notched laptop, a second
+    /// measured laptop, and a display with no housing. The host window is not the screen: the screen
+    /// size is what the placement rule reads. The closed island on the same 38 pt housing stays at the
+    /// top of the window and does not take the open-bar drop.
+    @Test func theHomeBarSitsAboutTwoPercentBelowTheNotch() async throws {
+        let screens: [(String, CGFloat, CGFloat, CGFloat)] = [
+            ("16-inch More Space", 2056, 1329, 38),
+            ("14-inch default", 1512, 982, 32),
+            ("external 1920 x 1080", 1920, 1080, 0),
+        ]
+        for (name, width, height, notch) in screens {
+            let (bar, body, host, strip) = try await homeBarFrame(screen: CGSize(width: width, height: height), notchHeight: notch)
+            let fromTop = host - bar.maxY
+            let drop = NotchView.resolvedHomeBarDrop(screenHeight: height, notchHeight: notch,
+                                                    hasApproval: false, extra: 0, home: true, homeStrip: strip)
+            let top = GlanceTopBar.tabRowTop + drop
+            #expect(abs(host - body.maxY) < 0.75, "\(name): the open body leaves the top of the window")
+            #expect(abs(fromTop - top) < 0.75, "\(name): Home bar at \(fromTop) pt, expected \(top)")
+            if notch > 0 {
+                #expect(fromTop + 0.5 >= notch, "\(name): the housing covers the Home bar")
+                let gap = fromTop - max(notch, GlanceTopBar.tabRowTop)
+                #expect(abs(gap / height - HomeBarPlacement.dropFraction) < 0.01, "\(name): the bar is not about 2% of the screen lower")
+            } else {
+                #expect(abs(fromTop - GlanceTopBar.tabRowTop) < 0.75, "\(name): a display without a housing kept the Glance row")
+            }
+            let expected = NotchView.topBarPanelSize(barHeight: max(notch, 30), hasApproval: false, home: true,
+                                                     homeStrip: strip, homeBarDrop: drop).height
+            #expect(abs(body.height - expected) < 0.75, "\(name): panel height \(body.height), expected \(expected)")
+        }
+        let (closed, closedHost) = try await bodyFrame(presentation: .closed, background: .black, cue: nil,
+                                                       screen: CGSize(width: 2056, height: 1329), notchHeight: 38)
+        #expect(abs(closedHost - closed.maxY) < 0.75, "the closed island leaves the top of the window")
+        #expect(abs(closed.height - (38 + NotchClosedBodyLayout.belowNotch)) < 0.75,
+                "the closed island took the open Home bar drop")
+    }
+
+    private func homeBarFrame(screen: CGSize, notchHeight: CGFloat) async throws -> (CGRect, CGRect, CGFloat, CGFloat) {
+        var result: (CGRect, CGRect, CGFloat, CGFloat)?
+        try await OwnedWindowJourneyLease.perform {
+            let original = try OwnedWindowFixtureApplication.prepare()
+            defer { OwnedWindowFixtureApplication.restore(original) }
+            let model = NotchModel()
+            model.presentation = .panel
+            let bar = topBar()
+            let registry = OwnedWindowControlRegistry()
+            let footprint: NotchFootprint = notchHeight > 0
+                ? .hardware(CGSize(width: 220, height: notchHeight))
+                : .pill
+            let root = notchRoot(model: model, bar: bar, registry: registry, footprint: footprint, screen: screen,
+                                 background: .black)
+                .frame(width: 960, height: 500)
+            let window = NSWindow(contentRect: NSRect(x: 40, y: 80, width: 960, height: 500),
+                                  styleMask: [.titled, .closable], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = NSHostingView(rootView: root)
+            window.makeKeyAndOrderFront(nil)
+            defer { OwnedWindowFixtureApplication.close(window) }
+            if let header = await frame("notch.homeBar", registry, window),
+               let body = await frame("notch.body", registry, window) {
+                result = (header, body, window.contentView?.bounds.height ?? 0, bar.homeExtraHeight)
+            }
+        }
+        return try #require(result, "no Home bar frame was laid out for \(screen.width) x \(screen.height)")
+    }
+
+    private func bodyFrame(presentation: NotchModel.Presentation, background: NotchBackground, cue: NotchCue?,
+                           screen: CGSize, notchHeight: CGFloat) async throws -> (CGRect, CGFloat) {
+        var result: (CGRect, CGFloat)?
+        try await OwnedWindowJourneyLease.perform {
+            let original = try OwnedWindowFixtureApplication.prepare()
+            defer { OwnedWindowFixtureApplication.restore(original) }
+            let model = NotchModel()
+            model.presentation = presentation
+            let bar = topBar { if let cue { $0.setCueForSnapshot(cue) } }
+            let registry = OwnedWindowControlRegistry()
+            let root = notchRoot(model: model, bar: bar, registry: registry,
+                                 footprint: .hardware(CGSize(width: 220, height: notchHeight)), screen: screen,
+                                 background: background)
+                .frame(width: 960, height: 400)
+            let window = NSWindow(contentRect: NSRect(x: 40, y: 100, width: 960, height: 400),
+                                  styleMask: [.titled, .closable], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = NSHostingView(rootView: root)
+            window.makeKeyAndOrderFront(nil)
+            defer { OwnedWindowFixtureApplication.close(window) }
+            if let rect = await frame("notch.body", registry, window) {
+                result = (rect, window.contentView?.bounds.height ?? 0)
+            }
+        }
+        return try #require(result, "no notch body frame was laid out")
+    }
+
+    private func notchRoot(model: NotchModel, bar: TopBarModel, registry: OwnedWindowControlRegistry,
+                           footprint: NotchFootprint, screen: CGSize, background: NotchBackground? = nil) -> some View {
+        let facts = NotchDisplayFacts(frame: CGRect(origin: .zero, size: screen),
+                                      safeAreaTop: footprint.layoutSize.height,
+                                      leftAreaWidth: footprint.layoutSize.height > 0 ? 400 : 0,
+                                      rightAreaWidth: footprint.layoutSize.height > 0 ? 400 : 0)
+        return NotchView(model: model, topBar: bar, facts: facts, footprintOverride: footprint,
+                         topOffsetOverride: 0, backgroundOverride: background)
+            .environment(\.ownedWindowControlRegistry, registry)
+    }
 }

@@ -120,6 +120,14 @@ struct NotchView: View {
 
     /// The hardware size (width 0 for the pill).
     private var notch: CGSize { footprint.layoutSize }
+    /// How far the open Home bar sits below the Glance row on this display. About 2% of the screen
+    /// when a housing would cover that row, and never so far that this page leaves the notch window.
+    /// The closed island does not use it.
+    private var homeBarDrop: CGFloat {
+        Self.resolvedHomeBarDrop(screenHeight: facts?.frame.size.height ?? 0, notchHeight: notch.height,
+                                 hasApproval: model.approval != nil, extra: model.approval?.extraHeight ?? 0,
+                                 home: topBar?.selectedTab == .home, homeStrip: topBar?.homeExtraHeight ?? 0)
+    }
     private var slimPill: Bool { footprint.isPill }
     private var barHeight: CGFloat { max(notch.height, 30) }
     /// The closed body is taller than the bar on a hardware notch (it hangs below the notch). The peek, the open
@@ -277,16 +285,29 @@ struct NotchView: View {
         case .panel:
             if let topBar {
                 return Self.topBarPanelSize(barHeight: barHeight, hasApproval: model.approval != nil, extra: model.approval?.extraHeight ?? 0,
-                                            home: topBar.selectedTab == .home, homeStrip: topBar.homeExtraHeight)
+                                            home: topBar.selectedTab == .home, homeStrip: topBar.homeExtraHeight,
+                                            homeBarDrop: homeBarDrop)
             }
             let rows = CGFloat(max(model.sessions.count, 1))
             return CGSize(width: 540, height: barHeight + 20 + rows * 62 + (model.approval != nil ? 110 : 0) + 14)
         }
     }
 
+    /// Height already taken under the tab row: an approval card and, on Home, the strip.
+    static func panelOccupied(hasApproval: Bool, extra: CGFloat, home: Bool, homeStrip: CGFloat) -> CGFloat {
+        (hasApproval ? 126 + extra + 8 : 0) + (home ? homeStrip : 0)
+    }
+
+    /// The open Home bar's drop for this screen, shortened when the current page would otherwise leave the window.
+    static func resolvedHomeBarDrop(screenHeight: CGFloat, notchHeight: CGFloat, hasApproval: Bool, extra: CGFloat, home: Bool, homeStrip: CGFloat) -> CGFloat {
+        HomeBarPlacement.fitted(drop: HomeBarPlacement.drop(screenHeight: screenHeight, notchHeight: notchHeight),
+                                home: home, occupied: panelOccupied(hasApproval: hasApproval, extra: extra, home: home, homeStrip: homeStrip))
+    }
+
     /// Glance's open panel: 870 x 210 on Home (taller pages get more room), plus the ears.
-    static func topBarPanelSize(barHeight: CGFloat, hasApproval: Bool, extra: CGFloat = 0, home: Bool = false, homeStrip: CGFloat = 0) -> CGSize {
-        GlanceTopBar.panelSize(home: home, extra: (hasApproval ? 126 + extra + 8 : 0) + (home ? homeStrip : 0))
+    /// `homeBarDrop` lengthens the empty row above the Home bar and the panel by the same amount.
+    static func topBarPanelSize(barHeight: CGFloat, hasApproval: Bool, extra: CGFloat = 0, home: Bool = false, homeStrip: CGFloat = 0, homeBarDrop: CGFloat = 0) -> CGSize {
+        GlanceTopBar.panelSize(home: home, extra: panelOccupied(hasApproval: hasApproval, extra: extra, home: home, homeStrip: homeStrip) + homeBarDrop)
     }
 
     /// The closed outline the lights follow: the black shape with wings, or the bare notch.
@@ -518,7 +539,8 @@ struct NotchView: View {
         case .panel:
             Group {
                 if let topBar {
-                    TopBarPanelBody(model: model, topBar: topBar, barHeight: barHeight, notchWidth: notch.width)
+                    TopBarPanelBody(model: model, topBar: topBar, barHeight: barHeight, notchWidth: notch.width,
+                                    homeBarDrop: homeBarDrop)
                 } else {
                     PanelBody(model: model, barHeight: barHeight, notchWidth: notch.width)
                 }
@@ -887,15 +909,17 @@ private struct TopBarPanelBody: View {
     let topBar: TopBarModel
     let barHeight: CGFloat
     let notchWidth: CGFloat
+    /// Extra space above the Home bar so the camera housing does not cover it. Zero keeps the Glance row.
+    var homeBarDrop: CGFloat = 0
 
-    /// Glance's layout (TOPBAR-SPEC §2-4): the notch row stays empty, the tab capsule sits at
-    /// y 41 (24 in from the body), the page starts at y 82 (18 in), 14 above the bottom. Ambient
-    /// glow is content-driven (music hue when playing, otherwise copper behind Calendar).
+    /// Glance's layout (TOPBAR-SPEC §2-4): the notch row stays empty, the tab capsule sits under it,
+    /// and the page keeps the same gap beneath the capsule. On a housing, the capsule sits about 2%
+    /// of the screen lower than the Glance row so the notch does not cover the Home bar.
     var body: some View {
         ZStack(alignment: .topLeading) {
             // Absolute black behind the content: no ambient glow (the owner's choice over the reference look).
             VStack(alignment: .leading, spacing: 0) {
-                Color.clear.frame(height: GlanceTopBar.tabRowTop)
+                Color.clear.frame(height: GlanceTopBar.tabRowTop + homeBarDrop)
                 TopBarHeader(topBar: topBar, agentCount: model.sessions.count, needsYou: model.status == .needsYou,
                              notchWidth: notchWidth, height: barHeight)
                     .padding(.leading, GlanceTopBar.tabRowInset)
