@@ -1495,8 +1495,9 @@ PINNED_OVERLAYS = [
     ROOT / "Sources/Zeus/Notch/EdgeWave.swift",
     ROOT / "Sources/Zeus/Notch/ScreenCornerOverlay.swift",
     ROOT / "Sources/Zeus/Overlay/BuddyController.swift",
+    ROOT / "Sources/Zeus/Overlay/GlassBoardOverlay.swift",
 ]
-WINDOW_CREATION = re.compile(r"\b(?:NSPanel|NSWindow|NotchPanel)\(contentRect:")
+WINDOW_CREATION = re.compile(r"\b(?:NSPanel|NSWindow|NotchPanel|GlassBoardPanel)\(contentRect:")
 
 
 def overlay_unpinned_creations(text):

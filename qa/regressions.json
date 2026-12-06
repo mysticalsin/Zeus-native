@@ -9575,6 +9575,26 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1417",
+      "failure": "Empty glass on the board took the pointer, so a click meant for the desktop hit the clear board.",
+      "features": ["F09"],
+      "check": "portable-glass-board",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/GlassBoardTests.swift",
+        "function": "emptyGlassIsClickThrough"
+      }
+    },
+    {
+      "id": "REG-1418",
+      "failure": "An arrow or ink stroke's empty bounding-box corner took the pointer, so the clear glass around the stroke blocked the desktop.",
+      "features": ["F09"],
+      "check": "portable-glass-board",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/GlassBoardTests.swift",
+        "function": "anArrowAndInkLeaveTheirEmptyCornersClickThrough"
+      }
     }
   ]
 }

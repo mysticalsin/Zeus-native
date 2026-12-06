@@ -197,6 +197,10 @@ GROUPS = {
               "MarkLayoutTests", "PlayDemoScriptTests", "PresentCardShownTests", "SpokenPointingAskTests",
               "PointingWave3Tests"),
     ),
+    "glass-board": (
+        core("Present/GlassBoard.swift"),
+        tests("GlassBoardTests"),
+    ),
     "right-option-hold": (
         core("Shortcut.swift", "ChatHotkey.swift", "VoiceKey.swift", "Voice/RightOptionHold.swift"),
         tests("RightOptionHoldTests"),
