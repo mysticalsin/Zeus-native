@@ -524,11 +524,16 @@ struct AgentCardDismissButton: View {
     }
 }
 
-/// One peek card: bot avatar, agent and project, status chip and time on the first line, one line
-/// of summary under them, and the card's own action (the primary, filled) before the close button.
-/// Project and summary give way to a placeholder while details are hidden (Settings > Privacy).
+/// One peek card: the agent name stays whole, the reason wraps in full lines, and the action
+/// (Open, Accept, or the same) sits on its own row under the words. Project and summary give way
+/// to a placeholder while details are hidden (Settings > Privacy).
 struct AgentCardLayout<Actions: View>: View {
-    static var height: CGFloat { 58 }
+    /// Tall enough for the words that are shown and for the action row under them.
+    static func cardHeight(agent: String, project: String, summary: String, statusLabel: String) -> CGFloat {
+        CGFloat(AlertCardFit.statusCard(
+            agent: agent, project: project, summary: summary, statusLabel: statusLabel,
+            actionTitle: "Accept", reserveAction: true, barHeight: AlertCardFit.sizingBarHeight).height)
+    }
 
     let agent: String
     let project: String
@@ -553,6 +558,11 @@ struct AgentCardLayout<Actions: View>: View {
 
     private var hidden: Bool { MeetingState.hideDetails }
     private var shownSummary: String { hidden ? "Details hidden (Settings > Privacy)" : summary }
+    private var fit: AlertCardFit.StatusCard {
+        AlertCardFit.statusCard(
+            agent: agent, project: hidden ? "" : project, summary: shownSummary, statusLabel: kind.label,
+            actionTitle: "Accept", reserveAction: true, barHeight: AlertCardFit.sizingBarHeight)
+    }
 
     private var spoken: String {
         var parts = ["\(agent), \(kind.label)"]
@@ -563,38 +573,59 @@ struct AgentCardLayout<Actions: View>: View {
     }
 
     var body: some View {
-        HStack(alignment: .center, spacing: 10) {
-            BotAvatarView.forAgent(agent, state: kind.avatarState, size: 30)
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    Text(agent)
-                        .font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundStyle(Theme.cloudPrimary)
-                        .lineLimit(1).layoutPriority(2)
-                    if !hidden, !project.isEmpty {
-                        Text(project)
-                            .font(.system(size: 10.5, weight: .medium, design: .rounded)).foregroundStyle(Theme.cloudQuiet)
-                            .lineLimit(1).truncationMode(.tail)
+        VStack(alignment: .leading, spacing: CGFloat(AlertCardFit.statusSectionGap)) {
+            HStack(alignment: .top, spacing: CGFloat(AlertCardFit.statusAvatarGap)) {
+                BotAvatarView.forAgent(agent, state: kind.avatarState, size: CGFloat(AlertCardFit.statusAvatar))
+                VStack(alignment: .leading, spacing: CGFloat(AlertCardFit.statusSectionGap)) {
+                    HStack(spacing: 6) {
+                        Text(agent)
+                            .font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundStyle(Theme.cloudPrimary)
+                            .lineLimit(1).minimumScaleFactor(0.7).fixedSize(horizontal: true, vertical: false)
+                        if fit.agentFits {
+                            AgentStatusChip(kind: kind)
+                        }
+                        Spacer(minLength: 4)
+                        if let time {
+                            Text(time)
+                                .font(.system(size: 10.5, design: .rounded).monospacedDigit()).foregroundStyle(Theme.cloudQuiet)
+                                .lineLimit(1).fixedSize()
+                        }
+                        AgentCardDismissButton(action: dismiss)
                     }
-                    Spacer(minLength: 4)
-                    AgentStatusChip(kind: kind)
-                    if let time {
-                        Text(time)
-                            .font(.system(size: 10.5, design: .rounded).monospacedDigit()).foregroundStyle(Theme.cloudQuiet)
-                            .lineLimit(1).fixedSize()
+                    if !fit.agentFits {
+                        AgentStatusChip(kind: kind)
                     }
+                    if !fit.projectLines.isEmpty {
+                        lineStack(fit.projectLines, size: 10.5, weight: .medium, color: Theme.cloudQuiet, line: AlertCardFit.projectLineHeight)
+                    }
+                    lineStack(fit.summaryLines, size: 11, weight: .regular, color: Theme.cloudSecondary, line: AlertCardFit.summaryLineHeight)
+                        .help(shownSummary)
                 }
-                Text(shownSummary)
-                    .font(.system(size: 11, design: .rounded)).foregroundStyle(Theme.cloudSecondary)
-                    .lineLimit(1).truncationMode(.tail)
-                    .help(shownSummary)
             }
-            actions
-            AgentCardDismissButton(action: dismiss)
+            HStack(spacing: 8) {
+                Spacer(minLength: 0)
+                actions
+            }
+            .frame(minHeight: CGFloat(AlertCardFit.actionRowHeight), alignment: .trailing)
         }
-        .padding(.horizontal, 2)
-        .frame(minHeight: Self.height - 12)
+        .padding(.horizontal, CGFloat(AlertCardFit.statusCardPadX))
+        .padding(.vertical, CGFloat(AlertCardFit.statusPadY))
+        .frame(minHeight: CGFloat(fit.height), alignment: .top)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(spoken)
+    }
+
+    private func lineStack(_ lines: [String], size: CGFloat, weight: Font.Weight, color: Color, line: Double) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(lines.enumerated()), id: \.offset) { _, text in
+                Text(text)
+                    .font(.system(size: size, weight: weight, design: .rounded))
+                    .foregroundStyle(color)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .frame(maxWidth: .infinity, minHeight: CGFloat(line), maxHeight: CGFloat(line), alignment: .leading)
+            }
+        }
     }
 }
 
@@ -620,7 +651,10 @@ struct CompletionCardView: View {
         }
     }
 
-    static var height: CGFloat { AgentCardLayout<EmptyView>.height }
+    static func cardHeight(_ completion: AgentCompletion) -> CGFloat {
+        AgentCardLayout<EmptyView>.cardHeight(
+            agent: completion.agent, project: completion.project, summary: completion.summary, statusLabel: AgentCardKind.done.label)
+    }
 }
 
 /// Small "open the terminal" glyph on agent rows; hidden when the terminal is unknown.
@@ -649,6 +683,8 @@ struct CardButton: View {
             Text(title)
                 .font(.system(size: 11.5, weight: .semibold, design: .rounded))
                 .foregroundStyle(filled ? Theme.storm : tint)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
                 .padding(.horizontal, 12)
                 .frame(minHeight: 26)
                 .background(Capsule().fill(filled ? tint : Color.white.opacity(0.12)))

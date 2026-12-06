@@ -200,11 +200,20 @@ struct NotchView: View {
             // 6 pt more than before for the avatar header row of the shared card grammar.
             return CGSize(width: max(notch.width + 2 * shoulder + 240, wide ? 520 : 440), height: barHeight + 98 + approval.extraHeight)
         }
-        if model.completion != nil {
-            return CGSize(width: max(notch.width + 2 * shoulder + 240, 460), height: barHeight + 10 + CompletionCardView.height)
+        if let completion = model.completion {
+            return CGSize(width: max(notch.width + 2 * shoulder + 240, 460),
+                          height: barHeight + 10 + CompletionCardView.cardHeight(completion))
         }
-        if model.failure != nil || stalledPeek(model) != nil {
-            return CGSize(width: max(notch.width + 2 * shoulder + 240, 480), height: barHeight + 10 + AgentTroubleCard.height)
+        if let failure = model.failure {
+            return CGSize(width: max(notch.width + 2 * shoulder + 240, 480),
+                          height: barHeight + 10 + AgentTroubleCard.cardHeight(
+                            agent: failure.agent, project: failure.project, reason: failure.reason, statusLabel: "Failed"))
+        }
+        if let stalled = stalledPeek(model) {
+            return CGSize(width: max(notch.width + 2 * shoulder + 240, 480),
+                          height: barHeight + 10 + AgentTroubleCard.cardHeight(
+                            agent: stalled.agent, project: stalled.project, reason: stalled.reason ?? "No activity for a while",
+                            statusLabel: AgentCardKind.quiet.label))
         }
         if let edit = model.selectionEdit {
             return CGSize(width: max(notch.width + 2 * shoulder + 240, 520), height: barHeight + 10 + selectionEditLayout(edit, barHeight: barHeight).height)
@@ -279,9 +288,20 @@ struct NotchView: View {
                 return Self.topBarPanelSize(barHeight: barHeight, hasApproval: model.approval != nil, extra: model.approval?.extraHeight ?? 0,
                                             home: topBar.selectedTab == .home, homeStrip: topBar.homeExtraHeight)
             }
-            let rows = CGFloat(max(model.sessions.count, 1))
-            return CGSize(width: 540, height: barHeight + 20 + rows * 62 + (model.approval != nil ? 110 : 0) + 14)
+            let rows = model.sessions.map { Self.sessionRowHeight($0) }
+            let stacked = rows.reduce(0, +) + CGFloat(max(0, rows.count - 1)) * 8
+            return CGSize(width: 540, height: barHeight + 20 + max(stacked, 62) + (model.approval != nil ? 110 + (model.approval?.commandWrapExtra ?? 0) : 0) + 14)
         }
+    }
+
+    /// One agent row in the panel, tall enough for the wrapped task. The Failed chip stays on its own side.
+    static func sessionRowHeight(_ session: NotchModel.Session) -> CGFloat {
+        let hidden = MeetingState.hideDetails
+        let label = AgentCardKind.kind(for: session.status)?.label ?? "Running"
+        let fit = AlertCardFit.statusCard(
+            agent: session.agent, project: hidden ? "" : session.project, summary: hidden ? "" : session.task,
+            statusLabel: label, actionTitle: nil, reserveAction: false, barHeight: AlertCardFit.sizingBarHeight)
+        return max(CGFloat(58), CGFloat(fit.height))
     }
 
     /// Glance's open panel: 870 x 210 on Home (taller pages get more room), plus the ears.
@@ -746,29 +766,39 @@ private struct ApprovalBody: View {
             }
             if approval.detail?.hasOwnActions != true {
                 let preview = NotchModel.Approval.isChangePreview(approval.command) && !MeetingState.hideDetails
+                let shown = MeetingState.hideDetails
+                    ? (MeetingState.active ? "Details hidden (Meeting mode)" : "Details hidden (Settings > Privacy)")
+                    : CommandDisplay.plain(approval.command)
+                let commandLines = AlertCardFit.approvalCommand(shown, barHeight: AlertCardFit.sizingBarHeight).lines
                 if preview {
                     Text(CommandDisplay.plain(approval.command))
                         .accessibilityLabel(approval.command)
                         .font(.system(size: 12, weight: .medium, design: .monospaced))
                         .foregroundStyle(Theme.cloudPrimary)
                         .lineLimit(8)
+                        .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 10).padding(.vertical, 7)
                         .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                }
-                HStack(spacing: 8) {
-                    if !preview {
-                        Text(MeetingState.hideDetails ? (MeetingState.active ? "Details hidden (Meeting mode)" : "Details hidden (Settings > Privacy)") : CommandDisplay.plain(approval.command))
-                            .accessibilityLabel(MeetingState.hideDetails ? "Details hidden" : approval.command)
-                            .font(.system(size: 12, weight: .medium, design: .monospaced))
-                            .foregroundStyle(Theme.cloudPrimary)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 10).padding(.vertical, 7)
-                            .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                } else {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(Array(commandLines.enumerated()), id: \.offset) { _, line in
+                            Text(line)
+                                .font(.system(size: 12, weight: .medium, design: .monospaced))
+                                .foregroundStyle(Theme.cloudPrimary)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.7)
+                                .frame(maxWidth: .infinity, minHeight: CGFloat(AlertCardFit.approvalLine), maxHeight: CGFloat(AlertCardFit.approvalLine), alignment: .leading)
+                        }
                     }
-                    // Neither button is the default: approving shouldn't be one reflexive keypress.
+                    .accessibilityLabel(MeetingState.hideDetails ? "Details hidden" : approval.command)
+                    .padding(.horizontal, 10).padding(.vertical, 7)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                }
+                // Deny and Approve sit under the command, each at the width of its title.
+                HStack(spacing: 8) {
+                    Spacer(minLength: 0)
                     NotchButton(title: "Deny", tint: Theme.cloudSecondary, filled: false) { approval.resolve(.deny) }
                         .accessibilityHint("Stops \(approval.agent) from running this.")
                     NotchButton(title: "Approve", tint: Theme.ember, filled: true) { approval.resolve(.allow) }
@@ -825,6 +855,8 @@ private struct NotchButton: View {
             Text(title)
                 .font(.system(size: 12, weight: .semibold, design: .rounded))
                 .foregroundStyle(filled ? Theme.storm : tint)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
                 .padding(.horizontal, 14)
                 .frame(minHeight: 28)
                 .background(
@@ -970,41 +1002,54 @@ private struct AgentCard: View {
                 .frame(width: 8, height: 8)
                 .shadow(color: session.status.color, radius: 4)
             VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text(session.agent)
-                        .font(.system(size: 12.5, weight: .semibold, design: .rounded))
-                        .foregroundStyle(Theme.cloudPrimary)
-                    if !MeetingState.hideDetails {
-                        Text(session.project)
+                Text(session.agent)
+                    .font(.system(size: 12.5, weight: .semibold, design: .rounded))
+                    .foregroundStyle(Theme.cloudPrimary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .fixedSize(horizontal: true, vertical: false)
+                if !MeetingState.hideDetails {
+                    let projectLines = AlertCardFit.wrap(session.project, columns: AlertCardFit.projectColumns)
+                    let taskLines = AlertCardFit.wrap(session.task, columns: AlertCardFit.summaryColumns)
+                    ForEach(Array(projectLines.enumerated()), id: \.offset) { _, line in
+                        Text(line)
                             .font(.system(size: 11, weight: .medium, design: .rounded))
                             .foregroundStyle(Theme.cloudQuiet)
                             .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                            .frame(maxWidth: .infinity, minHeight: 14, alignment: .leading)
+                    }
+                    ForEach(Array(taskLines.enumerated()), id: \.offset) { _, line in
+                        Text(line)
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundStyle(Theme.cloudSecondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                            .frame(maxWidth: .infinity, minHeight: 14, alignment: .leading)
                     }
                 }
-                if !MeetingState.hideDetails {
-                    Text(session.task)
-                        .font(.system(size: 11, design: .monospaced))
-                        .foregroundStyle(Theme.cloudSecondary)
-                        .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .trailing, spacing: 6) {
+                // Running card: Wave (Glance's default) shows a live wave beside the timer.
+                if session.status == .working, SettingsStore.shared.string("appearance.runningCard") != "Essentials" {
+                    LevelBars(count: 5, color: session.status.color, active: true, height: 16)
                 }
+                if session.status == .working {
+                    ElapsedText(since: session.startedAt)
+                } else if let kind = AgentCardKind.kind(for: session.status) {
+                    AgentStatusChip(kind: kind)
+                }
+                if let onStop, session.status == .working || session.status == .needsYou {
+                    GlyphButton(symbol: "stop.fill", size: 11, tint: Theme.cloudSecondary, label: "Stop \(session.agent)") { onStop() }
+                }
+                JumpToTerminalButton(session: session.id, agent: session.agent)
             }
-            Spacer()
-            // Running card: Wave (Glance's default) shows a live wave beside the timer.
-            if session.status == .working, SettingsStore.shared.string("appearance.runningCard") != "Essentials" {
-                LevelBars(count: 5, color: session.status.color, active: true, height: 16)
-            }
-            if session.status == .working {
-                ElapsedText(since: session.startedAt)
-            } else if let kind = AgentCardKind.kind(for: session.status) {
-                AgentStatusChip(kind: kind)
-            }
-            if let onStop, session.status == .working || session.status == .needsYou {
-                GlyphButton(symbol: "stop.fill", size: 11, tint: Theme.cloudSecondary, label: "Stop \(session.agent)") { onStop() }
-            }
-            JumpToTerminalButton(session: session.id, agent: session.agent)
+            .fixedSize(horizontal: true, vertical: false)
         }
         .padding(.horizontal, 14)
-        .frame(height: 58)
+        .padding(.vertical, 8)
+        .frame(minHeight: NotchView.sessionRowHeight(session), alignment: .center)
         .notchCard(CardFinish.current)
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.accent.opacity(picked ? 0.9 : 0), lineWidth: 2))
         .accessibilityAddTraits(picked ? .isSelected : [])

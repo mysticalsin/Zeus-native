@@ -76,6 +76,15 @@ final class NotchModel {
             return CGFloat(min(wrapped, 8)) * 15 + 14 + 8
         }
 
+        /// The command's wrapped lines, plus the button row under them, beyond the old one-line row.
+        @MainActor var commandWrapExtra: CGFloat {
+            guard detail?.hasOwnActions != true, !Self.isChangePreview(command) else { return 0 }
+            let shown = MeetingState.hideDetails
+                ? (MeetingState.active ? "Details hidden (Meeting mode)" : "Details hidden (Settings > Privacy)")
+                : CommandDisplay.plain(command)
+            return CGFloat(AlertCardFit.approvalCommand(shown, barHeight: AlertCardFit.sizingBarHeight).extraHeight)
+        }
+
         /// Everything the card grows by beyond the plain one-line layout.
         /// Privacy-hidden plan/question cards stay compact (Accept/Deny only).
         @MainActor var extraHeight: CGFloat {
@@ -83,7 +92,7 @@ final class NotchModel {
                 detailsHidden: MeetingState.hideDetails,
                 hasOwnActions: detail?.hasOwnActions == true,
                 detailHeight: detail?.height ?? 0,
-                previewHeight: previewHeight)
+                previewHeight: previewHeight) + commandWrapExtra
         }
     }
 

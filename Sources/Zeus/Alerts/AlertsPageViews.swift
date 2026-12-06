@@ -125,23 +125,37 @@ struct AlertRow: View {
     var body: some View {
         let detail = [item.subtitle, item.body].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " \u{00B7} ")
         let title = item.title.isEmpty ? notifications.appName(item.app) : item.title
-        HStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title).font(TopBarStyle.label(11.5, .medium)).foregroundStyle(Theme.cloudPrimary).lineLimit(1)
-                if !detail.isEmpty {
-                    Text(detail).font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudQuiet).lineLimit(1)
+        let titleLines = AlertCardFit.wrap(title, columns: AlertCardFit.projectColumns)
+        let detailLines = AlertCardFit.wrap(detail, columns: AlertCardFit.summaryColumns)
+        HStack(alignment: .top, spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(Array(titleLines.enumerated()), id: \.offset) { _, line in
+                    Text(line).font(TopBarStyle.label(11.5, .medium)).foregroundStyle(Theme.cloudPrimary)
+                        .lineLimit(1).minimumScaleFactor(0.7)
+                        .frame(maxWidth: .infinity, minHeight: 15, alignment: .leading)
+                }
+                ForEach(Array(detailLines.enumerated()), id: \.offset) { _, line in
+                    Text(line).font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudQuiet)
+                        .lineLimit(1).minimumScaleFactor(0.7)
+                        .frame(maxWidth: .infinity, minHeight: 14, alignment: .leading)
                 }
             }
-            Spacer(minLength: 6)
-            if hovered {
-                AlertActionButton(title: "Open", symbol: "arrow.up.forward.app.fill", tint: nil) { notifications.openApp(item.app) }
-                AlertActionButton(title: "Clear", symbol: "xmark", tint: nil) { withAnimation { notifications.clear(item.id) } }
-            } else {
-                AlertRelativeTimeText(date: item.date)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Group {
+                if hovered {
+                    VStack(alignment: .trailing, spacing: 4) {
+                        AlertActionButton(title: "Open", symbol: "arrow.up.forward.app.fill", tint: nil) { notifications.openApp(item.app) }
+                        AlertActionButton(title: "Clear", symbol: "xmark", tint: nil) { withAnimation { notifications.clear(item.id) } }
+                    }
+                } else {
+                    AlertRelativeTimeText(date: item.date)
+                }
             }
+            .fixedSize(horizontal: true, vertical: false)
         }
         .padding(.leading, 40).padding(.trailing, 8)
-        .frame(minHeight: 32)
+        .padding(.vertical, 4)
+        .frame(minHeight: 32, alignment: .top)
         .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.white.opacity(hovered ? 0.08 : 0)))
         .contentShape(Rectangle())
         .offset(x: drag)

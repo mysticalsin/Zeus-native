@@ -52,6 +52,39 @@ class AlertsIdleLint(unittest.TestCase):
         self.assertFalse(offenders("withAnimation(.linear(duration: 1.2)) { sweep = 1 }"))
 
 
+class AlertCardFitLint(unittest.TestCase):
+    def test_the_capsule_draws_fitted_lines_and_button_rows(self):
+        text = (ROOT / "Sources/Zeus/Alerts/AlertViews.swift").read_text()
+        start = text.index("struct AlertCapsule")
+        end = text.index("struct AlertActions")
+        capsule = text[start:end]
+        self.assertIn("AlertCardFit.capsule", capsule)
+        self.assertIn("fit.buttonRows", capsule)
+        self.assertIn("minimumScaleFactor(0.7)", capsule)
+        self.assertNotIn("truncationMode", capsule)
+
+    def test_the_failed_card_puts_accept_on_its_own_row(self):
+        text = (ROOT / "Sources/Zeus/Agents/AgentCardsUI.swift").read_text()
+        start = text.index("struct AgentCardLayout")
+        end = text.index("// MARK: Completion card")
+        layout = text[start:end]
+        self.assertIn("AlertCardFit.statusCard", layout)
+        self.assertIn("actionTitle: \"Accept\"", layout)
+        self.assertIn("actionRowHeight", layout)
+        self.assertNotIn("truncationMode", layout)
+        button = text[text.index("struct CardButton"):]
+        self.assertIn("fixedSize(horizontal: true, vertical: false)", button)
+
+    def test_notch_accept_and_approve_keep_their_title_width(self):
+        text = (ROOT / "Sources/Zeus/Notch/NotchView.swift").read_text()
+        start = text.index("struct NotchButton")
+        end = text.index("struct PanelBody")
+        button = text[start:end]
+        self.assertIn("fixedSize(horizontal: true, vertical: false)", button)
+        self.assertIn("AlertCardFit.approvalCommand", text)
+        self.assertIn("AgentTroubleCard.cardHeight", text)
+
+
 class AlertsStyleLint(unittest.TestCase):
     def test_alert_sources_have_no_em_dash_and_use_the_shared_material(self):
         for path in sorted(ALERTS.glob("*.swift")):

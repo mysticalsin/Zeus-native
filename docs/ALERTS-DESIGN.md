@@ -23,7 +23,7 @@ cache it, and fall back to a glyph tile when it is blank (`AppIconCache`, `Alert
 | Alerts page | `TopBar/TodayPages.swift` (`NotificationsPage`) | Grouped stacks, real icons, actions, clear all, "All clear" |
 | Scribe meeting card (heads-up, offer, countdown, result) | `Scribe/ScribeMeetingCardView.swift`, `Scribe/ScribeMeetingCardPanel.swift` | One card for the whole life of a meeting, drawn from the machine's state via `AlertGlass` |
 | Brief card | `Proactive/BriefCard.swift` | Restyle only, via `AlertGlass` |
-| Agent failure / finished cards | unchanged | Already use `AgentCardLayout`; they adopt `AlertGlass` later |
+| Agent failure / finished cards | `Agents/AgentCardsUI.swift` (`AgentCardLayout`) | The reason wraps in whole lines. Open sits on its own row under the words, at the width of its title |
 
 ## Shared material: `AlertGlass`
 One view modifier used by every alert surface.
@@ -36,7 +36,9 @@ One view modifier used by every alert surface.
 
 ## Incoming alert (the notch capsule)
 1. Start state: the notch shape (width 185, the existing closed notch) with no content.
-2. Land: the shape stretches down into a glass capsule (width 360, height 64) with
+2. Land: the shape stretches down into a glass capsule (width 360). A short alert stays at least 64 pt tall.
+   The title and body wrap as whole lines, so a long notification is not cut off with an ellipsis. The card grows
+   with those lines, and the action row sits under the words. The stretch uses
    `spring(response: 0.42, dampingFraction: 0.78)`. Corner radius morphs 10 to 22.
 3. Content fades in after the shape lands, staggered 60 ms: icon at 0.30 s, title at 0.36 s, body at 0.42 s,
    each `easeOut(0.2)` plus 3 pt rise.
@@ -47,7 +49,8 @@ One view modifier used by every alert surface.
    185 x 32 anchored at the top, rising 6 pt, fading). This approximates matched geometry: the notch is drawn by a
    different view, so a true `matchedGeometryEffect` pair is not possible without restructuring it.
 6. Hover: pauses auto-dismiss, lifts the capsule 2 pt (shadow grows), and reveals the action row
-   Reply / Open / Snooze / Clear (capsule grows to height 100 with the same spring). Leaving restarts the timer
+   Reply / Open / Snooze / Clear under the text. Each button keeps the width of its title; a row that does not
+   fit wraps to the next line instead of clipping. The capsule grows with that row (at least 104 pt) with the same spring. Leaving restarts the timer
    with at least 1.5 s left. Reply is shown only when a real reply target exists (`AlertReply.url`): Messages opens
    the chat when the alert title is a phone number or email, Mail opens a draft ("Re:" plus the subject line, to the
    sender when the title is an address), always in the alert's own app and never sent. Slack and Teams hide Reply
@@ -77,7 +80,7 @@ Swipe up is a click-drag gesture; a trackpad two-finger scroll does not dismiss.
 ## Alerts page
 - Grouped by app, newest group first (`AlertGrouping`). A group is a stack: header (icon, app name, count, chevron)
   and rows. The newest group opens by default; others collapse to a header with the newest line as subtitle.
-- Rows: 22 pt icon from `AppIconCache` (brand logos via `EngineBrandLogo` for agent engines), title, one-line body,
+- Rows: 22 pt icon from `AppIconCache` (brand logos via `EngineBrandLogo` for agent engines), title and body in full lines,
   relative time in monospaced digits ("now", "2m", "3h", "2d"; `AlertRelativeTime`).
 - Actions: hover reveals Open and Clear on the trailing edge; swipe left (trackpad) clears; context menu and
   VoiceOver custom actions mirror them.

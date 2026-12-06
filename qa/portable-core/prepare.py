@@ -216,6 +216,10 @@ GROUPS = {
               "EarbudsModeSpeechTests", "BrowserWebURLTests", "BrowserAgentStepBeatTests", "EarbudsNotchCueTests", "FaceMatchCeilingTests",
               "EnrollmentCoachTests"),
     ),
+    "alert-card-fit": (
+        core("Alerts/AlertCardFit.swift"),
+        tests("AlertCardFitTests"),
+    ),
     "wiki-relationships": (
         core("MeetingCopilot.swift", "Scribe/ScribeCapture.swift", "Scribe/ScribeNotes.swift", "Scribe/ScribeNotesLineBox.swift",
              "Scribe/ScribeTranscript.swift", "Scribe/ScribeSourceLabelBox.swift", "Scribe/ScribeSpeakerBookModel.swift",
