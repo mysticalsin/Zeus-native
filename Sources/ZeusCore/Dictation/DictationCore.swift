@@ -222,8 +222,35 @@ public struct DictationHistoryLoad: Sendable {
     public var isClean: Bool { problems.isEmpty }
 }
 
+/// The id is not a single history folder name, so the dictate asset is not created or removed.
+public enum DictationAssetRefusal: Error, Equatable, Sendable {
+    case identity
+}
+
+/// The folder name of one dictate recording. A path, a URL, or a parent reference is not an id.
+public enum DictationAssetID {
+    public static func admits(_ id: String) -> Bool {
+        guard (1...64).contains(id.count), !id.hasPrefix("."), !id.contains("..") else { return false }
+        return id.unicodeScalars.allSatisfy { scalar in
+            switch scalar.value {
+            case 48...57, 65...90, 97...122: true
+            case 45, 46, 95: true
+            default: false
+            }
+        }
+    }
+}
+
+/// Samples still held after a cancel. Only the session that owns the buffer drops them.
+public enum DictateCaptureRelease {
+    public static func keptSamples(owner: Int, current: Int, samples: [Float]) -> [Float] {
+        owner == current ? [] : samples
+    }
+}
+
 /// Dictation history, modes and vocabulary as plain JSON under one folder:
 /// `history/<id>/meta.json`, `modes/<key>.json`, `vocabulary.json`.
+/// A dictate recording's audio is `history/<id>/audio.wav`. The id is only that folder name.
 public struct DictationStore: Sendable {
     public let root: URL
 
@@ -247,9 +274,24 @@ public struct DictationStore: Sendable {
     }
 
     public func save(_ record: DictationRecord) throws {
-        let folder = historyDir.appendingPathComponent(record.id, isDirectory: true)
+        guard let folder = assetDirectory(id: record.id) else { throw DictationAssetRefusal.identity }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        guard assetDirectory(id: record.id) != nil else { throw DictationAssetRefusal.identity }
         try Self.encoder().encode(record).write(to: folder.appendingPathComponent("meta.json"), options: .atomic)
+    }
+
+    /// Writes the dictate recording next to its history folder. A refused id writes nothing.
+    public func retainAudio(_ data: Data, id: String) throws {
+        guard let file = audioFile(id: id) else { throw DictationAssetRefusal.identity }
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        guard let confirmed = audioFile(id: id) else { throw DictationAssetRefusal.identity }
+        try data.write(to: confirmed, options: .atomic)
+    }
+
+    /// Bytes of `audio.wav` when the id is still a real file inside history. A symlink is not read.
+    public func readAudio(id: String) -> Data? {
+        guard let file = audioFile(id: id) else { return nil }
+        return try? Data(contentsOf: file)
     }
 
     /// Newest first. A corrupt metadata file is set aside (see `loadHistory`).
@@ -257,19 +299,27 @@ public struct DictationStore: Sendable {
         loadHistory(limit: limit).records
     }
 
-    /// Newest first, plus any metadata file that could not be read. An unreadable `meta.json` is moved
-    /// aside to `meta.json.<timestamp>.corrupt` (0600) so it is never overwritten, and listed in
-    /// `problems`. Folders with no `meta.json` are not an error.
+    /// Newest first, plus any metadata file that could not be read. An unreadable `meta.json`, and one
+    /// whose id is not the folder name, is moved aside to `meta.json.<timestamp>.corrupt` (0600) so it
+    /// is never overwritten, and listed in `problems`. A symlink folder is not an asset. Folders with
+    /// no `meta.json` are not an error.
     public func loadHistory(limit: Int = 200, now: Date = Date()) -> DictationHistoryLoad {
         let fm = FileManager.default
         let folders = (try? fm.contentsOfDirectory(at: historyDir, includingPropertiesForKeys: nil)) ?? []
         var records: [DictationRecord] = []
         var problems: [URL] = []
         for folder in folders {
-            let meta = folder.appendingPathComponent("meta.json")
+            let name = folder.lastPathComponent
+            guard assetDirectory(id: name) != nil else { continue }
+            let meta = historyDir.appendingPathComponent(name, isDirectory: true).appendingPathComponent("meta.json")
             guard fm.fileExists(atPath: meta.path) else { continue }
+            if (try? fm.destinationOfSymbolicLink(atPath: meta.path)) != nil { continue }
             if let data = try? Data(contentsOf: meta), let record = try? Self.decoder().decode(DictationRecord.self, from: data) {
-                records.append(record)
+                if record.id == name {
+                    records.append(record)
+                } else {
+                    problems.append(Self.quarantine(meta, now: now))
+                }
             } else {
                 problems.append(Self.quarantine(meta, now: now))
             }
@@ -298,7 +348,29 @@ public struct DictationStore: Sendable {
     }
 
     public func delete(_ id: String) {
-        try? FileManager.default.removeItem(at: historyDir.appendingPathComponent(id, isDirectory: true))
+        guard let folder = assetDirectory(id: id) else { return }
+        try? FileManager.default.removeItem(at: folder)
+    }
+
+    /// `history/<id>` when `id` is one folder name and that folder is not a symlink.
+    func assetDirectory(id: String) -> URL? {
+        guard DictationAssetID.admits(id) else { return nil }
+        let folder = historyDir.appendingPathComponent(id, isDirectory: true)
+        guard folder.lastPathComponent == id else { return nil }
+        if (try? FileManager.default.destinationOfSymbolicLink(atPath: folder.path)) != nil { return nil }
+        let base = historyDir.resolvingSymlinksInPath().standardizedFileURL.path
+        let resolved = folder.resolvingSymlinksInPath().standardizedFileURL.path
+        let prefix = base.hasSuffix("/") ? base : base + "/"
+        guard resolved.hasPrefix(prefix) else { return nil }
+        return folder
+    }
+
+    /// `audio.wav` inside the asset folder. A symlink at the file is not an asset.
+    func audioFile(id: String) -> URL? {
+        guard let folder = assetDirectory(id: id) else { return nil }
+        let file = folder.appendingPathComponent("audio.wav")
+        if (try? FileManager.default.destinationOfSymbolicLink(atPath: file.path)) != nil { return nil }
+        return file
     }
 
     /// Removes records older than `days` (0 keeps everything). Returns how many went. Nothing is
