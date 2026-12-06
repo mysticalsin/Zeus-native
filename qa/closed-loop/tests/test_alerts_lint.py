@@ -53,6 +53,39 @@ class AlertsIdleLint(unittest.TestCase):
 
 
 class AlertsStyleLint(unittest.TestCase):
+    def test_full_cards_keep_accept_and_dismiss_and_the_capsule_hit_uses_the_drawn_body(self):
+        page = (ALERTS / "AlertsPageViews.swift").read_text()
+        row = page[page.index("struct AlertRow"): page.index("private struct AlertRelativeTimeText")]
+        self.assertIn("AlertAppIcon(bundleID: item.app, size: AlertCardFit.iconSize)", row)
+        self.assertIn("AlertCardFit.acceptTitle", row)
+        self.assertIn("AlertCardFit.dismissTitle", row)
+        self.assertIn("AlertRelativeTimeText(date: item.date)", row)
+        self.assertIn(".contextMenu", row)
+        self.assertNotIn('.padding(.leading, 40)', row)
+        self.assertNotIn('title: "Open"', row)
+        self.assertNotIn('title: "Clear"', row)
+        # The time stays on the title band. It is not swapped out for the actions.
+        title_band = row[row.index("HStack(spacing: AlertCardFit.rowGap)"): row.index("HStack(spacing: AlertCardFit.actionGap)")]
+        self.assertIn("AlertRelativeTimeText", title_band)
+        self.assertNotIn("acceptTitle", title_band)
+
+        capsule = (ALERTS / "AlertViews.swift").read_text()
+        self.assertIn("AlertCardFit.notchActions", capsule)
+        self.assertIn("AlertCardFit.acceptTitle", capsule)
+        self.assertIn("AlertCardFit.dismissTitle", capsule)
+        self.assertIn(".onTapGesture { if isFront { actions.open(item.id) } }", capsule)
+        self.assertIn("ReplyAccess", capsule)
+        self.assertNotIn('title: "Open"', capsule)
+        self.assertNotIn('title: "Clear"', capsule)
+
+        controller = CONTROLLER.read_text()
+        rect = controller[controller.index("private func notificationLineRect"):]
+        rect = rect[:rect.index("\n    }\n")]
+        self.assertIn("NotchFootprintRules.closedHeight", rect)
+        self.assertIn("AlertCardFit.capsuleHit", rect)
+        self.assertIn("AlertCardFit.notchActions", rect)
+        self.assertNotIn("closedBarHeight", rect)
+
     def test_alert_sources_have_no_em_dash_and_use_the_shared_material(self):
         for path in sorted(ALERTS.glob("*.swift")):
             self.assertNotIn("—", "\n".join(line for _, line in code_lines(path.read_text())), path.name)

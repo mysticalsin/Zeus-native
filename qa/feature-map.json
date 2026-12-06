@@ -9108,6 +9108,17 @@
           ]
         },
         {
+          "id": "F13.alert-card-fit",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "Accept and Dismiss stay on a full alert card, the title band counts each gap once, and the notch capsule hit uses the drawn closed body. An idle 9 pt pill covers the title band the old 30 pt bar missed, and the 2 pt hover lift stays under that body. A hardware body already at least 30 pt keeps its top.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/AlertCardFitTests.swift",
+              "function": "acceptAndDismissStayOnTheFullCardAndTheIdlePillHitCoversTheGlass"
+            }
+          ]
+        },
+        {
           "id": "F13.peek-click-through",
           "check": "native-ZeusCoreTests",
           "acceptance": "While a peek or an approval card is up, the full-width notch window takes the mouse only over the card and 6 pt of slack; below and beside it clicks reach the app underneath.",

@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1618",
+      "failure": "Alerts rows left a blank 40 pt lead and hid Open and Clear until hover, so the words left the card. The notch capsule was drawn under the closed body, but the click rect used a 30 pt bar, so an idle 9 pt pill missed the title band and the 2 pt hover lift.",
+      "features": ["F13"],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AlertCardFitTests.swift",
+        "function": "acceptAndDismissStayOnTheFullCardAndTheIdlePillHitCoversTheGlass"
+      }
     }
   ]
 }

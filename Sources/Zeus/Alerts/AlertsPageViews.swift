@@ -3,7 +3,8 @@ import SwiftUI
 import ZeusCore
 
 /// The Alerts tab's list: one stack per app (newest first), real app icons, relative times in monospaced
-/// digits, hover actions, and a Clear all that collapses the stacks. Notification Center is never modified.
+/// digits, Accept and Dismiss on each card, and a Clear all that collapses the stacks.
+/// Notification Center is never modified.
 struct AlertsGroupedList: View {
     @Bindable var notifications: NotificationsController
     @State private var expandedOverride: [String: Bool] = [:]
@@ -102,7 +103,7 @@ struct AlertGroupStack: View {
                             .transition(.opacity.combined(with: .move(edge: .top)))
                     }
                 }
-                .padding(.horizontal, 4).padding(.bottom, 4)
+                .padding(.bottom, 4)
             }
         }
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.05)))
@@ -125,24 +126,33 @@ struct AlertRow: View {
     var body: some View {
         let detail = [item.subtitle, item.body].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " \u{00B7} ")
         let title = item.title.isEmpty ? notifications.appName(item.app) : item.title
-        HStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title).font(TopBarStyle.label(11.5, .medium)).foregroundStyle(Theme.cloudPrimary).lineLimit(1)
-                if !detail.isEmpty {
-                    Text(detail).font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudQuiet).lineLimit(1)
+        let accent = AppIconCache.shared.entry(for: item.app).accent
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: AlertCardFit.rowGap) {
+                AlertAppIcon(bundleID: item.app, size: AlertCardFit.iconSize)
+                VStack(alignment: .leading, spacing: 1) {
+                    AlertFittedLine(text: title, size: 11.5, weight: .medium, color: Theme.cloudPrimary)
+                    if !detail.isEmpty {
+                        AlertFittedLine(text: detail, size: 10, weight: .regular, color: Theme.cloudQuiet)
+                    }
                 }
-            }
-            Spacer(minLength: 6)
-            if hovered {
-                AlertActionButton(title: "Open", symbol: "arrow.up.forward.app.fill", tint: nil) { notifications.openApp(item.app) }
-                AlertActionButton(title: "Clear", symbol: "xmark", tint: nil) { withAnimation { notifications.clear(item.id) } }
-            } else {
+                Spacer(minLength: 6)
                 AlertRelativeTimeText(date: item.date)
             }
+            HStack(spacing: AlertCardFit.actionGap) {
+                AlertActionButton(title: AlertCardFit.acceptTitle, symbol: "checkmark", tint: accent) {
+                    notifications.openApp(item.app)
+                }
+                AlertActionButton(title: AlertCardFit.dismissTitle, symbol: "xmark", tint: nil) {
+                    withAnimation { notifications.clear(item.id) }
+                }
+                Spacer(minLength: 0)
+            }
         }
-        .padding(.leading, 40).padding(.trailing, 8)
-        .frame(minHeight: 32)
-        .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.white.opacity(hovered ? 0.08 : 0)))
+        .padding(.horizontal, AlertCardFit.iconInset)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.white.opacity(hovered ? 0.08 : 0.03)))
         .contentShape(Rectangle())
         .offset(x: drag)
         .onHover { hovered = $0 }
@@ -153,11 +163,16 @@ struct AlertRow: View {
                 withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { drag = 0 }
             })
         .onTapGesture { notifications.openApp(item.app) }
+        .contextMenu {
+            Button(AlertCardFit.acceptTitle) { notifications.openApp(item.app) }
+            Button(AlertCardFit.dismissTitle) { notifications.clear(item.id) }
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(title). \(detail). \(AlertRelativeTime.text(from: item.date, now: Date()))")
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { notifications.openApp(item.app) }
-        .accessibilityAction(named: "Clear") { notifications.clear(item.id) }
+        .accessibilityAction(named: AlertCardFit.acceptTitle) { notifications.openApp(item.app) }
+        .accessibilityAction(named: AlertCardFit.dismissTitle) { notifications.clear(item.id) }
     }
 }
 

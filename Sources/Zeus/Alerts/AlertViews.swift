@@ -2,8 +2,8 @@ import AppKit
 import SwiftUI
 import ZeusCore
 
-/// The alert under the notch speaks Open, Snooze, Clear, and Reply when you point at it.
-/// Titles stay unspoken. Nothing is opened, replied to, or cleared.
+/// The alert under the notch keeps Accept and Dismiss on the card. Pointing adds Snooze, and Reply
+/// when that card can take one. Titles stay unspoken. Nothing is opened, replied to, or dismissed.
 enum NotchAlertVoice {
     @MainActor static var speakAlert: () -> Void = {}
 }
@@ -71,9 +71,9 @@ private struct CollapseIntoNotch: ViewModifier {
 /// appears in order (icon, title, body, 60 ms apart) and a luminous edge sweeps around it once.
 /// Everything is a one-shot animation: after `AlertMotion.sweepDuration` the card owns no running animation.
 struct AlertCapsule: View {
-    static let width: CGFloat = 360
-    static let restHeight: CGFloat = 64
-    static let actionHeight: CGFloat = 104
+    static let width: CGFloat = AlertCardFit.capsuleWidth
+    static let restHeight: CGFloat = AlertCardFit.oneRowHeight
+    static let actionHeight: CGFloat = AlertCardFit.twoRowHeight
     static let notchWidth: CGFloat = 185
     static let notchHeight: CGFloat = 32
 
@@ -100,7 +100,10 @@ struct AlertCapsule: View {
     private var showActions: Bool { hovered && isFront }
     private var accent: Color { AppIconCache.shared.entry(for: item.appID).accent }
     private var radius: CGFloat { settledLook ? 22 : 10 }
-    private var height: CGFloat { settledLook ? (showActions ? Self.actionHeight : Self.restHeight) : Self.notchHeight }
+    private var plan: AlertCardFit.ActionRows {
+        AlertCardFit.notchActions(width: Self.width, reply: AlertReply.supportsReply(item), hovered: showActions)
+    }
+    private var height: CGFloat { settledLook ? plan.cardHeight : Self.notchHeight }
 
     var body: some View {
         VStack(spacing: 8) {
@@ -108,33 +111,35 @@ struct AlertCapsule: View {
                 AlertAppIcon(bundleID: item.appID, size: 30)
                     .modifier(Stagger(index: 0, on: settledLook, reduceMotion: reduceMotion))
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(item.title.isEmpty ? item.appName : item.title)
-                        .font(TopBarStyle.label(12.5, .semibold)).foregroundStyle(Theme.cloudPrimary).lineLimit(1)
+                    AlertFittedLine(text: item.title.isEmpty ? item.appName : item.title, size: 12.5, weight: .semibold, color: Theme.cloudPrimary)
                         .modifier(Stagger(index: 1, on: settledLook, reduceMotion: reduceMotion))
-                    Text(item.body)
-                        .font(TopBarStyle.label(11.5, .regular)).foregroundStyle(Theme.cloudSecondary).lineLimit(1)
+                    AlertFittedLine(text: item.body, size: 11.5, weight: .regular, color: Theme.cloudSecondary)
                         .modifier(Stagger(index: 2, on: settledLook, reduceMotion: reduceMotion))
                 }
                 Spacer(minLength: 4)
                 badges.modifier(Stagger(index: 2, on: settledLook, reduceMotion: reduceMotion))
             }
-            if showActions {
-                actionRow.transition(.opacity)
+            if settledLook {
+                decisionRow
+                if showActions {
+                    extraRow.transition(.opacity)
+                }
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.top, showActions ? 12 : 0)
-        .frame(width: settledLook ? Self.width : Self.notchWidth, height: height, alignment: showActions ? .top : .center)
+        .padding(.horizontal, AlertCardFit.horizontalInset)
+        .padding(.vertical, settledLook ? 12 : 0)
+        .frame(width: settledLook ? Self.width : Self.notchWidth, height: height, alignment: settledLook ? .top : .center)
         .clipped()
         .alertGlass(accent: accent, radius: radius, lifted: showActions)
         .overlay { sweepLayer.allowsHitTesting(false) }
         .contentShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
-        .offset(y: showActions ? -2 : 0)
-        .animation(reduceMotion ? AlertStyle.crossfade(true) : AlertStyle.stretch, value: settledLook)
-        .animation(reduceMotion ? AlertStyle.crossfade(true) : AlertStyle.stretch, value: showActions)
-        .gesture(DragGesture(minimumDistance: 12).onEnded { value in
+        .simultaneousGesture(DragGesture(minimumDistance: 12).onEnded { value in
             if isFront, value.translation.height < -24 { actions.dismiss(item.id) }
         })
+        .onTapGesture { if isFront { actions.open(item.id) } }
+        .offset(y: showActions ? -AlertCardFit.hoverLift : 0)
+        .animation(reduceMotion ? AlertStyle.crossfade(true) : AlertStyle.stretch, value: settledLook)
+        .animation(reduceMotion ? AlertStyle.crossfade(true) : AlertStyle.stretch, value: showActions)
         .onAppear(perform: land)
         .allowsHitTesting(isFront)
         .accessibilityElement(children: .ignore)
@@ -143,10 +148,11 @@ struct AlertCapsule: View {
         .accessibilityAddTraits(.isButton)
         .accessibilityHint("Opens the app.")
         .accessibilityAction { actions.open(item.id) }
-        .accessibilityAction(named: "Open") { actions.open(item.id) }
+        .accessibilityAction(named: AlertCardFit.acceptTitle) { actions.open(item.id) }
         .accessibilityAction(named: "Snooze for 10 minutes") { actions.snooze(item.id) }
-        .accessibilityAction(named: "Clear") { actions.dismiss(item.id) }
+        .accessibilityAction(named: AlertCardFit.dismissTitle) { actions.dismiss(item.id) }
         .accessibilityAction(.escape) { actions.dismiss(item.id) }
+        .modifier(ReplyAccess(enabled: AlertReply.supportsReply(item)) { actions.reply(item.id) })
     }
 
     @ViewBuilder private var badges: some View {
@@ -167,15 +173,21 @@ struct AlertCapsule: View {
         }
     }
 
-    private var actionRow: some View {
-        HStack(spacing: 6) {
+    private var decisionRow: some View {
+        HStack(spacing: AlertCardFit.actionGap) {
+            AlertActionButton(title: AlertCardFit.acceptTitle, symbol: "checkmark", tint: accent) { actions.open(item.id) }
+            AlertActionButton(title: AlertCardFit.dismissTitle, symbol: "xmark", tint: nil) { actions.dismiss(item.id) }
+                .keyboardShortcut(.cancelAction)
+            Spacer(minLength: 0)
+        }
+    }
+
+    private var extraRow: some View {
+        HStack(spacing: AlertCardFit.actionGap) {
             if AlertReply.supportsReply(item) {
                 AlertActionButton(title: "Reply", symbol: "arrowshape.turn.up.left.fill", tint: accent) { actions.reply(item.id) }
             }
-            AlertActionButton(title: "Open", symbol: "arrow.up.forward.app.fill", tint: accent) { actions.open(item.id) }
             AlertActionButton(title: "Snooze", symbol: "moon.zzz.fill", tint: nil) { actions.snooze(item.id) }
-            AlertActionButton(title: "Clear", symbol: "xmark", tint: nil) { actions.dismiss(item.id) }
-                .keyboardShortcut(.cancelAction)
             Spacer(minLength: 0)
         }
     }
@@ -219,11 +231,45 @@ private struct Stagger: ViewModifier {
     }
 }
 
+/// Reply is a VoiceOver action only when the card can open one.
+private struct ReplyAccess: ViewModifier {
+    var enabled: Bool
+    var action: () -> Void
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if enabled {
+            content.accessibilityAction(named: "Reply") { action() }
+        } else {
+            content
+        }
+    }
+}
+
 struct AlertActions {
     var open: (String) -> Void = { _ in }
     var reply: (String) -> Void = { _ in }
     var dismiss: (String) -> Void = { _ in }
     var snooze: (String) -> Void = { _ in }
+}
+
+/// One line that ends on a word, using the width SwiftUI offers.
+struct AlertFittedLine: View {
+    let text: String
+    var size: CGFloat
+    var weight: Font.Weight = .regular
+    var color: Color
+
+    var body: some View {
+        GeometryReader { proxy in
+            Text(AlertCardFit.ellipsized(text, width: max(0, proxy.size.width), characterWidth: max(size * 0.55, CGFloat(1))))
+                .font(TopBarStyle.label(size, weight))
+                .foregroundStyle(color)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .frame(height: size + 3)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
 }
 
 struct AlertActionButton: View {
@@ -238,6 +284,8 @@ struct AlertActionButton: View {
                 .labelStyle(.titleAndIcon)
                 .font(TopBarStyle.label(10.5, .semibold))
                 .foregroundStyle(tint == nil ? Theme.cloudSecondary : Theme.cloudPrimary)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
                 .padding(.horizontal, 9).frame(height: 24)
                 .background(Capsule().fill((tint ?? Color.white).opacity(tint == nil ? 0.07 : 0.26)))
         }

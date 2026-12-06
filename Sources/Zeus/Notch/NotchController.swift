@@ -1064,12 +1064,20 @@ final class NotchController {
         }
     }
 
-    /// Where the line sits, in screen coordinates: centred under the notch.
+    /// Where the capsule takes the pointer, in screen coordinates. The top is the closed body that is
+    /// drawn, not the 30 pt bar, and the hover lift is inside the gap under that body.
     private func notificationLineRect(_ screen: NSScreen) -> CGRect {
-        let top = screen.frame.maxY - topOffset - NotchFootprintRules.closedBarHeight(footprint) - 6
-        // Room for the fanned stack and the hover actions, so the pointer stays on the capsule while it grows.
-        let height = AlertCapsule.actionHeight + 24
-        return CGRect(x: anchorFrame(screen).midX - AlertCapsule.width / 2, y: top - height, width: AlertCapsule.width, height: height)
+        let body = NotchFootprintRules.closedHeight(footprint, wings: topBar.map(ClosedWingsFacts.init(of:)))
+        let reply = model.alerts.visible.first.map { AlertReply.supportsReply($0) } ?? false
+        let card = AlertCardFit.notchActions(width: AlertCapsule.width, reply: reply, hovered: model.alerts.isHovered).cardHeight
+        return AlertCardFit.capsuleHit(
+            screenMaxY: screen.frame.maxY,
+            anchorMidX: anchorFrame(screen).midX,
+            topOffset: topOffset,
+            bodyHeight: body,
+            hovered: model.alerts.isHovered,
+            cardHeight: card,
+            width: AlertCapsule.width)
     }
 
     // MARK: Keyboard agent picker
