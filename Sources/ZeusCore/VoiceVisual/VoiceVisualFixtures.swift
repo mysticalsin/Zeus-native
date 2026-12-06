@@ -245,6 +245,7 @@ public struct VoiceVisualComposerOutline: Equatable, Sendable {
 }
 
 public enum VoiceVisualComposerFixture {
+    /// Wire-sample offset. The click-through composer outline uses 3 pt and is the live mark.
     public static let offsetPt = 2.0
     public static let pillText = "Message Zeus"
     public static let stroke = "#E34242"
