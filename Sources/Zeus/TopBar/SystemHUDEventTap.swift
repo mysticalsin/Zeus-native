@@ -73,7 +73,7 @@ final class SystemHUDEventTap: @unchecked Sendable {
         let state = (data & 0xFF00) >> 8
         let down = state == 0xA
         let up = state == 0xB
-        if (down || up), shouldSwallowPlaybackKey(Int(key)) {
+        if (down || up), !MediaKeys.isPosting, shouldSwallowPlaybackKey(Int(key)) {
             return nil
         }
         guard down else { return Unmanaged.passUnretained(event) }
