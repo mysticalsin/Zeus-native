@@ -52,3 +52,7 @@ The manifest names `suppliedBy` as `tony`, sets `authorized` and `recordingsAtte
 A paired onset sets `studyVerdict` to `measured` and stores `deltaSeconds` as Zeus onset minus reference onset. F38 stays `unmeasured`. Ten complete takes clear only the `preliminary` flag. They do not set `matched`, `claimParity`, `exactClone`, or a tip-exact PASS. A field on the manifest that claims any of those is dropped.
 
 Words the harness can annotate, when Tony supplies them: audible phrase onset, first visual onset, stroke completion, label appearance, ramp departure, landing, hover transition, downward-air arrows, upward-thrust arrow, target bounds, clearing, and the user action. This checkout does not invent those times.
+
+## Capture evidence
+
+`qa/parity-capture/evidence.py` sits in front of this report. It does not capture the screen, the microphone, or system audio. A request to begin capture is refused, and the files are not read. Consent stays `authorized-not-captured` or `not-authorized`. Only the named beat ids are forwarded. F38 stays unmeasured. The checkout evidence is `qa/parity-capture/f38-capture-posture.json`.
