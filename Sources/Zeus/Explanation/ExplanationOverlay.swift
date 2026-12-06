@@ -6,9 +6,11 @@ import ZeusCore
 private final class ExplanationOverlayModel {
     var layout: ExplanationCanvasLayout
     var size: CGSize
-    init(layout: ExplanationCanvasLayout, size: CGSize) {
+    var spoken: String
+    init(layout: ExplanationCanvasLayout, size: CGSize, spoken: String) {
         self.layout = layout
         self.size = size
+        self.spoken = spoken
     }
 }
 
@@ -19,7 +21,9 @@ private struct ExplanationOverlaySurface: View {
             .frame(width: model.size.width, height: model.size.height)
             .clipped()
             .allowsHitTesting(false)
-            .accessibilityHidden(true)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(model.spoken)
+            .accessibilityHidden(model.spoken.isEmpty)
     }
 }
 
@@ -32,6 +36,9 @@ final class ExplanationOverlay {
     private var invalidationObservation: ExplanationScreenObservation?
     private var captureID: UUID?
     private var visibleInShare = false
+    /// Words posted for the marks on screen. Empty when nothing is drawn, so a blank panel is not announced.
+    private var announced = ""
+    private(set) var spokenAnnouncement = ""
     /// While an accessibility probe is in progress, a full-screen panel must not be the element
     /// under the pointer, and a present queued by the run loop inside `orderOut` is dropped.
     private var hitTestDepth = 0
@@ -90,6 +97,7 @@ final class ExplanationOverlay {
         let layout = ExplanationCanvasLayout(scene: passiveScene, size: size, registry: registry,
             captureContext: capture, viewportID: UUID(), reduceMotion: reduceMotion, captureTransform: mapping)
         guard layout.isValid else { hide(); return false }
+        let spoken = LiveMarkAccessibility.announcement(scene: passiveScene, reduceMotion: reduceMotion)
 
         let frame = NSRect(x: display.frame.x, y: display.frame.y, width: size.width, height: size.height)
         if captureID == capture.geometry.captureID,
@@ -97,6 +105,8 @@ final class ExplanationOverlay {
            let surfaceModel = surfaceModels[display.displayID] {
             surfaceModel.size = size
             surfaceModel.layout = layout
+            surfaceModel.spoken = spoken
+            if let host = panel.contentView { publish(spoken, on: host) }
             return true
         }
         hide()
@@ -114,7 +124,7 @@ final class ExplanationOverlay {
         panel.setAccessibilityElement(false)
         panel.setAccessibilityHidden(true)
         ZeusWindowSharing.apply(to: panel, visibleInShare: visibleInShare, surface: .zeusStandard)
-        let surfaceModel = ExplanationOverlayModel(layout: layout, size: size)
+        let surfaceModel = ExplanationOverlayModel(layout: layout, size: size, spoken: spoken)
         let host = NSHostingView(rootView: ExplanationOverlaySurface(model: surfaceModel))
         host.sizingOptions = []
         panel.contentView = host
@@ -124,11 +134,29 @@ final class ExplanationOverlay {
         captureID = capture.geometry.captureID
         invalidationObservation = observe()
         panel.orderFrontRegardless() // Nonactivating panel; never makeKey or activate another app.
+        publish(spoken, on: host)
         return true
+    }
+
+    /// Names the drawn marks for VoiceOver. The panel stays click-through and is not the element
+    /// under the pointer. The same words are not posted again until they change.
+    private func publish(_ spoken: String, on host: NSView) {
+        spokenAnnouncement = spoken
+        host.setAccessibilityElement(!spoken.isEmpty)
+        host.setAccessibilityLabel(spoken.isEmpty ? nil : spoken)
+        guard spoken != announced else { return }
+        announced = spoken
+        guard !spoken.isEmpty else { return }
+        NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [
+            .announcement: spoken,
+            .priority: NSAccessibilityPriorityLevel.high.rawValue,
+        ])
     }
 
     func hide() {
         invalidationObservation?.cancel(); invalidationObservation = nil
+        announced = ""
+        spokenAnnouncement = ""
         // Drop the dictionary before AppKit can spin the run loop. A present during `orderOut`
         // then owns the new panel; clearing afterwards used to forget that panel on screen.
         let retiring = Array(panels.values)
