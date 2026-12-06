@@ -52,7 +52,7 @@ GROUPS = {
     "whiteboard-overlay": (
         core("Whiteboard/WhiteboardOverlayGeometry.swift", "Whiteboard/WhiteboardOverlayMotion.swift",
              "Whiteboard/WhiteboardOverlayModel.swift", "Whiteboard/WhiteboardOverlaySession.swift",
-             "Whiteboard/WhiteboardHostTools.swift"),
+             "Whiteboard/WhiteboardHostTools.swift", "Whiteboard/WhiteboardExplanationDraft.swift"),
         tests("WhiteboardOverlayTests"),
     ),
     "socket-safety": (

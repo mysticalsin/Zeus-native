@@ -156,12 +156,16 @@ public struct WhiteboardHarnessReport: Equatable, Sendable {
     public var zoomHoldsAnchor: Bool
     public var negativeOriginRoundTrip: Bool
     public var connectorFallsBack: Bool
+    public var maxPresentedFillOpacity: Double
+    public var chipAreaFraction: Double
+    public var motionCuesHold: Bool
 
     public init(opened: Bool, boardFillOpacity: Double, chipFillOpacity: Double, passiveEmptyGlassPassesThrough: Bool,
                 inkHitCaptures: Bool, selectEmptyGlassPassesThrough: Bool, armedRectangleCaptures: Bool,
                 kinds: [String], explanationKinds: [String], persisted: Bool, clearedTurnKeepsPersistent: Bool,
                 userEditWins: Bool, revealFractions: [Double], reducedMotionSnaps: Bool, sketchStable: Bool,
-                zoomHoldsAnchor: Bool, negativeOriginRoundTrip: Bool, connectorFallsBack: Bool) {
+                zoomHoldsAnchor: Bool, negativeOriginRoundTrip: Bool, connectorFallsBack: Bool,
+                maxPresentedFillOpacity: Double, chipAreaFraction: Double, motionCuesHold: Bool) {
         self.opened = opened
         self.boardFillOpacity = boardFillOpacity
         self.chipFillOpacity = chipFillOpacity
@@ -180,6 +184,47 @@ public struct WhiteboardHarnessReport: Equatable, Sendable {
         self.zoomHoldsAnchor = zoomHoldsAnchor
         self.negativeOriginRoundTrip = negativeOriginRoundTrip
         self.connectorFallsBack = connectorFallsBack
+        self.maxPresentedFillOpacity = maxPresentedFillOpacity
+        self.chipAreaFraction = chipAreaFraction
+        self.motionCuesHold = motionCuesHold
+    }
+}
+
+public struct WhiteboardMotionReport: Equatable, Sendable {
+    public var fadeMidOpacity: Double
+    public var fadeStartOmitted: Bool
+    public var zeroOpacityOmitted: Bool
+    public var moveFrom: WhiteboardPoint
+    public var moveTo: WhiteboardPoint
+    public var moveMidpoint: WhiteboardPoint
+    public var moveReducedEnd: WhiteboardPoint
+    public var pulseOpacities: [Double]
+    public var pulseReducedOpacity: Double
+    public var revealArcHolds: Bool
+    public var holds: Bool
+
+    public init(fadeMidOpacity: Double, fadeStartOmitted: Bool, zeroOpacityOmitted: Bool,
+                moveFrom: WhiteboardPoint, moveTo: WhiteboardPoint, moveMidpoint: WhiteboardPoint,
+                moveReducedEnd: WhiteboardPoint, pulseOpacities: [Double], pulseReducedOpacity: Double,
+                revealArcHolds: Bool, holds: Bool) {
+        self.fadeMidOpacity = fadeMidOpacity
+        self.fadeStartOmitted = fadeStartOmitted
+        self.zeroOpacityOmitted = zeroOpacityOmitted
+        self.moveFrom = moveFrom
+        self.moveTo = moveTo
+        self.moveMidpoint = moveMidpoint
+        self.moveReducedEnd = moveReducedEnd
+        self.pulseOpacities = pulseOpacities
+        self.pulseReducedOpacity = pulseReducedOpacity
+        self.revealArcHolds = revealArcHolds
+        self.holds = holds
+    }
+
+    static func empty(revealArcHolds: Bool) -> WhiteboardMotionReport {
+        WhiteboardMotionReport(
+            fadeMidOpacity: -1, fadeStartOmitted: false, zeroOpacityOmitted: false,
+            moveFrom: .zero, moveTo: .zero, moveMidpoint: .zero, moveReducedEnd: .zero,
+            pulseOpacities: [], pulseReducedOpacity: -1, revealArcHolds: revealArcHolds, holds: false)
     }
 }
 
@@ -217,6 +262,22 @@ public enum WhiteboardOverlayHarness {
             id: "wash1", owner: .assistant, scope: .turn, kind: .highlight, displayID: display.displayID,
             origin: p(400, 680), size: .init(width: 120, height: 48), style: highlightStyle, seed: 4,
             accessibleDescription: "A highlight on the glass"))
+        _ = session.place(WhiteboardMark(
+            id: "pt1", owner: .assistant, scope: .turn, kind: .point, displayID: display.displayID,
+            origin: p(1100, 80), radius: 8, style: .glassStroke, seed: 6,
+            accessibleDescription: "A point on the glass"))
+        _ = session.place(WhiteboardMark(
+            id: "badge1", owner: .assistant, scope: .turn, kind: .badge, displayID: display.displayID,
+            origin: p(1100, 160), radius: 12, text: "Badge", style: .glassStroke, seed: 7,
+            accessibleDescription: "Badge"))
+        _ = session.place(WhiteboardMark(
+            id: "pill1", owner: .assistant, scope: .turn, kind: .pill, displayID: display.displayID,
+            origin: p(1100, 250), radius: 11, text: "Pill", style: .glassStroke, seed: 8,
+            accessibleDescription: "Pill"))
+        _ = session.place(WhiteboardMark(
+            id: "under1", owner: .assistant, scope: .turn, kind: .underline, displayID: display.displayID,
+            origin: p(980, 360), points: [p(980, 360), p(1180, 360)], style: .glassStroke, seed: 5,
+            accessibleDescription: "A stroke on the glass"))
 
         let selectArmed = arm(&session, tools: tools, tool: "select", at: empty).ignoresMouseEvents
         let rectArmed = arm(&session, tools: tools, tool: "rectangle", at: empty).ignoresMouseEvents
@@ -290,6 +351,11 @@ public enum WhiteboardOverlayHarness {
                 && session.marks.first { $0.id == locked.id }?.origin != p(0, 0)
         }
 
+        let measured = session.snapshot(panelSize: panel, tools: tools, pointer: empty)
+        let maxPresentedFillOpacity = measured.marks.map(\.fillOpacity).max() ?? 0
+        let chipAreaFraction = (measured.chip.frame.width * measured.chip.frame.height) / (panel.width * panel.height)
+        let fillsWithinLimit = measured.boardFillOpacity == 0
+            && measured.marks.allSatisfy { $0.fillOpacity <= WhiteboardLimits.maxFillOpacity }
         let kinds = session.marks.map(\.kind.rawValue)
         let explanation = Array(Set(session.projection().objects.map(\.explanationKind))).sorted()
         let persistent = session.marks.filter { $0.scope == .persistent }.count
@@ -300,12 +366,12 @@ public enum WhiteboardOverlayHarness {
                                      style: .glassStroke, accessibleDescription: "A connector on the glass")
         _ = session.place(missing)
         let connectorHidden = session.presentedMarks().first { $0.id == "link" }?.points.isEmpty != false
-        let chipArea = session.chipLayout(panelSize: panel, tools: tools).frame
-        let chipIsSmall = chipArea.width * chipArea.height < panel.width * panel.height * 0.25
+        let chipIsSmall = chipAreaFraction < 0.25
+        let motion = motion()
 
         return WhiteboardHarnessReport(
-            opened: session.isOpen && undoWorked && redoWorked && chipIsSmall,
-            boardFillOpacity: WhiteboardChromePolicy.boardFillOpacity,
+            opened: session.isOpen && undoWorked && redoWorked && chipIsSmall && fillsWithinLimit,
+            boardFillOpacity: measured.boardFillOpacity,
             chipFillOpacity: WhiteboardChromePolicy.chipFillOpacity,
             passiveEmptyGlassPassesThrough: passive,
             inkHitCaptures: inkCaptures,
@@ -321,7 +387,73 @@ public enum WhiteboardOverlayHarness {
             sketchStable: sketchStable,
             zoomHoldsAnchor: zoomHolds,
             negativeOriginRoundTrip: roundTrip,
-            connectorFallsBack: connectorHidden)
+            connectorFallsBack: connectorHidden,
+            maxPresentedFillOpacity: maxPresentedFillOpacity,
+            chipAreaFraction: chipAreaFraction,
+            motionCuesHold: motion.holds)
+    }
+
+    /// Fade, move, and pulse on a fresh session, plus the arc-length reveal prefix.
+    /// The samples are presentation results: a zero opacity is absent, not drawn at opacity 0.
+    public static func motion() -> WhiteboardMotionReport {
+        let from = p(0, 0)
+        let to = p(80, 40)
+        let reveal = WhiteboardMotion.prefix([p(0, 0), p(10, 0), p(10, 10)], fraction: 0.5)
+        let revealArcHolds = reveal.count == 2 && abs(reveal[1].x - 10) < 0.001 && abs(reveal[1].y) < 0.001
+        let display = WhiteboardDisplayFrame(displayID: 9, globalX: 0, globalY: 0, width: 800, height: 600, backingScale: 2)
+        guard var session = WhiteboardOverlaySession.open(on: display) else {
+            return WhiteboardMotionReport.empty(revealArcHolds: revealArcHolds)
+        }
+        var fadeStyle = WhiteboardStyle()
+        fadeStyle.opacity = 0.8
+        var zeroStyle = WhiteboardStyle()
+        zeroStyle.opacity = 0
+        guard session.place(WhiteboardMark(
+            id: "fade", kind: .rectangle, displayID: display.displayID, origin: p(20, 30),
+            size: .init(width: 24, height: 16), style: fadeStyle)),
+              session.addCue(WhiteboardCue(id: "fadeCue", markID: "fade", atMs: 100, durationMs: 200, easing: .linear, kind: .fade)),
+              session.place(WhiteboardMark(
+                id: "zero", kind: .rectangle, displayID: display.displayID, origin: p(60, 30),
+                size: .init(width: 16, height: 16), style: zeroStyle)),
+              session.place(WhiteboardMark(
+                id: "move", kind: .rectangle, displayID: display.displayID, origin: p(0, 0),
+                size: .init(width: 12, height: 12))),
+              session.addCue(WhiteboardCue(
+                id: "moveCue", markID: "move", atMs: 0, durationMs: 100, easing: .linear, kind: .move, from: from, to: to)),
+              session.place(WhiteboardMark(
+                id: "pulse", kind: .rectangle, displayID: display.displayID, origin: p(200, 40),
+                size: .init(width: 18, height: 14))),
+              session.addCue(WhiteboardCue(
+                id: "pulseCue", markID: "pulse", atMs: 0, durationMs: 100, easing: .linear, kind: .pulse))
+        else { return WhiteboardMotionReport.empty(revealArcHolds: revealArcHolds) }
+
+        session.setPlayhead(ms: 100)
+        let fadeStartOmitted = session.presentedMarks().contains { $0.id == "fade" } == false
+        session.setPlayhead(ms: 200)
+        let fadeMid = session.presentedMarks().first { $0.id == "fade" }?.opacity ?? -1
+        let zeroOmitted = session.presentedMarks().contains { $0.id == "zero" } == false
+        session.setPlayhead(ms: 50)
+        let midpoint = session.presentedMarks().first { $0.id == "move" }.map { WhiteboardPoint(x: $0.bounds.x, y: $0.bounds.y) } ?? .zero
+        var pulses: [Double] = []
+        for time in [0.0, 25, 50, 75, 100] {
+            session.setPlayhead(ms: time)
+            pulses.append(session.presentedMarks().first { $0.id == "pulse" }?.opacity ?? -1)
+        }
+        session.setReduceMotion(true)
+        session.setPlayhead(ms: 40)
+        let reducedEnd = session.presentedMarks().first { $0.id == "move" }.map { WhiteboardPoint(x: $0.bounds.x, y: $0.bounds.y) } ?? .zero
+        let pulseReduced = session.presentedMarks().first { $0.id == "pulse" }?.opacity ?? -1
+        let fadeHolds = fadeStartOmitted && zeroOmitted && abs(fadeMid - 0.4) < 0.001
+        let moveHolds = abs(midpoint.x - 40) < 0.001 && abs(midpoint.y - 20) < 0.001
+            && abs(reducedEnd.x - to.x) < 0.001 && abs(reducedEnd.y - to.y) < 0.001
+        let pulseSpan = (pulses.max() ?? 0) - (pulses.min() ?? 1)
+        let pulseHolds = pulses.count == 5 && pulses.allSatisfy { (0.75...1).contains($0) }
+            && pulseSpan > 0.2 && abs(pulseReduced - 1) < 0.001
+        return WhiteboardMotionReport(
+            fadeMidOpacity: fadeMid, fadeStartOmitted: fadeStartOmitted, zeroOpacityOmitted: zeroOmitted,
+            moveFrom: from, moveTo: to, moveMidpoint: midpoint, moveReducedEnd: reducedEnd,
+            pulseOpacities: pulses, pulseReducedOpacity: pulseReduced, revealArcHolds: revealArcHolds,
+            holds: fadeHolds && moveHolds && pulseHolds && revealArcHolds)
     }
 
     private static func failed() -> WhiteboardHarnessReport {
@@ -330,7 +462,8 @@ public enum WhiteboardOverlayHarness {
                                 selectEmptyGlassPassesThrough: false, armedRectangleCaptures: false,
                                 kinds: [], explanationKinds: [], persisted: false, clearedTurnKeepsPersistent: false,
                                 userEditWins: false, revealFractions: [], reducedMotionSnaps: false, sketchStable: false,
-                                zoomHoldsAnchor: false, negativeOriginRoundTrip: false, connectorFallsBack: false)
+                                zoomHoldsAnchor: false, negativeOriginRoundTrip: false, connectorFallsBack: false,
+                                maxPresentedFillOpacity: 1, chipAreaFraction: 1, motionCuesHold: false)
     }
 
     private static func p(_ x: Double, _ y: Double) -> WhiteboardPoint { WhiteboardPoint(x: x, y: y) }

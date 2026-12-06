@@ -14,11 +14,12 @@ stroke, a note, the chip, or while a drawing tool is explicitly armed.
 
 | Piece | Path |
 | --- | --- |
-| Points, camera, display frames | `Sources/ZeusCore/Whiteboard/WhiteboardOverlayGeometry.swift` |
-| Arc-length reveal, easing, sketch stroke | `Sources/ZeusCore/Whiteboard/WhiteboardOverlayMotion.swift` |
+| Points, camera, display frames, callout placement | `Sources/ZeusCore/Whiteboard/WhiteboardOverlayGeometry.swift` |
+| Arc-length reveal, easing, fade, move, pulse, sketch stroke | `Sources/ZeusCore/Whiteboard/WhiteboardOverlayMotion.swift` |
 | Marks, chrome policy, scene projection | `Sources/ZeusCore/Whiteboard/WhiteboardOverlayModel.swift` |
 | Session, hit testing, undo, persistence | `Sources/ZeusCore/Whiteboard/WhiteboardOverlaySession.swift` |
-| Replaceable reference tools | `Sources/ZeusCore/Whiteboard/WhiteboardHostTools.swift` |
+| Replaceable reference tools and the session harness | `Sources/ZeusCore/Whiteboard/WhiteboardHostTools.swift` |
+| Explanation geometry draft | `Sources/ZeusCore/Whiteboard/WhiteboardExplanationDraft.swift` |
 | Transparent `NSPanel` | `Sources/Zeus/Whiteboard/WhiteboardGlassOverlay.swift` |
 
 The status-item menu item **Whiteboard Overlay** shows and hides the panel.
@@ -39,6 +40,14 @@ not need to edit this host.
   `WhiteboardMarkKind.explanationKind`). `hostKind` keeps the whiteboard kind.
   Build `ExplanationObject` values in the sibling and validate them with
   `ExplanationSceneReducer`. This host does not edit that protocol.
+- `WhiteboardExplanationDraft` turns one host mark into the geometry fields that
+  reducer already allows. Space is canvas. A size uses `z = 0`. A pill is a badge.
+  Point, ring, and badge carry radius only. A rectangle, highlight, or card carries
+  size and a corner radius when the mark has one. A label carries no geometry
+  parameters. An arrow or underline carries exactly two points. An ellipse, diamond,
+  line, ink, or freehand path carries two or more points. A connector carries
+  `fromID` and `toID` only. A mark that cannot satisfy that shape is skipped.
+  The draft does not call the reducer.
 - `adopt(projection:)` and `adopt(_:)` put marks back on the glass. A user-locked
   mark rejects an assistant update.
 - `externalPlayhead` replaces the local presentation clock. Until a voice sibling
@@ -50,6 +59,16 @@ Display-local points match the explanation canvas plane. Normalized points are
 `u = x / width`, `v = y / height`, y down. AppKit global points are bottom-left.
 The y flip matches `ExplanationCaptureGeometry.globalPoint`. Backing scale is
 stored and is not used as a pixel size. Negative display origins round-trip.
+
+## Callout placement
+
+Labels, badges, and pills are placed around their anchor: above, below, left, right,
+then the four diagonals, with an 8 point gap. The score keeps the frame inside the
+display, then clear of other mark bounds, then the earlier candidate, so the same
+scene does not hop. Above wins a tie. If none of those fit, the frame is clamped
+inside the display, scaled down when it is larger than the display, and `compact`
+is true. `WhiteboardLabelPlacement.place` is pure. It does not animate. Reduced
+Motion snaps to that final frame.
 
 ## Merge notes
 
@@ -68,21 +87,23 @@ stored and is not used as a pixel size. Negative display origins round-trip.
 
 | ID | Capability | Evidence | Status |
 | --- | --- | --- | --- |
-| W01 | Clear board, no paper fill | `WhiteboardChromePolicy.boardFillOpacity == 0`, panel `isOpaque == false` | Tested in `WhiteboardOverlayTests` on the portable host. Native window not executed here. |
+| W01 | Clear board, no paper fill | `WhiteboardChromePolicy.boardFillOpacity == 0`, every presented `fillOpacity` at most `WhiteboardLimits.maxFillOpacity` (0.4), chip frame under a quarter of the panel | Tested in `WhiteboardOverlayTests` on the portable host. Native window not executed here. |
 | W02 | Click-through except ink, chip, and armed drawing | `policy(at:)` | Tested. 30 Hz pointer sample can miss a click in the same frame the cursor enters a stroke. |
 | W03 | Select, rect, diamond, ellipse, arrow, line, ink, text, note, eraser, hand | Reference slots, harness | Tested as a session script. A sibling may replace any slot id. |
 | W04 | Pan, zoom, undo, redo | Camera and undo stack | Zoom anchor and undo/redo tested. Pan is the Hand slot. |
 | W05 | Stroke weight, color, dash, sketch | Style chip and `WhiteboardSketch` | Sketch determinism tested. Roughness 0 is the clean polyline. Chip actions are session methods. |
 | W06 | Arc-length reveal, easeInOut, reduced motion | `WhiteboardMotion` | Tested. Reduced Motion snaps an in-progress cue to its end. Not a measured frame time. |
-| W07 | Fade, move, pulse cues | `WhiteboardCueKind` | Implemented on the session clock. Not covered by the harness. Not audio sync. |
+| W07 | Fade, move, pulse cues | `WhiteboardCueKind` and `WhiteboardOverlayHarness.motion` | Fade multiplies opacity and omits a zero-opacity mark. Move is halfway from the cue's `from` to `to` at the midpoint; Reduced Motion snaps to the end once the cue has started. Pulse stays inside 0.75...1 and Reduced Motion leaves opacity unchanged. Arc-length reveal still passes. Tested on the host clock. Not audio sync. |
 | W08 | Persist and clear | `encode` / `restore`, `clear(scope:)` | Round-trip and turn-vs-persistent clear tested. File is not written to a user vault. |
 | W09 | User edit wins | `userLocked` | Tested against an assistant adopt. |
 | W10 | Overlay coordinate contract | `WhiteboardCoordinates` | Negative-origin round trip tested. |
-| W11 | Point, ring, frame, highlight, label, card, connector | Mark kinds and projection | Ring, frame, highlight, label, and card covered. A connector with missing ends draws nothing. |
-| W12 | Badge, pill, underline | Kinds on the model | Renderer draws them. No harness step. |
+| W11 | Point, ring, frame, highlight, label, card, connector | Mark kinds and projection | Point, ring, highlight, label, and card are placed by the harness. Frame is placed in the projection test. A connector with missing ends draws nothing. |
+| W12 | Badge, pill, underline | Kinds on the model and the harness | The harness places a badge, a pill, and an underline. Label, badge, and pill bounds come from callout placement. Tested on the portable host. Not a macOS window run. |
 | W13 | Charts, images, 3D | Existing explanation renderers | Not this host. Deferred to the scene-protocol sibling. |
 | W14 | Voice clock, Roadster, composer outline | #950 / #951 | Not measured. `externalPlayhead` is the hook. Those files were not edited. |
 | W15 | macOS panel, VoiceOver, Spaces, multi-display | `WhiteboardGlassOverlay` | Implemented as one panel on the main screen. Not executed on macOS in this run. Accessibility label follows the hit mark while the panel is accepting clicks; pass-through glass is hidden from accessibility so the desktop stays reachable. |
+| W16 | Callout placement | `WhiteboardLabelPlacement` | Tested. Above wins a tie, then the rest of the candidate order. A miss sets `compact` and stays inside the display. Reduced Motion snaps; the placer does not travel. |
+| W17 | Explanation geometry draft | `WhiteboardExplanationDraft` | Tested for a rectangle, arrow, label, connector, and ink. Only the reducer's keys for that kind. Canvas space. Size `z` is 0. This host does not call the reducer. |
 
 Portable check: `portable-whiteboard-overlay`.
 

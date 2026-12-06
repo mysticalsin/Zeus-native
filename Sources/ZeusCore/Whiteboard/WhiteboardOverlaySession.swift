@@ -225,11 +225,18 @@ public struct WhiteboardOverlaySession: Equatable, Sendable {
         let chip = chipLayout(panelSize: panelSize, tools: tools)
         if let button = chip.hit(point) { return .chip(button) }
         let board = camera.boardPoint(fromPanel: point)
-        let visible = presentedMarks().filter { $0.opacity > 0.02 }
+        let visible = presentedMarks(panelSize: panelSize).filter { $0.opacity > 0.02 }
         for mark in marks.sorted(by: { $0.z > $1.z }) {
             guard mark.displayID == display.displayID else { continue }
             guard visible.contains(where: { $0.id == mark.id }) || draft?.id == mark.id else { continue }
             let tolerance = 3.0 / camera.zoom
+            if Self.isCallout(mark.kind) {
+                if let shown = visible.first(where: { $0.id == mark.id }),
+                   shown.bounds.insetBy(dx: -4, dy: -4).contains(point) {
+                    return .mark(mark.id)
+                }
+                continue
+            }
             if mark.kind == .connector {
                 if connectorHit(mark, point: board, tolerance: tolerance) { return .mark(mark.id) }
             } else if mark.contains(board, tolerance: tolerance) {
@@ -422,12 +429,31 @@ public struct WhiteboardOverlaySession: Equatable, Sendable {
         let policy = policy(at: sample, panelSize: panelSize, tools: tools)
         let title = armedToolID.flatMap { tools.slot($0)?.title }
         return WhiteboardOverlaySnapshot(
-            displayID: display.displayID, marks: presentedMarks(), chip: chip, policy: policy,
+            displayID: display.displayID, marks: presentedMarks(panelSize: panelSize), chip: chip, policy: policy,
             playheadMs: playheadMs, interaction: interaction, armedToolTitle: title)
     }
 
-    public func presentedMarks() -> [WhiteboardPresentedMark] {
-        marks.sorted { $0.z < $1.z }.compactMap { presented($0) } + (draft.flatMap { presented($0, revealOverride: 1, opacityOverride: 0.9) }.map { [$0] } ?? [])
+    public func presentedMarks(panelSize requested: WhiteboardSize? = nil) -> [WhiteboardPresentedMark] {
+        let panel = Self.usablePanel(requested, display: display)
+        let resolved = marks.sorted { $0.z < $1.z }.compactMap { resolve($0, revealOverride: nil, opacityOverride: nil) }
+        var occupied: [WhiteboardRect] = []
+        var frames: [String: WhiteboardRect] = [:]
+        for item in resolved where !Self.isCallout(item.mark.kind) {
+            occupied.append(panelBounds(of: item.mark))
+        }
+        for item in resolved where Self.isCallout(item.mark.kind) {
+            let placement = placeCallout(item.mark, occupied: occupied, panel: panel)
+            frames[item.mark.id] = placement.bounds
+            occupied.append(placement.bounds)
+        }
+        var output = resolved.map { render($0, labelFrame: frames[$0.mark.id]) }
+        if let draft, let item = resolve(draft, revealOverride: 1, opacityOverride: 0.9) {
+            let frame = Self.isCallout(item.mark.kind)
+                ? placeCallout(item.mark, occupied: occupied, panel: panel).bounds
+                : nil
+            output.append(render(item, labelFrame: frame))
+        }
+        return output
     }
 
     public func encode() -> Data? {
@@ -606,7 +632,13 @@ public struct WhiteboardOverlaySession: Equatable, Sendable {
         return true
     }
 
-    private func presented(_ mark: WhiteboardMark, revealOverride: Double? = nil, opacityOverride: Double? = nil) -> WhiteboardPresentedMark? {
+    private struct ResolvedMark {
+        var mark: WhiteboardMark
+        var reveal: Double
+        var opacity: Double
+    }
+
+    private func resolve(_ mark: WhiteboardMark, revealOverride: Double?, opacityOverride: Double?) -> ResolvedMark? {
         guard mark.displayID == display.displayID else { return nil }
         let cue = WhiteboardMotion.activeCue(for: mark.id, cues: cues, nowMs: playheadMs)
         var reveal = revealOverride ?? 1.0
@@ -624,33 +656,68 @@ public struct WhiteboardOverlaySession: Equatable, Sendable {
                 if let from = cue.from, let to = cue.to {
                     let delta = WhiteboardPoint(x: (to.x - from.x) * fraction, y: (to.y - from.y) * fraction)
                     drawn.origin = from.moved(by: delta)
-                    if !mark.points.isEmpty, let originalFrom = cue.from {
-                        let shift = WhiteboardPoint(x: drawn.origin.x - originalFrom.x, y: drawn.origin.y - originalFrom.y)
+                    if !mark.points.isEmpty {
+                        let shift = WhiteboardPoint(x: drawn.origin.x - from.x, y: drawn.origin.y - from.y)
                         drawn.points = mark.points.map { $0.moved(by: shift) }
                     }
                 }
             case .pulse:
                 if !reduceMotion {
-                    let wave = sin(fraction * .pi)
+                    let wave = min(1, max(0, sin(fraction * .pi)))
                     opacity *= 0.75 + 0.25 * wave
                 }
             }
         }
         guard reveal > 0, opacity > 0 else { return nil }
-        let boardPoints = geometry(of: drawn)
+        return ResolvedMark(mark: drawn, reveal: reveal, opacity: opacity)
+    }
+
+    private func render(_ resolved: ResolvedMark, labelFrame: WhiteboardRect?) -> WhiteboardPresentedMark {
+        let drawn = resolved.mark
+        let override = labelFrame.map { boardRect(fromPanel: $0) }
+        let boardPoints = geometry(of: drawn, overrideBounds: override)
         let sketched = WhiteboardSketch.stroke(boardPoints, seed: drawn.seed, roughness: drawn.style.roughness, weight: drawn.style.lineWidth)
-        let visible = WhiteboardMotion.prefix(sketched, fraction: reveal)
+        let visible = WhiteboardMotion.prefix(sketched, fraction: resolved.reveal)
         let panelPoints = visible.map { camera.panelPoint(fromBoard: $0) }
-        let bounds = panelBounds(of: drawn)
+        let bounds = labelFrame ?? panelBounds(of: drawn)
         return WhiteboardPresentedMark(
             id: drawn.id, kind: drawn.kind, points: panelPoints, bounds: bounds, text: drawn.text,
             stroke: drawn.style.stroke, fill: drawn.style.fill, lineWidth: drawn.style.lineWidth * camera.zoom,
-            dashed: drawn.style.dashed, opacity: opacity, fillOpacity: min(drawn.style.fillOpacity, WhiteboardLimits.maxFillOpacity),
+            dashed: drawn.style.dashed, opacity: resolved.opacity,
+            fillOpacity: min(drawn.style.fillOpacity, WhiteboardLimits.maxFillOpacity),
             arrow: drawn.kind == .arrow || drawn.kind == .connector,
             accessibleDescription: drawn.accessibleDescription)
     }
 
-    private func geometry(of mark: WhiteboardMark) -> [WhiteboardPoint] {
+    private static func isCallout(_ kind: WhiteboardMarkKind) -> Bool {
+        kind == .label || kind == .badge || kind == .pill
+    }
+
+    private static func usablePanel(_ requested: WhiteboardSize?, display: WhiteboardDisplayFrame) -> WhiteboardSize {
+        if let requested, requested.width.isFinite, requested.height.isFinite, requested.width > 1, requested.height > 1 {
+            return requested
+        }
+        return WhiteboardSize(width: display.width, height: display.height)
+    }
+
+    private func placeCallout(_ mark: WhiteboardMark, occupied: [WhiteboardRect], panel: WhiteboardSize) -> WhiteboardLabelPlacement {
+        let anchor = camera.panelPoint(fromBoard: mark.origin)
+        let text = WhiteboardMark.textSize(mark.text)
+        let zoom = camera.zoom.isFinite && camera.zoom > 0 ? camera.zoom : 1
+        let size = WhiteboardSize(width: text.width * zoom, height: text.height * zoom)
+        let displayRect = WhiteboardRect(x: 0, y: 0, width: panel.width, height: panel.height)
+        return WhiteboardLabelPlacement.place(
+            anchor: anchor, size: size, display: displayRect, occupied: occupied, reduceMotion: reduceMotion)
+    }
+
+    private func boardRect(fromPanel rect: WhiteboardRect) -> WhiteboardRect {
+        let origin = camera.boardPoint(fromPanel: WhiteboardPoint(x: rect.x, y: rect.y))
+        let far = camera.boardPoint(fromPanel: WhiteboardPoint(x: rect.maxX, y: rect.maxY))
+        return WhiteboardRect(x: min(origin.x, far.x), y: min(origin.y, far.y),
+                              width: abs(far.x - origin.x), height: abs(far.y - origin.y))
+    }
+
+    private func geometry(of mark: WhiteboardMark, overrideBounds: WhiteboardRect? = nil) -> [WhiteboardPoint] {
         switch mark.kind {
         case .point:
             return [mark.origin]
@@ -664,8 +731,10 @@ public struct WhiteboardOverlaySession: Equatable, Sendable {
             return WhiteboardSketch.diamond(in: mark.bounds)
         case .rectangle, .frame:
             return WhiteboardSketch.roundedRectangle(in: mark.bounds, cornerRadius: 6)
-        case .highlight, .card, .badge, .pill:
+        case .highlight, .card:
             return WhiteboardSketch.roundedRectangle(in: mark.bounds, cornerRadius: mark.kind == .card ? 12 : 8)
+        case .badge, .pill:
+            return WhiteboardSketch.roundedRectangle(in: overrideBounds ?? mark.bounds, cornerRadius: 8)
         case .label:
             return []
         case .connector:

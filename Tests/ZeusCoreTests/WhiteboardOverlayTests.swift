@@ -7,6 +7,8 @@ import Testing
         let report = WhiteboardOverlayHarness.run()
         #expect(report.opened)
         #expect(report.boardFillOpacity == 0)
+        #expect(report.maxPresentedFillOpacity <= WhiteboardLimits.maxFillOpacity)
+        #expect(report.chipAreaFraction < 0.25)
         #expect(report.chipFillOpacity < 0.5)
         #expect(WhiteboardChromePolicy.panelIsOpaque == false)
         #expect(WhiteboardChromePolicy.canBecomeMain == false)
@@ -28,6 +30,10 @@ import Testing
         #expect(report.kinds.contains("card"))
         #expect(report.kinds.contains("ring"))
         #expect(report.kinds.contains("highlight"))
+        #expect(report.kinds.contains("point"))
+        #expect(report.kinds.contains("badge"))
+        #expect(report.kinds.contains("pill"))
+        #expect(report.kinds.contains("underline"))
         #expect(report.explanationKinds.contains("roundedRectangle"))
         #expect(report.explanationKinds.contains("path"))
         #expect(report.explanationKinds.contains("arrow"))
@@ -35,6 +41,9 @@ import Testing
         #expect(report.explanationKinds.contains("card"))
         #expect(report.explanationKinds.contains("ring"))
         #expect(report.explanationKinds.contains("highlight"))
+        #expect(report.explanationKinds.contains("point"))
+        #expect(report.explanationKinds.contains("badge"))
+        #expect(report.explanationKinds.contains("underline"))
         #expect(report.persisted)
         #expect(report.clearedTurnKeepsPersistent)
         #expect(report.userEditWins)
@@ -43,6 +52,229 @@ import Testing
         #expect(report.negativeOriginRoundTrip)
         #expect(report.sketchStable)
         #expect(report.reducedMotionSnaps)
+        #expect(report.motionCuesHold)
+    }
+
+    @Test func fadeMoveAndPulseHonorOpacityAndReducedMotion() {
+        let report = WhiteboardOverlayHarness.motion()
+        #expect(report.fadeStartOmitted)
+        #expect(report.zeroOpacityOmitted)
+        #expect(abs(report.fadeMidOpacity - 0.4) < 0.001)
+        let midX = (report.moveFrom.x + report.moveTo.x) / 2
+        let midY = (report.moveFrom.y + report.moveTo.y) / 2
+        #expect(abs(report.moveMidpoint.x - midX) < 0.001)
+        #expect(abs(report.moveMidpoint.y - midY) < 0.001)
+        #expect(abs(report.moveReducedEnd.x - report.moveTo.x) < 0.001)
+        #expect(abs(report.moveReducedEnd.y - report.moveTo.y) < 0.001)
+        #expect(report.pulseOpacities.allSatisfy { (0.75...1).contains($0) })
+        #expect((report.pulseOpacities.max() ?? 0) - (report.pulseOpacities.min() ?? 0) > 0.2)
+        #expect(abs(report.pulseReducedOpacity - 1) < 0.001)
+        #expect(report.revealArcHolds)
+        #expect(report.holds)
+    }
+
+    @Test func labelPlacementPrefersAboveAvoidsMarksAndCompactsInsideTheDisplay() {
+        let display = WhiteboardRect(x: 0, y: 0, width: 400, height: 300)
+        let anchor = WhiteboardPoint(x: 200, y: 150)
+        let size = WhiteboardSize(width: 40, height: 20)
+        let clear = WhiteboardLabelPlacement.place(anchor: anchor, size: size, display: display, occupied: [], reduceMotion: false)
+        let snapped = WhiteboardLabelPlacement.place(anchor: anchor, size: size, display: display, occupied: [], reduceMotion: true)
+        let again = WhiteboardLabelPlacement.place(anchor: anchor, size: size, display: display, occupied: [])
+        #expect(clear.compact == false)
+        #expect(snapped == clear)
+        #expect(again == clear)
+        #expect(abs(clear.bounds.x - 180) < 0.001)
+        #expect(abs(clear.bounds.y - (150 - WhiteboardLabelPlacement.gap - 20)) < 0.001)
+
+        let blocked = WhiteboardLabelPlacement.place(anchor: anchor, size: size, display: display, occupied: [display])
+        #expect(blocked.compact)
+        #expect(display.contains(blocked.bounds))
+        #expect(abs(blocked.bounds.x - clear.bounds.x) < 0.001)
+        #expect(abs(blocked.bounds.y - clear.bounds.y) < 0.001)
+
+        let wide = WhiteboardRect(x: 0, y: 0, width: 400, height: 400)
+        let center = WhiteboardPoint(x: 200, y: 200)
+        let above = WhiteboardRect(x: 196, y: 178, width: 8, height: 8)
+        let below = WhiteboardRect(x: 196, y: 214, width: 8, height: 8)
+        let left = WhiteboardRect(x: 168, y: 196, width: 8, height: 8)
+        let right = WhiteboardRect(x: 224, y: 196, width: 8, height: 8)
+        let diagonal = WhiteboardLabelPlacement.place(
+            anchor: center, size: size, display: wide, occupied: [above, below, left, right])
+        #expect(diagonal.compact == false)
+        #expect(abs(diagonal.bounds.x - 152) < 0.001)
+        #expect(abs(diagonal.bounds.y - 172) < 0.001)
+
+        let small = WhiteboardRect(x: 0, y: 0, width: 100, height: 80)
+        let huge = WhiteboardLabelPlacement.place(
+            anchor: WhiteboardPoint(x: 50, y: 40), size: WhiteboardSize(width: 240, height: 90), display: small, occupied: [])
+        #expect(huge.compact)
+        #expect(small.contains(huge.bounds))
+        #expect(huge.bounds.width <= small.width + 0.001)
+        #expect(huge.bounds.height <= small.height + 0.001)
+
+        let offscreen = WhiteboardLabelPlacement.place(
+            anchor: WhiteboardPoint(x: -40, y: 20), size: WhiteboardSize(width: 36, height: 28), display: display, occupied: [])
+        #expect(offscreen.compact)
+        #expect(display.contains(offscreen.bounds))
+    }
+
+    @Test func presentedLabelsBadgesAndPillsUsePlacedBounds() {
+        let display = WhiteboardDisplayFrame(displayID: 4, globalX: 0, globalY: 0, width: 800, height: 600, backingScale: 2)
+        guard var session = WhiteboardOverlaySession.open(on: display) else {
+            Issue.record("display was rejected")
+            return
+        }
+        let hi = WhiteboardMark.textSize("Hi")
+        let badgeText = WhiteboardMark.textSize("Badge")
+        let pillText = WhiteboardMark.textSize("Pill")
+        let no = WhiteboardMark.textSize("No")
+        let blockedAnchor = WhiteboardPoint(x: 600, y: 220)
+        let above = WhiteboardRect(
+            x: blockedAnchor.x - no.width / 2,
+            y: blockedAnchor.y - WhiteboardLabelPlacement.gap - no.height,
+            width: no.width, height: no.height)
+        let placedBlock = session.place(WhiteboardMark(
+            id: "block", kind: .rectangle, displayID: display.displayID,
+            origin: WhiteboardPoint(x: above.x, y: above.y),
+            size: WhiteboardSize(width: above.width, height: above.height)))
+        let placedHi = session.place(WhiteboardMark(
+            id: "hi", kind: .label, displayID: display.displayID, origin: WhiteboardPoint(x: 120, y: 140), text: "Hi"))
+        let placedBadge = session.place(WhiteboardMark(
+            id: "badge", kind: .badge, displayID: display.displayID, origin: WhiteboardPoint(x: 360, y: 180),
+            radius: 10, text: "Badge"))
+        let placedPill = session.place(WhiteboardMark(
+            id: "pill", kind: .pill, displayID: display.displayID, origin: WhiteboardPoint(x: 360, y: 320),
+            radius: 9, text: "Pill"))
+        let placedNo = session.place(WhiteboardMark(
+            id: "no", kind: .label, displayID: display.displayID, origin: blockedAnchor, text: "No"))
+        let placedOff = session.place(WhiteboardMark(
+            id: "off", kind: .label, displayID: display.displayID, origin: WhiteboardPoint(x: -40, y: 80), text: "Off"))
+        #expect(placedBlock)
+        #expect(placedHi)
+        #expect(placedBadge)
+        #expect(placedPill)
+        #expect(placedNo)
+        #expect(placedOff)
+
+        let marks = session.presentedMarks()
+        let hiBounds = marks.first { $0.id == "hi" }?.bounds
+        let badgeBounds = marks.first { $0.id == "badge" }?.bounds
+        let pillBounds = marks.first { $0.id == "pill" }?.bounds
+        let blocked = marks.first { $0.id == "no" }?.bounds
+        let off = marks.first { $0.id == "off" }?.bounds
+        let glass = WhiteboardRect(x: 0, y: 0, width: display.width, height: display.height)
+        #expect(hiBounds != nil)
+        #expect(badgeBounds != nil)
+        #expect(pillBounds != nil)
+        #expect(blocked != nil)
+        #expect(off != nil)
+        if let hiBounds {
+            #expect(abs(hiBounds.x - (120 - hi.width / 2)) < 0.01)
+            #expect(abs(hiBounds.y - (140 - WhiteboardLabelPlacement.gap - hi.height)) < 0.01)
+            #expect(glass.contains(hiBounds))
+        }
+        if let badgeBounds {
+            #expect(abs(badgeBounds.x - (360 - badgeText.width / 2)) < 0.01)
+            #expect(abs(badgeBounds.y - (180 - WhiteboardLabelPlacement.gap - badgeText.height)) < 0.01)
+        }
+        if let pillBounds {
+            #expect(abs(pillBounds.x - (360 - pillText.width / 2)) < 0.01)
+            #expect(abs(pillBounds.y - (320 - WhiteboardLabelPlacement.gap - pillText.height)) < 0.01)
+        }
+        if let blocked {
+            #expect(abs(blocked.x - above.x) < 0.01)
+            #expect(abs(blocked.y - (blockedAnchor.y + WhiteboardLabelPlacement.gap)) < 0.01)
+        }
+        if let off {
+            #expect(glass.contains(off))
+            #expect(off.x >= -0.001)
+        }
+        let before = marks.first { $0.id == "hi" }?.bounds
+        session.setReduceMotion(true)
+        let after = session.presentedMarks().first { $0.id == "hi" }?.bounds
+        #expect(before == after)
+    }
+
+    @Test func explanationDraftUsesOnlyAllowedGeometryKeys() {
+        let rectangle = WhiteboardMark(
+            id: "rect", kind: .rectangle, displayID: 1, origin: WhiteboardPoint(x: 10, y: 20),
+            size: WhiteboardSize(width: 40, height: 24), radius: 0)
+        let arrow = WhiteboardMark(
+            id: "arrow", kind: .arrow, displayID: 1, size: WhiteboardSize(width: 12, height: 12),
+            points: [WhiteboardPoint(x: 0, y: 0), WhiteboardPoint(x: 30, y: 10)])
+        let label = WhiteboardMark(
+            id: "label", kind: .label, displayID: 1, origin: WhiteboardPoint(x: 4, y: 6),
+            size: WhiteboardSize(width: 40, height: 18), radius: 6, text: "Hello")
+        let connector = WhiteboardMark(
+            id: "link", kind: .connector, displayID: 1,
+            points: [WhiteboardPoint(x: 0, y: 0), WhiteboardPoint(x: 8, y: 8)],
+            fromID: "rect", toID: "arrow")
+        let ink = WhiteboardMark(
+            id: "ink", kind: .ink, displayID: 1,
+            points: [WhiteboardPoint(x: 0, y: 0), WhiteboardPoint(x: 8, y: 4), WhiteboardPoint(x: 12, y: 9)],
+            radius: 4)
+        let rectangleDraft = WhiteboardExplanationDraft(mark: rectangle)
+        let arrowDraft = WhiteboardExplanationDraft(mark: arrow)
+        let labelDraft = WhiteboardExplanationDraft(mark: label)
+        let connectorDraft = WhiteboardExplanationDraft(mark: connector)
+        let inkDraft = WhiteboardExplanationDraft(mark: ink)
+        #expect(rectangleDraft?.kind == "roundedRectangle")
+        #expect(rectangleDraft?.space == "canvas")
+        #expect(rectangleDraft?.geometryKeys == Set(["size"]))
+        #expect(rectangleDraft?.size?.x == 40)
+        #expect(rectangleDraft?.size?.y == 24)
+        #expect(rectangleDraft?.size?.z == 0)
+        #expect(arrowDraft?.kind == "arrow")
+        #expect(arrowDraft?.space == "canvas")
+        #expect(arrowDraft?.geometryKeys == Set(["points"]))
+        #expect(arrowDraft?.points?.count == 2)
+        #expect(arrowDraft?.points?.allSatisfy { $0.z == 0 } == true)
+        #expect(arrowDraft?.size == nil)
+        #expect(labelDraft?.kind == "label")
+        #expect(labelDraft?.space == "canvas")
+        #expect(labelDraft?.geometryKeys.isEmpty == true)
+        #expect(connectorDraft?.kind == "connector")
+        #expect(connectorDraft?.space == "canvas")
+        #expect(connectorDraft?.geometryKeys == Set(["fromID", "toID"]))
+        #expect(connectorDraft?.fromID == "rect")
+        #expect(connectorDraft?.toID == "arrow")
+        #expect(connectorDraft?.points == nil)
+        #expect(inkDraft?.kind == "path")
+        #expect(inkDraft?.space == "canvas")
+        #expect(inkDraft?.geometryKeys == Set(["points"]))
+        #expect((inkDraft?.points?.count ?? 0) >= 2)
+        #expect(inkDraft?.points?.allSatisfy { $0.z == 0 } == true)
+        #expect(inkDraft?.radius == nil)
+
+        let highlight = WhiteboardMark(
+            id: "wash", kind: .highlight, displayID: 1, origin: WhiteboardPoint(x: 2, y: 3),
+            size: WhiteboardSize(width: 20, height: 10), radius: 4)
+        let highlightDraft = WhiteboardExplanationDraft(mark: highlight)
+        #expect(highlightDraft?.geometryKeys == Set(["radius", "size"]))
+        #expect(highlightDraft?.size?.z == 0)
+        let pill = WhiteboardMark(id: "pill", kind: .pill, displayID: 1, radius: 14, text: "Pill")
+        let pillDraft = WhiteboardExplanationDraft(mark: pill)
+        #expect(pillDraft?.kind == "badge")
+        #expect(pillDraft?.geometryKeys == Set(["radius"]))
+        #expect(pillDraft?.radius == 14)
+        let ellipse = WhiteboardMark(
+            id: "ellipse", kind: .ellipse, displayID: 1, origin: .zero, size: WhiteboardSize(width: 40, height: 20))
+        let ellipseDraft = WhiteboardExplanationDraft(mark: ellipse)
+        #expect(ellipseDraft?.kind == "path")
+        #expect(ellipseDraft?.geometryKeys == Set(["points"]))
+        #expect((ellipseDraft?.points?.count ?? 0) >= 2)
+
+        #expect(WhiteboardExplanationDraft(mark: WhiteboardMark(
+            id: "flat", kind: .rectangle, displayID: 1, size: WhiteboardSize(width: 0, height: 10))) == nil)
+        #expect(WhiteboardExplanationDraft(mark: WhiteboardMark(
+            id: "short", kind: .arrow, displayID: 1, points: [WhiteboardPoint(x: 0, y: 0)])) == nil)
+        #expect(WhiteboardExplanationDraft(mark: WhiteboardMark(
+            id: "same", kind: .arrow, displayID: 1,
+            points: [WhiteboardPoint(x: 1, y: 1), WhiteboardPoint(x: 1, y: 1)])) == nil)
+        #expect(WhiteboardExplanationDraft(mark: WhiteboardMark(
+            id: "dot", kind: .point, displayID: 1, radius: 0)) == nil)
+        #expect(WhiteboardExplanationDraft(mark: WhiteboardMark(
+            id: "loop", kind: .connector, displayID: 1, fromID: "rect", toID: "rect")) == nil)
     }
 
     @Test func revealFollowsArcLengthAndReducedMotionSnaps() {
