@@ -49,6 +49,14 @@ GROUPS = {
         core("JSONValue.swift", "Present/TalkDraw.swift", "VoiceVisual/VoiceVisualScene.swift", "VoiceVisual/VoiceVisualFakeClock.swift", "VoiceVisual/VoiceVisualFixtures.swift", "VoiceVisual/VoiceVisualExplain.swift"),
         tests("VoiceVisualSceneTests", "VoiceVisualFixtureTests", "VoiceVisualExplainTests"),
     ),
+    "card-playhead": (
+        core("Present/TalkDraw.swift", "Present/ExplainBeatSchedule.swift", "Present/TTSCardPlayhead.swift",
+             "Present/MusicCardDraw.swift", "Present/VoiceChoiceDraw.swift", "Present/VoiceCuesDraw.swift",
+             "Present/VoiceGlowDraw.swift", "Present/VoiceStyleDraw.swift", "Present/VoiceKeyDraw.swift",
+             "Present/VoiceTuneDraw.swift", "Present/VoiceDesignDraw.swift", "Present/VoiceTryDraw.swift",
+             "Present/CloudVoiceDraw.swift"),
+        tests("TTSCardPlayheadTests"),
+    ),
     "roadster-visuals": (
         core("Explanation/ExplanationProtocol.swift", "Explanation/ExplanationReducer.swift",
              "Explanation/ExplanationModel3D.swift", "Explanation/ExplanationModelReducer.swift",
@@ -145,7 +153,7 @@ GROUPS = {
         tests("WalkthroughRevisionTests", "SpeechTimelineTests", "MacActionNumberTests", "AssistantBeamTests", "DisplayAnimationPolicyTests", "DriveStepBeatTests"),
     ),
     "explain-showcase": (
-        core("Present/TalkDraw.swift", "Present/ExplainShowcase.swift", "Present/ResearchSourceDraw.swift", "Present/LocalAnswerDraw.swift",
+        core("Present/TalkDraw.swift", "Present/ExplainBeatSchedule.swift", "Present/ExplainShowcase.swift", "Present/ResearchSourceDraw.swift", "Present/LocalAnswerDraw.swift",
              "Present/TodoListDraw.swift", "Present/CalendarEventDraw.swift", "Present/AgentStartDraw.swift",
              "Present/TodayBoardDraw.swift", "Present/RoutineSavedDraw.swift",              "Present/MemoryKeptDraw.swift",
              "Present/WatchDraw.swift", "Present/TimerDraw.swift",              "Present/ProjectOpenDraw.swift",

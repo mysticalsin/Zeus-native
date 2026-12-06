@@ -1715,7 +1715,7 @@ extension VoiceTurnController {
         let word = voiceChoiceWord()
         let line = VoiceChoiceAsk.line(word: word)
         let plan = VoiceChoiceDraw.plan(word: word)
-        deliverExplainPlan(plan, line: line, speak: speak)
+        deliverCardPlayhead(plan, kind: .voice, line: line, title: "Voice", speak: speak)
     }
 
     /// The same choice the Speaks with menu shows. A key is not read.
@@ -2196,7 +2196,7 @@ extension VoiceTurnController {
         let words = voiceCueWords()
         let line = VoiceCuesAsk.line(words: words)
         let plan = VoiceCuesDraw.plan(words: words)
-        deliverExplainPlan(plan, line: line, speak: speak)
+        deliverCardPlayhead(plan, kind: .voice, line: line, title: "Voice", speak: speak)
     }
 
     /// Listening, stopped, the answer, then an error, for each cue that is on. Unset values follow the page default, on.
@@ -2817,7 +2817,7 @@ extension VoiceTurnController {
         let parts = voiceGlowParts()
         let line = VoiceGlowAsk.line(work: parts.work, color: parts.color)
         let plan = VoiceGlowDraw.plan(work: parts.work, color: parts.color)
-        deliverExplainPlan(plan, line: line, speak: speak)
+        deliverCardPlayhead(plan, kind: .voice, line: line, title: "Glow", speak: speak)
     }
 
     /// On or off, and the color menu. An unset switch is on. An unknown stored color is Colorful, the same as the menu.
@@ -3136,7 +3136,7 @@ extension VoiceTurnController {
         let parts = voiceStyleParts()
         let line = VoiceStyleAsk.line(speak: parts.speak, tone: parts.tone, orb: parts.orb, effect: parts.effect)
         let plan = VoiceStyleDraw.plan(speak: parts.speak, tone: parts.tone, orb: parts.orb, effect: parts.effect)
-        deliverExplainPlan(plan, line: line, speak: speak)
+        deliverCardPlayhead(plan, kind: .voice, line: line, title: "Tone", speak: speak)
     }
 
     /// Spoken replies, personality, the orb, and the Ultron effect. An unknown personality is Ultron. An unknown orb is Mascot.

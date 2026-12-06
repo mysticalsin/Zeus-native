@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1430",
+      "failure": "Music and voice cards stepped on a 0.7 s wall gap, so a later card could show before that word was heard, and a pause or cancel could not hold the playhead.",
+      "features": ["F09", "F11"],
+      "check": "portable-card-playhead",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/TTSCardPlayheadTests.swift",
+        "function": "alignmentRevealsTheMusicCardAheadOfSampleCounts"
+      }
     }
   ]
 }

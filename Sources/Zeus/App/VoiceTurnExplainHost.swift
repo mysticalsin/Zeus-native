@@ -80,6 +80,77 @@ extension VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: plan.boltCaption(at: elapsed))
     }
 
+    /// Music and voice cards. Later beats wait for a sample boundary.
+    /// The 0.7 s explain gap does not reveal them.
+    @discardableResult
+    func deliverCardPlayhead<Plan: ExplainDrawPlan>(
+        _ plan: Plan,
+        kind: TTSCardKind,
+        line: String,
+        title: String,
+        speak: Bool
+    ) -> TurnResult {
+        buddy.idle()
+        showCardPlayhead(plan, kind: kind, line: line, title: title, speak: speak)
+        if speak { say(line) } else { buddy.showCaption(line); buddy.hideCaption() }
+        if let sync = cardPlayhead {
+            buddy.showCaption(TTSCardPlayheadSync.caption(draw: plan.draw, revealed: sync.revealedBeats(), title: title))
+        }
+        return TurnResult(spoken: line)
+    }
+
+    /// Draws the title beat now. A later card appears from `noteCardBoundary`.
+    func showCardPlayhead<Plan: ExplainDrawPlan>(
+        _ plan: Plan,
+        kind: TTSCardKind,
+        line: String,
+        title: String,
+        speak: Bool
+    ) {
+        clearDrawingForNewTurn()
+        guard let sync = try? TTSCardPlayhead(
+            kind: kind, spoken: line, indexes: plan.schedule.indexes,
+            marks: [], audibleSamples: nil) else { return }
+        let shot = illustrationShot()
+        let draw = ExplainShowcase.scaled(plan.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let token = UUID()
+        guard presenter.begin(draw, shot: shot, token: token) else { return }
+        drawActive = true
+        explainBegan = Date()
+        cardPlayhead = sync
+        cardDraw = plan.draw
+        cardTitle = title
+        cardToken = token
+        cardShot = shot
+        let revealed = sync.revealedBeats()
+        for beat in revealed { presenter.reveal(sentence: beat, token: token) }
+        if let bolt = TTSCardPlayheadSync.bolt(draw: plan.draw, revealed: revealed) {
+            buddy.flight(
+                to: boltScreen(bolt, shot: shot),
+                label: TTSCardPlayheadSync.caption(draw: plan.draw, revealed: revealed, title: title))
+        }
+        explainReveal = Task { @MainActor [weak self] in
+            guard let self else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+    }
+
+    /// Applies one speech boundary to the open music or voice card.
+    /// A stale epoch, a pause, or a sample past the audible length leaves the cards where they are.
+    func noteCardBoundary(beat: Int, sample: Int, source: TTSCardTimingSource) {
+        guard var sync = cardPlayhead, let token = cardToken, let shot = cardShot, let draw = cardDraw else { return }
+        let boundary = TTSCardBoundary(beat: beat, sample: sample, source: source, epoch: sync.epoch)
+        guard sync.apply(boundary) else { return }
+        cardPlayhead = sync
+        let revealed = sync.revealedBeats()
+        for beat in revealed { presenter.reveal(sentence: beat, token: token) }
+        let caption = TTSCardPlayheadSync.caption(draw: draw, revealed: revealed, title: cardTitle)
+        if let bolt = TTSCardPlayheadSync.bolt(draw: draw, revealed: revealed) {
+            buddy.flight(to: boltScreen(bolt, shot: shot), label: caption)
+        }
+        buddy.showCaption(caption)
+    }
+
     /// Standard delivery for explain cards: idle buddy, draw beats, speak/caption, then set beat-0 caption.
     @discardableResult
     func deliverExplainPlan<Plan: ExplainDrawPlan>(_ plan: Plan, line: String, speak: Bool) -> TurnResult {

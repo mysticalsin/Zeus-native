@@ -493,7 +493,7 @@ extension VoiceTurnController {
         let parts = voiceKeyParts()
         let line = VoiceKeyAsk.line(eleven: parts.eleven, openAI: parts.openAI, gemini: parts.gemini)
         let plan = VoiceKeyDraw.plan(eleven: parts.eleven, openAI: parts.openAI, gemini: parts.gemini)
-        deliverExplainPlan(plan, line: line, speak: speak)
+        deliverCardPlayhead(plan, kind: .voice, line: line, title: "Keys", speak: speak)
     }
 
     /// The saved flags the voice page already shows. Reading them does not save, remove, or speak a key.
@@ -551,7 +551,7 @@ extension VoiceTurnController {
         let parts = voiceTuneParts()
         let line = VoiceTuneAsk.line(quality: parts.quality, effect: parts.effect, pace: parts.pace)
         let plan = VoiceTuneDraw.plan(quality: parts.quality, effect: parts.effect, pace: parts.pace)
-        deliverExplainPlan(plan, line: line, speak: speak)
+        deliverCardPlayhead(plan, kind: .voice, line: line, title: "Tune", speak: speak)
     }
 
     /// The quality menu, the effect percent, and the Kokoro pace. Reading them does not play a voice or open a key.
@@ -1181,7 +1181,7 @@ extension VoiceTurnController {
         let parts = cloudVoiceParts()
         let line = CloudVoiceAsk.line(openAI: parts.openAI, gemini: parts.gemini)
         let plan = CloudVoiceDraw.plan(openAI: parts.openAI, gemini: parts.gemini)
-        deliverExplainPlan(plan, line: line, speak: speak)
+        deliverCardPlayhead(plan, kind: .voice, line: line, title: "Cast", speak: speak)
     }
 
     /// The named voices the pickers show. No key means none. A retired OpenAI model means ended. Nothing is played.

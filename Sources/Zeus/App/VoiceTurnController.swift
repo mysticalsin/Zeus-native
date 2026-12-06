@@ -44,6 +44,14 @@ final class VoiceTurnController {
     /// Later explain beats. Cancelled when the next turn clears the drawing.
     var explainReveal: Task<Void, Never>?
 
+    /// Sample playhead for the music card or a voice card on this turn.
+    /// A wall-clock gap does not advance it.
+    var cardPlayhead: TTSCardPlayhead?
+    var cardDraw: TalkDraw?
+    var cardTitle = ""
+    var cardToken: UUID?
+    var cardShot: ScreenShot?
+
     /// Sentence start times for the explain pen. Nil until that sentence's audio starts.
     private var explainAudioStarts: [TimeInterval?] = [nil, nil, nil]
 
@@ -269,6 +277,12 @@ final class VoiceTurnController {
         explainReveal?.cancel()
         explainReveal = nil
         explainAudioStarts = [nil, nil, nil]
+        cardPlayhead?.cancel()
+        cardPlayhead = nil
+        cardDraw = nil
+        cardTitle = ""
+        cardToken = nil
+        cardShot = nil
         guard drawActive else { return }
         drawActive = false
         presenter.clear()
