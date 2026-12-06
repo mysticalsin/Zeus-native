@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1754",
+      "failure": "An explanation that was not a mark on a captured control had no see-through glass board. Reduce Motion had no zero-fade plan, and a dismissed or stale turn could draw on the old board again.",
+      "features": ["F09"],
+      "check": "portable-glass-whiteboard",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/GlassWhiteboardHostTests.swift",
+        "function": "reducedMotionSnapsAndAStaleOrDismissedTurnCannotReturn"
+      }
     }
   ]
 }
