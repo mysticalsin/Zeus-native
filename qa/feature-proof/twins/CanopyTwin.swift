@@ -26,11 +26,17 @@ func runCanopy() -> [CaseReport] {
     var clear = CanopyNotchOffer()
     let admitted = clear.offer(show(.connected), visible: .none)
     let direct = CanopySlot.offer(show(.connected), over: .none)
+    let clearWords = CanopySlot.dropReadout(show(.connected, name: "Secret Buds"), over: .none, note: "Secret Buds")
+    let emptyWords = CanopySlot.dropReadout(show(.levels, name: "Secret Buds"), over: .none)
+    let elsewhereWords = CanopySlot.dropReadout(show(.levels, name: "Secret Buds"), over: .other, note: "\u{200B}")
     record(
         &cases, "canopy.connect-over-clear",
         admitted == direct && admitted.shown && admitted.duration == 4 && admitted.queued == 0
             && admitted.occupant == .earbuds(id: "bud-1", name: "Quiet", connected: true)
-            && clear.occupant == admitted.occupant,
+            && clear.occupant == admitted.occupant
+            && clearWords == "" && !clearWords.contains("Secret")
+            && emptyWords == "Empty" && !emptyWords.contains("Secret")
+            && elsewhereWords == "Elsewhere \u{200B}",
         "shown 4s queued 0"
     )
 
@@ -39,8 +45,11 @@ func runCanopy() -> [CaseReport] {
     for cue in EarbudsProtectedCue.allCases {
         let decision = protectedGate.offer(show(.connected), visible: .protected(cue))
         let directDecision = CanopySlot.offer(show(.connected), over: .protected(cue))
+        let held = CanopySlot.dropReadout(show(.connected, name: "Secret Buds"), over: .protected(cue), note: "Secret Buds")
+        let blankHeld = CanopySlot.dropReadout(show(.connected, id: " ", name: "Secret Buds"), over: .protected(cue))
         if decision != directDecision || decision.shown || decision.queued != 0
-            || decision.occupant != .protected(cue) || protectedGate.occupant != .none {
+            || decision.occupant != .protected(cue) || protectedGate.occupant != .none
+            || held != "" || held.contains("Secret") || blankHeld != "Blank" {
             protectedOK = false
         }
     }
@@ -59,6 +68,8 @@ func runCanopy() -> [CaseReport] {
         && after == directAfter && levels.shown && levels.duration == 4 && gone.shown && gone.duration == 3
         && gone.occupant == .earbuds(id: "bud-1", name: "Quiet", connected: false)
         && after.shown == false && after.queued == 0 && after.occupant == gone.occupant
+        && CanopySlot.dropReadout(show(.levels, name: "Secret Buds"), over: gone.occupant) == "Disconnected"
+        && CanopySlot.dropReadout(show(.levels, name: "Secret Buds"), over: directConnected.occupant) == ""
     record(&cases, "canopy.levels-then-disconnect-blocks-levels", journeyOK, "shown shown shown refused queued 0")
 
     var same = CanopyNotchOffer()
@@ -68,7 +79,8 @@ func runCanopy() -> [CaseReport] {
     let directJumped = CanopySlot.offer(show(.levels, id: "bud-2"), over: other)
     record(
         &cases, "canopy.levels-same-id-only",
-        jumped == directJumped && jumped.shown == false && jumped.occupant == other && same.occupant == other,
+        jumped == directJumped && jumped.shown == false && jumped.occupant == other && same.occupant == other
+            && CanopySlot.dropReadout(show(.levels, id: "bud-2", name: "Secret Buds"), over: other) == "Other device",
         "other id refused"
     )
 
@@ -76,7 +88,8 @@ func runCanopy() -> [CaseReport] {
     let blank = blankGate.offer(show(.connected, id: " \n"), visible: .none)
     record(
         &cases, "canopy.blank-id-refused",
-        blank.shown == false && blank.occupant == .none && blankGate.occupant == .none,
+        blank.shown == false && blank.occupant == .none && blankGate.occupant == .none
+            && CanopySlot.dropReadout(show(.connected, id: " \n", name: "Secret Buds"), over: .none, note: "\u{3000}") == "Blank \u{3000}",
         "blank dropped"
     )
 
@@ -85,7 +98,8 @@ func runCanopy() -> [CaseReport] {
     record(
         &cases, "canopy.zero-width-id-kept",
         kept.shown && kept.occupant == .earbuds(id: "\u{200B}bud-1", name: "Quiet", connected: true)
-            && keptGate.occupant == kept.occupant,
+            && keptGate.occupant == kept.occupant
+            && CanopySlot.dropReadout(show(.connected, id: "\u{200B}bud-1", name: "Secret Buds"), over: .none) == "",
         "zero-width id kept"
     )
 
