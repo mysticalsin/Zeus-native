@@ -246,6 +246,69 @@ import Testing
         #expect(confirmed.session.machine.receipts == [WalkthroughMachine.Receipt(stepID: "outline", clickVerified: false, confirmedByUser: true, skipped: false)])
     }
 
+    @Test func aDeviceJourneyStaysPutUntilTheRegroundedPress() {
+        let composer = button("composer", frame: composerFrame)
+        let send = button("send", frame: sendFrame, label: "Send")
+        let device = shot(controls: [composer, send], voiceOver: true, reduceMotion: true)
+        let started = WalkthroughAXVerifier.start(guide(), device: device)
+        #expect(started.voiceOverAnnouncement == "Click the Message Zeus composer. Shown at once. Pause, skip, back, or cancel from the keyboard.")
+        #expect(started.reduceMotionImmediate)
+        var session = started.session
+        let revision = session.machine.revision
+
+        let hover = WalkthroughAXVerifier.observe(session, WalkthroughAXVerifier.Observation(
+            before: device, after: device, stimulus: .hover(composerFrame.center), stepRevision: revision))
+        session = hover.session
+        #expect(session.machine.receipts.isEmpty)
+        #expect(session.machine.index == 0)
+
+        let wrong = observe(session, stimulus: .axPress(controlID: "share"), revision: revision, extra: [share()])
+        session = wrong.session
+        #expect(session.machine.receipts.isEmpty)
+
+        let scrolled = observe(session, stimulus: .scroll, revision: revision, extra: [share()])
+        session = scrolled.session
+        #expect(session.machine.receipts.isEmpty)
+
+        let window = WalkthroughAXVerifier.observe(session, WalkthroughAXVerifier.Observation(
+            before: device, after: shot(controls: [composer, send], window: "other"),
+            stimulus: .windowChanged("other"), stepRevision: revision))
+        session = window.session
+        #expect(session.machine.receipts.isEmpty)
+        if case .recovering(.windowChanged) = session.machine.phase {} else { Issue.record("a window change stays on the step") }
+
+        let duringWindow = observe(session, stimulus: .axPress(controlID: "composer"), revision: revision)
+        session = duringWindow.session
+        #expect(session.machine.receipts.isEmpty)
+        #expect(session.machine.index == 0)
+
+        let sideComposer = button("composer", frame: sideFrame, display: "side")
+        let sideShot = shot(revision: 4, controls: [sideComposer, button("send", frame: sideFrame, display: "side", label: "Send")],
+                            voiceOver: true, reduceMotion: true)
+        let grounded = WalkthroughAXVerifier.observe(session, WalkthroughAXVerifier.Observation(
+            before: sideShot, after: sideShot, stimulus: .settle, stepRevision: session.machine.revision))
+        session = grounded.session
+        #expect(session.machine.receipts.isEmpty)
+        #expect(session.ground?.displayID == "side")
+        #expect(session.machine.phase == .guiding)
+        #expect(session.machine.current?.target?.captureRevision == 4)
+
+        let press = WalkthroughAXVerifier.observe(session, WalkthroughAXVerifier.Observation(
+            before: sideShot, after: sideShot, stimulus: .axPress(controlID: "composer"),
+            stepRevision: session.machine.revision))
+        #expect(press.session.machine.receipts.count == 1)
+        #expect(press.session.machine.receipts.first?.clickVerified == true)
+        #expect(press.session.machine.index == 1)
+        #expect(press.voiceOverAnnouncement?.contains("Click Send.") == true)
+        #expect(press.reduceMotionImmediate)
+
+        let again = WalkthroughAXVerifier.observe(press.session, WalkthroughAXVerifier.Observation(
+            before: sideShot, after: sideShot, stimulus: .axPress(controlID: "composer"),
+            stepRevision: session.machine.revision))
+        #expect(again.session.machine.receipts.count == 1)
+        #expect(again.session.machine.index == 1)
+    }
+
     @Test func ringToleranceIs24PointsOnRetinaAnd48On4K() {
         #expect(WalkthroughAXVerifier.ringPoints(scale: 2, width: 1440) == 24)
         #expect(WalkthroughAXVerifier.ringPoints(scale: 1, width: 1920) == 24)
