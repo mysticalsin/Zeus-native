@@ -9575,6 +9575,36 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1417",
+      "failure": "A phrase-timed Message Zeus outline smoothstepped for 400 ms while Reduce Motion was on, because the panel asked for the moving trim.",
+      "features": ["F09"],
+      "check": "portable-composer-outline",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ComposerOutlineFixtureTests.swift",
+        "function": "reducedMotionSnapsAtThePhraseInsteadOfSmoothstepping"
+      }
+    },
+    {
+      "id": "REG-1418",
+      "failure": "Moving the composer dropped the phrase cue, the pointer color, and follow-up retention, so the outline came back as a static red fallback.",
+      "features": ["F09"],
+      "check": "portable-composer-outline",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ComposerOutlineFixtureTests.swift",
+        "function": "aMovedComposerKeepsThePhraseCueAndThePointerColor"
+      }
+    },
+    {
+      "id": "REG-1419",
+      "failure": "The composer scene mark could cover the field, claim a send, or claim the stroke matched spoken audio.",
+      "features": ["F09"],
+      "check": "portable-composer-outline",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ComposerOutlineFixtureTests.swift",
+        "function": "theSceneMarkMatchesTheClickThroughOutlineAndDoesNotSend"
+      }
     }
   ]
 }
