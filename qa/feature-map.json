@@ -457,7 +457,7 @@
       "kind": "portable",
       "tier": "contract",
       "group": "assistant-guidance",
-      "scope": "Screenshot walkthrough verification, approval and app-control gates, scene snapshot save/load/conflict, and memory, job, routine, and result-card records. No overlay, capture, microphone, network, or live app control."
+      "scope": "Screenshot walkthrough verification, synthetic top bar, music, whiteboard, and HeyClicky paths, approval and app-control gates, scene snapshot save/load/conflict, and memory, job, routine, and result-card records. No overlay, capture, microphone, network, live app control, or opened window."
     },
     {
       "id": "portable-mac-utilities",
@@ -3250,6 +3250,29 @@
             {
               "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
               "function": "unscopedAccessibilityDoesNotRun"
+            }
+          ]
+        },
+        {
+          "id": "F09.walkthrough-paths",
+          "check": "portable-assistant-guidance",
+          "acceptance": "A synthetic walkthrough of the default top-bar row, the Music page, the whiteboard ink contract, and a HeyClicky ring advances once after a verified observation. A pointer inside the control, including a HeyClicky ring and empty whiteboard glass, does not create a click receipt. Next is absent for a source that cannot skip. A music step does not run a player script. The whiteboard path keeps the host closed. Reduced motion is immediate. This does not open a window.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughPathTests.swift",
+              "function": "topbarJourneyAdvancesOncePerVerifiedTab"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughPathTests.swift",
+              "function": "musicJourneyDoesNotPlayAndOmitsNextOnChrome"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughPathTests.swift",
+              "function": "whiteboardJourneyKeepsEmptyGlassAndDoesNotOpenAPanel"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughPathTests.swift",
+              "function": "heyClickyRingClickDoesNotBecomeAWalkthroughReceipt"
             }
           ]
         },

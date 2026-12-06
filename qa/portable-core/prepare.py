@@ -305,12 +305,14 @@ GROUPS = {
     # Foundation only. Screenshot walkthrough verification, approval gates, scene snapshots,
     # and the memory, job, and routine records. No overlay, capture, microphone, or network.
     "assistant-guidance": (
-        core("Walkthrough/WalkthroughMachine.swift", "Policy/PolicyEngine.swift", "Policy/ApprovalLedger.swift",
+        core("Walkthrough/WalkthroughMachine.swift", "Walkthrough/WalkthroughPaths.swift",
+             "TopBar/GlanceTopBar.swift", "TopBar/MotionTokens.swift",
+             "Policy/PolicyEngine.swift", "Policy/ApprovalLedger.swift",
              "Persistence/SceneSnapshotStore.swift", "Persistence/AssistantMemoryGate.swift",
              "Persistence/AssistantJobLedger.swift", "Persistence/AssistantRoutineGate.swift",
              "Persistence/GuidancePrivacyLog.swift",
              "UserMemory.swift", "Intent/Utterance.swift", "Intent/WakePhrase.swift", "ZeusPaths.swift"),
-        tests("WalkthroughMachineTests", "PolicyEngineTests", "SceneSnapshotStoreTests",
+        tests("WalkthroughMachineTests", "WalkthroughPathTests", "PolicyEngineTests", "SceneSnapshotStoreTests",
               "AssistantRecordsTests"),
     ),
     # Optional: the Linux Foundation replaceItemAt limitation affects persistence tests here.
@@ -449,7 +451,7 @@ def prepare(output, group, *, platform_name=None):
         target.write_bytes(data)
         manifest["files"].append({"source": source, "sha256": digest(data)})
     write_excerpts(root, group, manifest)
-    compatibility = group in ("recordly-geometry", "buddy", "pointing", "scribe", "agent-choice-dismiss") and platform_name == "linux"
+    compatibility = group in ("recordly-geometry", "buddy", "pointing", "scribe", "agent-choice-dismiss", "assistant-guidance") and platform_name == "linux"
     extra_target = ''
     products = ''
     core_dependencies = '[]'

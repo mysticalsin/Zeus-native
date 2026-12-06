@@ -9575,6 +9575,46 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1151",
+      "failure": "A pointer on a top-bar tab was stored as a completed walkthrough click, or a second observation of the same revision advanced the next tab.",
+      "features": ["F09"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughPathTests.swift",
+        "function": "topbarJourneyAdvancesOncePerVerifiedTab"
+      }
+    },
+    {
+      "id": "REG-1152",
+      "failure": "A music walkthrough ran a player script, or included Next for a source that cannot skip.",
+      "features": ["F09"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughPathTests.swift",
+        "function": "musicJourneyDoesNotPlayAndOmitsNextOnChrome"
+      }
+    },
+    {
+      "id": "REG-1153",
+      "failure": "Empty whiteboard glass, or a mark shorter than 4 points, completed the stroke step, or the portable path opened a panel.",
+      "features": ["F09"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughPathTests.swift",
+        "function": "whiteboardJourneyKeepsEmptyGlassAndDoesNotOpenAPanel"
+      }
+    },
+    {
+      "id": "REG-1154",
+      "failure": "A HeyClicky ring click was stored as a verified walkthrough receipt.",
+      "features": ["F09"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughPathTests.swift",
+        "function": "heyClickyRingClickDoesNotBecomeAWalkthroughReceipt"
+      }
     }
   ]
 }
