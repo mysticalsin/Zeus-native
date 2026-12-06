@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1417",
+      "failure": "The whiteboard veil took clicks, or the glass board entered the menu-bar band. The host must stay click-through and keep the board inside the usable area.",
+      "features": ["F09"],
+      "check": "portable-glass-whiteboard",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/GlassWhiteboardHostTests.swift",
+        "function": "theVeilStaysClickThroughAndTheBoardClearsTheMenuBar"
+      }
     }
   ]
 }

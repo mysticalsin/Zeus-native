@@ -729,6 +729,13 @@
       "scope": "Section 13 visual rules, a general ExplainSceneBuilder for arbitrary explanation requests, and Roadster fixture A as the golden regression. The builder and the fixture share ExplainScenePlayer and the same path, arrow, card, and highlight primitives. No new geometry kind, no TalkDraw fork, no URL fetch, no live provider, no SceneKit, no capture, and no hardware frame-time claim."
     },
     {
+      "id": "portable-glass-whiteboard",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "glass-whiteboard",
+      "scope": "Pure placement for a transparent glass whiteboard overlay: a full-display click-through veil, a glass board kept out of the supplied menu bar and dock bands, Reduce Transparency and Reduce Motion, and canvas points mapped into the board. No window, no blur measurement, no capture, and no reference-recording parity."
+    },
+    {
       "id": "native-ExplanationAudioTests",
       "kind": "native-fixture",
       "tier": "native-integration",
@@ -5604,6 +5611,29 @@
             {
               "file": "Tests/ZeusCoreTests/ExplainSceneBuilderTests.swift",
               "function": "anArbitraryRequestBuildsTheSamePrimitivesAsTheRoadsterFixture"
+            }
+          ]
+        },
+        {
+          "id": "F09.glass-whiteboard",
+          "check": "portable-glass-whiteboard",
+          "acceptance": "GlassWhiteboardHost places a transparent panel on each usable display. The veil covers that display and stays click-through. The glass board is centered in the usable area and does not enter the supplied menu-bar or dock bands. Reduce Transparency drops the frost and fills the board solid. Reduce Motion sets the fade to zero. Canvas points map into the board content with a top-left origin. A non-finite display, a negative band, a duplicate id, or an area too small is refused. The host does not become key, capture the screen, or perform a click. Strokes and the accessibility caption stay inside their limits. This does not open a window, measure a blur, or claim reference-recording parity.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/GlassWhiteboardHostTests.swift",
+              "function": "theVeilStaysClickThroughAndTheBoardClearsTheMenuBar"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GlassWhiteboardHostTests.swift",
+              "function": "reduceTransparencyDropsTheFrostAndReduceMotionDropsTheFade"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GlassWhiteboardHostTests.swift",
+              "function": "canvasPointsLandInTheBoardAndBadDisplaysAreRefused"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GlassWhiteboardHostTests.swift",
+              "function": "strokesAndTheCaptionStayInsideTheirLimits"
             }
           ]
         }
