@@ -97,6 +97,17 @@ public enum TopBarIconStripLayout {
             guard let first = origins.first, let last = origins.last, let slot = slotWidths.last else { return 0...0 }
             return first...(last + slot)
         }
+
+        /// Hit rectangles that tile the strip. Each icon keeps its ink at `origins`, and the gap after it
+        /// belongs to that icon, so a click between logos lands on one and the last icon still ends on the
+        /// trailing edge instead of being clipped.
+        public var hitSlots: [(origin: CGFloat, width: CGFloat)] {
+            guard !origins.isEmpty else { return [] }
+            return origins.indices.map { index in
+                let end = index + 1 < origins.count ? origins[index + 1] : width
+                return (origins[index], max(0, end - origins[index]))
+            }
+        }
     }
 }
 

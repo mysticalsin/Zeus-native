@@ -44,6 +44,13 @@ struct TopBarIconStripTests {
         }
         // Distribution does not resize the logos; only the gaps grow.
         #expect(placed.slotWidths == widths)
+        let hits = placed.hitSlots
+        #expect(hits.count == tabs.count)
+        #expect(Double(hits[0].origin) == 0)
+        #expect(abs(Double(hits[hits.count - 1].origin + hits[hits.count - 1].width) - Double(inner)) < 0.01)
+        var covered: CGFloat = 0
+        for hit in hits { covered += hit.width }
+        #expect(abs(Double(covered) - Double(inner)) < 0.01, "hit slots tile the bar with no clipped tail")
     }
 
     @Test func earbudsLeaveRoomAndTheIconsStillSeparate() {

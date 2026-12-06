@@ -444,14 +444,14 @@ private struct DistributedIconStrip: Layout {
         let widths = subviews.map { $0.sizeThatFits(.unspecified).width }
         let offered: CGFloat? = bounds.width.isFinite ? bounds.width : nil
         let placed = TopBarIconStripLayout.distribute(slotWidths: widths, proposed: offered)
+        let hits = placed.hitSlots
         for index in subviews.indices {
             let height = subviews[index].sizeThatFits(.unspecified).height
-            let origin = index < placed.origins.count ? placed.origins[index] : 0
-            let slot = index < placed.slotWidths.count ? placed.slotWidths[index] : widths[index]
+            let hit = index < hits.count ? hits[index] : (origin: CGFloat(0), width: widths[index])
             subviews[index].place(
-                at: CGPoint(x: bounds.minX + origin, y: bounds.midY),
+                at: CGPoint(x: bounds.minX + hit.origin, y: bounds.midY),
                 anchor: .leading,
-                proposal: ProposedViewSize(width: slot, height: height))
+                proposal: ProposedViewSize(width: hit.width, height: height))
         }
     }
 }
@@ -524,6 +524,9 @@ private struct StripIconButton: View {
             .padding(.horizontal, selected ? 12 : TopBarIconStripLayout.iconPadding)
             .frame(minWidth: selected ? GlanceTopBar.selectedPill.width : nil)
             .frame(height: GlanceTopBar.selectedPill.height)
+            // Width springs with the same token for every index. The value is this icon's own
+            // selection, so the header's animation(nil) on the tab change does not cancel it.
+            .animation(spring, value: selected)
             .background {
                 if selected {
                     Capsule().fill(GlanceTint.pill)
@@ -533,7 +536,10 @@ private struct StripIconButton: View {
                         .animation(spring?.delay(0.05), value: topBar.selectedTab)
                 }
             }
-            .contentShape(Capsule())
+            // The layout offers the icon plus the gap after it. The pill stays on the ink; the
+            // rest of the slot is the hit target, including for the last icon.
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
         }
         .buttonStyle(PressableStyle())
         .onHover { hovered = $0 }
