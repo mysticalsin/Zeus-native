@@ -9575,6 +9575,36 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1472",
+      "failure": "A seekable music progress line hid its playhead until the drag started, so the control had no affordance at rest.",
+      "features": ["F08"],
+      "check": "portable-recordly-geometry",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/SurfaceAffordanceTests.swift",
+        "function": "aSeekableLineShowsThePlayhead"
+      }
+    },
+    {
+      "id": "REG-1473",
+      "failure": "A selected Record option used recording red, so a chosen chip looked like a live capture.",
+      "features": ["F08"],
+      "check": "portable-recordly-geometry",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/SurfaceAffordanceTests.swift",
+        "function": "aSelectedChipNeverUsesRecordingRed"
+      }
+    },
+    {
+      "id": "REG-1474",
+      "failure": "Saving a recording kept the red stop square, so the quiet saving state looked like a live recording.",
+      "features": ["F08"],
+      "check": "portable-recordly-geometry",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/SurfaceAffordanceTests.swift",
+        "function": "savingIsTheQuietSquare"
+      }
     }
   ]
 }

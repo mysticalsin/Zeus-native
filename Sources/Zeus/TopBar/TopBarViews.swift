@@ -183,8 +183,9 @@ final class ScrubState {
     var fraction: Double?
 }
 
-/// A thin progress bar. Give it `onSeek` and it becomes a scrubber: press or drag anywhere on it
-/// and the bar follows the pointer; the seek is sent when the pointer is released.
+/// A thin progress bar. Give it `onSeek` and it becomes a scrubber: the playhead stays visible
+/// before the drag, press or drag anywhere on it and the bar follows the pointer; the seek is sent
+/// when the pointer is released.
 /// Sixteen-step level bar for volume, brightness and keyboard backlight HUD cues.
 struct HUDSegmentBar: View {
     let fraction: Double
@@ -214,16 +215,18 @@ struct ProgressLine: View {
         let scrub = ScrubState.shared
         let dragging = onSeek != nil ? scrub.fraction : nil
         let shown = min(max(dragging ?? fraction, 0), 1)
+        let seekable = onSeek != nil
         GeometryReader { proxy in
-            let barHeight: CGFloat = dragging == nil ? 3 : 5
+            let barHeight = CGFloat(PlayheadAffordance.barHeight(seekable: seekable))
+            let knob = CGFloat(PlayheadAffordance.knob)
             ZStack(alignment: .leading) {
                 Capsule().fill(Color.white.opacity(0.12)).frame(height: barHeight)
                 Capsule().fill(tint).frame(width: proxy.size.width * shown, height: barHeight)
                     .shadow(color: tint.opacity(0.6), radius: 3)
-                if dragging != nil {
-                    Circle().fill(Color.white).frame(width: 11, height: 11)
+                if PlayheadAffordance.showsKnob(seekable: seekable) {
+                    Circle().fill(Color.white).frame(width: knob, height: knob)
                         .shadow(color: .black.opacity(0.4), radius: 2)
-                        .offset(x: min(max(proxy.size.width * shown - 5.5, 0), proxy.size.width - 11))
+                        .offset(x: CGFloat(PlayheadAffordance.knobOrigin(fraction: shown, width: proxy.size.width)))
                 }
             }
             .frame(maxHeight: .infinity)
@@ -236,12 +239,13 @@ struct ProgressLine: View {
                     onSeek?(end)
                 })
         }
-        .frame(height: onSeek == nil ? 3 : 22)
+        .frame(height: seekable ? 22 : 3)
         .animation(Motion.reduced ? nil : .easeOut(duration: 0.12), value: dragging == nil)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(onSeek == nil ? "Progress" : "Playback position")
+        .accessibilityLabel(seekable ? "Playback position" : "Progress")
         .accessibilityValue("\(Int(shown * 100)) percent")
-        .accessibilityIdentifier(onSeek == nil ? "progress.line" : "music.scrub")
+        .accessibilityHint(seekable ? "Drag to move through the track." : "")
+        .accessibilityIdentifier(seekable ? "music.scrub" : "progress.line")
         .accessibilityAdjustableAction { direction in
             guard let onSeek else { return }
             onSeek(min(max(fraction + (direction == .increment ? 0.05 : -0.05), 0), 1))
