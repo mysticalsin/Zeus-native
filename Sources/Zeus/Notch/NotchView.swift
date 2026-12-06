@@ -826,7 +826,7 @@ private struct NotchButton: View {
                 .font(.system(size: 12, weight: .semibold, design: .rounded))
                 .foregroundStyle(filled ? Theme.storm : tint)
                 .padding(.horizontal, 14)
-                .frame(minHeight: 28)
+                .frame(minWidth: ApprovalHiddenDetailCard.verdictMinWidth, minHeight: 28)
                 .background(
                     Capsule().fill(filled ? tint : Color.white.opacity(0.12))
                 )
@@ -834,6 +834,7 @@ private struct NotchButton: View {
                 .contentShape(Capsule())
         }
         .buttonStyle(PressableStyle())
+        .layoutPriority(1)
     }
 }
 

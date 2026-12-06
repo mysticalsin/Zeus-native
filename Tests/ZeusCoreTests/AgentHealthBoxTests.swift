@@ -45,7 +45,7 @@ struct AgentHealthBoxTests {
         #expect(AgentFailureParser.reason(code: "rate_limit", detail: "\u{200B}") == "Rate limit reached: \u{200B}")
         #expect(AgentFailureParser.reason(code: "rate_limit", detail: " \u{00A0}429\n") == "Rate limit reached: 429")
         #expect(AgentFailureParser.reason(code: "rate_limit", detail: " \t\n\r\u{00A0}") == "Rate limit reached")
-        #expect(AgentFailureParser.reason(code: nil, detail: "API Error: 500\nretry later") == "API Error: 500 retry later")
+        #expect(AgentFailureParser.reason(code: nil, detail: "API Error: 500\nretry later") == "API Error: 500\nretry later")
         let payload = JSONValue.object(["error_details": .string("\u{200B}")])
         #expect(AgentFailureParser.reason(from: payload) == "\u{200B}")
         let blanks = JSONValue.object(["message": .string(" \t\n\r\u{00A0}")])

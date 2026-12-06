@@ -107,8 +107,9 @@ final class AgentEventServer {
             }
 
         case "StopFailure":
+            // The card shows this notice. A one-line 80-character cut dropped the rest of the failure.
             notch.failSession(id: sessionID, agent: agent, project: project,
-                              reason: event.detail.map(Self.oneLine) ?? "The agent stopped with an error")
+                              reason: AgentFailureNotice.forCard(event.detail))
 
         case "PermissionRequest":
             if let command = event.input?["command"]?.stringValue, let reason = HandsBlocklist.reason(command) {
@@ -250,7 +251,7 @@ final class AgentEventServer {
     }
 
     static func command(tool: String?, input: JSONValue?) -> String {
-        if let command = input?["command"]?.stringValue { return oneLine(command) }
+        if let command = input?["command"]?.stringValue { return AgentFailureNotice.fit(command) }
         if let path = input?["file_path"]?.stringValue { return "\(tool ?? "Edit") \(URL(fileURLWithPath: path).lastPathComponent)" }
         if let url = input?["url"]?.stringValue { return "\(tool ?? "Fetch") \(url)" }
         return tool ?? "tool call"
