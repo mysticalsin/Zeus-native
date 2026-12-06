@@ -18,10 +18,18 @@ public enum GlanceTopBar {
     public static let bottomRadius: CGFloat = 22
 
     // Tab row, measured on the live pair (parity/N4): capsule x 453.5 to 864.5, y 38 to 72 (centre 55;
-    // TOPBAR-SPEC's "top 41" was 3 pt low). The pill sits 5.5 in from the capsule's ends and 3 from its
+    // TOPBAR-SPEC's "top 41" was 3 pt low). Zeus draws the open capsule at `openTabRowTop` (that 38, plus
+    // about 2% of the Home body) so a hardware notch does not cover it. The pill sits 5.5 in from the capsule's ends and 3 from its
     // top and bottom. Unselected tabs are a 13 pt icon with 11 either side (35), 14 apart, so plain
     // icons are 49 apart; a count widens its tab (Clipboard "39" +15.5, Shelf "7" +9).
     public static let tabRowTop: CGFloat = 38
+    /// About 2% of the 210 pt Home body. The open tab capsule drops by this so a 38 pt
+    /// hardware notch does not cover its top edge. The island stays flush with the screen.
+    public static let openBarDrop: CGFloat = 4
+    /// Where the open tab capsule starts: the measured Glance row, plus `openBarDrop`.
+    public static var openTabRowTop: CGFloat { tabRowTop + openBarDrop }
+    /// Space left between that lowered capsule and the cards. Stays positive so the cards do not move.
+    public static var openTabToCardGap: CGFloat { cardTop - openTabRowTop - tabRowHeight }
     public static let tabRowHeight: CGFloat = 34
     public static let tabRowInset: CGFloat = 24
     public static let selectedPill = CGSize(width: 82, height: 28)

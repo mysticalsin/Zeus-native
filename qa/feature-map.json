@@ -9187,7 +9187,7 @@
         {
           "id": "F13.closed-island-hosted",
           "check": "native-ClosedWingsNotchTests",
-          "acceptance": "At a 220 x 38 notch the real closed NotchView body hangs from the top of the screen and ends 6 pt below the hardware notch in Black and Transparent, and the open panel stays flush with the top at its own height. Layout evidence in an owned window; not device proof.",
+          "acceptance": "At a 220 x 38 notch the real closed NotchView body hangs from the top of the screen and ends 6 pt below the hardware notch in Black and Transparent, and the open panel stays flush with the top at its own height. The open tab row starts at openTabRowTop (the measured 38 pt plus about 2% of the Home body) so the notch does not cover it. Layout evidence in an owned window; not device proof.",
           "cases": [
             {
               "file": "Tests/ZeusAppTests/ClosedWingsNotchTests.swift",
@@ -9196,6 +9196,21 @@
             {
               "file": "Tests/ZeusAppTests/ClosedWingsNotchTests.swift",
               "function": "theOpenPanelStaysFlushWithTheTopAndItsTabRowIsBelowTheBar"
+            }
+          ]
+        },
+        {
+          "id": "F13.open-home-bar-clearance",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "The open tab row drops 4 pt, about 2% of the 210 pt Home body, below the measured 38 pt row so it clears a 38 pt notch. The Home panel stays 210 pt tall and the cards stay at y 82. Music and the daily logos (Today, Calendar, To-do, Weather) select with Home's grey pill.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/GlanceTopBarTests.swift",
+              "function": "theOpenHomeBarDropsAboutTwoPercentBelowTheNotch"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GlanceTopBarTests.swift",
+              "function": "musicAndDailySelectionUseTheHomePill"
             }
           ]
         },
