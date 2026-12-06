@@ -729,6 +729,13 @@
       "scope": "Section 13 visual rules, a general ExplainSceneBuilder for arbitrary explanation requests, and Roadster fixture A as the golden regression. The builder and the fixture share ExplainScenePlayer and the same path, arrow, card, and highlight primitives. No new geometry kind, no TalkDraw fork, no URL fetch, no live provider, no SceneKit, no capture, and no hardware frame-time claim."
     },
     {
+      "id": "portable-settings-chrome-restore",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "settings-chrome-restore",
+      "scope": "Settings, Close, and More stay a 30 pt hit beside the widest earbud readout. Glyphs share one optical row and the focus ring stays inside the hit. The Settings window origin keeps Close below the notch on a short display and on the visible frame on a narrow display. The sidebar mark clears the traffic-light band. No native window, no hit-testing a live titlebar, and no device proof."
+    },
+    {
       "id": "native-ExplanationAudioTests",
       "kind": "native-fixture",
       "tier": "native-integration",
@@ -7973,6 +7980,29 @@
             {
               "file": "Tests/ZeusCoreTests/AgentChoiceDismissTests.swift",
               "function": "anotherSessionsChoiceLeavesThisPopupUp"
+            }
+          ]
+        },
+        {
+          "id": "F12.settings-chrome-restore",
+          "check": "portable-settings-chrome-restore",
+          "acceptance": "Settings, Close, and More stay 30 pt circles on the trailing edge of the open notch, including beside the widest earbud readout. The circles share one row. Each glyph fits inside its hit with the focus ring inset. Press feedback scales by the shared token when motion is allowed and only dims when motion is reduced. On a short display Close stays below the notch clearance instead of being lifted under it. On a narrow display Close stays on the visible frame. The sidebar mark clears the traffic-light band and does not take the close button's hit. This is geometry only: it does not prove a live Mac window, a titlebar click, or device acceptance.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/SettingsChromeRestoreTests.swift",
+              "function": "circlesStayFullSizeBesideTheWidestEarbudReadout"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SettingsChromeRestoreTests.swift",
+              "function": "glyphsShareOneOpticalRowAndTheFocusRingStaysInsideTheHit"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SettingsChromeRestoreTests.swift",
+              "function": "closeStaysBelowTheNotchOnAShortDisplay"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SettingsChromeRestoreTests.swift",
+              "function": "closeStaysOnANarrowDisplayAndTheSidebarClearsTheTrafficLights"
             }
           ]
         }

@@ -9575,6 +9575,46 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1604",
+      "failure": "Settings, Close, and More shrank or slid off the open notch when the earbud readout was at its widest.",
+      "features": ["F12"],
+      "check": "portable-settings-chrome-restore",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/SettingsChromeRestoreTests.swift",
+        "function": "circlesStayFullSizeBesideTheWidestEarbudReadout"
+      }
+    },
+    {
+      "id": "REG-1605",
+      "failure": "The Settings, Close, and More glyphs sat on different rows, or the focus ring took a neighbour's hit.",
+      "features": ["F12"],
+      "check": "portable-settings-chrome-restore",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/SettingsChromeRestoreTests.swift",
+        "function": "glyphsShareOneOpticalRowAndTheFocusRingStaysInsideTheHit"
+      }
+    },
+    {
+      "id": "REG-1606",
+      "failure": "On a short display the Settings window was lifted so its bottom stayed on screen, which put Close under the notch.",
+      "features": ["F12"],
+      "check": "portable-settings-chrome-restore",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/SettingsChromeRestoreTests.swift",
+        "function": "closeStaysBelowTheNotchOnAShortDisplay"
+      }
+    },
+    {
+      "id": "REG-1607",
+      "failure": "On a narrow display Close slid off the left of the screen, or the sidebar mark covered the traffic lights.",
+      "features": ["F12"],
+      "check": "portable-settings-chrome-restore",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/SettingsChromeRestoreTests.swift",
+        "function": "closeStaysOnANarrowDisplayAndTheSidebarClearsTheTrafficLights"
+      }
     }
   ]
 }
