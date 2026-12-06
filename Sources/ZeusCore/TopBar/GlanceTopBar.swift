@@ -18,10 +18,19 @@ public enum GlanceTopBar {
     public static let bottomRadius: CGFloat = 22
 
     // Tab row, measured on the live pair (parity/N4): capsule x 453.5 to 864.5, y 38 to 72 (centre 55;
-    // TOPBAR-SPEC's "top 41" was 3 pt low). The pill sits 5.5 in from the capsule's ends and 3 from its
+    // TOPBAR-SPEC's "top 41" was 3 pt low). Zeus then lowers that row by about 2% of the Home body so the
+    // glyphs clear the camera notch. The closed island stays flush (`TopBarPosition`); this drop is only
+    // the icon row inside the open panel. The pill sits 5.5 in from the capsule's ends and 3 from its
     // top and bottom. Unselected tabs are a 13 pt icon with 11 either side (35), 14 apart, so plain
     // icons are 49 apart; a count widens its tab (Clipboard "39" +15.5, Shelf "7" +9).
-    public static let tabRowTop: CGFloat = 38
+    /// Glance's measured top of the icon row, before the notch clearance.
+    public static let glanceTabRowTop: CGFloat = 38
+    /// About 2% of the Home body. `homeBarNotchDrop` is that fraction in points.
+    public static let homeBarNotchDropFraction: CGFloat = 0.02
+    /// Whole points the icon row sits below Glance's measured top. 2% of the 210 pt Home body is 4 pt.
+    public static var homeBarNotchDrop: CGFloat { (bodyHeight(home: true) * homeBarNotchDropFraction).rounded() }
+    /// Where the open icon row starts. Below the hardware notch; the panel shell stays at the top of the screen.
+    public static var tabRowTop: CGFloat { glanceTabRowTop + homeBarNotchDrop }
     public static let tabRowHeight: CGFloat = 34
     public static let tabRowInset: CGFloat = 24
     public static let selectedPill = CGSize(width: 82, height: 28)
