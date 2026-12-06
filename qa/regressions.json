@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1510",
+      "failure": "The permission card truncated the command onto one ellipsized line, put Approve and Deny on that same line, and left Needs you short of a full notch shoulder.",
+      "features": ["F13"],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/NeedsYouCardLayoutTests.swift",
+        "function": "aPermissionCardKeepsTheActionAndTheNeedsYouLabel"
+      }
     }
   ]
 }
