@@ -15,42 +15,63 @@ extension EnvironmentValues {
 
 struct GlanceCard<Content: View>: View {
     var tint: Color
-    @Environment(\.homeBackdropScrim) private var scrim
     @ViewBuilder var content: Content
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: GlanceTopBar.cardRadius, style: .continuous)
-        let home = CardFinish.home
-        let padded = content
-            .padding(.horizontal, 15)
-            .padding(.vertical, 13)
+        content
+            .padding(.horizontal, SelectedPanelSurface.insetHorizontal)
+            .padding(.vertical, SelectedPanelSurface.insetVertical)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .modifier(GlanceCardSurface(tint: tint, clips: true))
+            .cardHoverLift()
+    }
+}
+
+/// Home's selected card: the same fill, rim and corner on every widget, and on Music and the last
+/// four daily pages. `clips` stays on for Home's own cards. The daily page passes `clips: false`,
+/// so the wrapper does not cut off the controls inside that page.
+struct GlanceCardSurface: ViewModifier {
+    var tint: Color
+    var clips: Bool
+    @Environment(\.homeBackdropScrim) private var scrim
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: SelectedPanelSurface.cornerRadius, style: .continuous)
+        let home = CardFinish.home
         // Settings > Appearance: Home style (Device, Borderless, Borderless colour) and Card style.
-        Group {
-            switch home.finish {
-            case nil:
-                padded
-                    .background {
-                        ZStack {
-                            if scrim > 0 { shape.fill(Color.black.opacity(scrim)) }
-                            if home.tinted { shape.fill(tint.opacity(0.16)) }
-                        }
-                    }
-                    .clipShape(shape)
-            case .glass?, .liquidGlass?:
-                // Pure pitch-black card interior per owner preference, with a crisp edge rim so quiet cards still frame cleanly.
-                padded
-                    .background(shape.fill(Color.black))
-                    .overlay(shape.strokeBorder(LinearGradient(colors: [Color.white.opacity(home.finish == .liquidGlass ? 0.24 : 0.18), Color.white.opacity(0.08)],
-                                                               startPoint: .top, endPoint: .bottom), lineWidth: 1))
-                    .clipShape(shape)
-            case let finish?:
-                padded
-                    .background { if scrim > 0 { shape.fill(Color.black.opacity(scrim)) } }
-                    .notchCard(finish, radius: GlanceTopBar.cardRadius)
-            }
+        switch home.finish {
+        case nil:
+            borderless(content, shape: shape, home: home)
+        case .glass?, .liquidGlass?:
+            glass(content, shape: shape, liquid: home.finish == .liquidGlass)
+        case let finish?:
+            content
+                .background { if scrim > 0 { shape.fill(Color.black.opacity(scrim)) } }
+                .notchCard(finish, radius: SelectedPanelSurface.cornerRadius)
         }
-        .cardHoverLift()
+    }
+
+    @ViewBuilder
+    private func borderless(_ content: Content, shape: RoundedRectangle, home: (finish: CardFinish?, tinted: Bool)) -> some View {
+        let painted = content
+            .background {
+                ZStack {
+                    if scrim > 0 { shape.fill(Color.black.opacity(scrim)) }
+                    if home.tinted { shape.fill(tint.opacity(0.16)) }
+                }
+            }
+        if clips { painted.clipShape(shape) } else { painted }
+    }
+
+    /// Pitch-black interior with a crisp rim. Home clips to the corner; a daily page does not.
+    @ViewBuilder
+    private func glass(_ content: Content, shape: RoundedRectangle, liquid: Bool) -> some View {
+        let painted = content
+            .background(shape.fill(Color.black))
+            .overlay(shape.strokeBorder(LinearGradient(colors: [Color.white.opacity(liquid ? 0.24 : 0.18), Color.white.opacity(0.08)],
+                                                       startPoint: .top, endPoint: .bottom), lineWidth: 1))
+        if clips { painted.clipShape(shape) } else { painted }
     }
 }
 

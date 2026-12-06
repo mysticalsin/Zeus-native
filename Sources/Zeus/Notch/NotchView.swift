@@ -277,7 +277,8 @@ struct NotchView: View {
         case .panel:
             if let topBar {
                 return Self.topBarPanelSize(barHeight: barHeight, hasApproval: model.approval != nil, extra: model.approval?.extraHeight ?? 0,
-                                            home: topBar.selectedTab == .home, homeStrip: topBar.homeExtraHeight)
+                                            home: topBar.selectedTab == .home, homeStrip: topBar.homeExtraHeight,
+                                            footprint: footprint, screenHeight: facts?.frame.height ?? 0)
             }
             let rows = CGFloat(max(model.sessions.count, 1))
             return CGSize(width: 540, height: barHeight + 20 + rows * 62 + (model.approval != nil ? 110 : 0) + 14)
@@ -285,8 +286,25 @@ struct NotchView: View {
     }
 
     /// Glance's open panel: 870 x 210 on Home (taller pages get more room), plus the ears.
-    static func topBarPanelSize(barHeight: CGFloat, hasApproval: Bool, extra: CGFloat = 0, home: Bool = false, homeStrip: CGFloat = 0) -> CGSize {
-        GlanceTopBar.panelSize(home: home, extra: (hasApproval ? 126 + extra + 8 : 0) + (home ? homeStrip : 0))
+    /// On a hardware notch the capsule drops about 2% of the display. The page gives up whatever
+    /// would otherwise push an approval past the notch window, and the drop stays.
+    static func topBarPanelSize(barHeight: CGFloat, hasApproval: Bool, extra: CGFloat = 0, home: Bool = false, homeStrip: CGFloat = 0,
+                                 footprint: NotchFootprint? = nil, screenHeight: CGFloat = 0) -> CGSize {
+        let fit = openFit(home: home, homeStrip: homeStrip, hasApproval: hasApproval, extra: extra,
+                          footprint: footprint ?? .pill, screenHeight: screenHeight)
+        let width = GlanceTopBar.panelSize(home: home, extra: 0).width
+        return CGSize(width: width, height: fit.panelHeight)
+    }
+
+    /// The drop and the page shrink for one open top bar. The panel size and the body both read this.
+    static func openFit(home: Bool, homeStrip: CGFloat, hasApproval: Bool, extra: CGFloat,
+                        footprint: NotchFootprint, screenHeight: CGFloat) -> OpenCapsuleClearance.Fit {
+        OpenCapsuleClearance.fit(
+            home: home,
+            homeStrip: home ? homeStrip : 0,
+            approvalExtra: OpenCapsuleClearance.approvalStack(hasApproval: hasApproval, extra: extra),
+            screenHeight: screenHeight,
+            hardwareNotch: OpenCapsuleClearance.isHardware(footprint))
     }
 
     /// The closed outline the lights follow: the black shape with wings, or the bare notch.
@@ -518,7 +536,11 @@ struct NotchView: View {
         case .panel:
             Group {
                 if let topBar {
-                    TopBarPanelBody(model: model, topBar: topBar, barHeight: barHeight, notchWidth: notch.width)
+                    let fit = Self.openFit(home: topBar.selectedTab == .home, homeStrip: topBar.homeExtraHeight,
+                                           hasApproval: model.approval != nil, extra: model.approval?.extraHeight ?? 0,
+                                           footprint: footprint, screenHeight: facts?.frame.height ?? 0)
+                    TopBarPanelBody(model: model, topBar: topBar, barHeight: barHeight, notchWidth: notch.width,
+                                     capsuleDrop: fit.drop, pageShrink: fit.pageShrink)
                 } else {
                     PanelBody(model: model, barHeight: barHeight, notchWidth: notch.width)
                 }
@@ -881,21 +903,25 @@ private struct PanelBody: View {
     }
 }
 
-/// The open top bar: tab header split around the notch, any approval, then the selected page.
+/// The open top bar: one icon capsule, any approval, then the selected page.
 private struct TopBarPanelBody: View {
     let model: NotchModel
     let topBar: TopBarModel
     let barHeight: CGFloat
     let notchWidth: CGFloat
+    /// Extra space above the capsule on a hardware notch, about 2% of the display height.
+    var capsuleDrop: CGFloat = 0
+    /// Taken off the page so the drop plus an approval still ends at the notch window.
+    var pageShrink: CGFloat = 0
 
     /// Glance's layout (TOPBAR-SPEC §2-4): the notch row stays empty, the tab capsule sits at
-    /// y 41 (24 in from the body), the page starts at y 82 (18 in), 14 above the bottom. Ambient
-    /// glow is content-driven (music hue when playing, otherwise copper behind Calendar).
+    /// y 38, the page at y 82. On a hardware notch both move down by `capsuleDrop` so Home clears
+    /// the camera housing. The gap between them stays put.
     var body: some View {
         ZStack(alignment: .topLeading) {
             // Absolute black behind the content: no ambient glow (the owner's choice over the reference look).
             VStack(alignment: .leading, spacing: 0) {
-                Color.clear.frame(height: GlanceTopBar.tabRowTop)
+                Color.clear.frame(height: GlanceTopBar.tabRowTop + capsuleDrop)
                 TopBarHeader(topBar: topBar, agentCount: model.sessions.count, needsYou: model.status == .needsYou,
                              notchWidth: notchWidth, height: barHeight)
                     .padding(.leading, GlanceTopBar.tabRowInset)
@@ -908,7 +934,7 @@ private struct TopBarPanelBody: View {
                             .background(Theme.ember.opacity(0.08), in: RoundedRectangle(cornerRadius: CardFinish.radius, style: .continuous))
                             .overlay(RoundedRectangle(cornerRadius: CardFinish.radius, style: .continuous).strokeBorder(Theme.ember.opacity(0.35)))
                     }
-                    TopBarPage(topBar: topBar, agentSummary: summary, agents: AnyView(agents))
+                    TopBarPage(topBar: topBar, agentSummary: summary, agents: AnyView(agents), pageShrink: pageShrink)
                 }
                 .padding(.horizontal, GlanceTopBar.cardInset)
             }
