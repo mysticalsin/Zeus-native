@@ -9108,6 +9108,21 @@
           ]
         },
         {
+          "id": "F13.open-island-fit",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "On a 982 pt hardware notch the open capsule drops 20 pt to y 58 and keeps the 10 pt gap. A taller page with an approval stays inside the 470 pt window by giving the page 16 pt, and the open shape includes the lowered capsule but not a point at 480 pt. A click on the capsule glass or the nearer half of a gap hits that icon. A display without a notch stays on the measured row.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/OpenIslandFitTests.swift",
+              "function": "anApprovalKeepsTheNotchClearAndTheCapsuleGlassHitsTheIcon"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/OpenIslandFitTests.swift",
+              "function": "aNotchlessDisplayAndHomeKeepTheMeasuredRow"
+            }
+          ]
+        },
+        {
           "id": "F13.peek-click-through",
           "check": "native-ZeusCoreTests",
           "acceptance": "While a peek or an approval card is up, the full-width notch window takes the mouse only over the card and 6 pt of slack; below and beside it clicks reach the app underneath.",

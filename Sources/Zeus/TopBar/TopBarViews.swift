@@ -267,6 +267,13 @@ enum NotchShapeVoice {
     @MainActor static var speakShape: () -> Void = {}
 }
 
+/// One logo in the open capsule, in the order the row draws them.
+private struct HeaderIcon: Identifiable {
+    var tab: TopBarTab
+    var quick: Bool
+    var id: String { tab.id }
+}
+
 /// Tab icons along the top of the open notch, split around the camera housing like the
 /// menu bar itself. The selected tab sits on a sliding pill.
 struct TopBarHeader: View {
@@ -295,14 +302,23 @@ struct TopBarHeader: View {
         let compactPadding: CGFloat = crowded ? 3 : (tight ? 4 : 6)
         let quickWidth: CGFloat = crowded ? 20 : 22
         let circleSize: CGFloat = crowded ? 28 : GlanceTopBar.moreSize
+        let icons = rowTabs.map { HeaderIcon(tab: $0, quick: false) } + quickTabs.map { HeaderIcon(tab: $0, quick: true) }
         HStack(spacing: crowded ? 4 : (tight ? 5 : 6)) {
             // One continuous capsule: primary tabs + daily logos (Today/Music/Calendar/To-do/Weather).
-            HStack(spacing: mainSpacing) {
-                ForEach(rowTabs) { tab in item(tab, unselectedPadding: compactPadding) }
-                ForEach(quickTabs) { tab in quickItem(tab, width: quickWidth) }
+            // Spacing lives on each icon, so a click on the glass or between logos hits that icon.
+            HStack(spacing: 0) {
+                ForEach(Array(icons.enumerated()), id: \.element.id) { index, icon in
+                    let outset = IslandCapsuleHits.outset(
+                        index: index, count: icons.count, gap: mainSpacing,
+                        horizontalInset: GlanceTopBar.capsuleInset.width,
+                        verticalInset: GlanceTopBar.capsuleInset.height)
+                    if icon.quick {
+                        quickItem(icon.tab, width: quickWidth, outset: outset)
+                    } else {
+                        item(icon.tab, unselectedPadding: compactPadding, outset: outset)
+                    }
+                }
             }
-            .padding(.horizontal, GlanceTopBar.capsuleInset.width)
-            .padding(.vertical, GlanceTopBar.capsuleInset.height)
             .frame(height: GlanceTopBar.tabRowHeight)
             .background(Capsule().fill(GlanceTint.capsule))
             .overlay(Capsule().strokeBorder(GlanceTint.capsuleRim, lineWidth: 1))
@@ -397,7 +413,7 @@ struct TopBarHeader: View {
         return wanted.filter { !rowTabs.contains($0) }
     }
 
-    private func quickItem(_ tab: TopBarTab, width: CGFloat = 24) -> some View {
+    private func quickItem(_ tab: TopBarTab, width: CGFloat = 24, outset: IslandCapsuleOutset = IslandCapsuleOutset(left: 0, right: 0, top: 0, bottom: 0)) -> some View {
         Button {
             topBar.selectedTab = tab
         } label: {
@@ -406,7 +422,11 @@ struct TopBarHeader: View {
                 .symbolRenderingMode(.monochrome)
                 .foregroundStyle(Color.white.opacity(0.78))
                 .frame(width: width, height: GlanceTopBar.selectedPill.height)
-                .contentShape(Capsule())
+                .padding(.leading, outset.left)
+                .padding(.trailing, outset.right)
+                .padding(.top, outset.top)
+                .padding(.bottom, outset.bottom)
+                .contentShape(Rectangle())
         }
         .buttonStyle(PressableStyle())
         .help(tab.help)
@@ -418,7 +438,7 @@ struct TopBarHeader: View {
         .accessibilityAction { topBar.selectedTab = tab }
     }
 
-    private func item(_ tab: TopBarTab, unselectedPadding: CGFloat = GlanceTopBar.tabPadding) -> some View {
+    private func item(_ tab: TopBarTab, unselectedPadding: CGFloat = GlanceTopBar.tabPadding, outset: IslandCapsuleOutset = IslandCapsuleOutset(left: 0, right: 0, top: 0, bottom: 0)) -> some View {
         let selected = topBar.selectedTab == tab
         return Button {
             topBar.selectedTab = tab
@@ -466,7 +486,12 @@ struct TopBarHeader: View {
                         .animation(Motion.page(reduceMotion: reduceMotion)?.delay(0.05), value: topBar.selectedTab)
                 }
             }
-            .contentShape(Capsule())
+            // The pill stays on the ink. The padding is the glass and the gap, and it takes the click.
+            .padding(.leading, outset.left)
+            .padding(.trailing, outset.right)
+            .padding(.top, outset.top)
+            .padding(.bottom, outset.bottom)
+            .contentShape(Rectangle())
         }
         .buttonStyle(PressableStyle())
         .help(tab.help)
@@ -724,6 +749,8 @@ struct TopBarPage: View {
     let topBar: TopBarModel
     let agentSummary: String
     let agents: AnyView
+    /// The fitted page height. Home's strip is already included when the island measured it.
+    var pageFrameHeight: CGFloat = GlanceTopBar.pageHeight(home: false)
     private var reduceMotion: Bool { Motion.reduced }
 
     var body: some View {
@@ -773,7 +800,7 @@ struct TopBarPage: View {
             case .notifications: NotificationsPage(topBar: topBar, notifications: .shared)
             }
         }
-        .frame(height: GlanceTopBar.pageHeight(home: topBar.selectedTab == .home) + (topBar.selectedTab == .home ? topBar.homeExtraHeight : 0), alignment: .top)
+        .frame(height: pageFrameHeight, alignment: .top)
     }
 }
 

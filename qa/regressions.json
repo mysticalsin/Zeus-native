@@ -9575,6 +9575,30 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1492",
+      "failure": "On a hardware notch the open capsule sat on the 38 pt row, under the camera housing. Dropping that row by 2% of the display while an approval was open grew the island to 486 pt, past the 470 pt window, so the bottom controls were outside the clickable shape. A click on the capsule glass above or below a logo, or in the nearer half of the gap, missed the icon.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/OpenIslandFitTests.swift",
+        "function": "anApprovalKeepsTheNotchClearAndTheCapsuleGlassHitsTheIcon"
+      }
+    },
+    {
+      "id": "REG-1493",
+      "failure": "The open panel could size itself from the unfitted row, and the capsule icons could keep a gap the glass did not own, so the hit shape and the drawn capsule drifted apart.",
+      "features": [
+        "F13"
+      ],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_open_island_fit_lint.py",
+        "function": "test_the_open_capsule_uses_the_fitted_drop_and_the_glass_hit"
+      }
     }
   ]
 }
