@@ -9317,7 +9317,7 @@
       }
     },
     {
-      "id": "REG-1045",
+      "id": "REG-1062",
       "failure": "A verified walkthrough click advanced the same step twice, or a late click advanced the next step.",
       "features": ["F09"],
       "check": "portable-assistant-guidance",
@@ -9327,7 +9327,7 @@
       }
     },
     {
-      "id": "REG-1046",
+      "id": "REG-1063",
       "failure": "A walkthrough with no observation invented a click receipt and advanced.",
       "features": ["F09"],
       "check": "portable-assistant-guidance",
@@ -9337,7 +9337,7 @@
       }
     },
     {
-      "id": "REG-1047",
+      "id": "REG-1064",
       "failure": "An approval stayed valid after the target, revision, or content changed, and the old approval could still execute.",
       "features": ["F09"],
       "check": "portable-assistant-guidance",
