@@ -114,4 +114,96 @@ import Testing
         #expect(scene.objects["hover-card"] == before["hover-card"])
         #expect(scene.objects["ramp-jump"] == before["ramp-jump"])
     }
+
+    @Test func shapesArrowsInkAndStickiesLandOnClearGlass() throws {
+        let marks = glassMarks()
+        #expect(ClearGlassBoard.clickThrough)
+        #expect(ClearGlassBoard.performsAction == false)
+        #expect(ClearGlassBoard.surface == "clearGlass")
+        let snapped = try ClearGlassBoard.events(marks, sessionId: "s1", turnId: "t1", generationId: "g1", reduceMotion: true)
+        #expect(snapped.count == 4)
+        var scene = VoiceVisualScene(sessionId: "s1", turnId: "t1", generationId: "g1")
+        for event in snapped {
+            let decoded = try VoiceVisualDecoder.event(from: VoiceVisualEncoder.json(event))
+            #expect(decoded == event)
+            #expect(decoded.cue?.durationMs == 0)
+            scene = try VoiceVisualSceneReducer.apply(decoded, to: scene)
+        }
+        let shape = try #require(scene.objects["box"])
+        let arrow = try #require(scene.objects["thrust"])
+        let ink = try #require(scene.objects["stroke"])
+        let sticky = try #require(scene.objects["note"])
+        #expect(shape.kind == .shape && shape.shape == "rounded" && shape.text == "Frame")
+        #expect(shape.points == [VoiceVisualPoint(u: 0.1, v: 0.2), VoiceVisualPoint(u: 0.4, v: 0.35)])
+        #expect(arrow.kind == .arrow && arrow.points?.count == 2)
+        #expect(ink.kind == .ink && ink.points?.count == 3)
+        #expect(sticky.kind == .sticky && sticky.text == "Check the glass" && sticky.accessibleDescription == "Check the glass")
+        for object in [shape, arrow, ink, sticky] {
+            #expect(object.style?.surface == ClearGlassBoard.surface)
+            #expect(object.style?.opacity == ClearGlassBoard.opacity)
+            #expect(object.owner == .assistant)
+            #expect(object.motion?.name == "reveal" && object.motion?.durationMs == 0)
+        }
+        #expect(shape.zOrder < arrow.zOrder && arrow.zOrder < ink.zOrder && ink.zOrder < sticky.zOrder)
+        let moving = try ClearGlassBoard.events(marks, sessionId: "s1", turnId: "t1", generationId: "g1", reduceMotion: false)
+        #expect(moving[0].cue?.durationMs == ClearGlassBoard.revealMs)
+    }
+
+    @Test func aBrokenGlassMarkDoesNotEnterTheScene() throws {
+        let session = VoiceVisualScene(sessionId: "s1", turnId: "t1", generationId: "g1")
+        #expect(session.objects.isEmpty)
+        let at = VoiceVisualPoint(u: 0.2, v: 0.2)
+        #expect(throws: VoiceVisualFailure.missingField("text")) {
+            try ClearGlassBoard.events([.sticky(id: "note", at: at, text: "")], sessionId: "s1", turnId: "t1", generationId: "g1", reduceMotion: true)
+        }
+        #expect(throws: VoiceVisualFailure.missingField("points")) {
+            try ClearGlassBoard.events([.ink(id: "stroke", points: [at])], sessionId: "s1", turnId: "t1", generationId: "g1", reduceMotion: true)
+        }
+        #expect(throws: VoiceVisualFailure.outOfRange("shape")) {
+            try ClearGlassBoard.events([.shape(id: "box", family: "triangle", from: at, to: VoiceVisualPoint(u: 0.4, v: 0.4), label: nil)], sessionId: "s1", turnId: "t1", generationId: "g1", reduceMotion: true)
+        }
+        #expect(throws: VoiceVisualFailure.outOfRange("shape")) {
+            try ClearGlassBoard.events([.shape(id: "box", family: "rect", from: at, to: at, label: nil)], sessionId: "s1", turnId: "t1", generationId: "g1", reduceMotion: true)
+        }
+        #expect(throws: VoiceVisualFailure.outOfRange("point")) {
+            try ClearGlassBoard.events([.arrow(id: "thrust", from: at, to: VoiceVisualPoint(u: 1.2, v: 0.2))], sessionId: "s1", turnId: "t1", generationId: "g1", reduceMotion: true)
+        }
+        #expect(throws: VoiceVisualFailure.outOfRange("arrow")) {
+            try ClearGlassBoard.events([.arrow(id: "thrust", from: at, to: at)], sessionId: "s1", turnId: "t1", generationId: "g1", reduceMotion: true)
+        }
+        #expect(throws: VoiceVisualFailure.outOfRange("id")) {
+            try ClearGlassBoard.events([
+                .sticky(id: "note", at: at, text: "One"),
+                .sticky(id: "note", at: VoiceVisualPoint(u: 0.5, v: 0.5), text: "Two"),
+            ], sessionId: "s1", turnId: "t1", generationId: "g1", reduceMotion: true)
+        }
+        #expect(throws: VoiceVisualFailure.oversized("marks")) {
+            let extra = (0..<ClearGlassBoard.maxMarks + 1).map { index in
+                ClearGlassMark.sticky(id: "n\(index)", at: VoiceVisualPoint(u: 0.1, v: Double(index) / 20), text: "Note")
+            }
+            _ = try ClearGlassBoard.events(extra, sessionId: "s1", turnId: "t1", generationId: "g1", reduceMotion: true)
+        }
+        #expect(throws: VoiceVisualFailure.executableContent) {
+            try ClearGlassBoard.events([.sticky(id: "note", at: at, text: "see https://example.com")], sessionId: "s1", turnId: "t1", generationId: "g1", reduceMotion: true)
+        }
+        #expect(throws: VoiceVisualFailure.outOfRange("shape")) {
+            try VoiceVisualDecoder.event(from: #"{"v":1,"sessionId":"s1","turnId":"t1","generationId":"g1","seq":0,"type":"visualCue","payload":{"cueId":"c","clock":"turnAudioMs","atMs":0,"durationMs":10,"ops":[{"op":"upsert","object":{"id":"card","revision":1,"owner":"assistant","scope":"turn","kind":"card","text":"Hi","shape":"rect"}}]}}"#)
+        }
+        #expect(throws: VoiceVisualFailure.outOfRange("surface")) {
+            try VoiceVisualDecoder.event(from: ##"{"v":1,"sessionId":"s1","turnId":"t1","generationId":"g1","seq":0,"type":"visualCue","payload":{"cueId":"c","clock":"turnAudioMs","atMs":0,"durationMs":10,"ops":[{"op":"upsert","object":{"id":"card","revision":1,"owner":"assistant","scope":"turn","kind":"card","text":"Hi","style":{"stroke":"#F7F4EE","strokeWidthPt":1.25,"cornerRadiusPt":16,"opacity":0.25,"surface":"frosted"}}}]}}"##)
+        }
+        #expect(throws: VoiceVisualFailure.unknownKind) {
+            try VoiceVisualDecoder.event(from: #"{"v":1,"sessionId":"s1","turnId":"t1","generationId":"g1","seq":0,"type":"visualCue","payload":{"cueId":"c","clock":"turnAudioMs","atMs":0,"durationMs":10,"ops":[{"op":"upsert","object":{"id":"board","revision":1,"owner":"assistant","scope":"turn","kind":"whiteboard"}}]}}"#)
+        }
+        #expect(session.objects.isEmpty)
+    }
+
+    private func glassMarks() -> [ClearGlassMark] {
+        [
+            .shape(id: "box", family: "rounded", from: VoiceVisualPoint(u: 0.4, v: 0.35), to: VoiceVisualPoint(u: 0.1, v: 0.2), label: "Frame"),
+            .arrow(id: "thrust", from: VoiceVisualPoint(u: 0.4, v: 0.35), to: VoiceVisualPoint(u: 0.7, v: 0.2)),
+            .ink(id: "stroke", points: [VoiceVisualPoint(u: 0.15, v: 0.6), VoiceVisualPoint(u: 0.4, v: 0.55), VoiceVisualPoint(u: 0.62, v: 0.7)]),
+            .sticky(id: "note", at: VoiceVisualPoint(u: 0.72, v: 0.62), text: "Check the glass"),
+        ]
+    }
 }

@@ -69,6 +69,14 @@ public enum VoiceVisualKind: String, Codable, Equatable, Sendable, CaseIterable 
     case point, ring, frame, highlight, path, underline, arrow, connector
     case label, badge, pill, card, chart, image
     case box, sphere, cylinder, cone, plane
+    /// Whiteboard marks on the clear-glass board. `shape` is a closed rectangle,
+    /// rounded rectangle, or ellipse. `ink` is a stroke. `sticky` is a note.
+    /// `arrow` is the existing arrow kind. These are not a second schema.
+    case shape, ink, sticky
+}
+
+public enum VoiceVisualShapeFamily {
+    public static let all: Set<String> = ["rect", "rounded", "ellipse"]
 }
 
 public struct VoiceVisualPoint: Equatable, Sendable {
@@ -101,11 +109,14 @@ public struct VoiceVisualStyle: Equatable, Sendable {
     public var strokeWidthPt: Double
     public var cornerRadiusPt: Double
     public var opacity: Double
-    public init(stroke: String, strokeWidthPt: Double, cornerRadiusPt: Double, opacity: Double = 1) {
+    /// `clearGlass` is the only admitted surface. Omitted means the older opaque style.
+    public var surface: String?
+    public init(stroke: String, strokeWidthPt: Double, cornerRadiusPt: Double, opacity: Double = 1, surface: String? = nil) {
         self.stroke = stroke
         self.strokeWidthPt = strokeWidthPt
         self.cornerRadiusPt = cornerRadiusPt
         self.opacity = opacity
+        self.surface = surface
     }
 }
 
@@ -156,12 +167,14 @@ public struct VoiceVisualObject: Equatable, Sendable {
     public var zOrder: Int
     public var accessibleDescription: String
     public var motion: VoiceVisualMotion?
+    /// Closed shape family for `kind == .shape`: `rect`, `rounded`, or `ellipse`.
+    public var shape: String?
     public init(id: String, revision: Int, owner: VoiceVisualOwner, scope: VoiceVisualScope, kind: VoiceVisualKind,
                 anchor: VoiceVisualAnchor? = nil, style: VoiceVisualStyle? = nil, text: String? = nil,
                 points: [VoiceVisualPoint]? = nil, values: [Double]? = nil, units: String? = nil,
                 assetId: String? = nil, provenance: String? = nil, generated: Bool = false,
                 transform: VoiceVisualTransform? = nil, zOrder: Int = 0,
-                accessibleDescription: String, motion: VoiceVisualMotion? = nil) {
+                accessibleDescription: String, motion: VoiceVisualMotion? = nil, shape: String? = nil) {
         self.id = id
         self.revision = revision
         self.owner = owner
@@ -180,6 +193,7 @@ public struct VoiceVisualObject: Equatable, Sendable {
         self.zOrder = zOrder
         self.accessibleDescription = accessibleDescription
         self.motion = motion
+        self.shape = shape
     }
 }
 
@@ -566,7 +580,7 @@ public enum VoiceVisualDecoder {
     }
 
     private static func decodeObject(_ body: [String: Any]) throws -> VoiceVisualObject {
-        try allow(body, keys: ["id", "revision", "owner", "scope", "kind", "anchor", "style", "text", "points", "values", "units", "assetId", "provenance", "generated", "transform", "zOrder", "accessibleDescription"])
+        try allow(body, keys: ["id", "revision", "owner", "scope", "kind", "anchor", "style", "text", "points", "values", "units", "assetId", "provenance", "generated", "transform", "zOrder", "accessibleDescription", "shape"])
         let id = try identifier(body["id"], name: "id")
         let revision = try integer(body["revision"], name: "revision")
         guard revision >= 1 else { throw VoiceVisualFailure.revisionConflict }
@@ -592,26 +606,37 @@ public enum VoiceVisualDecoder {
         let zOrder = body["zOrder"] == nil ? 0 : try integer(body["zOrder"], name: "zOrder")
         guard (-100...100).contains(zOrder) else { throw VoiceVisualFailure.outOfRange("zOrder") }
         let accessible = try optionalText(body["accessibleDescription"]) ?? "\(kind.rawValue) \(id)"
-        try validateKind(kind, anchor: anchor, text: text, points: points, values: values, units: units, assetId: assetId, provenance: provenance, transform: transform)
+        let shape = try optionalToken(body["shape"], allowed: VoiceVisualShapeFamily.all, name: "shape")
+        try validateKind(kind, anchor: anchor, text: text, points: points, values: values, units: units, assetId: assetId, provenance: provenance, transform: transform, shape: shape)
         return VoiceVisualObject(id: id, revision: revision, owner: owner, scope: scope, kind: kind, anchor: anchor, style: style,
                                   text: text, points: points, values: values, units: units, assetId: assetId, provenance: provenance,
-                                  generated: generated, transform: transform, zOrder: zOrder, accessibleDescription: accessible)
+                                  generated: generated, transform: transform, zOrder: zOrder, accessibleDescription: accessible, shape: shape)
     }
 
     public static let chartProvenance = VoiceVisualProvenance.all
 
-    private static func validateKind(_ kind: VoiceVisualKind, anchor: VoiceVisualAnchor?, text: String?, points: [VoiceVisualPoint]?, values: [Double]?, units: String?, assetId: String?, provenance: String?, transform: VoiceVisualTransform?) throws {
+    private static func validateKind(_ kind: VoiceVisualKind, anchor: VoiceVisualAnchor?, text: String?, points: [VoiceVisualPoint]?, values: [Double]?, units: String?, assetId: String?, provenance: String?, transform: VoiceVisualTransform?, shape: String?) throws {
+        if shape != nil, kind != .shape { throw VoiceVisualFailure.outOfRange("shape") }
         switch kind {
         case .point, .ring, .frame, .highlight:
             guard anchor != nil else { throw VoiceVisualFailure.missingField("anchor") }
         case .label, .badge, .pill:
             guard anchor != nil else { throw VoiceVisualFailure.missingField("anchor") }
             guard text != nil else { throw VoiceVisualFailure.missingField("text") }
-        case .path, .underline:
+        case .path, .underline, .ink:
             guard let points, points.count >= 2 else { throw VoiceVisualFailure.missingField("points") }
         case .arrow, .connector:
             guard let points, points.count == 2 else { throw VoiceVisualFailure.missingField("points") }
         case .card:
+            guard text != nil else { throw VoiceVisualFailure.missingField("text") }
+        case .shape:
+            guard let shape, VoiceVisualShapeFamily.all.contains(shape) else { throw VoiceVisualFailure.missingField("shape") }
+            guard let points, points.count == 2 else { throw VoiceVisualFailure.missingField("points") }
+            guard abs(points[0].u - points[1].u) > 0, abs(points[0].v - points[1].v) > 0 else {
+                throw VoiceVisualFailure.outOfRange("shape")
+            }
+        case .sticky:
+            guard anchor != nil else { throw VoiceVisualFailure.missingField("anchor") }
             guard text != nil else { throw VoiceVisualFailure.missingField("text") }
         case .chart:
             guard let values, !values.isEmpty, units != nil else { throw VoiceVisualFailure.missingField("values") }
@@ -648,12 +673,13 @@ public enum VoiceVisualDecoder {
     private static func optionalStyle(_ value: Any?) throws -> VoiceVisualStyle? {
         guard let value else { return nil }
         guard let body = value as? [String: Any] else { throw VoiceVisualFailure.missingField("style") }
-        try allow(body, keys: ["stroke", "strokeWidthPt", "cornerRadiusPt", "opacity"])
+        try allow(body, keys: ["stroke", "strokeWidthPt", "cornerRadiusPt", "opacity", "surface"])
         let stroke = try color(body["stroke"])
         let width = try unit(body["strokeWidthPt"], name: "strokeWidthPt", min: VoiceVisualLimits.minStrokeWidthPt, max: VoiceVisualLimits.maxStrokeWidthPt)
         let radius = try unit(body["cornerRadiusPt"], name: "cornerRadiusPt", min: 0, max: VoiceVisualLimits.maxCornerRadiusPt)
         let opacity = body["opacity"] == nil ? 1 : try unit(body["opacity"], name: "opacity", min: 0, max: 1)
-        return VoiceVisualStyle(stroke: stroke, strokeWidthPt: width, cornerRadiusPt: radius, opacity: opacity)
+        let surface = try optionalToken(body["surface"], allowed: ["clearGlass"], name: "surface")
+        return VoiceVisualStyle(stroke: stroke, strokeWidthPt: width, cornerRadiusPt: radius, opacity: opacity, surface: surface)
     }
 
     private static func optionalPoints(_ value: Any?) throws -> [VoiceVisualPoint]? {
