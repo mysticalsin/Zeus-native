@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1418",
+      "failure": "The overlay clock could admit only a static primitive list, so a grouped child stayed at its local origin, a flow marker did not move with the clock sample, and a renderer failure had no flat projection of that same sample.",
+      "features": ["F09"],
+      "check": "portable-roadster-visuals",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/OverlayClock3DTests.swift",
+        "function": "aGroupedChildAndAClockPosedFlowGoBeyondAStaticPrimitive"
+      }
     }
   ]
 }

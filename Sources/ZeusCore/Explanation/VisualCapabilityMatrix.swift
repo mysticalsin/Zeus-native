@@ -50,6 +50,7 @@ public enum VisualCapabilityMatrix {
         "Photos and generated images use in-memory approved records. A missing record or missing bytes draws a labeled fallback. Generated images also require consent and spending approval, and the caption says they are not documentary photos. No URL is fetched and no provider is called.",
         "Scroll, hover, and click guidance are visual badges only. VisualMarkPolicy.performsUserAction is false. Walkthrough advancement stays with the sibling that owns that policy.",
         "Composer Fixture B, the live overlay, and the base protocol belong to other slices.",
+        "Section 13 F21 admits a snapshot on the overlay clock: stock box, sphere, cylinder, cone, and a thin box as a plane, plus a grouped child, a cutaway, and flow markers posed at that clock sample. Shade, metalness, and roughness are material numbers the host writes. No geometry kind was added. SceneKit and RealityKit are not executed by the portable group.",
     ]
 
     public static let rows: [VisualCapabilityRow] = [
@@ -99,11 +100,11 @@ public enum VisualCapabilityMatrix {
             "blocked without consent or spending approval", "caption says not a documentary photo",
             "no provider call and no spend", "tested"),
         row("spec-F21", "3D primitives with rotation, material shade, and a flat fallback",
-            "VisualShade, yaw on recipe parts, ExplanationProjection",
+            "OverlayClock3DPolicy; shade, group pose, cutaway, and clock-posed flow markers",
             "box, sphere, cylinder, cone; plane is a thin box",
-            "section13CapabilitiesAreGeneralSceneRules",
-            "gallery back-cone projection failure", "illustrative car callout",
-            "SceneKit not run on Linux; shade is a fixed light on a Y-up normal", "tested"),
+            "aSafePrimitiveIsAdmittedOnTheOverlayClock",
+            "aShaderScriptMeshOrOutOfRangeCameraIsRejected", "illustrative car callout",
+            "SceneKit and RealityKit are not executed here; shade is VisualShade on the admitted material", "tested"),
         row("spec-builder", "Any explanation request becomes path, arrow, card, and highlight marks",
             "ExplainSceneBuilder and ExplainScenePlayer",
             "highlight, path, arrow, card", "anArbitraryRequestBuildsTheSamePrimitivesAsTheRoadsterFixture",
