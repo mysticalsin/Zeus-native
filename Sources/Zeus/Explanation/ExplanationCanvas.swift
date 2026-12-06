@@ -60,11 +60,16 @@ struct ExplanationCanvas: View {
             .frame(minHeight: minimumHeight)
             if showsObjectList {
                 ExplanationObjectList(objects: visibleObjects, selection: $selection,
-                                      isInteractive: isInteractive, onEdit: onEdit)
+                                      isInteractive: isInteractive, onEdit: onEdit,
+                                      words: spokenMarks)
             }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Explanation diagram")
+    }
+
+    private var spokenMarks: [String: VisualMarkLabel.Words] {
+        VisualMarkLabel.catalog(scene: scene, reduceMotion: reduceMotion)
     }
 
     private var visibleObjects: [ExplanationObject] {
@@ -114,26 +119,26 @@ struct ExplanationObjectList: View {
     @Binding var selection: String?
     var isInteractive = true
     var onEdit: (ExplanationOperation) -> Void = { _ in }
+    var words: [String: VisualMarkLabel.Words] = [:]
 
     var body: some View {
         DisclosureGroup("Objects (\(objects.count))") {
             ScrollView {
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(objects) { object in
+                        let row = words[object.id] ?? VisualMarkLabel.described(object.accessibleDescription)
                         HStack(alignment: .top, spacing: 8) {
                             Button { selection = object.id } label: {
                                 HStack(alignment: .top) {
                                     Image(systemName: selection == object.id ? "checkmark.circle.fill" : "circle")
+                                        .accessibilityHidden(true)
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(object.accessibleDescription).font(.callout)
                                         if let text = object.text, text != object.accessibleDescription {
                                             Text(text).font(.caption).foregroundStyle(.secondary)
                                         }
-                                        if object.geometry.kind == .chart || object.geometry.kind == .timeline {
-                                            Text(zip(object.geometry.labels ?? [], object.geometry.values ?? [])
-                                                .map { "\($0): \($1.formatted(.number.precision(.fractionLength(0...3))))" }
-                                                .joined(separator: "; "))
-                                                .font(.caption).foregroundStyle(.secondary)
+                                        if !row.value.isEmpty, row.value != row.label {
+                                            Text(row.value).font(.caption).foregroundStyle(.secondary)
                                         }
                                     }
                                     Spacer(minLength: 0)
@@ -141,8 +146,11 @@ struct ExplanationObjectList: View {
                             }
                             .buttonStyle(.plain)
                             .disabled(!isInteractive)
+                            .accessibilityElement(children: .ignore)
                             .accessibilityIdentifier("explanation.object.\(object.id)")
-                            .accessibilityValue(selection == object.id ? "Selected" : "")
+                            .accessibilityLabel(row.label)
+                            .accessibilityValue(Self.selectedValue(selected: selection == object.id, detail: row.value))
+                            .accessibilityHint(row.hint)
                             if isInteractive && selection == object.id {
                                 Button { onEdit(.remove(id: object.id)) } label: {
                                     Image(systemName: "trash")
@@ -156,6 +164,13 @@ struct ExplanationObjectList: View {
         }
         .font(.caption.weight(.medium))
         .accessibilityIdentifier("explanation.objects")
+    }
+
+    /// Selected stays in the value, beside the chart series or the arrow direction.
+    private static func selectedValue(selected: Bool, detail: String) -> String {
+        if selected, detail.isEmpty { return "Selected" }
+        if selected { return "Selected. \(detail)" }
+        return detail
     }
 }
 

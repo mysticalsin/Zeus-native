@@ -155,8 +155,9 @@ final class ExplanationDesktopCard {
         let shifted = ExplanationCardContentBuilder.applying(fit, to: scene)
         model.scene = shifted
         model.caption = input.caption
-        model.accessibilitySummary = shifted.objects.values.filter { $0.geometry.kind != .group }
-            .sorted { $0.id < $1.id }.map(\.accessibleDescription).joined(separator: ". ")
+        model.reduceMotion = Motion.reduced
+        let summary = VisualMarkLabel.summary(scene: shifted, reduceMotion: model.reduceMotion)
+        model.accessibilitySummary = summary.isEmpty ? "Explanation diagram" : summary
     }
 
     // MARK: Windows

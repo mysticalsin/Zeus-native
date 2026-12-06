@@ -10516,6 +10516,30 @@
         "file": "Tests/ZeusCoreTests/OpenPanelFitTests.swift",
         "function": "anApprovalShrinksThePageBeforeYieldingTheNotchDropAndStaysInsideTheWindow"
       }
+    },
+    {
+      "id": "REG-1481",
+      "failure": "VoiceOver was handed the raw number from a chart the chart math had already refused, so a non-finite series could be heard as measured bars.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-roadster-visuals",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VisualMarkLabelTests.swift",
+        "function": "aRefusedChartDoesNotSpeakTheRejectedNumber"
+      }
+    },
+    {
+      "id": "REG-1482",
+      "failure": "A mark title that was only spaces was spoken as \"Mark 1, \" with a dangling comma, and a title with a newline was not collapsed for VoiceOver.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-pointing",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MarkLayoutTests.swift",
+        "function": "aBlankMarkTitleDoesNotLeaveADanglingComma"
+      }
     }
   ]
 }

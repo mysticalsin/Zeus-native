@@ -747,7 +747,7 @@
       "kind": "portable",
       "tier": "contract",
       "group": "roadster-visuals",
-      "scope": "Section 13 visual rules, a general ExplainSceneBuilder for arbitrary explanation requests, and Roadster fixture A as the golden regression. The builder and the fixture share ExplainScenePlayer and the same path, arrow, card, and highlight primitives. No new geometry kind, no TalkDraw fork, no URL fetch, no live provider, no capture, and no hardware frame-time claim. The overlay-clock policy admits a bounded snapshot or rejects it, and a host failure is a flat projection. This group does not execute SceneKit, RealityKit, or a shader."
+      "scope": "Section 13 visual rules, a general ExplainSceneBuilder for arbitrary explanation requests, and Roadster fixture A as the golden regression. The builder and the fixture share ExplainScenePlayer and the same path, arrow, card, and highlight primitives. VisualMarkLabel names each drawn mark for VoiceOver: an arrow gets a direction, an accepted chart speaks its bars, a refused chart does not speak the rejected number, a guidance badge does not claim the gesture, and a hidden mark stays out of the on-screen summary. No new geometry kind, no TalkDraw fork, no URL fetch, no live provider, no capture, and no hardware frame-time claim. The overlay-clock policy admits a bounded snapshot or rejects it, and a host failure is a flat projection. This group does not execute SceneKit, RealityKit, or a shader. No VoiceOver device run."
     },
     {
       "id": "portable-composer-outline",
@@ -839,7 +839,7 @@
       "kind": "portable",
       "tier": "contract",
       "group": "pointing",
-      "scope": "Pointing key gesture and spoil rule, session state machine with generation tokens, bounded trace, AX to image coordinate round trips on mixed scales and negative origins, protocol v2 targetID, v3 chart axis wire additions and scene resolver, desktop card anchors, Anthropic stream envelope, ElevenLabs timestamp parsing, provider selection and error classes. Synthetic data; no capture, key tap, provider request or device acceptance."
+      "scope": "Pointing key gesture and spoil rule, session state machine with generation tokens, bounded trace, AX to image coordinate round trips on mixed scales and negative origins, protocol v2 targetID, v3 chart axis wire additions and scene resolver, desktop card anchors, Anthropic stream envelope, ElevenLabs timestamp parsing, provider selection and error classes. A placed mark's VoiceOver label keeps the number and title, drops a blank title's dangling comma, and does not speak the point or the screen id. Synthetic data; no capture, key tap, provider request, VoiceOver device run, or device acceptance."
     },
     {
       "id": "native-PointingHotkeyMonitorTests",
@@ -5793,6 +5793,21 @@
           ]
         },
         {
+          "id": "F09.mark-pin-labels",
+          "check": "portable-pointing",
+          "acceptance": "A placed mark's VoiceOver label is \"Mark N, title\". A title that is only spaces is omitted, so the label is not \"Mark N, \". A newline inside the title becomes a space. A zero-width space stays. The point and the screen id are not spoken. VoiceOver on a Mac was not run.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/MarkLayoutTests.swift",
+              "function": "eachMarkExposesAnAccessibilityLabel"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MarkLayoutTests.swift",
+              "function": "aBlankMarkTitleDoesNotLeaveADanglingComma"
+            }
+          ]
+        },
+        {
           "id": "F09.pointing-device",
           "check": "missing-pointing-device",
           "acceptance": "On a consented Mac the self-test receipt passes every required check, and the manual demo (hold over the Finder Share button, ask, hear and see the ring, interrupt) works in the packaged app.",
@@ -6088,6 +6103,45 @@
             {
               "file": "Tests/ZeusCoreTests/LiveMarkAccessibilityTests.swift",
               "function": "screenPinsKeepTheirLabelsAndARingOrInkIsNamed"
+            }
+          ]
+        },
+        {
+          "id": "F09.visual-mark-labels",
+          "check": "portable-roadster-visuals",
+          "acceptance": "Each drawn mark has a VoiceOver label, value, and hint. An upward arrow says Up, and a larger arrow says Larger, without speaking coordinates. A hidden mark is omitted from the on-screen summary and named Hidden in the object list. A refused chart speaks the reason and not the rejected number. An accepted chart speaks each bar, its units, and its provenance once. A timeline is not called a truncated axis. A click badge says the gesture was not performed and does not advance a walkthrough. Reduce Motion says shown at once, once, and an empty drawing says nothing. A missing photo says it is unavailable only when the asset record is known. Repeated wording is spoken once. VoiceOver on a Mac was not run.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/VisualMarkLabelTests.swift",
+              "function": "anUpwardArrowSaysUpAndAHiddenMarkStaysOutOfTheSummary"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VisualMarkLabelTests.swift",
+              "function": "aRefusedChartDoesNotSpeakTheRejectedNumber"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VisualMarkLabelTests.swift",
+              "function": "anAcceptedChartSpeaksEachBarOnce"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VisualMarkLabelTests.swift",
+              "function": "guidanceNamesTheGestureAndDoesNotPerformIt"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VisualMarkLabelTests.swift",
+              "function": "reducedMotionPrefixesOnceAndAnEmptySceneStaysQuiet"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VisualMarkLabelTests.swift",
+              "function": "aPhotoFailureIsSpokenOnlyWhenTheAssetIsKnown"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VisualMarkLabelTests.swift",
+              "function": "aScaledArrowSaysLargerWithoutCoordinates"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VisualMarkLabelTests.swift",
+              "function": "repeatedWordingIsSpokenOnce"
             }
           ]
         }

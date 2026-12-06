@@ -80,8 +80,10 @@ GROUPS = {
              "Explanation/RoadsterFixture.swift", "Explanation/ExplainSceneBuilder.swift",
              "Explanation/OverlaySampleClock.swift", "Explanation/LiveMarkAccessibility.swift",
              "Explanation/ExplanationElevenLabsAlignment.swift", "Explanation/ExplanationElevenLabsAlignmentBox.swift",
-             "Pointing/SystemSpeechMarkerAlignment.swift", "Pointing/SystemSpeechMarkerAlignmentBox.swift"),
-        tests("RoadsterFixtureTests", "VisualPrimitiveRendererTests", "ExplainSceneBuilderTests", "OverlayClock3DTests", "OverlaySampleClockTests", "LiveMarkAccessibilityTests"),
+             "Pointing/SystemSpeechMarkerAlignment.swift", "Pointing/SystemSpeechMarkerAlignmentBox.swift",
+             "Explanation/VisualMarkLabel.swift"),
+        tests("RoadsterFixtureTests", "VisualPrimitiveRendererTests", "ExplainSceneBuilderTests", "OverlayClock3DTests", "OverlaySampleClockTests", "LiveMarkAccessibilityTests",
+              "VisualMarkLabelTests"),
     ),
     "composer-outline": (
         core("Present/CoordinateMapper.swift",

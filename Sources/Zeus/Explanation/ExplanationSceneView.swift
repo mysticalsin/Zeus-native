@@ -100,9 +100,12 @@ struct ExplanationSceneView: View {
             }
             Text(scene.model?.caption ?? "Procedural illustration · not a measured engineering model")
                 .font(.caption2).foregroundStyle(.secondary)
-            if let model = scene.model, !model.parts.isEmpty { ExplanationModelPartList(model: model) }
+            if let model = scene.model, !model.parts.isEmpty {
+                ExplanationModelPartList(model: model, words: VisualMarkLabel.modelLabels(scene: scene, reduceMotion: reduceMotion))
+            }
             if !worldObjects.isEmpty {
-                ExplanationObjectList(objects: worldObjects, selection: $selection, isInteractive: isInteractive, onEdit: onEdit)
+                ExplanationObjectList(objects: worldObjects, selection: $selection, isInteractive: isInteractive, onEdit: onEdit,
+                                      words: VisualMarkLabel.catalog(scene: scene, reduceMotion: reduceMotion))
             }
         }
     }
@@ -733,11 +736,17 @@ final class ExplanationCalloutDot: NSView {
 @MainActor
 struct ExplanationModelPartList: View {
     let model: ExplanationModel3D
+    var words: [String: VisualMarkLabel.Words] = [:]
     var body: some View {
         DisclosureGroup("Parts (\(model.parts.count))") {
             VStack(alignment: .leading, spacing: 4) {
                 ForEach(model.parts.values.sorted { $0.id < $1.id }) { part in
+                    let row = words[part.id] ?? VisualMarkLabel.described(part.accessibleDescription)
                     Text(part.accessibleDescription).font(.callout)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(row.label.isEmpty ? part.accessibleDescription : row.label)
+                        .accessibilityValue(row.value)
+                        .accessibilityHint(row.hint)
                 }
             }.frame(maxWidth: .infinity, alignment: .leading).padding(.top, 4)
         }
