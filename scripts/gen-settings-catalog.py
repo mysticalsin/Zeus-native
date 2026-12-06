@@ -364,6 +364,12 @@ o(S,'Utilities','Upload captures to your own expiring-link endpoint','toggle','-
 o(S,'Utilities','Expiring-link upload endpoint (HTTPS)','text','-','Your own HTTPS presigned S3/R2 or custom upload endpoint URL. Never imported from settings files.','missing','capture.expiringLink.endpointURL','text',[],'','live','Zeus addition. Never imported.')
 o(S,'Utilities','Expiring-link upload HTTP method','menu','-','HTTP method used when uploading to your configured endpoint.','missing','capture.expiringLink.method','choice',['PUT (Presigned S3/R2)','POST (Custom Endpoint)'],'PUT (Presigned S3/R2)','live','Zeus addition.')
 o(S,'Utilities','Expiring-link public base URL (optional HTTPS)','text','-','Optional HTTPS public base URL joined with the uploaded filename when your endpoint returns no JSON url field.','missing','capture.expiringLink.publicBaseURL','text',[],'','live','Zeus addition. Never imported.')
+o(S,'Utilities','Mixer pattern','toggle','-','Shows per-app volume in the Music notch, up to twice unity. Off until turned on.','missing','menuPattern.mixer','toggle',[],'false','live','Zeus addition. Off by default and never enabled by import. No second menu-bar icon.')
+o(S,'Utilities','Monitor pattern','toggle','-','Shows CPU, memory and battery in the Machine tab until extras are on.','missing','menuPattern.monitor','toggle',[],'false','live','Zeus addition. Off by default and never enabled by import.')
+o(S,'Utilities','Switcher pattern','toggle','-','Lists apps and windows. Previews wait for screen recording.','missing','menuPattern.switcher','toggle',[],'false','live','Zeus addition. Off by default and never enabled by import.')
+o(S,'Utilities','Shelf pattern','toggle','-','Parks files, text and links on the Shelf tab.','missing','menuPattern.shelf','toggle',[],'false','live','Zeus addition. Off by default and never enabled by import.')
+o(S,'Utilities','Island pattern','toggle','-','Chooses notch sections. It does not add a menu bar icon.','missing','menuPattern.island','toggle',[],'false','live','Zeus addition. Off by default and never enabled by import.')
+o(S,'Utilities','Capture pattern','toggle','-','Arms a capture mode. Text and recording wait for screen recording. Color can arm without it.','missing','menuPattern.capture','toggle',[],'false','live','Zeus addition. Off by default and never enabled by import.')
 o(S,'Utilities','Cleaner reminder','toggle','-','Shows an occasional local reminder to review old caches, logs, and orphaned containers in App Management. Off by default; never runs cleanup automatically.','missing','utils.cleaner.reminder','toggle',[],'false','live','Zeus addition. Off by default; never enabled by import.')
 o(S,'Utilities','Cleaner reminder schedule','menu','-','How often to show the local Cleaner reminder when turned on.','missing','utils.cleaner.reminderInterval','choice',['Weekly','Monthly'],'Weekly','live','Zeus addition.')
 
@@ -421,7 +427,9 @@ def validate_table():
               'keyboard.debounce', 'keyboard.superKey', 'snippets.autoExpand', 'shortcuts.takeoverMacOS',
               'finder.cutPaste', 'finder.f2Rename', 'finder.pasteImageAsPNG',
               'finder.dmgInstall', 'finder.dmgAutoWatch',
-              'capture.expiringLink.enabled', 'utils.cleaner.reminder', 'machine.alerts')
+              'capture.expiringLink.enabled', 'utils.cleaner.reminder', 'machine.alerts',
+              'menuPattern.mixer', 'menuPattern.monitor', 'menuPattern.switcher',
+              'menuPattern.shelf', 'menuPattern.island', 'menuPattern.capture')
     for key in opt_in:
         row = by_id.get(key)
         if row is None or row[8] != 'toggle' or row[10] != 'false':

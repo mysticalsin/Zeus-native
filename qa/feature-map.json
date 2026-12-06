@@ -467,6 +467,13 @@
       "scope": "Pure policies for telemetry alerts, unified command search, Quit All, radial geometry, cleaning lock, Dock preview/click, mouse wheel/side-buttons/debounce, Finder cut/paste and DMG rollback plan, and Maintenance parsers. No AppKit, network, or subprocess."
     },
     {
+      "id": "portable-menu-patterns",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "menu-patterns",
+      "scope": "Mixer, monitor, switcher, shelf, island and capture as Zeus notch patterns. No device write, screen sample, menu-bar icon, or imported pass."
+    },
+    {
       "id": "portable-pocket-jarvis",
       "kind": "portable",
       "tier": "contract",
@@ -3465,6 +3472,93 @@
             {
               "file": "Tests/ZeusCoreTests/Wave5UtilitiesTests.swift",
               "function": "maintenanceModelsParsePortsBrewLeftoversAndSparkleAppcast"
+            }
+          ]
+        },
+        {
+          "id": "F09.menu-patterns",
+          "check": "portable-menu-patterns",
+          "acceptance": "The six patterns live in the Music notch, Machine tab, app list, Shelf, notch sections and Record. Removing one hides it and keeps its stored level. Mixer volume can pass unity, a mute remembers that level, and the microphone is muted only when the switch reads muted. Follow uses the last switch instead of staying on Waiting. Headphones leaving, including when no default remains, lower the speakers once. A pinned lane stays when its app stops, and lanes past six are counted. The monitor is CPU, memory and battery until extras are on. A percent outside 0 to 100, a non-finite temperature, a negative fan, or a non-finite network rate is not a row, and an alert waits for three hot samples then a cooldown. Switcher previews stay off without screen recording, and the display filter ignores case. The shelf keeps a link, parks a file URL as a file, drops the oldest unpinned item, and can release a pin. An empty island order keeps the sections. The island refuses the camera without consent and adds no menu-bar icon. Capture can arm color without screen recording, refuses text until that consent exists, and a refused arm leaves color armed.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/MenuBarPatternsTests.swift",
+              "function": "theDeskAddsNoMenuBarIcon"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MenuBarPatternsTests.swift",
+              "function": "removingAPatternHidesItAndKeepsTheLevel"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MenuBarPatternsTests.swift",
+              "function": "mixerVolumePassesUnityAndMuteRemembersIt"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MenuBarPatternsTests.swift",
+              "function": "aMutedSwitchConfirmsOnlyWhenTheReadSaysMuted"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MenuBarPatternsTests.swift",
+              "function": "headphonesLeavingLowersSpeakersOnce"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MenuBarPatternsTests.swift",
+              "function": "headphonesLeavingWithNoDefaultLowersSpeakersOnce"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MenuBarPatternsTests.swift",
+              "function": "followUsesTheLastSwitchInsteadOfWaiting"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MenuBarPatternsTests.swift",
+              "function": "theMixerNamesLanesPastTheSix"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MenuBarPatternsTests.swift",
+              "function": "aPinnedLaneStaysWhenTheAppStops"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MenuBarPatternsTests.swift",
+              "function": "monitorStaysThreeRowsUntilExtrasAreOn"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MenuBarPatternsTests.swift",
+              "function": "anUnusableMonitorSampleDoesNotBecomeARow"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MenuBarPatternsTests.swift",
+              "function": "monitorAlertWaitsForThreeSamplesAndThenCoolsDown"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MenuBarPatternsTests.swift",
+              "function": "switcherPreviewsStayOffWithoutScreenConsent"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MenuBarPatternsTests.swift",
+              "function": "theSwitcherDisplayFilterIgnoresCase"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MenuBarPatternsTests.swift",
+              "function": "shelfKeepsALinkAndDropsTheOldestUnpinned"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MenuBarPatternsTests.swift",
+              "function": "aFileURLParksAsAFileAndUnpinReleasesIt"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MenuBarPatternsTests.swift",
+              "function": "islandRefusesTheCameraWithoutConsent"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MenuBarPatternsTests.swift",
+              "function": "anEmptyIslandOrderKeepsTheSections"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MenuBarPatternsTests.swift",
+              "function": "captureArmsColorWithoutScreenRecordingAndRefusesText"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MenuBarPatternsTests.swift",
+              "function": "aRefusedTextCaptureLeavesColorArmed"
             }
           ]
         },

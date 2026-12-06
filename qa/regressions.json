@@ -9575,6 +9575,86 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1961",
+      "failure": "Headphones leaving with no remaining default output did not lower the speakers, or the next route list lowered them again.",
+      "features": ["F09"],
+      "check": "portable-menu-patterns",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MenuBarPatternsTests.swift",
+        "function": "headphonesLeavingWithNoDefaultLowersSpeakersOnce"
+      }
+    },
+    {
+      "id": "REG-1962",
+      "failure": "Choosing follow after an unconfirmed mute left the microphone on Waiting.",
+      "features": ["F09"],
+      "check": "portable-menu-patterns",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MenuBarPatternsTests.swift",
+        "function": "followUsesTheLastSwitchInsteadOfWaiting"
+      }
+    },
+    {
+      "id": "REG-1963",
+      "failure": "Lanes past the mixer readout limit disappeared with no count.",
+      "features": ["F09"],
+      "check": "portable-menu-patterns",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MenuBarPatternsTests.swift",
+        "function": "theMixerNamesLanesPastTheSix"
+      }
+    },
+    {
+      "id": "REG-1964",
+      "failure": "A percent outside 0 to 100, a non-finite temperature, a negative fan speed, or a non-finite network rate was drawn as a monitor row, or it raised an alert.",
+      "features": ["F09"],
+      "check": "portable-menu-patterns",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MenuBarPatternsTests.swift",
+        "function": "anUnusableMonitorSampleDoesNotBecomeARow"
+      }
+    },
+    {
+      "id": "REG-1965",
+      "failure": "The switcher display filter was case-sensitive, and turning previews off left the refusal note in place.",
+      "features": ["F09"],
+      "check": "portable-menu-patterns",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MenuBarPatternsTests.swift",
+        "function": "theSwitcherDisplayFilterIgnoresCase"
+      }
+    },
+    {
+      "id": "REG-1966",
+      "failure": "A file URL was parked as text, a second park of the same id duplicated the item, and a pin could not be released.",
+      "features": ["F09"],
+      "check": "portable-menu-patterns",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MenuBarPatternsTests.swift",
+        "function": "aFileURLParksAsAFileAndUnpinReleasesIt"
+      }
+    },
+    {
+      "id": "REG-1967",
+      "failure": "An empty island order erased every section, and lyrics stayed out of the readout.",
+      "features": ["F09"],
+      "check": "portable-menu-patterns",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MenuBarPatternsTests.swift",
+        "function": "anEmptyIslandOrderKeepsTheSections"
+      }
+    },
+    {
+      "id": "REG-1968",
+      "failure": "Asking for text capture while color was armed cleared that color.",
+      "features": ["F09"],
+      "check": "portable-menu-patterns",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MenuBarPatternsTests.swift",
+        "function": "aRefusedTextCaptureLeavesColorArmed"
+      }
     }
   ]
 }
