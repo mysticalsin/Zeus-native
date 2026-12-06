@@ -9575,6 +9575,96 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1460",
+      "failure": "A live device walkthrough advanced on a mouse-down name, a wrong control, a scroll, or a window change, or the accessibility notice after a move to another display advanced more than once.",
+      "features": ["F09"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughDeviceSessionTests.swift",
+        "function": "aLiveDeviceWalkthroughAdvancesOnceAcrossDisplays"
+      }
+    },
+    {
+      "id": "REG-1461",
+      "failure": "A mouse-down event name advanced a walkthrough step when the control's focused bit changed.",
+      "features": ["F09"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughDeviceSessionTests.swift",
+        "function": "aMouseDownNameDoesNotAdvance"
+      }
+    },
+    {
+      "id": "REG-1462",
+      "failure": "A stale capture advanced a walkthrough step before the control was grounded on the new capture.",
+      "features": ["F09"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughDeviceSessionTests.swift",
+        "function": "aStaleCaptureDoesNotAdvanceUntilRegrounded"
+      }
+    },
+    {
+      "id": "REG-1463",
+      "failure": "A focus notice that arrived in the same moment as a move onto another display, including a display whose origin is negative, advanced the step.",
+      "features": ["F09"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughDeviceSessionTests.swift",
+        "function": "aFocusOnTheMovedDisplayDoesNotAdvanceInThatNotice"
+      }
+    },
+    {
+      "id": "REG-1464",
+      "failure": "An untrusted accessibility tree advanced a walkthrough step.",
+      "features": ["F09"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughDeviceSessionTests.swift",
+        "function": "anUntrustedTreeDoesNotAdvance"
+      }
+    },
+    {
+      "id": "REG-1465",
+      "failure": "Two controls with the same id advanced a walkthrough step.",
+      "features": ["F09"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughDeviceSessionTests.swift",
+        "function": "twoControlsWithTheSameIdentityDoNotAdvance"
+      }
+    },
+    {
+      "id": "REG-1466",
+      "failure": "A destroyed control advanced a walkthrough step.",
+      "features": ["F09"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughDeviceSessionTests.swift",
+        "function": "aDestroyedControlDoesNotAdvance"
+      }
+    },
+    {
+      "id": "REG-1467",
+      "failure": "An accessibility focus notice that did not change focus advanced a walkthrough step.",
+      "features": ["F09"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughDeviceSessionTests.swift",
+        "function": "aFocusNoticeWithoutAStateChangeDoesNotAdvance"
+      }
+    },
+    {
+      "id": "REG-1468",
+      "failure": "A scroll step ignored a layout move of its control, or the same move advanced the step twice.",
+      "features": ["F09"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughDeviceSessionTests.swift",
+        "function": "aScrollStepAdvancesWhenItsFrameMoves"
+      }
     }
   ]
 }
