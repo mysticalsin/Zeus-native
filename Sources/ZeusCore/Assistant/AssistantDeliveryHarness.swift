@@ -87,10 +87,13 @@ public enum AssistantDeliveryHarness {
         let feature38Honest = feature38?.evidence == "unmeasured" && feature38?.status == "blocked"
             && feature38?.referenceParity == "unmeasured"
         let section9 = sections.first { $0.index == 9 }?.state
-        let section9Honest = parityReport.verdict == AssistantParityStudy.measured
+        let pairedBeat = parityReport.deltas.contains { $0.deltaSeconds != nil }
+        let section9Honest = parityReport.verdict == AssistantParityStudy.measured && pairedBeat && !parityReport.preliminary
             ? section9 == "measured" : section9 == "unmeasured"
+        let attestedWithoutBeats = parity.recordingsAttested && !pairedBeat
         let recorded = indexed && problems.isEmpty && !secrets && feature38Honest && section9Honest
             && !parityReport.claimParity && !parityReport.exactClone
+            && !attestedWithoutBeats
             && clock.authoritative && clock.source != AssistantClockBridge.stubSource
         return DeliveryReport(
             sections: sections, matrixProblems: problems, clockSource: clock.source,
@@ -122,7 +125,8 @@ public enum AssistantDeliveryHarness {
             DeliverySection(index: 8, title: "Measured timing", state: "recorded",
                             detail: "Proposed budgets are in AssistantTimingBudget. Observed results in this suite are synthetic fixture distributions with hardware marked not a device. They are not a device p95."),
             DeliverySection(index: 9, title: "Comparison recordings",
-                            state: parity.verdict == AssistantParityStudy.measured ? "measured" : "unmeasured",
+                            state: parity.verdict == AssistantParityStudy.measured && !parity.preliminary
+                                && parity.deltas.contains { $0.deltaSeconds != nil } ? "measured" : "unmeasured",
                             detail: "Verdict \(parity.verdict). exactClone is false. \(parity.uncertainty)"),
             DeliverySection(index: 10, title: "Limitations", state: "recorded",
                             detail: "Phases \(phaseLine). Next work is to link PRs 947-951, replace the Roadster stub through AssistantClockBridge, and run the Mac permission and recording checks. PR 952 is a separate card fix. PR 754 stays held."),

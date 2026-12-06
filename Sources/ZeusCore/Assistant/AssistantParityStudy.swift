@@ -123,6 +123,13 @@ public enum AssistantParityStudy {
                 }
             }
         }
+        let paired = deltas.filter { $0.deltaSeconds != nil }
+        if paired.isEmpty {
+            return ParityStudyReport(
+                verdict: unmeasured, exactClone: false, claimParity: false, preliminary: true,
+                deltas: deltas, uncertainty: "No paired semantic beat was annotated.",
+                missingBeats: max(missing, input.takes.count))
+        }
         let enough = input.takes.count >= minimumRepetitions && input.conditions.complete && missing == 0
         let uncertainty = """
         Measured by semantic beat. One-frame quantization, audio and video capture offset, \

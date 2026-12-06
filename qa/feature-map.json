@@ -7944,6 +7944,10 @@
             {
               "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
               "function": "anUnattestedPathStaysUnmeasured"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
+              "function": "tenEmptyTakesStayUnmeasured"
             }
           ]
         }
