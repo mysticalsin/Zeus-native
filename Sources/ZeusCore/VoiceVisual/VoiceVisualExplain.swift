@@ -142,7 +142,8 @@ public enum VoiceVisualExplainRouter {
             guard let cue = event.cue else { return nil }
             return cue.ops.compactMap { if case .upsert(let object) = $0 { return object.kind }; return nil }
         }.flatMap { $0 })
-        let draws = kinds.contains(.ring) || kinds.contains(.arrow) || kinds.contains(.path) || kinds.contains(.card) || kinds.contains(.label)
+        let draws = kinds.contains(.ring) || kinds.contains(.arrow) || kinds.contains(.path) || kinds.contains(.ink)
+            || kinds.contains(.shape) || kinds.contains(.sticky) || kinds.contains(.card) || kinds.contains(.label)
         return VoiceVisualExplainTurn(phrases: phrases, events: events, speaksWhileDrawing: draws && !phrases.isEmpty, usedModelDraft: usedModelDraft, overlay: overlay)
     }
 
@@ -180,10 +181,13 @@ public enum VoiceVisualExplainRouter {
         case .arrow, .connector:
             guard let points = object.points, points.count == 2 else { return nil }
             return TalkDraw.Mark(shape: .arrow(from: point(points[0].u, points[0].v), to: point(points[1].u, points[1].v)), at: beat)
-        case .path, .underline:
+        case .path, .underline, .ink:
             guard let points = object.points, points.count >= 2 else { return nil }
             return TalkDraw.Mark(shape: .ink(points.map { point($0.u, $0.v) }), at: beat)
-        case .label, .badge, .pill, .card:
+        case .shape:
+            guard let points = object.points, points.count == 2 else { return nil }
+            return TalkDraw.Mark(shape: .ring(center: point((points[0].u + points[1].u) / 2, (points[0].v + points[1].v) / 2), radius: 28), at: beat)
+        case .label, .badge, .pill, .card, .sticky:
             let text = String((object.text ?? object.accessibleDescription).prefix(TalkDraw.maxTextCharacters))
             guard !text.isEmpty else { return nil }
             return TalkDraw.Mark(shape: .card(origin: point(0.18, beat == 0 ? 0.22 : 0.12), text: text), at: beat)

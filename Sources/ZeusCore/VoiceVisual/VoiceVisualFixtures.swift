@@ -103,12 +103,14 @@ public enum VoiceVisualEncoder {
         ]
         if let anchor = object.anchor { body["anchor"] = wireAnchor(anchor) }
         if let style = object.style {
-            body["style"] = [
+            var painted: [String: Any] = [
                 "stroke": style.stroke,
                 "strokeWidthPt": style.strokeWidthPt,
                 "cornerRadiusPt": style.cornerRadiusPt,
                 "opacity": style.opacity,
             ]
+            if let surface = style.surface { painted["surface"] = surface }
+            body["style"] = painted
         }
         if let text = object.text { body["text"] = text }
         if let points = object.points { body["points"] = points.map { ["u": $0.u, "v": $0.v] } }
@@ -120,6 +122,7 @@ public enum VoiceVisualEncoder {
         if let transform = object.transform {
             body["transform"] = ["x": transform.x, "y": transform.y, "z": transform.z, "rotation": transform.rotation, "scale": transform.scale]
         }
+        if let shape = object.shape { body["shape"] = shape }
         return body
     }
 
@@ -198,6 +201,16 @@ public enum VoiceVisualKindCatalog {
         case .box, .sphere, .cylinder, .cone, .plane:
             return VoiceVisualObject(id: kind.rawValue, revision: 1, owner: .assistant, scope: .turn, kind: kind,
                                       transform: transform, accessibleDescription: kind.rawValue)
+        case .shape:
+            return VoiceVisualObject(id: kind.rawValue, revision: 1, owner: .assistant, scope: .turn, kind: kind,
+                                      points: [VoiceVisualPoint(u: 0.2, v: 0.2), VoiceVisualPoint(u: 0.5, v: 0.45)],
+                                      accessibleDescription: kind.rawValue, shape: "rounded")
+        case .ink:
+            return VoiceVisualObject(id: kind.rawValue, revision: 1, owner: .assistant, scope: .turn, kind: kind,
+                                      points: line, accessibleDescription: kind.rawValue)
+        case .sticky:
+            return VoiceVisualObject(id: kind.rawValue, revision: 1, owner: .assistant, scope: .turn, kind: kind,
+                                      anchor: anchor, text: "Note", accessibleDescription: "Note")
         }
     }
 
