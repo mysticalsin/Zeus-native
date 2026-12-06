@@ -70,6 +70,23 @@ import Testing
             return
         }
         #expect(Set(replayed.objects.map(\.id)) == Set(["turn-mark", "kept"]))
+        #expect(replayed.objects.first { $0.id == "kept" }?.owner == "user")
+        #expect(replayed.objects.first { $0.id == "turn-mark" }?.owner == "model")
+    }
+
+    @Test func replayKeepsAStoredUserEditAsUser() {
+        guard case .applied(let saved) = SceneSnapshotStore.apply(
+            upsert(1, id: "arrow", fields: ["size": "1"], origin: "user"), to: document(), actor: .user) else {
+            Issue.record("user upsert should apply")
+            return
+        }
+        guard case .applied(let replayed) = SceneSnapshotStore.replay(saved, through: 1) else {
+            Issue.record("replay should rebuild the user edit")
+            return
+        }
+        #expect(replayed.objects.first?.owner == "user")
+        #expect(replayed.objects.first?.origin == "user")
+        #expect(replayed.objects.first?.userEdited == ["size"])
     }
 
     @Test func undoRestoresThePreviousObjects() {

@@ -37,7 +37,8 @@ public enum AssistantJobLedger {
             let trimmed = destination.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else { return nil }
             let lower = trimmed.lowercased()
-            if lower.hasPrefix("javascript:") || lower.contains("password") || lower.contains("otp") { return nil }
+            // A result card opens a path. Any scheme (`javascript:`, `data:`, `file:`, `https:`) stays closed.
+            if trimmed.contains(":") || lower.contains("password") || lower.contains("otp") { return nil }
             return trimmed
         }
     }

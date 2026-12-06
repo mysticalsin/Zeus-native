@@ -3217,7 +3217,7 @@
         {
           "id": "F09.walkthrough-verification",
           "check": "portable-assistant-guidance",
-          "acceptance": "A screenshot walkthrough advances once after a verified action. A wrong click, scroll, window change, ambiguous control, permission denial, timeout, or disappearance does not advance. Unavailable observation asks for confirmation and does not invent a click receipt. Automation runs only after the current capture is revalidated. Each step has a text alternative, and reduced motion is immediate.",
+          "acceptance": "A screenshot walkthrough advances once after a verified action. A wrong click, scroll, window change, ambiguous control, permission denial, timeout, or disappearance does not advance. Finding the control again stores the new window and capture revision and does not skip the step. Unavailable observation asks for confirmation and does not invent a click receipt. Automation runs only after the current capture is revalidated. Each step has a text alternative, and reduced motion is immediate.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
@@ -3250,6 +3250,10 @@
             {
               "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
               "function": "unscopedAccessibilityDoesNotRun"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
+              "function": "regroundKeepsTheNewWindowAndDoesNotAdvance"
             }
           ]
         },
@@ -3311,7 +3315,7 @@
         {
           "id": "F09.scene-snapshot",
           "check": "portable-assistant-guidance",
-          "acceptance": "A scene snapshot saves and loads by generation. A stale generation conflicts and leaves the file. A model patch keeps user-edited fields. Replay, scoped clear, and undo restore the recorded objects. An unknown schema is rejected, schema 0 migrates, and raw audio or a screenshot is stored only when retention is explicit.",
+          "acceptance": "A scene snapshot saves and loads by generation. A stale generation conflicts and leaves the file. A model patch keeps user-edited fields. Replay restores a stored user edit as the user, and scoped clear and undo restore the recorded objects. An unknown schema is rejected, schema 0 migrates, and raw audio or a screenshot is stored only when retention is explicit.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/SceneSnapshotStoreTests.swift",
@@ -3352,6 +3356,10 @@
             {
               "file": "Tests/ZeusCoreTests/SceneSnapshotStoreTests.swift",
               "function": "aModelClearDoesNotRemoveUserOwnedObjects"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SceneSnapshotStoreTests.swift",
+              "function": "replayKeepsAStoredUserEditAsUser"
             }
           ]
         },
@@ -5677,6 +5685,10 @@
             {
               "file": "Tests/ZeusCoreTests/AssistantRecordsTests.swift",
               "function": "captureStateSaysWhetherTheMicAndScreenAreOn"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantRecordsTests.swift",
+              "function": "aResultLinkOpensTheGivenDestination"
             },
             {
               "file": "Tests/ZeusCoreTests/AssistantRecordsTests.swift",

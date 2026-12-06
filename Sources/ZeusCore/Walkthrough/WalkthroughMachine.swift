@@ -166,7 +166,7 @@ public enum WalkthroughMachine {
         case skip
         case back
         case cancel
-        case regrounded(targetID: String, captureRevision: Int, revision: Int)
+        case regrounded(targetID: String, captureRevision: Int, windowID: String, revision: Int)
         case pointerGuess(revision: Int)
         case authorizeAutomation
         case authorizeScoped(AutomationPath, scoped: Bool)
@@ -266,14 +266,18 @@ public enum WalkthroughMachine {
             state.automationArmed = false
             state.revision += 1
             return [.clearGuidance, .speak("Walkthrough cancelled.")]
-        case .regrounded(let targetID, let captureRevision, let revision):
+        case .regrounded(let targetID, let captureRevision, let windowID, let revision):
             guard live(state, revision: revision) else { return [.blocked("That step already moved on.")] }
             guard case .recovering = state.phase else { return [.blocked("Nothing is waiting to be found again.")] }
             guard let target = state.current?.target, target.id == targetID else {
                 return [.blocked("That is not the step's control.")]
             }
+            let window = windowID.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !window.isEmpty, captureRevision > target.captureRevision else {
+                return [.blocked("The control was not found again.")]
+            }
             state.guide.steps[state.index].target?.captureRevision = captureRevision
-            state.guide.steps[state.index].target?.windowID = target.windowID
+            state.guide.steps[state.index].target?.windowID = window
             state.revision += 1
             return present(&state, keepPhase: false)
         case .pointerGuess(let revision):
