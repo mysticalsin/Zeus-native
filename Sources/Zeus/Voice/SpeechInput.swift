@@ -256,6 +256,9 @@ final class SpeechInput: @unchecked Sendable {
         lock.lock()
         // The engine changes hands in the same critical section as the generation: a stop that already
         // took the old engine closes that one, and one that comes later finds this one with its session.
+        // A stop still waiting on the previous session is resumed empty so it cannot receive this turn's words.
+        let abandoned = waiters
+        waiters = []
         self.engine = capture
         self.request = request
         latest = ""
@@ -273,6 +276,7 @@ final class SpeechInput: @unchecked Sendable {
         let current = generation
         let turnResampler = resampler // A stale tap must never mutate a replacement turn's converter.
         lock.unlock()
+        abandoned.forEach { $0.resume(returning: "") }
         let startedAt = ProcessInfo.processInfo.systemUptime
 
         // Bluetooth headsets re-negotiate their profile when capture opens, which stops the engine and can
@@ -480,6 +484,8 @@ final class SpeechInput: @unchecked Sendable {
         let freshEngine = AVAudioEngine()
         let request = makeRequest(recognizer: activeRecognizer)
         lock.lock()
+        let abandoned = waiters
+        waiters = []
         engine = AVCaptureEngine(freshEngine)
         self.request = request
         latest = ""
@@ -493,6 +499,7 @@ final class SpeechInput: @unchecked Sendable {
         resampler = nil
         let current = generation
         lock.unlock()
+        abandoned.forEach { $0.resume(returning: "") }
         beginRecognition(request: request, recognizer: activeRecognizer,
                          turn: RecognitionTurn(sessionID: current, origin: controllerGeneration))
         markTrace(.captureStart)
@@ -747,6 +754,20 @@ final class SpeechInput: @unchecked Sendable {
         }
     }
 
+    /// Samples for `session` only. A newer turn keeps its buffer: the caller that lost the race gets nothing.
+    func takeSamples(owning session: Int) -> [Float] {
+        lock.withLock {
+            guard generation == session else { return [] }
+            defer { samples = [] }
+            return samples
+        }
+    }
+
+    /// Test seam: plants samples the way the tap would, so a late stop can be shown not to drain them.
+    func replaceSamplesForTesting(_ values: [Float]) {
+        lock.withLock { samples = values }
+    }
+
     /// Stops listening and returns the transcript.
     /// The wait after `endAudio` is `STTSessionPolicy.production.endpointToFinalMs`.
     /// A recognizer that never sends `isFinal` is cancelled then, and the latest partial is returned.
@@ -754,21 +775,31 @@ final class SpeechInput: @unchecked Sendable {
     /// `waitForFinal: false` returns Apple's latest partial words at once (a local model makes the
     /// final text, so release must not wait for Apple's second pass).
     func stop(waitForFinal: Bool = true) async -> String {
-        defer { flushSTTLines(cancelled: false, externalTranscriber: !waitForFinal) }
-        let (session, capture, owner) = lock.withLock { () -> (Int, Capture, Int) in
+        let (session, capture, owner, heardRequest, traceGeneration) = lock.withLock { () -> (Int, Capture, Int, SFSpeechAudioBufferRecognitionRequest?, Int) in
             stopRequested = true
-            return (generation, takeCapture(), armedGeneration)
+            return (generation, takeCapture(), armedGeneration, request, sttGeneration)
         }
+        defer { flushSTTLines(cancelled: false, externalTranscriber: !waitForFinal, owning: traceGeneration) }
         beforeStopAudioForTesting?()
         markTrace(.endpointFired, owner: owner)
         release(capture)
+        // A newer start already owns the microphone. End only the request this stop captured.
+        guard lock.withLock({ generation == session }) else {
+            heardRequest?.endAudio()
+            return ""
+        }
         guard recognizes else {
             noteFinal(recognizerFinished: false, owner: owner)
             return ""
         }
-        let (alreadyDone, text) = lock.withLock { () -> (Bool, String) in
-            request?.endAudio()
-            return (finished, latest)
+        let (alreadyDone, text, stillOwned) = lock.withLock { () -> (Bool, String, Bool) in
+            guard generation == session else { return (true, "", false) }
+            heardRequest?.endAudio()
+            return (finished, latest, true)
+        }
+        guard stillOwned else {
+            heardRequest?.endAudio()
+            return ""
         }
         if alreadyDone || !waitForFinal {
             if !alreadyDone {
@@ -780,6 +811,7 @@ final class SpeechInput: @unchecked Sendable {
 
         return await withCheckedContinuation { continuation in
             let doneText: String? = lock.withLock {
+                guard generation == session else { return "" }
                 if finished { return latest }
                 waiters.append(continuation)
                 return nil
@@ -844,13 +876,17 @@ final class SpeechInput: @unchecked Sendable {
     func beginSessionForTesting(requestFormat format: AVAudioFormat?, engine fake: (any CaptureEngine)? = nil) -> Int {
         let observer = fake == nil ? nil
             : NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: nil, queue: nil) { _ in }
-        return lock.withLock {
+        let (session, abandoned) = lock.withLock { () -> (Int, [CheckedContinuation<String, Never>]) in
+            let pending = waiters
+            waiters = []
             if let fake { engine = fake; configurationObserver = observer }
             generation += 1
             recorder = SpeechRecorder.reduce(recorder, .started(session: generation)).0
             requestFormat = format
-            return generation
+            return (generation, pending)
         }
+        abandoned.forEach { $0.resume(returning: "") }
+        return session
     }
 
     /// After `engine.start()` returns, a stop or a newer turn may have landed during the start.
@@ -1087,8 +1123,9 @@ final class SpeechInput: @unchecked Sendable {
 
     /// Writes `stt-latency` and `stt-failure` into voice.log before returning.
     /// One generation writes once. Generation zero writes nothing.
-    private func flushSTTLines(cancelled: Bool, externalTranscriber: Bool = false) {
+    private func flushSTTLines(cancelled: Bool, externalTranscriber: Bool = false, owning owner: Int? = nil) {
         let lines: [STTVoiceLogLine]? = lock.withLock {
+            if let owner, sttGeneration != owner { return nil }
             guard sttGeneration > 0, !sttFlushed else { return nil }
             sttFlushed = true
             let transcript = latest.trimmingCharacters(in: .whitespacesAndNewlines)

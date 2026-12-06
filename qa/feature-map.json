@@ -6576,6 +6576,33 @@
           ]
         },
         {
+          "id": "F11.asr-model-tts-seams",
+          "check": "portable-regressions",
+          "acceptance": "A final transcript reaches the model only while its speech generation and run are still current. A blank, cancelled, capture-failed, or superseded turn does not. A model sentence is spoken only for the turn that is still current, and a stale, cancelled, or blank sentence stays silent. OpenAI finals replace the utterance and Gemini chunks do not stick to the next turn. One live backend displaces the other, and an older lease token cannot release the newer claim. No network, Keychain, or audio hardware.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/VoicePipelineSeamTests.swift",
+              "function": "aFinalTranscriptReachesTheModelOnlyWhileItsTurnIsCurrent"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoicePipelineSeamTests.swift",
+              "function": "aSupersededOrEmptyModelReplyStaysSilent"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoicePipelineSeamTests.swift",
+              "function": "openAIFinalsReplaceAndGeminiChunksDoNotStickToTheNextTurn"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoicePipelineSeamTests.swift",
+              "function": "oneLiveBackendDisplacesTheOtherAndAnOldTokenCannotReleaseTheNewClaim"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/Gemini38AudioTests.swift",
+              "function": "liveTranscriptFinishedClosesTheChunkAndTextPartsRemainWithoutAnAudioTranscript"
+            }
+          ]
+        },
+        {
           "id": "F11.kokoro-whisper-openai-live-app",
           "check": "native-KokoroWhisperOpenAILiveAppTests",
           "acceptance": "App-layer dictation defaults to WhisperKit with engineForVoice enabled while preserving explicit user overrides; OpenAI Live Kokoro mode sentence-streams output text, flushes cleanly on barge-in, rejects stale generation events after stop, fails closed when idle, and KokoroWorker respects explicit model directories. No network, Keychain, or audio hardware.",
@@ -7029,7 +7056,7 @@
         {
           "id": "F11.capture-engine-lifecycle-race",
           "check": "native-CaptureEngineLifecycleRaceTests",
-          "acceptance": "A late stop or cancel closes the engine of the turn it belongs to and never a newer turn's engine or configuration observer, and an engine that finished starting after its turn was stopped is closed again so the microphone is not left running, a stopped turn keeps no live configuration observer and reports no late failure, and a tap installed after a stop is removed. Fake capture engines: no audio hardware or speech recognition.",
+          "acceptance": "A late stop or cancel closes the engine of the turn it belongs to and never a newer turn's engine, samples, or configuration observer, and an engine that finished starting after its turn was stopped is closed again so the microphone is not left running, a stopped turn keeps no live configuration observer and reports no late failure, and a tap installed after a stop is removed. Fake capture engines: no audio hardware or speech recognition.",
           "cases": [
             {
               "file": "Tests/ZeusAppTests/CaptureEngineLifecycleRaceTests.swift",
@@ -7070,6 +7097,10 @@
             {
               "file": "Tests/ZeusAppTests/CaptureEngineLifecycleRaceTests.swift",
               "function": "aStopBetweenTheOwnershipCheckAndTheTapInstallLeavesNoTapOnTheStoppedEngine"
+            },
+            {
+              "file": "Tests/ZeusAppTests/CaptureEngineLifecycleRaceTests.swift",
+              "function": "aStopThatLosesTheRaceDoesNotDrainTheReplacementSamples"
             }
           ]
         },

@@ -13,8 +13,8 @@ final class GeminiLiveSession: @unchecked Sendable {
     struct Callbacks: Sendable {
         var onReady: @Sendable () -> Void = {}
         var onAudioPCM24k: @Sendable (Data) -> Void = { _ in }
-        var onInputTranscript: @Sendable (String) -> Void = { _ in }
-        var onOutputTranscript: @Sendable (String) -> Void = { _ in }
+        var onInputTranscript: @Sendable (String, Bool) -> Void = { _, _ in }
+        var onOutputTranscript: @Sendable (String, Bool) -> Void = { _, _ in }
         var onInterrupted: @Sendable () -> Void = {}
         var onTurnComplete: @Sendable () -> Void = {}
         var onToolCall: @Sendable (String, String, String) -> Void = { _, _, _ in }
@@ -152,10 +152,10 @@ final class GeminiLiveSession: @unchecked Sendable {
                 cb.onReady()
             case .audioPCM24k(let pcm):
                 cb.onAudioPCM24k(pcm)
-            case .inputTranscript(let text):
-                cb.onInputTranscript(text)
-            case .outputTranscript(let text):
-                cb.onOutputTranscript(text)
+            case .inputTranscript(let text, let isFinal):
+                cb.onInputTranscript(text, isFinal)
+            case .outputTranscript(let text, let isFinal):
+                cb.onOutputTranscript(text, isFinal)
             case .interrupted:
                 cb.onInterrupted()
             case .turnComplete:
@@ -205,6 +205,9 @@ final class GeminiLiveController {
     @ObservationIgnored private var outputFormat: AVAudioFormat?
     @ObservationIgnored private var pendingPCMByte: UInt8?
     @ObservationIgnored private var controllerGeneration: UInt64 = 0
+    @ObservationIgnored private var leaseToken: UInt64 = 0
+    @ObservationIgnored private var inputTranscript = LiveTranscriptAssembly()
+    @ObservationIgnored private var outputTranscript = LiveTranscriptAssembly()
 
     var isRunning: Bool { state == .connecting || state == .live }
 
@@ -225,7 +228,9 @@ final class GeminiLiveController {
             return .failure(ZeusMessageError(statusMessage))
         }
         OpenAILiveController.shared.stop()
-        stop()
+        let claim = LiveVoiceBackendGate.shared.claim(.gemini)
+        leaseToken = claim.token
+        stop(releaseLease: false)
         controllerGeneration &+= 1
         let gen = controllerGeneration
 
@@ -239,6 +244,8 @@ final class GeminiLiveController {
         statusMessage = "Connecting to \(chosenModel.title)..."
         lastInputTranscript = ""
         lastOutputTranscript = ""
+        inputTranscript = LiveTranscriptAssembly()
+        outputTranscript = LiveTranscriptAssembly()
 
         if withMicrophone {
             let input = SpeechInput()
@@ -254,70 +261,72 @@ final class GeminiLiveController {
 
         let callbacks = GeminiLiveSession.Callbacks(
             onReady: { [weak self] in
-                Task { @MainActor [weak self] in
-                    guard let self, self.controllerGeneration == gen, self.state == .connecting else { return }
-                    self.state = .live
-                    self.statusMessage = "Live (\(chosenModel.title), \(chosenVoice))"
-                    if let input = self.speechInput {
+                Self.hop(self, generation: gen) { controller in
+                    guard controller.state == .connecting else { return }
+                    controller.state = .live
+                    controller.statusMessage = "Live (\(chosenModel.title), \(chosenVoice))"
+                    if let input = controller.speechInput {
                         guard VoicePermissions.mic == .authorized else {
-                            self.statusMessage = "Live connected (mic not authorized; use text turns)."
+                            controller.statusMessage = "Live connected (mic not authorized; use text turns)."
                             return
                         }
                         do {
                             _ = try input.start()
                         } catch {
-                            self.statusMessage = "Live connected (mic unavailable; use text turns)."
+                            controller.statusMessage = "Live connected (mic unavailable; use text turns)."
                         }
                     }
                 }
             },
             onAudioPCM24k: { [weak self] data in
-                Task { @MainActor [weak self] in
-                    guard let self, self.controllerGeneration == gen else { return }
-                    self.schedulePCM24k(data)
+                Self.hop(self, generation: gen) { controller in
+                    controller.schedulePCM24k(data)
                 }
             },
-            onInputTranscript: { [weak self] text in
-                Task { @MainActor [weak self] in
-                    guard let self, self.controllerGeneration == gen else { return }
-                    self.lastInputTranscript += text
+            onInputTranscript: { [weak self] text, isFinal in
+                Self.hop(self, generation: gen) { controller in
+                    controller.inputTranscript.applyGeminiChunk(text, finishes: isFinal)
+                    controller.lastInputTranscript = controller.inputTranscript.text
                 }
             },
-            onOutputTranscript: { [weak self] text in
-                Task { @MainActor [weak self] in
-                    guard let self, self.controllerGeneration == gen else { return }
-                    self.lastOutputTranscript += text
+            onOutputTranscript: { [weak self] text, isFinal in
+                Self.hop(self, generation: gen) { controller in
+                    controller.outputTranscript.applyGeminiChunk(text, finishes: isFinal)
+                    controller.lastOutputTranscript = controller.outputTranscript.text
                 }
             },
             onInterrupted: { [weak self] in
-                Task { @MainActor [weak self] in
-                    guard let self, self.controllerGeneration == gen else { return }
-                    self.flushPlayback()
+                Self.hop(self, generation: gen) { controller in
+                    controller.flushPlayback()
+                    controller.inputTranscript.beginUtterance()
+                    controller.lastInputTranscript = ""
+                    controller.outputTranscript.closeUtterance()
                 }
             },
             onTurnComplete: { [weak self] in
-                Task { @MainActor [weak self] in
-                    guard let self, self.controllerGeneration == gen else { return }
-                    self.pendingPCMByte = nil
+                Self.hop(self, generation: gen) { controller in
+                    controller.pendingPCMByte = nil
+                    controller.inputTranscript.closeUtterance()
+                    controller.outputTranscript.closeUtterance()
                 }
             },
             onError: { [weak self] message in
-                Task { @MainActor [weak self] in
-                    guard let self, self.controllerGeneration == gen else { return }
-                    self.controllerGeneration &+= 1
-                    self.liveSession.disconnect()
-                    self.teardownIO()
-                    self.state = .error
-                    self.statusMessage = message
+                Self.hop(self, generation: gen) { controller in
+                    LiveVoiceBackendGate.shared.release(.gemini, token: controller.leaseToken)
+                    controller.leaseToken = 0
+                    controller.controllerGeneration &+= 1
+                    controller.liveSession.disconnect()
+                    controller.teardownIO()
+                    controller.state = .error
+                    controller.statusMessage = message
                 }
             },
             onClose: { [weak self] in
-                Task { @MainActor [weak self] in
-                    guard let self, self.controllerGeneration == gen else { return }
-                    self.teardownIO()
-                    if self.state != .error {
-                        self.state = .idle
-                        self.statusMessage = "Idle"
+                Self.hop(self, generation: gen) { controller in
+                    controller.teardownIO()
+                    if controller.state != .error {
+                        controller.state = .idle
+                        controller.statusMessage = "Idle"
                     }
                 }
             }
@@ -331,6 +340,8 @@ final class GeminiLiveController {
             callbacks: callbacks
         )
         if !started {
+            LiveVoiceBackendGate.shared.release(.gemini, token: leaseToken)
+            leaseToken = 0
             teardownIO()
             state = .error
             statusMessage = "Could not connect to Gemini Live."
@@ -343,17 +354,39 @@ final class GeminiLiveController {
         let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else { return .failure(ZeusMessageError("Nothing to send.")) }
         guard isRunning else { return .failure(ZeusMessageError("Gemini Live is not running. Start it first.")) }
+        outputTranscript.beginUtterance()
         lastOutputTranscript = ""
         liveSession.sendTextTurn(clean, endOfTurn: true)
         return .success("Sent to Gemini Live.")
     }
 
-    func stop() {
+    func stop(releaseLease: Bool = true) {
+        if releaseLease {
+            LiveVoiceBackendGate.shared.release(.gemini, token: leaseToken)
+            leaseToken = 0
+        }
         controllerGeneration &+= 1
+        inputTranscript = LiveTranscriptAssembly()
+        outputTranscript = LiveTranscriptAssembly()
         liveSession.disconnect()
         teardownIO()
         state = .idle
         statusMessage = "Idle"
+    }
+
+    /// FIFO hop onto the main actor so PCM chunks and transcript deltas cannot pass each other.
+    private nonisolated static func hop(
+        _ controller: GeminiLiveController?,
+        generation gen: UInt64,
+        _ body: @escaping @MainActor (GeminiLiveController) -> Void
+    ) {
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                guard let controller, controller.controllerGeneration == gen,
+                      LiveVoiceBackendGate.shared.holds(.gemini) else { return }
+                body(controller)
+            }
+        }
     }
 
     private func teardownIO() {

@@ -183,4 +183,20 @@ struct CaptureEngineLifecycleRaceTests {
         #expect(fake.calls.last == "removeTap", "a tap installed after the stop must be removed: \(fake.calls)")
         #expect(!fake.isRunning)
     }
+
+    @Test func aStopThatLosesTheRaceDoesNotDrainTheReplacementSamples() async {
+        let input = SpeechInput()
+        let old = FakeEngine(running: true)
+        let session = input.beginSessionForTesting(requestFormat: nil, engine: old)
+        var replacement = 0
+        input.beforeStopAudioForTesting = {
+            input.beforeStopAudioForTesting = nil
+            replacement = input.beginSessionForTesting(requestFormat: nil, engine: FakeEngine(running: true))
+            input.replaceSamplesForTesting([0.25, -0.5])
+        }
+        let heard = await input.stop(waitForFinal: false)
+        #expect(heard == "")
+        #expect(input.takeSamples(owning: session).isEmpty)
+        #expect(input.takeSamples(owning: replacement) == [0.25, -0.5])
+    }
 }
