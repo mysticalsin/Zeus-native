@@ -769,6 +769,7 @@ private struct ApprovalBody: View {
                 let commandBody = AgentPeekCardLayout.approvalBody(
                     command: CommandDisplay.plain(approval.command), detailsHidden: hidden,
                     inMeeting: MeetingState.active, offersAccept: false)
+                let commandLines = AgentPeekCardLayout.bodyLines(commandBody)
                 VStack(alignment: .leading, spacing: 8) {
                     if preview {
                         Text(CommandDisplay.plain(approval.command))
@@ -785,7 +786,7 @@ private struct ApprovalBody: View {
                             .accessibilityLabel(hidden ? "Details hidden" : approval.command)
                             .font(.system(size: 12, weight: .medium, design: hidden ? .rounded : .monospaced))
                             .foregroundStyle(hidden ? Theme.cloudSecondary : Theme.cloudPrimary)
-                            .lineLimit(AgentPeekCardLayout.bodyLineLimit)
+                            .lineLimit(commandLines)
                             .fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.horizontal, 10).padding(.vertical, 7)

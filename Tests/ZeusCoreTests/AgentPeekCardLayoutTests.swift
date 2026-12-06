@@ -95,4 +95,16 @@ struct AgentPeekCardLayoutTests {
         #expect(AgentPeekCardLayout.extraBodyHeight(text: command) > 0)
         #expect(AgentPeekCardLayout.cardHeight(body: shown) + 32 + 10 < 470)
     }
+
+    @Test func aMessageLongerThanFourLinesStaysInsideTheWindowWithTheActionRow() {
+        let token = String(repeating: "x", count: 320)
+        let shown = AgentPeekCardLayout.shownBody(summary: token, detailsHidden: false, inMeeting: false, canOpen: true)
+        let lines = AgentPeekCardLayout.bodyLines(shown)
+        #expect(lines > 4)
+        #expect(lines <= AgentPeekCardLayout.bodyLineLimit)
+        let card = AgentPeekCardLayout.cardHeight(body: shown)
+        #expect(card > AgentPeekCardLayout.actionRowHeight + AgentPeekCardLayout.titleHeight + AgentPeekCardLayout.bodyLineHeight * 4)
+        // 38 pt bar, 10 pt gap, 24 pt drop: the action row is still inside the 470 pt window.
+        #expect(card + 38 + 10 + 24 <= 470)
+    }
 }
