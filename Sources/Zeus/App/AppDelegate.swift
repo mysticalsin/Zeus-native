@@ -1583,8 +1583,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         pointing.say = { [weak self] text in self?.voice?.say(text) }
         controller.microphone.onLevelChanged = { [weak self] level in
             guard let self else { return }
-            self.topBar.micLevel = level
-            self.buddy.model.audioLevel = level > 0 ? level : nil
+            let listening = self.pointing?.explanation.microphone.state == .listening
+                || self.voice?.isListening == true
+            let shown = MicIndicator.liveLevel(listening: listening, level: level)
+            let meter = shown ?? 0
+            if self.topBar.micLevel != meter { self.topBar.micLevel = meter }
+            if self.buddy.model.audioLevel != shown { self.buddy.model.audioLevel = shown }
         }
         pointing.onPTTStateChanged = { [weak self] held, listening in
             guard let self else { return }
