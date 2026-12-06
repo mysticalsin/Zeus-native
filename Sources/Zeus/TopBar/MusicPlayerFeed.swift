@@ -17,6 +17,8 @@ final class MusicPlayerFeed {
     private var musicRevision: [NowPlaying.Player: Int] = [:]
     /// Runs the shuffle and repeat sends and reads one after another, so a press is read back after its own script.
     private var musicModesTask: Task<Void, Never>?
+    /// Play, pause, next and previous run one after another, so two taps cannot toggle out of order.
+    private var transportTail: Task<Void, Never>?
     /// Bumped by each press, reset and new read, so a slower earlier read never overwrites a newer state.
     private var musicModesRevision = 0
 
@@ -64,6 +66,8 @@ final class MusicPlayerFeed {
         localObservers.removeAll()
         for task in musicSyncTasks.values { task.cancel() }
         musicSyncTasks.removeAll()
+        transportTail?.cancel()
+        transportTail = nil
         // Drops every queued or in-flight read and readback, not only the newest task.
         musicModesRevision += 1
         musicModesTask?.cancel()
@@ -80,13 +84,14 @@ final class MusicPlayerFeed {
                 let info = note.userInfo ?? [:]
                 let parsed = NowPlaying.parse(info, player: player)
                 MainActor.assumeIsolated {
-                    self?.musicRevision[player, default: 0] += 1
+                    guard let self else { return }
+                    self.musicRevision[player, default: 0] += 1
+                    guard self.hub.update(.player(player), parsed) else { return }
                     if let parsed {
-                        self?.rememberTrack(parsed, for: player)
+                        self.rememberTrack(parsed, for: player)
                     } else {
-                        self?.clearRememberedTrack(for: player)
+                        self.clearRememberedTrack(for: player)
                     }
-                    self?.hub.update(.player(player), parsed)
                 }
             })
         }
@@ -194,11 +199,12 @@ final class MusicPlayerFeed {
         guard let output else { return false }
         if let playing = NowPlaying.parseProbe(output, player: player) {
             rememberTrack(playing, for: player)
-            hub.update(.player(player), playing, announce: false)
+            // A press echo is not settled: try the later read instead of painting the old state.
+            guard hub.update(.player(player), playing, announce: false) else { return false }
         } else {
             // A stopped player (or one with no track) leaves nothing to show.
             clearRememberedTrack(for: player)
-            hub.update(.player(player), nil)
+            guard hub.update(.player(player), nil) else { return false }
         }
         return true
     }
@@ -214,11 +220,11 @@ final class MusicPlayerFeed {
     }
 
     /// Only a player that is already running is talked to, so a tap never launches one. Apple Events would prompt
-    /// the first time; without consent the notch points to Settings. True when a play, pause, next or previous went out.
+    /// the first time; without consent the notch points to Settings. True when the bar may flip the entry it asked
+    /// about. A command that had to go to a different running player returns false so that entry is not flipped.
     ///
-    /// When the preferred player is not running (common: follow-any defaults to Music while Spotify is up), the
-    /// command moves to another running scripted player. If none can be scripted, play/pause/next/previous fall
-    /// back to the hardware media key so the bar still reaches the system Now Playing session.
+    /// When nothing is running, play/pause/next/previous fall back to the hardware media key. A pin is never
+    /// redirected onto the other player.
     private func send(_ kind: MusicCommandKind, to player: NowPlaying.Player) -> Bool {
         let verb: String? = switch kind {
         case .playPause: "playpause"
@@ -228,30 +234,54 @@ final class MusicPlayerFeed {
         case .previous: "previous track"
         case .toggleShuffle, .cycleRepeat, .seek, .open: nil
         }
-        let target = resolvedRunningPlayer(preferring: player)
-        guard let target else {
-            return postMediaKey(for: kind)
-        }
-        guard Automation.allowed(target.bundleID) else {
-            NSLog("[ZEUS] permissions: Automation off for %@, showing hint", target.bundleID)
-            model.show(.hint(PermissionsModel.hint(.automation)))
-            // Still try the media key so a refused Apple Event does not leave the bar dead.
-            return postMediaKey(for: kind)
-        }
         guard let verb else {
-            changeMusicMode(kind, player: target)
+            if isRunning(player) {
+                if Automation.allowed(player.bundleID) {
+                    changeMusicMode(kind, player: player)
+                } else {
+                    NSLog("[ZEUS] permissions: Automation off for %@, showing hint", player.bundleID)
+                    model.show(.hint(PermissionsModel.hint(.automation)))
+                }
+            }
             return false
         }
-        // Off the main thread and bounded: a hung player must never freeze the notch.
-        let source = "tell application id \"\(target.bundleID)\" to \(verb)"
-        Task.detached(priority: .userInitiated) { _ = await SpotifyPlayer.osascript(source) }
-        return true
+        let follow = NowPlayingArbiter.Follow(label: SettingsStore.shared.string(NowPlayingHub.followSettingID))
+        let pinned = if case .pinned = follow { true } else { false }
+        let other = NowPlaying.Player.allCases.first { $0 != player && isRunning($0) && Automation.allowed($0.bundleID) }
+        let route = MusicCommandRouting.route(
+            requested: player,
+            requestedRunning: isRunning(player),
+            requestedScriptable: isRunning(player) && Automation.allowed(player.bundleID),
+            followPinned: pinned,
+            otherScriptable: other)
+        switch route {
+        case .script(let target, let reports):
+            // An in-flight probe captured the old revision and must not paint over this press.
+            musicRevision[target, default: 0] += 1
+            enqueueTransport(target, verb: verb, readAfter: true)
+            return reports
+        case .mediaKey(let reports):
+            if isRunning(player), !Automation.allowed(player.bundleID) {
+                NSLog("[ZEUS] permissions: Automation off for %@, showing hint", player.bundleID)
+                model.show(.hint(PermissionsModel.hint(.automation)))
+            }
+            let posted = postMediaKey(for: kind)
+            return posted && reports
+        }
     }
 
-    /// The preferred player when it is open, otherwise any other Music/Spotify process that is open.
-    private func resolvedRunningPlayer(preferring player: NowPlaying.Player) -> NowPlaying.Player? {
-        if isRunning(player) { return player }
-        return NowPlaying.Player.allCases.first { isRunning($0) }
+    /// Scripts run in order, off the main thread. The player is read after its own script, not before.
+    private func enqueueTransport(_ player: NowPlaying.Player, verb: String, readAfter: Bool) {
+        let source = "tell application id \"\(player.bundleID)\" to \(verb)"
+        let previous = transportTail
+        transportTail = Task { [weak self] in
+            await previous?.value
+            await Task.detached(priority: .userInitiated) {
+                _ = await SpotifyPlayer.osascript(source)
+            }.value
+            guard !Task.isCancelled, readAfter, let self else { return }
+            self.syncMusicSoon(player, delays: [0.2, 1.2])
+        }
     }
 
     /// Posts the matching hardware media key. False when this command has no media-key equivalent.

@@ -592,9 +592,14 @@ final class TopBarModel {
         if case .focusFinished = newCue { ZeusSound.play(.timer) }
         cue = newCue
         cueStartedAt = Date()
+        scheduleCueDismissal(after: newCue.duration)
+    }
+
+    /// Extends the cue that is already up. A later tick must not clear the steady mark early.
+    private func scheduleCueDismissal(after duration: TimeInterval) {
         cueTask?.cancel()
         cueTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(newCue.duration))
+            try? await Task.sleep(for: .seconds(duration))
             guard !Task.isCancelled else { return }
             self?.cue = nil
             self?.volumeSteady = nil
@@ -634,27 +639,47 @@ final class TopBarModel {
     func presentSystemHUD(_ kind: SystemHUDKind, value: Double, muted: Bool, ignoreSettings: Bool = false) {
         // Volume yellow HUD stays off via lights.hud.volume (prefs + catalog default false).
         // Do not clear volumeSteady here, as that churned Observation while volume keys repeated.
-        let cue: NotchCue = switch kind {
+        let next = Self.hudCue(kind, value: value, muted: muted)
+        let enabled = ignoreSettings || SettingsStore.shared.bool(SystemHUDSettings.settingID(for: kind))
+        if enabled {
+            let light = hudLight(for: kind, value: value, muted: muted)
+            if SystemHUDRefresh.continues(next, replacing: cue) {
+                // The cue is already up. Move the level. Do not spring the wings or log another cue.
+                if kind == .volume {
+                    volumeSteady = VolumeSteadyLight(level: value, muted: muted)
+                }
+                cue = next
+                flash(light, ignoreSettings: ignoreSettings)
+                scheduleCueDismissal(after: next.duration)
+            } else {
+                let volumeLightOn = kind == .volume && (ignoreSettings || SettingsStore.shared.bool(SystemHUDSettings.settingID(for: .volume)))
+                withAnimation(Motion.reducible(Motion.cueGrow)) {
+                    if volumeLightOn {
+                        volumeSteady = VolumeSteadyLight(level: value, muted: muted)
+                    }
+                    show(next)
+                    flash(light, ignoreSettings: ignoreSettings)
+                }
+            }
+        }
+        ScreenEdgeGlowController.shared.present(kind: kind, value: value, muted: muted, ignoreSettings: ignoreSettings)
+    }
+
+    private static func hudCue(_ kind: SystemHUDKind, value: Double, muted: Bool) -> NotchCue {
+        switch kind {
         case .volume: .volume(value, muted: muted)
         case .brightness: .brightness(value)
         case .keyboardBacklight: .keyboardBacklight(value)
         }
+    }
+
+    private func hudLight(for kind: SystemHUDKind, value: Double, muted: Bool) -> NotchLightKind {
         let previous = currentHUDLevel(for: kind)
         let atLowerBound = previous.seen && previous.value <= 0.001 && value <= previous.value
         let atUpperBound = previous.seen && previous.value >= 0.999 && value >= previous.value
-        let light = NotchLightKind.hudLevel(
+        return .hudLevel(
             kind, value: value, previousLevel: previous.seen ? previous.value : value,
             muted: muted, limitEcho: atLowerBound || atUpperBound)
-        let volumeLightOn = ignoreSettings || SettingsStore.shared.bool(SystemHUDSettings.settingID(for: .volume))
-        withAnimation(Motion.reducible(Motion.cueGrow)) {
-            // The wing cue still fades. The steady mark on the black bar does not.
-            if kind == .volume, volumeLightOn {
-                volumeSteady = VolumeSteadyLight(level: value, muted: muted)
-            }
-            show(cue)
-            flash(light, ignoreSettings: ignoreSettings)
-        }
-        ScreenEdgeGlowController.shared.present(kind: kind, value: value, muted: muted, ignoreSettings: ignoreSettings)
     }
 
     /// `zeus debug animate`: always draws notch lights and edge glow for QA screencapture.
