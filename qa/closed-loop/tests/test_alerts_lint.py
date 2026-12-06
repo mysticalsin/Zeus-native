@@ -53,25 +53,36 @@ class AlertsIdleLint(unittest.TestCase):
 
 
 class AlertSurfaceLint(unittest.TestCase):
-    def test_rows_fill_the_icon_gap_and_the_capsule_matches_its_click_target(self):
+    def test_rows_fill_the_icon_gap_and_the_capsule_follows_the_glass(self):
         page = (ALERTS / "AlertsPageViews.swift").read_text(encoding="utf-8")
         row = page[page.index("struct AlertRow"): page.index("private struct AlertRelativeTimeText")]
         self.assertIn("AlertAppIcon(bundleID: item.app, size: AlertSurfaceFit.rowIcon)", row)
-        self.assertIn(".frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)", row)
-        self.assertIn(".truncationMode(.tail)", row)
+        self.assertIn("AlertFittedLine(text: title", row)
+        self.assertIn("AlertRelativeTimeText(date: item.date)", row)
+        self.assertLess(row.index("AlertRelativeTimeText"), row.index("if hovered"))
         self.assertIn(".contextMenu", row)
         self.assertIn('Button("Open")', row)
         self.assertIn('Button("Clear")', row)
+        self.assertIn('.accessibilityAction(named: "Open")', row)
+        self.assertIn('.accessibilityAction(named: "Clear")', row)
+        self.assertIn(".fixedSize(horizontal: true, vertical: false)", row)
         self.assertNotIn(".padding(.leading, 40)", row)
         header = page[page.index("struct AlertGroupStack"): page.index("struct AlertRow")]
         self.assertIn("AlertSurfaceFit.rowIcon", header)
         self.assertIn("AlertSurfaceFit.rowInset", header)
+        expanded = header[header.index("if expanded"):]
+        self.assertNotIn(".padding(.horizontal, 4)", expanded)
 
         capsule = (ALERTS / "AlertViews.swift").read_text(encoding="utf-8")
-        self.assertIn(".frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)", capsule)
-        self.assertIn(".truncationMode(.tail)", capsule)
+        self.assertIn("AlertSurfaceFit.ellipsized", capsule)
         self.assertIn("if AlertSurfaceFit.tapOpens(depth: depth) { actions.open(item.id) }", capsule)
+        self.assertIn(".offset(y: showActions ? -AlertSurfaceFit.hoverLift : 0)", capsule)
+        self.assertIn("AlertReply.supportsReply(item)", capsule)
+        self.assertIn("Text(AlertSurfaceFit.replyAction)", capsule)
         self.assertIn("static let width: CGFloat = AlertSurfaceFit.capsuleWidth", capsule)
+        title = capsule[capsule.index("HStack(spacing: AlertSurfaceFit.capsuleContentGap)"): capsule.index("if showActions")]
+        self.assertNotIn("onTapGesture", title)
+        self.assertIn(".allowsHitTesting(false)", title)
 
         view = (ROOT / "Sources/Zeus/Notch/NotchView.swift").read_text(encoding="utf-8")
         self.assertIn("AlertSurfaceFit.topInset(closedBodyHeight: closedBodyHeight, topOffset: topOffset)", view)
@@ -82,6 +93,11 @@ class AlertSurfaceLint(unittest.TestCase):
         self.assertIn("NotchFootprintRules.closedHeight", body)
         self.assertIn("AlertSurfaceFit.hitRect", body)
         self.assertNotIn("closedBarHeight", body)
+
+        fit = (ROOT / "Sources/ZeusCore/Alerts/AlertSurfaceFit.swift").read_text(encoding="utf-8")
+        rect = fit[fit.index("func hitRect"): fit.index("func capsuleTextWidth")]
+        self.assertIn("liftInsideGap", rect)
+        self.assertIn("hoverLift", fit)
 
 
 class AlertsStyleLint(unittest.TestCase):

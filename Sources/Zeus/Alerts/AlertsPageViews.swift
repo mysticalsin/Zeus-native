@@ -106,7 +106,7 @@ struct AlertGroupStack: View {
                             .transition(.opacity.combined(with: .move(edge: .top)))
                     }
                 }
-                .padding(.horizontal, 4).padding(.bottom, 4)
+                .padding(.bottom, 4)
             }
         }
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.05)))
@@ -132,11 +132,9 @@ struct AlertRow: View {
         HStack(spacing: AlertSurfaceFit.rowGap) {
             AlertAppIcon(bundleID: item.app, size: AlertSurfaceFit.rowIcon)
             VStack(alignment: .leading, spacing: 1) {
-                Text(title).font(TopBarStyle.label(11.5, .medium)).foregroundStyle(Theme.cloudPrimary)
-                    .lineLimit(1).truncationMode(.tail)
+                AlertFittedLine(text: title, size: 11.5, weight: .medium, color: Theme.cloudPrimary, line: 15)
                 if !detail.isEmpty {
-                    Text(detail).font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudQuiet)
-                        .lineLimit(1).truncationMode(.tail)
+                    AlertFittedLine(text: detail, size: 10, weight: .regular, color: Theme.cloudQuiet, line: 13)
                 }
             }
             .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
@@ -169,6 +167,7 @@ struct AlertRow: View {
         .accessibilityLabel("\(title). \(detail). \(AlertRelativeTime.text(from: item.date, now: Date()))")
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { notifications.openApp(item.app) }
+        .accessibilityAction(named: "Open") { notifications.openApp(item.app) }
         .accessibilityAction(named: "Clear") { notifications.clear(item.id) }
     }
 }
@@ -181,6 +180,7 @@ private struct AlertRelativeTimeText: View {
         Text(AlertRelativeTime.text(from: date, now: Date()))
             .font(TopBarStyle.label(10, .medium).monospacedDigit()).foregroundStyle(Theme.cloudQuiet)
             .frame(minWidth: AlertSurfaceFit.timeColumn, alignment: .trailing)
+            .fixedSize(horizontal: true, vertical: false)
     }
 }
 

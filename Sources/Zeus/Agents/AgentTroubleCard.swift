@@ -31,8 +31,9 @@ enum NotchControllerBridge {
     }
 }
 
-/// The peek card for an agent in trouble. The chip says failed or quiet. Open is a neutral
-/// action that brings the terminal forward, where the full message lives when the card hides it.
+/// The peek card for an agent in trouble. The chip says failed or quiet. The body is the whole
+/// reason, scrolling when it is taller than the notch window. Open is a neutral action that
+/// brings the terminal forward, where the message lives when the card hides it.
 struct AgentTroubleCard: View {
     enum Kind { case failed, stalled }
 
@@ -41,13 +42,14 @@ struct AgentTroubleCard: View {
     let agent: String
     let project: String
     let reason: String
+    var barHeight: CGFloat = AgentPeekCardLayout.standardBarHeight
     let dismiss: () -> Void
 
     private var cardKind: AgentCardKind { kind == .failed ? .failed : .quiet }
     private var canOpen: Bool { AgentTerminals.shared.canJump(to: sessionID) }
 
     var body: some View {
-        AgentCardLayout(agent: agent, project: project, kind: cardKind, summary: reason, canOpen: canOpen, dismiss: dismiss) {
+        AgentCardLayout(agent: agent, project: project, kind: cardKind, summary: reason, canOpen: canOpen, barHeight: barHeight, dismiss: dismiss) {
             if canOpen {
                 CardButton(title: "Open", tint: Theme.cloudPrimary, filled: false, quiet: true) {
                     AgentTerminals.shared.jump(to: sessionID)

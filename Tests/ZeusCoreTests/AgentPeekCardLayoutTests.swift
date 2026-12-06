@@ -38,38 +38,67 @@ struct AgentPeekCardLayoutTests {
         #expect(closed.contains("Settings > Privacy"))
         let shown = AgentPeekCardLayout.shownBody(summary: "Rate limit reached", detailsHidden: false, inMeeting: false, canOpen: true)
         #expect(shown == "Rate limit reached")
-        #expect(AgentPeekCardLayout.shownBody(summary: "secret", detailsHidden: true, inMeeting: false, canOpen: true) == open)
-        #expect(!AgentPeekCardLayout.shownBody(summary: "secret", detailsHidden: true, inMeeting: false, canOpen: true).contains("secret"))
+        let secret = AgentPeekCardLayout.shownBody(summary: "secret", detailsHidden: true, inMeeting: false, canOpen: true)
+        #expect(secret == open)
+        #expect(!secret.contains("secret"))
     }
 
-    @Test func aLongFailureReservesTheBodyAndTheActionRowInsideTheWindow() {
-        let reason = String(repeating: "rate limit reached ", count: 8)
-        let tall = AgentPeekCardLayout.cardHeight(body: reason)
-        let short = AgentPeekCardLayout.cardHeight(body: "Stopped")
-        #expect(AgentPeekCardLayout.bodyLines(reason) > 1)
-        #expect(AgentPeekCardLayout.bodyLines(reason) <= AgentPeekCardLayout.bodyLineLimit)
-        #expect(tall > short)
-        #expect(tall >= AgentPeekCardLayout.actionRowHeight + AgentPeekCardLayout.titleHeight + AgentPeekCardLayout.bodyLineHeight * 2)
-        // Bar, gap, and the card stay inside the notch window, so Open and close are drawn.
-        #expect(tall + 32 + 10 < 470)
-        #expect(AgentPeekCardLayout.minimumWidth >= 520)
+    @Test func aFailureLongerThanTheOldCutStaysWholeAndTheActionRowStaysInsideTheWindow() {
+        let detail = String(repeating: "x", count: 600)
+        let payload = JSONValue.object([
+            "hook_event_name": .string("StopFailure"),
+            "session_id": .string("s1"),
+            "error": .string("server_error"),
+            "error_details": .string(detail),
+        ])
+        let event = AgentHookNormalizer.normalize(payload, source: .claudeCode)
+        let stored = event?.detail ?? ""
+        #expect(stored.contains(detail))
+        #expect(!stored.contains("…"))
+        #expect(stored.count > AgentPeekCardLayout.retiredOneLineLimit)
+        #expect(AgentFailureParser.reason(code: "server_error", detail: detail).count < 170)
+        #expect(AgentCardCopy.failure(stored) == stored)
+
+        let shown = AgentPeekCardLayout.shownBody(summary: stored, detailsHidden: false, inMeeting: false, canOpen: true)
+        #expect(AgentPeekCardLayout.spoken(shown).contains(detail))
+        #expect(!shown.contains("…"))
+        #expect(AgentPeekCardLayout.bodyLines(shown) > AgentPeekCardLayout.retiredLineCap)
+        #expect(AgentPeekCardLayout.noticeScrolls(body: shown, barHeight: AgentPeekCardLayout.standardBarHeight))
+        let card = AgentPeekCardLayout.noticeCardHeight(body: shown, barHeight: AgentPeekCardLayout.standardBarHeight)
+        let short = AgentPeekCardLayout.noticeCardHeight(body: "Stopped", barHeight: AgentPeekCardLayout.standardBarHeight)
+        #expect(card > short)
+        #expect(card > 58)
+        #expect(AgentPeekCardLayout.lowestBarOffset + AgentPeekCardLayout.standardBarHeight + 10 + card
+                <= AgentPeekCardLayout.windowHeight)
+        let hidden = AgentPeekCardLayout.shownBody(summary: stored, detailsHidden: true, inMeeting: false, canOpen: true)
+        #expect(!hidden.contains(detail))
+        #expect(!AgentPeekCardLayout.spoken(hidden).contains(detail))
     }
 
-    @Test func aHiddenPromptNamesAcceptAndALongCommandReservesMoreThanOneLine() {
-        let accept = AgentPeekCardLayout.approvalBody(command: "rm -rf build", detailsHidden: true, inMeeting: false, offersAccept: true)
+    @Test func aLongAcceptPromptKeepsTheWholeCommandAndHidesItWhenDetailsAreOff() {
+        let command = String(repeating: "echo ", count: 40) + String(repeating: "a", count: 80)
+        let input = JSONValue.object(["command": .string(command)])
+        let stored = AgentCardCopy.prompt(tool: "Bash", input: input)
+        #expect(stored == command)
+        #expect(stored.count > AgentPeekCardLayout.retiredOneLineLimit)
+        let shown = AgentPeekCardLayout.approvalBody(command: stored, detailsHidden: false, inMeeting: false, offersAccept: false)
+        #expect(AgentPeekCardLayout.spoken(shown) == command)
+        #expect(AgentPeekCardLayout.bodyLines(shown) > 1)
+        #expect(AgentPeekCardLayout.extraBodyHeight(text: shown) > 0)
+        #expect(AgentPeekCardLayout.commandExtra(text: shown, barHeight: 32) >= AgentPeekCardLayout.stackedCommandRow)
+        #expect(AgentPeekCardLayout.lowestBarOffset + 32 + 98 + AgentPeekCardLayout.commandExtra(text: shown, barHeight: 32)
+                <= AgentPeekCardLayout.windowHeight)
+        let accept = AgentPeekCardLayout.approvalBody(command: command, detailsHidden: true, inMeeting: false, offersAccept: true)
         #expect(accept.contains("Accept or Deny"))
         #expect(!accept.contains(AgentPeekCardLayout.retiredStub))
-        #expect(AgentPeekCardLayout.bodyLines(accept) >= 2)
+        #expect(!AgentPeekCardLayout.spoken(accept).contains("echo"))
+        #expect(!AgentPeekCardLayout.spoken(accept).contains("aaaa"))
         let approve = AgentPeekCardLayout.approvalBody(command: "ls", detailsHidden: true, inMeeting: true, offersAccept: false)
         #expect(approve.contains("Approve or Deny"))
         #expect(approve.contains("meeting"))
-        let long = String(repeating: "echo hello ", count: 20)
-        let shown = AgentPeekCardLayout.approvalBody(command: long, detailsHidden: false, inMeeting: false, offersAccept: false)
-        #expect(shown == long)
-        #expect(AgentPeekCardLayout.extraBodyHeight(text: shown) > 0)
         #expect(AgentPeekCardLayout.stackedCommandExtra(text: "ls") == AgentPeekCardLayout.stackedCommandRow)
-        #expect(AgentPeekCardLayout.stackedCommandExtra(text: long) > AgentPeekCardLayout.stackedCommandRow)
-        #expect(AgentPeekCardLayout.extraBodyHeight(text: "ls") == 0)
+        #expect(AgentPeekCardLayout.visibleCommandLines(text: "ls", barHeight: 32) == 1)
+        #expect(!AgentPeekCardLayout.commandScrolls(text: "ls", barHeight: 32))
     }
 
     @Test func eachSideOfTheNotchHoldsAFullTitle() {
@@ -82,29 +111,18 @@ struct AgentPeekCardLayoutTests {
         let wideSide = (wide - 2 * AgentPeekCardLayout.contentInset - (wideNotch + AgentPeekCardLayout.notchGapSlack)) / 2
         #expect(wideSide >= AgentPeekCardLayout.shoulderContent)
         #expect(AgentPeekCardLayout.islandWidth(notchWidth: .nan, floor: 440) == 440)
+        #expect(AgentPeekCardLayout.minimumWidth >= 520)
     }
 
     @Test func aLongUnbrokenTokenWrapsOntoMoreThanOneLine() {
         let token = String(repeating: "a", count: 80)
         let shown = AgentPeekCardLayout.shownBody(summary: token, detailsHidden: false, inMeeting: false, canOpen: true)
         #expect(shown.contains("\u{200B}"))
+        #expect(AgentPeekCardLayout.spoken(shown) == token)
         #expect(AgentPeekCardLayout.bodyLines(shown) >= 2)
-        #expect(AgentPeekCardLayout.bodyLines(shown) <= AgentPeekCardLayout.bodyLineLimit)
         let command = AgentPeekCardLayout.approvalBody(command: token, detailsHidden: false, inMeeting: false, offersAccept: false)
         #expect(command.contains("\u{200B}"))
+        #expect(AgentPeekCardLayout.spoken(command) == token)
         #expect(AgentPeekCardLayout.extraBodyHeight(text: command) > 0)
-        #expect(AgentPeekCardLayout.cardHeight(body: shown) + 32 + 10 < 470)
-    }
-
-    @Test func aMessageLongerThanFourLinesStaysInsideTheWindowWithTheActionRow() {
-        let token = String(repeating: "x", count: 320)
-        let shown = AgentPeekCardLayout.shownBody(summary: token, detailsHidden: false, inMeeting: false, canOpen: true)
-        let lines = AgentPeekCardLayout.bodyLines(shown)
-        #expect(lines > 4)
-        #expect(lines <= AgentPeekCardLayout.bodyLineLimit)
-        let card = AgentPeekCardLayout.cardHeight(body: shown)
-        #expect(card > AgentPeekCardLayout.actionRowHeight + AgentPeekCardLayout.titleHeight + AgentPeekCardLayout.bodyLineHeight * 4)
-        // 38 pt bar, 10 pt gap, 24 pt drop: the action row is still inside the 470 pt window.
-        #expect(card + 38 + 10 + 24 <= 470)
     }
 }

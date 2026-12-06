@@ -67,34 +67,37 @@ final class NotchModel {
             return ["Send", "Trash", "Buy", "Change"].contains(String(first))
         }
 
-        /// Height a change preview adds above the buttons: up to 8 wrapped monospaced lines
-        /// (about 55 characters each at 12 pt), 7 pt padding each side and 8 pt spacing. 0 otherwise.
-        @MainActor var previewHeight: CGFloat {
-            guard detail?.hasOwnActions != true, !MeetingState.hideDetails, Self.isChangePreview(command) else { return 0 }
-            let wrapped = command.split(separator: "\n", omittingEmptySubsequences: false)
-                .reduce(0) { $0 + max(1, ($1.count + 54) / 55) }
-            return CGFloat(min(wrapped, 8)) * 15 + 14 + 8
-        }
+        /// The command body now reserves its own lines, including a change preview, so this no
+        /// longer adds a second capped block on top of that.
+        @MainActor var previewHeight: CGFloat { 0 }
 
         /// Everything the card grows by beyond the plain one-line layout.
-        /// Privacy-hidden plan/question cards stay compact (Accept/Deny only).
-        /// A command card adds room for the wrapped message and a separate Approve/Deny row.
-        @MainActor var extraHeight: CGFloat {
+        /// Privacy-hidden plan/question cards stay compact and name Accept.
+        /// A command prompt adds room for the whole command and a separate Approve/Deny row.
+        @MainActor func extraHeight(barHeight: CGFloat) -> CGFloat {
             let hidden = MeetingState.hideDetails
             let own = detail?.hasOwnActions == true
+            let accept = ApprovalHiddenDetailCard.showsAcceptWithDeny(detailsHidden: hidden, hasOwnActions: own)
+            let detailHeight = accept ? 0 : (detail?.height ?? 0)
             let base = ApprovalHiddenDetailCard.extraHeight(
                 detailsHidden: hidden,
                 hasOwnActions: own,
-                detailHeight: detail?.height ?? 0,
+                detailHeight: detailHeight,
                 previewHeight: previewHeight)
-            if own {
-                return base
-            }
-            if Self.isChangePreview(command) && !hidden { return base }
             let body = AgentPeekCardLayout.approvalBody(
-                command: CommandDisplay.plain(command), detailsHidden: hidden, inMeeting: MeetingState.active, offersAccept: false)
-            return base + AgentPeekCardLayout.stackedCommandExtra(text: body)
+                command: CommandDisplay.plain(command),
+                detailsHidden: hidden,
+                inMeeting: MeetingState.active,
+                offersAccept: accept)
+            if accept {
+                let extraLines = CGFloat(max(0, AgentPeekCardLayout.bodyLines(body) - 1)) * AgentPeekCardLayout.bodyLineHeight
+                return base + extraLines
+            }
+            if own && !hidden { return base }
+            return base + AgentPeekCardLayout.commandExtra(text: body, barHeight: barHeight)
         }
+
+        @MainActor var extraHeight: CGFloat { extraHeight(barHeight: AgentPeekCardLayout.standardBarHeight) }
     }
 
     /// Told after anything that decides which peek card is drawn changes; the window re-reads what it should take.

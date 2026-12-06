@@ -165,6 +165,9 @@ final class VoiceTurnController {
     /// A spoken turn just finished. The chat window uses this to leave after an idle wait.
     var onTurnFinished: @MainActor () -> Void = {}
 
+    /// Explain drawing ended while Always On is off. Restarts the three-second stuck-chrome clock.
+    var onStuckChrome: @MainActor () -> Void = {}
+
     /// The Murmure engine for this turn when "Use for voice commands too" is on; nil is Apple live.
     private var turnEngine: (any TranscriptionEngine)?
 
@@ -2010,15 +2013,24 @@ final class VoiceTurnController {
             }
         }
         presenter.answerFinished(token: token)
-        if PostTaskStatusClear.hideCaptionWhenFinished {
-            buddy.hideCaption(after: PostTaskStatusClear.dismissSeconds)
+        let alwaysOn = AvatarStatus.shared.alwaysInNotch
+        let finish = PostTaskStatusClear.explainFinish(
+            alwaysOn: alwaysOn,
+            listening: listening,
+            conversationActive: wakeConversationActive,
+            activity: buddy.postTaskActivity()
+        )
+        if let delay = finish.hideCaptionAfter {
+            buddy.hideCaption(after: delay)
         }
-        if PostTaskStatusClear.shouldReturnAvatarToIdle(
-            conversationActive: wakeConversationActive, listening: listening
-        ), AvatarStatus.shared.alwaysInNotch || PostTaskStatusClear.shouldClearPlayingWithZeus(
-            alwaysOn: false, listening: listening, activity: buddy.postTaskActivity()
-        ) {
+        if finish.idleNow {
             buddy.idle()
+        } else if PostTaskStatusClear.shouldArmStuckChromeDismiss(
+            alwaysOn: alwaysOn,
+            listening: listening,
+            conversationActive: wakeConversationActive
+        ) {
+            onStuckChrome()
         }
     }
 

@@ -354,7 +354,11 @@ struct ApprovalDetailView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(option.label).font(.system(size: 11.5, weight: .medium, design: .rounded)).foregroundStyle(Theme.cloudPrimary)
                     if let detail = option.detail {
-                        Text(detail).font(.system(size: 10, design: .rounded)).foregroundStyle(Theme.cloudQuiet).lineLimit(1)
+                        Text(detail)
+                            .font(.system(size: 10, design: .rounded))
+                            .foregroundStyle(Theme.cloudQuiet)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
                 Spacer(minLength: 0)
@@ -532,17 +536,55 @@ enum AgentNoticeCard {
                                      inMeeting: MeetingState.active, canOpen: canOpen)
     }
 
-    static func height(summary: String, canOpen: Bool) -> CGFloat {
-        AgentPeekCardLayout.cardHeight(body: body(summary: summary, canOpen: canOpen))
+    static func height(summary: String, canOpen: Bool, barHeight: CGFloat) -> CGFloat {
+        AgentPeekCardLayout.noticeCardHeight(body: body(summary: summary, canOpen: canOpen), barHeight: barHeight)
+    }
+}
+
+/// The message on a peek card. A short message is the whole line. A long one scrolls, so the
+/// tail stays on the card instead of turning into an ellipsis.
+struct PeekFullText: View {
+    let text: String
+    let lines: Int
+    let scrolls: Bool
+    let font: Font
+    let color: Color
+
+    var body: some View {
+        let box = CGFloat(max(lines, 1)) * AgentPeekCardLayout.bodyLineHeight
+        let spoken = AgentPeekCardLayout.spoken(text)
+        Group {
+            if scrolls {
+                PageScroll(.vertical) {
+                    Text(text)
+                        .font(font)
+                        .foregroundStyle(color)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .topLeading)
+                }
+            } else {
+                Text(text)
+                    .font(font)
+                    .foregroundStyle(color)
+                    .lineLimit(max(lines, 1))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, minHeight: box, maxHeight: box, alignment: .topLeading)
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: box, maxHeight: box, alignment: .topLeading)
+        .accessibilityLabel(spoken)
+        .help(spoken)
     }
 }
 
 /// One peek card: avatar and title, the full message (or a complete privacy notice), then the
 /// action row. The chip is the status. Open and close sit on their own row so they are not
-/// squeezed into the title and cut off.
+/// squeezed into the title and cut off. A message taller than the notch window scrolls.
 struct AgentCardLayout<Actions: View>: View {
     /// Shortest card: one line of body plus the action row.
-    static var height: CGFloat { AgentPeekCardLayout.cardHeight(body: "Done") }
+    static var height: CGFloat {
+        AgentPeekCardLayout.noticeCardHeight(body: "Done", barHeight: AgentPeekCardLayout.standardBarHeight)
+    }
 
     let agent: String
     let project: String
@@ -552,11 +594,13 @@ struct AgentCardLayout<Actions: View>: View {
     let spokenTime: String?
     /// When details are hidden, the notice names Open only if the terminal can be brought forward.
     var canOpen: Bool
+    var barHeight: CGFloat
     let dismiss: () -> Void
     let actions: Actions
 
     init(agent: String, project: String, kind: AgentCardKind, summary: String, time: String? = nil, spokenTime: String? = nil,
-         canOpen: Bool = true, dismiss: @escaping () -> Void, @ViewBuilder actions: () -> Actions) {
+         canOpen: Bool = true, barHeight: CGFloat = AgentPeekCardLayout.standardBarHeight,
+         dismiss: @escaping () -> Void, @ViewBuilder actions: () -> Actions) {
         self.agent = agent
         self.project = project
         self.kind = kind
@@ -564,19 +608,21 @@ struct AgentCardLayout<Actions: View>: View {
         self.time = time
         self.spokenTime = spokenTime
         self.canOpen = canOpen
+        self.barHeight = barHeight
         self.dismiss = dismiss
         self.actions = actions()
     }
 
     private var hidden: Bool { MeetingState.hideDetails }
     private var shownSummary: String { AgentNoticeCard.body(summary: summary, canOpen: canOpen) }
-    private var bodyLines: Int { AgentPeekCardLayout.bodyLines(shownSummary) }
+    private var visibleLines: Int { AgentPeekCardLayout.visibleNoticeLines(body: shownSummary, barHeight: barHeight) }
+    private var scrolls: Bool { AgentPeekCardLayout.noticeScrolls(body: shownSummary, barHeight: barHeight) }
 
     private var spoken: String {
         var parts = ["\(agent), \(kind.label)"]
         if !hidden, !project.isEmpty { parts.append(project) }
         if let spokenTime { parts.append(spokenTime) }
-        parts.append(shownSummary)
+        parts.append(AgentPeekCardLayout.spoken(shownSummary))
         return parts.joined(separator: ". ")
     }
 
@@ -603,14 +649,9 @@ struct AgentCardLayout<Actions: View>: View {
                         }
                     }
                     .frame(minHeight: AgentPeekCardLayout.titleHeight)
-                    Text(shownSummary)
-                        .font(.system(size: 12, weight: .medium, design: .rounded)).foregroundStyle(Theme.cloudSecondary)
-                        .lineLimit(bodyLines)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity,
-                               maxHeight: CGFloat(bodyLines) * AgentPeekCardLayout.bodyLineHeight,
-                               alignment: .topLeading)
-                        .help(shownSummary)
+                    PeekFullText(text: shownSummary, lines: visibleLines, scrolls: scrolls,
+                                 font: .system(size: 12, weight: .medium, design: .rounded),
+                                 color: Theme.cloudSecondary)
                 }
             }
             HStack(spacing: 8) {
@@ -622,7 +663,7 @@ struct AgentCardLayout<Actions: View>: View {
         }
         .padding(AgentPeekCardLayout.cardPadding)
         .frame(maxWidth: .infinity, alignment: .top)
-        .frame(height: AgentPeekCardLayout.cardHeight(body: shownSummary), alignment: .top)
+        .frame(height: AgentPeekCardLayout.noticeCardHeight(body: shownSummary, barHeight: barHeight), alignment: .top)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(spoken)
     }
@@ -633,6 +674,7 @@ struct AgentCardLayout<Actions: View>: View {
 /// "Done" card in the peek: what the agent said last, how long it took, and a way back to it.
 struct CompletionCardView: View {
     let completion: AgentCompletion
+    var barHeight: CGFloat = AgentPeekCardLayout.standardBarHeight
     let dismiss: () -> Void
 
     var body: some View {
@@ -640,6 +682,7 @@ struct CompletionCardView: View {
                         time: completion.duration.map(AgentCompletion.durationText),
                         spokenTime: completion.duration.map { "took \(AgentCompletion.durationText($0))" },
                         canOpen: AgentTerminals.shared.canJump(to: completion.sessionID),
+                        barHeight: barHeight,
                         dismiss: dismiss) {
             if AgentTerminals.shared.canJump(to: completion.sessionID) {
                 CardButton(title: "Open", tint: AgentCardKind.done.tint, filled: true) {
@@ -670,6 +713,7 @@ struct JumpToTerminalButton: View {
 
 /// Pill button in the notch's style. `quiet` is a neutral action (Open on a failed card):
 /// the status chip carries the color, so the button is not a saturated red fill.
+/// The title is one full word: it scales the card before it ellipsizes the label.
 struct CardButton: View {
     let title: String
     let tint: Color

@@ -9684,7 +9684,7 @@
       "check": "native-ZeusCoreTests",
       "guard": {
         "file": "Tests/ZeusCoreTests/AgentPeekCardLayoutTests.swift",
-        "function": "aLongFailureReservesTheBodyAndTheActionRowInsideTheWindow"
+        "function": "aFailureLongerThanTheOldCutStaysWholeAndTheActionRowStaysInsideTheWindow"
       }
     },
     {
@@ -9841,7 +9841,7 @@
       "check": "native-ZeusCoreTests",
       "guard": {
         "file": "Tests/ZeusCoreTests/AlertSurfaceFitTests.swift",
-        "function": "anIdlePillAlertSitsOnTheDrawnBodyAndARowIconFillsTheGap"
+        "function": "anIdlePillAlertCoversTheLiftedGlassAndTheRowKeepsItsWords"
       }
     },
     {
@@ -10419,6 +10419,42 @@
       "guard": {
         "file": "Tests/ZeusCoreTests/RecordlyMonitorPreviewTests.swift",
         "function": "thePreviewFrameIsReadyBeforeScreenRecording"
+      }
+    },
+    {
+      "id": "REG-1473",
+      "failure": "A long Claude Code Accept prompt was truncated at 80 chars or could push Accept/Deny outside the 470pt notch window instead of scrolling cleanly.",
+      "features": [
+        "F06"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AgentPeekCardLayoutTests.swift",
+        "function": "aLongAcceptPromptKeepsTheWholeCommandAndHidesItWhenDetailsAreOff"
+      }
+    },
+    {
+      "id": "REG-1474",
+      "failure": "Alerts capsule hover lift exceeded the gap below the body or word-boundary ellipsization cut mid-word.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AlertSurfaceFitTests.swift",
+        "function": "aLongAlertEndsOnAWordAndTheActionWordsStillFit"
+      }
+    },
+    {
+      "id": "REG-1475",
+      "failure": "A returning or flying companion guide was snapped to idle mid-flight when an explain finished, or stuck Playing chrome stopped retrying after waiting out a flight.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-buddy",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/PostTaskStatusClearTests.swift",
+        "function": "stuckChromeWaitsOutAFlightThenClearsPlaying"
       }
     }
   ]

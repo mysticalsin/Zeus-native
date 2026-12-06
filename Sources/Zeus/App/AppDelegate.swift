@@ -408,6 +408,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if on(.voiceTurn) {
             voice = VoiceTurnController(buddy: buddy, notch: notch, brain: ClaudeCLIProvider())
             voice.onTurnFinished = { [weak self] in self?.dismissAfterFinishedTask() }
+            voice.onStuckChrome = { [weak self] in self?.dismissAfterFinishedTask() }
             commands = CommandCenter(voice: voice)
         }
         // The fast path: instant app, media, volume, to-do, timer, link and lock commands.
@@ -1437,30 +1438,51 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self, !Task.isCancelled else { return }
             self.buddy.hideCaption(after: PostTaskStatusClear.dismissSeconds)
             guard TaskSurfaceDismiss.shouldAutoDismiss(boltInNotch: AvatarStatus.shared.alwaysInNotch) else { return }
-            try? await Task.sleep(for: .seconds(PostTaskStatusClear.dismissSeconds))
-            guard !Task.isCancelled else { return }
-            guard TaskSurfaceDismiss.shouldAutoDismiss(boltInNotch: AvatarStatus.shared.alwaysInNotch) else { return }
-            guard self.notch.model.approval == nil,
-                  self.topBar.menuOpen != true,
-                  self.topBar.tabEditing != true,
-                  self.topBar.homeCustomizing != true,
-                  self.topBar.prompterActive != true else { return }
-            let stillActive = self.voice?.isListening == true
-                || self.voice?.turnRunning == true
-                || self.voice?.isSpeaking == true
-                || self.pointing?.explanation.isBusy == true
-            if stillActive { return }
-            if PostTaskStatusClear.shouldClearPlayingWithZeus(
-                alwaysOn: false, listening: false, activity: self.buddy.postTaskActivity()
-            ) {
-                self.buddy.idle()
-            }
-            self.buddy.hideCaptionNow()
-            let presentation = self.notch.model.presentation
-            if presentation == .panel || presentation == .peek {
-                self.notch.dismissAutomatically()
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(PostTaskStatusClear.dismissSeconds))
+                guard !Task.isCancelled else { return }
+                let stillActive = self.voice?.isListening == true
+                    || self.voice?.turnRunning == true
+                    || self.voice?.isSpeaking == true
+                    || self.pointing?.explanation.isBusy == true
+                if stillActive { return }
+                let step = PostTaskStatusClear.stuckChromeStep(
+                    alwaysOn: AvatarStatus.shared.alwaysInNotch,
+                    listening: false,
+                    activity: self.buddy.postTaskActivity(),
+                    notchBusy: self.notchChromeIsBusy()
+                )
+                if step.waitAgain { continue }
+                if step.hideCaption { self.buddy.hideCaptionNow() }
+                if step.idleCompanion { self.buddy.idle() }
+                if step.dismissNotch {
+                    let presentation = self.notch.model.presentation
+                    if presentation == .panel || presentation == .peek {
+                        self.notch.dismissAutomatically()
+                    }
+                }
+                return
             }
         }
+    }
+
+    /// The open notch is in the middle of something the person still needs.
+    private func notchChromeIsBusy() -> Bool {
+        if notch.model.approval != nil { return true }
+        if topBar.menuOpen == true { return true }
+        if topBar.tabEditing == true { return true }
+        if topBar.homeCustomizing == true { return true }
+        if topBar.prompterActive == true { return true }
+        return false
+    }
+
+    /// Writes the pointing meter's yellow bars only when the drawn level changes.
+    private func publishPointingMic(listening: Bool, level: Double?) {
+        _ = pointingMicIndicator.sample(listening: listening, level: level)
+        let shown = pointingMicIndicator.level
+        let meter = pointingMicIndicator.meter
+        if topBar.micLevel != meter { topBar.micLevel = meter }
+        if buddy.model.audioLevel != shown { buddy.model.audioLevel = shown }
     }
 
     /// Whether a turn opened: false tells the key machine nothing is listening, so no release or cancel is owed.
@@ -1604,23 +1626,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         pointing.say = { [weak self] text in self?.voice?.say(text) }
         controller.microphone.onLevelChanged = { [weak self] level in
             guard let self else { return }
-            let listening = self.pointing?.explanation.microphone.state == .listening
-                || self.voice?.isListening == true
-            let result = self.pointingMicIndicator.sample(listening: listening, level: level)
-            guard result.changed else { return }
-            let shown = self.pointingMicIndicator.level
-            let meter = shown ?? 0
-            if self.topBar.micLevel != meter { self.topBar.micLevel = meter }
-            if self.buddy.model.audioLevel != shown { self.buddy.model.audioLevel = shown }
+            let pointingListening = self.pointing?.explanation.microphone.state == .listening
+            guard pointingListening, self.voice?.isListening != true else { return }
+            self.publishPointingMic(listening: true, level: level)
         }
         pointing.onPTTStateChanged = { [weak self] held, listening in
             guard let self else { return }
             if self.topBar.talkHeld != held { self.topBar.talkHeld = held }
             if self.topBar.micListening != listening { self.topBar.micListening = listening }
-            if !held && !listening {
-                _ = self.pointingMicIndicator.sample(listening: false, level: nil)
-                self.topBar.micLevel = 0
-                self.buddy.model.audioLevel = nil
+            if !held && !listening, self.voice?.isListening != true {
+                self.publishPointingMic(listening: false, level: nil)
             }
         }
         pointing.onNotice = { [weak self] notice in

@@ -3596,6 +3596,14 @@
             {
               "file": "Tests/ZeusCoreTests/CompanionPointingTests.swift",
               "function": "reducedMotionShowsTheWholeUnicodeLabelAtArrival"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/PostTaskStatusClearTests.swift",
+              "function": "aFlyingOrReturningGuideIsNotIdledWhenExplainFinishes"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/PostTaskStatusClearTests.swift",
+              "function": "stuckChromeWaitsOutAFlightThenClearsPlaying"
             }
           ]
         },
@@ -8854,7 +8862,15 @@
             },
             {
               "file": "Tests/ZeusCoreTests/AlertSurfaceFitTests.swift",
-              "function": "anIdlePillAlertSitsOnTheDrawnBodyAndARowIconFillsTheGap"
+              "function": "anIdlePillAlertCoversTheLiftedGlassAndTheRowKeepsItsWords"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AlertSurfaceFitTests.swift",
+              "function": "aHardwareNotchAndAWingedPillKeepTheBarAndTheLiftStaysBelowTheBody"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AlertSurfaceFitTests.swift",
+              "function": "aLongAlertEndsOnAWordAndTheActionWordsStillFit"
             }
           ]
         },

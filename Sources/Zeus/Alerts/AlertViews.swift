@@ -108,20 +108,16 @@ struct AlertCapsule: View {
                 AlertAppIcon(bundleID: item.appID, size: AlertSurfaceFit.capsuleIcon)
                     .modifier(Stagger(index: 0, on: settledLook, reduceMotion: reduceMotion))
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(item.title.isEmpty ? item.appName : item.title)
-                        .font(TopBarStyle.label(12.5, .semibold)).foregroundStyle(Theme.cloudPrimary)
-                        .lineLimit(1).truncationMode(.tail)
+                    AlertFittedLine(text: item.title.isEmpty ? item.appName : item.title, size: 12.5, weight: .semibold,
+                                    color: Theme.cloudPrimary, line: 16)
                         .modifier(Stagger(index: 1, on: settledLook, reduceMotion: reduceMotion))
-                    Text(item.body)
-                        .font(TopBarStyle.label(11.5, .regular)).foregroundStyle(Theme.cloudSecondary)
-                        .lineLimit(1).truncationMode(.tail)
+                    AlertFittedLine(text: item.body, size: 11.5, weight: .regular, color: Theme.cloudSecondary, line: 15)
                         .modifier(Stagger(index: 2, on: settledLook, reduceMotion: reduceMotion))
                 }
                 .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                 badges.fixedSize().modifier(Stagger(index: 2, on: settledLook, reduceMotion: reduceMotion))
             }
-            .contentShape(Rectangle())
-            .onTapGesture { if AlertSurfaceFit.tapOpens(depth: depth) { actions.open(item.id) } }
+            .allowsHitTesting(false)
             if showActions {
                 actionRow.transition(.opacity)
             }
@@ -132,8 +128,9 @@ struct AlertCapsule: View {
         .clipped()
         .alertGlass(accent: accent, radius: radius, lifted: showActions)
         .overlay { sweepLayer.allowsHitTesting(false) }
+        .offset(y: showActions ? -AlertSurfaceFit.hoverLift : 0)
         .contentShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
-        .offset(y: showActions ? -2 : 0)
+        .onTapGesture { if AlertSurfaceFit.tapOpens(depth: depth) { actions.open(item.id) } }
         .animation(reduceMotion ? AlertStyle.crossfade(true) : AlertStyle.stretch, value: settledLook)
         .animation(reduceMotion ? AlertStyle.crossfade(true) : AlertStyle.stretch, value: showActions)
         .gesture(DragGesture(minimumDistance: 12).onEnded { value in
@@ -148,6 +145,7 @@ struct AlertCapsule: View {
         .accessibilityHint("Opens the app.")
         .accessibilityAction { actions.open(item.id) }
         .accessibilityAction(named: "Open") { actions.open(item.id) }
+        .modifier(AlertReplyAccess(enabled: AlertReply.supportsReply(item)) { actions.reply(item.id) })
         .accessibilityAction(named: "Snooze for 10 minutes") { actions.snooze(item.id) }
         .accessibilityAction(named: "Clear") { actions.dismiss(item.id) }
         .accessibilityAction(.escape) { actions.dismiss(item.id) }
@@ -172,9 +170,9 @@ struct AlertCapsule: View {
     }
 
     private var actionRow: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: AlertSurfaceFit.capsuleActionGap) {
             if AlertReply.supportsReply(item) {
-                AlertActionButton(title: "Reply", symbol: "arrowshape.turn.up.left.fill", tint: accent) { actions.reply(item.id) }
+                AlertActionButton(title: AlertSurfaceFit.replyAction, symbol: "arrowshape.turn.up.left.fill", tint: accent) { actions.reply(item.id) }
                     .fixedSize(horizontal: true, vertical: false)
             }
             AlertActionButton(title: "Open", symbol: "arrow.up.forward.app.fill", tint: accent) { actions.open(item.id) }
@@ -224,6 +222,41 @@ private struct Stagger: ViewModifier {
             .opacity(on ? 1 : 0)
             .offset(y: on || reduceMotion ? 0 : 3)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.2).delay(AlertMotion.contentDelay(index: index)), value: on)
+    }
+}
+
+/// One line that ends on a word. Until SwiftUI offers a width, the full text is kept and clipped to the line.
+struct AlertFittedLine: View {
+    let text: String
+    var size: CGFloat = 11.5
+    var weight: Font.Weight = .medium
+    var color: Color = Theme.cloudPrimary
+    var line: CGFloat = 16
+
+    var body: some View {
+        GeometryReader { geo in
+            Text(AlertSurfaceFit.ellipsized(text, width: geo.size.width))
+                .font(TopBarStyle.label(size, weight))
+                .foregroundStyle(color)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .frame(width: geo.size.width, height: line, alignment: .leading)
+        }
+        .frame(maxWidth: .infinity, minHeight: line, maxHeight: line, alignment: .leading)
+    }
+}
+
+/// Reply is a VoiceOver action only when the card can open a reply. Other cards do not advertise it.
+private struct AlertReplyAccess: ViewModifier {
+    let enabled: Bool
+    let reply: () -> Void
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if enabled {
+            content.accessibilityAction(named: Text(AlertSurfaceFit.replyAction)) { reply() }
+        } else {
+            content
+        }
     }
 }
 

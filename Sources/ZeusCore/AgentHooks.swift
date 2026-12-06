@@ -29,7 +29,7 @@ public enum AgentHookNormalizer {
                 detail = response.stringValue ?? (try? JSONEncoder().encode(response)).map { String(decoding: $0, as: UTF8.self) }
             }
             // A turn that ended in an error: the card shows why.
-            if raw == "StopFailure" { detail = AgentFailureParser.reason(from: payload) }
+            if raw == "StopFailure" { detail = AgentFailureParser.cardReason(from: payload) }
             return Normalized(event: raw, session: session, cwd: cwd, tool: tool, input: input, detail: detail,
                               needsDecision: raw == "PermissionRequest")
         case .gemini:
@@ -277,7 +277,7 @@ public struct CodexRolloutWatch: Equatable, Sendable {
             return working ? .tool(payload["name"] as? String ?? "shell") : nil
         case ("event_msg", "error"):
             working = false
-            return .failed(AgentFailureParser.reason(code: payload["codex_error_info"] as? String, detail: payload["message"] as? String))
+            return .failed(AgentFailureParser.cardReason(code: payload["codex_error_info"] as? String, detail: payload["message"] as? String))
         case ("event_msg", "task_complete"):
             working = false
             return .finished(payload["last_agent_message"] as? String)

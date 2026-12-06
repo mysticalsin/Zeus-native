@@ -798,22 +798,33 @@ final class NotchController {
         localDragEndMonitor = nil
     }
 
-    /// Where the Approve button sits on screen while an approval peek is open (global AppKit coordinates).
+    /// Where the Approve or Accept button sits on screen while an approval peek is open.
     var approveButtonPoint: CGPoint? {
-        guard let screen else { return nil }
-        // Mirrors NotchView's approval peek: a diff card is 520 wide, the plain one 440. The button row
-        // sits 10 pt under the bar, after the 22 pt header row and 8 pt of spacing (its centre is about 55 pt
-        // below the bar); a diff detail above the buttons pushes them down by its height plus 8 pt, and a
-        // multi-line change preview by its own height.
-        let hiddenOwn = ApprovalHiddenDetailCard.showsAcceptWithDeny(
-            detailsHidden: MeetingState.hideDetails,
-            hasOwnActions: model.approval?.detail?.hasOwnActions == true
-        )
-        let detailHeight = hiddenOwn ? ApprovalHiddenDetailCard.compactExtraHeight : (model.approval?.detail?.height ?? 0)
-        let wide = (model.approval?.detail?.height ?? 0) > 0
-        let peekWidth = max(footprint.layoutSize.width + 16 + 240, wide ? 520 : 440)
-        let rowOffset: CGFloat = 55 + (hiddenOwn ? 24 : (detailHeight > 0 ? detailHeight + 8 : 0)) + (hiddenOwn ? 0 : (model.approval?.previewHeight ?? 0))
-        return CGPoint(x: anchorFrame(screen).midX + peekWidth / 2 - 60, y: screen.frame.maxY - topOffset - max(footprint.layoutSize.height, 30) - rowOffset)
+        guard let screen, let approval = model.approval else { return nil }
+        let bar = max(footprint.layoutSize.height, 30)
+        let hidden = MeetingState.hideDetails
+        let own = approval.detail?.hasOwnActions == true
+        let accept = ApprovalHiddenDetailCard.showsAcceptWithDeny(detailsHidden: hidden, hasOwnActions: own)
+        let wide = (approval.detail?.height ?? 0) > 0
+        let floor: CGFloat = wide ? 520 : 440
+        let width = AgentPeekCardLayout.islandWidth(notchWidth: footprint.layoutSize.width, floor: floor)
+        let body = AgentPeekCardLayout.approvalBody(
+            command: CommandDisplay.plain(approval.command), detailsHidden: hidden,
+            inMeeting: MeetingState.active, offersAccept: accept)
+        let below: CGFloat
+        if own && !hidden && !accept {
+            // Plan and question buttons sit at the bottom of their own detail.
+            below = 10 + AgentPeekCardLayout.titleHeight + AgentPeekCardLayout.blockSpacing + (approval.detail?.height ?? 0) - 20
+        } else {
+            let lines = accept
+                ? AgentPeekCardLayout.bodyLines(body)
+                : AgentPeekCardLayout.visibleCommandLines(text: body, barHeight: bar)
+            let shownDetail: CGFloat = (accept || hidden) ? 0 : (approval.detail?.height ?? 0)
+            below = AgentPeekCardLayout.approveCenterBelowBar(visibleLines: lines, detailHeight: shownDetail)
+        }
+        let x = anchorFrame(screen).midX + width / 2 - AgentPeekCardLayout.approveTrailingInset
+        let y = screen.frame.maxY - topOffset - bar - below
+        return CGPoint(x: x, y: y)
     }
 
     // MARK: Window

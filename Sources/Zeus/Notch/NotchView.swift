@@ -198,22 +198,21 @@ struct NotchView: View {
         let shoulder: CGFloat = 8
         if let approval = model.approval {
             let wide = (approval.detail?.height ?? 0) > 0
-            // 6 pt more than before for the avatar header row of the shared card grammar.
             let floor: CGFloat = wide ? 520 : 440
             return CGSize(width: AgentPeekCardLayout.islandWidth(notchWidth: notch.width, floor: floor),
-                          height: min(barHeight + 98 + approval.extraHeight, GlanceTopBar.windowHeight))
+                          height: min(barHeight + 98 + approval.extraHeight(barHeight: barHeight), GlanceTopBar.windowHeight))
         }
         if let completion = model.completion {
             let canOpen = AgentTerminals.shared.canJump(to: completion.sessionID)
             return CGSize(width: AgentPeekCardLayout.islandWidth(notchWidth: notch.width, floor: AgentPeekCardLayout.minimumWidth),
-                          height: barHeight + 10 + AgentNoticeCard.height(summary: completion.summary, canOpen: canOpen))
+                          height: barHeight + 10 + AgentNoticeCard.height(summary: completion.summary, canOpen: canOpen, barHeight: barHeight))
         }
         if model.failure != nil || stalledPeek(model) != nil {
             let summary = model.failure?.reason ?? stalledPeek(model)?.reason ?? "No activity for a while"
             let sessionID = model.failure?.sessionID ?? stalledPeek(model)?.id
             let canOpen = AgentTerminals.shared.canJump(to: sessionID)
             return CGSize(width: AgentPeekCardLayout.islandWidth(notchWidth: notch.width, floor: AgentPeekCardLayout.minimumWidth),
-                          height: barHeight + 10 + AgentNoticeCard.height(summary: summary, canOpen: canOpen))
+                          height: barHeight + 10 + AgentNoticeCard.height(summary: summary, canOpen: canOpen, barHeight: barHeight))
         }
         if let edit = model.selectionEdit {
             return CGSize(width: max(notch.width + 2 * shoulder + 240, 520), height: barHeight + 10 + selectionEditLayout(edit, barHeight: barHeight).height)
@@ -285,7 +284,7 @@ struct NotchView: View {
             return Self.peekSize(model: model, footprint: footprint)
         case .panel:
             if let topBar {
-                return Self.topBarPanelSize(barHeight: barHeight, hasApproval: model.approval != nil, extra: model.approval?.extraHeight ?? 0,
+                return Self.topBarPanelSize(barHeight: barHeight, hasApproval: model.approval != nil, extra: model.approval?.extraHeight(barHeight: barHeight) ?? 0,
                                             home: topBar.selectedTab == .home, homeStrip: topBar.homeExtraHeight,
                                             footprint: footprint, screenHeight: facts?.frame.height ?? 0)
             }
@@ -507,19 +506,19 @@ struct NotchView: View {
             VStack(spacing: 10) {
                 peekBar
                 if let approval = model.approval {
-                    ApprovalBody(approval: approval, compact: true)
+                    ApprovalBody(approval: approval, compact: true, barHeight: barHeight)
                         .transition(Motion.reduced ? .identity : .opacity.animation(.easeOut(duration: 0.2).delay(0.12)))
                 } else if let completion = model.completion {
-                    CompletionCardView(completion: completion) { model.completion = nil; NotchControllerBridge.closePeek() }
+                    CompletionCardView(completion: completion, barHeight: barHeight) { model.completion = nil; NotchControllerBridge.closePeek() }
                         .transition(.opacity.combined(with: .offset(y: -4)).animation(Motion.reducible(Motion.peekContent)))
                 } else if let failure = model.failure {
-                    AgentTroubleCard(kind: .failed, sessionID: failure.sessionID, agent: failure.agent, project: failure.project, reason: failure.reason) {
+                    AgentTroubleCard(kind: .failed, sessionID: failure.sessionID, agent: failure.agent, project: failure.project, reason: failure.reason, barHeight: barHeight) {
                         NotchControllerBridge.dismissFailure()
                     }
                     .transition(.opacity.combined(with: .offset(y: -4)).animation(Motion.reducible(Motion.peekContent)))
                 } else if let session = stalledPeek {
                     AgentTroubleCard(kind: .stalled, sessionID: session.id, agent: session.agent, project: session.project,
-                                     reason: session.reason ?? "No activity for a while") {
+                                     reason: session.reason ?? "No activity for a while", barHeight: barHeight) {
                         model.peekSessionID = nil
                         NotchControllerBridge.closePeek()
                     }
@@ -712,6 +711,7 @@ enum VerdictButtonVoice {
 private struct ApprovalBody: View {
     let approval: NotchModel.Approval
     let compact: Bool
+    var barHeight: CGFloat = AgentPeekCardLayout.standardBarHeight
 
     private var cardKind: AgentCardKind {
         if case .questions? = approval.detail?.kind { return .question }
@@ -759,14 +759,13 @@ private struct ApprovalBody: View {
             if ApprovalHiddenDetailCard.showsAcceptWithDeny(detailsHidden: MeetingState.hideDetails,
                                                            hasOwnActions: approval.detail?.hasOwnActions == true) {
                 // Rich question/plan text stays private; Accept and Deny still resolve in-app.
-                let hiddenBody = ApprovalHiddenDetailCard.body(inMeeting: MeetingState.active)
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(hiddenBody)
-                        .font(.system(size: 12, weight: .medium, design: .rounded))
-                        .foregroundStyle(Theme.cloudSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .accessibilityLabel(hiddenBody)
+                let hiddenBody = AgentPeekCardLayout.approvalBody(
+                    command: approval.command, detailsHidden: true, inMeeting: MeetingState.active, offersAccept: true)
+                let lines = AgentPeekCardLayout.bodyLines(hiddenBody)
+                VStack(alignment: .leading, spacing: AgentPeekCardLayout.blockSpacing) {
+                    PeekFullText(text: hiddenBody, lines: lines, scrolls: false,
+                                 font: .system(size: 12, weight: .medium, design: .rounded),
+                                 color: Theme.cloudSecondary)
                     HStack(spacing: 8) {
                         Spacer(minLength: 0)
                         NotchButton(title: ApprovalHiddenDetailCard.secondaryTitle, tint: Theme.cloudSecondary, filled: false) {
@@ -781,6 +780,7 @@ private struct ApprovalBody: View {
                         }
                         .accessibilityHint("Lets \(approval.agent) continue.")
                     }
+                    .frame(height: AgentPeekCardLayout.actionRowHeight)
                 }
             } else if let detail = approval.detail, !MeetingState.hideDetails {
                 // Never built while details are hidden: a diff's file name and source text are the content too.
@@ -788,33 +788,17 @@ private struct ApprovalBody: View {
             }
             if approval.detail?.hasOwnActions != true {
                 let hidden = MeetingState.hideDetails
-                let preview = NotchModel.Approval.isChangePreview(approval.command) && !hidden
                 let commandBody = AgentPeekCardLayout.approvalBody(
                     command: CommandDisplay.plain(approval.command), detailsHidden: hidden,
                     inMeeting: MeetingState.active, offersAccept: false)
-                let commandLines = AgentPeekCardLayout.bodyLines(commandBody)
-                VStack(alignment: .leading, spacing: 8) {
-                    if preview {
-                        Text(CommandDisplay.plain(approval.command))
-                            .accessibilityLabel(approval.command)
-                            .font(.system(size: 12, weight: .medium, design: .monospaced))
-                            .foregroundStyle(Theme.cloudPrimary)
-                            .lineLimit(8)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 10).padding(.vertical, 7)
-                            .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    } else {
-                        Text(commandBody)
-                            .accessibilityLabel(hidden ? "Details hidden" : approval.command)
-                            .font(.system(size: 12, weight: .medium, design: hidden ? .rounded : .monospaced))
-                            .foregroundStyle(hidden ? Theme.cloudSecondary : Theme.cloudPrimary)
-                            .lineLimit(commandLines)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 10).padding(.vertical, 7)
-                            .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    }
+                let commandLines = AgentPeekCardLayout.visibleCommandLines(text: commandBody, barHeight: barHeight)
+                let commandScrolls = AgentPeekCardLayout.commandScrolls(text: commandBody, barHeight: barHeight)
+                VStack(alignment: .leading, spacing: AgentPeekCardLayout.blockSpacing) {
+                    PeekFullText(text: commandBody, lines: commandLines, scrolls: commandScrolls,
+                                 font: .system(size: 12, weight: .medium, design: hidden ? .rounded : .monospaced),
+                                 color: hidden ? Theme.cloudSecondary : Theme.cloudPrimary)
+                        .padding(.horizontal, 10)
+                        .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                     // Neither button is the default: approving shouldn't be one reflexive keypress.
                     // They sit under the message so a long command cannot squeeze them off the card.
                     HStack(spacing: 8) {
@@ -824,6 +808,7 @@ private struct ApprovalBody: View {
                         NotchButton(title: "Approve", tint: Theme.ember, filled: true) { approval.resolve(.allow) }
                             .accessibilityHint("Lets \(approval.agent) run this once.")
                     }
+                    .frame(height: AgentPeekCardLayout.actionRowHeight)
                 }
             }
             HStack(spacing: 6) {
@@ -920,7 +905,7 @@ private struct PanelBody: View {
             }
 
             if let approval = model.approval {
-                ApprovalBody(approval: approval, compact: false)
+                ApprovalBody(approval: approval, compact: false, barHeight: barHeight)
                     .padding(12)
                     .background(Theme.ember.opacity(0.08), in: RoundedRectangle(cornerRadius: CardFinish.radius, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: CardFinish.radius, style: .continuous).strokeBorder(Theme.ember.opacity(0.35)))
@@ -958,7 +943,7 @@ private struct TopBarPanelBody: View {
                 Color.clear.frame(height: GlanceTopBar.cardTop - GlanceTopBar.tabRowTop - GlanceTopBar.tabRowHeight)
                 VStack(alignment: .leading, spacing: 8) {
                     if let approval = model.approval {
-                        ApprovalBody(approval: approval, compact: false)
+                        ApprovalBody(approval: approval, compact: false, barHeight: barHeight)
                             .padding(12)
                             .background(Theme.ember.opacity(0.08), in: RoundedRectangle(cornerRadius: CardFinish.radius, style: .continuous))
                             .overlay(RoundedRectangle(cornerRadius: CardFinish.radius, style: .continuous).strokeBorder(Theme.ember.opacity(0.35)))

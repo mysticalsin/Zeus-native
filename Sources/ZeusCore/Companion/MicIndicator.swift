@@ -1,6 +1,6 @@
 import Foundation
 
-/// The gold mic bars beside Zeus.
+/// The yellow mic bars beside Zeus.
 ///
 /// They light only while a listen is open and the level is real sound.
 /// Silence, a finished turn, and a repeated sample stay dark, so the bars
@@ -24,6 +24,9 @@ public struct MicIndicator: Equatable, Sendable {
         if case .live(let level) = phase { return level }
         return nil
     }
+
+    /// The notch meter. Off is 0, so a closed listen cannot keep a stale peak.
+    public var meter: Double { level ?? 0 }
 
     public var showsYellowBars: Bool {
         if case .live = phase { return true }
