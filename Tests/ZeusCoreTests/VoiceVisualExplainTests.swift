@@ -121,7 +121,10 @@ import Testing
         var early = try VoiceVisualExplainScheduler.schedule(bread, sampleCounts: [9_600, 4_800, 12_800], generationId: "bread-cancel")
         early.clock.advance(samples: 9_600)
         early.clock.cancelGeneration()
+        #expect(early.timing(for: "subject") == .late(latenessMs: 200))
+        #expect(early.timing(for: "relation") == .due(onsetErrorMs: 0))
         #expect(early.timing(for: "question") == .dropped)
+        #expect(early.visibleMarks().contains { $0.at == 0 })
         #expect(early.visibleMarks().contains { $0.at == 1 })
         #expect(!early.visibleMarks().contains { $0.at == 2 })
         early.clock.advance(samples: 12_800)
@@ -153,6 +156,18 @@ import Testing
         #expect(thinClock.timing(for: "later") == .due(onsetErrorMs: 0))
         #expect(Set(thinClock.marks(for: "later").map(shapeName)).isSuperset(of: ["arrow", "ink", "card"]))
         #expect(Set(thinClock.visibleMarks().map(shapeName)).isSuperset(of: ["ring", "arrow", "ink", "card"]))
+
+        let cousins = """
+        [{"v":1,"sessionId":"s1","turnId":"t1","generationId":"g1","seq":0,"type":"textSegment","payload":{"text":"The pane is the subject.","phraseId":"subject"}},{"v":1,"sessionId":"s1","turnId":"t1","generationId":"g1","seq":1,"type":"visualCue","payload":{"cueId":"pane","phraseId":"subject","clock":"turnAudioMs","atMs":0,"durationMs":300,"ops":[{"op":"upsert","object":{"id":"pane-frame","revision":1,"owner":"assistant","scope":"turn","kind":"frame","anchor":{"kind":"normalized","u":0.4,"v":0.4}}}]}},{"v":1,"sessionId":"s1","turnId":"t1","generationId":"g1","seq":2,"type":"visualCue","payload":{"cueId":"stroke","phraseId":"subject","clock":"turnAudioMs","atMs":0,"durationMs":300,"ops":[{"op":"upsert","object":{"id":"pane-ink","revision":1,"owner":"assistant","scope":"turn","kind":"underline","points":[{"u":0.2,"v":0.6},{"u":0.6,"v":0.5}]}}]}},{"v":1,"sessionId":"s1","turnId":"t1","generationId":"g1","seq":3,"type":"visualCue","payload":{"cueId":"link","phraseId":"subject","clock":"turnAudioMs","atMs":0,"durationMs":300,"ops":[{"op":"upsert","object":{"id":"pane-link","revision":1,"owner":"assistant","scope":"turn","kind":"connector","points":[{"u":0.2,"v":0.6},{"u":0.6,"v":0.5}]}}]}}]
+        """
+        let framed = try #require(VoiceVisualExplainRouter.plan(utterance: "explain how a pane works", modelJSON: cousins))
+        #expect(framed.speaksWhileDrawing)
+        #expect(framed.usedModelDraft)
+        #expect(!kinds(in: framed).contains(.ring))
+        #expect(kinds(in: framed).isSuperset(of: [.frame, .underline, .connector, .card]))
+        let framedClock = try VoiceVisualExplainScheduler.schedule(framed, sampleCounts: [8_000], generationId: "pane-clock")
+        #expect(framedClock.timing(for: "subject") == .due(onsetErrorMs: 0))
+        #expect(Set(framedClock.visibleMarks().map(shapeName)).isSuperset(of: ["ring", "arrow", "ink", "card"]))
 
         #expect(throws: VoiceVisualFailure.outOfRange("sampleCount")) {
             try VoiceVisualExplainScheduler.schedule(bread, sampleCounts: [9_600, 0, 12_800], generationId: "zero")

@@ -142,9 +142,15 @@ public enum VoiceVisualExplainRouter {
         let detailed = usedModelDraft ? fillMissingMarks(events, phrases: phrases, shown: shown) : events
         let overlay = talkDraw(events: detailed, phrases: phrases)
         let kinds = objectKinds(in: detailed)
-        let draws = kinds.contains(.ring) || kinds.contains(.point) || kinds.contains(.arrow) || kinds.contains(.path) || kinds.contains(.card) || kinds.contains(.label)
-        let detailedDraw = draws && kinds.contains(.arrow) && kinds.contains(.path) && kinds.contains(.card) && (kinds.contains(.ring) || kinds.contains(.point))
-        return VoiceVisualExplainTurn(phrases: phrases, events: detailed, speaksWhileDrawing: detailedDraw && !phrases.isEmpty, usedModelDraft: usedModelDraft, overlay: overlay)
+        return VoiceVisualExplainTurn(phrases: phrases, events: detailed, speaksWhileDrawing: speaksWithMarks(kinds, phrases: phrases), usedModelDraft: usedModelDraft, overlay: overlay)
+    }
+
+    /// The same families the fill uses. A frame, underline, or connector is the ring, ink, or arrow on the overlay.
+    private static func speaksWithMarks(_ kinds: Set<VoiceVisualKind>, phrases: [VoiceVisualSpokenPhrase]) -> Bool {
+        let ring = kinds.contains(.ring) || kinds.contains(.point) || kinds.contains(.frame) || kinds.contains(.highlight)
+        let ink = kinds.contains(.path) || kinds.contains(.underline)
+        let arrow = kinds.contains(.arrow) || kinds.contains(.connector)
+        return ring && ink && arrow && kinds.contains(.card) && !phrases.isEmpty
     }
 
     /// A draft that is only a ring, or only speech, still leaves the turn with an arrow, ink, and a card.
@@ -295,8 +301,18 @@ public struct VoiceVisualExplainSchedule: Equatable, Sendable {
         return overlay.marks.filter { $0.at == index }
     }
 
+    /// After cancel, a phrase that already started keeps the frozen playhead timing.
+    /// A phrase that has not started is dropped, matching `visibleMarks()`.
     public func timing(for phraseId: String) -> VoiceVisualCueTiming? {
-        guard let cue = cues(for: phraseId).first else { return nil }
+        guard let cue = cues(for: phraseId).first,
+              let span = spans.first(where: { $0.id == phraseId }) else { return nil }
+        if clock.cancelled {
+            guard span.startSample <= clock.playhead else { return .dropped }
+            let past = clock.playheadMs - cue.atMs
+            if past < 0 { return .waiting }
+            if past <= cue.durationMs { return .due(onsetErrorMs: past) }
+            return .late(latenessMs: past - cue.durationMs)
+        }
         return clock.timing(atMs: cue.atMs, durationMs: cue.durationMs)
     }
 
