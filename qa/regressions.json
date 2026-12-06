@@ -9575,6 +9575,26 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1417",
+      "failure": "A locked Face ID or Touch ID approval could still approve, or a failed check cleared only one side.",
+      "features": ["F14"],
+      "check": "portable-biometric-approval",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/FaceTouchApprovalTests.swift",
+        "function": "fiveFailuresLockAndALaterMatchCannotApprove"
+      }
+    },
+    {
+      "id": "REG-1418",
+      "failure": "The Face ID and Touch ID approval files asked for a password policy, named a vault, or called LocalAuthentication outside the prompt.",
+      "features": ["F14"],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_source_lint.py",
+        "function": "test_face_touch_approval_uses_local_authentication"
+      }
     }
   ]
 }

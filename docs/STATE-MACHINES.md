@@ -28,6 +28,10 @@ reviewed and left, Pointing is explicit (22). Nothing could be compiled in the a
 
 `TopBar/ColorWords.swift` turns three channels the caller already has into hex, rgb, hsl and SwiftUI words. A channel outside 0...255 is refused. Nothing here reads the screen.
 
+### 33. Face ID and Touch ID approval. EXPLICIT from the start
+
+`Approval/FaceTouchApproval.swift`: one value holds off, ready, prompting, proved, locked, or unavailable. Launch, the switch, an ask, and an answer are events. The only effect is `evaluate`, and only for a Face ID or Touch ID reading. A proof authorizes one approval id and then is spent, which clears the card and the terminal together. Five failures, or a system lockout, lock the gate for 60 seconds. Turning the switch off does not clear that lock. A timeout cannot allow while the check is on. `Zeus/Approval/FaceTouchSystemPrompt.swift` is the only `LAContext` call, using `deviceOwnerAuthenticationWithBiometrics`, and `FaceTouchApprovalController` performs the effect.
+
 ### 31. Snippet desk. EXPLICIT from the start
 
 `TopBar/SnippetDesk.swift`: one list of triggers. Save, remove, pin and the search query are events. Expansion is a pure read and still runs while the list is closed. The caller passes clipboard, date and time words. `TopBar/LinkClean.swift` drops tracking query names from an http or https link and returns nil for anything else.

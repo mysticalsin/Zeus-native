@@ -508,26 +508,47 @@ final class NotchController {
             let finish: @MainActor (HookDecision.Verdict) -> Void = { [weak self] verdict in
                 guard !finished else { return }
                 finished = true
+                self?.approvalBiometricTask?.cancel()
+                self?.approvalBiometricTask = nil
+                FaceTouchSystemPrompt.invalidate()
                 if self?.model.approval?.id == id { self?.model.approval = nil }
                 if self?.openChoice?.id == id { self?.openChoice = nil }
                 continuation.resume(returning: verdict)
             }
             let seconds = Double(timeout.components.seconds)
-            let note = switch onTimeout {
+            let checkOn = SettingsStore.shared.bool(FaceTouchApprovalMachine.settingID)
+            // A timeout is not a Face ID or Touch ID match, so it cannot allow while the check is on.
+            let timeoutVerdict = HookDecision.Verdict(rawValue: FaceTouchTimeout.resolved(checkOn: checkOn, requested: onTimeout.rawValue)) ?? .deny
+            let note = switch timeoutVerdict {
             case .ask: "then your terminal asks"
             case .allow: "then it's approved"
             case .deny: "then it's denied"
             }
+            let resolve: @MainActor (HookDecision.Verdict) -> Void = { [weak self] verdict in
+                guard verdict == .allow, SettingsStore.shared.bool(FaceTouchApprovalMachine.settingID) else {
+                    finish(verdict)
+                    return
+                }
+                self?.confirmFaceTouch(cardID: id, trust: nil, finish: finish)
+            }
             var trustChat: (@MainActor () -> Void)?
             if let onTrust = trust?.onTrust {
-                trustChat = { onTrust(); finish(.allow) }
+                trustChat = { [weak self] in
+                    guard SettingsStore.shared.bool(FaceTouchApprovalMachine.settingID) else {
+                        onTrust()
+                        finish(.allow)
+                        return
+                    }
+                    self?.confirmFaceTouch(cardID: id, trust: onTrust, finish: finish)
+                }
             }
             model.approval = NotchModel.Approval(
                 id: id, agent: agent, project: project, tool: tool, command: command, risk: risk,
                 deadline: Date().addingTimeInterval(seconds), timeoutNote: note, detail: detail,
                 sessionID: trust?.session,
                 trustChat: trustChat,
-                resolve: finish
+                biometricNote: checkOn ? FaceTouchApprovalService.shared.standbyNote() : "",
+                resolve: resolve
             )
             openChoice = OpenChoice(id: id, session: choiceSession ?? "", tool: sourceTool ?? tool)
             // The peer app closed its side of this decision (it took the choice there). Clear this card.
@@ -546,7 +567,31 @@ final class NotchController {
             setIgnoresMouse(ignoresMouse(for: model.presentation))
             Task { @MainActor in
                 try? await Task.sleep(for: timeout)
-                finish(onTimeout)
+                finish(timeoutVerdict)
+            }
+        }
+    }
+
+    private var approvalBiometricTask: Task<Void, Never>?
+
+    /// Allow reaches the caller only after Face ID or Touch ID matches. A miss leaves the card up.
+    private func confirmFaceTouch(cardID: String, trust: (@MainActor () -> Void)?,
+                                  finish: @escaping @MainActor (HookDecision.Verdict) -> Void) {
+        if approvalBiometricTask != nil { return }
+        approvalBiometricTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            defer { self.approvalBiometricTask = nil }
+            let outcome = await FaceTouchApprovalService.shared.confirm(cardID)
+            guard !Task.isCancelled, self.model.approval?.id == cardID else { return }
+            if outcome.approves, outcome.clearsCard, outcome.clearsTerminal {
+                trust?()
+                finish(.allow)
+                return
+            }
+            guard var card = self.model.approval, card.id == cardID else { return }
+            if !outcome.sentence.isEmpty {
+                card.biometricNote = outcome.sentence
+                self.model.approval = card
             }
         }
     }

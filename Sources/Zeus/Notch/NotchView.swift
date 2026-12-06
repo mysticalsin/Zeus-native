@@ -714,6 +714,13 @@ private struct ApprovalBody: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             header
+            if !approval.biometricNote.isEmpty {
+                Text(approval.biometricNote)
+                    .font(.system(size: 10.5, weight: .medium, design: .rounded))
+                    .foregroundStyle(Theme.cloudSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityLabel(approval.biometricNote)
+            }
             if ApprovalHiddenDetailCard.showsAcceptWithDeny(detailsHidden: MeetingState.hideDetails,
                                                            hasOwnActions: approval.detail?.hasOwnActions == true) {
                 // Rich question/plan text stays private; Accept and Deny still resolve in-app.

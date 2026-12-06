@@ -313,6 +313,11 @@ GROUPS = {
         tests("WalkthroughMachineTests", "PolicyEngineTests", "SceneSnapshotStoreTests",
               "AssistantRecordsTests"),
     ),
+    # Foundation only. Face ID or Touch ID approval decisions. No LocalAuthentication prompt and no camera.
+    "biometric-approval": (
+        core("Approval/FaceTouchApproval.swift"),
+        tests("FaceTouchApprovalTests"),
+    ),
     # Optional: the Linux Foundation replaceItemAt limitation affects persistence tests here.
     "wiki": (
         core("MeetingCopilot.swift", "ZeusPaths.swift", "Scribe/ScribeCapture.swift", "Scribe/ScribeNotes.swift", "Scribe/ScribeNotesLineBox.swift",

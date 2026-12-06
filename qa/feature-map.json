@@ -460,6 +460,13 @@
       "scope": "Screenshot walkthrough verification, approval and app-control gates, scene snapshot save/load/conflict, and memory, job, routine, and result-card records. No overlay, capture, microphone, network, or live app control."
     },
     {
+      "id": "portable-biometric-approval",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "biometric-approval",
+      "scope": "Face ID or Touch ID approval decisions from an injected sensor reading. No LocalAuthentication prompt, camera, network, or model call."
+    },
+    {
       "id": "portable-mac-utilities",
       "kind": "portable",
       "tier": "contract",
@@ -10536,6 +10543,61 @@
             {
               "file": "Tests/ZeusAppTests/SettingsCatalogTests.swift",
               "function": "unknownLockAfterFallsBackToTwoMinutes"
+            }
+          ]
+        },
+        {
+          "id": "F14.9",
+          "check": "portable-biometric-approval",
+          "acceptance": "Allow can require the sensor LocalAuthentication reports. Face ID and Touch ID each approve one approval id, and both the card and the terminal clear together. Optic ID, a missing sensor, a miss, a cancel, a fallback, and a timeout do not approve, and neither side clears. Five failures lock the gate; turning the switch off does not clear that lock. A late answer cannot approve a newer ask. The audit line is a clock, a result, and a sensor. Network and model stubs are never entered. Reduce Motion keeps the status scale at 1.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/FaceTouchApprovalTests.swift",
+              "function": "faceIDAndTouchIDUseTheBiometricPolicy"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/FaceTouchApprovalTests.swift",
+              "function": "aFaceIDMatchApprovesOnlyThatApproval"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/FaceTouchApprovalTests.swift",
+              "function": "aTouchIDMatchApprovesTheSameWay"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/FaceTouchApprovalTests.swift",
+              "function": "opticIDAndAMissingSensorDoNotApprove"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/FaceTouchApprovalTests.swift",
+              "function": "aMissLeavesBothSidesWaiting"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/FaceTouchApprovalTests.swift",
+              "function": "fiveFailuresLockAndALaterMatchCannotApprove"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/FaceTouchApprovalTests.swift",
+              "function": "aCancelIsNotAMatch"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/FaceTouchApprovalTests.swift",
+              "function": "aLateAnswerCannotApproveANewerAsk"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/FaceTouchApprovalTests.swift",
+              "function": "timeoutCannotAllowWhileTheCheckIsOn"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/FaceTouchApprovalTests.swift",
+              "function": "faceUnlockWithNetworkAndLLMStubbedToThrowDoesNotCallEither"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/FaceTouchApprovalTests.swift",
+              "function": "reduceMotionKeepsTheStatusInPlace"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/FaceTouchApprovalTests.swift",
+              "function": "theAuditLineIsTimeResultAndKind"
             }
           ]
         }

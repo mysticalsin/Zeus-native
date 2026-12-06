@@ -59,6 +59,8 @@ final class NotchModel {
         var sessionID: String?
         /// Trusts the session, then approves (set only when the request is safe enough to offer it).
         var trustChat: (@MainActor () -> Void)?
+        /// Shown when Face ID or Touch ID must confirm Allow. Empty when that check is off.
+        var biometricNote: String = ""
         var resolve: @MainActor (HookDecision.Verdict) -> Void
 
         /// True for a Send/Trash/Buy/Change preview, shown as a multi-line block above the buttons.
@@ -79,11 +81,12 @@ final class NotchModel {
         /// Everything the card grows by beyond the plain one-line layout.
         /// Privacy-hidden plan/question cards stay compact (Accept/Deny only).
         @MainActor var extraHeight: CGFloat {
-            ApprovalHiddenDetailCard.extraHeight(
+            let base = ApprovalHiddenDetailCard.extraHeight(
                 detailsHidden: MeetingState.hideDetails,
                 hasOwnActions: detail?.hasOwnActions == true,
                 detailHeight: detail?.height ?? 0,
                 previewHeight: previewHeight)
+            return base + (biometricNote.isEmpty ? 0 : 36)
         }
     }
 

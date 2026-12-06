@@ -1264,6 +1264,51 @@ class FacePresenceLint(unittest.TestCase):
         self.assertEqual(face_presence_offenders("_ = ScreenLock.lockWithoutEventsAnyway()", pattern=FACE_LOCK_CALL), ["sample:1"])
 
 
+# --- Face ID and Touch ID approval: LocalAuthentication only, no vault language in these files --------------
+FACE_TOUCH_CORE = ROOT / "Sources/ZeusCore/Approval/FaceTouchApproval.swift"
+FACE_TOUCH_PROMPT = APP / "Approval/FaceTouchSystemPrompt.swift"
+FACE_TOUCH_CONTROLLER = APP / "Approval/FaceTouchApprovalController.swift"
+FACE_TOUCH_CARD = APP / "Settings/GSFaceTouchApprovalCard.swift"
+FACE_TOUCH_FORBIDDEN = re.compile(r"password|keychain|secret|template|embedding|kSecClass|ScreenLock|URLSession|pngData|CGEvent|SACLockScreen", re.IGNORECASE)
+
+
+def face_touch_files():
+    return [path for path in (FACE_TOUCH_CORE, FACE_TOUCH_PROMPT, FACE_TOUCH_CONTROLLER, FACE_TOUCH_CARD) if path.exists()]
+
+
+class FaceTouchApprovalLint(unittest.TestCase):
+    def test_face_touch_approval_uses_local_authentication(self):
+        files = face_touch_files()
+        self.assertEqual([path.name for path in files], [
+            "FaceTouchApproval.swift", "FaceTouchSystemPrompt.swift", "FaceTouchApprovalController.swift", "GSFaceTouchApprovalCard.swift"])
+        offenders = []
+        for path in files:
+            offenders.extend(face_presence_offenders(path.read_text(), str(path.relative_to(ROOT)), FACE_TOUCH_FORBIDDEN))
+            if path != FACE_TOUCH_PROMPT and "LAContext" in path.read_text():
+                offenders.append(f"{path.relative_to(ROOT)}: LAContext")
+            if ".wait(" in path.read_text():
+                offenders.append(f"{path.relative_to(ROOT)}: wait")
+        self.assertEqual(offenders, [])
+        prompt = FACE_TOUCH_PROMPT.read_text()
+        self.assertIn("LAContext", prompt)
+        self.assertIn(".deviceOwnerAuthenticationWithBiometrics", prompt)
+        self.assertNotIn("OrWatch", prompt)
+        self.assertIsNone(re.search(r"LAPolicy\.deviceOwnerAuthentication(?!WithBiometrics)", prompt))
+        self.assertIn('localizedFallbackTitle = ""', prompt)
+        self.assertIn('nonisolated static func evaluate', prompt)
+        core = FACE_TOUCH_CORE.read_text()
+        self.assertIn('static let policy = "deviceOwnerAuthenticationWithBiometrics"', core)
+        self.assertIn('static let settingID = "approval.faceTouch"', core)
+        card = FACE_TOUCH_CARD.read_text()
+        self.assertNotIn("withAnimation", card)
+        self.assertNotIn(".spring", card)
+        store = (APP / "App/SettingsStore.swift").read_text()
+        block = store[store.index("static let neverEnabledByImport"):store.index("static let neverImportedOptionIDs")]
+        self.assertIn('"approval.faceTouch"', block)
+        generator = (ROOT / "scripts/gen-settings-catalog.py").read_text()
+        self.assertIn("'approval.faceTouch'", generator[generator.index("def validate_table"):])
+
+
 # --- Per-app equaliser (docs/NOTCH-EQUALISER-PLAN.md, ticket B2b) --------------------------------------------
 # The render callback runs on a realtime thread; the lints below keep it free of allocation and main-actor hops,
 # keep IOProc blocks in audited files, keep every Core Audio listener block in a nonisolated function, and keep
