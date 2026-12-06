@@ -88,6 +88,8 @@ final class TopBarModel {
     }
     /// Reads a stretch of days from the calendar (wired by the services; empty without access).
     var fetchEvents: (Date, Date) -> [CalendarItem] = { _, _ in [] }
+    /// Reloads the agenda window and the forecast for the open Home bar. A no-op until services attach.
+    var refreshDailyPages: () -> Void = {}
     /// Saves an event; asks for Calendar access only here, the first time (wired by the services).
     var createEvent: (CalendarQuickAdd.Parsed) async -> EventCreateResult = { _ in .failed("Calendar isn't available.") }
 
@@ -904,6 +906,22 @@ final class TopBarModel {
         }
         shelf.append(contentsOf: items)
         if present.count != loaded.records.count { persistShelf() }
+    }
+
+    // MARK: Daily pages
+
+    /// Opens weather, the agenda (Calendar), or to-do from the Home bar. A calendar day and event
+    /// stay on the agenda page so the open day matches the card that was pressed.
+    func openDaily(_ tab: TopBarTab, day: Date? = nil, eventID: String? = nil) {
+        if tab == .calendar {
+            if let day {
+                calendarDay = day
+                calendarMonth = day
+            }
+            if day != nil || eventID != nil { calendarDetailID = eventID }
+            refreshCalendarMonth()
+        }
+        selectedTab = tab
     }
 
     // MARK: Home customise

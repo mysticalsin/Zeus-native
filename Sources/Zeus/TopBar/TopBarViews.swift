@@ -299,7 +299,17 @@ struct TopBarHeader: View {
             // One continuous capsule: primary tabs + daily logos (Today/Music/Calendar/To-do/Weather).
             HStack(spacing: mainSpacing) {
                 ForEach(rowTabs) { tab in item(tab, unselectedPadding: compactPadding) }
-                ForEach(quickTabs) { tab in quickItem(tab, width: quickWidth) }
+                HStack(spacing: mainSpacing) {
+                    ForEach(quickTabs) { tab in
+                        if topBar.selectedTab == tab {
+                            item(tab, unselectedPadding: compactPadding)
+                        } else {
+                            quickItem(tab, width: quickWidth)
+                        }
+                    }
+                }
+                .fixedSize(horizontal: true, vertical: false)
+                .layoutPriority(1)
             }
             .padding(.horizontal, GlanceTopBar.capsuleInset.width)
             .padding(.vertical, GlanceTopBar.capsuleInset.height)
@@ -390,38 +400,46 @@ struct TopBarHeader: View {
     }
 
     /// Daily-driver tabs kept one click away in the same capsule when omitted from the default row.
-    /// To-do sits here with Music/Calendar/Weather so the checklist is not duplicated in the primary row.
+    /// Weather, agenda, and to-do stay in that list so the open Home bar can show their pages.
     private var dailyQuickTabs: [TopBarTab] {
         guard !TopBarStyle.isSnapshot else { return [] }
-        let wanted: [TopBarTab] = [.today, .music, .calendar, .todo, .weather]
-        return wanted.filter { !rowTabs.contains($0) }
+        return HomeDailyBar.offered(primaryVisible: rowTabs)
     }
 
     private func quickItem(_ tab: TopBarTab, width: CGFloat = 24) -> some View {
-        Button {
-            topBar.selectedTab = tab
+        let badge = TabBadge.text(count(for: tab) ?? 0)
+        return Button {
+            topBar.openDaily(tab)
         } label: {
-            Image(systemName: tab.symbol)
-                .font(.system(size: 12, weight: .semibold))
-                .symbolRenderingMode(.monochrome)
-                .foregroundStyle(Color.white.opacity(0.78))
-                .frame(width: width, height: GlanceTopBar.selectedPill.height)
-                .contentShape(Capsule())
+            HStack(spacing: 3) {
+                Image(systemName: tab.symbol)
+                    .font(.system(size: 12, weight: .semibold))
+                    .symbolRenderingMode(.monochrome)
+                    .foregroundStyle(Color.white.opacity(0.78))
+                if let badge {
+                    Text(badge)
+                        .font(.system(size: 10, weight: .medium).monospacedDigit())
+                        .foregroundStyle(Color.white.opacity(0.55))
+                        .accessibilityHidden(true)
+                }
+            }
+            .frame(minWidth: width, minHeight: GlanceTopBar.selectedPill.height)
+            .contentShape(Capsule())
         }
         .buttonStyle(PressableStyle())
         .help(tab.help)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(tab.help)
+        .accessibilityLabel(spokenTab(tab))
         .accessibilityAddTraits(.isButton)
         .accessibilityHint("Shows \(tab.title).")
         .accessibilityIdentifier("notch.tab.\(tab.rawValue)")
-        .accessibilityAction { topBar.selectedTab = tab }
+        .accessibilityAction { topBar.openDaily(tab) }
     }
 
     private func item(_ tab: TopBarTab, unselectedPadding: CGFloat = GlanceTopBar.tabPadding) -> some View {
         let selected = topBar.selectedTab == tab
         return Button {
-            topBar.selectedTab = tab
+            topBar.openDaily(tab)
         } label: {
             HStack(spacing: selected ? 7 : 4) {
                 Image(systemName: tab.symbol)
@@ -473,16 +491,21 @@ struct TopBarHeader: View {
         // One element per tab: its name (and count), whether it is the open one, and what it does.
         // Unselected tabs draw only an icon, so the name must not come from the visible text.
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(count(for: tab).map { $0 > 0 ? "\(tab.help), \($0)" : tab.help } ?? tab.help)
+        .accessibilityLabel(spokenTab(tab))
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityHint(selected ? "" : "Shows \(tab.title).")
         .accessibilityIdentifier("notch.tab.\(tab.rawValue)")
         // `.ignore` replaces the Button with a new element that has no default action of its own, so AXPress
         // from outside (VoiceOver, Switch Control) did nothing. Say what pressing it does.
-        .accessibilityAction { topBar.selectedTab = tab }
+        .accessibilityAction { topBar.openDaily(tab) }
     }
 
-    /// Counts shown as numbers (Glance): alerts from the last day, files in the Inbox, clipboard items.
+    private func spokenTab(_ tab: TopBarTab) -> String {
+        count(for: tab).map { $0 > 0 ? "\(tab.help), \($0)" : tab.help } ?? tab.help
+    }
+
+    /// Counts shown as numbers (Glance): alerts from the last day, files in the Inbox, clipboard items,
+    /// and open to-dos so the Home bar shows the list before its page is opened.
     private func count(for tab: TopBarTab) -> Int? {
         switch tab {
         case .notifications:
@@ -490,6 +513,9 @@ struct TopBarHeader: View {
             return NotificationsController.shared.visibleItems.filter { $0.date > since }.count
         case .shelf: return topBar.shelf.count
         case .clipboard: return topBar.clipboard.entries.count
+        case .todo:
+            let open = TodoController.shared.open.count
+            return open > 0 ? open : nil
         default: return nil
         }
     }
@@ -1095,7 +1121,7 @@ struct CalendarPage: View {
                 }
             }
         }
-        .onAppear { if !TopBarStyle.isSnapshot { topBar.refreshCalendarMonth() } }
+        .onAppear { if !TopBarStyle.isSnapshot { topBar.refreshDailyPages() } }
     }
 }
 
@@ -1404,6 +1430,14 @@ struct WeatherPage: View {
     let topBar: TopBarModel
 
     var body: some View {
+        forecast
+            .onAppear {
+                if !TopBarStyle.isSnapshot, topBar.weather == nil { topBar.refreshWeather() }
+            }
+    }
+
+    @ViewBuilder
+    private var forecast: some View {
         if let weather = topBar.weather {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .center, spacing: 14) {
@@ -1437,7 +1471,7 @@ struct WeatherPage: View {
             }
         } else {
             VStack(spacing: 8) {
-                if topBar.weatherCity.trimmingCharacters(in: .whitespaces).isEmpty, !TimeZone.current.identifier.contains("/") {
+                if ForecastCity.resolved(savedCity: topBar.weatherCity, timeZoneIdentifier: TimeZone.current.identifier).isEmpty {
                     AccessPrompt(symbol: "cloud.sun.fill", title: "Weather", detail: "Type your city in Settings to see the weather.",
                                  button: "Open Settings") { topBar.openSettings() }
                 } else {

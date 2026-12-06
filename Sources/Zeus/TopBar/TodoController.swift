@@ -81,9 +81,14 @@ final class TodoController {
         }
     }
 
-    func start() {
-        sync.pull()
+    /// Reads the connected note when it changed, so the To-do page matches the list on disk.
+    func refreshFromStore() {
+        _ = sync.pull()
         publishSyncState()
+    }
+
+    func start() {
+        refreshFromStore()
         retryPendingDeletes()
         timer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {

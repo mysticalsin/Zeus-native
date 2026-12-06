@@ -147,7 +147,10 @@ struct GlanceHomeCards: View {
                 if !topBar.homeCustomizing { topBar.beginHomeCustomize() }
             })
         }
-        .onAppear { publishHomeCards() }
+        .onAppear {
+            publishHomeCards()
+            if !TopBarStyle.isSnapshot { topBar.refreshDailyPages() }
+        }
         .onDisappear { HomeCardVoice.close() }
         .onChange(of: homeCardToken) { publishHomeCards() }
     }
