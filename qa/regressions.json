@@ -9365,6 +9365,16 @@
         "file": "Tests/ZeusCoreTests/InstantTableTests.swift",
         "function": "aRevisedSpeculativeRunHasNoSideEffects"
       }
+    },
+    {
+      "id": "REG-1102",
+      "failure": "The open notch icon row sat in a tight cluster, and the trailing daily icons (Today, Music, Calendar, To-do, Weather) never grew on press. The spare width was a spacer after the capsule, and those five icons used a fixed-size button with no selected pill. The capsule now fills the bar, every gap is equal, and every icon including the last uses the same selection spring.",
+      "features": ["F12"],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/TopBarIconStripTests.swift",
+        "function": "theLastIconGrowsWithTheSameSpringAsTheFirst"
+      }
     }
   ]
 }
