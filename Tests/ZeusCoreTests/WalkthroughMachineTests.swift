@@ -154,18 +154,69 @@ import Testing
         var step = clickStep()
         step.needsAccessibility = false
         let state = started([step])
-        let armed = WalkthroughMachine.reduce(state, .authorizeScoped(.accessibility, scoped: true)).state
-        let refused = WalkthroughMachine.reduce(armed, .revalidateAutomation(targetID: "composer", captureRevision: 3, revision: armed.revision))
-        #expect(refused.effects.contains(.refuseAutomation("Use the app's own control for this step.")))
+        let armed = WalkthroughMachine.reduce(state, .authorizeScoped(.accessibility, scoped: true))
+        #expect(armed.effects.contains(.refuseAutomation("Use the app's own control for this step.")))
+        #expect(armed.state.automationArmed == false)
+        let refused = WalkthroughMachine.reduce(armed.state, .revalidateAutomation(targetID: "composer", captureRevision: 3, revision: armed.state.revision))
+        #expect(refused.effects.contains(.refuseAutomation("Automation was not authorized for this step.")))
         #expect(!refused.effects.contains { if case .performAutomation = $0 { return true }; return false })
         step.needsAccessibility = true
         let needed = started([step])
-        let unscoped = WalkthroughMachine.reduce(needed, .authorizeScoped(.accessibility, scoped: false)).state
-        let blocked = WalkthroughMachine.reduce(unscoped, .revalidateAutomation(targetID: "composer", captureRevision: 3, revision: unscoped.revision))
+        let unscoped = WalkthroughMachine.reduce(needed, .authorizeScoped(.accessibility, scoped: false))
+        #expect(unscoped.state.automationArmed == false)
+        #expect(unscoped.effects.contains(.refuseAutomation("Automation needs a scope for this step.")))
+        let blocked = WalkthroughMachine.reduce(unscoped.state, .revalidateAutomation(targetID: "composer", captureRevision: 3, revision: unscoped.state.revision))
         #expect(!blocked.effects.contains { if case .performAutomation = $0 { return true }; return false })
         let scoped = WalkthroughMachine.reduce(needed, .authorizeScoped(.accessibility, scoped: true)).state
         let ran = WalkthroughMachine.reduce(scoped, .revalidateAutomation(targetID: "composer", captureRevision: 3, revision: scoped.revision))
         #expect(ran.effects.contains(.performAutomation(stepID: "outline", targetID: "composer", captureRevision: 3)))
+    }
+
+    @Test func regroundKeepsTheWindowWhereTheControlWasFound() {
+        let state = started([clickStep()])
+        let moved = WalkthroughMachine.reduce(state, .windowChanged(windowID: "other", revision: state.revision))
+        if case .recovering(.windowChanged) = moved.state.phase {} else { Issue.record("a new window recovers") }
+        let armed = WalkthroughMachine.reduce(moved.state, .authorizeAutomation)
+        #expect(armed.state.automationArmed == false)
+        #expect(armed.effects.contains(.refuseAutomation("Automation is only armed on the current step.")))
+        let blank = WalkthroughMachine.reduce(moved.state, .regrounded(targetID: "composer", windowID: "  ", captureRevision: 4, revision: moved.state.revision))
+        #expect(blank.state.current?.target?.windowID == "win")
+        #expect(blank.state.current?.target?.captureRevision == 3)
+        let found = WalkthroughMachine.reduce(moved.state, .regrounded(targetID: "composer", windowID: "other", captureRevision: 4, revision: moved.state.revision))
+        #expect(found.state.current?.target?.windowID == "other")
+        #expect(found.state.current?.target?.captureRevision == 4)
+        #expect(found.state.automationArmed == false)
+        #expect(found.state.phase == .guiding)
+        let staleWindow = WalkthroughMachine.reduce(found.state, .windowChanged(windowID: "win", revision: found.state.revision))
+        if case .recovering(.windowChanged) = staleWindow.state.phase {} else { Issue.record("the old window is no longer current") }
+        let same = WalkthroughMachine.reduce(found.state, .windowChanged(windowID: "other", revision: found.state.revision))
+        #expect(same.state.phase == .guiding)
+        #expect(same.state.receipts.isEmpty)
+        let ran = WalkthroughMachine.reduce(found.state, .revalidateAutomation(targetID: "composer", captureRevision: 4, revision: found.state.revision))
+        #expect(!ran.effects.contains { if case .performAutomation = $0 { return true }; return false })
+    }
+
+    @Test func aDeclinedStepDoesNotRunAutomation() {
+        var confirm = clickStep()
+        confirm.success = .userConfirmation
+        let waiting = started([confirm])
+        let refused = WalkthroughMachine.reduce(waiting, .authorizeAutomation)
+        #expect(refused.effects.contains(.refuseAutomation("This step waits for you. Automation did not run.")))
+        #expect(refused.state.automationArmed == false)
+        let guiding = started([clickStep(recovery: .askToConfirm)])
+        let armed = WalkthroughMachine.reduce(guiding, .authorizeAutomation).state
+        #expect(armed.automationArmed == true)
+        let timed = WalkthroughMachine.reduce(armed, .timeout(revision: armed.revision))
+        #expect(timed.state.phase == .awaitingConfirmation)
+        #expect(timed.state.automationArmed == false)
+        let late = WalkthroughMachine.reduce(timed.state, .revalidateAutomation(targetID: "composer", captureRevision: 3, revision: timed.state.revision))
+        #expect(!late.effects.contains { if case .performAutomation = $0 { return true }; return false })
+        let declined = WalkthroughMachine.reduce(timed.state, .userDeclined(revision: timed.state.revision))
+        if case .recovering = declined.state.phase {} else { Issue.record("a decline stays on the step") }
+        #expect(declined.state.automationArmed == false)
+        #expect(declined.state.receipts.isEmpty)
+        let after = WalkthroughMachine.reduce(declined.state, .revalidateAutomation(targetID: "composer", captureRevision: 3, revision: declined.state.revision))
+        #expect(!after.effects.contains { if case .performAutomation = $0 { return true }; return false })
     }
 }
 

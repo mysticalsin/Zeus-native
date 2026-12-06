@@ -13,6 +13,12 @@ import Testing
                               materialTerms: terms, consequences: consequences, untrustedText: untrusted)
     }
 
+    private func gated(_ kind: PolicyEngine.Kind, target: String = "composer", revision: Int = 1,
+                       hash: String = "h1") -> PolicyEngine.Proposal {
+        proposal(kind, target: target, revision: revision, hash: hash, external: true, reversible: false,
+                 destination: "sam@example.com", terms: "hello", consequences: "Sam receives it.")
+    }
+
     @Test func aReadDoesNotAuthorizeASend() {
         let read = PolicyEngine.decide(proposal(.read))
         guard case .allowed = read else { Issue.record("a quiet read is allowed"); return }
@@ -26,13 +32,12 @@ import Testing
     }
 
     @Test func changedApprovalCannotExecute() {
-        let original = PolicyEngine.binding(proposal(.send, external: true, reversible: false))
+        let original = PolicyEngine.binding(gated(.send))
         var ledger = ApprovalLedger()
         ledger = ApprovalLedger.reduce(ledger, .propose(original)).ledger
         ledger = ApprovalLedger.reduce(ledger, .approve(original)).ledger
         #expect(ledger.record?.phase == .approved)
-        let revised = PolicyEngine.binding(proposal(.send, target: "someone-else", revision: 2, hash: "h2",
-                                                    external: true, reversible: false))
+        let revised = PolicyEngine.binding(gated(.send, target: "someone-else", revision: 2, hash: "h2"))
         let changed = ApprovalLedger.reduce(ledger, .revise(revised))
         #expect(changed.ledger.record?.phase == .awaitingApproval)
         #expect(changed.ledger.record?.binding.contentHash == "h2")
@@ -42,7 +47,7 @@ import Testing
     }
 
     @Test func unknownOutcomeIsCheckedBeforeRetry() {
-        let binding = PolicyEngine.binding(proposal(.post, external: true, reversible: false))
+        let binding = PolicyEngine.binding(gated(.post))
         var ledger = ApprovalLedger()
         ledger = ApprovalLedger.reduce(ledger, .propose(binding)).ledger
         ledger = ApprovalLedger.reduce(ledger, .approve(binding)).ledger
@@ -66,7 +71,7 @@ import Testing
     }
 
     @Test func aConfirmedReceiptRequiresReportedSuccess() {
-        let binding = PolicyEngine.binding(proposal(.purchase, external: true, cost: true, reversible: false))
+        let binding = PolicyEngine.binding(gated(.purchase))
         var ledger = ApprovalLedger.reduce(ApprovalLedger(), .propose(binding)).ledger
         ledger = ApprovalLedger.reduce(ledger, .approve(binding)).ledger
         ledger = ApprovalLedger.reduce(ledger, .execute).ledger
@@ -80,7 +85,7 @@ import Testing
     }
 
     @Test func duplicateExecutionIsRefused() {
-        let binding = PolicyEngine.binding(proposal(.delete, external: true, reversible: false))
+        let binding = PolicyEngine.binding(gated(.delete))
         var ledger = ApprovalLedger.reduce(ApprovalLedger(), .propose(binding)).ledger
         ledger = ApprovalLedger.reduce(ledger, .approve(binding)).ledger
         ledger = ApprovalLedger.reduce(ledger, .execute).ledger
@@ -152,7 +157,7 @@ import Testing
     }
 
     @Test func aTimeoutOrCancelIsNotAConfirmedReceipt() {
-        let binding = PolicyEngine.binding(proposal(.post, external: true, reversible: false))
+        let binding = PolicyEngine.binding(gated(.post))
         var ledger = ApprovalLedger.reduce(ApprovalLedger(), .propose(binding)).ledger
         ledger = ApprovalLedger.reduce(ledger, .approve(binding)).ledger
         ledger = ApprovalLedger.reduce(ledger, .execute).ledger
@@ -263,6 +268,54 @@ import Testing
         rebuilt = ApprovalLedger.reduce(rebuilt, .approve(binding)).ledger
         let again = ApprovalLedger.reduce(rebuilt, .execute)
         #expect(again.effects.contains(.blocked("This action already ran.")))
+        #expect(!again.effects.contains(.executeOnce))
+    }
+
+    @Test func anIncompleteCardCannotBeApproved() {
+        let hidden = PolicyEngine.binding(proposal(.send, external: true, reversible: false))
+        let proposed = ApprovalLedger.reduce(ApprovalLedger(), .propose(hidden))
+        #expect(proposed.ledger.record == nil)
+        #expect(proposed.effects.contains(.blocked(PolicyEngine.incompleteCard)))
+        let blank = PolicyEngine.binding(proposal(.send, external: true, reversible: false,
+                                                 destination: "  ", terms: "hello", consequences: "Sam receives it."))
+        let whitespace = ApprovalLedger.reduce(ApprovalLedger(), .propose(blank))
+        #expect(whitespace.ledger.record == nil)
+        let secret = PolicyEngine.binding(proposal(.send, external: true, reversible: false, destination: "sam@example.com",
+                                                  terms: "password hunter2", consequences: "It would send."))
+        let refused = ApprovalLedger.reduce(ApprovalLedger(), .propose(secret))
+        #expect(refused.ledger.record == nil)
+        #expect(refused.effects.contains(.blocked(PolicyEngine.secretRefusal)))
+        #expect(!refused.effects.contains { if case .blocked(let text) = $0 { return text.contains("hunter2") }; return false })
+        let open = PolicyEngine.binding(gated(.send))
+        var ledger = ApprovalLedger.reduce(ApprovalLedger(), .propose(open)).ledger
+        ledger = ApprovalLedger.reduce(ledger, .approve(open)).ledger
+        var cleared = open
+        cleared.materialTerms = "   "
+        let revised = ApprovalLedger.reduce(ledger, .revise(cleared))
+        #expect(revised.ledger.record?.phase == .approved)
+        #expect(revised.ledger.record?.binding.materialTerms == "hello")
+        #expect(revised.effects.contains(.blocked(PolicyEngine.incompleteCard)))
+        let planted = ApprovalLedger(record: .init(binding: hidden, phase: .approved))
+        let executed = ApprovalLedger.reduce(planted, .execute)
+        #expect(executed.ledger.spentKeys.isEmpty)
+        #expect(executed.ledger.record?.phase == .approved)
+        #expect(!executed.effects.contains(.executeOnce))
+    }
+
+    @Test func aMissingReceiptDoesNotAskForApproval() {
+        let binding = PolicyEngine.binding(gated(.post))
+        var ledger = ApprovalLedger.reduce(ApprovalLedger(), .propose(binding)).ledger
+        ledger = ApprovalLedger.reduce(ledger, .approve(binding)).ledger
+        ledger = ApprovalLedger.reduce(ledger, .execute).ledger
+        ledger = ApprovalLedger.reduce(ledger, .unknown).ledger
+        let missing = ApprovalLedger.reduce(ledger, .receiptMissing)
+        #expect(missing.ledger.record?.phase == .failed)
+        #expect(!missing.effects.contains(.requestApproval))
+        #expect(missing.effects.contains(.blocked("This action did not run. A new proposal is required.")))
+        let approved = ApprovalLedger.reduce(missing.ledger, .approve(binding))
+        #expect(approved.effects.contains(.blocked("Nothing is waiting for approval.")))
+        #expect(!approved.effects.contains(.executeOnce))
+        let again = ApprovalLedger.reduce(missing.ledger, .execute)
         #expect(!again.effects.contains(.executeOnce))
     }
 }

@@ -190,6 +190,20 @@ public enum PolicyEngine {
         return ApprovalCard(destination: destination, materialTerms: terms, consequences: consequences, kind: proposal.kind)
     }
 
+    public static let incompleteCard = "The approval card needs a destination, the terms, and the consequences."
+
+    /// A binding can be approved only when its card names the destination, the terms, and the consequences,
+    /// and none of those fields is a password, code, or payment detail. The refusal does not echo the secret.
+    public static func approvalBlock(for binding: ApprovalBinding) -> String? {
+        let haystack = [binding.target, binding.destination, binding.materialTerms, binding.consequences].joined(separator: " ")
+        if containsSecret(haystack) { return secretRefusal }
+        let destination = binding.destination.trimmingCharacters(in: .whitespacesAndNewlines)
+        let terms = binding.materialTerms.trimmingCharacters(in: .whitespacesAndNewlines)
+        let consequences = binding.consequences.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !destination.isEmpty, !terms.isEmpty, !consequences.isEmpty else { return incompleteCard }
+        return nil
+    }
+
     public static func appControlLine(_ request: AppControlRequest, outcome: AppControlOutcome) -> String {
         let named = "\(request.operation) in \(request.bundleID)"
         switch outcome {
@@ -248,9 +262,14 @@ public enum PolicyEngine {
 
     private static func touchesSecret(_ proposal: Proposal) -> Bool {
         let haystack = ([proposal.target, proposal.destination, proposal.materialTerms, proposal.consequences] + proposal.dataAccessed)
-            .joined(separator: " ").lowercased()
+            .joined(separator: " ")
+        return containsSecret(haystack)
+    }
+
+    private static func containsSecret(_ haystack: String) -> Bool {
+        let lower = haystack.lowercased()
         let needles = ["password", "passcode", "passphrase", "one-time", "otp", "cvv", "cvc", "card number", "payment"]
-        return needles.contains { haystack.contains($0) }
+        return needles.contains { lower.contains($0) }
     }
 
     private static func string(_ value: Any?, max: Int) -> String? {

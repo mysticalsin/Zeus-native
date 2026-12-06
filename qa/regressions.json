@@ -9567,6 +9567,46 @@
       }
     },
     {
+      "id": "REG-1412",
+      "failure": "After a window change, regrounding a walkthrough stored the new capture and wrote the old window id back, so the step still treated the window where the control was found as a change.",
+      "features": ["F09"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
+        "function": "regroundKeepsTheWindowWhereTheControlWasFound"
+      }
+    },
+    {
+      "id": "REG-1413",
+      "failure": "Walkthrough automation stayed armed after the person declined, after the step was handed back for confirmation, or while the step was recovering, and could still run.",
+      "features": ["F09"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
+        "function": "aDeclinedStepDoesNotRunAutomation"
+      }
+    },
+    {
+      "id": "REG-1414",
+      "failure": "An approval card with no destination, terms, or consequences could still be approved and executed.",
+      "features": ["F09"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/PolicyEngineTests.swift",
+        "function": "anIncompleteCardCannotBeApproved"
+      }
+    },
+    {
+      "id": "REG-1415",
+      "failure": "A missing receipt opened another approval for an action that had already failed.",
+      "features": ["F09"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/PolicyEngineTests.swift",
+        "function": "aMissingReceiptDoesNotAskForApproval"
+      }
+    },
+    {
       "id": "REG-1150",
       "failure": "A Roadster explanation could not show a ramp jump as a ballistic arc distinct from a hypothetical hover, or a follow-up could rebuild the scene instead of scaling the upward arrow. The fixture clock now admits those marks in speech order and the patch keeps every other object.",
       "features": ["F09"],
