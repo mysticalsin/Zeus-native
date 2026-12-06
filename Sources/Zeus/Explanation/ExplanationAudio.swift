@@ -109,7 +109,19 @@ final class ExplanationSpeechRenderQueue {
 protocol ExplanationSpeechWriting: AnyObject {
     func write(text: String, voiceIdentifier: String?, language: String,
                receive: @escaping @Sendable (AVAudioBuffer) -> Void) throws
+    /// Provider markers, when the writer has them. The default ignores markers and writes buffers only.
+    func write(text: String, voiceIdentifier: String?, language: String,
+               receive: @escaping @Sendable (AVAudioBuffer) -> Void,
+               mark: @escaping @Sendable (SpeechProviderMarker) -> Void) throws
     func stop()
+}
+
+extension ExplanationSpeechWriting {
+    func write(text: String, voiceIdentifier: String?, language: String,
+               receive: @escaping @Sendable (AVAudioBuffer) -> Void,
+               mark: @escaping @Sendable (SpeechProviderMarker) -> Void) throws {
+        try write(text: text, voiceIdentifier: voiceIdentifier, language: language, receive: receive)
+    }
 }
 
 enum ExplanationSystemVoices {
@@ -153,6 +165,30 @@ private final class InstalledSystemSpeechWriter: ExplanationSpeechWriting {
         utterance.voice = voice
         utterance.rate = AVSpeechUtteranceDefaultSpeechRate
         synthesizer.write(utterance, toBufferCallback: receive)
+    }
+
+    func write(text: String, voiceIdentifier: String?, language: String,
+               receive: @escaping @Sendable (AVAudioBuffer) -> Void,
+               mark: @escaping @Sendable (SpeechProviderMarker) -> Void) throws {
+        let installed = AVSpeechSynthesisVoice.speechVoices()
+        let selected = try ExplanationSystemVoices.resolve(requested: voiceIdentifier,
+            installedIDs: Set(installed.map(\.identifier)),
+            systemDefaultID: voiceIdentifier == nil ? AVSpeechSynthesisVoice(language: language)?.identifier : nil)
+        guard let voice = installed.first(where: { $0.identifier == selected }) else { throw ExplanationAudioError.voiceNotInstalled }
+        let utterance = AVSpeechUtterance(string: text)
+        utterance.voice = voice
+        utterance.rate = AVSpeechUtteranceDefaultSpeechRate
+        synthesizer.write(utterance, toBufferCallback: receive, toMarkerCallback: { marker in
+            let kind: SpeechProviderMarker.Kind
+            switch marker.mark {
+            case .word: kind = .word
+            case .sentence: kind = .sentence
+            default: kind = .other
+            }
+            let range = marker.textRange
+            mark(SpeechProviderMarker(kind: kind, byteSampleOffset: marker.byteSampleOffset,
+                                       textLocation: range.location, textLength: range.length))
+        })
     }
 
     func stop() { synthesizer.stopSpeaking(at: .immediate) }
@@ -281,7 +317,15 @@ final class SystemExplanationSpeechOutput: SpeechOutputProvider {
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
                 do {
-                    let sink = try ExplanationPCMSink(request: request, root: temporaryRoot) { result in
+                    let markers = SpeechMarkerLog()
+                    let sink = try ExplanationPCMSink(request: request, root: temporaryRoot, alignment: { duration in
+                        guard duration.isFinite, duration >= 0 else { return [] }
+                        return markers.storedWordMarks().compactMap { mark in
+                            guard mark.time.isFinite, mark.time >= 0, mark.time <= duration + 0.000_001 else { return nil }
+                            let start = min(mark.time, duration)
+                            return ExplanationAlignmentMark(wordIndex: mark.wordIndex, start: start, end: start)
+                        }
+                    }) { result in
                         continuation.resume(with: result)
                     }
                     cancellation.install(sink)
@@ -293,7 +337,13 @@ final class SystemExplanationSpeechOutput: SpeechOutputProvider {
                     cancellation.setTimer(timer)
                     do {
                         try writer.write(text: request.speech.text, voiceIdentifier: voiceIdentifier,
-                                         language: language) { buffer in sink.receive(buffer) }
+                                         language: language, receive: { buffer in
+                            if let pcm = buffer as? AVAudioPCMBuffer, pcm.frameLength > 0 {
+                                markers.noteFormat(bytesPerFrame: Int(pcm.format.streamDescription.pointee.mBytesPerFrame),
+                                                    sampleRate: pcm.format.sampleRate)
+                            }
+                            sink.receive(buffer)
+                        }, mark: { markers.add($0) })
                     } catch { sink.abort(error) }
                 } catch { continuation.resume(throwing: error) }
             }
@@ -345,6 +395,13 @@ private final class NativeExplanationMediaPlayer: NSObject, ExplanationMediaPlay
 final class ExplanationAudioPlayer {
     typealias Factory = @MainActor (URL) throws -> any ExplanationMediaPlaying
     var onObservation: ((ExplanationPlaybackObservation) -> Void)?
+    /// Phrase and word boundaries from the prepared clip advance this clock. Observations still use the player.
+    let speechClock = SpeechCueSession()
+    private var speechTurn: SpeechBoundaryTurn?
+    private var speechMarks: [SpeechWordMark] = []
+    private var speechPhrase = ""
+    private var speechRate = 0.0
+    private var speechEndFrames = 0
     /// Window visibility is not proof of display-link delivery: occlusion may
     /// suspend the native link without a SwiftUI disappearance notification.
     var externalDisplayClockActive = false {
@@ -408,6 +465,7 @@ final class ExplanationAudioPlayer {
                 player.onFinish = { [weak self] success in self?.finished(ticketID: ticket.id, success: success) }
                 player.rate = Float(rate); player.currentTime = position
                 guard player.play() else { throw ExplanationAudioError.invalidPlayback }
+                adoptSpeechClock(audio, rate: rate)
                 observeClock()
                 startFallbackClock()
             } catch {
@@ -418,6 +476,8 @@ final class ExplanationAudioPlayer {
         case .pause(let ticketID):
             guard ticket?.id == ticketID, let player else { return }
             player.pause(); clockTask?.cancel(); clockTask = nil
+            _ = speechClock.pause()
+            speechTurn = nil
             emit(.init(ticketID: ticketID, position: player.currentTime, state: .paused))
         case .stop(let ticketID):
             guard ticket?.id == ticketID else { return }
@@ -426,7 +486,34 @@ final class ExplanationAudioPlayer {
         case let .setRate(ticketID, rate):
             guard ticket?.id == ticketID, rate.isFinite, (0.5...2).contains(rate) else { return }
             player?.rate = Float(rate)
+            _ = speechClock.setRate(rate)
         }
+    }
+
+    /// Stores provider alignment, then lets the heard sample position cross those boundaries.
+    private func adoptSpeechClock(_ audio: ExplanationAudioChunk, rate: Double) {
+        speechTurn = speechClock.openForBoundaries()
+        speechMarks = audio.alignment.map { SpeechWordMark(wordIndex: $0.wordIndex, time: $0.start) }
+        speechPhrase = audio.beatID
+        speechRate = audio.sampleRate
+        speechEndFrames = audio.sampleRate > 0 ? Int((audio.duration * audio.sampleRate).rounded(.down)) : 0
+        if speechEndFrames > 0, audio.sampleRate > 0 {
+            speechClock.installAlignment(phraseID: audio.beatID, marks: speechMarks, sampleStart: 0,
+                                          sampleCount: speechEndFrames, sampleRate: audio.sampleRate)
+        }
+        _ = speechClock.setRate(rate)
+        pushSpeechClock(position: 0)
+    }
+
+    /// The player's sample position chooses which boundary has been reached. The boundary time is the playhead.
+    private func pushSpeechClock(position: Double) {
+        guard let turn = speechTurn, position.isFinite, position >= 0 else { return }
+        let frames = speechRate > 0 ? Int((position * speechRate).rounded(.down)) : nil
+        let report = SpeechOutputBoundaries.report(phraseID: speechPhrase, edge: .end, generation: turn.generation,
+                                                    epoch: turn.epoch, wordMarks: speechMarks, heardFrames: frames,
+                                                    sampleRate: speechRate, phraseEndFrames: speechEndFrames > 0 ? speechEndFrames : nil,
+                                                    boundaryHint: frames == nil ? position : nil)
+        _ = speechClock.advancePlayhead(report)
     }
 
     /// May also be sampled by the display driver. This reports the media clock;
@@ -435,7 +522,9 @@ final class ExplanationAudioPlayer {
         guard let ticket, let player, player.isPlaying else { return }
         let position = player.currentTime
         guard position.isFinite, position >= 0 else { finished(ticketID: ticket.id, success: false); return }
-        emit(.init(ticketID: ticket.id, position: min(position, player.duration), state: .playing))
+        let heard = min(position, player.duration)
+        pushSpeechClock(position: heard)
+        emit(.init(ticketID: ticket.id, position: heard, state: .playing))
     }
 
     func observeDisplayClock() {
@@ -462,6 +551,12 @@ final class ExplanationAudioPlayer {
     private func stopCurrent() {
         clockTask?.cancel(); clockTask = nil
         lastExternalObservation = nil
+        _ = speechClock.cancel()
+        speechTurn = nil
+        speechMarks = []
+        speechPhrase = ""
+        speechRate = 0
+        speechEndFrames = 0
         ticket = nil; player?.onFinish = nil; player?.stop(); player = nil
     }
 

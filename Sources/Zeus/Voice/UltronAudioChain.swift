@@ -172,6 +172,15 @@ final class UltronAudioChain {
     private let graph = UltronEffectGraph()
     private let pending = PendingBuffers()
     let ledger = PlaybackLedger()
+    /// Frames queued on the 24 kHz player. Phrase ranges are differences of this counter.
+    private(set) var scheduledFrames = 0
+    /// Frames whose render callback has run. This is the sample playhead, not a wall clock.
+    private(set) var completedFrames = 0
+    /// Bumped on pause, seek, stop, and barge-in so a late render cannot move the next cue generation.
+    private(set) var heardEpoch: UInt64 = 1
+    var outputSampleRate: Double { Self.format.sampleRate }
+    /// `frames`, `sampleRate`, `epoch`, `bytesPerFrame`. Nil epochs are not delivered.
+    var onHeardSample: ((Int, Double, UInt64, Int) -> Void)?
     private var carry: UInt8?
     private var wired = false
     private var configObserver: NSObjectProtocol?
@@ -198,9 +207,12 @@ final class UltronAudioChain {
     /// next spoken line connects again. The restart happens in `prepare()`, not in this callback.
     private func noteConfigurationChange() {
         guard VoiceOutputRestore.rewiresAfterConfigurationChange else { return }
+        invalidateHeardSamples()
         player.stop()
         pending.reset()
         ledger.reset()
+        scheduledFrames = 0
+        completedFrames = 0
         carry = nil
         if engine.isRunning { engine.stop() }
         wired = false
@@ -243,13 +255,24 @@ final class UltronAudioChain {
         guard buffer.frameLength > 0, let converted = Self.convert(buffer), prepare() else { return false }
         Self.publishOrbBands(from: converted)
         if firstScheduledAt == nil { firstScheduledAt = Date() }
+        let frames = Int(converted.frameLength)
+        scheduledFrames += frames
+        let endFrame = scheduledFrames
+        let rate = converted.format.sampleRate
+        let bytesPerFrame = Int(converted.format.streamDescription.pointee.mBytesPerFrame)
+        let epoch = heardEpoch
         let generation = pending.increment()
         let counter = pending
         ledger.noteScheduled()
         let ledger = ledger, ledgerGeneration = ledger.generation
-        player.scheduleBuffer(converted) {
+        player.scheduleBuffer(converted) { [weak self] in
             counter.decrement(generation: generation)
-            Task { @MainActor in ledger.noteCompleted(generation: ledgerGeneration) }
+            Task { @MainActor in
+                ledger.noteCompleted(generation: ledgerGeneration)
+                guard let self, epoch == self.heardEpoch else { return }
+                self.completedFrames = max(self.completedFrames, endFrame)
+                self.onHeardSample?(self.completedFrames, rate, epoch, bytesPerFrame)
+            }
         }
         if !player.isPlaying { player.play() }
         return true
@@ -302,11 +325,38 @@ final class UltronAudioChain {
     }
 
     func stop() {
+        invalidateHeardSamples()
         player.stop()
         pending.reset()
         ledger.reset()
+        scheduledFrames = 0
+        completedFrames = 0
+        player.volume = muted ? 0 : 1
         carry = nil
         firstScheduledAt = nil
+    }
+
+    /// Drops in-flight render samples. The node may keep playing; its old time cannot enter the next cue generation.
+    func invalidateHeardSamples() {
+        heardEpoch &+= 1
+        if heardEpoch == 0 { heardEpoch = 1 }
+    }
+
+    /// Lowers Zeus's own speech for a duck barge-in. Mute stays mute.
+    func duckPlayback(fraction: Float) {
+        guard !muted else { return }
+        player.volume = max(0, min(1, fraction))
+    }
+
+    /// Freezes the player node. The cue clock freezes with it; this does not invent elapsed time.
+    func pausePlayback() {
+        guard player.isPlaying else { return }
+        player.pause()
+    }
+
+    func resumePlayback() {
+        guard pending.value > 0, !player.isPlaying else { return }
+        player.play()
     }
 
     /// Stops the output engine so a direct Mac voice can be heard. `AVSpeechSynthesizer`

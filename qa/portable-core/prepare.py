@@ -144,6 +144,12 @@ GROUPS = {
              "TopBar/RecordingFeedback.swift"),
         tests("WalkthroughRevisionTests", "SpeechTimelineTests", "MacActionNumberTests", "AssistantBeamTests", "DisplayAnimationPolicyTests", "DriveStepBeatTests"),
     ),
+    # Phrase and word boundaries advance a fake playback clock. No audio device and no words-per-minute clock.
+    "speech-cues": (
+        core("Speech/PlaybackClock.swift", "Speech/CueScheduler.swift", "Speech/SpeechCueSession.swift",
+             "Speech/SpeechBoundaryPlayhead.swift"),
+        tests("SpeechBoundaryPlayheadTests"),
+    ),
     "explain-showcase": (
         core("Present/TalkDraw.swift", "Present/ExplainShowcase.swift", "Present/ResearchSourceDraw.swift", "Present/LocalAnswerDraw.swift",
              "Present/TodoListDraw.swift", "Present/CalendarEventDraw.swift", "Present/AgentStartDraw.swift",
