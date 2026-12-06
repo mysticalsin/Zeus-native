@@ -348,7 +348,7 @@ struct NotchView: View {
                                                    hasAlert: !model.alerts.isEmpty) {
                         AlertStackView(stack: model.alerts, settled: TopBarStyle.isSnapshot, actions: NotchControllerBridge.alertActions(),
                                        onHover: { NotchControllerBridge.alertHover($0) })
-                            .padding(.top, closedBodyHeight + 6 + topOffset)
+                            .padding(.top, AlertSurfaceFit.topInset(closedBodyHeight: closedBodyHeight, topOffset: topOffset))
                             .transition(AlertStyle.transition(reduceMotion: Motion.reduced))
                     }
                 }

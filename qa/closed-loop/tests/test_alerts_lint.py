@@ -52,6 +52,38 @@ class AlertsIdleLint(unittest.TestCase):
         self.assertFalse(offenders("withAnimation(.linear(duration: 1.2)) { sweep = 1 }"))
 
 
+class AlertSurfaceLint(unittest.TestCase):
+    def test_rows_fill_the_icon_gap_and_the_capsule_matches_its_click_target(self):
+        page = (ALERTS / "AlertsPageViews.swift").read_text(encoding="utf-8")
+        row = page[page.index("struct AlertRow"): page.index("private struct AlertRelativeTimeText")]
+        self.assertIn("AlertAppIcon(bundleID: item.app, size: AlertSurfaceFit.rowIcon)", row)
+        self.assertIn(".frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)", row)
+        self.assertIn(".truncationMode(.tail)", row)
+        self.assertIn(".contextMenu", row)
+        self.assertIn('Button("Open")', row)
+        self.assertIn('Button("Clear")', row)
+        self.assertNotIn(".padding(.leading, 40)", row)
+        header = page[page.index("struct AlertGroupStack"): page.index("struct AlertRow")]
+        self.assertIn("AlertSurfaceFit.rowIcon", header)
+        self.assertIn("AlertSurfaceFit.rowInset", header)
+
+        capsule = (ALERTS / "AlertViews.swift").read_text(encoding="utf-8")
+        self.assertIn(".frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)", capsule)
+        self.assertIn(".truncationMode(.tail)", capsule)
+        self.assertIn("if AlertSurfaceFit.tapOpens(depth: depth) { actions.open(item.id) }", capsule)
+        self.assertIn("static let width: CGFloat = AlertSurfaceFit.capsuleWidth", capsule)
+
+        view = (ROOT / "Sources/Zeus/Notch/NotchView.swift").read_text(encoding="utf-8")
+        self.assertIn("AlertSurfaceFit.topInset(closedBodyHeight: closedBodyHeight, topOffset: topOffset)", view)
+
+        controller = CONTROLLER.read_text(encoding="utf-8")
+        body = controller[controller.index("private func notificationLineRect"):]
+        body = body[:body.index("\n    }\n")]
+        self.assertIn("NotchFootprintRules.closedHeight", body)
+        self.assertIn("AlertSurfaceFit.hitRect", body)
+        self.assertNotIn("closedBarHeight", body)
+
+
 class AlertsStyleLint(unittest.TestCase):
     def test_alert_sources_have_no_em_dash_and_use_the_shared_material(self):
         for path in sorted(ALERTS.glob("*.swift")):

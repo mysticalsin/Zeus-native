@@ -99,12 +99,24 @@ Swipe up is a click-drag gesture; a trackpad two-finger scroll does not dismiss.
 
 ## Model (ZeusCore, pure, tested)
 `AlertStack`: queue, coalescing duplicates within 5 s, max 3 visible, per-priority deadlines, hover pause.
+`AlertSurfaceFit`: row icon in the old 40 pt gap, ellipsized titles, and the capsule hit rect under the drawn body.
 `AlertGrouping`, `AlertRelativeTime`, `AlertAccent` (dominant colour from RGBA pixels), `AlertIconPixels`
 (blank-icon detector), `AlertMotion` (timings and the `isAnimating` window), `AlertAppGlyph` (fallback symbols).
 
 ## Snapshot states
 Single alert (landed), stack of three with "+2", hover with actions, page grouped, page empty. Each is rendered at
 rest (post-landing). Motion claims need a screen recording on a Mac; stills do not prove them.
+
+## Fit
+
+The page row's leading 40 pt is the icon, not a blank. Inset 10, a 22 pt icon, an 8 pt gap, then the title,
+which lines up with the group name. A long title or body ellipsizes. The time stays visible. Open and Clear
+are whole words on hover, in the context menu, and for VoiceOver. A swipe left still clears.
+
+The capsule is drawn 6 pt under the closed body (`AlertSurfaceFit.topInset`). On an idle pill that body is
+9 pt tall. The click target used to measure a 30 pt bar, so the pointer missed the top of the card and a
+click did nothing. The hit rect uses the same body height. A click on the front card opens the app. Title
+and body ellipsize inside the card. Reply, Open, Snooze, and Clear stay on one row as whole words.
 
 ## Not in this change
 Replying inline from the notch (Reply opens a draft or chat in the source app), a notification action API for other apps' own
