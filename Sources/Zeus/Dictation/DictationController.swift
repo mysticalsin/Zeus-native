@@ -1201,8 +1201,11 @@ final class DictationController {
     /// Writes into the focused field when it can take text. Does not touch the clipboard.
     private func insertFocusedField(_ text: String, context: DictationTurnContext,
                                     onTextReady: (@MainActor (String) -> Void)?) -> Bool {
+        // insert and type already refused a changed field. Do not write that new field.
+        let focusChanged = context.insertionField.map { !insertionTracker.matchesFocus($0) } ?? false
         let choice = FocusedFieldWrite.choose(turnCurrent: ownership.owns(generation: context.generation),
-                                              fieldWritable: TextInserter.focusedFieldCanTakeText())
+                                              fieldWritable: TextInserter.focusedFieldCanTakeText(),
+                                              focusChanged: focusChanged)
         guard choice == .writeField, TextInserter.writeFocusedField(text) else { return false }
         onTextReady?("field")
         return true

@@ -7822,6 +7822,14 @@
             {
               "file": "Tests/ZeusCoreTests/AssistantSurfaceTests.swift",
               "function": "theSessionDoesNotListenUntilCaptureAndKeepsAFailedTypedDraft"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantSurfaceTests.swift",
+              "function": "pressTalkActivatesBeforeCaptureAndDoesNotOrphanATypedTurn"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantSurfaceTests.swift",
+              "function": "aStaleOrUncertainTargetIsNotActionableAndNeverClicks"
             }
           ]
         }

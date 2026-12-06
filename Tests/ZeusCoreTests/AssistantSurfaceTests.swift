@@ -144,6 +144,9 @@ struct AssistantSurfaceTests {
         let changed = AssistantDictation.decide(
             destination: .init(verified: true, secure: false, changed: true, editable: true), method: .clipboard)
         #expect(changed.inserts == false)
+        #expect(FocusedFieldWrite.choose(turnCurrent: true, fieldWritable: true, focusChanged: true) == .clipboard)
+        #expect(FocusedFieldWrite.choose(turnCurrent: true, fieldWritable: true) == .writeField)
+        #expect(FocusedFieldWrite.inserted(choice: .clipboard, fieldWriteLanded: true) == false)
         #expect(changed.restoreClipboard == false)
         let unverified = AssistantDictation.decide(
             destination: .init(verified: false, secure: false, changed: false, editable: true), method: .accessibility)
@@ -203,6 +206,21 @@ struct AssistantSurfaceTests {
         let (stale, _) = AssistantContextMachine.reduce(shown, .invalidate("The window moved."))
         #expect(stale.phase == .stale)
         #expect(stale.confidentlyActionable == false)
+        let capturing = AssistantContextMachine.reduce(
+            AssistantContextMachine.reduce(.init(), .request).0, .permissionGranted).0
+        #expect(capturing.phase == .capturing)
+        let (duringCapture, captureEffects) = AssistantContextMachine.reduce(capturing, .invalidate("The snapshot is stale."))
+        #expect(duringCapture.phase == .stale)
+        #expect(duringCapture.reason == "The snapshot is stale.")
+        #expect(duringCapture.confidentlyActionable == false)
+        #expect(duringCapture.authorizesClick == false)
+        #expect(captureEffects.contains(.hideMarks))
+        let (cancelled, _) = AssistantContextMachine.reduce(capturing, .invalidate("The snapshot was cancelled."))
+        #expect(cancelled.phase == .stale)
+        #expect(cancelled.reason == "The snapshot was cancelled.")
+        let (blank, _) = AssistantContextMachine.reduce(capturing, .invalidate("  "))
+        #expect(blank.phase == .stale)
+        #expect(blank.reason?.isEmpty == false)
         let (denied, effects) = AssistantContextMachine.reduce(.init(phase: .permissionCheck), .permissionDenied)
         #expect(denied.phase == .cleared)
         #expect(effects.contains(.keepConversation))
@@ -475,5 +493,26 @@ struct AssistantSurfaceTests {
         let (missing, _) = AssistantSession.reduce(state, .deviceUnavailable)
         #expect(missing.turn.phase == .failed)
         #expect(missing.input.showsListening == false)
+    }
+
+    @Test func pressTalkActivatesBeforeCaptureAndDoesNotOrphanATypedTurn() {
+        var ready = AssistantSession.State()
+        ready.input = .init(mode: .talk, phase: .ready)
+        let (live, effects) = AssistantSession.reduce(ready, .pressTalk)
+        #expect(live.turn.phase == .listening)
+        #expect(live.input.showsListening)
+        let acknowledge = effects.firstIndex(of: .turn(.acknowledge))
+        let capture = effects.firstIndex(of: .input(.startCapture))
+        #expect(acknowledge != nil && capture != nil && acknowledge! < capture!)
+        let typed = AssistantSession.reduce(.init(), .submitTyped(text: "Message Zeus", connected: true)).0
+        #expect(typed.turn.phase == .planning)
+        var midFlight = typed
+        midFlight.input = .init(mode: .talk, phase: .ready)
+        let (held, heldEffects) = AssistantSession.reduce(midFlight, .pressTalk)
+        #expect(held.turn.phase == .planning)
+        #expect(held.turn.generation == typed.turn.generation)
+        #expect(held.input.phase == .ready)
+        #expect(heldEffects == [.blocked("A turn is already in progress.")])
+        #expect(!heldEffects.contains(.input(.startCapture)))
     }
 }
