@@ -49,6 +49,70 @@ public enum ExplanationCardRung: Int, Equatable, Sendable, Comparable {
 
 public enum ExplanationCardTier: Int, Equatable, Sendable { case full, compact, minimum }
 
+/// Hard caps for the SceneKit viewport on the desktop card. The chat 3D view is not this budget.
+public enum SceneKitOverlayBudget {
+    /// Full tier. Compact and minimum stay at or under this.
+    public static let maxWorldHeight = 220.0
+    public static let compactWorldHeight = 190.0
+    public static let minimumWorldHeight = 170.0
+    /// Card, close control, and connector. A turn does not open a fourth overlay panel.
+    public static let maxPanels = 3
+    /// The card's area may not exceed this fraction of the usable screen.
+    public static let maxAreaFraction = 0.25
+    /// Display-link cap while the desktop SceneKit viewport is moving. The chat view stays at 60.
+    public static let maxFramesPerSecond = 30
+    /// Multisample count on the desktop card. Zero is no multisampling. The chat view stays at 4.
+    public static let maxSampleCount = 0
+
+    public static func worldHeight(tier: ExplanationCardTier) -> Double {
+        switch tier {
+        case .full: return maxWorldHeight
+        case .compact: return compactWorldHeight
+        case .minimum: return minimumWorldHeight
+        }
+    }
+
+    public static func allows(cardWidth: Double, cardHeight: Double, usable: ExplanationRect) -> Bool {
+        guard cardWidth.isFinite, cardHeight.isFinite, cardWidth > 0, cardHeight > 0 else { return false }
+        let budget = usable.width * usable.height * maxAreaFraction
+        guard budget.isFinite, budget > 0 else { return false }
+        return cardWidth * cardHeight <= budget + 0.001
+    }
+}
+
+/// The Home panel the SceneKit card must stay off. Rectangles are AppKit points, bottom-left origin,
+/// and "top" is the larger y. Width and height match the open Glance Home body
+/// (`bodyWidth + 2 * ear`, `cardTop + cardHeight + bottomGap`) and the closed notch.
+public enum HomeClearance {
+    public static let openWidth = 925.0
+    public static let openHeight = 210.0
+    public static let closedWidth = 185.0
+    public static let closedHeight = 32.0
+
+    public static func openPanel(on screen: ExplanationRect) -> ExplanationRect {
+        panel(on: screen, width: openWidth, height: openHeight)
+    }
+
+    public static func closedPanel(on screen: ExplanationRect) -> ExplanationRect {
+        panel(on: screen, width: closedWidth, height: closedHeight)
+    }
+
+    /// Centered on `screen` and flush with its top edge. A panel larger than the screen is clipped to it.
+    public static func panel(on screen: ExplanationRect, width: Double, height: Double) -> ExplanationRect {
+        let w = min(max(0, width), max(0, screen.width))
+        let h = min(max(0, height), max(0, screen.height))
+        return ExplanationRect(x: screen.x + (screen.width - w) / 2,
+                               y: screen.y + screen.height - h,
+                               width: w, height: h)
+    }
+
+    /// `panel` plus `gap` on every side: the reserved rect that keeps the card off Home.
+    public static func keepingClear(_ panel: ExplanationRect, gap: Double) -> ExplanationRect {
+        ExplanationRect(x: panel.x - gap, y: panel.y - gap,
+                        width: panel.width + gap * 2, height: panel.height + gap * 2)
+    }
+}
+
 public struct ExplanationCardLayout: Equatable, Sendable {
     public var rung: ExplanationCardRung
     /// nil only for `.speechOnly`.
@@ -105,7 +169,7 @@ public enum ExplanationCardPlacement {
         // The 3D view is nonessential beside a diagram: only the full tier keeps it.
         // A diagram that is not a real size is left off, so the caption and world can still show.
         let showsWorld = content.hasWorld && (diagram == nil || tier == .full)
-        let worldHeight = showsWorld ? (tier == .full ? 220.0 : tier == .compact ? 190.0 : 170.0) : 0
+        let worldHeight = showsWorld ? SceneKitOverlayBudget.worldHeight(tier: tier) : 0
         let lines = captionLines(characters: content.captionCharacters, width: width)
         guard lines <= maxCaptionLines else { return nil }
         let captionHeight = lines == 0 ? 0 : Double(lines) * captionLineHeight + captionPadding
@@ -138,6 +202,7 @@ public enum ExplanationCardPlacement {
             -> (frame: ExplanationRect, size: Size, base: Bool)? {
             guard let size = sizing(for: content, tier: tier, maxHeight: maxHeight),
                   size.width <= area.width, size.height <= area.height,
+                  SceneKitOverlayBudget.allows(cardWidth: size.width, cardHeight: size.height, usable: request.usable),
                   let spot = bestSpot(width: size.width, height: size.height, area: area, blocked: blocked,
                                       anchor: request.anchor, focus: focus) else { return nil }
             return (spot.frame, size, spot.base)

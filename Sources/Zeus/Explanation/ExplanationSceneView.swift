@@ -59,7 +59,8 @@ struct ExplanationSceneView: View {
             } else {
                 ExplanationSceneSurface(scene: pauseMotion ? frozenScene ?? scene : scene,
                     selection: $selection, isActive: isActive, isInteractive: isInteractive,
-                    reduceMotion: reduceMotion, motionPaused: pauseMotion, registry: registry, onEdit: onEdit)
+                    reduceMotion: reduceMotion, motionPaused: pauseMotion, overlayBudget: compact,
+                    registry: registry, onEdit: onEdit)
                     .frame(minHeight: compact ? 0 : 260).clipShape(RoundedRectangle(cornerRadius: 12))
                     .accessibilityLabel("Interactive procedural 3D illustration")
             }
@@ -141,6 +142,7 @@ private struct ExplanationSceneSurface: NSViewRepresentable {
     let isInteractive: Bool
     let reduceMotion: Bool
     var motionPaused = false
+    var overlayBudget = false
     let registry: ExplanationRegistry
     let onEdit: (ExplanationOperation) -> Void
     func makeNSView(context: Context) -> ExplanationSCNHostView { ExplanationSCNHostView() }
@@ -148,7 +150,8 @@ private struct ExplanationSceneSurface: NSViewRepresentable {
         view.onSelection = { selection = $0 }
         view.onEdit = onEdit
         view.apply(scene, registry: registry, selectedID: selection, active: isActive,
-                   interactive: isInteractive, reduceMotion: reduceMotion, motionPaused: motionPaused)
+                   interactive: isInteractive, reduceMotion: reduceMotion, motionPaused: motionPaused,
+                   overlayBudget: overlayBudget)
     }
     static func dismantleNSView(_ view: ExplanationSCNHostView, coordinator: ()) { view.dispose() }
 }
@@ -170,9 +173,11 @@ final class ExplanationSCNHostView: SCNView {
     private var clock = ExplanationModelClock()
     private var reduceMotion = false
     private var motionPaused = false
+    private var overlayBudget = false
     private var isActiveSurface = true
     private var userInteracting = false
     private var modelLink: CADisplayLink?
+    private var linkCap: Float?
     private var windowObservers: [NSObjectProtocol] = []
     private var cameraTween: (from: ExplanationCamera, to: ExplanationCamera, startedAt: Double?)?
     private var calloutLabels: [String: ExplanationCalloutLabel] = [:]
@@ -222,12 +227,15 @@ final class ExplanationSCNHostView: SCNView {
     required init?(coder: NSCoder) { nil }
 
     func apply(_ value: ExplanationScene, registry: ExplanationRegistry = .empty, selectedID: String? = nil,
-               active: Bool = true, interactive: Bool = true, reduceMotion: Bool = false, motionPaused: Bool = false) {
+               active: Bool = true, interactive: Bool = true, reduceMotion: Bool = false, motionPaused: Bool = false,
+               overlayBudget: Bool = false) {
         guard !disposed else { return }
         self.reduceMotion = reduceMotion; self.motionPaused = motionPaused; isActiveSurface = active
+        self.overlayBudget = overlayBudget
         self.interactive = interactive && active
         if !self.interactive { userInteracting = false }
         allowsCameraControl = self.interactive
+        antialiasingMode = overlayBudget ? Self.budgetedSamples : .multisampling4X
         rendersContinuously = false; isPlaying = false; scene?.isPaused = true
         guard (try? ExplanationSceneReducer.validate(value, registry: registry)) != nil else {
             rejectedScene = true; removeObjects(); modelRenderer.apply(nil); model = nil
@@ -337,18 +345,34 @@ final class ExplanationSCNHostView: SCNView {
         return window.occlusionState.contains(.visible)
     }
 
+    /// The desktop card reads `SceneKitOverlayBudget.maxSampleCount`. The chat view stays at 4x.
+    private static var budgetedSamples: SCNAntialiasingMode {
+        switch SceneKitOverlayBudget.maxSampleCount {
+        case ...0: return .none
+        case 1...2: return .multisampling2X
+        default: return .multisampling4X
+        }
+    }
+
     /// One display link, only while something moves and the view can be seen. Hidden, occluded,
     /// minimised, paused and idle views run no timer at all.
     private func updateRunState() {
         let wanted = !disposed && isActiveSurface && onScreen && (cameraTween != nil || userInteracting || motionActive)
+        let cap: Float = overlayBudget ? Float(SceneKitOverlayBudget.maxFramesPerSecond) : 60
         if wanted {
-            guard modelLink == nil else { return }
+            if modelLink != nil, linkCap == cap { return }
+            modelLink?.invalidate(); modelLink = nil
             let link = displayLink(target: self, selector: #selector(modelTick(_:)))
-            link.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
+            if overlayBudget {
+                link.preferredFrameRateRange = CAFrameRateRange(minimum: min(15, cap), maximum: cap, preferred: cap)
+            } else {
+                link.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: cap, preferred: cap)
+            }
             link.add(to: .main, forMode: .common)
             modelLink = link
+            linkCap = cap
         } else if let link = modelLink {
-            link.invalidate(); modelLink = nil; clock.suspend()
+            link.invalidate(); modelLink = nil; linkCap = nil; clock.suspend()
         }
     }
 
@@ -512,7 +536,7 @@ final class ExplanationSCNHostView: SCNView {
         guard !disposed else { return }
         disposed = true; isPlaying = false; rendersContinuously = false; allowsCameraControl = false
         onSelection = nil; onEdit = nil
-        modelLink?.invalidate(); modelLink = nil; removeWindowObservers(); cameraTween = nil
+        modelLink?.invalidate(); modelLink = nil; linkCap = nil; removeWindowObservers(); cameraTween = nil
         modelRenderer.dispose(); model = nil
         for view in calloutLabels.values { view.removeFromSuperview() }
         for view in calloutDots.values { view.removeFromSuperview() }
