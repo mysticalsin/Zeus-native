@@ -9375,6 +9375,26 @@
         "file": "Tests/ZeusCoreTests/TopBarIconStripTests.swift",
         "function": "theLastIconGrowsWithTheSameSpringAsTheFirst"
       }
+    },
+    {
+      "id": "REG-1105",
+      "failure": "The open capsule sat on the measured 38 pt row, so the Home icon ran under the Mac notch. On a hardware notch the capsule now drops by 2% of the display height, the page keeps its gap under the capsule, and the taller panel still fits the notch window.",
+      "features": ["F12"],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/OpenPanelFitTests.swift",
+        "function": "theOpenCapsuleDropsTwoPercentBelowAHardwareNotch"
+      }
+    },
+    {
+      "id": "REG-1106",
+      "failure": "Selecting Music or a trailing daily icon (Today, Calendar, To-do, Weather) left the page on the plain panel. Home's cards use the gray selected surface. Those five pages now use that same surface; Home is not wrapped a second time, and the other tabs keep their own panels.",
+      "features": ["F12"],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/OpenPanelFitTests.swift",
+        "function": "musicAndTheTrailingDailyPagesUseHomesGrayedPanel"
+      }
     }
   ]
 }
