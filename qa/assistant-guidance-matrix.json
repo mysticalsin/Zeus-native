@@ -150,7 +150,7 @@
       "normal_test": "not run",
       "failure_test": "not run",
       "accessibility_test": "not run",
-      "measurement": "No authorized reference recording was compared.",
+      "measurement": "No authorized reference recording was compared. HeyClickyParityHarness keeps reference status unmeasured and measuredPass false.",
       "status": "unmeasured",
       "evidence_link": ""
     }

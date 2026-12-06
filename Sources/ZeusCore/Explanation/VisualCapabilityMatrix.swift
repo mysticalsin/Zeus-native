@@ -50,6 +50,7 @@ public enum VisualCapabilityMatrix {
         "Photos and generated images use in-memory approved records. A missing record or missing bytes draws a labeled fallback. Generated images also require consent and spending approval, and the caption says they are not documentary photos. No URL is fetched and no provider is called.",
         "Scroll, hover, and click guidance are visual badges only. VisualMarkPolicy.performsUserAction is false. Walkthrough advancement stays with the sibling that owns that policy.",
         "Composer Fixture B, the live overlay, and the base protocol belong to other slices.",
+        "HeyClickyParityHarness scores the VoiceVisual composer hook and the fixture clock against proposed budgets. Reference parity stays unmeasured. spec-F23 stays notStarted because this file does not draw the live overlay.",
     ]
 
     public static let rows: [VisualCapabilityRow] = [
@@ -115,7 +116,7 @@ public enum VisualCapabilityMatrix {
             "RoadsterAlignmentReport records phrase-plus-fixture-word-marks; live provider not run", "tested"),
         row("spec-F23", "Message Zeus composer outline", "not this slice",
             "TalkDraw ring on the sibling overlay", "none", "sibling owns Fixture B",
-            "not this slice", "not measured here", "notStarted"),
+            "not this slice", "Live overlay edge error is unmeasured. HeyClickyParityHarness scores the VoiceVisual hook against proposed budgets and does not claim a recording match.", "notStarted"),
         row("spec-F24", "Pause, seek, buffering, and cue onset on the shared clock", "FixturePlaybackClock + ExplainCueScheduler",
             "cue anchor start, end, word", "pauseSeekAndBufferingDoNotAdvanceTheFixtureClock",
             "staticFallbackLabelsEveryCueAndShowsTheFinalDiagram", "order of labels follows speech",
