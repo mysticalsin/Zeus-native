@@ -313,6 +313,20 @@ GROUPS = {
         tests("WalkthroughMachineTests", "PolicyEngineTests", "SceneSnapshotStoreTests",
               "AssistantRecordsTests"),
     ),
+    # HeyClicky-like delivery record: matrix, budgets, parity refusal, and the clock seam.
+    # Pull 947's voice-visual package and pull 949's guidance package landed on main.
+    # Pull 950's Roadster modules landed on main. This group compiles PlaybackClock.swift
+    # only so the stub source cannot drift. It does not re-run the Roadster suite.
+    # Each other suite stays in its own group.
+    "assistant-delivery": (
+        core("Explanation/PlaybackClock.swift",
+             "Assistant/AssistantProductFlags.swift", "Assistant/AssistantClockBridge.swift",
+             "Assistant/AssistantTimingBudget.swift", "Assistant/AssistantParityStudy.swift",
+             "Assistant/AssistantBuildingBlocks.swift", "Assistant/AssistantPhasePlan.swift",
+             "Assistant/AssistantProductMatrix.swift", "Assistant/AssistantProductMatrixDocument.swift",
+             "Assistant/AssistantMeasurementHook.swift", "Assistant/AssistantDeliveryHarness.swift"),
+        tests("AssistantDeliveryHarnessTests"),
+    ),
     # Optional: the Linux Foundation replaceItemAt limitation affects persistence tests here.
     "wiki": (
         core("MeetingCopilot.swift", "ZeusPaths.swift", "Scribe/ScribeCapture.swift", "Scribe/ScribeNotes.swift", "Scribe/ScribeNotesLineBox.swift",
