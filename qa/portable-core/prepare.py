@@ -46,8 +46,12 @@ GROUPS = {
               "ExplanationChartMathTests", "ExplanationCardPlacementTests"),
     ),
     "voice-visual": (
-        core("JSONValue.swift", "Present/TalkDraw.swift", "VoiceVisual/VoiceVisualScene.swift", "VoiceVisual/VoiceVisualFakeClock.swift", "VoiceVisual/VoiceVisualFixtures.swift", "VoiceVisual/VoiceVisualExplain.swift"),
+        core("JSONValue.swift", "Present/TalkDraw.swift", "VoiceVisual/VoiceVisualScene.swift", "VoiceVisual/VoiceVisualFakeClock.swift", "VoiceVisual/VoiceVisualFixtures.swift", "VoiceVisual/VoiceVisualExplain.swift", "VoiceVisual/ComposerCoordinateContract.swift"),
         tests("VoiceVisualSceneTests", "VoiceVisualFixtureTests", "VoiceVisualExplainTests"),
+    ),
+    "composer-outline": (
+        core("JSONValue.swift", "VoiceVisual/VoiceVisualScene.swift", "VoiceVisual/VoiceVisualFakeClock.swift", "VoiceVisual/VoiceVisualFixtures.swift", "VoiceVisual/ComposerCoordinateContract.swift"),
+        tests("ComposerCoordinateContractTests"),
     ),
     "roadster-visuals": (
         core("Explanation/ExplanationProtocol.swift", "Explanation/ExplanationReducer.swift",

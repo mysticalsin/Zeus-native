@@ -207,7 +207,8 @@ public enum VoiceVisualKindCatalog {
     }
 }
 
-/// Trusted bounds for the Message Zeus composer. Coordinates come from the caller, not from an old screenshot.
+/// Trusted bounds for the Message Zeus composer.
+/// `x` and `y` are `ComposerSpace.globalDown` points (top-left, y down), not screenshot pixels and not AppKit y-up points.
 public struct VoiceVisualComposerGrounding: Equatable, Sendable {
     public var targetId: String
     public var captureRevision: Int
@@ -241,47 +242,64 @@ public struct VoiceVisualComposerOutline: Equatable, Sendable {
     public var pillV: Double
     public var passiveClickThrough: Bool
     public var sendsMessage: Bool
+    public var authorizeClick: Bool
+    public var timing: ComposerTiming
+    public var revealDurationMs: Int
+    public var geometry: ComposerOutlineGeometry
     public var events: [VoiceVisualEvent]
 }
 
 public enum VoiceVisualComposerFixture {
-    public static let offsetPt = 2.0
-    public static let pillText = "Message Zeus"
-    public static let stroke = "#E34242"
+    public static let offsetPt = ComposerOutlineLayout.offsetPt
+    public static let pillText = ComposerOutlineLayout.fullPill
+    public static let stroke = ComposerOutlineLayout.defaultStroke
 
-    /// The outline sits `offsetPt` outside every edge of the grounded control.
+    /// Measured gap of a 2 pt outset, not a copied constant. The caller's own outline reports its own gap.
     public static func edgeDeviationPt() -> (median: Double, max: Double) {
-        (offsetPt, offsetPt)
+        let field = ComposerRect(x: 20, y: 20, width: 200, height: 48, space: .display)
+        let stroke = ComposerRect(x: 20 - offsetPt, y: 20 - offsetPt, width: 200 + offsetPt * 2, height: 48 + offsetPt * 2, space: .display)
+        let edge = ComposerOutlineLayout.edgeDeviation(field: field, stroke: stroke)
+        return (edge?.median ?? .infinity, edge?.max ?? .infinity)
     }
 
-    public static func outline(grounding: VoiceVisualComposerGrounding, displayWidth: Double, displayHeight: Double, originX: Double = 0, originY: Double = 0, atMs: Int = 0, sessionId: String = "s1", turnId: String = "t1", generationId: String = "g1") throws -> VoiceVisualComposerOutline {
+    public static func outline(grounding: VoiceVisualComposerGrounding, displayWidth: Double, displayHeight: Double, originX: Double = 0, originY: Double = 0, atMs: Int = 0, sessionId: String = "s1", turnId: String = "t1", generationId: String = "g1", reduceMotion: Bool = false, hasPhraseClock: Bool = true, pointerFill: String? = nil) throws -> VoiceVisualComposerOutline {
         guard displayWidth > 0, displayHeight > 0, [displayWidth, displayHeight, originX, originY].allSatisfy(\.isFinite) else {
             throw VoiceVisualFailure.outOfRange("display")
         }
-        let localX = grounding.x - originX
-        let localY = grounding.y - originY
-        let above = (localY - 28) / displayHeight
-        let below = (localY + grounding.height + 28) / displayHeight
-        let v = above >= 0.02 ? above : below
-        let u = (localX + grounding.width / 2) / displayWidth
-        guard u >= 0, u <= 1, v >= 0, v <= 1 else { throw VoiceVisualFailure.outOfRange("pill") }
-        let composer = (u0: localX / displayWidth, v0: localY / displayHeight, u1: (localX + grounding.width) / displayWidth, v1: (localY + grounding.height) / displayHeight)
-        let covers = u >= composer.u0 && u <= composer.u1 && v >= composer.v0 && v <= composer.v1
-        guard !covers else { throw VoiceVisualFailure.outOfRange("pill") }
+        let display = ComposerDisplayRecord(id: "composer-display", width: displayWidth, height: displayHeight, backingScale: 1,
+                                             globalDownOriginX: originX, globalDownOriginY: originY, desktopUpOriginX: 0, desktopUpOriginY: 0)
+        guard display.isValid else { throw VoiceVisualFailure.outOfRange("display") }
+        let field = ComposerRect(x: grounding.x, y: grounding.y, width: grounding.width, height: grounding.height, space: .globalDown)
+        let geometry: ComposerOutlineGeometry
+        do {
+            geometry = try ComposerOutlineLayout.place(field: field, display: display, cornerRadiusPt: grounding.cornerRadiusPt,
+                                                        reduceMotion: reduceMotion, hasPhraseClock: hasPhraseClock, pointerFill: pointerFill)
+        } catch {
+            throw VoiceVisualFailure.outOfRange("outline")
+        }
+        let points = geometry.corners.map { VoiceVisualPoint(u: $0.x / displayWidth, v: $0.y / displayHeight) }
+        guard points.allSatisfy({ $0.u >= 0 && $0.u <= 1 && $0.v >= 0 && $0.v <= 1 }) else {
+            throw VoiceVisualFailure.outOfRange("outline")
+        }
+        let pillU = (geometry.pill.x + geometry.pill.width / 2) / displayWidth
+        let pillV = (geometry.pill.y + geometry.pill.height / 2) / displayHeight
+        guard pillU >= 0, pillU <= 1, pillV >= 0, pillV <= 1 else { throw VoiceVisualFailure.outOfRange("pill") }
         let frame = VoiceVisualObject(id: "composer-frame", revision: 1, owner: .assistant, scope: .turn, kind: .frame,
                                        anchor: VoiceVisualAnchor(kind: .target, targetId: grounding.targetId, captureRevision: grounding.captureRevision),
-                                       style: VoiceVisualStyle(stroke: stroke, strokeWidthPt: 2, cornerRadiusPt: grounding.cornerRadiusPt),
-                                       accessibleDescription: "Outline of the message composer")
+                                       style: VoiceVisualStyle(stroke: geometry.strokeColor, strokeWidthPt: ComposerOutlineLayout.strokeWidthPt, cornerRadiusPt: geometry.cornerRadiusPt),
+                                       points: points, accessibleDescription: "Outline of the message composer")
         let pill = VoiceVisualObject(id: "composer-pill", revision: 1, owner: .assistant, scope: .turn, kind: .pill,
-                                      anchor: VoiceVisualAnchor(kind: .normalized, u: u, v: v),
-                                      text: pillText, accessibleDescription: pillText)
-        let cue = VoiceVisualCue(cueId: "composer-outline", phraseId: "composer", atMs: atMs, durationMs: 400, ops: [
-            .upsert(frame), .upsert(pill), .reveal(objectId: frame.id, durationMs: 400),
+                                      anchor: VoiceVisualAnchor(kind: .normalized, u: pillU, v: pillV),
+                                      text: geometry.pillText, accessibleDescription: geometry.pillText)
+        let cue = VoiceVisualCue(cueId: "composer-outline", phraseId: "composer", atMs: atMs, durationMs: geometry.revealDurationMs, ops: [
+            .upsert(frame), .upsert(pill), .reveal(objectId: frame.id, durationMs: geometry.revealDurationMs),
         ])
         let event = VoiceVisualEvent(sessionId: sessionId, turnId: turnId, generationId: generationId, sequence: 0, type: .visualCue, payload: .cue(cue))
-        return VoiceVisualComposerOutline(stroke: stroke, strokeWidthPt: 2, cornerRadiusPt: grounding.cornerRadiusPt,
-                                           offsetPt: offsetPt, pillText: pillText, pillU: u, pillV: v,
-                                           passiveClickThrough: true, sendsMessage: false, events: [event])
+        return VoiceVisualComposerOutline(stroke: geometry.strokeColor, strokeWidthPt: ComposerOutlineLayout.strokeWidthPt,
+                                           cornerRadiusPt: geometry.cornerRadiusPt, offsetPt: offsetPt, pillText: geometry.pillText,
+                                           pillU: pillU, pillV: pillV, passiveClickThrough: true, sendsMessage: false,
+                                           authorizeClick: false, timing: geometry.timing, revealDurationMs: geometry.revealDurationMs,
+                                           geometry: geometry, events: [event])
     }
 }
 

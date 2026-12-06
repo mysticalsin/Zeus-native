@@ -719,7 +719,14 @@
       "kind": "portable",
       "tier": "contract",
       "group": "voice-visual",
-      "scope": "t89u visual-scene JSON, validator, and reducer, plus a sample fake clock. No overlay, no TTS, no capture, no reference-recording parity."
+      "scope": "t89u visual-scene JSON, validator, and reducer, plus a sample fake clock. The composer wire hook places its stroke from caller bounds. No AppKit overlay, no TTS, no capture, no reference-recording parity."
+    },
+    {
+      "id": "portable-composer-outline",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "composer-outline",
+      "scope": "Fixture B coordinate contract and click-through policy for the Message Zeus composer outline. Caller bounds stay in named spaces, the edge gap is measured, and a passive policy does not send the draft. No AppKit window, no capture, no live edge measurement, and no device acceptance."
     },
     {
       "id": "portable-roadster-visuals",
@@ -3570,6 +3577,69 @@
             {
               "file": "Tests/ZeusCoreTests/VoiceVisualExplainTests.swift",
               "function": "aModelDraftBecomesTheSceneAndGroundingReplacesItsTarget"
+            }
+          ]
+        },
+        {
+          "id": "F09.composer-outline",
+          "check": "portable-composer-outline",
+          "acceptance": "Fixture B draws the Message Zeus outline from caller-supplied bounds in named spaces. Global y-down, AppKit y-up, display-local points, image pixels, and the normalized content crop stay distinct. Letterbox, a non-finite number, and an out-of-range point are not clamped onto the field. A mark split across displays keeps each display's scale. A cursor hint does not move the rect and is not proof. Accessibility disagreement, vision below 0.75, or a stale capture does not draw. The stroke centerline sits 2 pt outside the field. The measured gap has median at most 3 pt and max at most 6 pt, and the corner radius stays within 4 pt of the field. A 7 pt gap fails that budget. The pill reads Message Zeus, sits above the field when it fits, and sits below when the field is near the top. A shared edge is not a cover. An outset that leaves the display is refused. Reduce Motion and a missing phrase clock show the mark whole, and the missing clock is staticFallback. A click on the field, the stroke, or the pill leaves the draft unchanged and does not send it. The overlay policy ignores the mouse, is not key, is clear, and is left out of capture. This portable contract does not open a window or measure a live edge.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/ComposerCoordinateContractTests.swift",
+              "function": "globalDownAndDesktopUpStayNamedSpaces"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ComposerCoordinateContractTests.swift",
+              "function": "letterboxAndRotationDoNotInventAPoint"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ComposerCoordinateContractTests.swift",
+              "function": "splitMarksKeepEachDisplayScale"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ComposerCoordinateContractTests.swift",
+              "function": "aCursorHintIsNotProofAndDoesNotMoveTheField"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ComposerCoordinateContractTests.swift",
+              "function": "aDisagreementOrWeakVisionDoesNotDraw"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ComposerCoordinateContractTests.swift",
+              "function": "revalidateClearsAMovedOrStaleField"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ComposerCoordinateContractTests.swift",
+              "function": "anOutsetPastTheDisplayIsRefused"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ComposerCoordinateContractTests.swift",
+              "function": "aSevenPointGapFailsTheEdgeBudget"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ComposerCoordinateContractTests.swift",
+              "function": "thePillSitsAboveAndMovesBelowNearTheTop"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ComposerCoordinateContractTests.swift",
+              "function": "aSharedEdgeDoesNotCoverTheField"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ComposerCoordinateContractTests.swift",
+              "function": "reduceMotionAndStaticFallbackShowTheOutlineWhole"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ComposerCoordinateContractTests.swift",
+              "function": "aComposerClickPassesThroughAndDoesNotSend"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ComposerCoordinateContractTests.swift",
+              "function": "theOverlayPolicyIsClickThroughAndCaptureDropsTheMark"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ComposerCoordinateContractTests.swift",
+              "function": "followUpKeepsTheMarkOnlyWhenAsked"
             }
           ]
         },

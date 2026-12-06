@@ -9575,6 +9575,36 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-3120",
+      "failure": "The composer outline treated a screenshot pixel as the control rectangle, so a letterbox bar and a rotated crop moved the stroke onto the field.",
+      "features": ["F09"],
+      "check": "portable-composer-outline",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ComposerCoordinateContractTests.swift",
+        "function": "letterboxAndRotationDoNotInventAPoint"
+      }
+    },
+    {
+      "id": "REG-3121",
+      "failure": "A click on the Message Zeus outline sent the draft because the mark took the mouse.",
+      "features": ["F09"],
+      "check": "portable-composer-outline",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ComposerCoordinateContractTests.swift",
+        "function": "aComposerClickPassesThroughAndDoesNotSend"
+      }
+    },
+    {
+      "id": "REG-3122",
+      "failure": "The composer edge gap was a copied constant, so a 7 pt outset still reported the 2 pt budget.",
+      "features": ["F09"],
+      "check": "portable-composer-outline",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ComposerCoordinateContractTests.swift",
+        "function": "aSevenPointGapFailsTheEdgeBudget"
+      }
     }
   ]
 }
