@@ -306,7 +306,8 @@ GROUPS = {
     # and the memory, job, and routine records. No overlay, capture, microphone, or network.
     "assistant-guidance": (
         core("Walkthrough/WalkthroughMachine.swift", "Policy/PolicyEngine.swift", "Policy/ApprovalLedger.swift",
-             "Persistence/SceneSnapshotStore.swift", "Persistence/AssistantMemoryGate.swift",
+             "Persistence/SceneSnapshotStore.swift", "Persistence/PersistenceConflictCard.swift",
+             "Persistence/AssistantMemoryGate.swift",
              "Persistence/AssistantJobLedger.swift", "Persistence/AssistantRoutineGate.swift",
              "Persistence/GuidancePrivacyLog.swift",
              "UserMemory.swift", "Intent/Utterance.swift", "Intent/WakePhrase.swift", "ZeusPaths.swift"),

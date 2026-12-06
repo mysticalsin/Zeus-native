@@ -226,4 +226,132 @@ import Testing
             return
         }
     }
+
+    @Test func aConflictCardNamesWhatStayedAndOffersKeepYours() {
+        guard case .applied(let saved) = SceneSnapshotStore.apply(
+            upsert(1, id: "arrow", fields: ["size": "1"], origin: "user"), to: document(), actor: .user) else {
+            Issue.record("user upsert should apply")
+            return
+        }
+        let patch = SceneSnapshotStore.Event(sequence: 2, atMs: 20, op: "patch", objectID: "arrow",
+                                             fields: ["size": "4", "label": "up"], expectedRevision: 1, origin: "model")
+        guard case .conflict(let next, let preserved, let applied) = SceneSnapshotStore.apply(patch, to: saved) else {
+            Issue.record("the label should apply beside the preserved size")
+            return
+        }
+        let card = PersistenceConflictCard.scene(objectID: "arrow", preserved: preserved, applied: applied,
+                                                 kept: next.objects.first?.fields ?? [:],
+                                                 suggested: ["size": "4", "label": "up"])
+        #expect(card?.title == "Your edits to Arrow stayed")
+        #expect(card?.detail == "Size stays \"1\". The suggestion for Size is \"4\". Label is now \"up\".")
+        #expect(card?.primaryAction == PersistenceConflictCard.keepYours)
+        #expect(card?.secondaryAction == PersistenceConflictCard.useSuggestion)
+        #expect(card?.suggestedFields == ["size": "4"])
+        #expect(card?.keyboardActions == ["Keep yours", "Use the suggestion"])
+        #expect(card?.focusOrder.first == card?.title)
+        #expect(card?.focusOrder.last == PersistenceConflictCard.useSuggestion)
+        #expect(card?.voiceOverLabel == "Your edits to Arrow stayed. Size stays \"1\". The suggestion for Size is \"4\". Label is now \"up\". Keep yours. Use the suggestion.")
+        #expect(card?.voiceOverLabel.contains("generation") == false)
+        #expect(card?.voiceOverLabel.contains("schema") == false)
+        #expect(card?.voiceOverLabel.lowercased().contains("model") == false)
+        #expect(card?.ink == GuidancePrivacyLog.instructionInk)
+        #expect(card?.paper == GuidancePrivacyLog.instructionPaper)
+        #expect((card?.textContrast ?? 0) >= GuidancePrivacyLog.bodyContrastMinimum)
+        #expect(card?.ink != GuidancePrivacyLog.markRed)
+        #expect(card?.reduceMotion == PersistenceConflictCard.reduceMotionLine)
+        #expect(next.objects.first?.fields["size"] == "1")
+        guard case .applied(let kept) = SceneSnapshotStore.resolve(next, objectID: "arrow", choice: .keepUser) else {
+            Issue.record("keeping the user edit should succeed")
+            return
+        }
+        #expect(kept.objects.first?.fields["size"] == "1")
+        guard let fields = card?.suggestedFields,
+              case .applied(let taken) = SceneSnapshotStore.resolve(next, objectID: "arrow", choice: .takeModel(fields)) else {
+            Issue.record("taking the shown suggestion should succeed")
+            return
+        }
+        #expect(taken.objects.first?.fields["size"] == "4")
+        #expect(PersistenceConflictCard.scene(objectID: "arrow", preserved: [], applied: ["label"],
+                                              kept: ["label": "up"], suggested: [:]) == nil)
+    }
+
+    @Test func aPrivateSuggestionAndAStaleSaveStayOffTheCard() {
+        guard case .applied(let saved) = SceneSnapshotStore.apply(
+            upsert(1, id: "arrow", fields: ["size": "otp 4242"], origin: "user"), to: document(), actor: .user) else {
+            Issue.record("user upsert should apply")
+            return
+        }
+        let patch = SceneSnapshotStore.Event(sequence: 2, atMs: 20, op: "patch", objectID: "arrow",
+                                             fields: ["size": "password hunter2"], expectedRevision: 1, origin: "model")
+        guard case .conflict(let next, let preserved, let applied) = SceneSnapshotStore.apply(patch, to: saved) else {
+            Issue.record("a private user field should conflict")
+            return
+        }
+        let hidden = PersistenceConflictCard.scene(objectID: "arrow", preserved: preserved, applied: applied,
+                                                   kept: next.objects.first?.fields ?? [:],
+                                                   suggested: ["size": "password hunter2"])
+        let spoken = hidden?.voiceOverLabel ?? ""
+        #expect(hidden?.secondaryAction == nil)
+        #expect(hidden?.suggestedFields.isEmpty == true)
+        #expect(hidden?.primaryAction == PersistenceConflictCard.keepYours)
+        #expect(spoken.contains("4242") == false)
+        #expect(spoken.contains("hunter2") == false)
+        #expect(spoken.contains("password") == false)
+        #expect(spoken.contains("otp") == false)
+        #expect(spoken.contains("stayed as you set it"))
+        #expect(next.objects.first?.fields["size"] == "otp 4242")
+
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("zeus-scene-card-\(UUID().uuidString).json")
+        guard case .success = SceneSnapshotStore.save(document(), to: url, expecting: 0) else {
+            Issue.record("the first scene save should land")
+            return
+        }
+        guard case .failure(.conflict(expected: 0, found: 1)) = SceneSnapshotStore.save(document(), to: url, expecting: 0) else {
+            Issue.record("a stale scene generation conflicts")
+            return
+        }
+        let scene = PersistenceConflictCard.file(record: .scene, expected: 0, found: 1)
+        let later = PersistenceConflictCard.file(record: .scene, expected: 4, found: 9)
+        #expect(scene == later)
+        #expect(scene?.title == PersistenceConflictCard.fileTitle)
+        #expect(scene?.detail == "The scene already on this Mac was left as it is.")
+        #expect(scene?.primaryAction == PersistenceConflictCard.keepSavedCopy)
+        #expect(scene?.secondaryAction == nil)
+        #expect(scene?.voiceOverLabel.contains("did not replace") == true)
+        #expect(scene?.voiceOverLabel.contains("left as it is") == true)
+        #expect(scene?.voiceOverLabel.contains("0") == false)
+        #expect(scene?.voiceOverLabel.contains("1") == false)
+        #expect(PersistenceConflictCard.file(record: .scene, expected: 1, found: 1) == nil)
+        guard case .success(let reloaded) = SceneSnapshotStore.load(from: url) else {
+            Issue.record("the stale save should have left the file")
+            return
+        }
+        #expect(reloaded.generation == 1)
+        try? FileManager.default.removeItem(at: url)
+
+        let jobsURL = FileManager.default.temporaryDirectory.appendingPathComponent("zeus-jobs-card-\(UUID().uuidString).json")
+        let job = AssistantJobLedger.Job(goal: "Note the arrow", scope: "scene", idempotencyKey: "once")
+        guard case .success = AssistantJobLedger.save([job], to: jobsURL, expecting: 0) else {
+            Issue.record("the first jobs save should land")
+            return
+        }
+        guard case .failure(.conflict(expected: 0, found: 1)) = AssistantJobLedger.save([job], to: jobsURL, expecting: 0) else {
+            Issue.record("a stale jobs generation conflicts")
+            return
+        }
+        let jobs = PersistenceConflictCard.file(record: .jobs, expected: 0, found: 1)
+        #expect(jobs?.title == scene?.title)
+        #expect(jobs?.primaryAction == scene?.primaryAction)
+        #expect(jobs?.detail == "The saved work already on this Mac was left as it is.")
+        #expect(jobs?.detail != scene?.detail)
+        #expect(jobs?.voiceOverLabel.contains("did not replace") == true)
+        #expect(jobs?.voiceOverLabel.contains("was replaced") == false)
+        guard case .success(let loadedJobs) = AssistantJobLedger.load(from: jobsURL) else {
+            Issue.record("the stale jobs save should have left the file")
+            return
+        }
+        #expect(loadedJobs.generation == 1)
+        #expect(loadedJobs.jobs.first?.goal == "Note the arrow")
+        try? FileManager.default.removeItem(at: jobsURL)
+    }
 }

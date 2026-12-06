@@ -3311,7 +3311,7 @@
         {
           "id": "F09.scene-snapshot",
           "check": "portable-assistant-guidance",
-          "acceptance": "A scene snapshot saves and loads by generation. A stale generation conflicts and leaves the file. A model patch keeps user-edited fields. Replay, scoped clear, and undo restore the recorded objects. An unknown schema is rejected, schema 0 migrates, and raw audio or a screenshot is stored only when retention is explicit.",
+          "acceptance": "A scene snapshot saves and loads by generation. A stale generation conflicts and leaves the file. A model patch keeps user-edited fields. A conflict card names the edits that stayed, offers Keep yours, and offers a suggestion only when every value can be shown. A stale scene or jobs save says the file was left as it is and does not print the generation. Replay, scoped clear, and undo restore the recorded objects. An unknown schema is rejected, schema 0 migrates, and raw audio or a screenshot is stored only when retention is explicit.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/SceneSnapshotStoreTests.swift",
@@ -3340,6 +3340,14 @@
             {
               "file": "Tests/ZeusCoreTests/SceneSnapshotStoreTests.swift",
               "function": "aPersonCanKeepOrTakeAConflictingEdit"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SceneSnapshotStoreTests.swift",
+              "function": "aConflictCardNamesWhatStayedAndOffersKeepYours"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SceneSnapshotStoreTests.swift",
+              "function": "aPrivateSuggestionAndAStaleSaveStayOffTheCard"
             },
             {
               "file": "Tests/ZeusCoreTests/SceneSnapshotStoreTests.swift",
