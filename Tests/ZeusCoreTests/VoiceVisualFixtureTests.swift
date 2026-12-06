@@ -67,13 +67,19 @@ import Testing
         let outline = try VoiceVisualComposerFixture.outline(grounding: grounding, displayWidth: 1440, displayHeight: 900, originX: -1920, originY: 0, atMs: 1200)
         #expect(outline.passiveClickThrough)
         #expect(outline.sendsMessage == false)
+        #expect(VoiceVisualComposerFixture.authorizeClick == false)
         #expect(outline.stroke == "#E34242")
         #expect(outline.cornerRadiusPt == 16)
+        #expect(outline.strokeCornerRadiusPt == 18)
         #expect(outline.offsetPt == 2)
-        let deviation = VoiceVisualComposerFixture.edgeDeviationPt()
-        #expect(deviation.median <= 3)
-        #expect(deviation.max <= 6)
-        #expect(abs(outline.cornerRadiusPt - grounding.cornerRadiusPt) <= 4)
+        let deviation = outline.edge
+        #expect(abs(deviation.medianGapPt - 2) < 0.001)
+        #expect(abs(deviation.maxGapPt - 2) < 0.001)
+        #expect(deviation.medianGapPt <= 3)
+        #expect(deviation.maxGapPt <= 6)
+        #expect(deviation.medianErrorPt <= 3)
+        #expect(deviation.maxErrorPt <= 6)
+        #expect(abs(outline.strokeCornerRadiusPt - grounding.cornerRadiusPt) <= 4)
         let event = try #require(outline.events.first)
         #expect(event.cue?.atMs == 1200)
         #expect(event.cue?.ops.contains { if case .upsert(let object) = $0 { return object.anchor?.targetId == "message-composer" && object.anchor?.captureRevision == 7 }; return false } == true)
@@ -81,10 +87,76 @@ import Testing
         var scene = VoiceVisualScene(sessionId: "s1", turnId: "t1", generationId: "g1")
         scene = try VoiceVisualSceneReducer.apply(decoded, to: scene)
         #expect(scene.objects["composer-pill"]?.text == "Message Zeus")
+        #expect(scene.objects["composer-pill"]?.accessibleDescription == "Message Zeus")
         #expect(scene.objects["composer-frame"]?.motion?.name == "reveal")
+        #expect(scene.objects["composer-frame"]?.motion?.durationMs == 400)
+        #expect(scene.objects["composer-frame"]?.points?.count == 4)
+        #expect(scene.objects["composer-frame"]?.style?.cornerRadiusPt == outline.strokeCornerRadiusPt)
         let tight = try VoiceVisualComposerGrounding(targetId: "message-composer", captureRevision: 1, x: 10, y: 4, width: 200, height: 40, cornerRadiusPt: 12)
         let moved = try VoiceVisualComposerFixture.outline(grounding: tight, displayWidth: 800, displayHeight: 600)
         #expect(moved.pillV > (4 + 40) / 600)
+        let touching = VoiceVisualComposerBox(x: tight.x, y: tight.y + tight.height, width: tight.width, height: 12, cornerRadiusPt: 6)
+        let field = VoiceVisualComposerBox(x: tight.x, y: tight.y, width: tight.width, height: tight.height, cornerRadiusPt: tight.cornerRadiusPt)
+        #expect(VoiceVisualComposerFixture.covers(touching, field) == false)
+        var overlap = touching
+        overlap.y -= 1
+        #expect(VoiceVisualComposerFixture.covers(overlap, field))
+    }
+
+    @Test func aComposerClickPassesThroughAndDoesNotSend() throws {
+        let grounding = try VoiceVisualComposerGrounding(targetId: "message-composer", captureRevision: 7, x: -1200, y: 40, width: 420, height: 52, cornerRadiusPt: 16)
+        let outline = try VoiceVisualComposerFixture.outline(grounding: grounding, displayWidth: 1440, displayHeight: 900, originX: -1920, originY: 0, atMs: 1200)
+        let draft = VoiceVisualComposerDraft(text: "keep this")
+        let field = (x: outline.field.x + outline.field.width / 2, y: outline.field.y + outline.field.height / 2)
+        let stroke = (x: outline.centerline.x + outline.centerline.width / 2, y: outline.centerline.y)
+        let pill = (x: outline.pill.x + outline.pill.width / 2, y: outline.pill.y + outline.pill.height / 2)
+        let corner = (x: outline.field.x, y: outline.field.y)
+        let outside = (x: 8.0, y: 8.0)
+        let samples: [(x: Double, y: Double)] = [field, stroke, pill, corner, outside]
+        for point in samples {
+            let hit = VoiceVisualComposerFixture.click(outline, at: point, draft: draft)
+            #expect(hit.capturesPointer == false)
+            #expect(hit.sendsMessage == false)
+            #expect(hit.draft == draft)
+        }
+        #expect(VoiceVisualComposerFixture.click(outline, at: field, draft: draft).region == .field)
+        #expect(VoiceVisualComposerFixture.click(outline, at: field, draft: draft).reachesComposer)
+        #expect(VoiceVisualComposerFixture.click(outline, at: stroke, draft: draft).region == .stroke)
+        #expect(VoiceVisualComposerFixture.click(outline, at: stroke, draft: draft).reachesComposer == false)
+        #expect(VoiceVisualComposerFixture.click(outline, at: pill, draft: draft).region == .pill)
+        #expect(VoiceVisualComposerFixture.click(outline, at: pill, draft: draft).reachesComposer == false)
+        #expect(VoiceVisualComposerFixture.click(outline, at: corner, draft: draft).region != .field)
+        #expect(VoiceVisualComposerFixture.click(outline, at: corner, draft: draft).reachesComposer == false)
+        #expect(VoiceVisualComposerFixture.click(outline, at: outside, draft: draft).region == .outside)
+        let quiet = VoiceVisualComposerFixture.click(outline, at: (x: .nan, y: 1), draft: draft)
+        #expect(quiet.region == .outside && quiet.sendsMessage == false && quiet.draft == draft)
+        let missing = try VoiceVisualComposerFixture.presented(grounding: nil, displayWidth: 1440, displayHeight: 900)
+        #expect(missing == nil)
+        let absent = VoiceVisualComposerFixture.click(missing, at: field, draft: draft)
+        #expect(absent.sendsMessage == false && absent.reachesComposer == false && absent.draft == draft)
+        let still = try VoiceVisualComposerFixture.outline(grounding: grounding, displayWidth: 1440, displayHeight: 900, originX: -1920, originY: 0, reduceMotion: true)
+        let stillEvent = try #require(still.events.first)
+        var scene = VoiceVisualScene(sessionId: "s1", turnId: "t1", generationId: "g1")
+        scene = try VoiceVisualSceneReducer.apply(try VoiceVisualDecoder.event(from: VoiceVisualEncoder.json(stillEvent)), to: scene)
+        #expect(scene.objects["composer-frame"]?.motion?.name == "reveal")
+        #expect(scene.objects["composer-frame"]?.motion?.durationMs == 0)
+        #expect(scene.objects["composer-pill"]?.motion?.durationMs == 0)
+        let narrow = try VoiceVisualComposerGrounding(targetId: "message-composer", captureRevision: 2, x: 8, y: 80, width: 60, height: 36, cornerRadiusPt: 8)
+        let shortened = try VoiceVisualComposerFixture.outline(grounding: narrow, displayWidth: 90, displayHeight: 400)
+        #expect(shortened.pillText == "Message")
+        #expect(shortened.events.first?.cue?.ops.contains { if case .upsert(let object) = $0 { return object.id == "composer-pill" && object.accessibleDescription == "Message Zeus" }; return false } == true)
+        #expect(VoiceVisualComposerFixture.covers(shortened.pill, shortened.field) == false)
+    }
+
+    @Test func anOutlineThatLeavesTheDisplayIsRefused() throws {
+        let offscreen = try VoiceVisualComposerGrounding(targetId: "message-composer", captureRevision: 1, x: 0, y: 40, width: 200, height: 40, cornerRadiusPt: 8)
+        #expect(throws: VoiceVisualFailure.outOfRange("stroke")) {
+            try VoiceVisualComposerFixture.outline(grounding: offscreen, displayWidth: 800, displayHeight: 600)
+        }
+        let crowded = try VoiceVisualComposerGrounding(targetId: "message-composer", captureRevision: 1, x: 20, y: 4, width: 200, height: 590, cornerRadiusPt: 8)
+        #expect(throws: VoiceVisualFailure.outOfRange("pill")) {
+            try VoiceVisualComposerFixture.outline(grounding: crowded, displayWidth: 800, displayHeight: 600)
+        }
     }
 
     @Test func theRoadsterHookKeepsTheJumpAndOnlyScalesTheThrustArrow() throws {

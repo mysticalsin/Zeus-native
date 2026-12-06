@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-3188",
+      "failure": "A click on the Message Zeus composer outline, its pill, or the rounded field was captured by the mark or sent the draft. The outline now leaves the draft unchanged and does not take the pointer.",
+      "features": ["F09"],
+      "check": "portable-voice-visual",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceVisualFixtureTests.swift",
+        "function": "aComposerClickPassesThroughAndDoesNotSend"
+      }
     }
   ]
 }
