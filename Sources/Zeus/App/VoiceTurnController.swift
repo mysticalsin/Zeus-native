@@ -280,8 +280,11 @@ final class VoiceTurnController {
     /// One answered turn driven by a scripted reply, for the tests that watch what the turn asks of the voice and the drawing.
     func runScriptedTurn(transcript: String, screenshots: [ScreenShot], replay: (id: String, events: AsyncThrowingStream<BrainEvent, Error>)? = nil,
                          replaySawScreen: Bool = true) async -> TurnResult {
-        await runTurn(transcript: transcript, screenshots: screenshots, activeTab: nil, turn: UUID(), deep: false,
-                      speak: true, awaitActions: false, replay: replay, replaySawScreen: replaySawScreen)
+        let turn = UUID()
+        currentTurn = turn
+        defer { if currentTurn == turn { currentTurn = nil } }
+        return await runTurn(transcript: transcript, screenshots: screenshots, activeTab: nil, turn: turn, deep: false,
+                             speak: true, awaitActions: false, replay: replay, replaySawScreen: replaySawScreen)
     }
 
     /// Hides the marks of the last answer. A turn that never drew makes no presenter call.
@@ -326,7 +329,10 @@ final class VoiceTurnController {
         PersistentClaudeSession.shared.abortBusy()
         turnRun.invalidate()
         turnTask?.cancel()
-        if let turn = currentTurn { Task { await brain.cancel(turn: turn) } }
+        if let turn = currentTurn {
+            currentTurn = nil
+            Task { await brain.cancel(turn: turn) }
+        }
         ahead.cancel()
         speaker.cancelSpeechCues()
         seams.duckEnd()
@@ -419,7 +425,10 @@ final class VoiceTurnController {
             Task { RouterSettings.shared.noteOllamaHTTPReachable(await OllamaHTTPProbe.isReachable()) }
         }
         turnTask?.cancel()
-        if let turn = currentTurn { Task { await brain.cancel(turn: turn) } }
+        if let turn = currentTurn {
+            currentTurn = nil
+            Task { await brain.cancel(turn: turn) }
+        }
         ahead.cancel()
         cancelFinishChime()
         speaker.bargeInFromUser()
@@ -605,7 +614,10 @@ final class VoiceTurnController {
         fastRace?.cancel()
         ahead.cancel()
         turnTask?.cancel()
-        if let turn = currentTurn { Task { await brain.cancel(turn: turn) } }
+        if let turn = currentTurn {
+            currentTurn = nil
+            Task { await brain.cancel(turn: turn) }
+        }
         speaker.bargeInFromUser()
         buddy.model.captionVisible = false
         let heardAt = ContinuousClock.now
@@ -679,12 +691,18 @@ final class VoiceTurnController {
 
     /// `zeus "..."`: a typed turn through the same fast path, brain, tags, actions and approvals as a spoken one.
     func textTurn(_ text: String, turn: UUID, deep: Bool, speak: Bool) async -> TurnResult {
+        currentTurn = turn
+        defer { if currentTurn == turn { currentTurn = nil } }
         var screenshots: [ScreenShot] = []
         if ScreenAwareness.isScreenQuestion(text) {
             screenshots = await ScreenCapture.captureAll()
         }
+        guard currentTurn == turn, !Task.isCancelled else {
+            return TurnResult(cancelled: true)
+        }
         let result = await deliver(transcript: text, finalAt: .now, screenshots: screenshots, activeTab: nil, turn: turn,
                                    deep: deep, speak: speak, awaitActions: true, loadCaptures: false)
+        if currentTurn == turn { currentTurn = nil }
         onTurnFinished()
         return result
     }
@@ -693,14 +711,16 @@ final class VoiceTurnController {
     func annotationTurn(_ prompt: String, screenshots: [ScreenShot]) async -> TurnResult {
         let turn = UUID()
         currentTurn = turn
+        defer { if currentTurn == turn { currentTurn = nil } }
         beginFinishChimeReply(turn)
         let result = await runTurn(transcript: prompt, screenshots: screenshots, activeTab: nil, turn: turn,
                                    deep: false, speak: true, awaitActions: false)
-        if currentTurn == turn { currentTurn = nil }
         return result
     }
 
     func cancel(turn: UUID) {
+        if currentTurn == turn { currentTurn = nil }
+        if activeFinishReplyID == turn { cancelFinishChime() }
         Task { await brain.cancel(turn: turn) }
     }
 
@@ -2616,7 +2636,7 @@ final class VoiceTurnController {
                     deepTier: deepTier, deepReason: deepReason,
                     callbacks: FastRaceRun.Callbacks(
                         filler: { [weak self] in
-                            guard speak, let self, fillerGate.take() else { return }
+                            guard speak, let self, self.currentTurn == turn, fillerGate.take() else { return }
                             let line = AckLines.filler(personality: ZeusPersonality.current())
                             VoiceLog.log("timing", "filler at \(msSinceRelease()) ms, nothing streamed yet")
                             if drawing, let visual = ThinkingDraw.plan(line: line) {
