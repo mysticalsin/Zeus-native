@@ -43,8 +43,24 @@ import ZeusCore
         let size = NotchView.peekSize(model: model, footprint: notch)
         // Fixture width: the hardware notch is 184 pt.
         #expect(notch.layoutSize.width == 184)
-        #expect(size.width == max(notch.layoutSize.width + 2 * 8 + 240, 440))
+        #expect(size.width == AgentPeekCardLayout.islandWidth(notchWidth: notch.layoutSize.width, floor: 440))
         #expect(size.height == 32 + 98 + (model.approval?.extraHeight ?? 0))
+        #expect(CGFloat(TopBarPosition.maximum) + size.height <= GlanceTopBar.windowHeight)
+    }
+
+    @Test func aFailedPeekReservesTheFullNoticeInsideTheWindow() {
+        let model = NotchModel()
+        let reason = String(repeating: "rate limit reached ", count: 8)
+        model.failure = .init(sessionID: "s", agent: "Claude Code", project: "zeus", reason: reason)
+        model.presentation = .peek
+        let size = NotchView.peekSize(model: model, footprint: notch)
+        let card = AgentNoticeCard.height(summary: reason, canOpen: false)
+        #expect(size.width == AgentPeekCardLayout.islandWidth(notchWidth: notch.layoutSize.width, floor: AgentPeekCardLayout.minimumWidth))
+        #expect(size.height == 32 + 10 + card)
+        #expect(card > 58)
+        #expect(AgentPeekCardLayout.bodyLines(reason) > 1)
+        #expect(CGFloat(TopBarPosition.maximum) + size.height <= GlanceTopBar.windowHeight)
+        #expect(takes(model, x: screen.midX, fromTop: size.height - 8))
     }
 
     // MARK: Controller wiring

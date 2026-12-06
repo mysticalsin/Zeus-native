@@ -524,75 +524,102 @@ struct AgentCardDismissButton: View {
     }
 }
 
-/// One peek card: bot avatar, agent and project, status chip and time on the first line, one line
-/// of summary under them, and the card's own action (the primary, filled) before the close button.
-/// Project and summary give way to a placeholder while details are hidden (Settings > Privacy).
-struct AgentCardLayout<Actions: View>: View {
-    static var height: CGFloat { 58 }
+/// The notice a failed, quiet, or finished card shows, and the height the peek reserves for it.
+@MainActor
+enum AgentNoticeCard {
+    static func body(summary: String, canOpen: Bool) -> String {
+        AgentPeekCardLayout.shownBody(summary: summary, detailsHidden: MeetingState.hideDetails,
+                                     inMeeting: MeetingState.active, canOpen: canOpen)
+    }
 
+    static func height(summary: String, canOpen: Bool) -> CGFloat {
+        AgentPeekCardLayout.cardHeight(body: body(summary: summary, canOpen: canOpen))
+    }
+}
+
+/// One peek card: avatar and title, the full message (or a complete privacy notice), then the
+/// action row. The chip is the status. Open and close sit on their own row so they are not
+/// squeezed into the title and cut off.
+struct AgentCardLayout<Actions: View>: View {
     let agent: String
     let project: String
     let kind: AgentCardKind
     let summary: String
     let time: String?
     let spokenTime: String?
+    /// When details are hidden, the notice names Open only if the terminal can be brought forward.
+    var canOpen: Bool
     let dismiss: () -> Void
     let actions: Actions
 
     init(agent: String, project: String, kind: AgentCardKind, summary: String, time: String? = nil, spokenTime: String? = nil,
-         dismiss: @escaping () -> Void, @ViewBuilder actions: () -> Actions) {
+         canOpen: Bool = true, dismiss: @escaping () -> Void, @ViewBuilder actions: () -> Actions) {
         self.agent = agent
         self.project = project
         self.kind = kind
         self.summary = summary
         self.time = time
         self.spokenTime = spokenTime
+        self.canOpen = canOpen
         self.dismiss = dismiss
         self.actions = actions()
     }
 
     private var hidden: Bool { MeetingState.hideDetails }
-    private var shownSummary: String { hidden ? "Details hidden (Settings > Privacy)" : summary }
+    private var shownSummary: String { AgentNoticeCard.body(summary: summary, canOpen: canOpen) }
+    private var bodyLines: Int { AgentPeekCardLayout.bodyLines(shownSummary) }
 
     private var spoken: String {
         var parts = ["\(agent), \(kind.label)"]
         if !hidden, !project.isEmpty { parts.append(project) }
         if let spokenTime { parts.append(spokenTime) }
-        if !hidden { parts.append(summary) }
+        parts.append(hidden || summary.isEmpty ? shownSummary : summary)
         return parts.joined(separator: ". ")
     }
 
     var body: some View {
-        HStack(alignment: .center, spacing: 10) {
-            BotAvatarView.forAgent(agent, state: kind.avatarState, size: 30)
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    Text(agent)
-                        .font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundStyle(Theme.cloudPrimary)
-                        .lineLimit(1).layoutPriority(2)
-                    if !hidden, !project.isEmpty {
-                        Text(project)
-                            .font(.system(size: 10.5, weight: .medium, design: .rounded)).foregroundStyle(Theme.cloudQuiet)
-                            .lineLimit(1).truncationMode(.tail)
+        VStack(alignment: .leading, spacing: AgentPeekCardLayout.blockSpacing) {
+            HStack(alignment: .top, spacing: 10) {
+                BotAvatarView.forAgent(agent, state: kind.avatarState, size: 30)
+                VStack(alignment: .leading, spacing: AgentPeekCardLayout.blockSpacing) {
+                    HStack(spacing: 6) {
+                        Text(agent)
+                            .font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundStyle(Theme.cloudPrimary)
+                            .lineLimit(1).minimumScaleFactor(0.85).layoutPriority(2)
+                        if !hidden, !project.isEmpty {
+                            Text(project)
+                                .font(.system(size: 10.5, weight: .medium, design: .rounded)).foregroundStyle(Theme.cloudQuiet)
+                                .lineLimit(1).truncationMode(.tail)
+                        }
+                        Spacer(minLength: 8)
+                        AgentStatusChip(kind: kind)
+                        if let time {
+                            Text(time)
+                                .font(.system(size: 10.5, design: .rounded).monospacedDigit()).foregroundStyle(Theme.cloudQuiet)
+                                .lineLimit(1).fixedSize()
+                        }
                     }
-                    Spacer(minLength: 4)
-                    AgentStatusChip(kind: kind)
-                    if let time {
-                        Text(time)
-                            .font(.system(size: 10.5, design: .rounded).monospacedDigit()).foregroundStyle(Theme.cloudQuiet)
-                            .lineLimit(1).fixedSize()
-                    }
+                    .frame(minHeight: AgentPeekCardLayout.titleHeight)
+                    Text(shownSummary)
+                        .font(.system(size: 12, weight: .medium, design: .rounded)).foregroundStyle(Theme.cloudSecondary)
+                        .lineLimit(bodyLines)
+                        .frame(maxWidth: .infinity,
+                               minHeight: CGFloat(bodyLines) * AgentPeekCardLayout.lineBox,
+                               maxHeight: CGFloat(bodyLines) * AgentPeekCardLayout.lineBox,
+                               alignment: .topLeading)
+                        .help(hidden ? shownSummary : summary)
                 }
-                Text(shownSummary)
-                    .font(.system(size: 11, design: .rounded)).foregroundStyle(Theme.cloudSecondary)
-                    .lineLimit(1).truncationMode(.tail)
-                    .help(shownSummary)
             }
-            actions
-            AgentCardDismissButton(action: dismiss)
+            HStack(spacing: 8) {
+                Spacer(minLength: 0)
+                actions
+                AgentCardDismissButton(action: dismiss)
+            }
+            .frame(height: AgentPeekCardLayout.buttonRowHeight)
         }
-        .padding(.horizontal, 2)
-        .frame(minHeight: Self.height - 12)
+        .padding(AgentPeekCardLayout.cardPadding)
+        .frame(maxWidth: .infinity, alignment: .top)
+        .frame(height: AgentPeekCardLayout.cardHeight(body: shownSummary), alignment: .top)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(spoken)
     }
@@ -609,6 +636,7 @@ struct CompletionCardView: View {
         AgentCardLayout(agent: completion.agent, project: completion.project, kind: .done, summary: completion.summary,
                         time: completion.duration.map(AgentCompletion.durationText),
                         spokenTime: completion.duration.map { "took \(AgentCompletion.durationText($0))" },
+                        canOpen: AgentTerminals.shared.canJump(to: completion.sessionID),
                         dismiss: dismiss) {
             if AgentTerminals.shared.canJump(to: completion.sessionID) {
                 CardButton(title: "Open", tint: AgentCardKind.done.tint, filled: true) {
@@ -620,7 +648,6 @@ struct CompletionCardView: View {
         }
     }
 
-    static var height: CGFloat { AgentCardLayout<EmptyView>.height }
 }
 
 /// Small "open the terminal" glyph on agent rows; hidden when the terminal is unknown.
@@ -637,23 +664,28 @@ struct JumpToTerminalButton: View {
     }
 }
 
-/// Pill button in the notch's style.
+/// Pill button in the notch's style. `quiet` is a neutral action (Open on a failed card):
+/// the status chip carries the color, so the button is not a saturated red fill.
 struct CardButton: View {
     let title: String
     let tint: Color
     let filled: Bool
+    var quiet = false
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             Text(title)
                 .font(.system(size: 11.5, weight: .semibold, design: .rounded))
-                .foregroundStyle(filled ? Theme.storm : tint)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+                .foregroundStyle(quiet ? Theme.cloudPrimary : (filled ? Theme.storm : tint))
                 .padding(.horizontal, 12)
                 .frame(minHeight: 26)
-                .background(Capsule().fill(filled ? tint : Color.white.opacity(0.12)))
+                .background(Capsule().fill(quiet ? Color.white.opacity(0.16) : (filled ? tint : Color.white.opacity(0.12))))
                 .contentShape(Capsule())
         }
         .buttonStyle(PressableStyle())
+        .layoutPriority(1)
     }
 }
