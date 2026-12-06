@@ -76,6 +76,9 @@ final class VoiceTurnController {
         didSet { if oldValue, !listening { onListeningEnded?() } }
     }
 
+    /// Gold mic bars. A late level after the listen ends cannot turn them back on.
+    private var micIndicator = MicIndicator()
+
     /// What a press, a release and an end do outside this controller: warm-ups, volume ducking, screen capture,
     /// the microphone start and stop. Tests swap these so no audio, volume, screen or process is touched.
     @MainActor struct Seams {
@@ -181,11 +184,11 @@ final class VoiceTurnController {
         self.presenter = presenter ?? TalkVisualPresenter()
         let levels = levelSlot
         let partials = partialSlot
-        speech.onLevel = { [weak buddy, levels] level in
+        speech.onLevel = { [weak self, levels] level in
             guard levels.offer(level) else { return }
             Task { @MainActor in
                 while let next = levels.take() {
-                    buddy?.model.audioLevel = next
+                    self?.publishMicLevel(next)
                 }
             }
         }
@@ -449,8 +452,8 @@ final class VoiceTurnController {
         heardSomething = false
         FastPath.shared.reset()
         liveWords.clear()
-        buddy.model.audioLevel = 0
         buddy.listen()
+        publishMicLevel(nil)
         // Screens are captured while you talk, so the answer isn't waiting on them.
         screenshotsTask = Task { await seams.captureScreens() }
         // With Chrome in front, the extension reads the page you're looking at.
@@ -467,6 +470,7 @@ final class VoiceTurnController {
             return
         }
         listening = false
+        publishMicLevel(nil)
         speech.onCaptureFailure = nil
         talkSession = nil
         turnReleasedAt = .now
@@ -528,6 +532,15 @@ final class VoiceTurnController {
         speech.onCaptureFailure?(session, 0, failure)
     }
 
+    /// Writes the gold bars only when the drawn level changes. A closed listen forces them off.
+    private func publishMicLevel(_ raw: Double?) {
+        let sample = micIndicator.sample(listening: listening, level: raw)
+        let shown = micIndicator.level
+        if sample.changed || buddy.model.audioLevel != shown {
+            buddy.model.audioLevel = shown
+        }
+    }
+
     @discardableResult
 
     private func endListeningWithoutSending() -> Bool {
@@ -547,7 +560,7 @@ final class VoiceTurnController {
         turnEngine = nil
         seams.duckEnd()
         liveWords.clear()
-        buddy.model.audioLevel = nil
+        publishMicLevel(nil)
         buddy.model.captionVisible = false
         buddy.idle()
         return true
@@ -672,7 +685,7 @@ final class VoiceTurnController {
                 .trimmingCharacters(in: .whitespacesAndNewlines)
         }
         turnEngine = nil
-        buddy.model.audioLevel = nil
+        publishMicLevel(nil)
         speech.noteDelivered(generation: generation)
         return await complete(transcript: transcript, finalAt: .now)
     }
@@ -1781,12 +1794,17 @@ final class VoiceTurnController {
             }
         }
         presenter.answerFinished(token: token)
-        if PostTaskStatusClear.hideCaptionWhenFinished {
-            buddy.hideCaption()
+        // explainFinish is the only idle decision. A flying or returning guide stays up.
+        let finish = PostTaskStatusClear.explainFinish(
+            alwaysOn: AvatarStatus.shared.alwaysInNotch,
+            listening: listening,
+            conversationActive: wakeConversationActive,
+            activity: buddy.postTaskActivity()
+        )
+        if let delay = finish.hideCaptionAfter {
+            buddy.hideCaption(after: delay)
         }
-        if PostTaskStatusClear.shouldReturnAvatarToIdle(
-            conversationActive: wakeConversationActive, listening: listening
-        ) {
+        if finish.idleCompanion {
             buddy.idle()
         }
     }
@@ -2237,12 +2255,12 @@ final class VoiceTurnController {
                                 self.speaker.speak(Self.voiced(beat.spoken), onStart: { [weak self] in
                                     self?.buddy.showCaption(beat.bolt)
                                     if isLast {
-                                        self?.buddy.hideCaption(after: 4.5)
+                                        self?.buddy.hideCaption(after: PostTaskStatusClear.dismissSeconds)
                                     }
                                 })
                             }
                         } else {
-                            self.buddy.hideCaption(after: 4.5)
+                            self.buddy.hideCaption(after: PostTaskStatusClear.dismissSeconds)
                         }
                         return nil
                     }

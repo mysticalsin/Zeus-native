@@ -1419,14 +1419,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return false
     }
 
-    /// Floating chat leaves after three seconds. When the bolt is not always in the notch,
-    /// the open notch and the caption leave on that same clock.
+    /// Floating chat leaves after three seconds. The post-task message uses that same clock.
+    /// When the bolt is not always in the notch, "Playing" beside Zeus leaves with it,
+    /// unless a new listen has started or the guide is still flying or still returning home.
     private func dismissAfterFinishedTask() {
         chatWindow?.armIdleDismiss()
+        buddy.hideCaption(after: PostTaskStatusClear.dismissSeconds)
         taskDismiss?.cancel()
-        guard TaskSurfaceDismiss.shouldAutoDismiss(boltInNotch: AvatarStatus.shared.alwaysInNotch) else { return }
+        let alwaysOn = AvatarStatus.shared.alwaysInNotch
+        guard TaskSurfaceDismiss.shouldAutoDismiss(boltInNotch: alwaysOn) else { return }
         taskDismiss = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(TaskSurfaceDismiss.seconds))
+            try? await Task.sleep(for: .seconds(PostTaskStatusClear.dismissSeconds))
             guard let self, !Task.isCancelled else { return }
             guard TaskSurfaceDismiss.shouldAutoDismiss(boltInNotch: AvatarStatus.shared.alwaysInNotch) else { return }
             guard self.notch.model.approval == nil,
@@ -1434,6 +1437,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                   self.topBar.tabEditing != true,
                   self.topBar.homeCustomizing != true,
                   self.topBar.prompterActive != true else { return }
+            let stillListening = self.voice?.isListening == true || self.voice?.turnRunning == true
+            if PostTaskStatusClear.shouldClearPlayingWithZeus(
+                alwaysOn: AvatarStatus.shared.alwaysInNotch,
+                listening: stillListening,
+                activity: self.buddy.postTaskActivity()
+            ) {
+                self.buddy.idle()
+            }
             self.buddy.hideCaptionNow()
             let presentation = self.notch.model.presentation
             if presentation == .panel || presentation == .peek {
@@ -1583,8 +1594,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         pointing.say = { [weak self] text in self?.voice?.say(text) }
         controller.microphone.onLevelChanged = { [weak self] level in
             guard let self else { return }
-            self.topBar.micLevel = level
-            self.buddy.model.audioLevel = level > 0 ? level : nil
+            let listening = self.pointing?.explanation.microphone.state == .listening
+            let shown = MicIndicator.liveLevel(listening: listening, level: level)
+            let meter = shown ?? 0
+            if self.topBar.micLevel != meter { self.topBar.micLevel = meter }
+            if self.buddy.model.audioLevel != shown { self.buddy.model.audioLevel = shown }
         }
         pointing.onPTTStateChanged = { [weak self] held, listening in
             guard let self else { return }

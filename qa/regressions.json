@@ -9575,6 +9575,46 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-2142",
+      "failure": "The gold mic bars flashed on a fake wave during silence and could stay gold after the listen ended.",
+      "features": ["F09", "F11"],
+      "check": "portable-buddy",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MicIndicatorTests.swift",
+        "function": "goldBarsStayOffInSilenceAndAfterTheListenEnds"
+      }
+    },
+    {
+      "id": "REG-2143",
+      "failure": "After a task finished, the post-task message stayed up, and Playing beside Zeus stayed when Always On was off.",
+      "features": ["F09"],
+      "check": "portable-buddy",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/PostTaskStatusClearTests.swift",
+        "function": "playingWithZeusClearsWhenAlwaysOnIsOff"
+      }
+    },
+    {
+      "id": "REG-2144",
+      "failure": "A repeated mic level republished the gold bars, so the indicator flashed while the listen had not changed.",
+      "features": ["F11"],
+      "check": "portable-buddy",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MicIndicatorTests.swift",
+        "function": "aRepeatedLevelDoesNotFlashTheGoldBars"
+      }
+    },
+    {
+      "id": "REG-2145",
+      "failure": "Finishing an explain idled a guide that was still flying or still returning home, which wiped that flight.",
+      "features": ["F09"],
+      "check": "portable-buddy",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/PostTaskStatusClearTests.swift",
+        "function": "explainFinishKeepsAGuideThatIsFlyingOrReturning"
+      }
     }
   ]
 }
