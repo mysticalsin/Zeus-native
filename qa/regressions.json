@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1417",
+      "failure": "The live drawing overlay hid every mark from VoiceOver, and a pointing ring or ink stroke had no name. A hidden mark must stay silent, a guidance badge must not claim the gesture was performed, and an empty drawing must not become an accessibility element.",
+      "features": ["F09"],
+      "check": "portable-roadster-visuals",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/LiveMarkAccessibilityTests.swift",
+        "function": "aHiddenMarkAndAnEmptyDrawingSayNothing"
+      }
     }
   ]
 }
