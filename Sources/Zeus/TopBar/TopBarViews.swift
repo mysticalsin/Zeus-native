@@ -103,6 +103,8 @@ struct AlbumTile: View {
 
     /// Glance Home Music art tile is 48 pt (TOPBAR-SPEC §4); empty state keeps the quiet grey fill.
     var size: CGFloat = 48
+    /// Output mute uses the same gray as the empty music note.
+    var muted = false
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: min(10, size * 0.22), style: .continuous)
@@ -135,12 +137,21 @@ struct AlbumTile: View {
                     .shadow(color: store.tint(for: playing, saturation: 0.7, brightness: 0.9).opacity(0.45), radius: size * 0.18)
             } else {
                 shape.fill(Color.white.opacity(0.08))
-                    .overlay(Image(systemName: "music.note").font(.system(size: 17, weight: .medium)).foregroundStyle(Color.white.opacity(0.55)))
+                    .overlay(musicNote)
             }
         }
+        .opacity((playing != nil && muted) ? MusicIconTone.grayedOpacity : 1)
+        .overlay { if muted, playing != nil { musicNote } }
         .frame(width: size, height: size)
         .animation(Motion.reduced ? nil : .easeInOut(duration: 0.35), value: art != nil)
         .animation(Motion.reduced ? nil : .easeInOut(duration: 0.35), value: store.currentKey)
+    }
+
+    /// The empty album's note, and the same note laid over a muted cover.
+    private var musicNote: some View {
+        Image(systemName: "music.note")
+            .font(.system(size: min(17, size * 0.45), weight: .medium))
+            .foregroundStyle(Color.white.opacity(MusicIconTone.grayedOpacity))
     }
 }
 
@@ -507,8 +518,12 @@ private struct StripIconButton: View {
     var body: some View {
         let motion = TopBarIconMotionPlan.plan(index: index, count: count, reduceMotion: reduceMotion)
         let selected = topBar.selectedTab == tab
+        let musicMuted = tab == .music && topBar.outputMuted
+        let iconOpacity = musicMuted ? MusicIconTone.grayedOpacity : (selected ? 1 : 0.78)
         let badge = countValue.flatMap { TabBadge.text($0) }
         let spring = motion.animates ? Motion.spring(motion.spring, reduceMotion: false) : nil
+        let baseLabel = countValue.map { $0 > 0 ? "\(tab.help), \($0)" : tab.help } ?? tab.help
+        let spokenLabel = musicMuted ? "\(baseLabel), muted" : baseLabel
         Button {
             topBar.selectedTab = tab
         } label: {
@@ -516,7 +531,7 @@ private struct StripIconButton: View {
                 Image(systemName: tab.symbol)
                     .font(.system(size: 12.5, weight: .semibold))
                     .symbolRenderingMode(.monochrome)
-                    .foregroundStyle(Color.white.opacity(selected ? 1 : 0.78))
+                    .foregroundStyle(Color.white.opacity(iconOpacity))
                     // A fixed 13 pt slot: symbol boxes are wider than their ink, which spread the row.
                     .frame(width: GlanceTopBar.tabIcon)
                     // Same glyph spring for hover and selection, on the first icon and the last.
@@ -542,7 +557,7 @@ private struct StripIconButton: View {
                     // Plain grey counts beside the icon or label (Clipboard 52, Shelf 7), selected or not; no dots.
                     Text(badge)
                         .font(.system(size: 11, weight: .medium).monospacedDigit())
-                        .foregroundStyle(Color.white.opacity(0.55))
+                        .foregroundStyle(Color.white.opacity(MusicIconTone.grayedOpacity))
                         .fixedSize()
                         .accessibilityHidden(true)
                 }
@@ -573,7 +588,7 @@ private struct StripIconButton: View {
         // One element per tab: its name (and count), whether it is the open one, and what it does.
         // Unselected tabs draw only an icon, so the name must not come from the visible text.
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(countValue.map { $0 > 0 ? "\(tab.help), \($0)" : tab.help } ?? tab.help)
+        .accessibilityLabel(spokenLabel)
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityHint(selected ? "" : "Shows \(tab.title).")
         .accessibilityIdentifier("notch.tab.\(tab.rawValue)")
@@ -991,7 +1006,7 @@ struct MusicPage: View {
         let showLyrics = lyricsToggle.show && shown.contains(.lyrics)
         let _ = LyricsToggle.remember(showLyrics)
         HStack(spacing: 14) {
-            AlbumTile(playing: topBar.nowPlaying, size: 132)
+            AlbumTile(playing: topBar.nowPlaying, size: 132, muted: topBar.outputMuted)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -2744,10 +2759,11 @@ struct ClosedWings: View {
             }
         case .music:
             let playing = topBar.nowPlaying?.isPlaying == true
+            let musicName = topBar.nowPlaying.map(NowPlayingDisplay.accessibilityLabel(for:)) ?? "Nothing playing"
             wings {
-                AlbumTile(playing: topBar.nowPlaying, size: 18)
+                AlbumTile(playing: topBar.nowPlaying, size: 18, muted: topBar.outputMuted)
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(topBar.nowPlaying.map(NowPlayingDisplay.accessibilityLabel(for:)) ?? "Nothing playing")
+                    .accessibilityLabel(topBar.outputMuted ? "\(musicName), muted" : musicName)
                     .allowsHitTesting(false)
             } right: {
                 Button {

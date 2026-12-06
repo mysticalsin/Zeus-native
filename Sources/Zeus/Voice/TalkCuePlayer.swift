@@ -3,16 +3,18 @@ import AVFoundation
 import Foundation
 import ZeusCore
 
-/// Plays the talk / Murmur Cmd-hold start and end cues. Prefers the Superwhisper Classic
-/// files bundled under Sounds/ (copied from Superwhisper StartClassic/StopClassic); falls
-/// back to the Superwhisper.app install path, then the neutral system sound.
-/// The bundled files are AAC in an m4a container. `AVAudioPlayer` decodes them. `NSSound`
-/// by reference often returns nothing for that container, which left the hold silent.
+/// Plays the talk / Murmur hold start and end cues, and the quiet ambient bed while a hold listens.
+/// Prefers the Superwhisper Classic files bundled under Sounds/; falls back to the Superwhisper.app
+/// install path, then the neutral system sound. The bed is `running_loop.m4a` at half the dictation
+/// cue volume. The bundled files are AAC in an m4a container. `AVAudioPlayer` decodes them.
+/// Dictation's Command hold plays `MurmurHoldPlayer` for shaped edges and uses this player's ambient bed.
 @MainActor
 protocol TalkCuePlaying: AnyObject {
     func preload()
     func playStart()
     func playEnd()
+    func startAmbient(volume: Float)
+    func stopAmbient()
 }
 
 @MainActor
@@ -40,6 +42,8 @@ final class InstalledTalkCuePlayer: TalkCuePlaying {
 
     private var cached: [TalkCueKind: Loaded] = [:]
     private var logged: Set<TalkCueKind> = []
+    private var loggedAmbient = false
+    private var ambient: AVAudioPlayer?
 
     func preload() {
         cached[.start] = load(.start)
@@ -49,22 +53,36 @@ final class InstalledTalkCuePlayer: TalkCuePlaying {
     func playStart() { play(.start) }
     func playEnd() { play(.end) }
 
+    /// Loops the ambient bed. A second call while it is already playing only updates the volume.
+    func startAmbient(volume: Float) {
+        guard !ZeusSound.isMutedForTesting, volume > 0 else { return }
+        if let ambient, ambient.isPlaying {
+            ambient.volume = volume
+            return
+        }
+        guard let player = loadAmbient() else { return }
+        player.numberOfLoops = -1
+        player.volume = volume
+        player.currentTime = 0
+        player.play()
+        ambient = player
+    }
+
+    func stopAmbient() {
+        ambient?.stop()
+        ambient = nil
+    }
+
     private func play(_ kind: TalkCueKind) {
+        guard !ZeusSound.isMutedForTesting else { return }
         let sound = cached[kind] ?? load(kind)
         cached[kind] = sound
         sound?.play()
     }
 
     private func load(_ kind: TalkCueKind) -> Loaded? {
-        var paths = TalkCueFiles.candidates(kind)
-        // ZeusResources.bundle is the SPM resource bundle used by ZeusSound.
-        let file = TalkCueFiles.fileName(kind)
-        if let url = ZeusResources.bundle?.resourceURL?.appendingPathComponent("Sounds/\(file)") {
-            paths.insert(url.path, at: 0)
-        }
-        var seen = Set<String>()
-        paths = paths.filter { seen.insert($0).inserted }
-        for path in paths where FileManager.default.isReadableFile(atPath: path) {
+        for path in lookupPaths(TalkCueFiles.fileName(kind), extra: TalkCueFiles.candidates(kind))
+            where FileManager.default.isReadableFile(atPath: path) {
             let url = URL(fileURLWithPath: path)
             if let player = try? AVAudioPlayer(contentsOf: url) {
                 player.prepareToPlay()
@@ -76,9 +94,37 @@ final class InstalledTalkCuePlayer: TalkCuePlaying {
         }
         if !logged.contains(kind) {
             logged.insert(kind)
-            NSLog("[ZEUS] talk cue %@ unreadable (tried %@); using %@",
-                  kind.rawValue, paths.joined(separator: ", "), TalkCueFiles.fallbackSystemSound)
+            NSLog("[ZEUS] talk cue %@ unreadable; using %@", kind.rawValue, TalkCueFiles.fallbackSystemSound)
         }
         return NSSound(named: NSSound.Name(TalkCueFiles.fallbackSystemSound)).map { .system($0) }
+    }
+
+    private func loadAmbient() -> AVAudioPlayer? {
+        let file = MurmurHoldCue.ambientFileName
+        for path in lookupPaths(file, extra: []) where FileManager.default.isReadableFile(atPath: path) {
+            if let player = try? AVAudioPlayer(contentsOf: URL(fileURLWithPath: path)) {
+                player.prepareToPlay()
+                return player
+            }
+        }
+        if !loggedAmbient {
+            loggedAmbient = true
+            NSLog("[ZEUS] murmur ambient %@ unreadable", file)
+        }
+        return nil
+    }
+
+    /// ZeusResources first, then the caller's list, then the app bundle's Sounds folder.
+    private func lookupPaths(_ file: String, extra: [String]) -> [String] {
+        var paths: [String] = []
+        if let url = ZeusResources.bundle?.resourceURL?.appendingPathComponent("Sounds/\(file)") {
+            paths.append(url.path)
+        }
+        paths.append(contentsOf: extra)
+        if let resource = Bundle.main.resourceURL {
+            paths.append(resource.appendingPathComponent("Sounds/\(file)").path)
+        }
+        var seen = Set<String>()
+        return paths.filter { seen.insert($0).inserted }
     }
 }

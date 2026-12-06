@@ -1674,6 +1674,32 @@
               "function": "holdCommandListenStartPlaysTheBundledMurmurSound"
             }
           ]
+        },
+        {
+          "id": "F01.murmur-hold-polish",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "A hold that starts Murmur listening plays the bundled StartClassic file shaped to Crystal peak without its silent tail, respects sound/meeting/mute/None gates, and caps hot/near-silent cues cleanly.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/TaskSurfaceDismissTests.swift",
+              "function": "holdCommandListenStartPlaysTheBundledMurmurSound"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TaskSurfaceDismissTests.swift",
+              "function": "aHotOrNearSilentHoldCueStaysWithinTheLevelCap"
+            }
+          ]
+        },
+        {
+          "id": "F01.murmur-ambient",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "A hold that is listening plays the running_loop ambient bed at half the clamped dictation cue volume while respecting dictation sounds, sound feedback, meeting mode, and output mute gates.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/MurmurAmbientAndMusicIconTests.swift",
+              "function": "aMutedHoldSkipsTheAmbientBedAndTheClassicFiles"
+            }
+          ]
         }
       ]
     },
@@ -10611,6 +10637,17 @@
             {
               "file": "Tests/ZeusAppTests/AboutPageTests.swift",
               "function": "githubLinkIsThePublicRepo"
+            }
+          ]
+        },
+        {
+          "id": "F13.music-icon-gray",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "Muted Music icon and album artwork use MusicIconTone.grayedOpacity (0.55) while selected unmuted tabs stay full white and unselected tabs keep their unified strip state.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/MurmurAmbientAndMusicIconTests.swift",
+              "function": "aMutedOrUnselectedMusicIconUsesTheGrayedNote"
             }
           ]
         }

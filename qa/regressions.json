@@ -10336,6 +10336,42 @@
         "file": "Tests/ZeusCoreTests/VoicePipelineSeamTests.swift",
         "function": "aFinalTranscriptReachesTheModelOnlyWhileItsTurnIsCurrent"
       }
+    },
+    {
+      "id": "REG-1466",
+      "failure": "Murmur hold shaping exceeded the level cap on hot or near-silent cues or leaked non-finite samples into PCM encoding.",
+      "features": [
+        "F01"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/TaskSurfaceDismissTests.swift",
+        "function": "aHotOrNearSilentHoldCueStaysWithinTheLevelCap"
+      }
+    },
+    {
+      "id": "REG-1467",
+      "failure": "A muted hold still played the murmur ambient bed or the classic start and stop files, or a live hold skipped the bed.",
+      "features": [
+        "F01"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MurmurAmbientAndMusicIconTests.swift",
+        "function": "aMutedHoldSkipsTheAmbientBedAndTheClassicFiles"
+      }
+    },
+    {
+      "id": "REG-1468",
+      "failure": "Mute or an unselected music note used a different gray than the empty album music note, or a selected unmuted music note stayed gray.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MurmurAmbientAndMusicIconTests.swift",
+        "function": "aMutedOrUnselectedMusicIconUsesTheGrayedNote"
+      }
     }
   ]
 }
