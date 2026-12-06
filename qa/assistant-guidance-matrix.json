@@ -1,0 +1,158 @@
+{
+  "slice": "sections 17-21 screenshot walkthrough, policy, records, scene persistence",
+  "evidence_note": "Rows are proposed product requirements. Reference parity is unmeasured. No row is matched to a HeyClicky recording.",
+  "held": [
+    "Soft Digests were not added.",
+    "Cap3 was not restored.",
+    "Invent remasure was not performed.",
+    "Metis was not changed.",
+    "Menu-bar toolkit item 754 was not implemented.",
+    "REG-944 and REG-946 were not modified."
+  ],
+  "rows": [
+    {
+      "id": "F25",
+      "capability": "Screenshot walkthrough advances once after a verified user action",
+      "evidence": "proposed",
+      "implementation": "Sources/ZeusCore/Walkthrough/WalkthroughMachine.swift",
+      "normal_test": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift verifiedActionAdvancesExactlyOnce",
+      "failure_test": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift wrongScrollWindowAmbiguousPermissionTimeoutAndDisappearanceDoNotAdvance",
+      "accessibility_test": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift aStepWithoutATextAlternativeDoesNotStart",
+      "measurement": "One receipt per verified step. A pointer guess and an unscoped accessibility path do not advance or run. Linux portable suite, Swift 6.2.1.",
+      "status": "tested",
+      "evidence_link": "qa/feature-map.json F09.walkthrough-verification"
+    },
+    {
+      "id": "F26",
+      "capability": "Scene patch keeps user edits and surfaces a revision conflict",
+      "evidence": "proposed",
+      "implementation": "Sources/ZeusCore/Persistence/SceneSnapshotStore.swift",
+      "normal_test": "Tests/ZeusCoreTests/SceneSnapshotStoreTests.swift nonconflictingFieldsStillApply",
+      "failure_test": "Tests/ZeusCoreTests/SceneSnapshotStoreTests.swift userEditWinsAModelPatch",
+      "accessibility_test": "unmeasured",
+      "measurement": "User-edited field value unchanged. Non-conflicting field applied and revision incremented by 1.",
+      "status": "tested",
+      "evidence_link": "qa/feature-map.json F09.scene-snapshot"
+    },
+    {
+      "id": "F27",
+      "capability": "A suggestion does nothing until selected",
+      "evidence": "proposed",
+      "implementation": "Sources/ZeusCore/Persistence/AssistantJobLedger.swift Suggestion",
+      "normal_test": "Tests/ZeusCoreTests/AssistantRecordsTests.swift aSuggestionDoesNothingUntilSelected",
+      "failure_test": "Tests/ZeusCoreTests/AssistantRecordsTests.swift aSuggestionDoesNothingUntilSelected",
+      "accessibility_test": "unmeasured",
+      "measurement": "Unselected suggestion returns no request. A limitation is returned as blocked text.",
+      "status": "tested",
+      "evidence_link": "qa/feature-map.json F10.assistant-records"
+    },
+    {
+      "id": "F28",
+      "capability": "Changed approval cannot execute; unknown outcome is checked first",
+      "evidence": "proposed",
+      "implementation": "Sources/ZeusCore/Policy/PolicyEngine.swift and Sources/ZeusCore/Policy/ApprovalLedger.swift",
+      "normal_test": "Tests/ZeusCoreTests/PolicyEngineTests.swift aReadDoesNotAuthorizeASend",
+      "failure_test": "Tests/ZeusCoreTests/PolicyEngineTests.swift changedApprovalCannotExecute",
+      "accessibility_test": "unmeasured",
+      "measurement": "A card names destination, terms, and consequences. Changed terms return to awaiting approval. A timeout is outcome unknown and a cancel has no receipt.",
+      "status": "tested",
+      "evidence_link": "qa/feature-map.json F09.policy-approval"
+    },
+    {
+      "id": "F29",
+      "capability": "App and media control report the intended target and a denied or unsupported command",
+      "evidence": "proposed",
+      "implementation": "Sources/ZeusCore/Policy/PolicyEngine.swift appControl",
+      "normal_test": "Tests/ZeusCoreTests/PolicyEngineTests.swift appControlReportsAbsenceDenialAndConflict",
+      "failure_test": "Tests/ZeusCoreTests/PolicyEngineTests.swift appControlReportsAbsenceDenialAndConflict",
+      "accessibility_test": "unmeasured",
+      "measurement": "Outcomes are appMissing, permissionDenied, unsupported, stateChanged, playbackConflict, or ready. No live app was controlled.",
+      "status": "tested",
+      "evidence_link": "qa/feature-map.json F09.policy-approval"
+    },
+    {
+      "id": "F30",
+      "capability": "Inspect, disable, and delete a preference without a stale cache restoring it",
+      "evidence": "proposed",
+      "implementation": "Sources/ZeusCore/Persistence/AssistantMemoryGate.swift using UserMemoryStore",
+      "normal_test": "Tests/ZeusCoreTests/AssistantRecordsTests.swift deletedMemoryDoesNotReturnFromCache",
+      "failure_test": "Tests/ZeusCoreTests/AssistantRecordsTests.swift screenTextDoesNotBecomeAPreference",
+      "accessibility_test": "unmeasured",
+      "measurement": "Inspect, edit, and retention text use UserMemoryStore. A job cannot restore a deleted preference. A transcript cannot set its own approval bit. Evicting conversation blocks the older cache. Disabled memory prompt is empty.",
+      "status": "tested",
+      "evidence_link": "qa/feature-map.json F10.assistant-records"
+    },
+    {
+      "id": "F31",
+      "capability": "Job wait, resume, and crash recovery without a duplicate irreversible effect",
+      "evidence": "proposed",
+      "implementation": "Sources/ZeusCore/Persistence/AssistantJobLedger.swift",
+      "normal_test": "Tests/ZeusCoreTests/AssistantRecordsTests.swift waitingForUserIsNotCompleted",
+      "failure_test": "Tests/ZeusCoreTests/AssistantRecordsTests.swift aCrashDoesNotRepeatAnIrreversibleJob",
+      "accessibility_test": "unmeasured",
+      "measurement": "waitingForUser is not completed. A saved job reloads its goal, progress, and dependencies, and the committed effect is doNotRepeat after restart.",
+      "status": "tested",
+      "evidence_link": "qa/feature-map.json F10.assistant-records"
+    },
+    {
+      "id": "F32",
+      "capability": "Result card distinguishes a confirmed change from a draft or blocker",
+      "evidence": "proposed",
+      "implementation": "Sources/ZeusCore/Persistence/AssistantJobLedger.swift ResultCard",
+      "normal_test": "Tests/ZeusCoreTests/AssistantRecordsTests.swift aResultCardDoesNotCallADraftConfirmed",
+      "failure_test": "Tests/ZeusCoreTests/AssistantRecordsTests.swift aResultCardDoesNotCallADraftConfirmed",
+      "accessibility_test": "unmeasured",
+      "measurement": "Draft and blocker do not resolve a link. Confirmed change and file do when a destination is present. No live file was opened.",
+      "status": "tested",
+      "evidence_link": "qa/feature-map.json F10.assistant-records"
+    },
+    {
+      "id": "F33",
+      "capability": "Routine schedule, pause, resume, change, stop, and one missed-slot catch-up",
+      "evidence": "proposed",
+      "implementation": "Sources/ZeusCore/Persistence/AssistantRoutineGate.swift and Sources/ZeusCore/Persistence/RoutineControlBridge.swift using RoutineSchedule",
+      "normal_test": "Tests/ZeusCoreTests/AssistantRecordsTests.swift aScheduledRoutineDoesNotRunNow",
+      "failure_test": "Tests/ZeusCoreTests/AssistantRecordsTests.swift aMissedRoutineCatchesUpOnce",
+      "accessibility_test": "unmeasured",
+      "measurement": "Schedule stays scheduled until an explicit run now. Catch-up run id is admitted once and stays admitted after the run file is reloaded. Pause affects only the named routine. Bridge next run is 09:00 America/New_York on 6 March 2026 and 9 March 2026. Missed-run policy is catch-up once, skip earlier days, wait while offline.",
+      "status": "tested",
+      "evidence_link": "qa/feature-map.json F10.assistant-records and F10.routine-schedule-bridge"
+    },
+    {
+      "id": "F35",
+      "capability": "Text alternative, keyboard actions, and reduced motion for a walkthrough step",
+      "evidence": "proposed",
+      "implementation": "WalkthroughMachine accessibility label",
+      "normal_test": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift reducedMotionAnnouncesImmediately",
+      "failure_test": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift aStepWithoutATextAlternativeDoesNotStart",
+      "accessibility_test": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift reducedMotionAnnouncesImmediately",
+      "measurement": "Reduced motion guidance is immediate and the label names pause, skip, back, and cancel. VoiceOver on a Mac was not run.",
+      "status": "tested",
+      "evidence_link": "qa/feature-map.json F09.walkthrough-verification"
+    },
+    {
+      "id": "F36",
+      "capability": "Untrusted content, secrets, raw media, and private log bodies are refused",
+      "evidence": "proposed",
+      "implementation": "PolicyEngine, SceneSnapshotStore, GuidancePrivacyLog",
+      "normal_test": "Tests/ZeusCoreTests/PolicyEngineTests.swift untrustedTextCannotGrantPermission",
+      "failure_test": "Tests/ZeusCoreTests/PolicyEngineTests.swift secretsAreRefusedAndOmittedFromTheLog",
+      "accessibility_test": "unmeasured",
+      "measurement": "A tool payload with approved=true still needs approval. A missing target or a mixed data list is rejected. A rebuilt ledger does not execute a spent idempotency key. Instruction text is black on white at 21:1. The red mark alone is below the 4.5 body-text ratio.",
+      "status": "tested",
+      "evidence_link": "qa/feature-map.json F09.policy-approval and F09.scene-snapshot"
+    },
+    {
+      "id": "F38",
+      "capability": "Reference parity for this slice",
+      "evidence": "unmeasured",
+      "implementation": "none",
+      "normal_test": "not run",
+      "failure_test": "not run",
+      "accessibility_test": "not run",
+      "measurement": "No authorized reference recording was compared.",
+      "status": "unmeasured",
+      "evidence_link": ""
+    }
+  ]
+}
