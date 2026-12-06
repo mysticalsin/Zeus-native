@@ -67,6 +67,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var explanation: ExplanationController?
     private var pointing: PointingController?
     private var pointingProviders: PointingProviders?
+    private var pointingMicIndicator = MicIndicator()
     private var pointingSettingsObserver: NSObjectProtocol?
     private var tilingSettingsObserver: NSObjectProtocol?
     private var explanationQuitToken: UUID?
@@ -1421,25 +1422,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Floating chat leaves after three seconds. The post-task message uses that same clock.
     /// When the bolt is not always in the notch, "Playing" beside Zeus leaves with it,
-    /// unless a new listen has started or the guide is still flying.
+    /// unless a new listen has started, Zeus is still speaking, or the guide is still flying.
     private func dismissAfterFinishedTask() {
         chatWindow?.armIdleDismiss()
-        buddy.hideCaption(after: PostTaskStatusClear.dismissSeconds)
         taskDismiss?.cancel()
-        let alwaysOn = AvatarStatus.shared.alwaysInNotch
-        guard TaskSurfaceDismiss.shouldAutoDismiss(boltInNotch: alwaysOn) else { return }
         taskDismiss = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(PostTaskStatusClear.dismissSeconds))
+            // Wait for active speech or pointing explanation to finish before starting the 3 s clear.
+            while let self, !Task.isCancelled,
+                  self.voice?.isSpeaking == true || self.pointing?.explanation.isBusy == true {
+                try? await Task.sleep(for: .milliseconds(120))
+            }
             guard let self, !Task.isCancelled else { return }
+            self.buddy.hideCaption(after: PostTaskStatusClear.dismissSeconds)
+            guard TaskSurfaceDismiss.shouldAutoDismiss(boltInNotch: AvatarStatus.shared.alwaysInNotch) else { return }
+            try? await Task.sleep(for: .seconds(PostTaskStatusClear.dismissSeconds))
+            guard !Task.isCancelled else { return }
             guard TaskSurfaceDismiss.shouldAutoDismiss(boltInNotch: AvatarStatus.shared.alwaysInNotch) else { return }
             guard self.notch.model.approval == nil,
                   self.topBar.menuOpen != true,
                   self.topBar.tabEditing != true,
                   self.topBar.homeCustomizing != true,
                   self.topBar.prompterActive != true else { return }
-            let stillListening = self.voice?.isListening == true || self.voice?.turnRunning == true
+            let stillActive = self.voice?.isListening == true
+                || self.voice?.turnRunning == true
+                || self.voice?.isSpeaking == true
+                || self.pointing?.explanation.isBusy == true
+            if stillActive { return }
             if PostTaskStatusClear.shouldClearPlayingWithZeus(
-                alwaysOn: false, listening: stillListening, activity: self.buddy.postTaskActivity()
+                alwaysOn: false, listening: false, activity: self.buddy.postTaskActivity()
             ) {
                 self.buddy.idle()
             }
@@ -1594,7 +1604,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self else { return }
             let listening = self.pointing?.explanation.microphone.state == .listening
                 || self.voice?.isListening == true
-            let shown = MicIndicator.liveLevel(listening: listening, level: level)
+            let result = self.pointingMicIndicator.sample(listening: listening, level: level)
+            guard result.changed else { return }
+            let shown = self.pointingMicIndicator.level
             let meter = shown ?? 0
             if self.topBar.micLevel != meter { self.topBar.micLevel = meter }
             if self.buddy.model.audioLevel != shown { self.buddy.model.audioLevel = shown }
@@ -1604,6 +1616,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if self.topBar.talkHeld != held { self.topBar.talkHeld = held }
             if self.topBar.micListening != listening { self.topBar.micListening = listening }
             if !held && !listening {
+                _ = self.pointingMicIndicator.sample(listening: false, level: nil)
                 self.topBar.micLevel = 0
                 self.buddy.model.audioLevel = nil
             }

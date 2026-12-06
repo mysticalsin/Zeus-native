@@ -259,8 +259,8 @@ final class BuddyController: NSObject {
     }
 
     func listen() { wake(); resetPointing(); model.mode = .listening; AvatarStatus.shared.set(\.turn, .listening) }
-    func think() { wake(); resetPointing(); model.mode = .thinking; AvatarStatus.shared.set(\.turn, .thinking) }
-    func idle() { wake(); resetPointing(); model.mode = .following; AvatarStatus.shared.set(\.turn, .idle) }
+    func think() { wake(); resetPointing(); model.audioLevel = nil; model.mode = .thinking; AvatarStatus.shared.set(\.turn, .thinking) }
+    func idle() { wake(); resetPointing(); model.audioLevel = nil; model.mode = .following; AvatarStatus.shared.set(\.turn, .idle) }
 
     /// The companion's current activity, for the post-task clear.
     func postTaskActivity() -> PostTaskStatusClear.Activity {

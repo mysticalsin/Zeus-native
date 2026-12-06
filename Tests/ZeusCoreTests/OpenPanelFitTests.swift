@@ -24,6 +24,9 @@ struct OpenPanelFitTests {
         let capped = OpenCapsuleClearance.drop(screenHeight: 10_000, hardwareNotch: true)
         #expect(capped == OpenCapsuleClearance.room)
         #expect(GlanceTopBar.bodyHeight(home: false) + capped <= GlanceTopBar.windowHeight)
+
+        let withApproval = OpenCapsuleClearance.drop(screenHeight: macBook, hardwareNotch: true, reservedHeight: GlanceTopBar.windowHeight)
+        #expect(withApproval == 0, "drop yields when an approval fills the window height")
     }
 
     @Test func aNotchlessDisplayAndAMissingHeightDoNotDropTheCapsule() {
@@ -41,14 +44,22 @@ struct OpenPanelFitTests {
     @Test func musicAndTheTrailingDailyPagesUseHomesGrayedPanel() {
         let daily: Set<TopBarTab> = [.today, .music, .calendar, .todo, .weather]
         #expect(Set(SelectedPanelSurface.dailyPages) == daily)
+        let strip = TopBarIconStripLayout.orderedTabs(primary: TopBarLayout.defaultRow, daily: TopBarIconStripLayout.dailyOrder)
         for tab in TopBarTab.allCases {
-            #expect(SelectedPanelSurface.wrapsPage(tab) == daily.contains(tab))
+            #expect(!SelectedPanelSurface.wrapsPage(tab), "pages render without an unpadded outer wrapper that clips controls")
             #expect(SelectedPanelSurface.usesHomeGray(tab) == (tab == .home || daily.contains(tab)))
         }
-        #expect(SelectedPanelSurface.usesHomeGray(.home))
-        #expect(!SelectedPanelSurface.wrapsPage(.home), "Home's cards already draw the surface")
+        // Home and all five trailing daily tabs render in the same StripIconButton pill with identical selection width/motion rules.
+        for tab in [TopBarTab.home] + SelectedPanelSurface.dailyPages {
+            let index = strip.firstIndex(of: tab)
+            #expect(index != nil, "\(tab.rawValue) must be present on the unified strip")
+            #expect(TopBarIconStripLayout.slotWidth(selected: true, title: tab.title) == GlanceTopBar.selectedPillWidth(title: tab.title))
+            if let index {
+                let motion = TopBarIconMotionPlan.plan(index: index, count: strip.count, reduceMotion: false)
+                #expect(motion.participates && motion.animates)
+            }
+        }
         for tab in [TopBarTab.focus, .chat, .clipboard, .agents, .shelf, .notifications] {
-            #expect(!SelectedPanelSurface.wrapsPage(tab))
             #expect(!SelectedPanelSurface.usesHomeGray(tab))
         }
     }

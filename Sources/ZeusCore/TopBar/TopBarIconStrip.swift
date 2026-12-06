@@ -5,8 +5,8 @@ import Foundation
 ///
 /// The old row pinned a 2 pt gap and left the spare width in a spacer, so the logos sat in a
 /// cluster. A real header width (at most the 870 pt body) divides that spare width into equal
-/// gaps. An unconstrained measurement — a fitting-size probe with no width, or a huge proposed
-/// width — keeps the compact gap, so the row still fits beside Settings, Close and More.
+/// gaps. An unconstrained measurement (a fitting-size probe with no width, or a huge proposed
+/// width) keeps the compact gap, so the row still fits beside Settings, Close and More.
 public enum TopBarIconStripLayout {
     /// Gap used when the strip is not being asked to fill a real bar. Matches the old crowded row.
     public static let minimumGap: CGFloat = 2
@@ -43,13 +43,13 @@ public enum TopBarIconStripLayout {
     /// fills the capsule instead of sitting in a cluster. A proposal narrower than the icons scales
     /// every slot, including the last, so nothing is clipped off the trailing edge.
     public static func distribute(slotWidths: [CGFloat], proposed: CGFloat?) -> Placement {
-        let natural = slotWidths.map { max(0, $0) }
+        let natural = slotWidths.map { $0.isFinite ? max(0, $0) : 0 }
         let count = natural.count
         if count == 0 { return Placement(width: 0, gap: 0, origins: [], slotWidths: []) }
         let sum = natural.reduce(0, +)
-        // A non-finite proposal is the stack asking for a maximum. Report that the strip can grow;
-        // the icons are placed later, in the finite width the header actually gives.
-        if let proposed, !proposed.isFinite {
+        // A positive-infinity proposal is the stack asking for a maximum. Report that the strip can grow;
+        // .nan and -.infinity fall through to the compact placement so SwiftUI Layout never gets NaN.
+        if let proposed, proposed == .infinity {
             return Placement(width: proposed, gap: minimumGap, origins: [], slotWidths: natural)
         }
         if !acceptsDistribution(proposed: proposed) {

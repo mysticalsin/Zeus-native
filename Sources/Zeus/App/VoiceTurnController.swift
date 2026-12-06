@@ -595,6 +595,8 @@ final class VoiceTurnController {
             let live = turnRun.finish(run)
             if live, wakeConversationActive, result.error == nil, !result.cancelled {
                 handsFree()
+            } else if live {
+                self.onTurnFinished()
             }
             return result
         }
@@ -1795,10 +1797,10 @@ final class VoiceTurnController {
         if PostTaskStatusClear.hideCaptionWhenFinished {
             buddy.hideCaption(after: PostTaskStatusClear.dismissSeconds)
         }
-        if PostTaskStatusClear.shouldClearPlayingWithZeus(
-            alwaysOn: AvatarStatus.shared.alwaysInNotch, listening: listening, activity: .pointing
-        ) || PostTaskStatusClear.shouldReturnAvatarToIdle(
+        if PostTaskStatusClear.shouldReturnAvatarToIdle(
             conversationActive: wakeConversationActive, listening: listening
+        ), AvatarStatus.shared.alwaysInNotch || PostTaskStatusClear.shouldClearPlayingWithZeus(
+            alwaysOn: false, listening: listening, activity: buddy.postTaskActivity()
         ) {
             buddy.idle()
         }

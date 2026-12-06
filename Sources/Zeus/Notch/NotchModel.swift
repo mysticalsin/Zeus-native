@@ -87,7 +87,7 @@ final class NotchModel {
                 hasOwnActions: own,
                 detailHeight: detail?.height ?? 0,
                 previewHeight: previewHeight)
-            if ApprovalHiddenDetailCard.showsAcceptWithDeny(detailsHidden: hidden, hasOwnActions: own) {
+            if own {
                 return base
             }
             if Self.isChangePreview(command) && !hidden { return base }

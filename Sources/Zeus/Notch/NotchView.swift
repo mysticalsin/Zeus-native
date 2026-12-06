@@ -200,7 +200,7 @@ struct NotchView: View {
             // 6 pt more than before for the avatar header row of the shared card grammar.
             let floor: CGFloat = wide ? 520 : 440
             return CGSize(width: AgentPeekCardLayout.islandWidth(notchWidth: notch.width, floor: floor),
-                          height: barHeight + 98 + approval.extraHeight)
+                          height: min(barHeight + 98 + approval.extraHeight, GlanceTopBar.windowHeight))
         }
         if let completion = model.completion {
             let canOpen = AgentTerminals.shared.canJump(to: completion.sessionID)
@@ -296,9 +296,10 @@ struct NotchView: View {
     /// Glance's open panel: 870 x 210 on Home (taller pages get more room), plus the ears.
     static func topBarPanelSize(barHeight: CGFloat, hasApproval: Bool, extra: CGFloat = 0, home: Bool = false, homeStrip: CGFloat = 0,
                                  footprint: NotchFootprint? = nil, screenHeight: CGFloat = 0) -> CGSize {
-        let base = GlanceTopBar.panelSize(home: home, extra: (hasApproval ? 126 + extra + 8 : 0) + (home ? homeStrip : 0))
-        let drop = footprint.map { OpenCapsuleClearance.drop(screenHeight: screenHeight, footprint: $0) } ?? 0
-        return CGSize(width: base.width, height: base.height + drop)
+        let rawBase = GlanceTopBar.panelSize(home: home, extra: (hasApproval ? 126 + extra + 8 : 0) + (home ? homeStrip : 0))
+        let baseHeight = min(rawBase.height, GlanceTopBar.windowHeight)
+        let drop = footprint.map { OpenCapsuleClearance.drop(screenHeight: screenHeight, footprint: $0, reservedHeight: baseHeight) } ?? 0
+        return CGSize(width: rawBase.width, height: min(baseHeight + drop, GlanceTopBar.windowHeight))
     }
 
     /// The closed outline the lights follow: the black shape with wings, or the bare notch.

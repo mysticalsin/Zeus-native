@@ -772,22 +772,6 @@ final class MoreMenuTarget: NSObject {
 
 // MARK: Pages
 
-/// The daily pages (Today, Music, Calendar, To-do, Weather) use Home's selected card.
-/// Home's own cards already draw that surface, and the other tabs keep their panels.
-private struct DailyGrayedPanel: ViewModifier {
-    var active: Bool
-
-    func body(content: Content) -> some View {
-        if active {
-            content
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .modifier(GlanceCardSurface(tint: GlanceTint.slate))
-        } else {
-            content
-        }
-    }
-}
-
 struct TopBarPage: View {
     let topBar: TopBarModel
     let agentSummary: String
@@ -841,7 +825,6 @@ struct TopBarPage: View {
             case .notifications: NotificationsPage(topBar: topBar, notifications: .shared)
             }
         }
-        .modifier(DailyGrayedPanel(active: SelectedPanelSurface.wrapsPage(topBar.selectedTab)))
         .frame(height: GlanceTopBar.pageHeight(home: topBar.selectedTab == .home) + (topBar.selectedTab == .home ? topBar.homeExtraHeight : 0), alignment: .top)
     }
 }

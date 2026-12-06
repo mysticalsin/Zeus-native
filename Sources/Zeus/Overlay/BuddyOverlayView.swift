@@ -123,11 +123,7 @@ struct WaveformView: View {
     var body: some View {
         if active {
             // Reduce Motion and the live meter draw the same still bars. The level is the motion.
-            if reduceMotion {
-                staticBars
-            } else {
-                staticBars
-            }
+            staticBars
         }
     }
 

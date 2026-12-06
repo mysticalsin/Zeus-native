@@ -9388,7 +9388,7 @@
     },
     {
       "id": "REG-1106",
-      "failure": "Selecting Music or a trailing daily icon (Today, Calendar, To-do, Weather) left the page on the plain panel. Home's cards use the gray selected surface. Those five pages now use that same surface; Home is not wrapped a second time, and the other tabs keep their own panels.",
+      "failure": "Selecting Music or a trailing daily icon (Today, Calendar, To-do, Weather) left the tab unhighlighted instead of wearing Home's gray selected pill in the unified top-bar strip, and an unpadded outer page wrapper clipped daily controls.",
       "features": ["F12"],
       "check": "native-ZeusCoreTests",
       "guard": {

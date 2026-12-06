@@ -16,16 +16,17 @@ public enum OpenCapsuleClearance {
     }
 
     /// The extra drop, in points. Zero without a hardware notch, or when the display height is missing.
-    public static func drop(screenHeight: CGFloat, hardwareNotch: Bool) -> CGFloat {
+    public static func drop(screenHeight: CGFloat, hardwareNotch: Bool, reservedHeight: CGFloat = GlanceTopBar.bodyHeight(home: false)) -> CGFloat {
         guard hardwareNotch, screenHeight.isFinite, screenHeight > 0 else { return 0 }
+        let available = max(0, GlanceTopBar.windowHeight - max(0, reservedHeight.isFinite ? reservedHeight : 0))
         let raw = (screenHeight * fraction).rounded(.toNearestOrAwayFromZero)
-        return min(max(0, raw), room)
+        return min(max(0, raw), min(room, available))
     }
 
-    public static func drop(screenHeight: CGFloat, footprint: NotchFootprint) -> CGFloat {
+    public static func drop(screenHeight: CGFloat, footprint: NotchFootprint, reservedHeight: CGFloat = GlanceTopBar.bodyHeight(home: false)) -> CGFloat {
         let hardware: Bool
         if case .hardware = footprint { hardware = true } else { hardware = false }
-        return drop(screenHeight: screenHeight, hardwareNotch: hardware)
+        return drop(screenHeight: screenHeight, hardwareNotch: hardware, reservedHeight: reservedHeight)
     }
 
     /// Where the capsule starts, measured from the top of the screen.
@@ -39,20 +40,22 @@ public enum OpenCapsuleClearance {
     }
 }
 
-/// Which open pages wear Home's selected card surface.
+/// Selected-tab pill parity for Home and the trailing daily tabs (Today, Music, Calendar, To-do, Weather).
 ///
-/// Home already draws that surface on each card. Music and the trailing daily pages (Today, Music,
-/// Calendar, To-do, Weather) were plain panels, so selecting them never showed the same gray card.
+/// Previously only primary tabs rendered through the selected gray pill, while daily quick tabs used a
+/// bare icon button with no pill or label. All five daily tabs now render via `StripIconButton` with
+/// Home's gray pill (`GlanceTint.pill`), while keeping each page's own unclipped layout (no unpadded
+/// outer card wrapper that would double-box Calendar/Today or clip Music/To-do/Weather).
 public enum SelectedPanelSurface {
     public static let dailyPages: [TopBarTab] = [.today, .music, .calendar, .todo, .weather]
 
-    /// Home and the daily pages. Other tabs keep their own panel.
+    /// Home and the trailing daily tabs all share the unified selected gray pill in the top bar.
     public static func usesHomeGray(_ tab: TopBarTab) -> Bool {
         tab == .home || dailyPages.contains(tab)
     }
 
-    /// The daily pages need the surface wrapped on. Home's cards already are that surface.
+    /// Daily pages draw their own tiles/layouts directly and are never wrapped in an unpadded card.
     public static func wrapsPage(_ tab: TopBarTab) -> Bool {
-        dailyPages.contains(tab)
+        false
     }
 }
