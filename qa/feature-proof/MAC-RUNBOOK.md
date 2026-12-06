@@ -159,3 +159,13 @@ until this receipt shows that check `passed`.
 Copy `matrix.json` from step 2 and, if step 4 wrote one, the pointing receipt.
 Report the tip, the tree, the two exits, and which receipt rows are `passed`
 versus `blocked`. Do not edit a `pending-mac` row into `pass` because the app launched.
+
+## 6. After a Hydra merge
+
+Several pull requests landing on `main` leave the previous scratch Zeus running.
+`bash scripts/totos-respawn.sh` fetches `origin/main`, signals only scratch
+binaries under `$HOME/AI-Brain-build`, rebuilds a detached worktree at that
+tip, and respawns. A result counts only when the pid is new and its text inode
+is the binary just built. `--soft-digest` is void. The helper does not cancel
+the tip-exact Actions `app` job. Exit 0 is not product acceptance. The steps
+are in `docs/TOTOS-RESPAWN.md`.
