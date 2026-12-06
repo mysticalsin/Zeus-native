@@ -9567,6 +9567,16 @@
       }
     },
     {
+      "id": "REG-1150",
+      "failure": "A Roadster explanation could not show a ramp jump as a ballistic arc distinct from a hypothetical hover, or a follow-up could rebuild the scene instead of scaling the upward arrow. The fixture clock now admits those marks in speech order and the patch keeps every other object.",
+      "features": ["F09"],
+      "check": "portable-roadster-visuals",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
+        "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
+      }
+    },
+    {
       "id": "REG-1420",
       "failure": "Alerts rows left a blank 40 pt gap where the app icon belongs, and a long title was cut off. On a Mac without a notch the incoming capsule was drawn under the 9 pt pill but the click target used the 30 pt bar, so the top of the card did not take the pointer and a click did not open the app.",
       "features": [
