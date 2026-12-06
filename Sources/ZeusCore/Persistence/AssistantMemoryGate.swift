@@ -179,4 +179,29 @@ public enum AssistantMemoryGate {
         guard userApproved else { return .refused("A job cannot store a preference.") }
         return remember(text, scope: .preference, userApproved: true, held: &held)
     }
+
+    /// Sits beside `user-memory.json`. A missing or unreadable file leaves memory on, which is how
+    /// answers worked before this control existed.
+    public static let switchFileName = "user-memory-enabled.json"
+
+    public static func switchURL(beside memoryURL: URL) -> URL {
+        memoryURL.deletingLastPathComponent().appendingPathComponent(switchFileName)
+    }
+
+    public static func switchIsOn(beside memoryURL: URL) -> Bool {
+        guard let data = GuidanceFile.read(switchURL(beside: memoryURL)),
+              let file = try? JSONDecoder().decode(SwitchFile.self, from: data) else { return true }
+        return file.enabled
+    }
+
+    public static func setSwitch(on enabled: Bool, beside memoryURL: URL) -> Bool {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        guard let data = try? encoder.encode(SwitchFile(enabled: enabled)) else { return false }
+        return GuidanceFile.write(data, to: switchURL(beside: memoryURL))
+    }
+
+    private struct SwitchFile: Codable, Equatable {
+        var enabled: Bool
+    }
 }

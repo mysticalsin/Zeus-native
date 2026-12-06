@@ -457,7 +457,7 @@
       "kind": "portable",
       "tier": "contract",
       "group": "assistant-guidance",
-      "scope": "Screenshot walkthrough verification, approval and app-control gates, scene snapshot save/load/conflict, and memory, job, routine, and result-card records. No overlay, capture, microphone, network, or live app control."
+      "scope": "Screenshot walkthrough verification, approval and app-control gates, scene snapshot save/load/conflict, and memory, job, routine, and result-card records and controls. No overlay, capture, microphone, network, or live app control."
     },
     {
       "id": "portable-mac-utilities",
@@ -5685,6 +5685,57 @@
             {
               "file": "Tests/ZeusCoreTests/AssistantRecordsTests.swift",
               "function": "aWaitingJobStaysWaitingAfterReload"
+            }
+          ]
+        },
+        {
+          "id": "F10.assistant-controls",
+          "check": "portable-assistant-guidance",
+          "acceptance": "The control surface lists memory, then jobs, then routines. Turning memory off disables edit and keeps the prompt empty, and a deleted preference does not return from the cache taken before the delete. Screen text and an unapproved transcript do not become preferences. A waiting job has Resume and Cancel and no Done button. After recovery an irreversible job does not offer Send again. A draft result says Draft, not Confirmed, and does not offer Open. A scheduled routine stays scheduled until Run Now, and pause, change, and stop stay on the named routine. Escape cancels an edit, and a disabled control does nothing. Changes are immediate with Reduce Motion. No file is opened and no vault is written.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/AssistantControlBoardTests.swift",
+              "function": "memoryOffDisablesEditAndClearsThePrompt"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantControlBoardTests.swift",
+              "function": "deletedPreferenceDoesNotReturnFromTheControlCache"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantControlBoardTests.swift",
+              "function": "screenTextAndAnUnapprovedTranscriptDoNotBecomePreferences"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantControlBoardTests.swift",
+              "function": "aWaitingJobHasNoDoneButton"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantControlBoardTests.swift",
+              "function": "recoveryDoesNotOfferSendAgain"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantControlBoardTests.swift",
+              "function": "aDraftResultDoesNotSayConfirmedOrOpen"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantControlBoardTests.swift",
+              "function": "aScheduledRoutineDoesNotRunUntilRunNow"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantControlBoardTests.swift",
+              "function": "pauseChangeAndStopStayOnTheNamedRoutine"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantControlBoardTests.swift",
+              "function": "escapeCancelsAnEditAndADisabledControlDoesNothing"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantControlBoardTests.swift",
+              "function": "reducedMotionKeepsEveryControl"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantControlBoardTests.swift",
+              "function": "theSectionsReadMemoryThenJobsThenRoutines"
             }
           ]
         },

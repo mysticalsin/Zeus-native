@@ -107,6 +107,18 @@
       "evidence_link": "qa/feature-map.json F10.assistant-records"
     },
     {
+      "id": "F34",
+      "capability": "Memory, job, routine, and result-card controls",
+      "evidence": "proposed",
+      "implementation": "Sources/ZeusCore/Persistence/AssistantControlBoard.swift and Sources/Zeus/App/AssistantControlBoardView.swift",
+      "normal_test": "Tests/ZeusCoreTests/AssistantControlBoardTests.swift memoryOffDisablesEditAndClearsThePrompt",
+      "failure_test": "Tests/ZeusCoreTests/AssistantControlBoardTests.swift aDraftResultDoesNotSayConfirmedOrOpen",
+      "accessibility_test": "Tests/ZeusCoreTests/AssistantControlBoardTests.swift escapeCancelsAnEditAndADisabledControlDoesNothing",
+      "measurement": "Linux portable suite. Memory off clears the prompt and disables edit. A waiting job has no Done button. A draft does not say Confirmed or offer Open. Escape cancels an edit. No file was opened and no vault was written. VoiceOver on a Mac was not run.",
+      "status": "tested",
+      "evidence_link": "qa/feature-map.json F10.assistant-controls"
+    },
+    {
       "id": "F33",
       "capability": "Routine schedule, pause, resume, change, stop, and one missed-slot catch-up",
       "evidence": "proposed",

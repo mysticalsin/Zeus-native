@@ -1888,6 +1888,12 @@ final class VoiceTurnController {
             var changed = false
             switch cmd.kind {
             case .remember(let text):
+                if !AssistantMemoryGate.switchIsOn(beside: persistence.url) {
+                    reply = "Memory is off, so that stays out of answers."
+                    shown = MemoryKeptDraw.refused()
+                    logOutcome = "memory off"
+                    break
+                }
                 switch store.rememberRule(text) {
                 case .storedRule, .storedFact:
                     reply = "Got it. I'll remember that."
@@ -2083,7 +2089,10 @@ final class VoiceTurnController {
             system += "\n\n" + awareness.promptPrefix
             NSLog("[ZEUS] screen awareness: axTokens=%d preferPixels=%@", awareness.axTokenEstimate, awareness.preferPixels ? "yes" : "no")
         }
-        let memoryBlock = UserMemoryPersistence.shared.load().promptBlock(for: transcript)
+        let memoryHeld = AssistantMemoryGate.Held(
+            enabled: AssistantMemoryGate.switchIsOn(beside: UserMemoryPersistence.shared.url),
+            store: UserMemoryPersistence.shared.load())
+        let memoryBlock = AssistantMemoryGate.prompt(memoryHeld, query: transcript)
         if !memoryBlock.isEmpty { system += "\n\n" + memoryBlock }
         var shots = restricted ? [] : screenshots
         if !restricted, !pageText, awareness.needsCapture, shots.isEmpty {
