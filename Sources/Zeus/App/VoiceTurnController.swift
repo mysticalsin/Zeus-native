@@ -47,7 +47,7 @@ final class VoiceTurnController {
     /// Sentence start times for the explain pen. Nil until that sentence's audio starts.
     private var explainAudioStarts: [TimeInterval?] = [nil, nil, nil]
     /// Last speech-clock time the explain pen was allowed to draw.
-    private var explainFrozen: Double = 0
+    var explainFrozen: Double = 0
 
     var explainBegan = Date()
 
@@ -219,10 +219,6 @@ final class VoiceTurnController {
     /// One live partial, after a burst has collapsed to the newest text.
     private func consumePartial(_ text: String) {
         guard listening else { return }
-        if speaker.isSpeaking {
-            let input = buddy.model.audioLevel ?? 0
-            guard SpeechEchoGate.acceptsUserSpeech(inputLevel: input, outputLevel: speaker.outputLevel, outputActive: true) else { return }
-        }
         lastPartialAt = .now
         heardSomething = !text.trimmingCharacters(in: .whitespaces).isEmpty
         if liveWords.applyPartial(text), !liveWords.visible.isEmpty {
@@ -1744,7 +1740,7 @@ final class VoiceTurnController {
     }
 
     /// Media time while speech is driving the drawing. A silent explain keeps the phrase-gap schedule.
-    private func explainElapsed(speech: Bool) -> Double {
+    func explainElapsed(speech: Bool) -> Double {
         guard speech, speaker.drivesSpeechClock else {
             return Date().timeIntervalSince(explainBegan)
         }
