@@ -27,6 +27,11 @@ final class VoiceTurnController {
 
     let presenter: any TalkVisualPresenting
 
+    /// Clear glass for explain-draw marks. Nil in tests, so no panel is opened.
+    private let glassHost: (any ClearGlassPresenting)?
+    private var explainGlass = ClearGlassBoard()
+    private var explainGlassToken: UUID?
+
     /// Whether the owner turned on drawing marks on the screen while Zeus answers (off by default).
     private let drawConsent: () -> Bool
 
@@ -162,6 +167,7 @@ final class VoiceTurnController {
 
     init(buddy: BuddyController, notch: NotchController, brain: BrainProvider,
          speaker: (any LineSpeaking)? = nil, presenter: (any TalkVisualPresenting)? = nil,
+         glass: (any ClearGlassPresenting)? = nil,
          drawConsent: @escaping () -> Bool = { FeatureSettings.talkDrawOnScreen() },
 
          seeScreen: @escaping () -> Bool = { FeatureSettings.talkSeeScreen() },
@@ -179,6 +185,7 @@ final class VoiceTurnController {
         speech.sttPathName = STTFlushLines.talkHold
         self.speaker = speaker ?? Speaker(languageCode: speech.localeIdentifier)
         self.presenter = presenter ?? TalkVisualPresenter()
+        self.glassHost = glass
         let levels = levelSlot
         let partials = partialSlot
         speech.onLevel = { [weak buddy, levels] level in
@@ -269,6 +276,8 @@ final class VoiceTurnController {
         explainReveal?.cancel()
         explainReveal = nil
         explainAudioStarts = [nil, nil, nil]
+        explainGlassToken = nil
+        glassHost?.hide()
         guard drawActive else { return }
         drawActive = false
         presenter.clear()
@@ -1641,12 +1650,14 @@ final class VoiceTurnController {
         explainBegan = Date()
         if ready {
             presenter.reveal(sentence: 0, token: token)
+            placeExplainGlass(turn, token: token, beat: 0)
             let indexes = Array(Set(draw.marks.map(\.at))).sorted()
             explainReveal = Task { @MainActor [weak self] in
                 for beat in indexes.dropFirst() {
                     try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
                     guard !Task.isCancelled else { return }
                     self?.presenter.reveal(sentence: beat, token: token)
+                    self?.placeExplainGlass(turn, token: token, beat: beat)
                 }
                 guard let self, !Task.isCancelled else { return }
                 await self.finishExplainDrawing(token: token, speak: speak)
@@ -1739,7 +1750,10 @@ final class VoiceTurnController {
             }
         } else if ready {
             let beats = plan.schedule.indexes
-            if let first = beats.first { surface.reveal(sentence: first, token: token) }
+            if let first = beats.first {
+                surface.reveal(sentence: first, token: token)
+                placeExplainGlass(plan.draw, token: token, beat: first)
+            }
             flyGuide(plan, at: 0, shot: shot, label: plan.boltCaption(at: 0))
             explainReveal = Task { @MainActor [weak self] in
                 for (offset, beat) in beats.dropFirst().enumerated() {
@@ -1747,6 +1761,7 @@ final class VoiceTurnController {
                     guard !Task.isCancelled else { return }
                     let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
                     self?.presenter.reveal(sentence: beat, token: token)
+                    self?.placeExplainGlass(plan.draw, token: token, beat: beat)
                     self?.flyGuide(plan, at: elapsed, shot: shot, label: plan.boltCaption(at: elapsed))
                 }
                 guard let self, !Task.isCancelled else { return }
@@ -1781,6 +1796,13 @@ final class VoiceTurnController {
             }
         }
         presenter.answerFinished(token: token)
+        let glassToken = token
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(TalkVisualPresenter.autoHideSeconds))
+            guard let self, self.explainGlassToken == glassToken else { return }
+            self.explainGlassToken = nil
+            self.glassHost?.hide()
+        }
         if PostTaskStatusClear.hideCaptionWhenFinished {
             buddy.hideCaption()
         }
@@ -1806,6 +1828,7 @@ final class VoiceTurnController {
             }
             return
         }
+        placeExplainGlass(draw, token: token, beat: draw.marks.map(\.at).max() ?? 0)
     }
 
     private func showPen(_ frame: ExplainPenFrame?, shot: ScreenShot, token: UUID, label: String) {
@@ -1818,8 +1841,57 @@ final class VoiceTurnController {
             }
             return
         }
+        placeExplainGlass(frame.draw, token: token, beat: frame.draw.marks.map(\.at).max() ?? frame.beat)
         let bolt = boltScreen(frame.bolt, shot: shot)
         buddy.flight(to: bolt, label: label)
+    }
+
+    /// The owner closed the glass. The same turn stays hidden until a new token.
+    func closeExplainGlass() {
+        explainGlass.closeByOwner()
+        glassHost?.hide()
+    }
+
+    private func placeExplainGlass(_ turn: VoiceVisualExplainTurn, token: UUID, beat: Int) {
+        let due = ClearGlassBoard.dueMilliseconds(turn)
+        let playhead = due[beat] ?? beat * ClearGlassBoard.sentenceMilliseconds
+        let accepted = explainGlass.adoptTurn(turn, token: token.uuidString, display: currentGlassDisplay(), playheadMs: playhead)
+        publishExplainGlass(token: token, accepted: accepted)
+    }
+
+    private func placeExplainGlass(_ draw: TalkDraw, token: UUID, beat: Int) {
+        let accepted = explainGlass.adoptDraw(draw, token: token.uuidString, display: currentGlassDisplay(),
+                                              playheadMs: beat * ClearGlassBoard.sentenceMilliseconds)
+        publishExplainGlass(token: token, accepted: accepted)
+    }
+
+    private func publishExplainGlass(token: UUID, accepted: Bool) {
+        guard accepted else {
+            glassHost?.hide()
+            return
+        }
+        explainGlassToken = token
+        if explainGlass.presentedMarks().isEmpty {
+            glassHost?.hide()
+        } else {
+            glassHost?.show(explainGlass)
+        }
+    }
+
+    private func currentGlassDisplay() -> ClearGlassDisplay {
+        let shot = illustrationShot()
+        let frame = shot.displayFrame
+        let screen = NSScreen.screens.first { screen in
+            abs(screen.frame.minX - frame.minX) < 1 && abs(screen.frame.minY - frame.minY) < 1
+                && abs(screen.frame.width - frame.width) < 1 && abs(screen.frame.height - frame.height) < 1
+        }
+        let visible = screen?.visibleFrame ?? frame
+        return ClearGlassDisplay(
+            width: Double(frame.width), height: Double(frame.height),
+            visibleX: Double(visible.minX - frame.minX),
+            visibleY: Double(frame.maxY - visible.maxY),
+            visibleWidth: Double(visible.width), visibleHeight: Double(visible.height),
+            minX: Double(frame.minX), minY: Double(frame.minY))
     }
 
     /// Canvas point to AppKit global point on the shot's display. Y flips to the bottom-left origin.

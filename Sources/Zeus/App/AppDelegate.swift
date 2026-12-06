@@ -129,6 +129,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Quitting while Zeus listens or speaks must not leave the Mac's output at the lowered volume.
         SystemAudioDucker.end()
         explanation?.stop()
+        ClearGlassPanel.shared.hide()
         pointing?.stop()
         // Every shaping tap is destroyed and the claim released, so no app is left muted.
         equaliser?.shutdown()
@@ -404,7 +405,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         // Push-to-talk → Claude CLI → spoken, captioned answer + spark.
         if on(.voiceTurn) {
-            voice = VoiceTurnController(buddy: buddy, notch: notch, brain: ClaudeCLIProvider())
+            voice = VoiceTurnController(buddy: buddy, notch: notch, brain: ClaudeCLIProvider(), glass: ClearGlassPanel.shared)
+            ClearGlassPanel.shared.onOwnerClose = { [weak self] in self?.voice?.closeExplainGlass() }
             voice.onTurnFinished = { [weak self] in self?.dismissAfterFinishedTask() }
             commands = CommandCenter(voice: voice)
         }

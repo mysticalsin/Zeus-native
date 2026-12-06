@@ -9575,6 +9575,36 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1920",
+      "failure": "An explain drawing stayed off the clear glass, or a user sticky was replaced when the explanation was adopted. explain how bread rises now puts the ring, arrow, ink, and card on the slab and keeps the sticky.",
+      "features": ["F09"],
+      "check": "portable-clear-glass-explain",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ClearGlassBoardTests.swift",
+        "function": "explainHowBreadRisesLandsOnClearGlassBesideALockedSticky"
+      }
+    },
+    {
+      "id": "REG-1921",
+      "failure": "Empty glass took the click as soon as a pen was armed, or a cue that had not reached its time was already on the glass. The stroke waits until the pointer travels 4 points, and a future cue stays hidden.",
+      "features": ["F09"],
+      "check": "portable-clear-glass-explain",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ClearGlassBoardTests.swift",
+        "function": "emptyGlassStaysClickThroughUntilThePointerTravels"
+      }
+    },
+    {
+      "id": "REG-1922",
+      "failure": "A wire upsert could store a user-owned glass mark, or a full-canvas fill painted the clear board. Owner user from the wire is dropped, and a covering fill is refused.",
+      "features": ["F09"],
+      "check": "portable-clear-glass-explain",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ClearGlassBoardTests.swift",
+        "function": "aWireOwnerUserDoesNotMintAUserMark"
+      }
     }
   ]
 }

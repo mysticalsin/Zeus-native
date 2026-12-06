@@ -729,6 +729,13 @@
       "scope": "Section 13 visual rules, a general ExplainSceneBuilder for arbitrary explanation requests, and Roadster fixture A as the golden regression. The builder and the fixture share ExplainScenePlayer and the same path, arrow, card, and highlight primitives. No new geometry kind, no TalkDraw fork, no URL fetch, no live provider, no SceneKit, no capture, and no hardware frame-time claim."
     },
     {
+      "id": "portable-clear-glass-explain",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "clear-glass-explain",
+      "scope": "Explain-draw ring, arrow, ink, and card marks projected onto a clear glass slab. Empty glass stays click-through until a pen travels 4 points. A future cue stays hidden until its atMs. A user sticky stays locked. A wire owner user is refused. The board fill stays clear. No window, no speech, no capture, and no tip-exact display proof."
+    },
+    {
       "id": "native-ExplanationAudioTests",
       "kind": "native-fixture",
       "tier": "native-integration",
@@ -5604,6 +5611,37 @@
             {
               "file": "Tests/ZeusCoreTests/ExplainSceneBuilderTests.swift",
               "function": "anArbitraryRequestBuildsTheSamePrimitivesAsTheRoadsterFixture"
+            }
+          ]
+        },
+        {
+          "id": "F09.clear-glass-explain",
+          "check": "portable-clear-glass-explain",
+          "acceptance": "explain how bread rises places ring, arrow, ink, and card marks on a clear glass slab beside a locked user sticky. Points outside the 1280 by 720 canvas are dropped. A cue stays off the glass until playhead reaches its atMs. Empty glass ignores the pointer while a pen is armed, including a click that does not travel; the stroke starts after 4 points. Text places on mouse-up. Select hits ink and a user card, and a ring stays passive. A full-canvas fill is refused and erase leaves the fill at opacity 0. A wire upsert with owner user does not mint a user mark. Closing the board hides that token until a new one. Marks do not perform an action. This is not a Mac panel run and not a tip-exact pass.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/ClearGlassBoardTests.swift",
+              "function": "explainHowBreadRisesLandsOnClearGlassBesideALockedSticky"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ClearGlassBoardTests.swift",
+              "function": "aFutureCueStaysOffTheGlassUntilItsSample"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ClearGlassBoardTests.swift",
+              "function": "emptyGlassStaysClickThroughUntilThePointerTravels"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ClearGlassBoardTests.swift",
+              "function": "aFullCanvasFillIsRefusedAndTheBufferStaysClear"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ClearGlassBoardTests.swift",
+              "function": "aWireOwnerUserDoesNotMintAUserMark"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ClearGlassBoardTests.swift",
+              "function": "theOwnerCloseHidesTheSameTurnUntilANewToken"
             }
           ]
         }
