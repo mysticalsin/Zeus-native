@@ -4,7 +4,8 @@
 # Sources/CZeusVisual/lib is gitignored. A fresh checkout or scratch worktree has
 # no libzeus_visual.a, and the Zeus link stops with: library 'zeus_visual' not found.
 # scripts/bundle.sh runs this before it compiles the app. The macOS app job runs
-# the same script before its own Swift build.
+# the same script before its own Swift build. The native compiler barrier
+# (qa/closed-loop/run.py compile_native) runs it before swift build --build-tests.
 #
 # What this does, in order:
 #   1. cargo build --release --manifest-path crates/zeus-visual/Cargo.toml

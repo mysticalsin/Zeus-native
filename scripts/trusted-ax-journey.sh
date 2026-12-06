@@ -14,5 +14,7 @@ if [[ -n "${GITHUB_ACTIONS:-}" ]]; then
 fi
 
 BUILD_DIR="$HOME/AI-Brain-build/zeus-native-build"
+# Fresh checkouts have no libzeus_visual.a; the Zeus link stops without it.
+bash scripts/build-visual-lib.sh
 swift build --build-tests --scratch-path "$BUILD_DIR"
 exec python3 qa/closed-loop/trusted_ax.py --build-dir "$BUILD_DIR"

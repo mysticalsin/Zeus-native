@@ -676,10 +676,13 @@ class NativeBuildBarrierTests(unittest.TestCase):
                  "scope": "Synthetic runner control-flow fixture only.", "suite": name,
                  "file": "Tests/ZeusAppTests/" + name + ".swift"} for name in ["FirstTests", "SecondTests", "ThirdTests"]]
 
-    def run_matrix(self, output, build_code=0, failed_suite=None):
+    def run_matrix(self, output, build_code=0, failed_suite=None, visual_code=0):
         commands = []
         def execute(command, log, timeout, environment=None):
             commands.append(command)
+            if command == runner.VISUAL_LIBRARY_COMMAND:
+                log.write_text("build-visual-lib: synthetic\n")
+                return visual_code, 0.1
             if command[1] == "build":
                 log.write_text("error: synthetic compiler failure\n" if build_code else "Build complete! (0.1s)\n")
                 return build_code, 0.1
@@ -704,7 +707,7 @@ class NativeBuildBarrierTests(unittest.TestCase):
     def test_failed_common_build_blocks_every_native_suite_without_executing_tests(self):
         with tempfile.TemporaryDirectory() as directory:
             result, commands = self.run_matrix(Path(directory), build_code=1)
-            self.assertEqual(commands, [["swift", "build", "--build-tests", "--jobs", "2"]])
+            self.assertEqual(commands, [runner.VISUAL_LIBRARY_COMMAND, ["swift", "build", "--build-tests", "--jobs", "2"]])
             self.assertEqual(result["native_build"]["status"], "failed")
             self.assertEqual(len(result["checks"]), 3)
             for check in result["checks"]:
@@ -715,10 +718,10 @@ class NativeBuildBarrierTests(unittest.TestCase):
     def test_one_runtime_failure_keeps_its_failure_and_runs_remaining_suites(self):
         with tempfile.TemporaryDirectory() as directory:
             result, commands = self.run_matrix(Path(directory), failed_suite="SecondTests")
-            self.assertEqual(len(commands), 4)
+            self.assertEqual(len(commands), 5)
             self.assertEqual(result["native_build"]["status"], "passed")
             self.assertEqual([c["status"] for c in result["checks"]], ["passed", "failed", "passed"])
-            self.assertEqual(["--skip-build" in command for command in commands], [False, True, True, True])
+            self.assertEqual(["--skip-build" in command for command in commands], [False, False, True, True, True])
             self.assertNotIn("blocker", result["checks"][1])
 
     def test_native_artifacts_allow_an_aliased_output_root_but_reject_redirected_children(self):
@@ -748,6 +751,56 @@ class NativeBuildBarrierTests(unittest.TestCase):
                                        SimpleNamespace(mode="full", jobs=2, timeout=10), output, None, result["native_build"])
             execute.assert_not_called()
             self.assertEqual((row["status"], row["blocker"], row["command"]), ("blocked", "native-build", []))
+
+    def test_visual_library_is_built_before_the_compiler_barrier(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+            result, commands = self.run_matrix(output)
+            swift = ["swift", "build", "--build-tests", "--jobs", "2"]
+            self.assertEqual(runner.VISUAL_LIBRARY_COMMAND, ["bash", "scripts/build-visual-lib.sh"])
+            self.assertEqual(commands[0], runner.VISUAL_LIBRARY_COMMAND)
+            self.assertEqual(commands[1], swift)
+            self.assertLess(commands.index(runner.VISUAL_LIBRARY_COMMAND), commands.index(swift))
+            self.assertEqual(result["native_build"]["status"], "passed")
+            self.assertEqual(result["native_build"]["command"], swift)
+            self.assertTrue((output / "visual-lib" / "build.log").is_file())
+
+    def test_a_failed_visual_library_does_not_start_the_compiler(self):
+        with tempfile.TemporaryDirectory() as directory:
+            result, commands = self.run_matrix(Path(directory), visual_code=1)
+            self.assertEqual(commands, [runner.VISUAL_LIBRARY_COMMAND])
+            build = result["native_build"]
+            self.assertEqual(build["status"], "failed")
+            self.assertEqual(build["command"], runner.VISUAL_LIBRARY_COMMAND)
+            self.assertEqual(build["exit_code"], 1)
+            self.assertIn("visual library command exited 1", build["reason"])
+            self.assertEqual(len(result["checks"]), 3)
+            for check in result["checks"]:
+                self.assertEqual((check["status"], check["blocker"], check["command"], check["tests"]),
+                                 ("blocked", "native-build", [], 0))
+
+    def test_a_visual_library_that_changes_the_source_does_not_start_the_compiler(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+            seen = {"n": 0}
+
+            def snap(_output):
+                seen["n"] += 1
+                return {"sha256": "a" * 64 if seen["n"] == 1 else "b" * 64}
+
+            commands = []
+
+            def execute(command, log, timeout, environment=None):
+                commands.append(command)
+                log.write_text("build-visual-lib: synthetic\n")
+                return 0, 0.1
+
+            with patch.object(runner, "snapshot", side_effect=snap), patch.object(runner, "execute", side_effect=execute):
+                row = runner.compile_native(SimpleNamespace(jobs=2, timeout=10), output, "a" * 64)
+            self.assertEqual(commands, [runner.VISUAL_LIBRARY_COMMAND])
+            self.assertEqual(row["status"], "failed")
+            self.assertIn("Source changed before the native compiler barrier", row["reason"])
+            self.assertTrue((output / "native-build" / "build.log").read_text().startswith("NATIVE BUILD NOT EXECUTED:"))
 
     def test_development_or_linux_never_attempts_a_native_build(self):
         for mode, host in [("development", "Darwin"), ("full", "Linux")]:
