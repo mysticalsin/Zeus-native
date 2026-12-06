@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1418",
+      "failure": "A general explain revealed the arrow and ink on a 0.7s gap while speech was on, or it finished as voice only or a single ring. The Roadster, Message Zeus, and Tesla-fly fixtures were the paths that lined several marks up with speech. The general path now keeps later marks hidden until that phrase's audio start, fills a thin draft out to an arrow, ink, and a card, and stamps cue times only from caller-supplied sample counts.",
+      "features": ["F09"],
+      "check": "portable-voice-visual",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceVisualExplainTests.swift",
+        "function": "aGeneralExplainDrawsWithSpeechInsteadOfAGuessedGap"
+      }
     }
   ]
 }
