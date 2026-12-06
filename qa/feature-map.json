@@ -3207,6 +3207,41 @@
               "function": "aChannelOutsideZeroTo255IsRefused"
             }
           ]
+        },
+        {
+          "id": "F08.surface-affordance",
+          "check": "portable-recordly-geometry",
+          "acceptance": "A selected Music or Record control uses the top-bar capsule: fill 0.30 and a stronger rim, with a spoken on or off. An unselected control has neither. A seekable progress line shows an 11 pt playhead before the drag and keeps it inside the line; a passive line is the thin bar with no knob. Recording red is the live stop square only. Saving is the quiet square and the control is unavailable. A selected option chip never uses recording red. This does not seek, start a recording, or read a screen.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/SurfaceAffordanceTests.swift",
+              "function": "selectedFillIsTheTopBarCapsule"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SurfaceAffordanceTests.swift",
+              "function": "anUnselectedControlHasNoCapsule"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SurfaceAffordanceTests.swift",
+              "function": "aSeekableLineShowsThePlayhead"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SurfaceAffordanceTests.swift",
+              "function": "aPassiveLineHasNoPlayhead"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SurfaceAffordanceTests.swift",
+              "function": "recordingRedIsOnlyTheLiveStopSquare"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SurfaceAffordanceTests.swift",
+              "function": "savingIsTheQuietSquare"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SurfaceAffordanceTests.swift",
+              "function": "aSelectedChipNeverUsesRecordingRed"
+            }
+          ]
         }
       ]
     },

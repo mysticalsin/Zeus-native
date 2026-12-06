@@ -266,10 +266,25 @@ struct RecordlyPulseDotView: View {
     }
 }
 
+// MARK: Selection capsule
+
+/// The top-bar selected surface: a fill and a rim from `SurfaceAffordance`. Off has neither.
+/// Reduce Transparency uses a solid fill so the state does not depend on blending.
+enum SelectionCapsule {
+    static func fill(selected: Bool, reduceTransparency: Bool) -> Color {
+        guard selected else { return .clear }
+        return reduceTransparency ? Color(hex: 0x3A4150) : Color.white.opacity(SurfaceAffordance.fill(selected: true))
+    }
+
+    static func stroke(selected: Bool) -> Color {
+        Color.white.opacity(SurfaceAffordance.stroke(selected: selected))
+    }
+}
+
 // MARK: Source chip
 
-/// One toggle chip with a clear state: on (filled, check), off (outline), needs permission (lock, amber),
-/// unavailable (dim, "Soon" in the tooltip and VoiceOver value).
+/// One toggle chip with a clear state: on (top-bar capsule and a check), off (outline), needs permission (lock, amber),
+/// unavailable (dim, "Soon" in the tooltip and VoiceOver value). On never uses recording red.
 struct RecordlySourceChip: View {
     let symbol: String
     let title: String
@@ -292,7 +307,6 @@ struct RecordlySourceChip: View {
             .padding(.horizontal, 9).frame(height: 26)
             .background(shape.fill(fill))
             .overlay(shape.strokeBorder(stroke, lineWidth: 1))
-            .shadow(color: state == .on && !reduceTransparency ? Theme.accent.opacity(0.28) : .clear, radius: 6)
             .contentShape(shape)
         }
         .buttonStyle(PressableStyle())
@@ -308,7 +322,7 @@ struct RecordlySourceChip: View {
     private var badge: some View {
         switch state {
         case .on:
-            Image(systemName: "checkmark.circle.fill").font(.system(size: 11)).foregroundStyle(Theme.accent)
+            Image(systemName: "checkmark.circle.fill").font(.system(size: 11)).foregroundStyle(Theme.cloudPrimary)
         case .off:
             Circle().strokeBorder(Color.white.opacity(0.3), lineWidth: 1).frame(width: 9, height: 9)
         case .needsPermission:
@@ -328,7 +342,7 @@ struct RecordlySourceChip: View {
 
     private var fill: Color {
         switch state {
-        case .on: Theme.accent.opacity(reduceTransparency ? 0.4 : 0.20)
+        case .on: SelectionCapsule.fill(selected: true, reduceTransparency: reduceTransparency)
         case .off, .needsPermission: reduceTransparency ? Color(hex: 0x242933) : Color.white.opacity(0.07)
         case .unavailable: reduceTransparency ? Color(hex: 0x1D2129) : Color.white.opacity(0.04)
         }
@@ -336,7 +350,7 @@ struct RecordlySourceChip: View {
 
     private var stroke: Color {
         switch state {
-        case .on: Theme.accent.opacity(0.75)
+        case .on: SelectionCapsule.stroke(selected: true)
         case .needsPermission: Theme.bolt.opacity(0.55)
         case .off: Color.white.opacity(0.12)
         case .unavailable: Color.clear

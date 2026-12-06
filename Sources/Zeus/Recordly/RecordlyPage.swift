@@ -368,7 +368,9 @@ private struct RecordlySourceSwitcher: View {
             .frame(height: 26)
             .background {
                 if selected {
-                    Capsule().fill(reduceTransparency ? Color(hex: 0x3A4150) : Color.white.opacity(0.16))
+                    Capsule()
+                        .fill(SelectionCapsule.fill(selected: true, reduceTransparency: reduceTransparency))
+                        .overlay(Capsule().strokeBorder(SelectionCapsule.stroke(selected: true), lineWidth: 1))
                         .matchedGeometryEffect(id: "segment", in: selection)
                 }
             }
@@ -379,6 +381,7 @@ private struct RecordlySourceSwitcher: View {
         .opacity(available ? (enabled || selected ? 1 : 0.6) : 0.4)
         .help(available ? "" : "Area recording isn't available yet.")
         .accessibilityLabel(Self.title(kind))
+        .accessibilityValue(SurfaceAffordance.spoken(selected))
         .accessibilityHint(available ? "" : "Not available yet")
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
@@ -418,22 +421,25 @@ private struct RecordlyDisplayLegend: View {
                 .font(TopBarStyle.label(11, .semibold)).foregroundStyle(Theme.cloudPrimary).lineLimit(1)
             Text(RecordlyDisplayChoice.size(display))
                 .font(TopBarStyle.label(10).monospacedDigit()).foregroundStyle(Theme.cloudSecondary).lineLimit(1)
-            if selected {
-                Image(systemName: "checkmark.circle.fill").font(.system(size: 11)).foregroundStyle(Theme.accent)
+            if SurfaceAffordance.showsCheck(selected: selected) {
+                Image(systemName: "checkmark.circle.fill").font(.system(size: 11)).foregroundStyle(Theme.cloudPrimary)
             }
         }
         .padding(.horizontal, 10).frame(height: 26)
-        .background(Capsule().fill(selected ? Theme.accent.opacity(reduceTransparency ? 0.4 : 0.18) : RecordlySurface.soft(reduceTransparency)))
-        .overlay(Capsule().strokeBorder(selected ? Theme.accent : Color.clear, lineWidth: 1))
+        .background(Capsule().fill(selected
+            ? SelectionCapsule.fill(selected: true, reduceTransparency: reduceTransparency)
+            : RecordlySurface.soft(reduceTransparency)))
+        .overlay(Capsule().strokeBorder(SelectionCapsule.stroke(selected: selected), lineWidth: 1))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(RecordlyDisplayChoice.spokenLabel(display, position: 0))
+        .accessibilityValue(SurfaceAffordance.spoken(selected))
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private func mainTag(_ selected: Bool) -> some View {
-        Text("Main").font(TopBarStyle.label(8, .bold)).foregroundStyle(selected ? Theme.storm : Theme.cloudSecondary)
+        Text("Main").font(TopBarStyle.label(8, .bold)).foregroundStyle(selected ? Theme.cloudPrimary : Theme.cloudSecondary)
             .padding(.horizontal, 5).padding(.vertical, 1.5)
-            .background(Capsule().fill(selected ? Theme.accent : Color.white.opacity(0.12)))
+            .background(Capsule().fill(selected ? Color.white.opacity(SurfaceAffordance.fill(selected: true)) : Color.white.opacity(0.12)))
     }
 
     private func chip(_ display: RecordlySourceSelection.CatalogSnapshot.Display, position: Int) -> some View {
@@ -444,9 +450,12 @@ private struct RecordlyDisplayLegend: View {
             HStack(spacing: 5) {
                 Text("\(position + 1)")
                     .font(TopBarStyle.label(9, .bold).monospacedDigit())
-                    .foregroundStyle(selected ? Theme.storm : Theme.cloudPrimary)
+                    .foregroundStyle(Theme.cloudPrimary)
                     .frame(width: 15, height: 15)
-                    .background(Circle().fill(selected ? Theme.accent : Color.white.opacity(0.14)))
+                    .background(Circle().fill(selected
+                        ? Color.white.opacity(SurfaceAffordance.fill(selected: true))
+                        : Color.white.opacity(0.14)))
+                    .overlay(Circle().strokeBorder(SelectionCapsule.stroke(selected: selected), lineWidth: 1))
                 VStack(alignment: .leading, spacing: 0) {
                     Text(RecordlyDisplayChoice.title(display, position: position))
                         .font(TopBarStyle.label(10, .semibold)).foregroundStyle(Theme.cloudPrimary).lineLimit(1)
@@ -456,16 +465,18 @@ private struct RecordlyDisplayLegend: View {
                 if display.isMain { mainTag(selected) }
             }
             .padding(.horizontal, 8).padding(.vertical, 4)
-            .shadow(color: Theme.accent.opacity(selected && !reduceTransparency ? 0.4 : 0), radius: 7)
             .background(RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .fill(selected ? Theme.accent.opacity(reduceTransparency ? 0.4 : 0.18) : RecordlySurface.soft(reduceTransparency)))
+                .fill(selected
+                    ? SelectionCapsule.fill(selected: true, reduceTransparency: reduceTransparency)
+                    : RecordlySurface.soft(reduceTransparency)))
             .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .strokeBorder(selected ? Theme.accent : Color.clear, lineWidth: 1))
+                .strokeBorder(SelectionCapsule.stroke(selected: selected), lineWidth: selected ? 1.5 : 1))
             .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
         }
         .buttonStyle(.plain)
         .disabled(!recordly.canChooseSource)
         .accessibilityLabel(RecordlyDisplayChoice.spokenLabel(display, position: position))
+        .accessibilityValue(SurfaceAffordance.spoken(selected))
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier("record.legend.display.\(position + 1)")
     }
@@ -475,6 +486,7 @@ private struct RecordlyDisplayLegend: View {
 
 private struct RecordlyWindowList: View {
     let recordly: RecordlyController
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
         switch recordly.pickerState {
@@ -526,16 +538,20 @@ private struct RecordlyWindowList: View {
                 let selected = recordly.isSelected(intent)
                 Button { recordly.selectSource(intent) } label: {
                     HStack(spacing: 6) {
-                        Image(systemName: selected ? "checkmark.circle.fill" : "macwindow")
+                        Image(systemName: SurfaceAffordance.showsCheck(selected: selected) ? "checkmark.circle.fill" : "macwindow")
                         VStack(alignment: .leading, spacing: 1) {
                             Text(displayTitle).font(TopBarStyle.label(10)).lineLimit(1)
                             Text("\(ownerLabel) \u{00B7} Window \(window.number)").font(TopBarStyle.label(9)).lineLimit(1)
                         }
                     }
-                    .foregroundStyle(selected ? Theme.accent : Theme.cloudSecondary)
+                    .foregroundStyle(selected ? Theme.cloudPrimary : Theme.cloudSecondary)
+                    .padding(.horizontal, 8).padding(.vertical, 4)
+                    .background(Capsule().fill(SelectionCapsule.fill(selected: selected, reduceTransparency: reduceTransparency)))
+                    .overlay(Capsule().strokeBorder(SelectionCapsule.stroke(selected: selected), lineWidth: 1))
                 }
                 .buttonStyle(.plain)
                 .disabled(window.number <= 0 || !window.isPresent || !recordly.canChooseSource)
+                .accessibilityValue(SurfaceAffordance.spoken(selected))
                 .accessibilityAddTraits(selected ? .isSelected : [])
                 .accessibilityIdentifier("record.source.window.\(window.number)")
             }
@@ -740,12 +756,14 @@ private struct RecordlyDisplayTile: View {
                 .help("Click to preview this display")
                 .accessibilityLabel(RecordlyDisplayChoice.spokenLabel(display, position: position))
                 .accessibilityHint("Refreshes the live still of this display")
+                .accessibilityValue(SurfaceAffordance.spoken(selected))
                 .accessibilityAddTraits(selected ? .isSelected : [])
                 .accessibilityIdentifier("record.source.display.\(position + 1)")
         } else {
             tile
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(RecordlyDisplayChoice.spokenLabel(display, position: position))
+                .accessibilityValue(SurfaceAffordance.spoken(selected))
                 .accessibilityAddTraits(selected ? .isSelected : [])
                 .accessibilityIdentifier("record.source.display.\(position + 1)")
         }
@@ -753,19 +771,18 @@ private struct RecordlyDisplayTile: View {
 
     private var tile: some View {
         let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
-        let outline = selected ? (live ? Color.white.opacity(0.35) : Theme.accent) : Color.white.opacity(0.2)
+        let outline = selected ? SelectionCapsule.stroke(selected: true) : Color.white.opacity(0.2)
         return ZStack {
-            shape.fill(selected ? Theme.accent.opacity(0.30) : Color.white.opacity(0.07))
+            shape.fill(selected ? Color.white.opacity(SurfaceAffordance.fill(selected: true)) : Color.white.opacity(0.07))
             if selected, let thumbnail {
                 Image(decorative: thumbnail, scale: 1).resizable().scaledToFill()
                     .frame(width: size.width, height: size.height).clipShape(shape)
                     .transition(.opacity)
             }
             label
-            shape.strokeBorder(outline, lineWidth: selected ? 2 : 1)
+            shape.strokeBorder(outline, lineWidth: selected ? (live ? 2.5 : 2) : 1)
         }
         .frame(width: size.width, height: size.height)
-        .shadow(color: Theme.accent.opacity(selected && !live ? 0.55 : 0), radius: 10)
         .contentShape(shape)
         .animation(reduceMotion ? .easeInOut(duration: Motion.crossfadeDuration) : .spring(response: 0.3, dampingFraction: 0.85), value: selected)
     }
@@ -864,10 +881,16 @@ private struct RecordlyControlRow: View {
     }
 
     private func enabled(_ visual: RecordlyControlVisual) -> Bool {
+        RecordAffordance.enabled(affordancePhase(visual), canRecord: recordly.canRecord)
+    }
+
+    private func affordancePhase(_ visual: RecordlyControlVisual) -> RecordAffordance.Phase {
         switch visual {
-        case .idle: recordly.canRecord
-        case .countdown, .starting, .recording: true
-        case .stopping: false
+        case .idle: .idle
+        case .countdown: .countdown
+        case .starting: .starting
+        case .recording: .recording
+        case .stopping: .stopping
         }
     }
 
@@ -882,13 +905,9 @@ private struct RecordlyControlRow: View {
     }
 
     private func headline(_ visual: RecordlyControlVisual) -> String {
-        switch visual {
-        case .idle: "Record"
-        case .countdown(let n): "Starting in \(n)"
-        case .starting: "Starting"
-        case .recording: "Stop"
-        case .stopping: "Saving"
-        }
+        let remaining: Int
+        if case .countdown(let n) = visual { remaining = n } else { remaining = 0 }
+        return RecordAffordance.headline(affordancePhase(visual), remaining: remaining)
     }
 
     private func caption(_ visual: RecordlyControlVisual) -> String {
@@ -905,7 +924,7 @@ private struct RecordlyControlRow: View {
 }
 
 /// The round glass capture control. Idle: white ring and a filled dot. Countdown: a ring draws around the digits.
-/// Recording: the dot morphs into a rounded square. Red only appears while capturing.
+/// Recording: the dot becomes a red stop square. Saving is the same square in the quiet primary tone.
 struct RecordlyCaptureControl: View {
     let visual: RecordlyControlVisual
     let enabled: Bool
@@ -1004,12 +1023,22 @@ struct RecordlyCaptureControl: View {
         }
     }
 
+    private var affordancePhase: RecordAffordance.Phase {
+        switch visual {
+        case .idle: .idle
+        case .countdown: .countdown
+        case .starting: .starting
+        case .recording: .recording
+        case .stopping: .stopping
+        }
+    }
+
     private var shapeColor: Color {
+        if RecordAffordance.usesRecordingRed(affordancePhase) { return TopBarStyle.rec }
         switch visual {
         case .idle: enabled ? Theme.cloudPrimary : Color.white.opacity(0.3)
-        case .starting, .countdown: Theme.cloudPrimary.opacity(0.5)
-        case .recording: TopBarStyle.rec
-        case .stopping: TopBarStyle.rec.opacity(0.5)
+        case .stopping: Theme.cloudPrimary.opacity(0.55)
+        default: Theme.cloudPrimary.opacity(0.5)
         }
     }
 
@@ -1021,7 +1050,9 @@ struct RecordlyCaptureControl: View {
                 Circle().fill(Theme.cloudPrimary).frame(width: 30, height: 30)
                     .opacity(visual == .idle && idleSymbol == nil ? (enabled ? 1 : 0.3) : 0)
                 RoundedRectangle(cornerRadius: 6, style: .continuous).fill(TopBarStyle.rec).frame(width: 20, height: 20)
-                    .opacity(visual == .recording ? 1 : (visual == .stopping ? 0.5 : 0))
+                    .opacity(RecordAffordance.usesRecordingRed(affordancePhase) ? 1 : 0)
+                RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Theme.cloudPrimary.opacity(0.55)).frame(width: 20, height: 20)
+                    .opacity(RecordAffordance.glyph(affordancePhase) == .quietSquare ? 1 : 0)
             } else {
                 RoundedRectangle(cornerRadius: shapeRadius, style: .continuous)
                     .fill(shapeColor).frame(width: shapeSide, height: shapeSide)
@@ -1376,15 +1407,19 @@ private struct RecordlyChip: View {
     var body: some View {
         Button(action: action) {
             Text(title).font(TopBarStyle.label(10, .semibold))
+                .foregroundStyle(selected ? Theme.cloudPrimary : Theme.cloudSecondary)
                 .padding(.horizontal, 8).padding(.vertical, 4)
-                .background(selected ? TopBarStyle.rec.opacity(0.25) : Color.white.opacity(0.08))
-                .clipShape(Capsule())
+                .background(Capsule().fill(selected
+                    ? Color.white.opacity(SurfaceAffordance.fill(selected: true))
+                    : Color.white.opacity(0.08)))
+                .overlay(Capsule().strokeBorder(SelectionCapsule.stroke(selected: selected), lineWidth: 1))
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
         .opacity(enabled ? 1 : 0.45)
         .help(enabled ? "" : disabledHelp)
         .accessibilityLabel(title)
+        .accessibilityValue(SurfaceAffordance.spoken(selected))
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
