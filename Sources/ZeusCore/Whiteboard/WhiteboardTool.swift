@@ -151,7 +151,7 @@ public struct WhiteboardMark: Equatable, Sendable, Identifiable {
         case .ellipse:
             return ellipseContains(point) || outlineDistance(point) <= slop
         case .diamond:
-            return diamondContains(point)
+            return diamondContains(point, slop: slop)
         case .ink:
             return polylineDistance(points.isEmpty ? [start] : points, to: point) <= slop
         case .line, .arrow:
@@ -171,14 +171,15 @@ public struct WhiteboardMark: Equatable, Sendable, Identifiable {
         return nx * nx + ny * ny <= 1
     }
 
-    private func diamondContains(_ point: InkToolPoint) -> Bool {
+    private func diamondContains(_ point: InkToolPoint, slop: Double) -> Bool {
         let box = bounds
         let rx = box.width / 2
         let ry = box.height / 2
         guard rx > 0.1, ry > 0.1 else { return false }
         let nx = abs(point.x - (box.minX + box.maxX) / 2) / rx
         let ny = abs(point.y - (box.minY + box.maxY) / 2) / ry
-        return nx + ny <= 1
+        let band = max(0, slop) / min(rx, ry)
+        return nx + ny <= 1 + band
     }
 
     private func outlineDistance(_ point: InkToolPoint) -> Double {
@@ -386,6 +387,9 @@ public struct WhiteboardToolSession: Sendable {
             marks = baselineMarks()
             if pushedThisGesture, undoStack.last == marks { undoStack.removeLast() }
         }
+        if phase == .placingText {
+            finishEditing(commit: true)
+        }
         draft = nil
         marquee = nil
         baselines = [:]
@@ -440,6 +444,7 @@ public struct WhiteboardToolSession: Sendable {
     }
 
     private mutating func placeText(at point: InkToolPoint) {
+        if editingMarkID != nil { finishEditing(commit: true) }
         pushUndo(marks)
         pushedThisGesture = true
         let mark = WhiteboardMark(id: makeID(), tool: .text, start: point, end: point, style: style)
@@ -481,6 +486,9 @@ public struct WhiteboardToolSession: Sendable {
         }
         marks.removeAll { $0.hit(point, slop: slop) }
         selection.removeAll { id in !marks.contains { $0.id == id } }
+        if let editingMarkID, !marks.contains(where: { $0.id == editingMarkID }) {
+            self.editingMarkID = nil
+        }
     }
 
     private func topHit(_ point: InkToolPoint) -> String? {
@@ -495,7 +503,7 @@ public struct WhiteboardToolSession: Sendable {
         }
         if commit, marks[index].tool == .text, marks[index].text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             marks.remove(at: index)
-            if pushedThisGesture, undoStack.last == marks { undoStack.removeLast() }
+            if undoStack.last == marks { undoStack.removeLast() }
             selection.removeAll { $0 == id }
         }
         editingMarkID = nil

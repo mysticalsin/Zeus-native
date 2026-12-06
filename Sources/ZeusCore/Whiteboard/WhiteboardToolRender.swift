@@ -39,7 +39,7 @@ public enum WhiteboardToolRender {
 
     /// A fill that would hide the desktop is not a tool. Callers drop it.
     public static func isOpaquePaper(_ command: WhiteboardDrawCommand, width: Double, height: Double) -> Bool {
-        guard case .fill(let points, _, let alpha) = command, alpha >= 0.9, width > 0, height > 0 else { return false }
+        guard case .fill(let points, _, let alpha) = command, alpha > 0, width > 0, height > 0 else { return false }
         let xs = points.map(\.x)
         let ys = points.map(\.y)
         guard let minX = xs.min(), let maxX = xs.max(), let minY = ys.min(), let maxY = ys.max() else { return false }

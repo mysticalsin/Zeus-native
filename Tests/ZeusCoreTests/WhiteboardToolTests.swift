@@ -176,6 +176,17 @@ struct WhiteboardToolTests {
     }
 
     @Test func aFullCanvasPaperFillIsDropped() {
+        let wash = WhiteboardDrawCommand.fill(
+            points: [
+                .init(x: 0, y: 0), .init(x: 120, y: 0), .init(x: 120, y: 80), .init(x: 0, y: 80),
+            ],
+            color: .blue,
+            alpha: 0.4
+        )
+        #expect(WhiteboardToolRender.isOpaquePaper(wash, width: 120, height: 80))
+        let washed = harness.render([.clearBackdrop, wash], width: 120, height: 80)
+        #expect(washed.paperFillsDropped == 1)
+        #expect(washed.inkPixels == 0)
         let paper = WhiteboardDrawCommand.fill(
             points: [
                 .init(x: 0, y: 0), .init(x: 120, y: 0), .init(x: 120, y: 80), .init(x: 0, y: 80),
@@ -218,6 +229,60 @@ struct WhiteboardToolTests {
         #expect(session.marks[0].style.color == .blue)
         #expect(session.marks[0].style.dash == .solid)
         #expect(session.marks[0].style.weight == 2)
+    }
+
+    @Test func diamondStrokeOutsideTheFillStillHits() {
+        var session = WhiteboardToolSession(tool: .diamond)
+        session.reduceMotion = true
+        draw(&session, from: .init(x: 20, y: 20), to: .init(x: 80, y: 80))
+        let mark = session.marks[0]
+        let onEdge = InkToolPoint(x: 65, y: 35)
+        let justOutside = InkToolPoint(x: 67.1, y: 32.9)
+        let boxCorner = InkToolPoint(x: 20, y: 20)
+        #expect(mark.hit(onEdge, slop: 6))
+        #expect(mark.hit(justOutside, slop: 6))
+        #expect(!mark.hit(boxCorner, slop: 6))
+        session.selectTool(.eraser)
+        session.begin(justOutside)
+        session.end(justOutside)
+        #expect(session.marks.isEmpty)
+    }
+
+    @Test func escapeDropsAnEmptyTextMark() {
+        var session = WhiteboardToolSession(tool: .text)
+        session.begin(.init(x: 12, y: 12))
+        #expect(session.marks.count == 1)
+        let cancelled = session.handleKey("\u{1b}")
+        #expect(cancelled)
+        #expect(session.marks.isEmpty)
+        #expect(!session.canUndo)
+        session.begin(.init(x: 20, y: 20))
+        session.end(.init(x: 20, y: 20))
+        session.begin(.init(x: 40, y: 40))
+        session.end(.init(x: 40, y: 40))
+        #expect(session.marks.count == 1)
+        #expect(session.marks[0].start.x == 40)
+    }
+
+    @Test func marqueeSelectsBothShapesAndADragMovesThem() {
+        var session = WhiteboardToolSession(tool: .rect)
+        session.reduceMotion = true
+        draw(&session, from: .init(x: 10, y: 10), to: .init(x: 40, y: 30))
+        session.selectTool(.ellipse)
+        draw(&session, from: .init(x: 50, y: 12), to: .init(x: 90, y: 40))
+        session.selectTool(.selection)
+        session.begin(.init(x: 0, y: 0))
+        session.move(.init(x: 100, y: 50))
+        session.end(.init(x: 100, y: 50))
+        #expect(session.selection.count == 2)
+        let before = session.marks.map(\.start)
+        session.begin(.init(x: 20, y: 20))
+        session.move(.init(x: 30, y: 28))
+        session.end(.init(x: 30, y: 28))
+        #expect(session.marks[0].start.x == before[0].x + 10)
+        #expect(session.marks[1].start.x == before[1].x + 10)
+        session.undo()
+        #expect(session.marks[0].start.x == before[0].x)
     }
 
     private func draw(_ session: inout WhiteboardToolSession, from start: InkToolPoint, to end: InkToolPoint) {

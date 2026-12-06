@@ -88,6 +88,7 @@ struct WhiteboardToolPalette: View {
                     .help("\(tool.title) (\(tool.shortcut))")
                     .accessibilityLabel(tool.title)
                     .accessibilityHint(tool.shortcut)
+                    .accessibilityAddTraits(session.tool == tool ? .isSelected : [])
                 }
             }
             HStack(spacing: 6) {

@@ -182,7 +182,7 @@ public enum InkToolSketch {
         let wing = head * 0.62
         let left = InkToolPoint(x: base.x + -dy * wing, y: base.y + dx * wing)
         let right = InkToolPoint(x: base.x - -dy * wing, y: base.y - dx * wing)
-        let shaft = bowed(start, base, seed: seed(for: "arrow"), reduceMotion: reduceMotion)
+        let shaft = bowed(start, base, seed: seed(for: "arrow-\(start.x),\(start.y),\(end.x),\(end.y)"), reduceMotion: reduceMotion)
         var path = stroked(shaft, closed: false, style: style, reduceMotion: reduceMotion)
         path.fill = [end, left, right]
         path.fillAlpha = 1
