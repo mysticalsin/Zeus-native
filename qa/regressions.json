@@ -9557,6 +9557,16 @@
       }
     },
     {
+      "id": "REG-1522",
+      "failure": "The Record page went back to a scrolling source list beside a fixed preview, so options, notices and the start/stop control no longer stayed in the preferred fixed grid.",
+      "features": ["F08"],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_source_lint.py",
+        "function": "test_record_page_keeps_the_preferred_fixed_grid"
+      }
+    },
+    {
       "id": "REG-1416",
       "failure": "A model clear or remove deleted objects the person owned when the event claimed a user origin.",
       "features": ["F09"],
@@ -9574,6 +9584,46 @@
       "guard": {
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
+      }
+    },
+    {
+      "id": "REG-1520",
+      "failure": "The closed music bar hid while a track was paused and had no play control the pointer could press on a hardware notch.",
+      "features": ["F13"],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MusicBarTransportTests.swift",
+        "function": "musicBarStaysWhileATrackIsPaused"
+      }
+    },
+    {
+      "id": "REG-1521",
+      "failure": "A volume change still opened the notch volume HUD when the stored switch was on.",
+      "features": ["F13"],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/SystemHUDTests.swift",
+        "function": "notchVolumeHUDStaysOffEvenWhenTheSwitchReadsOn"
+      }
+    },
+    {
+      "id": "REG-1523",
+      "failure": "A media key Zeus posted cleared its in-flight flag in the key-up turn, so the Music launch blocker swallowed that key-up.",
+      "features": ["F13"],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MusicBarTransportTests.swift",
+        "function": "thePressStaysInFlightPastTheKeyUp"
+      }
+    },
+    {
+      "id": "REG-1524",
+      "failure": "Starting a capture hid the live capsule and treated that phase like idle.",
+      "features": ["F08"],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/RecordlyVisualsTests.swift",
+        "function": "startingShowsTheLiveCapsuleWithoutTheRedFrame"
       }
     }
   ]

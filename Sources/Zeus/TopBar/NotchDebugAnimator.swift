@@ -18,10 +18,11 @@ enum NotchDebugAnimator {
 
     static func run(_ name: String, topBar: TopBarModel, avatar: AvatarStatus = .shared) -> Bool {
         switch name {
-        case "volume": topBar.presentSystemHUDForDebug(.volume, value: 0.75, muted: false)
+        case "volume", "mute":
+            // The notch volume HUD and the mute pulse are retired. The names stay so a debug ask does not fail.
+            break
         case "brightness": topBar.presentSystemHUDForDebug(.brightness, value: 0.75, muted: false)
         case "keyboard": topBar.presentSystemHUDForDebug(.keyboardBacklight, value: 0.6, muted: false)
-        case "mute": topBar.presentSystemHUDForDebug(.volume, value: 0, muted: true)
         case "thinking", "spark":
             // The mascot's thinking pose (with its sway) in the wings, and the sky-blue working light.
             avatar.flash(.thinking, for: 4)

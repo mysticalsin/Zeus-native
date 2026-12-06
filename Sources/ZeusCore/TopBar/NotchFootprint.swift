@@ -79,12 +79,16 @@ public struct ClosedWingsFacts: Hashable, Sendable {
     public var hasLights: Bool
     public var hasLiveActivity: Bool
     public var extraWidth: CGFloat
+    /// The closed window takes the pointer on a hardware notch and the pill. The music bar sets this
+    /// so play and pause can be pressed. Other wings stay click-through.
+    public var acceptsPointer: Bool
 
-    public init(kindIsNone: Bool, hasLights: Bool, hasLiveActivity: Bool, extraWidth: CGFloat) {
+    public init(kindIsNone: Bool, hasLights: Bool, hasLiveActivity: Bool, extraWidth: CGFloat, acceptsPointer: Bool = false) {
         self.kindIsNone = kindIsNone
         self.hasLights = hasLights
         self.hasLiveActivity = hasLiveActivity
         self.extraWidth = extraWidth
+        self.acceptsPointer = acceptsPointer
     }
 
     /// A top bar with nothing to show: no wing kind, no light, no live activity.
@@ -202,11 +206,39 @@ public enum NotchFootprintRules {
         return NotchOpenRules.clickZone(screenFrame: screenFrame, notchSize: size, topOffset: topOffset)
     }
 
-    /// Whether the window takes the mouse at a point: only for a closed drawn notch, on its body. The top edge
-    /// counts and the bottom does not, as in `GlanceTopBar.inHoverZone`.
+    /// The play control is the right wing of the music bar. A click there is the transport press, so it
+    /// does not also open the panel. The notch gap and the left wing still can.
+    public static func isMusicBarTransportPress(_ footprint: NotchFootprint, point: CGPoint, screenFrame: CGRect,
+                                                topOffset: CGFloat, wings: ClosedWingsFacts?) -> Bool {
+        guard let wings, wings.acceptsPointer, wings.showsWings else { return false }
+        let body = bodyRect(footprint, screenFrame: screenFrame, topOffset: topOffset, wings: wings)
+        let hasNotch = !footprint.isPill
+        let shoulder: CGFloat = hasNotch && !wings.kindIsNone ? 8 : 0
+        let geometry = NotchClosedBodyLayout.closedWingGeometry(
+            notchWidth: hasNotch ? footprint.wingBase : NotchClosedBodyLayout.noNotchGap,
+            shoulder: shoulder, extra: wings.extraWidth)
+        let rightMin = body.midX + geometry.rightWing.lowerBound
+        return point.x >= rightMin && point.x <= body.maxX && point.y > body.minY && point.y <= body.maxY
+    }
+
+    /// Whether the window takes the mouse at a point. A closed drawn notch takes it on its body. A hardware
+    /// notch and the pill stay click-through until the wings ask for the pointer (the music bar), and then
+    /// only on that same body. The top edge counts and the bottom does not, as in `GlanceTopBar.inHoverZone`.
     public static func takesMouse(_ footprint: NotchFootprint, closed: Bool, point: CGPoint, screenFrame: CGRect,
                                   topOffset: CGFloat, wings: ClosedWingsFacts?) -> Bool {
-        guard closed, case .drawn = footprint else { return false }
+        guard closed else { return false }
+        let onBody = pointIsOnClosedBody(footprint, point: point, screenFrame: screenFrame, topOffset: topOffset, wings: wings)
+        switch footprint {
+        case .drawn:
+            return onBody
+        case .hardware, .pill:
+            guard wings?.acceptsPointer == true else { return false }
+            return onBody
+        }
+    }
+
+    private static func pointIsOnClosedBody(_ footprint: NotchFootprint, point: CGPoint, screenFrame: CGRect,
+                                            topOffset: CGFloat, wings: ClosedWingsFacts?) -> Bool {
         let body = bodyRect(footprint, screenFrame: screenFrame, topOffset: topOffset, wings: wings)
         return abs(point.x - body.midX) <= body.width / 2 && point.y > body.minY && point.y <= body.maxY
     }

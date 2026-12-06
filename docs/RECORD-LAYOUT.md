@@ -3,8 +3,8 @@
 The Record page lives in the open top bar: 870 pt wide, a 236 pt page, so about 806 x 208 pt of room
 inside the card (`RecordlyPageLayout.innerHeight`). The old layout stacked the source list, notices and
 option chips in a scrolling column next to a fixed 340 pt preview, so windows and notices pushed the
-options out of view. The new layout fits that room with no scroll view, and a double click on a source
-opens a setup screen of its own.
+options out of view. The new layout fits that room with no scroll view. A click on a display,
+or a double click on a window, opens a setup screen of its own.
 
 ## Grid screen (default)
 
@@ -13,7 +13,7 @@ opens a setup screen of its own.
 | [Display | Window | Area]                         (permission pill, or nothing)        |  header 30
 +------------------------------------------------------+---------------------------------+
 | stage (glass frame, dims and counts down)            | options                         |
-|                                                      | [Microphone Soon] [System audio]|
+|                                                      | [Microphone]      [System audio]|
 |  Display: the monitors to scale, main one selected   | [Camera Soon]     [Cursor zoom] |
 |  Window:  a grid of window tiles, 3 rows,            |                                 |
 |           paged with  < 1 / 3 >  when they overflow  | notice slot (2 lines, tooltip)  |
@@ -24,17 +24,17 @@ opens a setup screen of its own.
                       flexible                                   264
 ```
 
-While recording, the options and notice slot are replaced by the live capsule (dot, timer, meters).
+While starting, recording, or saving, the options and notice slot are replaced by the live capsule. The dot and the timer are red only while a recording is running. Meters appear only then.
 The capture control stays in the same place in every state.
 
-## Detail screen (double click on a source)
+## Detail screen (a display click, or a window double click)
 
 ```
 +----------------------------------------------------------------------------------------+
 | [< Back]  Record this window                               Owner app, Window 123       |  header 30
 +------------------------------------+---------------------------------------------------+
 | preview (glass frame)              | options                                           |
-|  display: live thumbnail           | [Microphone Soon] [System audio]                  |
+|  display: live thumbnail           | [Microphone]      [System audio]                  |
 |  window: window glyph, title,      | [Camera Soon]     [Cursor zoom]                   |
 |          owner                     | notice slot                                       |
 |  countdown numeral, live frame     | (O)  Record   Records "Window title"              |
@@ -93,7 +93,7 @@ Snapshots never use a scroll view (ImageRenderer cannot draw one).
 | Window list (load, loading + cancel, stale, denied, failed, refresh) | window tile grid with the same states and buttons, pager and Refresh at the bottom |
 | Permission banner | header pill (grid), notice slot (detail) |
 | Display, action, selection and failure notices, Try again | notice slot, 2 lines, full text in the tooltip |
-| Microphone (soon), System audio, Camera bubble (soon), Cursor zoom | options grid, both screens |
+| Microphone, System audio, Camera bubble (soon), Cursor zoom | options grid, both screens |
 | Capture control, headline and caption | bottom of the side column, both screens |
 | Countdown (numeral, ring, Esc to cancel) | stage or preview, and the control |
 | Live capsule (timer, meters) | side column while capturing |

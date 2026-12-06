@@ -4,7 +4,7 @@ Source: a reference app (build 26) from app-71mb.dmg, studied on the box: the fr
 
 Sidebar (the reference app order): General, Appearance, Notifications, Sounds, Voice, Dictation, Shortcut, Integrations, Permissions, Privacy, Interview, iPhone, Diagnostics, License. The Assistant (ChatGPT sign-in) strings exist but have no sidebar icon in 0.3.1.
 
-**Coverage:** 327 of 327 the reference app options are in Zeus Settings with a matching control (100% of all, 100% of the 327 in scope). 318 are wired to real behaviour (97%). 9 are labelled stubs with a TODO. 0 are excluded.
+**Coverage:** 327 of 327 the reference app options are in Zeus Settings with a matching control (100% of all, 100% of the 327 in scope). 316 are wired to real behaviour (96%). 11 are labelled stubs with a TODO. 0 are excluded.
 
 **Before this round:** has 19, partial 27, missing 276.
 
@@ -80,12 +80,12 @@ Status key: **live** wired this round, **custom** an existing hand-built Zeus ro
 | Everyday lights | Case-key lights (Caps Lock and Shift) | toggle | on | Caps Lock flashes the outline. | partial | live | `lights.capsLock` | Caps Lock flash and the Shift-held-alone crest, both live (Shift needs Accessibility access). |
 | Everyday lights | Shortcut peeks (cut, undo, save, print...) | toggle | on | Shows cards for command shortcuts. Requires Accessibility access. | missing | live | `lights.shortcutPeeks` | Key monitoring waits until Accessibility access is granted in Settings > Permissions. |
 | Everyday lights | Green gauge when plugged in | toggle | on | Charge level outline on power changes. | partial | live | `lights.battery` | Gates charging and low-battery cues. |
-| Everyday lights | Volume HUD in the notch | toggle | off | Level glow and wings when output volume changes. | live | live | `lights.hud.volume` | CoreAudio listener; no permission needed. |
+| Everyday lights | Volume HUD in the notch | toggle | off | Level glow and wings when output volume changes. | live | stub | `lights.hud.volume` | Retired. A volume change does not open a notch HUD. |
 | Everyday lights | Brightness HUD in the notch | toggle | on | Level glow when built-in brightness changes. | live | live | `lights.hud.brightness` | DisplayServices polling; keys accelerate when Accessibility is on. |
 | Everyday lights | Keyboard backlight HUD | toggle | on | Level glow when keyboard illumination changes. | live | live | `lights.hud.keyboard` | Skipped on Macs without a backlight. |
-| Everyday lights | Mute pulse in the notch | toggle | on | Dim slash pulse when output is muted. | live | live | `lights.hud.mute` |  |
+| Everyday lights | Mute pulse in the notch | toggle | on | Dim slash pulse when output is muted. | live | stub | `lights.hud.mute` | Retired with the notch volume HUD. |
 | Everyday lights | Replace macOS volume and brightness HUD | toggle | off | Needs Accessibility in Settings > Permissions. Without it, both HUDs can show. | live | live | `lights.hud.replaceSystem` | CGEventTap consumes media keys when trusted. |
-| Everyday lights | Screen-edge glow on volume, brightness and keyboard-backlight HUDs | toggle | on | A glow runs around every screen edge and joins the notch, filled to the level. | missing | live | `lights.hud.screenEdge` | P0 item G. Click-through overlay above the menu bar on every display; fades in 120 ms, holds, fades out after about 1.2 s idle; respects Reduce Motion and Reduce Transparency. |
+| Everyday lights | Screen-edge glow on brightness and keyboard-backlight HUDs | toggle | on | A glow runs around every screen edge and joins the notch, filled to the level. | missing | live | `lights.hud.screenEdge` | P0 item G. Click-through overlay above the menu bar on every display; fades in 120 ms, holds, fades out after about 1.2 s idle; respects Reduce Motion and Reduce Transparency. Volume does not light it. |
 | Everyday lights | Ignore mic conflicts (debug) | toggle | - | For QA environments where Core Audio keeps reporting a stale recorder. | has | stub | `wake.ignoreMicConflicts` | Item 6 (Hey Zeus). Never shown. Read only in DEBUG builds (WakeWordController); release builds always keep the call guard. |
 | Everyday lights | Incoming rain alert | toggle | on | "Rain in X min" pill before a shower. | partial | live | `lights.rain` | Uses hourly forecast timing; suppresses repeat alerts for three hours after a shower starts. |
 | Everyday lights | Timer light gauge | toggle | on | Outline counts down a focus session. | partial | live | `lights.timer` | Gates the closed focus wings. |

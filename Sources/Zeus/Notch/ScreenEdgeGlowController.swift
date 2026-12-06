@@ -2,7 +2,7 @@ import SwiftUI
 import AppKit
 import ZeusCore
 
-/// P0 item G: on a volume, brightness or keyboard-backlight change (and mute), a glow runs around
+/// P0 item G: on a brightness or keyboard-backlight change, a glow runs around
 /// every screen's edge and joins the notch at the top, filled to the level. Click-through,
 /// borderless, above the menu bar, left out of screenshots and screen sharing, same shape as
 /// `EdgeWaveController`'s one-shot wave but level-driven and continuous across repeated key
@@ -35,8 +35,9 @@ final class ScreenEdgeGlowController {
     }
 
     /// Called alongside `TopBarModel.presentSystemHUD` for every real HUD change. `value`/`muted`
-    /// are the same inputs the notch's own light already uses.
+    /// are the same inputs the notch's own light already uses. Volume never lights this edge.
     func present(kind: SystemHUDKind, value: Double, muted: Bool, ignoreSettings: Bool = false) {
+        guard SystemHUDSettings.showsScreenEdgeGlow(kind) else { return }
         guard !TopBarStyle.isSnapshot else { return }
         if !ignoreSettings, !SettingsStore.shared.bool("lights.hud.screenEdge") { return }
         let now = Date()
