@@ -241,7 +241,7 @@ public enum ExplainSceneBuilder {
         if let top = best.first, best.filter({ $0.1 == top.1 }).count == 1 { return top.0 }
         if !best.isEmpty { return nil }
         if arrows.count == 1 { return arrows.first }
-        return arrows.first { $0.id == "direction-arrow" }
+        return nil
     }
 
     private static func kindHint(_ request: String) -> ExplanationGeometry.Kind? {
@@ -389,9 +389,10 @@ public struct ExplainScenePlayer: Equatable, Sendable {
                 for operation in cue.operations {
                     if case .animate(let id, let animation) = operation, let object = scene.objects[id] {
                         blends.append(Blend(id: id, property: animation.property, fromPosition: object.transform.position,
-                                            fromReveal: object.reveal, fromOpacity: object.style.opacity,
-                                            fromScale: object.transform.scale, to: animation.to,
-                                            duration: animation.duration, curve: animation.curve, onset: entry.onset))
+                                            fromRotation: object.transform.rotation, fromReveal: object.reveal,
+                                            fromOpacity: object.style.opacity, fromScale: object.transform.scale,
+                                            to: animation.to, duration: animation.duration, curve: animation.curve,
+                                            onset: entry.onset))
                     }
                     scene = try ExplanationSceneReducer.applyingOperations([operation], to: scene,
                                                                           resultingRevision: scene.revision + 1)
@@ -401,20 +402,21 @@ public struct ExplainScenePlayer: Equatable, Sendable {
         var latest: [String: Blend] = [:]
         for blend in blends { latest["\(blend.id).\(blend.property.rawValue)"] = blend }
         for blend in latest.values {
-            let unit = reduceMotion ? 1.0 : ExplanationMotionBlend.unit(elapsed: sample.presentationTime - blend.onset,
-                                                                       duration: blend.duration, curve: blend.curve)
+            let finished = reduceMotion || staticFallback
+            let unit = finished ? 1.0 : ExplanationMotionBlend.unit(elapsed: sample.presentationTime - blend.onset,
+                                                                   duration: blend.duration, curve: blend.curve)
             guard unit < 1, var object = scene.objects[blend.id] else { continue }
             switch blend.property {
             case .position:
                 object.transform.position = ExplanationMotionBlend.vector(blend.fromPosition, blend.to, unit: unit)
+            case .rotation:
+                object.transform.rotation = ExplanationMotionBlend.vector(blend.fromRotation, blend.to, unit: unit)
             case .strokeReveal:
                 object.reveal = blend.fromReveal + (blend.to.x - blend.fromReveal) * unit
             case .opacity:
                 object.style.opacity = blend.fromOpacity + (blend.to.x - blend.fromOpacity) * unit
             case .scale:
                 object.transform.scale = ExplanationMotionBlend.vector(blend.fromScale, blend.to, unit: unit)
-            case .rotation:
-                break
             }
             scene.objects[blend.id] = object
         }
@@ -438,6 +440,7 @@ public struct ExplainScenePlayer: Equatable, Sendable {
         var id: String
         var property: ExplanationAnimation.Property
         var fromPosition: ExplanationVector3
+        var fromRotation: ExplanationVector3
         var fromReveal: Double
         var fromOpacity: Double
         var fromScale: ExplanationVector3

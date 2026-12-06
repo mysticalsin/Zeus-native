@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1417",
+      "failure": "A partial path reveal used screen arc length, so a non-uniform scale shortened the visible stroke. Rotation jumped to its end pose. Static fallback kept the diagram unfinished until the clock moved. Several unnamed arrows were rewritten as direction-arrow. The fixture onset budget is now 0 seconds on the local arc-length prefix, an interpolated rotation, a finished static diagram at time zero, and no guess among unnamed arrows.",
+      "features": ["F09"],
+      "check": "portable-roadster-visuals",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
+        "function": "matrixBudgetsHoldOnTheFixtureHarness"
+      }
     }
   ]
 }

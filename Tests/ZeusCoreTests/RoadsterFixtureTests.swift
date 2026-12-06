@@ -109,12 +109,9 @@ import Testing
             if phrase.beatID == "ramp" { expected["ramp-draw"] = cursor }
             cursor += phrase.duration
         }
-        var maxError = 0.0
-        for (id, onset) in expected {
-            let scheduled = try #require(schedule.first { $0.cueID == id }).onset
-            maxError = max(maxError, abs(scheduled - onset))
-        }
-        #expect(maxError == 0)
+        let maxError = try #require(VisualCapabilityHarness.maxOnsetError(schedule, expected: expected))
+        #expect(VisualCapabilityBudgets.cueOnsetErrorSeconds == 0)
+        #expect(VisualCapabilityHarness.onsetWithinBudget(maxError))
         #expect(schedule.contains { $0.alignment == .phrase })
         player.clock.seek(to: upward.onset - 0.01)
         #expect(try player.frame().mark("thrust") == nil)
@@ -236,9 +233,15 @@ import Testing
     @Test func staticFallbackLabelsEveryCueAndShowsTheFinalDiagram() throws {
         var player = RoadsterPlayer(staticFallback: true)
         let cueCount = RoadsterFixture.buildEvents.reduce(0) { $0 + $1.cues.count }
+        #expect(player.clock.sample.presentationTime == VisualCapabilityBudgets.staticFallbackPresentationTime)
         let atZero = try player.frame()
         #expect(atZero.admitted.count == cueCount)
         #expect(atZero.admitted.allSatisfy { $0.alignment == .staticFallback && $0.onset == 0 })
+        #expect(atZero.mark("ramp-card")?.text == "ramp jump")
+        #expect(atZero.mark("hover-card")?.text == "hypothetical hover")
+        #expect(try player.admittedScene().objects["hover-card"]?.transform.scale == .one)
+        #expect(atZero.mark("thrust")?.kind == .arrow)
+        #expect(atZero.mark("ramp")?.points.count == 2)
         player.clock.seek(to: 30)
         let done = try player.frame()
         #expect(done.mark("ramp-card")?.text == "ramp jump")
@@ -269,5 +272,55 @@ import Testing
             return
         }
         #expect(reason.contains("path"))
+    }
+
+    @Test func matrixBudgetsHoldOnTheFixtureHarness() throws {
+        var scene = ExplanationScene(sessionID: RoadsterFixture.sessionID, sceneID: RoadsterFixture.sceneID,
+                                     canvasSize: .init(width: 640, height: 480))
+        scene.objects["stroke"] = ExplanationObject(
+            id: "stroke",
+            geometry: .init(kind: .path, points: [
+                .init(x: 0, y: 0, z: 0), .init(x: 100, y: 0, z: 0), .init(x: 100, y: 100, z: 0),
+            ]),
+            transform: .init(scale: .init(x: 4, y: 1, z: 1)),
+            accessibleDescription: "Scaled stroke.",
+            reveal: 0.5)
+        let tip = try #require(VisualPrimitiveRenderer.render(scene).mark("stroke")?.points.last)
+        #expect(tip.x == 400)
+        #expect(tip.y == 0)
+
+        let session = UUID(uuidString: "10000000-0000-4000-8000-0000000000c1")!
+        let turn = UUID(uuidString: "20000000-0000-4000-8000-0000000000c1")!
+        let sceneID = UUID(uuidString: "30000000-0000-4000-8000-0000000000c1")!
+        let bar = ExplanationObject(
+            id: "bar",
+            geometry: .init(kind: .path, points: [.init(x: 0, y: 0, z: 0), .init(x: 40, y: 0, z: 0)]),
+            accessibleDescription: "Bar that turns.")
+        let event = ExplanationEvent(
+            sessionID: session, turnID: turn, sceneID: sceneID, sequence: 0, baseRevision: 0, revision: 1,
+            beatID: "turn", speech: .init(chunkID: "turn-speech", text: "The bar turns."),
+            cues: [.init(id: "spin", anchor: .start, operations: [
+                .create(bar),
+                .animate(id: "bar", animation: .init(property: .rotation, to: .init(x: 0, y: 0, z: 1),
+                                                     duration: 1, curve: .linear)),
+            ])], isFinal: true)
+        let plan = ExplainScenePlan(request: "Turn the bar.", sessionID: session, turnID: turn, sceneID: sceneID,
+                                    canvas: .init(width: 320, height: 240), events: [event],
+                                    phrases: [.init(beatID: "turn", duration: 2)], subject: "bar", asked: "turn")
+        var player = ExplainScenePlayer(plan: plan)
+        #expect(try player.admittedScene().objects["bar"]?.transform.rotation.z == 0)
+        player.clock.seek(to: 0.5)
+        let midway = try #require(player.admittedScene().objects["bar"]?.transform.rotation.z)
+        #expect(abs(midway - 0.5) < 0.001)
+        player.clock.seek(to: 1)
+        #expect(try player.admittedScene().objects["bar"]?.transform.rotation.z == 1)
+
+        var crowded = try ExplainScenePlayer(plan: try #require(ExplainSceneBuilder.plan(for: "Explain how a lever lifts a load")))
+        crowded.clock.seek(to: 100)
+        var several = try crowded.admittedScene()
+        var spare = try #require(several.objects["direction-arrow"])
+        spare.id = "spare-arrow"
+        several.objects["spare-arrow"] = spare
+        #expect(ExplainSceneBuilder.followUp("make the arrow larger", on: several, baseRevision: several.revision) == nil)
     }
 }

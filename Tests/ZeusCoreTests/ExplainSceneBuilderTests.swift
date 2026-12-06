@@ -62,6 +62,11 @@ import Testing
         let follow = try #require(ExplainSceneBuilder.followUp("make the arrow larger", on: scene, baseRevision: scene.revision))
         let after = try ExplanationSceneReducer.applying(follow, to: scene, activeTurn: follow.turnID)
         #expect(after.objects["direction-arrow"]?.transform.scale.x == ExplainSceneBuilder.arrowScale)
+        var crowded = scene
+        var spare = try #require(scene.objects["direction-arrow"])
+        spare.id = "spare-arrow"
+        crowded.objects["spare-arrow"] = spare
+        #expect(ExplainSceneBuilder.followUp("make the arrow larger", on: crowded, baseRevision: crowded.revision) == nil)
         #expect(after.objects["mechanism-path"] == scene.objects["mechanism-path"])
         #expect(after.objects["subject-card"] == scene.objects["subject-card"])
         #expect(ExplainSceneBuilder.followUp("open the door", on: scene, baseRevision: scene.revision) == nil)

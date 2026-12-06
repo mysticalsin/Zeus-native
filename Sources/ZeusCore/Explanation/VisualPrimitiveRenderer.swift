@@ -1,7 +1,8 @@
 import Foundation
 
-/// Arc-length prefix of a polyline. The fraction is applied after the object's transform,
-/// so a non-uniform scale does not change which portion of the stroke is visible.
+/// Arc-length prefix of a polyline. The fraction is measured on the local points,
+/// and the object's transform is applied afterwards, so a non-uniform scale changes
+/// the drawn length and not which portion of the stroke is visible.
 public enum VisualPathMath {
     public static func length(_ points: [ExplanationVector3]) -> Double {
         zip(points, points.dropFirst()).reduce(0) { total, pair in
@@ -141,8 +142,8 @@ public enum VisualPrimitiveRenderer {
         guard object.style.opacity > 0, reveal > 0 else { return nil }
         switch object.geometry.kind {
         case .path, .arrow, .underline:
-            let mapped = (object.geometry.points ?? []).map { apply(object.transform, $0.x, $0.y) }
-            let shown = VisualPathMath.prefix(mapped, fraction: reveal)
+            let shown = VisualPathMath.prefix(object.geometry.points ?? [], fraction: reveal)
+                .map { apply(object.transform, $0.x, $0.y) }
             guard shown.count >= 2 else { return nil }
             let kind: VisualDrawMark.Kind = object.geometry.kind == .arrow ? .arrow : object.geometry.kind == .underline ? .underline : .path
             let headed = object.geometry.kind == .arrow || (object.geometry.kind == .path && object.text != nil)
