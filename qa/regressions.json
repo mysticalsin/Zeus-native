@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1417",
+      "failure": "The Message Zeus outline reported click-through as a constant, so a point on the field, the stroke, or the label had no hit, and a click could be treated as sending the draft.",
+      "features": ["F09"],
+      "check": "portable-voice-visual",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceVisualFixtureTests.swift",
+        "function": "aComposerClickPassesThroughAndDoesNotSend"
+      }
     }
   ]
 }
