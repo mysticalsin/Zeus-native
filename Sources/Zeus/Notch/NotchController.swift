@@ -1064,12 +1064,16 @@ final class NotchController {
         }
     }
 
-    /// Where the line sits, in screen coordinates: centred under the notch.
+    /// Where the capsule sits, in screen coordinates. The top matches the view, including an idle pill
+    /// whose body is shorter than the 30 pt bar.
     private func notificationLineRect(_ screen: NSScreen) -> CGRect {
-        let top = screen.frame.maxY - topOffset - NotchFootprintRules.closedBarHeight(footprint) - 6
-        // Room for the fanned stack and the hover actions, so the pointer stays on the capsule while it grows.
-        let height = AlertCapsule.actionHeight + 24
-        return CGRect(x: anchorFrame(screen).midX - AlertCapsule.width / 2, y: top - height, width: AlertCapsule.width, height: height)
+        let wings = topBar.map(ClosedWingsFacts.init(of:)) ?? .noWings
+        let body = NotchFootprintRules.closedHeight(footprint, wings: wings)
+        return AlertSurfaceFit.hitRect(
+            screenMaxY: screen.frame.maxY,
+            anchorMidX: anchorFrame(screen).midX,
+            closedBodyHeight: body,
+            topOffset: topOffset)
     }
 
     // MARK: Keyboard agent picker

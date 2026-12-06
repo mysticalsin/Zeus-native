@@ -71,9 +71,9 @@ private struct CollapseIntoNotch: ViewModifier {
 /// appears in order (icon, title, body, 60 ms apart) and a luminous edge sweeps around it once.
 /// Everything is a one-shot animation: after `AlertMotion.sweepDuration` the card owns no running animation.
 struct AlertCapsule: View {
-    static let width: CGFloat = 360
-    static let restHeight: CGFloat = 64
-    static let actionHeight: CGFloat = 104
+    static let width: CGFloat = AlertSurfaceFit.capsuleWidth
+    static let restHeight: CGFloat = AlertSurfaceFit.capsuleRestHeight
+    static let actionHeight: CGFloat = AlertSurfaceFit.capsuleActionHeight
     static let notchWidth: CGFloat = 185
     static let notchHeight: CGFloat = 32
 
@@ -104,31 +104,35 @@ struct AlertCapsule: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            HStack(spacing: 10) {
-                AlertAppIcon(bundleID: item.appID, size: 30)
+            HStack(spacing: AlertSurfaceFit.capsuleContentGap) {
+                AlertAppIcon(bundleID: item.appID, size: AlertSurfaceFit.capsuleIcon)
                     .modifier(Stagger(index: 0, on: settledLook, reduceMotion: reduceMotion))
                 VStack(alignment: .leading, spacing: 1) {
                     Text(item.title.isEmpty ? item.appName : item.title)
-                        .font(TopBarStyle.label(12.5, .semibold)).foregroundStyle(Theme.cloudPrimary).lineLimit(1)
+                        .font(TopBarStyle.label(12.5, .semibold)).foregroundStyle(Theme.cloudPrimary)
+                        .lineLimit(1).truncationMode(.tail)
                         .modifier(Stagger(index: 1, on: settledLook, reduceMotion: reduceMotion))
                     Text(item.body)
-                        .font(TopBarStyle.label(11.5, .regular)).foregroundStyle(Theme.cloudSecondary).lineLimit(1)
+                        .font(TopBarStyle.label(11.5, .regular)).foregroundStyle(Theme.cloudSecondary)
+                        .lineLimit(1).truncationMode(.tail)
                         .modifier(Stagger(index: 2, on: settledLook, reduceMotion: reduceMotion))
                 }
-                Spacer(minLength: 4)
-                badges.modifier(Stagger(index: 2, on: settledLook, reduceMotion: reduceMotion))
+                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                badges.fixedSize().modifier(Stagger(index: 2, on: settledLook, reduceMotion: reduceMotion))
             }
+            .allowsHitTesting(false)
             if showActions {
                 actionRow.transition(.opacity)
             }
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, AlertSurfaceFit.capsulePadding)
         .padding(.top, showActions ? 12 : 0)
         .frame(width: settledLook ? Self.width : Self.notchWidth, height: height, alignment: showActions ? .top : .center)
         .clipped()
         .alertGlass(accent: accent, radius: radius, lifted: showActions)
         .overlay { sweepLayer.allowsHitTesting(false) }
         .contentShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+        .onTapGesture { if AlertSurfaceFit.tapOpens(depth: depth) { actions.open(item.id) } }
         .offset(y: showActions ? -2 : 0)
         .animation(reduceMotion ? AlertStyle.crossfade(true) : AlertStyle.stretch, value: settledLook)
         .animation(reduceMotion ? AlertStyle.crossfade(true) : AlertStyle.stretch, value: showActions)
@@ -171,11 +175,15 @@ struct AlertCapsule: View {
         HStack(spacing: 6) {
             if AlertReply.supportsReply(item) {
                 AlertActionButton(title: "Reply", symbol: "arrowshape.turn.up.left.fill", tint: accent) { actions.reply(item.id) }
+                    .fixedSize(horizontal: true, vertical: false)
             }
             AlertActionButton(title: "Open", symbol: "arrow.up.forward.app.fill", tint: accent) { actions.open(item.id) }
+                .fixedSize(horizontal: true, vertical: false)
             AlertActionButton(title: "Snooze", symbol: "moon.zzz.fill", tint: nil) { actions.snooze(item.id) }
+                .fixedSize(horizontal: true, vertical: false)
             AlertActionButton(title: "Clear", symbol: "xmark", tint: nil) { actions.dismiss(item.id) }
                 .keyboardShortcut(.cancelAction)
+                .fixedSize(horizontal: true, vertical: false)
             Spacer(minLength: 0)
         }
     }
