@@ -23,6 +23,19 @@ private struct ExplanationOverlaySurface: View {
     }
 }
 
+/// Asks VoiceOver to speak a sentence at medium priority, so it waits out an answer
+/// already in progress. A post is not evidence that VoiceOver ran.
+@MainActor
+enum LiveMarkAnnouncement {
+    static func post(_ sentence: String) {
+        guard !sentence.isEmpty else { return }
+        NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [
+            .announcement: sentence,
+            .priority: NSAccessibilityPriorityLevel.medium.rawValue,
+        ])
+    }
+}
+
 /// Passive desktop drawing only. It never owns input, requests Accessibility access, starts
 /// capture, or sends actions to another app. Chat owns the separate interactive controls.
 @MainActor
@@ -41,6 +54,9 @@ final class ExplanationOverlay {
 
     var isVisible: Bool { panels.values.contains(where: \.isVisible) }
     var displayIDs: Set<UInt32> { Set(panels.keys) }
+    /// The sentence for the marks currently drawn. Empty when the overlay is hidden.
+    /// Posting it does not prove VoiceOver spoke.
+    private(set) var liveMarkSpeech = ""
     /// Own-process lifecycle fixtures inspect window policy without any capture or input.
     var ownedWindows: [NSWindow] { Array(panels.values) }
 
@@ -97,6 +113,7 @@ final class ExplanationOverlay {
            let surfaceModel = surfaceModels[display.displayID] {
             surfaceModel.size = size
             surfaceModel.layout = layout
+            noteSpeech(passiveScene, reduceMotion: reduceMotion)
             return true
         }
         hide()
@@ -124,7 +141,16 @@ final class ExplanationOverlay {
         captureID = capture.geometry.captureID
         invalidationObservation = observe()
         panel.orderFrontRegardless() // Nonactivating panel; never makeKey or activate another app.
+        noteSpeech(passiveScene, reduceMotion: reduceMotion)
         return true
+    }
+
+    /// Announces only when the drawn sentence changes. Hiding clears it without a second post.
+    private func noteSpeech(_ scene: ExplanationScene, reduceMotion: Bool) {
+        let next = LiveMarkSpeech.sentence(scene: scene, reduceMotion: reduceMotion)
+        guard next != liveMarkSpeech else { return }
+        liveMarkSpeech = next
+        LiveMarkAnnouncement.post(next)
     }
 
     func hide() {
@@ -135,6 +161,7 @@ final class ExplanationOverlay {
         panels.removeAll()
         surfaceModels.removeAll()
         captureID = nil
+        liveMarkSpeech = ""
         for panel in retiring { panel.orderOut(nil); panel.contentView = nil; panel.close() }
     }
 

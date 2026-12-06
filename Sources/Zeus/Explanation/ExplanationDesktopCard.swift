@@ -155,8 +155,13 @@ final class ExplanationDesktopCard {
         let shifted = ExplanationCardContentBuilder.applying(fit, to: scene)
         model.scene = shifted
         model.caption = input.caption
-        model.accessibilitySummary = shifted.objects.values.filter { $0.geometry.kind != .group }
-            .sorted { $0.id < $1.id }.map(\.accessibleDescription).joined(separator: ". ")
+        let reduced = Motion.reduced
+        model.reduceMotion = reduced
+        let spoken = LiveMarkSpeech.sentence(scene: shifted, reduceMotion: reduced)
+        if spoken != model.accessibilitySummary {
+            model.accessibilitySummary = spoken
+            LiveMarkAnnouncement.post(spoken)
+        }
     }
 
     // MARK: Windows
