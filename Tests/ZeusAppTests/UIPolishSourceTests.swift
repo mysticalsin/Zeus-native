@@ -96,6 +96,27 @@ struct UIPolishSourceTests {
         #expect(opener.contains("show(.panel)"))
     }
 
+    @Test func musicAndTheLastFourIconsUseHomesGrayPill() throws {
+        let view = try Self.source("Sources/Zeus/TopBar/TopBarViews.swift")
+        let start = try #require(view.range(of: "private func quickItem"))
+        let end = try #require(view.range(of: "private func item(", range: start.upperBound..<view.endIndex))
+        let block = String(view[start.lowerBound..<end.lowerBound])
+        #expect(block.contains("TabGraySelection.wearsHomePill"))
+        #expect(block.contains("TabGraySelection.iconOpacity"))
+        #expect(block.contains("GlanceTint.pill"))
+        #expect(block.contains(".isSelected"))
+        #expect(block.contains("reduceMotion ? [] : .frame"))
+        let quick = try #require(view.range(of: "private var dailyQuickTabs"))
+        let cluster = String(view[quick.lowerBound...].prefix(450))
+        for name in [".today", ".music", ".calendar", ".todo", ".weather"] {
+            #expect(cluster.contains(name))
+        }
+        let tint = try Self.source("Sources/Zeus/TopBar/GlanceHomeCards.swift")
+        #expect(tint.contains("TabGraySelection.red / 255"))
+        #expect(tint.contains("TabGraySelection.green / 255"))
+        #expect(tint.contains("TabGraySelection.blue / 255"))
+    }
+
     @Test func theSettingsDeepLinkOnlyOpensTheSettingsWindow() throws {
         let links = try Self.source("Sources/Zeus/App/DeepLinks.swift")
         let perform = try #require(links.range(of: "case .settings(let section):"))

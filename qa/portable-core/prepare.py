@@ -201,6 +201,10 @@ GROUPS = {
         core("Shortcut.swift", "ChatHotkey.swift", "VoiceKey.swift", "Voice/RightOptionHold.swift"),
         tests("RightOptionHoldTests"),
     ),
+    "tab-gray-selection": (
+        core("TopBar/TabGraySelection.swift"),
+        tests("TabGraySelectionTests"),
+    ),
     "buddy": (
         core("BuddyVisibility.swift", "Present/CompanionPointing.swift", "Present/CompanionMotion.swift", "Present/CompanionMotionBox.swift", "Present/CoordinateMapper.swift"),
         tests("CompanionPointingTests", "CompanionMotionTests"),

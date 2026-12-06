@@ -31,6 +31,13 @@
       "group": "agent-choice-dismiss"
     },
     {
+      "id": "portable-tab-gray-selection",
+      "kind": "portable",
+      "tier": "contract",
+      "scope": "Music and the four daily icons wear Home's measured gray pill when they are the open page. No window and no notch drawing.",
+      "group": "tab-gray-selection"
+    },
+    {
       "id": "portable-presentation",
       "kind": "portable",
       "tier": "contract",
@@ -9468,7 +9475,7 @@
         {
           "id": "F13.ui-polish",
           "check": "native-UIPolishSourceTests",
-          "acceptance": "Polish rules hold in the sources: hints wrap instead of cutting mid-word, pop-ups fit their longest option, the onboarding column stays top-left, initials fit the visible disc, the Take notes button stays on one line, the countdown scrim hides the script, and the open panel ignores the pointer leaving while VoiceOver drives. Source and pure helper checks; no window shown.",
+          "acceptance": "Polish rules hold in the sources: hints wrap instead of cutting mid-word, pop-ups fit their longest option, the onboarding column stays top-left, initials fit the visible disc, the Take notes button stays on one line, the countdown scrim hides the script, the open panel ignores the pointer leaving while VoiceOver drives, and Music plus the four daily icons use Home's gray pill when selected. Source and pure helper checks; no window shown.",
           "cases": [
             {
               "file": "Tests/ZeusAppTests/UIPolishSourceTests.swift",
@@ -9485,6 +9492,10 @@
             {
               "file": "Tests/ZeusAppTests/UIPolishSourceTests.swift",
               "function": "theOpenPanelIgnoresThePointerLeavingWhileVoiceOverDrives"
+            },
+            {
+              "file": "Tests/ZeusAppTests/UIPolishSourceTests.swift",
+              "function": "musicAndTheLastFourIconsUseHomesGrayPill"
             }
           ]
         },
@@ -9902,6 +9913,25 @@
             {
               "file": "Tests/ZeusAppTests/AboutPageTests.swift",
               "function": "githubLinkIsThePublicRepo"
+            }
+          ]
+        },
+        {
+          "id": "F13.tab-gray-selection",
+          "check": "portable-tab-gray-selection",
+          "acceptance": "Music and the four daily icons (Today, Calendar, To-do, Weather) wear Home's measured gray pill (53, 53, 55) and full-white glyph when they are the open page. An unselected logo stays at the quiet white. Home's own row pill is drawn separately from the same components. No notch window.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/TabGraySelectionTests.swift",
+              "function": "homePillIsTheMeasuredGray"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TabGraySelectionTests.swift",
+              "function": "musicAndTheLastFourWearThatGrayWhenSelected"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TabGraySelectionTests.swift",
+              "function": "anUnselectedOrOtherIconDoesNotWearIt"
             }
           ]
         }

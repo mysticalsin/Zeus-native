@@ -391,6 +391,7 @@ struct TopBarHeader: View {
 
     /// Daily-driver tabs kept one click away in the same capsule when omitted from the default row.
     /// To-do sits here with Music/Calendar/Weather so the checklist is not duplicated in the primary row.
+    /// Selecting Music or one of the four logos beside it wears Home's gray pill.
     private var dailyQuickTabs: [TopBarTab] {
         guard !TopBarStyle.isSnapshot else { return [] }
         let wanted: [TopBarTab] = [.today, .music, .calendar, .todo, .weather]
@@ -398,22 +399,32 @@ struct TopBarHeader: View {
     }
 
     private func quickItem(_ tab: TopBarTab, width: CGFloat = 24) -> some View {
-        Button {
+        let selected = topBar.selectedTab == tab
+        let wearsPill = TabGraySelection.wearsHomePill(tab: tab.rawValue, selected: selected)
+        return Button {
             topBar.selectedTab = tab
         } label: {
             Image(systemName: tab.symbol)
                 .font(.system(size: 12, weight: .semibold))
                 .symbolRenderingMode(.monochrome)
-                .foregroundStyle(Color.white.opacity(0.78))
+                .foregroundStyle(Color.white.opacity(TabGraySelection.iconOpacity(selected: selected)))
                 .frame(width: width, height: GlanceTopBar.selectedPill.height)
+                .background {
+                    if wearsPill {
+                        Capsule().fill(GlanceTint.pill)
+                            .overlay(Capsule().strokeBorder(GlanceTint.pillRim, lineWidth: 1))
+                            .matchedGeometryEffect(id: "pill", in: pill, properties: reduceMotion ? [] : .frame)
+                            .animation(Motion.page(reduceMotion: reduceMotion)?.delay(0.05), value: topBar.selectedTab)
+                    }
+                }
                 .contentShape(Capsule())
         }
         .buttonStyle(PressableStyle())
         .help(tab.help)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(tab.help)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityHint("Shows \(tab.title).")
+        .accessibilityAddTraits(wearsPill ? [.isButton, .isSelected] : .isButton)
+        .accessibilityHint(selected ? "" : "Shows \(tab.title).")
         .accessibilityIdentifier("notch.tab.\(tab.rawValue)")
         .accessibilityAction { topBar.selectedTab = tab }
     }

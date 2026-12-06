@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1417",
+      "failure": "Clicking Music or the four daily icons (Today, Calendar, To-do, Weather) left them as plain glyphs. Home's selected tab wears the measured gray pill (53, 53, 55) and a full-white glyph, and those five now use that same gray when they are the open page.",
+      "features": ["F13"],
+      "check": "portable-tab-gray-selection",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/TabGraySelectionTests.swift",
+        "function": "musicAndTheLastFourWearThatGrayWhenSelected"
+      }
     }
   ]
 }

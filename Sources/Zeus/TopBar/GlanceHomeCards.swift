@@ -67,8 +67,10 @@ enum GlanceTint {
     /// Capsule fill (19,19,21) and its 1 pt rim, lit at the top (56) and dim at the bottom (37).
     static let capsule = Color.black
     static let capsuleRim = LinearGradient(colors: [.white.opacity(0.16), .white.opacity(0.075)], startPoint: .top, endPoint: .bottom)
-    /// Selected pill (53,53,55) with a highlight along its top edge (96).
-    static let pill = Color(red: 53 / 255, green: 53 / 255, blue: 55 / 255)
+    /// Selected pill, Home's measured gray, with a highlight along its top edge (96).
+    static let pill = Color(red: TabGraySelection.red / 255,
+                            green: TabGraySelection.green / 255,
+                            blue: TabGraySelection.blue / 255)
     static let pillRim = LinearGradient(colors: [.white.opacity(0.21), .clear], startPoint: .top, endPoint: .center)
     /// The 30 pt "more" circle (24).
     static let more = Color.black
