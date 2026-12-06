@@ -14,17 +14,26 @@ struct VoiceRouteElevenGoogleTests {
             kokoroReady: true
         )
         #expect(UltronEngineRouter.chain(choice: .auto, availability: all).map(\.engine)
-                == [.elevenLabs, .gemini, .googleCloud, .kokoro, .system])
+                == [.kokoro, .elevenLabs, .gemini, .googleCloud, .system])
+
+        let cloudFallback = UltronEngineAvailability(
+            elevenLabsConfigured: true,
+            geminiConfigured: true,
+            googleCloudConfigured: true,
+            kokoroReady: false
+        )
+        #expect(UltronEngineRouter.chain(choice: .auto, availability: cloudFallback).map(\.engine)
+                == [.elevenLabs, .gemini, .googleCloud, .system])
 
         let elevenPaused = UltronEngineAvailability(
             elevenLabsConfigured: true,
             elevenLabsPaused: true,
             geminiConfigured: true,
             googleCloudConfigured: true,
-            kokoroReady: true
+            kokoroReady: false
         )
         #expect(UltronEngineRouter.chain(choice: .auto, availability: elevenPaused).map(\.engine)
-                == [.gemini, .googleCloud, .kokoro, .system])
+                == [.gemini, .googleCloud, .system])
 
         let geminiPaused = UltronEngineAvailability(
             elevenLabsConfigured: true,
@@ -32,10 +41,10 @@ struct VoiceRouteElevenGoogleTests {
             geminiConfigured: true,
             geminiPaused: true,
             googleCloudConfigured: true,
-            kokoroReady: true
+            kokoroReady: false
         )
         #expect(UltronEngineRouter.chain(choice: .auto, availability: geminiPaused).map(\.engine)
-                == [.googleCloud, .kokoro, .system])
+                == [.googleCloud, .system])
 
         let offline = UltronEngineAvailability(kokoroReady: true)
         #expect(UltronEngineRouter.chain(choice: .auto, availability: offline).map(\.engine)
@@ -58,7 +67,7 @@ struct VoiceRouteElevenGoogleTests {
 
         let missingGoogleCloud = UltronEngineAvailability(elevenLabsConfigured: true, geminiConfigured: true, kokoroReady: true)
         let fallback = UltronEngineRouter.chain(choice: .fixed(.googleCloud), availability: missingGoogleCloud)
-        #expect(fallback.map(\.engine) == [.elevenLabs, .gemini, .kokoro, .system])
+        #expect(fallback.map(\.engine) == [.kokoro, .elevenLabs, .gemini, .system])
         #expect(fallback[0].reason.contains("Google Cloud TTS chosen but no Google Cloud TTS key"))
     }
 

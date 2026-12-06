@@ -79,8 +79,8 @@ public enum PersonaSpeakStep: Equatable, Sendable {
     }
 }
 
-/// The speak order. Automatic prefers ElevenLabs, then Google Voice (Gemini, Google Cloud),
-/// then local Kokoro and Mac. With no cloud keys, automatic stays strictly local.
+/// The speak order. Automatic prefers local Kokoro when set up, then ElevenLabs and Google Voice
+/// (Gemini, Google Cloud) if configured, then the Mac voice. With no cloud keys, automatic stays strictly local.
 public enum PersonaSpeakRoute {
     /// Kokoro stays `am_michael` at 0.88. The Mac fallback stays at 0.92 of the default rate and pitch 0.82.
     /// `VoiceTurnController.voiced` still runs `PersonaCompliance.stripOminousHedges` and `UltronSpeechText.prepared`.
@@ -100,6 +100,9 @@ public enum PersonaSpeakRoute {
             if keys.elevenLabs { cloud.append(.elevenLabs) }
             if keys.gemini { cloud.append(.gemini) }
             if keys.googleCloud { cloud.append(.googleCloud) }
+            if keys.kokoroReady {
+                return [.synthetic, .kokoro] + cloud + [.mac]
+            }
             return cloud + local
         case .mac:
             return [.mac]

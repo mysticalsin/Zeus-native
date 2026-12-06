@@ -87,9 +87,9 @@ public struct UltronRouteDecision: Equatable, Sendable {
 
 /// Pure engine choice: no Keychain, no network. `Speaker` walks the chain until one speaks.
 public enum UltronEngineRouter {
-    /// Automatic order: ElevenLabs first, then Google Voice (Gemini TTS, Google Cloud TTS), then Kokoro, then Mac.
+    /// Automatic order: local Kokoro first, then ElevenLabs, Google Voice (Gemini TTS, Google Cloud TTS), then Mac.
     /// OpenAI and Chatterbox are used only when the owner picks them.
-    public static let autoOrder: [UltronEngine] = [.elevenLabs, .gemini, .googleCloud, .kokoro, .system]
+    public static let autoOrder: [UltronEngine] = [.kokoro, .elevenLabs, .gemini, .googleCloud, .system]
     public static let slowMs = 2_500
 
     public static func chain(choice: UltronEngineChoice, availability: UltronEngineAvailability,
@@ -146,7 +146,7 @@ public enum UltronEngineRouter {
                 reason: "auto: no cloud or local voice is ready; the deepest Mac voice with the Ultron effect"
             )]
         }
-        // ElevenLabs never drops behind another engine for latency; other engines above `slowMs` drop behind faster ones.
+        // Local Kokoro and ElevenLabs never drop behind slower fallback tiers; other cloud engines above `slowMs` drop behind faster ones.
         let ordered = orderByLatency(candidates, observedFirstAudioMs: observedFirstAudioMs)
         var decisions = ordered.enumerated().map { index, engine -> UltronRouteDecision in
             let reason = index == 0 ? "auto: \(engine.label)" : "auto fallback: \(engine.label)"
@@ -157,14 +157,14 @@ public enum UltronEngineRouter {
     }
 
     private static func orderByLatency(_ candidates: [UltronEngine], observedFirstAudioMs: [UltronEngine: Int]) -> [UltronEngine] {
-        var leading: [UltronEngine] = []
+        var pinned: [UltronEngine] = []
         var rest: [UltronEngine] = []
         for engine in candidates {
-            if engine == .elevenLabs { leading.append(engine) } else { rest.append(engine) }
+            if engine == .kokoro || engine == .elevenLabs { pinned.append(engine) } else { rest.append(engine) }
         }
         let fast = rest.filter { (observedFirstAudioMs[$0] ?? 0) <= slowMs }
         let slow = rest.filter { (observedFirstAudioMs[$0] ?? 0) > slowMs }
-        return leading + fast + slow
+        return pinned + fast + slow
     }
 
     private static func isCloud(_ engine: UltronEngine) -> Bool {
