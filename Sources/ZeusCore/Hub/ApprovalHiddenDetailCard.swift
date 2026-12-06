@@ -9,6 +9,14 @@ public enum ApprovalHiddenDetailCard {
     /// Accept is the filled primary. Deny stays the unfilled secondary beside it.
     public static let primaryTitle = acceptTitle
     public static let secondaryTitle = denyTitle
+    /// Width reserved for Accept, Deny, and Approve. The word stays a control beside the prompt,
+    /// not a caption squeezed until it clips. 12 pt semibold plus the button's horizontal padding.
+    public static let verdictMinWidth: CGFloat = 96
+
+    /// True when `title` is a whole verdict word that fits inside `verdictMinWidth`.
+    public static func verdictLabelFits(_ title: String) -> Bool {
+        !title.contains("…") && CGFloat(title.count) * 8 + 28 <= verdictMinWidth
+    }
     public static let body = "Details hidden. Accept or Deny here."
     public static let meetingBody = "Details hidden (Meeting mode). Accept or Deny here."
     /// Extra height reserved for the compact two-row privacy card (notice + buttons) so the countdown

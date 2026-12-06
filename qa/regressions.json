@@ -9567,6 +9567,16 @@
       }
     },
     {
+      "id": "REG-1520",
+      "failure": "A Claude Code failure notice was flattened and cut to a short line before the card could show it, and Accept, Deny, and Approve had no reserved width so the word could be squeezed off the prompt.",
+      "features": ["F13"],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AgentFailureNoticeTests.swift",
+        "function": "aFailureNoticeThatFitsTheCardIsKeptWhole"
+      }
+    },
+    {
       "id": "REG-1150",
       "failure": "A Roadster explanation could not show a ramp jump as a ballistic arc distinct from a hypothetical hover, or a follow-up could rebuild the scene instead of scaling the upward arrow. The fixture clock now admits those marks in speech order and the patch keeps every other object.",
       "features": ["F09"],

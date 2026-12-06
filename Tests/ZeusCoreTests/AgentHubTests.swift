@@ -16,14 +16,17 @@ struct AgentHealthTests {
 
     @Test func unknownErrorFallsBackToTheAgentsOwnText() {
         let event = AgentHookNormalizer.normalize(json(#"{"hook_event_name":"StopFailure","session_id":"s1","error":"unknown","last_assistant_message":"API Error: 500\nretry later"}"#), source: .claudeCode)
-        #expect(event?.detail == "API Error: 500 retry later")
+        #expect(event?.detail == "API Error: 500\nretry later")
         #expect(AgentFailureParser.reason(from: json("{}")) == "The agent stopped with an error")
         #expect(AgentFailureParser.reason(from: json(#"{"error":"authentication_failed"}"#)) == "Sign-in failed")
     }
 
-    @Test func longDetailIsCut() {
+    @Test func aLongFailureNoticeIsNotCutAtOneLine() {
         let long = String(repeating: "x", count: 400)
-        #expect(AgentFailureParser.reason(code: "server_error", detail: long).count < 170)
+        let reason = AgentFailureParser.reason(code: "server_error", detail: long)
+        #expect(reason == "The service had an error: \(long)")
+        #expect(!reason.contains("…"))
+        #expect(reason.count > 170)
     }
 
     @Test func codexRolloutErrorFailsTheTurn() {
