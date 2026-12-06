@@ -115,6 +115,8 @@ struct RecordlyPage: View {
     let recordly: RecordlyController
     private var reduceMotion: Bool { Motion.reduced }
 
+    @State private var recordNavigation = RecordlyRecordNavigation()
+
     private var isEditor: Bool { if case .editor = recordly.phase { true } else { false } }
 
     var body: some View {
@@ -129,7 +131,7 @@ struct RecordlyPage: View {
                         case .savedEditor:
                             RecordlyEditor(recordly: recordly).transition(.opacity)
                         case .capture:
-                            RecordlyCapture(recordly: recordly, topBar: topBar).transition(.opacity)
+                            RecordlyCapture(recordly: recordly, topBar: topBar, navigation: $recordNavigation).transition(.opacity)
                         }
                     }
                     .padding(CardFinish.inset)
@@ -142,6 +144,13 @@ struct RecordlyPage: View {
         .onAppear { recordly.pageAppeared(); publishNoticeButtons() }
         .onDisappear { recordly.pageDisappeared() }
         .onChange(of: noticeToken) { publishNoticeButtons() }
+        .onChange(of: isEditor) { editor in
+            // A saved clip returns source navigation to the grid while the editor is open.
+            var navigation = recordNavigation
+            let available = navigation.detailSource.map { recordly.isAvailable($0) } ?? true
+            navigation.reconcile(sourceAvailable: available, capturing: !recordly.canChooseSource, editor: editor)
+            recordNavigation = navigation
+        }
     }
 
     /// Try again and Open Screen Recording settings as the capture screen draws them. Reading this does not retry.
@@ -224,12 +233,12 @@ private struct RecordlyCardBeam: View {
 // MARK: Capture page (idle, countdown, starting, recording, stopping)
 
 /// Two screens in the same card, both sized to the top bar page with no scroll view (docs/RECORD-LAYOUT.md):
-/// the source grid, and a setup screen for one source that a double click opens. Both keep the options and the
+/// the source grid, and a setup screen that a display click or a window double click opens. Both keep the options and the
 /// capture control in the same side column, so nothing jumps when the capture state changes.
 private struct RecordlyCapture: View {
     let recordly: RecordlyController
     let topBar: TopBarModel
-    @State private var navigation = RecordlyRecordNavigation()
+    @Binding var navigation: RecordlyRecordNavigation
     /// The staggered entrance plays once, when the page opens, not again after Back.
     @State private var entranceDone = TopBarStyle.isSnapshot
     private var reduceMotion: Bool { Motion.reduced }
@@ -462,7 +471,7 @@ private struct RecordlySideColumn: View {
     var body: some View {
         VStack(alignment: .leading, spacing: RecordlyRecordLayout.sectionGap) {
             Group {
-                switch RecordlyCaptureChrome.column(running: recordly.showsRunning) {
+                switch RecordlyCaptureChrome.column(for: recordly.controlVisual.chrome) {
                 case .feedback:
                     RecordlyLiveCapsule(recordly: recordly)
                         .frame(maxHeight: .infinity, alignment: .top)
@@ -766,7 +775,7 @@ private struct RecordlyWindowTile: View {
     }
 }
 
-// MARK: Detail screen (double click on a source)
+// MARK: Detail screen (a display click, or a window double click)
 
 /// The setup screen for one source: Back, a large preview, then the same options and capture control.
 private struct RecordlyDetail: View {
@@ -1343,7 +1352,7 @@ struct RecordlyCaptureControl: View {
         case .idle: enabled ? Theme.cloudPrimary : Color.white.opacity(0.3)
         case .starting, .countdown: Theme.cloudPrimary.opacity(0.5)
         case .recording: TopBarStyle.rec
-        case .stopping: TopBarStyle.rec.opacity(0.5)
+        case .stopping: Theme.cloudPrimary.opacity(0.5)
         }
     }
 
@@ -1355,7 +1364,9 @@ struct RecordlyCaptureControl: View {
                 Circle().fill(Theme.cloudPrimary).frame(width: 30, height: 30)
                     .opacity(visual == .idle && idleSymbol == nil ? (enabled ? 1 : 0.3) : 0)
                 RoundedRectangle(cornerRadius: 6, style: .continuous).fill(TopBarStyle.rec).frame(width: 20, height: 20)
-                    .opacity(visual == .recording ? 1 : (visual == .stopping ? 0.5 : 0))
+                    .opacity(visual == .recording ? 1 : 0)
+                RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Theme.cloudPrimary).frame(width: 20, height: 20)
+                    .opacity(visual == .stopping ? 0.5 : 0)
             } else {
                 RoundedRectangle(cornerRadius: shapeRadius, style: .continuous)
                     .fill(shapeColor).frame(width: shapeSide, height: shapeSide)

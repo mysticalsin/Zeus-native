@@ -1907,7 +1907,7 @@ PREFERRED_RECORD_MARKS = (
     "RecordlyCaptureChrome.gridIdentifier",
     "RecordlyCaptureChrome.detailIdentifier",
     "RecordlyCaptureChrome.controlIdentifier",
-    "RecordlyCaptureChrome.column(running:",
+    "RecordlyCaptureChrome.column(for:",
     "RecordlyCaptureChrome.result(editorOpen:",
     "RecordlyCaptureChrome.headline(",
     "RecordlyCaptureChrome.press(",

@@ -172,8 +172,11 @@ struct RecordlyRecordNavigationTests {
     }
 
     @Test func runningReplacesOptionsWithLiveFeedback() {
-        #expect(RecordlyCaptureChrome.column(running: false) == .setup)
-        #expect(RecordlyCaptureChrome.column(running: true) == .feedback)
+        #expect(RecordlyCaptureChrome.column(for: .idle) == .setup)
+        #expect(RecordlyCaptureChrome.column(for: .countdown(2)) == .setup)
+        #expect(RecordlyCaptureChrome.column(for: .starting) == .feedback)
+        #expect(RecordlyCaptureChrome.column(for: .recording) == .feedback)
+        #expect(RecordlyCaptureChrome.column(for: .stopping) == .feedback)
         #expect(RecordlyCaptureChrome.gridIdentifier == "record.grid")
         #expect(RecordlyCaptureChrome.detailIdentifier == "record.detail")
         #expect(RecordlyCaptureChrome.controlIdentifier == "record.capture")

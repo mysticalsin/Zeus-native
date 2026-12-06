@@ -196,8 +196,12 @@ public enum RecordlyCaptureChrome {
     public static let detailIdentifier = "record.detail"
     public static let controlIdentifier = "record.capture"
 
-    public static func column(running: Bool) -> Column {
-        running ? .feedback : .setup
+    /// Starting, recording, and saving show the live capsule. Idle and the countdown keep the options.
+    public static func column(for phase: Phase) -> Column {
+        switch phase {
+        case .starting, .recording, .stopping: .feedback
+        case .idle, .countdown: .setup
+        }
     }
 
     public static func result(editorOpen: Bool) -> Result {
