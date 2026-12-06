@@ -7936,6 +7936,41 @@
               "function": "anotherSessionsChoiceLeavesThisPopupUp"
             }
           ]
+        },
+        {
+          "id": "F12.icon-strip",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "Open-notch icons share one capsule, equal gaps fill the bar, and the last icon uses the same selection spring as the first. A fitting-size probe stays compact so Settings, Close and More keep their trailing hit targets. On a hardware notch the capsule drops about 2% of the display height so it clears the camera housing, and Music plus Today, Calendar, To-do and Weather use Home's selected card surface.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/TopBarIconStripTests.swift",
+              "function": "iconsSpanTheOpenBarWithEqualGapsPastTheOldCluster"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TopBarIconStripTests.swift",
+              "function": "theLastIconGrowsWithTheSameSpringAsTheFirst"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TopBarIconStripTests.swift",
+              "function": "aFittingProbeStaysCompactAndATightBarKeepsTheLastIconInside"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TopBarIconStripTests.swift",
+              "function": "dailyTabsStayOnTheSameStripAsThePrimaryLogos"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/OpenPanelFitTests.swift",
+              "function": "theOpenCapsuleDropsTwoPercentBelowAHardwareNotch"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/OpenPanelFitTests.swift",
+              "function": "aNotchlessDisplayAndAMissingHeightDoNotDropTheCapsule"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/OpenPanelFitTests.swift",
+              "function": "musicAndTheTrailingDailyPagesUseHomesGrayedPanel"
+            }
+          ]
         }
       ]
     },
