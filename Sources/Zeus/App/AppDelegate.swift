@@ -36,6 +36,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var taskDismiss: Task<Void, Never>?
     private let permissions = PermissionsModel()
     private let hotkey = HotkeyMonitor()
+    /// One microphone prompt for a run of talk presses, and one start when it returns.
+    private var hotkeyPermissions = HotkeyPermissionPass()
     /// menuBarAppSwitcher: front app on the existing Zeus icon. Nil when a QA startup denies it.
     private var menuBarAppSwitcher: MenuBarAppSwitcherController?
     /// menuBarNightShift: Night Shift on the existing Zeus icon. Nil when a QA startup denies it.
@@ -1443,12 +1445,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Whether a turn opened: false tells the key machine nothing is listening, so no release or cancel is owed.
+    /// A press that has to ask returns false. A second press while that prompt is up joins it instead of asking again.
     private func talkKeyPressed(builtinCue: Bool = true) -> Bool {
         guard on(.talkHotkey), voice != nil else { return false }
-        switch CommandHotkeyAccess.press(voice: hotkeyVoice(VoicePermissions.access)) {
-        case .start:
-            return beginTalkHold(builtinCue: builtinCue)
+        switch hotkeyPermissions.press(voice: hotkeyVoice(VoicePermissions.access)) {
+        case .start(let recovered):
+            return beginPermissionHold(recovered: recovered, builtinCue: builtinCue)
         case .ask:
+            hotkey.cancelRecoveredHold()
             ExplanationAudioArbitration.yieldToNewCapture()
             WakeWordController.shared.talkKeyHeld = true
             buddy.call()
@@ -1456,30 +1460,55 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             NotificationCenter.default.post(name: Speaker.talkKeyPressed, object: nil)
             Task { @MainActor in
                 let access = await VoicePermissions.ensure(explicit: true)
-                switch CommandHotkeyAccess.recover(voice: self.hotkeyVoice(access), keyStillDown: self.hotkey.shortcutIsDown()) {
-                case .start:
-                    self.hotkey.noteRecoveredHold()
-                    if !self.beginTalkHold(builtinCue: builtinCue) { self.hotkey.cancelRecoveredHold() }
-                case .degradeVoice:
-                    WakeWordController.shared.talkKeyHeld = false
-                case .wait:
-                    WakeWordController.shared.talkKeyHeld = false
-                    if access == .ready {
-                        self.topBar.show(.hint("Zeus can hear you now: hold Control + Option again"))
-                    }
-                case .ask:
-                    WakeWordController.shared.talkKeyHeld = false
-                }
+                self.finishTalkPrompt(access, builtinCue: builtinCue)
             }
             return false
-        case .degradeVoice:
+        case .joined:
+            hotkey.cancelRecoveredHold()
+            return false
+        case .degrade:
             WakeWordController.shared.talkKeyHeld = false
             Task { @MainActor in _ = await VoicePermissions.ensure(explicit: true) }
             return false
         case .wait:
             WakeWordController.shared.talkKeyHeld = false
             return false
+        case .superseded:
+            return false
         }
+    }
+
+    /// The microphone prompt returned. Only the latest press may start, and a second delivery of the same answer does not.
+    private func finishTalkPrompt(_ access: VoiceAccess, builtinCue: Bool) {
+        switch hotkeyPermissions.recover(voice: hotkeyVoice(access), keyStillDown: hotkey.shortcutIsDown()) {
+        case .start:
+            // The original press already told the key machine it does not own this turn.
+            _ = beginPermissionHold(recovered: true, builtinCue: builtinCue)
+        case .degrade:
+            WakeWordController.shared.talkKeyHeld = false
+        case .wait(let hint):
+            WakeWordController.shared.talkKeyHeld = false
+            if hint {
+                topBar.show(.hint("Zeus can hear you now: hold Control + Option again"))
+            }
+        case .ask, .joined, .superseded:
+            break
+        }
+    }
+
+    /// A recovered start is outside the key machine, so the press reports false and the release
+    /// belongs to the monitor. A ready press reports whether the microphone opened.
+    private func beginPermissionHold(recovered: Bool, builtinCue: Bool) -> Bool {
+        if recovered {
+            hotkey.noteRecoveredHold()
+            if !beginTalkHold(builtinCue: builtinCue) {
+                hotkeyPermissions.cancelRecovered()
+                hotkey.cancelRecoveredHold()
+            }
+            return false
+        }
+        hotkey.cancelRecoveredHold()
+        return beginTalkHold(builtinCue: builtinCue)
     }
 
     private func hotkeyVoice(_ access: VoiceAccess) -> CommandHotkeyAccess.Voice {
