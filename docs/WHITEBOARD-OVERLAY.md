@@ -7,10 +7,13 @@ No Quire, Excalidraw, rough.js, or REA source is included. Nothing here claims t
 contain another product's private code.
 
 The board fill is clear. The desktop shows through. A small translucent chip holds
-the tools. Clicks pass through empty glass. They land on the overlay only for a
-stroke, a note, the chip, or while a drawing tool is explicitly armed. A text
-field can stay key while the pointer is on empty glass; that empty glass still
-passes the click through.
+the tools inside the screen area that is not covered by the menu bar or the Dock.
+Clicks pass through empty glass, including while a tool is armed and while a text
+field exists. The field is key only while the pointer is on that field, and it is
+not the key window over empty glass. Highlight, note, and label fills do not take
+a click while the glass is passive. Arming a tool does not capture the desktop.
+The panel is click-through before it is ordered front. Hiding the glass clears
+the armed tool. The host clock runs only after the overlay is shown.
 
 ## What this host owns
 

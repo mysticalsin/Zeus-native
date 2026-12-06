@@ -290,19 +290,19 @@ public struct WhiteboardChromePolicy: Equatable, Sendable {
         self.boardFillOpacity = boardFillOpacity
     }
 
-    /// Passive glass passes clicks through. An armed tool that needs empty glass
-    /// captures the display until Done. Ink, notes, and the chip are always hits.
-    /// Text editing keeps the key focus, and empty glass still passes the click through.
+    /// Passive glass passes clicks through. Arming a tool does not capture empty glass.
+    /// A stroke in progress (`.drawing`) does. Ink, the editor, and the chip are hits.
+    /// Text editing is key only while the pointer is on the editor or the chip.
+    /// Empty glass is not the key window, so the click reaches the desktop.
     public static func resolve(interaction: WhiteboardInteraction, hit: WhiteboardHit, capturesEmptyGlass: Bool) -> WhiteboardChromePolicy {
+        _ = capturesEmptyGlass
         switch interaction {
         case .editingText:
-            return WhiteboardChromePolicy(ignoresMouseEvents: hit == .none, canBecomeKey: true)
+            let live = hit != .none
+            return WhiteboardChromePolicy(ignoresMouseEvents: !live, canBecomeKey: live)
         case .drawing:
             return WhiteboardChromePolicy(ignoresMouseEvents: false, canBecomeKey: false)
-        case .armed:
-            let live = capturesEmptyGlass || hit != .none
-            return WhiteboardChromePolicy(ignoresMouseEvents: !live, canBecomeKey: false)
-        case .passive:
+        case .armed, .passive:
             return WhiteboardChromePolicy(ignoresMouseEvents: hit == .none, canBecomeKey: false)
         }
     }
@@ -335,12 +335,15 @@ public struct WhiteboardChipLayout: Equatable, Sendable {
         buttons.last { $0.frame.contains(point) }?.id
     }
 
-    /// A compact chip at the lower-left of the glass. It hugs its buttons.
-    public static func layout(panel: WhiteboardSize, buttons: [(id: String, title: String)]) -> WhiteboardChipLayout {
+    /// A compact chip inside `visible` when the Dock or menu bar covers part of the panel.
+    /// `visible` is panel-local, top-left origin, y down. Nil uses the whole panel.
+    public static func layout(panel: WhiteboardSize, buttons: [(id: String, title: String)],
+                             visible: WhiteboardRect? = nil) -> WhiteboardChipLayout {
+        let area = visible ?? WhiteboardRect(x: 0, y: 0, width: panel.width, height: panel.height)
         let margin = 20.0
         let gap = 6.0
         let rowHeight = 28.0
-        let maxWidth = max(120, panel.width - margin * 2)
+        let maxWidth = max(120, area.width - margin * 2)
         var rows: [[(id: String, title: String, width: Double)]] = [[]]
         var rowWidth = 0.0
         for button in buttons {
@@ -358,8 +361,8 @@ public struct WhiteboardChipLayout: Equatable, Sendable {
             row.reduce(0) { $0 + $1.width } + gap * Double(max(0, row.count - 1))
         }.max() ?? 0
         let contentHeight = Double(rows.count) * rowHeight + gap * Double(max(0, rows.count - 1))
-        let originX = margin
-        let originY = max(margin, panel.height - margin - contentHeight - 12)
+        let originX = area.x + margin
+        let originY = max(area.y + margin, area.maxY - margin - contentHeight - 12)
         var placed: [WhiteboardChipButton] = []
         for (rowIndex, row) in rows.enumerated() {
             var x = originX + 8
@@ -373,6 +376,19 @@ public struct WhiteboardChipLayout: Equatable, Sendable {
         }
         let frame = WhiteboardRect(x: originX, y: originY, width: contentWidth + 16, height: contentHeight + 12)
         return WhiteboardChipLayout(frame: frame, buttons: placed)
+    }
+}
+
+/// The text field and its hit rect are the same rectangle. A field that is wider
+/// than the callout still accepts the pointer; there is no ignore gap over the editor.
+public enum WhiteboardEditorFrame {
+    public static let minimumWidth = 80.0
+    public static let minimumHeight = 28.0
+
+    public static func bounds(around callout: WhiteboardRect) -> WhiteboardRect {
+        WhiteboardRect(x: callout.x, y: callout.y,
+                       width: max(callout.width, minimumWidth),
+                       height: max(callout.height, minimumHeight))
     }
 }
 

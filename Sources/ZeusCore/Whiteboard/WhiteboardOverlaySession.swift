@@ -147,6 +147,8 @@ public struct WhiteboardOverlaySession: Equatable, Sendable {
     private var moveAnchor = WhiteboardPoint.zero
     private var gestureHits: [String] = []
     private var gestureUndo = false
+    /// One undo entry covers a run of scroll-wheel zooms. The next real edit starts a new entry.
+    private var cameraUndoOpen = false
 
     public init(display: WhiteboardDisplayFrame) {
         self.phase = "closed"
@@ -209,11 +211,19 @@ public struct WhiteboardOverlaySession: Equatable, Sendable {
 
     public mutating func close() {
         phase = "closed"
-        interaction = .passive
+        disarm()
+        clockRunning = false
+    }
+
+    /// Hide and show start passive. An armed tool must not keep capturing after the glass returns.
+    public mutating func disarm() {
         armedToolID = nil
         draft = nil
         editingID = nil
-        clockRunning = false
+        movingSelection = false
+        gestureUndo = false
+        undoArmed = false
+        interaction = .passive
     }
 
     public func capturesEmptyGlass(tools: WhiteboardToolRegistry) -> Bool {
@@ -221,13 +231,20 @@ public struct WhiteboardOverlaySession: Equatable, Sendable {
         return slot.capturesEmptyGlass
     }
 
-    public func hit(panel point: WhiteboardPoint, panelSize: WhiteboardSize, tools: WhiteboardToolRegistry) -> WhiteboardHit {
-        let chip = chipLayout(panelSize: panelSize, tools: tools)
+    public func hit(panel point: WhiteboardPoint, panelSize: WhiteboardSize, tools: WhiteboardToolRegistry,
+                    editorBounds: WhiteboardRect? = nil, visible: WhiteboardRect? = nil) -> WhiteboardHit {
+        let chip = chipLayout(panelSize: panelSize, tools: tools, visible: visible)
         if let button = chip.hit(point) { return .chip(button) }
+        if let editorBounds, editorBounds.contains(point), let id = editingID {
+            return .mark(id)
+        }
         let board = camera.boardPoint(fromPanel: point)
         let visible = presentedMarks(panelSize: panelSize).filter { $0.opacity > 0.02 }
         for mark in marks.sorted(by: { $0.z > $1.z }) {
             guard mark.displayID == display.displayID else { continue }
+            if interaction == .passive, mark.kind == .highlight || mark.kind == .card || mark.kind == .label {
+                continue
+            }
             guard visible.contains(where: { $0.id == mark.id }) || draft?.id == mark.id else { continue }
             let tolerance = 3.0 / camera.zoom
             if Self.isCallout(mark.kind) {
@@ -246,24 +263,27 @@ public struct WhiteboardOverlaySession: Equatable, Sendable {
         return .none
     }
 
-    public func policy(at point: WhiteboardPoint, panelSize: WhiteboardSize, tools: WhiteboardToolRegistry) -> WhiteboardChromePolicy {
-        let hit = hit(panel: point, panelSize: panelSize, tools: tools)
+    public func policy(at point: WhiteboardPoint, panelSize: WhiteboardSize, tools: WhiteboardToolRegistry,
+                       editorBounds: WhiteboardRect? = nil, visible: WhiteboardRect? = nil) -> WhiteboardChromePolicy {
+        let hit = hit(panel: point, panelSize: panelSize, tools: tools, editorBounds: editorBounds, visible: visible)
         return WhiteboardChromePolicy.resolve(
             interaction: interaction, hit: hit, capturesEmptyGlass: capturesEmptyGlass(tools: tools))
     }
 
-    public func chipLayout(panelSize: WhiteboardSize, tools: WhiteboardToolRegistry) -> WhiteboardChipLayout {
+    public func chipLayout(panelSize: WhiteboardSize, tools: WhiteboardToolRegistry,
+                           visible: WhiteboardRect? = nil) -> WhiteboardChipLayout {
         var buttons: [(id: String, title: String)] = [
             ("done", "Done"), ("undo", "Undo"), ("redo", "Redo"), ("clear", "Clear"),
             ("color", "Ink"), ("weight", "Weight"), ("dash", "Dash"), ("rough", "Rough"),
         ]
         buttons.append(contentsOf: tools.titles().map { ("tool:\($0.id)", $0.title) })
-        return WhiteboardChipLayout.layout(panel: panelSize, buttons: buttons)
+        return WhiteboardChipLayout.layout(panel: panelSize, buttons: buttons, visible: visible)
     }
 
-    public mutating func pointerDown(at point: WhiteboardPoint, panelSize: WhiteboardSize, tools: WhiteboardToolRegistry) {
+    public mutating func pointerDown(at point: WhiteboardPoint, panelSize: WhiteboardSize, tools: WhiteboardToolRegistry,
+                                    editorBounds: WhiteboardRect? = nil, visible: WhiteboardRect? = nil) {
         guard isOpen else { return }
-        switch hit(panel: point, panelSize: panelSize, tools: tools) {
+        switch hit(panel: point, panelSize: panelSize, tools: tools, editorBounds: editorBounds, visible: visible) {
         case .chip(let id):
             performChip(id, tools: tools)
         case .mark(let id):
@@ -323,7 +343,10 @@ public struct WhiteboardOverlaySession: Equatable, Sendable {
         guard isOpen, factor.isFinite, factor > 0 else { return }
         let next = camera.zoomed(by: factor, around: panelPoint)
         guard next != camera else { return }
-        pushUndo()
+        if !cameraUndoOpen {
+            pushUndo()
+            cameraUndoOpen = true
+        }
         camera = next
     }
 
@@ -357,6 +380,7 @@ public struct WhiteboardOverlaySession: Equatable, Sendable {
         guard isOpen, accept(mark) else { return false }
         pushUndo()
         upsert(mark)
+        claimIssuedID(mark.id)
         return true
     }
 
@@ -388,6 +412,10 @@ public struct WhiteboardOverlaySession: Equatable, Sendable {
         for mark in incoming {
             guard accept(mark) else { conflicts.append(mark.id); continue }
             if let current = marks.first(where: { $0.id == mark.id }) {
+                if current.owner == .user && mark.owner == .assistant {
+                    conflicts.append(mark.id)
+                    continue
+                }
                 if current.userLocked || current.owner == .user && mark.owner == .assistant && current.revision != mark.revision - 1 {
                     conflicts.append(mark.id)
                     continue
@@ -401,6 +429,7 @@ public struct WhiteboardOverlaySession: Equatable, Sendable {
             var stored = mark
             if stored.owner == .assistant { stored.userLocked = false }
             upsert(stored)
+            claimIssuedID(stored.id)
             applied.append(mark.id)
         }
         return WhiteboardAdoptResult(applied: applied, conflicts: conflicts)
@@ -423,10 +452,11 @@ public struct WhiteboardOverlaySession: Equatable, Sendable {
             objects: marks.filter { $0.displayID == display.displayID }.map(WhiteboardProjectedObject.init(mark:)))
     }
 
-    public func snapshot(panelSize: WhiteboardSize, tools: WhiteboardToolRegistry, pointer: WhiteboardPoint?) -> WhiteboardOverlaySnapshot {
-        let chip = chipLayout(panelSize: panelSize, tools: tools)
+    public func snapshot(panelSize: WhiteboardSize, tools: WhiteboardToolRegistry, pointer: WhiteboardPoint?,
+                         visible: WhiteboardRect? = nil, editorBounds: WhiteboardRect? = nil) -> WhiteboardOverlaySnapshot {
+        let chip = chipLayout(panelSize: panelSize, tools: tools, visible: visible)
         let sample = pointer ?? WhiteboardPoint(x: -10_000, y: -10_000)
-        let policy = policy(at: sample, panelSize: panelSize, tools: tools)
+        let policy = policy(at: sample, panelSize: panelSize, tools: tools, editorBounds: editorBounds, visible: visible)
         let title = armedToolID.flatMap { tools.slot($0)?.title }
         return WhiteboardOverlaySnapshot(
             displayID: display.displayID, marks: presentedMarks(panelSize: panelSize), chip: chip, policy: policy,
@@ -770,6 +800,11 @@ public struct WhiteboardOverlaySession: Equatable, Sendable {
         return whiteboardDistance(point, WhiteboardPoint(x: a.x + dx * t, y: a.y + dy * t))
     }
 
+    private mutating func claimIssuedID(_ id: String) {
+        guard id.hasPrefix("w"), let value = Int(id.dropFirst()), id == "w\(value)" else { return }
+        nextNumber = max(nextNumber, value + 1)
+    }
+
     private mutating func allocateID() -> String {
         let id = "w\(nextNumber)"
         nextNumber += 1
@@ -787,6 +822,7 @@ public struct WhiteboardOverlaySession: Equatable, Sendable {
         if undoStack.count > WhiteboardLimits.undoDepth { undoStack.removeFirst() }
         redoStack.removeAll()
         undoArmed = false
+        cameraUndoOpen = false
     }
 
     private func captureUndo() -> WhiteboardUndoSnapshot {

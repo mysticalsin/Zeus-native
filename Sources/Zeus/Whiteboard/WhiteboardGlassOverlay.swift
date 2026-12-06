@@ -27,6 +27,9 @@ final class WhiteboardGlassOverlay {
     private var tracker: Timer?
     private var screenObserver: NSObjectProtocol?
     private var visibleInShare = false
+    private var localMonitor: Any?
+    private var globalMonitor: Any?
+    private var visible = WhiteboardRect(x: 0, y: 0, width: 1, height: 1)
     private var lastSample = Date()
 
     private init() {}
@@ -70,8 +73,11 @@ final class WhiteboardGlassOverlay {
         if session == nil, let opened = WhiteboardOverlaySession.open(on: frame) {
             session = opened
         }
+        session?.disarm()
+        session?.play()
         session?.focus(frame)
         session?.setReduceMotion(Motion.reduced)
+        visible = Self.visibleRect(on: screen)
         installPanel(on: screen)
         startTracking()
         if screenObserver == nil {
@@ -81,19 +87,25 @@ final class WhiteboardGlassOverlay {
                 MainActor.assumeIsolated { self?.screensChanged() }
             }
         }
-        refresh(pointer: nil)
+        refresh(pointer: panel.map { localPoint(NSEvent.mouseLocation, on: $0) })
     }
 
     func hide() {
+        stopMonitors()
         tracker?.invalidate()
         tracker = nil
+        session?.disarm()
         session?.pause()
         let retiring = panel
         panel = nil
         model.snapshot = nil
-        retiring?.orderOut(nil)
-        retiring?.contentView = nil
-        retiring?.close()
+        if let retiring {
+            (retiring.contentView as? WhiteboardEventView)?.removeEditor()
+            if retiring.isKeyWindow { retiring.resignKey() }
+            retiring.orderOut(nil)
+            retiring.contentView = nil
+            retiring.close()
+        }
     }
 
     func applyScreenSharePolicy(visibleInShare: Bool) {
@@ -106,6 +118,7 @@ final class WhiteboardGlassOverlay {
     private func screensChanged() {
         guard isVisible, let screen = NSScreen.main ?? NSScreen.screens.first else { return }
         session?.focus(Self.displayFrame(for: screen))
+        visible = Self.visibleRect(on: screen)
         installPanel(on: screen)
         refresh(pointer: nil)
     }
@@ -142,6 +155,9 @@ final class WhiteboardGlassOverlay {
             glass.contentView = root
         }
         root.onEvent = { [weak self] event in self?.handle(event) }
+        root.onChip = { [weak self] id in self?.pressChip(id) }
+        glass.setAccessibilityElement(false)
+        glass.setAccessibilityHidden(false)
         let canvas = WhiteboardGlassRoot(model: model)
         if let host = root.hosting {
             host.frame = root.bounds
@@ -156,17 +172,62 @@ final class WhiteboardGlassOverlay {
             root.hosting = host
             root.addSubview(host)
         }
+        glass.ignoresMouseEvents = true
+        glass.allowsKey = false
         glass.orderFrontRegardless()
     }
 
     private func startTracking() {
+        stopMonitors()
         tracker?.invalidate()
         lastSample = Date()
+        let mask: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDown, .leftMouseDragged, .leftMouseUp]
+        localMonitor = NSEvent.addLocalMonitorForEvents(matching: mask) { [weak self] event in
+            MainActor.assumeIsolated { self?.sample(event, global: false) }
+            return event
+        }
+        globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: mask) { [weak self] event in
+            MainActor.assumeIsolated { self?.sample(event, global: true) }
+        }
         let timer = Timer(timeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() }
         }
         RunLoop.main.add(timer, forMode: .common)
         tracker = timer
+        if let panel { applyPointer(localPoint(NSEvent.mouseLocation, on: panel), event: nil, global: true) }
+    }
+
+    private func stopMonitors() {
+        if let localMonitor { NSEvent.removeMonitor(localMonitor) }
+        if let globalMonitor { NSEvent.removeMonitor(globalMonitor) }
+        localMonitor = nil
+        globalMonitor = nil
+    }
+
+    /// Mouse movement updates the hit flag immediately. The 30 Hz timer only advances the clock
+    /// and repeats the same sample so a click is not waiting on the next tick.
+    private func sample(_ event: NSEvent, global: Bool) {
+        guard let panel else { return }
+        let point = event.window === panel
+            ? localPoint(event.locationInWindow, in: panel)
+            : localPoint(NSEvent.mouseLocation, on: panel)
+        applyPointer(point, event: event, global: global)
+    }
+
+    private func applyPointer(_ point: WhiteboardPoint, event: NSEvent?, global: Bool) {
+        guard var session, let panel else { return }
+        let size = panelSize(panel)
+        let editor = editorBounds(session)
+        let wasIgnoring = panel.ignoresMouseEvents
+        if global, event?.type == .leftMouseDown, wasIgnoring, session.interaction == .armed,
+           session.capturesEmptyGlass(tools: tools),
+           session.hit(panel: point, panelSize: size, tools: tools, editorBounds: editor, visible: visible) == .none {
+            session.pointerDown(at: point, panelSize: size, tools: tools, editorBounds: editor, visible: visible)
+        }
+        self.session = session
+        applyPolicy(session.policy(at: point, panelSize: size, tools: tools, editorBounds: editor, visible: visible), on: panel)
+        refresh(pointer: point)
+        updateAccessibility(pointer: point)
     }
 
     private func tick() {
@@ -181,20 +242,23 @@ final class WhiteboardGlassOverlay {
         }
         session.setReduceMotion(Motion.reduced)
         self.session = session
-        let local = localPoint(NSEvent.mouseLocation, on: panel)
-        applyPolicy(session.policy(at: local, panelSize: panelSize(panel), tools: tools), on: panel)
-        refresh(pointer: local)
-        updateAccessibility(pointer: local)
+        applyPointer(localPoint(NSEvent.mouseLocation, on: panel), event: nil, global: true)
     }
 
     private func handle(_ event: NSEvent) {
         guard var session, let panel else { return }
         let point = localPoint(event.locationInWindow, in: panel)
         let size = panelSize(panel)
+        let editor = editorBounds(session)
         switch event.type {
         case .leftMouseDown:
             commitEditor(into: &session)
-            session.pointerDown(at: point, panelSize: size, tools: tools)
+            session.pointerDown(at: point, panelSize: size, tools: tools, editorBounds: editor, visible: visible)
+            if session.interaction == .editingText,
+               session.hit(panel: point, panelSize: size, tools: tools, editorBounds: editorBounds(session), visible: visible) != .none {
+                panel.allowsKey = true
+                panel.makeKey()
+            }
         case .leftMouseDragged:
             session.pointerMove(to: point, tools: tools)
         case .leftMouseUp:
@@ -207,21 +271,30 @@ final class WhiteboardGlassOverlay {
             break
         }
         self.session = session
-        applyPolicy(session.policy(at: point, panelSize: size, tools: tools), on: panel)
+        applyPolicy(session.policy(at: point, panelSize: size, tools: tools, editorBounds: editorBounds(session), visible: visible), on: panel)
+        refresh(pointer: point)
+    }
+
+    private func pressChip(_ id: String) {
+        guard var session, let panel else { return }
+        let layout = session.chipLayout(panelSize: panelSize(panel), tools: tools, visible: visible)
+        guard let button = layout.buttons.first(where: { $0.id == id }) else { return }
+        let point = WhiteboardPoint(x: button.frame.midX, y: button.frame.midY)
+        commitEditor(into: &session)
+        session.pointerDown(at: point, panelSize: panelSize(panel), tools: tools, visible: visible)
+        self.session = session
+        applyPolicy(session.policy(at: point, panelSize: panelSize(panel), tools: tools, visible: visible), on: panel)
         refresh(pointer: point)
     }
 
     private func presentEditorIfNeeded(_ session: WhiteboardOverlaySession, on panel: NSPanel) {
-        guard session.interaction == .editingText, let id = session.editingID,
-              let mark = session.presentedMarks().first(where: { $0.id == id }),
+        guard let field = editorBounds(session), let id = session.editingID,
               let root = panel.contentView as? WhiteboardEventView else {
             (panel.contentView as? WhiteboardEventView)?.removeEditor()
             return
         }
-        root.showEditor(id: id, text: mark.text.isEmpty ? "Text" : mark.text, frame: mark.bounds)
-        panel.allowsKey = true
-        panel.makeKey()
-        root.editor?.becomeFirstResponder()
+        let text = session.marks.first { $0.id == id }?.text ?? ""
+        root.showEditor(id: id, text: text.isEmpty ? "Text" : text, frame: field)
     }
 
     private func commitEditor(into session: inout WhiteboardOverlaySession) {
@@ -235,30 +308,42 @@ final class WhiteboardGlassOverlay {
     private func applyPolicy(_ policy: WhiteboardChromePolicy, on panel: WhiteboardGlassPanel) {
         panel.ignoresMouseEvents = policy.ignoresMouseEvents
         panel.allowsKey = policy.canBecomeKey
-        // Editing keeps the text field key while the pointer is on empty glass.
-        // Resign only when the glass is no longer allowed to be key.
+        // Empty glass is never the key window. Key and click-through do not overlap.
         if !policy.canBecomeKey, panel.isKeyWindow { panel.resignKey() }
     }
 
     private func refresh(pointer: WhiteboardPoint?) {
         guard let session, let panel else { return }
-        model.snapshot = session.snapshot(panelSize: panelSize(panel), tools: tools, pointer: pointer)
+        let editor = editorBounds(session)
+        model.snapshot = session.snapshot(panelSize: panelSize(panel), tools: tools, pointer: pointer,
+                                          visible: visible, editorBounds: editor)
+        (panel.contentView as? WhiteboardEventView)?.syncChips(model.snapshot?.chip)
     }
 
     private func updateAccessibility(pointer: WhiteboardPoint) {
         guard let panel, let session else { return }
-        let policy = session.policy(at: pointer, panelSize: panelSize(panel), tools: tools)
-        let hidden = policy.ignoresMouseEvents
-        panel.setAccessibilityElement(!hidden)
-        panel.setAccessibilityHidden(hidden)
-        if hidden {
-            panel.setAccessibilityLabel(nil)
-        } else if case .mark(let id) = session.hit(panel: pointer, panelSize: panelSize(panel), tools: tools),
-                  let mark = session.marks.first(where: { $0.id == id }) {
+        panel.setAccessibilityElement(false)
+        panel.setAccessibilityHidden(false)
+        let editor = editorBounds(session)
+        if case .mark(let id) = session.hit(panel: pointer, panelSize: panelSize(panel), tools: tools,
+                                            editorBounds: editor, visible: visible),
+           let mark = session.marks.first(where: { $0.id == id }) {
             panel.setAccessibilityLabel(mark.accessibleDescription)
-        } else {
-            panel.setAccessibilityLabel(session.interaction == .passive ? "Whiteboard glass" : "Whiteboard drawing")
         }
+    }
+
+    private func editorBounds(_ session: WhiteboardOverlaySession) -> WhiteboardRect? {
+        guard session.interaction == .editingText, let id = session.editingID,
+              let mark = session.presentedMarks().first(where: { $0.id == id }) else { return nil }
+        return WhiteboardEditorFrame.bounds(around: mark.bounds)
+    }
+
+    private static func visibleRect(on screen: NSScreen) -> WhiteboardRect {
+        let full = screen.frame
+        let live = screen.visibleFrame
+        let x = Double(live.minX - full.minX)
+        let y = Double(full.maxY - live.maxY)
+        return WhiteboardRect(x: max(0, x), y: max(0, y), width: Double(live.width), height: Double(live.height))
     }
 
     private func panelSize(_ panel: NSPanel) -> WhiteboardSize {
@@ -397,15 +482,18 @@ private final class ClearGlassHosting: NSHostingView<WhiteboardGlassRoot> {
 
 private final class WhiteboardEventView: NSView {
     var onEvent: ((NSEvent) -> Void)?
+    var onChip: ((String) -> Void)?
     weak var hosting: ClearGlassHosting?
     private(set) var editorMarkID: String?
     private(set) var editor: NSTextField?
+    private var chipButtons: [NSButton] = []
 
     override var isOpaque: Bool { false }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
         let local = convert(point, from: superview)
         guard bounds.contains(local) else { return nil }
+        for button in chipButtons where button.frame.contains(local) { return button }
         if let editor, editor.frame.contains(local) { return editor }
         return self
     }
@@ -415,6 +503,36 @@ private final class WhiteboardEventView: NSView {
     override func mouseDragged(with event: NSEvent) { onEvent?(event) }
     override func mouseUp(with event: NSEvent) { onEvent?(event) }
     override func scrollWheel(with event: NSEvent) { onEvent?(event) }
+
+    func syncChips(_ layout: WhiteboardChipLayout?) {
+        let items = layout?.buttons ?? []
+        if chipButtons.count != items.count {
+            chipButtons.forEach { $0.removeFromSuperview() }
+            chipButtons = items.map { _ in
+                let button = NSButton(title: "", target: self, action: #selector(chipPressed(_:)))
+                button.isBordered = false
+                button.wantsLayer = true
+                button.layer?.backgroundColor = NSColor.white.withAlphaComponent(0.08).cgColor
+                button.contentTintColor = .white
+                button.font = .systemFont(ofSize: 11, weight: .medium)
+                button.setAccessibilityRole(.button)
+                addSubview(button)
+                return button
+            }
+        }
+        for (button, item) in zip(chipButtons, items) {
+            button.title = item.title
+            button.identifier = NSUserInterfaceItemIdentifier(item.id)
+            button.setAccessibilityLabel(item.title)
+            button.setAccessibilityElement(true)
+            button.frame = CGRect(x: item.frame.x, y: bounds.height - item.frame.maxY,
+                                  width: item.frame.width, height: item.frame.height)
+        }
+    }
+
+    @objc private func chipPressed(_ sender: NSButton) {
+        onChip?(sender.identifier?.rawValue ?? "")
+    }
 
     func showEditor(id: String, text: String, frame: WhiteboardRect) {
         let field = editor ?? NSTextField(frame: .zero)
@@ -429,8 +547,7 @@ private final class WhiteboardEventView: NSView {
         field.focusRingType = .none
         field.isEditable = true
         field.isSelectable = true
-        field.frame = CGRect(x: frame.x, y: bounds.height - frame.y - frame.height,
-                             width: max(80, frame.width), height: max(28, frame.height))
+        field.frame = CGRect(x: frame.x, y: bounds.height - frame.maxY, width: frame.width, height: frame.height)
         if editor == nil {
             editor = field
             addSubview(field)

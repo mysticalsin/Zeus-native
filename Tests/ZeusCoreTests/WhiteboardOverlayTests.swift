@@ -15,11 +15,11 @@ import Testing
         #expect(report.passiveEmptyGlassPassesThrough)
         #expect(report.inkHitCaptures)
         #expect(report.selectEmptyGlassPassesThrough)
-        #expect(report.armedRectangleCaptures)
+        #expect(report.armedRectangleCaptures == false)
         let editingGlass = WhiteboardChromePolicy.resolve(interaction: .editingText, hit: .none, capturesEmptyGlass: false)
         let editingInk = WhiteboardChromePolicy.resolve(interaction: .editingText, hit: .mark("w1"), capturesEmptyGlass: false)
         #expect(editingGlass.ignoresMouseEvents)
-        #expect(editingGlass.canBecomeKey)
+        #expect(editingGlass.canBecomeKey == false)
         #expect(editingGlass.boardFillOpacity == 0)
         #expect(editingInk.ignoresMouseEvents == false)
         #expect(editingInk.canBecomeKey)
@@ -349,5 +349,187 @@ import Testing
         let held = camera.boardPoint(fromPanel: local)
         #expect(abs(held.x - local.x) < 0.001)
         #expect(abs(held.y - local.y) < 0.001)
+    }
+
+    @Test func editorHitCoversTheFieldAndEmptyGlassIsNotKey() {
+        let callout = WhiteboardRect(x: 40, y: 40, width: 24, height: 16)
+        let field = WhiteboardEditorFrame.bounds(around: callout)
+        let extra = WhiteboardPoint(x: callout.maxX + 10, y: callout.midY)
+        #expect(callout.contains(extra) == false)
+        #expect(field.contains(extra))
+        let display = WhiteboardDisplayFrame(displayID: 1, globalX: 0, globalY: 0, width: 800, height: 600, backingScale: 2)
+        guard var session = WhiteboardOverlaySession.open(on: display) else {
+            Issue.record("display was rejected")
+            return
+        }
+        var tools = WhiteboardToolRegistry()
+        WhiteboardHostTools.installReference(into: &tools)
+        let panel = WhiteboardSize(width: 800, height: 600)
+        let textButton = session.chipLayout(panelSize: panel, tools: tools).buttons.first { $0.id == "tool:text" }
+        guard let textButton else {
+            Issue.record("text tool was not registered")
+            return
+        }
+        let textHit = WhiteboardPoint(x: textButton.frame.midX, y: textButton.frame.midY)
+        session.pointerDown(at: textHit, panelSize: panel, tools: tools)
+        session.pointerUp(at: textHit, tools: tools)
+        let anchor = WhiteboardPoint(x: 50, y: 80)
+        session.pointerDown(at: anchor, panelSize: panel, tools: tools)
+        session.pointerUp(at: anchor, tools: tools)
+        #expect(session.interaction == .editingText)
+        guard let id = session.editingID, let shown = session.presentedMarks().first(where: { $0.id == id }) else {
+            Issue.record("text mark was not placed")
+            return
+        }
+        let editor = WhiteboardEditorFrame.bounds(around: shown.bounds)
+        let wider = WhiteboardPoint(x: min(editor.maxX - 1, shown.bounds.maxX + 8), y: shown.bounds.midY)
+        #expect(editor.contains(wider))
+        #expect(session.hit(panel: wider, panelSize: panel, tools: tools, editorBounds: editor) == .mark(id))
+        let onField = session.policy(at: wider, panelSize: panel, tools: tools, editorBounds: editor)
+        let empty = session.policy(at: WhiteboardPoint(x: 12, y: 12), panelSize: panel, tools: tools, editorBounds: editor)
+        #expect(onField.ignoresMouseEvents == false)
+        #expect(onField.canBecomeKey)
+        #expect(empty.ignoresMouseEvents)
+        #expect(empty.canBecomeKey == false)
+    }
+
+    @Test func adoptedMarkKeepsItsIDWhenTheNextStrokeIsDrawn() {
+        let display = WhiteboardDisplayFrame(displayID: 1, globalX: 0, globalY: 0, width: 800, height: 600, backingScale: 2)
+        guard var session = WhiteboardOverlaySession.open(on: display) else {
+            Issue.record("display was rejected")
+            return
+        }
+        var tools = WhiteboardToolRegistry()
+        WhiteboardHostTools.installReference(into: &tools)
+        let kept = WhiteboardMark(id: "w1", kind: .line, displayID: 1,
+                                  points: [WhiteboardPoint(x: 10, y: 10), WhiteboardPoint(x: 40, y: 10)],
+                                  accessibleDescription: "A stroke on the glass")
+        let adopted = session.adopt([kept])
+        #expect(adopted.applied == ["w1"])
+        let panel = WhiteboardSize(width: 800, height: 600)
+        let inkButton = session.chipLayout(panelSize: panel, tools: tools).buttons.first { $0.id == "tool:ink" }
+        guard let inkButton else {
+            Issue.record("ink tool was not registered")
+            return
+        }
+        let inkHit = WhiteboardPoint(x: inkButton.frame.midX, y: inkButton.frame.midY)
+        session.pointerDown(at: inkHit, panelSize: panel, tools: tools)
+        session.pointerUp(at: inkHit, tools: tools)
+        session.pointerDown(at: WhiteboardPoint(x: 100, y: 100), panelSize: panel, tools: tools)
+        session.pointerMove(to: WhiteboardPoint(x: 160, y: 140), tools: tools)
+        session.pointerUp(at: WhiteboardPoint(x: 180, y: 160), tools: tools)
+        #expect(session.marks.contains { $0.id == "w1" && $0.kind == .line })
+        #expect(session.marks.contains { $0.id == "w2" })
+    }
+
+    @Test func chipSitsAboveTheDockAndHidingClearsAnArmedTool() {
+        let panel = WhiteboardSize(width: 1440, height: 900)
+        let visible = WhiteboardRect(x: 0, y: 24, width: 1440, height: 780)
+        let layout = WhiteboardChipLayout.layout(panel: panel, buttons: [("done", "Done"), ("tool:rectangle", "Rect")], visible: visible)
+        #expect(layout.frame.maxY <= visible.maxY)
+        #expect(layout.frame.y >= visible.y)
+        #expect(layout.buttons.contains { $0.id == "done" && visible.contains(WhiteboardPoint(x: $0.frame.midX, y: $0.frame.midY)) })
+        let display = WhiteboardDisplayFrame(displayID: 1, globalX: 0, globalY: 0, width: 1440, height: 900, backingScale: 2)
+        guard var session = WhiteboardOverlaySession.open(on: display) else {
+            Issue.record("display was rejected")
+            return
+        }
+        var tools = WhiteboardToolRegistry()
+        WhiteboardHostTools.installReference(into: &tools)
+        let sessionChip = session.chipLayout(panelSize: panel, tools: tools, visible: visible)
+        let button = sessionChip.buttons.first { $0.id == "tool:rectangle" }
+        guard let button else {
+            Issue.record("rectangle tool was not registered")
+            return
+        }
+        #expect(button.frame.maxY <= visible.maxY)
+        session.pointerDown(at: WhiteboardPoint(x: button.frame.midX, y: button.frame.midY), panelSize: panel, tools: tools, visible: visible)
+        #expect(session.armedToolID == "rectangle")
+        let empty = session.policy(at: WhiteboardPoint(x: 40, y: 40), panelSize: panel, tools: tools, visible: visible)
+        #expect(empty.ignoresMouseEvents)
+        session.disarm()
+        #expect(session.armedToolID == nil)
+        #expect(session.interaction == .passive)
+        #expect(session.policy(at: WhiteboardPoint(x: 40, y: 40), panelSize: panel, tools: tools).ignoresMouseEvents)
+    }
+
+    @Test func passiveHighlightNoteAndLabelDoNotCapture() {
+        let display = WhiteboardDisplayFrame(displayID: 1, globalX: 0, globalY: 0, width: 800, height: 600, backingScale: 2)
+        guard var session = WhiteboardOverlaySession.open(on: display) else {
+            Issue.record("display was rejected")
+            return
+        }
+        var wash = WhiteboardStyle.glassStroke
+        wash.fillOpacity = 0.18
+        let placedHighlight = session.place(WhiteboardMark(id: "wash", kind: .highlight, displayID: 1, origin: WhiteboardPoint(x: 100, y: 100),
+                                            size: WhiteboardSize(width: 80, height: 40), style: wash,
+                                            accessibleDescription: "A highlight on the glass"))
+        let placedNote = session.place(WhiteboardMark(id: "note", kind: .card, displayID: 1, origin: WhiteboardPoint(x: 300, y: 100),
+                                            size: WhiteboardSize(width: 120, height: 80), text: "Note",
+                                            accessibleDescription: "A note on the glass"))
+        let placedLabel = session.place(WhiteboardMark(id: "word", kind: .label, displayID: 1, origin: WhiteboardPoint(x: 500, y: 120),
+                                            text: "Label", accessibleDescription: "Label"))
+        #expect(placedHighlight)
+        #expect(placedNote)
+        #expect(placedLabel)
+        let tools = WhiteboardToolRegistry()
+        let panel = WhiteboardSize(width: 800, height: 600)
+        let inside = session.policy(at: WhiteboardPoint(x: 140, y: 120), panelSize: panel, tools: tools)
+        let note = session.policy(at: WhiteboardPoint(x: 340, y: 140), panelSize: panel, tools: tools)
+        let word = session.presentedMarks().first { $0.id == "word" }
+        let labelPolicy: WhiteboardChromePolicy?
+        if let word {
+            labelPolicy = session.policy(at: WhiteboardPoint(x: word.bounds.midX, y: word.bounds.midY), panelSize: panel, tools: tools)
+        } else {
+            labelPolicy = nil
+        }
+        #expect(inside.ignoresMouseEvents)
+        #expect(note.ignoresMouseEvents)
+        #expect(labelPolicy?.ignoresMouseEvents == true)
+        #expect(session.interaction == .passive)
+    }
+
+    @Test func assistantCannotReplaceAnUnlockedUserStroke() {
+        let display = WhiteboardDisplayFrame(displayID: 1, globalX: 0, globalY: 0, width: 400, height: 300, backingScale: 2)
+        guard var session = WhiteboardOverlaySession.open(on: display) else {
+            Issue.record("display was rejected")
+            return
+        }
+        let stroke = WhiteboardMark(id: "mine", owner: .user, kind: .ink, displayID: 1,
+                                    points: [WhiteboardPoint(x: 8, y: 8), WhiteboardPoint(x: 24, y: 16)],
+                                    accessibleDescription: "A stroke on the glass")
+        let placed = session.place(stroke)
+        #expect(placed)
+        var attack = stroke
+        attack.owner = .assistant
+        attack.revision = stroke.revision + 1
+        attack.points = [WhiteboardPoint(x: 1, y: 1), WhiteboardPoint(x: 2, y: 2)]
+        let result = session.adopt([attack])
+        #expect(result.conflicts == ["mine"])
+        #expect(session.marks.first { $0.id == "mine" }?.points == stroke.points)
+    }
+
+    @Test func scrollZoomUsesOneUndoAndTheHostClockAdvancesOnlyWhilePlaying() {
+        let display = WhiteboardDisplayFrame(displayID: 1, globalX: 0, globalY: 0, width: 400, height: 300, backingScale: 2)
+        guard var session = WhiteboardOverlaySession.open(on: display) else {
+            Issue.record("display was rejected")
+            return
+        }
+        let anchor = WhiteboardPoint(x: 80, y: 60)
+        session.zoom(by: 1.25, around: anchor)
+        session.zoom(by: 1.25, around: anchor)
+        session.zoom(by: 1.1, around: anchor)
+        #expect(session.canUndo)
+        session.undo()
+        #expect(session.canUndo == false)
+        #expect(session.camera.zoom == 1)
+        session.advanceClock(byMs: 50)
+        #expect(session.playheadMs == 0)
+        session.play()
+        session.advanceClock(byMs: 50)
+        #expect(abs(session.playheadMs - 50) < 0.001)
+        session.pause()
+        session.advanceClock(byMs: 50)
+        #expect(abs(session.playheadMs - 50) < 0.001)
     }
 }
