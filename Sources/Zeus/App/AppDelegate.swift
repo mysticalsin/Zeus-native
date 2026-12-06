@@ -131,6 +131,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         SystemAudioDucker.end()
         explanation?.stop()
         pointing?.stop()
+        WhiteboardGlassOverlay.shared.hide()
         // Every shaping tap is destroyed and the claim released, so no app is left muted.
         equaliser?.shutdown()
         // The copy readout's timer goes with the process. The icon itself is the status item.
@@ -1775,6 +1776,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(withTitle: "Set Up ZEUS…", action: #selector(setupFromMenu), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Play Demo", action: #selector(playDemoFromMenu), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Chat with ZEUS…", action: #selector(openChatFromMenu), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Whiteboard Overlay", action: #selector(toggleWhiteboardFromMenu), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Teleprompter Window", action: #selector(openPrompterFromMenu), keyEquivalent: "").target = self
         // menuBarAppSwitcher: visible apps the user can bring forward. Left click stays the Zeus panel.
         if let menuBarAppSwitcher {
@@ -1839,6 +1841,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func openChatFromMenu() {
         guard on(.chatWindow) else { return }
         chatWindow?.show()
+    }
+    @objc private func toggleWhiteboardFromMenu() {
+        guard on(.panelUI) else { return }
+        WhiteboardGlassOverlay.shared.toggle()
     }
     @objc private func openPrompterFromMenu() {
         guard on(.teleprompter) else { return }

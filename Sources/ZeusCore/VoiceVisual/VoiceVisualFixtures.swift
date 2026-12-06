@@ -2,6 +2,15 @@ import Foundation
 
 /// Wire form of a validated event. Round-trips through `VoiceVisualDecoder`.
 public enum VoiceVisualEncoder {
+    /// Re-checks one object on the same decoder the model wire uses.
+    /// Motion and reveal stay off this wire. The cue bridge sets reveal later.
+    public static func probeJSON(_ object: VoiceVisualObject) throws -> String {
+        let event = VoiceVisualEvent(sessionId: "probe", turnId: "probe", generationId: "probe", sequence: 0,
+                                      type: .visualCue, payload: .cue(VoiceVisualCue(cueId: "probe", atMs: 0, durationMs: 0,
+                                                                                     ops: [.upsert(object)])))
+        return try json(event)
+    }
+
     public static func json(_ event: VoiceVisualEvent) throws -> String {
         let data = try JSONSerialization.data(withJSONObject: wire(event), options: [.sortedKeys])
         guard data.count <= VoiceVisualLimits.maxEventBytes, let text = String(data: data, encoding: .utf8) else {
@@ -91,7 +100,7 @@ public enum VoiceVisualEncoder {
         }
     }
 
-    private static func wireObject(_ object: VoiceVisualObject) -> [String: Any] {
+    static func wireObject(_ object: VoiceVisualObject) -> [String: Any] {
         var body: [String: Any] = [
             "id": object.id,
             "revision": object.revision,
@@ -117,6 +126,8 @@ public enum VoiceVisualEncoder {
         if let assetId = object.assetId { body["assetId"] = assetId }
         if let provenance = object.provenance { body["provenance"] = provenance }
         if object.generated { body["generated"] = true }
+        if let shape = object.shape { body["shape"] = shape.rawValue }
+        if let size = object.size { body["size"] = ["width": size.width, "height": size.height] }
         if let transform = object.transform {
             body["transform"] = ["x": transform.x, "y": transform.y, "z": transform.z, "rotation": transform.rotation, "scale": transform.scale]
         }
@@ -198,6 +209,18 @@ public enum VoiceVisualKindCatalog {
         case .box, .sphere, .cylinder, .cone, .plane:
             return VoiceVisualObject(id: kind.rawValue, revision: 1, owner: .assistant, scope: .turn, kind: kind,
                                       transform: transform, accessibleDescription: kind.rawValue)
+        case .freehand:
+            return VoiceVisualObject(id: kind.rawValue, revision: 1, owner: .assistant, scope: .turn, kind: kind,
+                                      style: VoiceVisualStyle(stroke: "#E34242", strokeWidthPt: 2, cornerRadiusPt: 0),
+                                      points: line, accessibleDescription: kind.rawValue)
+        case .sticky:
+            return VoiceVisualObject(id: kind.rawValue, revision: 1, owner: .assistant, scope: .persistent, kind: kind,
+                                      anchor: anchor, text: "note", accessibleDescription: kind.rawValue)
+        case .shape:
+            return VoiceVisualObject(id: kind.rawValue, revision: 1, owner: .assistant, scope: .turn, kind: kind,
+                                      anchor: anchor, style: VoiceVisualStyle(stroke: "#E34242", strokeWidthPt: 2, cornerRadiusPt: 8),
+                                      accessibleDescription: kind.rawValue, shape: .rectangle,
+                                      size: VoiceVisualSize(width: 0.25, height: 0.25))
         }
     }
 

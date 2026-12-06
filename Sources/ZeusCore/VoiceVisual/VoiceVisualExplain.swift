@@ -143,7 +143,11 @@ public enum VoiceVisualExplainRouter {
         let overlay = talkDraw(events: detailed, phrases: phrases)
         let kinds = objectKinds(in: detailed)
         let draws = kinds.contains(.ring) || kinds.contains(.point) || kinds.contains(.arrow) || kinds.contains(.path) || kinds.contains(.card) || kinds.contains(.label)
-        let detailedDraw = draws && kinds.contains(.arrow) && kinds.contains(.path) && kinds.contains(.card) && (kinds.contains(.ring) || kinds.contains(.point))
+            || kinds.contains(.freehand) || kinds.contains(.sticky) || kinds.contains(.shape)
+        let hasSubject = kinds.contains(.ring) || kinds.contains(.point) || kinds.contains(.shape)
+        let hasInk = kinds.contains(.path) || kinds.contains(.underline) || kinds.contains(.freehand)
+        let hasNote = kinds.contains(.card) || kinds.contains(.sticky)
+        let detailedDraw = draws && kinds.contains(.arrow) && hasInk && hasNote && hasSubject
         return VoiceVisualExplainTurn(phrases: phrases, events: detailed, speaksWhileDrawing: detailedDraw && !phrases.isEmpty, usedModelDraft: usedModelDraft, overlay: overlay)
     }
 
@@ -162,17 +166,17 @@ public enum VoiceVisualExplainRouter {
         }
         var extra: [(String, VoiceVisualObject)] = []
         let text = String(shown.prefix(TalkDraw.maxTextCharacters))
-        if !present.contains(.ring) && !present.contains(.point) && !present.contains(.frame) && !present.contains(.highlight),
+        if !present.contains(.ring) && !present.contains(.point) && !present.contains(.frame) && !present.contains(.highlight) && !present.contains(.shape),
            taken.insert("subject-ring").inserted {
             extra.append((phraseId(at: 0), VoiceVisualObject(id: "subject-ring", revision: 1, owner: .assistant, scope: .turn, kind: .ring, anchor: VoiceVisualAnchor(kind: .normalized, u: 0.34, v: 0.46), accessibleDescription: "Ring on the subject")))
         }
-        if !present.contains(.path) && !present.contains(.underline), taken.insert("relation-ink").inserted {
+        if !present.contains(.path) && !present.contains(.underline) && !present.contains(.freehand), taken.insert("relation-ink").inserted {
             extra.append((phraseId(at: 1), VoiceVisualObject(id: "relation-ink", revision: 1, owner: .assistant, scope: .turn, kind: .path, points: [VoiceVisualPoint(u: 0.28, v: 0.62), VoiceVisualPoint(u: 0.62, v: 0.48)], accessibleDescription: "Outline")))
         }
         if !present.contains(.arrow) && !present.contains(.connector), taken.insert("relation-arrow").inserted {
             extra.append((phraseId(at: 1), VoiceVisualObject(id: "relation-arrow", revision: 1, owner: .assistant, scope: .turn, kind: .arrow, points: [VoiceVisualPoint(u: 0.28, v: 0.62), VoiceVisualPoint(u: 0.62, v: 0.48)], accessibleDescription: "Arrow")))
         }
-        if !present.contains(.card), taken.insert("question-card").inserted {
+        if !present.contains(.card) && !present.contains(.sticky), taken.insert("question-card").inserted {
             extra.append((phraseId(at: phrases.count - 1), VoiceVisualObject(id: "question-card", revision: 1, owner: .assistant, scope: .turn, kind: .card, text: text, accessibleDescription: "Question")))
         }
         guard !extra.isEmpty else { return events }
@@ -241,6 +245,33 @@ public enum VoiceVisualExplainRouter {
             let text = String((object.text ?? object.accessibleDescription).prefix(TalkDraw.maxTextCharacters))
             guard !text.isEmpty else { return nil }
             return TalkDraw.Mark(shape: .card(origin: point(0.18, beat == 0 ? 0.22 : 0.12), text: text), at: beat)
+        case .freehand:
+            guard let points = object.points, points.count >= 2 else { return nil }
+            return TalkDraw.Mark(shape: .ink(points.map { point($0.u, $0.v) }), at: beat)
+        case .sticky:
+            let note = String((object.text ?? object.accessibleDescription).prefix(TalkDraw.maxTextCharacters))
+            guard !note.isEmpty else { return nil }
+            let origin: TalkDraw.Point
+            if let anchor = object.anchor, anchor.kind == .normalized, let u = anchor.u, let v = anchor.v {
+                origin = point(u, v)
+            } else {
+                origin = point(0.18, 0.22)
+            }
+            return TalkDraw.Mark(shape: .card(origin: origin, text: note), at: beat)
+        case .shape:
+            switch object.shape {
+            case .line, .triangle:
+                guard let points = object.points, points.count >= 2 else { return nil }
+                return TalkDraw.Mark(shape: .ink(points.map { point($0.u, $0.v) }), at: beat)
+            case .rectangle, .ellipse, .none:
+                let center: TalkDraw.Point
+                if let anchor = object.anchor, anchor.kind == .normalized, let u = anchor.u, let v = anchor.v {
+                    center = point(u, v)
+                } else {
+                    center = point(0.5, 0.5)
+                }
+                return TalkDraw.Mark(shape: .ring(center: center, radius: 24), at: beat)
+            }
         case .chart, .image, .box, .sphere, .cylinder, .cone, .plane:
             return nil
         }
