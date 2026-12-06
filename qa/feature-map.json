@@ -453,6 +453,13 @@
       "scope": "Hex, rgb, hsl and SwiftUI words for a supplied color. No screen sample."
     },
     {
+      "id": "portable-windows-path",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "windows-path",
+      "scope": "Shared support-folder layout for a Mac home and a Windows roaming app-data root. The macOS app target, its Package.swift executable, and Apple-only transports are not in this package. Not a tip-exact pass of any other commit."
+    },
+    {
       "id": "portable-assistant-guidance",
       "kind": "portable",
       "tier": "contract",
@@ -10230,6 +10237,29 @@
           "acceptance": "Developer ID signature+secure timestamp+runtime, accepted notarization, stapled app/DMG, Gatekeeper clean-machine launch and rollback; exact app/DMG hashes, licenses/assets/version and commercial gating settled.",
           "cases": [],
           "id": "S06.3"
+        },
+        {
+          "id": "S06.4",
+          "check": "portable-windows-path",
+          "acceptance": "The shared support layout puts a Mac home under Library/Application Support/Zeus and a Windows roaming root under Zeus with backslashes. The same interior names are used on both. The readout does not speak the path. This does not build the macOS app target, does not sign or notarize a package, and it is not a tip-exact pass of any other commit.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/ZeusPathLayoutTests.swift",
+              "function": "macOSSupportStaysUnderLibraryApplicationSupport"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ZeusPathLayoutTests.swift",
+              "function": "windowsSupportIsTheRoamingZeusFolder"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ZeusPathLayoutTests.swift",
+              "function": "sharedInteriorNamesMatchOnBothHosts"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ZeusPathLayoutTests.swift",
+              "function": "theReadoutDoesNotSpeakEitherPath"
+            }
+          ]
         }
       ]
     },

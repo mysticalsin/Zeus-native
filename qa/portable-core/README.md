@@ -46,10 +46,13 @@ Use `--output /path/to/new-directory` to retain artifacts at a chosen location. 
 | `display-desk` | The display desk and its tests: per-display hardware level, software shade, order, and one main display | Screen reads, display writes, the notch view, and the menu bar |
 | `text-tools` | Snippet expansion, the snippet list, and tracking-parameter removal, with their tests | The pasteboard, the clock, the network, and the notch view |
 | `color-words` | Hex, rgb, hsl and SwiftUI words for a supplied color | A screen sample, the magnifier, and the Recordly view |
+| `windows-path` | `ZeusPaths.swift` and the Mac/Windows support-folder tests. The same group is the Windows validation package | The macOS app target, `Package.swift`'s Zeus executable, Apple-only transports, signed packaging, and every other portable group. See [Windows build](../../docs/WINDOWS-BUILD.md) |
 | `wiki` (optional) | Complete Wiki files/tests and the exact `ScribeMeetingRecord` declaration | Native filesystem semantics and the app's learning integration |
 | `keychain` | KeychainStore, the AI connection registry and its tests, with an in-memory backend | macOS Keychain API, the Settings card, and any live provider call |
 
 The `face-presence` group needs CoreGraphics transforms and CryptoKit, so it runs on macOS only (`python3 qa/portable-core/prepare.py --group face-presence --run`), is left out of the default run, and is not one of the feature map's portable checks. The same cases run in `native-ZeusCoreTests`.
+
+`windows-path` is a default group, so Mac and Linux closed-loop runs execute it with the production macOS deployment floor in the generated manifest. A Windows host prepares only that group, and its generated manifest omits `platforms` because SwiftPM has no Windows platform enum. Passing any other group on Windows raises. That package is not the macOS app. [Windows build](../../docs/WINDOWS-BUILD.md) lists what the two packages share and what the packaging smoke does not prove.
 
 The declaration excerpts are listed explicitly in `prepare.py`. No business implementation is replaced with a fake in these packages. On Linux, `recordly-geometry` and `buddy` supply a module named `CoreGraphics` that only reexports Foundation's `CGPoint`, `CGSize` and `CGRect` value types. They exercise real planning math; they do not validate Apple's CoreGraphics implementation. On macOS that compatibility module is not generated. The manifest records the explicit recipe platform for cross-job verification. The omitted platform imports and surrounding code are still unvalidated. The separate ad hoc Brain app-model and Chrome socket-stub checks from the November review are not part of this harness and must not be counted as a native build.
 

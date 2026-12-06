@@ -9575,6 +9575,26 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1417",
+      "failure": "A Windows drive, UNC, or backslash receipt path was accepted because Linux does not treat it as absolute.",
+      "features": ["S06"],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_packaging_paths.py",
+        "function": "test_windows_drive_unc_and_backslash_receipts_are_rejected"
+      }
+    },
+    {
+      "id": "REG-1418",
+      "failure": "A Windows support path that reused the Mac Library/Application Support suffix would create that Mac folder under the Windows profile.",
+      "features": ["S06"],
+      "check": "portable-windows-path",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ZeusPathLayoutTests.swift",
+        "function": "windowsSupportIsTheRoamingZeusFolder"
+      }
     }
   ]
 }

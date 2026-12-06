@@ -16,6 +16,7 @@ permissions:
 
 # Each revision/event keeps its own run. A push cannot cancel the PR's required check,
 # and a later push cannot silently discard a revision that still needs validation.
+# The Windows support job shares this group. It must not cancel a tip-exact macOS run.
 concurrency:
   group: zeus-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}-${{ github.sha }}
   cancel-in-progress: false
@@ -337,10 +338,62 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  # Support-path package and packaging path smoke on Windows, beside the macOS
+  # tip-exact jobs. No `needs:` on app or feature-map, so a long Mac run cannot
+  # skip or cancel it. This job does not sign, notarize, or build Zeus.app.
+  windows-support:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      # swift-actions/setup-swift@v2 reports that version "6.2" is not available
+      # on windows-latest. This pin installs the swift.org 6.2.4 Windows toolchain.
+      - uses: compnerd/gha-setup-swift@57fe462cd3c7b05ae8fcff79b00719312e305257
+        with:
+          source: swift.org
+          swift-version: swift-6.2.4-release
+          swift-build: 6.2.4-RELEASE
+      - name: Packaging path smoke and shared support path
+        id: test
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/zeus-results/windows-support"
+          status=0
+          {
+            python -m unittest discover -s qa/closed-loop/tests -p test_packaging_paths.py -v || status=1
+            python -m unittest discover -s qa/closed-loop/tests -p test_windows_share.py -v || status=1
+            python qa/windows-build/run.py --output "$RUNNER_TEMP/zeus-windows-path-package" || status=1
+            if [ -f "$RUNNER_TEMP/zeus-windows-path-package/receipt.json" ]; then
+              cp "$RUNNER_TEMP/zeus-windows-path-package/receipt.json" "$RUNNER_TEMP/zeus-results/windows-support/receipt.json"
+            fi
+            if [ -f "$RUNNER_TEMP/zeus-windows-path-package/windows-path/test.log" ]; then
+              cp "$RUNNER_TEMP/zeus-windows-path-package/windows-path/test.log" "$RUNNER_TEMP/zeus-results/windows-support/swift-test.log"
+            fi
+            exit "$status"
+          } 2>&1 | tee "$RUNNER_TEMP/zeus-results/windows-support/test.log"
+      - name: Record exact revision and step outcomes
+        if: always()
+        shell: bash
+        env:
+          ZEUS_STEP_RESULTS: '{"test":"${{ steps.test.outcome }}"}'
+        run: python qa/closed-loop/gate.py record --job windows-support --output "$RUNNER_TEMP/zeus-results/windows-support"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: zeus-check-windows-support
+          path: ${{ runner.temp }}/zeus-results/windows-support
+          if-no-files-found: error
+          retention-days: 30
+
   required-checks:
     name: required-checks
     if: always()
-    needs: [app, extension, release-scripts, feature-map]
+    needs: [app, extension, release-scripts, feature-map, windows-support]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
