@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1417",
+      "failure": "Talk, type, or dictate could start on another flow's hotkey, or on a global key with no key grant, and type could emit keystrokes with only Input Monitoring.",
+      "features": ["F01", "F09", "F11"],
+      "check": "portable-regressions",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/FlowPermissionHotkeyTests.swift",
+        "function": "wrongHotkeyOrMissingPermissionDoesNotStart"
+      }
     }
   ]
 }
