@@ -10516,6 +10516,18 @@
         "file": "Tests/ZeusCoreTests/OpenPanelFitTests.swift",
         "function": "anApprovalShrinksThePageBeforeYieldingTheNotchDropAndStaysInsideTheWindow"
       }
+    },
+    {
+      "id": "REG-1481",
+      "failure": "Settings toggles, setup steps, the theme preview, the prompter, the mic meter, alert rows, chat bubbles, countdown digits, and the voice ring kept a spring, a slide, a digit roll, or a 0.3 s fade while Reduce Motion was on.",
+      "features": [
+        "F13"
+      ],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_motion_bypass_lint.py",
+        "function": "test_reduce_motion_polishes_raw_ui_animations"
+      }
     }
   ]
 }

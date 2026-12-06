@@ -240,12 +240,13 @@ struct RecordlyLiveCapsule: View {
     /// A run-loop tick twice a second (so the seconds turn over on time) that stops when the window is hidden and
     /// does not exist when nothing shows it. Unlike a TimelineView it does not lay out the panel every frame.
     private var timer: some View {
-        TickingView(interval: 0.5) { context in
+        let reduceMotion = Motion.reduced
+        return TickingView(interval: 0.5) { context in
             let seconds = recordly.startedAt.map { max(0, context.date.timeIntervalSince($0)) } ?? recordly.elapsed
             Text(RecordlyElapsed.format(seconds))
                 .font(TopBarStyle.label(26, .bold).monospacedDigit())
                 .foregroundStyle(recordly.isRecording ? TopBarStyle.rec : Theme.cloudPrimary)
-                .contentTransition(.numericText())
+                .contentTransition(reduceMotion ? .identity : .numericText())
                 .accessibilityLabel("Elapsed time")
                 .accessibilityValue(RecordlyElapsed.spoken(seconds))
         }
