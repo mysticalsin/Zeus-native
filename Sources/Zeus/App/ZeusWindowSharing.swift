@@ -72,6 +72,8 @@ enum ZeusWindowSharing {
         for window in NSApp.windows + extraWindows {
             if let prompter = window as? PrompterPanel {
                 apply(to: window, visibleInShare: visible, surface: .prompterOwnHide(prompter.hiddenFromCapture), force: force)
+            } else if window is GuidancePanel {
+                apply(to: window, visibleInShare: false, surface: .zeusStandard, force: force)
             } else {
                 apply(to: window, visibleInShare: visible, surface: .zeusStandard, force: force)
             }

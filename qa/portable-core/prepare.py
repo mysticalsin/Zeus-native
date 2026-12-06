@@ -75,6 +75,13 @@ GROUPS = {
              "Explanation/RoadsterFixture.swift", "Explanation/ExplainSceneBuilder.swift"),
         tests("RoadsterFixtureTests", "VisualPrimitiveRendererTests", "ExplainSceneBuilderTests"),
     ),
+    "composer-outline": (
+        core("Present/CoordinateMapper.swift",
+             "Overlay/CursorPresence.swift", "Overlay/CursorPresenceBox.swift",
+             "Overlay/GuidanceCoordinateContract.swift", "Overlay/GuidanceOverlayPolicy.swift",
+             "Grounding/ComposerGrounding.swift", "Composer/ComposerOutlineFixture.swift"),
+        tests("GuidanceCoordinateContractTests", "GuidanceOverlayPolicyTests", "ComposerOutlineFixtureTests"),
+    ),
     "socket-safety": (
         core("UnixSocket.swift", "PeerCredentials.swift", "PeerSigning.swift", "PeerBinaryRule.swift", "ZeusPaths.swift"),
         tests("UnixSocketSafetyTests", "PeerCredentialsTests", "PeerBinaryRuleTests", "PollingWait"),
@@ -469,7 +476,7 @@ def prepare(output, group, *, platform_name=None):
         target.write_bytes(data)
         manifest["files"].append({"source": source, "sha256": digest(data)})
     write_excerpts(root, group, manifest)
-    compatibility = group in ("recordly-geometry", "buddy", "pointing", "scribe", "agent-choice-dismiss") and platform_name == "linux"
+    compatibility = group in ("recordly-geometry", "buddy", "pointing", "scribe", "agent-choice-dismiss", "composer-outline") and platform_name == "linux"
     extra_target = ''
     products = ''
     core_dependencies = '[]'

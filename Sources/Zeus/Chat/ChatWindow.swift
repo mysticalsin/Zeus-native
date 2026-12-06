@@ -64,9 +64,10 @@ final class ChatWindowController {
         panel.level = .floating
         panel.collectionBehavior = [.fullScreenAuxiliary, .moveToActiveSpace]
         panel.isReleasedWhenClosed = false
-        panel.onHide = { [weak self] in
+        panel.onHide = { [weak self, weak panel] in
             UndoButtonVoice.windowUp = false
             self?.stopExplanation()
+            if let panel { ComposerOutlineHarness.shared.dismiss(ifWindow: panel) }
         }
         panel.hidesOnDeactivate = false
         panel.backgroundColor = NSColor(Theme.storm)
@@ -82,6 +83,14 @@ final class ChatWindowController {
 
     func toggle() {
         if let window, window.isVisible, window.isKeyWindow { window.orderOut(nil) } else { show() }
+    }
+
+    /// Opens the chat and asks the composer-outline harness to ground the live field.
+    /// Used by `Zeus --composer-outline`. It does not send a message.
+    func showComposerOutlineFixture() {
+        show()
+        guard let window else { return }
+        ComposerOutlineHarness.shared.attach(to: window)
     }
 
     /// Whether the floating window is already on screen. Reading this does not open it.
@@ -382,6 +391,7 @@ struct ChatComposer: View {
                 .lineLimit(1...6)
                 .focused($focused)
                 .accessibilityIdentifier("chat.message")
+                .accessibilityLabel("Message Zeus")
                 .onSubmit { chat.send() }
             if chat.isSendingHere {
                 GlyphButton(symbol: "stop.fill", size: 11, tint: Theme.cloudPrimary, label: "Stop") { chat.stop() }
@@ -395,6 +405,7 @@ struct ChatComposer: View {
         .background(TopBarStyle.tile, in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
             .strokeBorder(focused ? Theme.bolt.opacity(0.5) : TopBarStyle.tileStroke))
+        .background(ComposerFieldProbe(cornerRadius: Theme.cardRadius))
         .onAppear { focused = true }
     }
 }

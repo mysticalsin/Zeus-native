@@ -9707,6 +9707,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1422",
+      "failure": "A composer outline could miss its grounded control, intercept clicks on the Message Zeus field, or linger after the target moved, scrolled, or became covered. The coordinate contract, click-through overlay policy, and Fixture B grounding now keep the outline aligned within budget, pass typing through, and clear on stale or occluded targets.",
+      "features": ["F09"],
+      "check": "portable-composer-outline",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ComposerOutlineFixtureTests.swift",
+        "function": "outlineHugsTheComposerInsideTheBudgetAndDoesNotSend"
+      }
     }
   ]
 }

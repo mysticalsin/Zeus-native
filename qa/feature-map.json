@@ -743,6 +743,13 @@
       "scope": "Section 13 visual rules, a general ExplainSceneBuilder for arbitrary explanation requests, and Roadster fixture A as the golden regression. The builder and the fixture share ExplainScenePlayer and the same path, arrow, card, and highlight primitives. No new geometry kind, no TalkDraw fork, no URL fetch, no live provider, no SceneKit, no capture, and no hardware frame-time claim."
     },
     {
+      "id": "portable-composer-outline",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "composer-outline",
+      "scope": "Coordinate contract across imagePixel, normalized, displayLogical, desktop, windowLocal, overlay, accessibility, and scene spaces; passive click-through and bounded hit-target overlay policies; capture exclusion; live/vision/labeled-mock composer grounding; and Golden Fixture B outline/pill geometry and motion. No native window, Accessibility IPC, or capture hardware."
+    },
+    {
       "id": "native-ExplanationAudioTests",
       "kind": "native-fixture",
       "tier": "native-integration",
@@ -1405,6 +1412,14 @@
       "suite": "KokoroWhisperOpenAILiveAppTests",
       "file": "Tests/ZeusAppTests/KokoroWhisperOpenAILiveAppTests.swift",
       "scope": "Isolated DictationSettings WhisperKit & engineForVoice defaults, OpenAILiveController synthetic Kokoro sentence-streaming & barge-in flush, stale generation rejection, fail-closed idle sendText, and KokoroWorker modelDir override. No network, Keychain, or audio hardware."
+    },
+    {
+      "id": "native-ComposerOutlineOverlayTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "ComposerOutlineOverlayTests",
+      "file": "Tests/ZeusAppTests/ComposerOutlineOverlayTests.swift",
+      "scope": "Own-process non-activating transparent click-through guidance panels and bounded hit panels on a synthetic display, screen-share exclusion, and Theme.cardRadius parity with ComposerOutlineFixture. No physical screen, capture, or message send."
     }
   ],
   "features": [
@@ -5719,6 +5734,56 @@
             {
               "file": "Tests/ZeusCoreTests/ExplainSceneBuilderTests.swift",
               "function": "anArbitraryRequestBuildsTheSamePrimitivesAsTheRoadsterFixture"
+            }
+          ]
+        },
+        {
+          "id": "F09.composer-outline",
+          "check": "portable-composer-outline",
+          "acceptance": "Coordinate conversions round-trip across imagePixel, normalized, displayLogical, desktop, windowLocal, overlay, accessibility, and scene spaces without mixing backing scale and delivered pixels. Passive overlays stay click-through and bounded hit targets own only their rects. Composer grounding hugs the Message Zeus field within budget, clears when covered, scrolled, moved, or stale, keeps labeled mocks non-actionable, and synchronizes reveal trim to phrase onset or Reduced Motion.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/GuidanceCoordinateContractTests.swift",
+              "function": "deliveredPixelsDoNotUseBackingScale"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GuidanceCoordinateContractTests.swift",
+              "function": "aMarkThatCrossesDisplaysIsSplitByEachScale"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GuidanceOverlayPolicyTests.swift",
+              "function": "boundedHitsOwnOnlyTheirRect"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GuidanceOverlayPolicyTests.swift",
+              "function": "clearingATurnKeepsAUserMark"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ComposerOutlineFixtureTests.swift",
+              "function": "outlineHugsTheComposerInsideTheBudgetAndDoesNotSend"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ComposerOutlineFixtureTests.swift",
+              "function": "aCoveredScrolledOrMovedWindowClearsAndAFollowUpKeepsOnlyWhenAsked"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ComposerOutlineFixtureTests.swift",
+              "function": "theStrokeWaitsForTheSpokenPhraseAndAMissingClockIsAStaticFallback"
+            }
+          ]
+        },
+        {
+          "id": "F09.composer-outline-native",
+          "check": "native-ComposerOutlineOverlayTests",
+          "acceptance": "Own-process guidance panels stay transparent, click-through, non-activating, and excluded from capture; bounded hit targets receive separate small panels on their converted desktop rects; and Theme.cardRadius matches ComposerOutlineFixture.controlCornerRadiusPt.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/ComposerOutlineOverlayTests.swift",
+              "function": "theFullScreenPanelIsClickThroughAndTheHitPanelIsOnlyItsRect"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ComposerOutlineOverlayTests.swift",
+              "function": "theComposerCornerRadiusMatchesTheFixtureConstant"
             }
           ]
         }
