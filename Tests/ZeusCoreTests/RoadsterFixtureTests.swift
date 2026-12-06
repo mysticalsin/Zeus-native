@@ -247,6 +247,45 @@ import Testing
         #expect(done.admitted.allSatisfy { $0.alignment == .staticFallback })
     }
 
+    @Test func theUpwardArrowDrawsWhenItsWordBoundaryArrives() throws {
+        let phrases = RoadsterFixture.phrases.map { OverlayPhrase(id: $0.beatID, duration: $0.duration) }
+        var marks: [OverlayMark] = []
+        for event in RoadsterFixture.buildEvents {
+            for cue in event.cues {
+                let wordIndex = cue.anchor.kind == .word ? cue.anchor.wordIndex : nil
+                guard cue.anchor.kind != .end else { continue }
+                marks.append(OverlayMark(id: cue.id, phraseID: event.beatID, wordIndex: wordIndex))
+            }
+        }
+        var clock = try #require(OverlaySpeechClock(phrases: phrases, marks: marks, generation: 1))
+        var cursor = 0.0
+        for phrase in RoadsterFixture.phrases {
+            let step = clock.apply(ProviderSpeechBoundary(generation: 1, kind: .phrase, phraseID: phrase.beatID, time: cursor))
+            #expect(step.accepted)
+            #expect(step.audiblePhraseID == phrase.beatID)
+            cursor += phrase.duration
+            if phrase.beatID == "thrust" { break }
+        }
+        #expect(!clock.visibleMarkIDs().contains("thrust-up"))
+        #expect(clock.visibleMarkIDs().contains("ground-show"))
+        let wordIndex = RoadsterFixture.tokenIndex(RoadsterFixture.thrustSpeech, "upward")
+        let onset = RoadsterFixture.phraseStart("thrust") + RoadsterFixture.upwardMark.start
+        let word = clock.apply(ProviderSpeechBoundary(
+            generation: 1, kind: .word, phraseID: "thrust", time: onset, wordIndex: wordIndex))
+        #expect(word.accepted)
+        #expect(word.audiblePhraseID == "thrust")
+        #expect(word.audibleWordIndex == wordIndex)
+        #expect(word.revealedMarkIDs == ["thrust-up"])
+        #expect(word.presentationTime == onset)
+        let thrust = try #require(RoadsterFixture.phrases.first { $0.beatID == "thrust" })
+        let spilled = clock.apply(ProviderSpeechBoundary(
+            generation: 1, kind: .word, phraseID: "thrust",
+            time: RoadsterFixture.phraseStart("thrust") + thrust.duration,
+            wordIndex: wordIndex + 1))
+        #expect(!spilled.accepted)
+        #expect(clock.presentationTime == onset)
+    }
+
     @Test func theBuildEventsRoundTripAndRejectABrokenPath() throws {
         for event in RoadsterFixture.buildEvents {
             let decoded = try ExplanationWire.decode(try ExplanationWire.encode(event))

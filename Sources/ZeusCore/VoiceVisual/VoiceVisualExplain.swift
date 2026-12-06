@@ -37,6 +37,15 @@ public struct VoiceVisualExplainTurn: Equatable, Sendable {
         self.usedModelDraft = usedModelDraft
         self.overlay = overlay
     }
+
+    /// Talk-overlay marks bound to the spoken phrase for that sentence.
+    /// Word anchors stay unset: a draft `atMs` on the scene cue is not a provider time.
+    public func overlayMarks() -> [OverlayMark] {
+        overlay.marks.enumerated().compactMap { index, mark in
+            guard phrases.indices.contains(mark.at) else { return nil }
+            return OverlayMark(id: "m\(index)", phraseID: phrases[mark.at].id, sentenceIndex: mark.at)
+        }
+    }
 }
 
 /// Any explain request becomes a scene protocol turn. A model draft is accepted only when it validates.

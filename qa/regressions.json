@@ -9567,6 +9567,16 @@
       }
     },
     {
+      "id": "REG-1168",
+      "failure": "An overlay mark appeared before its provider word, or a missing word or a word at the phrase end drew the next mark.",
+      "features": ["F09"],
+      "check": "portable-voice-visual",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/OverlaySpeechClockTests.swift",
+        "function": "aWordPastThePhraseOrAMissingWordDoesNotDraw"
+      }
+    },
+    {
       "id": "REG-1150",
       "failure": "A Roadster explanation could not show a ramp jump as a ballistic arc distinct from a hypothetical hover, or a follow-up could rebuild the scene instead of scaling the upward arrow. The fixture clock now admits those marks in speech order and the patch keeps every other object.",
       "features": ["F09"],

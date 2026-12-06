@@ -6,14 +6,16 @@ import Foundation
 ///
 /// PR #947 schedules TalkDraw with `ExplainBeatSchedule` and sentence-start wall
 /// timestamps. PR #948 owns Speech `PlaybackClock` and `CueScheduler`; those names stay
-/// there. This scene uses `FixturePlaybackClock` and `ExplainCueScheduler`. Neither is
-/// an AVAudioEngine timeline, and a measurement on this clock is not a hardware percentile.
+/// there. This scene uses `FixturePlaybackClock` and `ExplainCueScheduler`. Provider word
+/// and phrase boundaries move `OverlaySpeechClock` instead. Neither clock is an
+/// AVAudioEngine timeline, and a measurement on this clock is not a hardware percentile.
 public enum PlaybackClockStub {
     public static let source = "stub-pending-voice-clock"
     public static let note = """
     PlaybackClock is stubbed. PR #947 does not provide one; it uses ExplainBeatSchedule \
     and wall-clock sentence starts for the six-mark TalkDraw overlay. This clock advances \
-    only when a test calls advance or seek. Live provider playback was not run.
+    only when a test calls advance or seek. Provider word and phrase boundaries move \
+    OverlaySpeechClock. Live provider playback was not run.
     """
 }
 

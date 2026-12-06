@@ -49,6 +49,14 @@ final class VoiceTurnController {
 
     var explainBegan = Date()
 
+    /// Generation captured by a provider boundary. A later turn refuses the previous one.
+    private(set) var overlaySpeechGeneration = 0
+
+    /// Playhead for the talk overlay. It moves only from `noteProviderSpeechBoundary`.
+    private var overlayClock: OverlaySpeechClock?
+
+    private var overlayToken: UUID?
+
     /// What one turn really sent, for the tests: the brain request, the route it asked for, and every capture the
     /// turn kept for POINT tags and the drive and walkthrough actions.
     struct TurnObservation {
@@ -269,6 +277,9 @@ final class VoiceTurnController {
         explainReveal?.cancel()
         explainReveal = nil
         explainAudioStarts = [nil, nil, nil]
+        overlaySpeechGeneration += 1
+        overlayClock = nil
+        overlayToken = nil
         guard drawActive else { return }
         drawActive = false
         presenter.clear()
@@ -1627,6 +1638,20 @@ final class VoiceTurnController {
         return TurnResult(spoken: question)
     }
 
+    /// A measured provider boundary. The overlay playhead moves to that time and the
+    /// marks bound to the same phrase or word are revealed in this call. A refused
+    /// boundary, including a stale generation, draws nothing new. Pass
+    /// `overlaySpeechGeneration` from the turn that is on screen.
+    func noteProviderSpeechBoundary(_ boundary: ProviderSpeechBoundary) {
+        guard var clock = overlayClock, let token = overlayToken else { return }
+        let step = clock.apply(boundary)
+        overlayClock = clock
+        guard step.accepted else { return }
+        for sentence in step.revealedSentenceIndexes {
+            presenter.reveal(sentence: sentence, token: token)
+        }
+    }
+
     /// Any explain request: the scene protocol is already built, then speech is queued in the same turn.
     private func presentProtocolExplain(_ turn: VoiceVisualExplainTurn, transcript: String, speak: Bool) -> TurnResult {
         VoiceLog.log("route", "explain-protocol")
@@ -1640,12 +1665,18 @@ final class VoiceTurnController {
         drawActive = ready
         explainBegan = Date()
         if ready {
+            overlayToken = token
+            overlayClock = OverlaySpeechClock(
+                phrases: turn.phrases.map { OverlayPhrase(id: $0.id, duration: nil) },
+                marks: turn.overlayMarks(),
+                generation: overlaySpeechGeneration)
             presenter.reveal(sentence: 0, token: token)
             let indexes = Array(Set(draw.marks.map(\.at))).sorted()
             explainReveal = Task { @MainActor [weak self] in
                 for beat in indexes.dropFirst() {
                     try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
                     guard !Task.isCancelled else { return }
+                    if self?.overlayClock?.wallScheduleMayContinue == false { break }
                     self?.presenter.reveal(sentence: beat, token: token)
                 }
                 guard let self, !Task.isCancelled else { return }

@@ -3513,7 +3513,7 @@
         {
           "id": "F09.voice-visual-scene",
           "check": "portable-voice-visual",
-          "acceptance": "A t89u visualCue decodes only known fields, kinds, and operations. A sequence gap, a conflicting duplicate, a nonfinite number, an unknown operation, a URL asset, and a chart with no values do not change the scene. An assistant patch of a user-owned object is refused. A wire upsert cannot mint or escalate owner user, so clear and cancel do not keep that mark. An event past the byte limit is refused. Clearing the turn scope keeps a user mark and a persistent mark. Cancellation drops later cues. The fake clock advances only by samples: a phrase starts at its sample boundary, pause holds the playhead, a late cue reports lateness, and a cancelled generation drops the cue. A bare why question is not a local explain, so a speculative brain run can revise it; explain why still draws. This does not play audio, draw a window, or measure HeyClicky.",
+          "acceptance": "A t89u visualCue decodes only known fields, kinds, and operations. A sequence gap, a conflicting duplicate, a nonfinite number, an unknown operation, a URL asset, and a chart with no values do not change the scene. An assistant patch of a user-owned object is refused. A wire upsert cannot mint or escalate owner user, so clear and cancel do not keep that mark. An event past the byte limit is refused. Clearing the turn scope keeps a user mark and a persistent mark. Cancellation drops later cues. The fake clock advances only by samples: a phrase starts at its sample boundary, pause holds the playhead, a late cue reports lateness, and a cancelled generation drops the cue. A bare why question is not a local explain, so a speculative brain run can revise it; explain why still draws. OverlaySpeechClock moves only when a provider word or phrase boundary is applied, and that step reveals the bound marks together with the audible phrase or word. Draft cue times such as 0, 500, and 1000 do not move it. A missing word, a word at or past its phrase end, pause, buffering, cancellation, a stale generation, and a backwards time do not draw the next mark. Roadster is not this clock's script. This does not play audio, draw a window, or measure HeyClicky.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/VoiceVisualSceneTests.swift",
@@ -3570,6 +3570,26 @@
             {
               "file": "Tests/ZeusCoreTests/VoiceVisualExplainTests.swift",
               "function": "aModelDraftBecomesTheSceneAndGroundingReplacesItsTarget"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/OverlaySpeechClockTests.swift",
+              "function": "providerBoundariesRevealMarksWithTheSpokenPhrase"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/OverlaySpeechClockTests.swift",
+              "function": "draftCueTimesDoNotMoveTheOverlayClock"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/OverlaySpeechClockTests.swift",
+              "function": "aWordBoundaryDrawsWithThatWord"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/OverlaySpeechClockTests.swift",
+              "function": "aWordPastThePhraseOrAMissingWordDoesNotDraw"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/OverlaySpeechClockTests.swift",
+              "function": "pauseBufferingCancelAndAStaleGenerationHoldTheClock"
             }
           ]
         },
@@ -5559,7 +5579,7 @@
         {
           "id": "F09.roadster-visuals",
           "check": "portable-roadster-visuals",
-          "acceptance": "ExplainSceneBuilder turns an arbitrary explanation into path, arrow, card, and highlight marks on ExplainScenePlayer. A lever request does not reuse the Roadster script. Golden fixture A still distinguishes a ramp jump from a hypothetical hover. The car, ground, ramp, ballistic arc, ramp-jump label, hover label, downward airflow, and the upward reaction arrow plus its label appear in speech order on the stub playback clock. A follow-up scales only the upward arrow. A user hide blocks a stale model patch. Section 13 covers click-through points and rings, frames that do not cover text, resize-stable paths, curved and straight arrowheads, collision-aware pills, heading cards, charts with units and provenance, licensed photos with a failure label, generated images that require consent, shaded 3D primitives, and guidance marks that do not perform an action. No geometry kind is added. Pause, seek, and buffering hold the stub clock. Interrupt cancels later cues and keeps the ramp. A hover card scales in and the thrust label fades in on the clock. RoadsterAlignmentReport records phrase-plus-fixture-word-marks and that the live provider was not run. SceneKit, URL fetch, and reference-recording parity are not claimed.",
+          "acceptance": "ExplainSceneBuilder turns an arbitrary explanation into path, arrow, card, and highlight marks on ExplainScenePlayer. A lever request does not reuse the Roadster script. Golden fixture A still distinguishes a ramp jump from a hypothetical hover. The car, ground, ramp, ballistic arc, ramp-jump label, hover label, downward airflow, and the upward reaction arrow plus its label appear in speech order on the stub playback clock. A follow-up scales only the upward arrow. A user hide blocks a stale model patch. Section 13 covers click-through points and rings, frames that do not cover text, resize-stable paths, curved and straight arrowheads, collision-aware pills, heading cards, charts with units and provenance, licensed photos with a failure label, generated images that require consent, shaded 3D primitives, and guidance marks that do not perform an action. No geometry kind is added. Pause, seek, and buffering hold the stub clock. Interrupt cancels later cues and keeps the ramp. A hover card scales in and the thrust label fades in on the clock. RoadsterAlignmentReport records phrase-plus-fixture-word-marks and that the live provider was not run. OverlaySpeechClock takes those Roadster events as one example: the upward arrow stays hidden on the thrust phrase boundary and appears in the same step as the upward word boundary. That clock is not a Roadster-only script. SceneKit, URL fetch, and reference-recording parity are not claimed.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
@@ -5604,6 +5624,10 @@
             {
               "file": "Tests/ZeusCoreTests/ExplainSceneBuilderTests.swift",
               "function": "anArbitraryRequestBuildsTheSamePrimitivesAsTheRoadsterFixture"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
+              "function": "theUpwardArrowDrawsWhenItsWordBoundaryArrives"
             }
           ]
         }

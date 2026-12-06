@@ -46,8 +46,8 @@ GROUPS = {
               "ExplanationChartMathTests", "ExplanationCardPlacementTests"),
     ),
     "voice-visual": (
-        core("JSONValue.swift", "Present/TalkDraw.swift", "VoiceVisual/VoiceVisualScene.swift", "VoiceVisual/VoiceVisualFakeClock.swift", "VoiceVisual/VoiceVisualFixtures.swift", "VoiceVisual/VoiceVisualExplain.swift"),
-        tests("VoiceVisualSceneTests", "VoiceVisualFixtureTests", "VoiceVisualExplainTests"),
+        core("JSONValue.swift", "Present/TalkDraw.swift", "Explanation/OverlaySpeechClock.swift", "VoiceVisual/VoiceVisualScene.swift", "VoiceVisual/VoiceVisualFakeClock.swift", "VoiceVisual/VoiceVisualFixtures.swift", "VoiceVisual/VoiceVisualExplain.swift"),
+        tests("VoiceVisualSceneTests", "VoiceVisualFixtureTests", "VoiceVisualExplainTests", "OverlaySpeechClockTests"),
     ),
     "roadster-visuals": (
         core("Explanation/ExplanationProtocol.swift", "Explanation/ExplanationReducer.swift",
@@ -57,6 +57,7 @@ GROUPS = {
              "Explanation/ExplanationPlayback.swift", "Explanation/ExplanationPresentationRules.swift",
              "Explanation/ExplanationChartMath.swift",
              "Explanation/PlaybackClock.swift", "Explanation/ExplainCueScheduler.swift",
+             "Explanation/OverlaySpeechClock.swift",
              "Explanation/VisualPrimitiveRenderer.swift", "Explanation/VisualCapabilityKit.swift",
              "Explanation/VisualCapabilityMatrix.swift",
              "Explanation/RoadsterFixture.swift", "Explanation/ExplainSceneBuilder.swift"),
