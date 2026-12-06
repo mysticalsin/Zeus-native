@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import ZeusCore
 
@@ -55,6 +56,53 @@ import Testing
         #expect(named.holdsForClick(found: true))
         #expect(pointed.holdsForClick(found: true))
         #expect(!told.holdsForClick(found: true))
+    }
+
+    @Test func aClickOnTheOtherDisplayDoesNotAdvance() {
+        let payload: [String: JSONValue] = [
+            "title": .string("Share"),
+            "steps": .array([
+                .object([
+                    "say": .string("Click Share"),
+                    "target": .string("Share"),
+                    "wait": .bool(true),
+                    "screen": .number(2),
+                ]),
+                .object([
+                    "say": .string("Then save"),
+                    "x": .number(12),
+                    "y": .number(8),
+                    "screen": .number(1),
+                ]),
+            ]),
+        ]
+        guard let tour = Walkthrough.parse(payload) else {
+            Issue.record("tour did not parse")
+            return
+        }
+        #expect(tour.steps[0].screen == 2)
+        #expect(tour.steps[0].target == nil)
+        #expect(tour.steps[0].targetLabel == "Share")
+        #expect(tour.steps[1].screen == 1)
+        #expect(tour.steps[1].target?.screen == 1)
+        #expect(!WalkthroughDisplayAdvance.admits(clickDisplay: 1, stepDisplay: tour.steps[0].screen))
+        #expect(WalkthroughDisplayAdvance.admits(clickDisplay: 2, stepDisplay: tour.steps[0].screen))
+        #expect(WalkthroughDisplayAdvance.admits(clickDisplay: nil, stepDisplay: nil))
+        let main = WalkthroughDisplay(id: 1, frame: CGRect(x: 0, y: 0, width: 1440, height: 900))
+        let side = WalkthroughDisplay(id: 2, frame: CGRect(x: 1440, y: 0, width: 1440, height: 900))
+        let displays = [main, side]
+        #expect(WalkthroughDisplayAdvance.displayID(of: CGPoint(x: 1600, y: 400), among: displays) == 2)
+        #expect(WalkthroughDisplayAdvance.displayID(of: CGPoint(x: 1440, y: 10), among: displays) == 2)
+        #expect(!WalkthroughDisplayAdvance.admits(click: CGPoint(x: 160, y: 400), stepDisplay: 2, among: displays))
+        #expect(WalkthroughDisplayAdvance.admits(click: CGPoint(x: 1600, y: 400), stepDisplay: 2, among: displays))
+        let matches = [
+            WalkthroughLabelMatch(displayID: 1, exact: true),
+            WalkthroughLabelMatch(displayID: 2, exact: false),
+            WalkthroughLabelMatch(displayID: 2, exact: true),
+        ]
+        #expect(WalkthroughDisplayAdvance.chosenIndex(matches, namedDisplay: 2) == 2)
+        #expect(WalkthroughDisplayAdvance.chosenIndex(matches, namedDisplay: 1) == 0)
+        #expect(WalkthroughDisplayAdvance.chosenIndex([WalkthroughLabelMatch(displayID: 1, exact: true)], namedDisplay: 2) == nil)
     }
 
     @Test func stoppedAndEmptyToursCannotAdvance() {

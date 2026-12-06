@@ -3217,7 +3217,7 @@
         {
           "id": "F09.walkthrough-verification",
           "check": "portable-assistant-guidance",
-          "acceptance": "A screenshot walkthrough advances once after a verified action. A wrong click, scroll, window change, ambiguous control, permission denial, timeout, or disappearance does not advance. Unavailable observation asks for confirmation and does not invent a click receipt. Automation runs only after the current capture is revalidated. Each step has a text alternative, and reduced motion is immediate.",
+          "acceptance": "A screenshot walkthrough advances once after a verified action. A wrong click, scroll, window change, ambiguous control, permission denial, timeout, or disappearance does not advance. A verified action on another display does not advance, and the next guidance names that step's display. Unavailable observation asks for confirmation and does not invent a click receipt. Automation runs only after the current capture is revalidated. Each step has a text alternative, and reduced motion is immediate.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
@@ -3246,6 +3246,10 @@
             {
               "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
               "function": "aPointerGuessDoesNotAdvance"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
+              "function": "aClickOnAnotherDisplayDoesNotAdvance"
             },
             {
               "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
@@ -3358,7 +3362,7 @@
         {
           "id": "F09.buddy",
           "check": "portable-buddy",
-          "acceptance": "Display moves rebase in-flight and arrived targets consistently; reduced motion reveals the full label immediately.",
+          "acceptance": "Display moves rebase in-flight and arrived targets consistently; reduced motion reveals the full label immediately. An accessibility point on a second display stays on that display.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/CompanionPointingTests.swift",
@@ -3371,6 +3375,10 @@
             {
               "file": "Tests/ZeusCoreTests/CompanionPointingTests.swift",
               "function": "reducedMotionShowsTheWholeUnicodeLabelAtArrival"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CompanionMotionTests.swift",
+              "function": "anAccessibilityPointOnTheSecondDisplayStaysThere"
             }
           ]
         },
@@ -3470,11 +3478,15 @@
         },
         {
           "check": "portable-presentation",
-          "acceptance": "Old tour callbacks and late word timings cannot revive cancelled/replaced work.",
+          "acceptance": "Old tour callbacks and late word timings cannot revive cancelled/replaced work. A click on another display does not advance a step that names its display, and a label on the other display is not that step's control.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/WalkthroughRevisionTests.swift",
               "function": "lateClickCannotAdvanceAReplacementTourAtTheSameIndex"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughRevisionTests.swift",
+              "function": "aClickOnTheOtherDisplayDoesNotAdvance"
             },
             {
               "file": "Tests/ZeusCoreTests/SpeechTimelineTests.swift",
