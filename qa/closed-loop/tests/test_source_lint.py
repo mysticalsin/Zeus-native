@@ -1903,5 +1903,47 @@ class SpokenProbeChromeLint(unittest.TestCase):
         self.assertEqual(spoken_probe_offenders(kept), [])
 
 
+PREFERRED_RECORD_MARKS = (
+    "RecordlyCaptureChrome.gridIdentifier",
+    "RecordlyCaptureChrome.detailIdentifier",
+    "RecordlyCaptureChrome.controlIdentifier",
+    "RecordlyCaptureChrome.column(running:",
+    "RecordlyCaptureChrome.result(editorOpen:",
+    "RecordlyCaptureChrome.headline(",
+    "RecordlyCaptureChrome.press(",
+    "struct RecordlyGrid",
+    "struct RecordlyFitOrScroll",
+    "struct RecordlySideColumn",
+    "struct RecordlyDetail",
+    "struct RecordlyWindowGrid",
+)
+
+SCROLLING_RECORD_MARKS = (
+    "record.captureSurface",
+    "struct RecordlyWindowList",
+    "struct RecordlyIdleColumn",
+    "struct RecordlyDisplayLegend",
+)
+
+
+def record_page_left_the_preferred_grid(text):
+    """The preferred Record page is a fixed grid. A scrolling source list is the regression."""
+    missing = [mark for mark in PREFERRED_RECORD_MARKS if mark not in text]
+    returned = [mark for mark in SCROLLING_RECORD_MARKS if mark in text]
+    return missing + returned
+
+
+class RecordPageGridLint(unittest.TestCase):
+    def test_record_page_keeps_the_preferred_fixed_grid(self):
+        record = (APP / "Recordly/RecordlyPage.swift").read_text(encoding="utf-8")
+        self.assertEqual(record_page_left_the_preferred_grid(record), [])
+        scrolling = "\n".join([
+            'accessibilityIdentifier("record.captureSurface")',
+            "struct RecordlyWindowList: View {}",
+            "struct RecordlyIdleColumn: View {}",
+        ])
+        self.assertTrue(record_page_left_the_preferred_grid(scrolling))
+
+
 if __name__ == "__main__":
     unittest.main()

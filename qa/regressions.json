@@ -9557,6 +9557,16 @@
       }
     },
     {
+      "id": "REG-1417",
+      "failure": "The Record page went back to a scrolling source list beside a fixed preview, so options, notices and the start/stop control no longer stayed in the preferred fixed grid.",
+      "features": ["F08"],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_source_lint.py",
+        "function": "test_record_page_keeps_the_preferred_fixed_grid"
+      }
+    },
+    {
       "id": "REG-1416",
       "failure": "A model clear or remove deleted objects the person owned when the event claimed a user origin.",
       "features": ["F09"],

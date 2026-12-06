@@ -155,3 +155,102 @@ public enum RecordlyPageFit {
         offeredHeight > 0 && offeredHeight < minimumHeight
     }
 }
+
+/// Words and placement for the preferred Record flow.
+///
+/// The control stays in the side column in every capture state. While a capture is running, the live
+/// capsule replaces the options and the notice slot. A saved clip opens the editor and the source
+/// navigation returns to the grid. Nothing here starts a recording or writes a file.
+public enum RecordlyCaptureChrome {
+    public enum Phase: Equatable, Sendable {
+        case idle
+        case countdown(Int)
+        case starting
+        case recording
+        case stopping
+    }
+
+    /// What the side column shows above the control.
+    public enum Column: Equatable, Sendable {
+        /// Options and the notice slot.
+        case setup
+        /// Live capsule: dot, timer and meters.
+        case feedback
+    }
+
+    /// Where a finished capture goes.
+    public enum Result: Equatable, Sendable {
+        case capture
+        case savedEditor
+    }
+
+    public enum Press: Equatable, Sendable {
+        case start
+        case cancelCountdown
+        case cancelStart
+        case stop
+        case ignore
+    }
+
+    public static let gridIdentifier = "record.grid"
+    public static let detailIdentifier = "record.detail"
+    public static let controlIdentifier = "record.capture"
+
+    public static func column(running: Bool) -> Column {
+        running ? .feedback : .setup
+    }
+
+    public static func result(editorOpen: Bool) -> Result {
+        editorOpen ? .savedEditor : .capture
+    }
+
+    public static func headline(_ phase: Phase) -> String {
+        switch phase {
+        case .idle: "Record"
+        case .countdown(let remaining): "Starting in \(remaining)"
+        case .starting: "Starting"
+        case .recording: "Stop"
+        case .stopping: "Saving"
+        }
+    }
+
+    public static func caption(_ phase: Phase, sourceName: String?, blockedReason: String?) -> String {
+        switch phase {
+        case .idle:
+            if let blockedReason { return blockedReason }
+            return "Records \(sourceName ?? "the selected source")"
+        case .countdown: return "Press Esc or the button to cancel"
+        case .starting: return "Checking the source"
+        case .recording: return "Saves when you stop"
+        case .stopping: return "Finishing the file"
+        }
+    }
+
+    public static func spokenLabel(_ phase: Phase, idle: String = "Record", stop: String = "Stop recording") -> String {
+        switch phase {
+        case .idle: idle
+        case .countdown(let remaining): "Cancel countdown, \(remaining)"
+        case .starting: "Cancel starting the recording"
+        case .recording: stop
+        case .stopping: "Stopping, unavailable"
+        }
+    }
+
+    public static func controlEnabled(_ phase: Phase, canRecord: Bool) -> Bool {
+        switch phase {
+        case .idle: canRecord
+        case .countdown, .starting, .recording: true
+        case .stopping: false
+        }
+    }
+
+    public static func press(_ phase: Phase) -> Press {
+        switch phase {
+        case .idle: .start
+        case .countdown: .cancelCountdown
+        case .starting: .cancelStart
+        case .recording: .stop
+        case .stopping: .ignore
+        }
+    }
+}
