@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1418",
+      "failure": "After a task finished, Zeus and chat could stay up, a Playing label stayed beside Zeus when a hands-free gap or a later beat still owned the pointing chrome, and the post-task message did not leave three seconds after the task was finished.",
+      "features": ["F09"],
+      "check": "portable-buddy",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/TaskChromeClearTests.swift",
+        "function": "playingChromeClearsAndTheMessageLeavesThreeSecondsAfterFinish"
+      }
     }
   ]
 }

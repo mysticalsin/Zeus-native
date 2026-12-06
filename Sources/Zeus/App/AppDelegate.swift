@@ -406,6 +406,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if on(.voiceTurn) {
             voice = VoiceTurnController(buddy: buddy, notch: notch, brain: ClaudeCLIProvider())
             voice.onTurnFinished = { [weak self] in self?.dismissAfterFinishedTask() }
+            voice.onTurnBegan = { [weak self] in self?.cancelFinishedTaskDismiss() }
             commands = CommandCenter(voice: voice)
         }
         // The fast path: instant app, media, volume, to-do, timer, link and lock commands.
@@ -1419,22 +1420,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return false
     }
 
-    /// Floating chat leaves after three seconds. When the bolt is not always in the notch,
-    /// the open notch and the caption leave on that same clock.
+    /// A new turn started before the previous answer's three seconds ran out.
+    private func cancelFinishedTaskDismiss() {
+        taskDismiss?.cancel()
+        taskDismiss = nil
+        chatWindow?.cancelIdleDismiss()
+    }
+
+    /// Floating chat leaves three seconds after the task is finished. The post-task message
+    /// leaves on that same clock, even when an approval, menu, or edit keeps the notch up.
+    /// When the bolt is not always in the notch, Zeus leaves with them, and a landed Playing
+    /// label is cleared without adding the buddy's ordinary two-second fade.
     private func dismissAfterFinishedTask() {
         chatWindow?.armIdleDismiss()
         taskDismiss?.cancel()
-        guard TaskSurfaceDismiss.shouldAutoDismiss(boltInNotch: AvatarStatus.shared.alwaysInNotch) else { return }
         taskDismiss = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(TaskSurfaceDismiss.seconds))
+            try? await Task.sleep(for: .seconds(TaskChromeClear.messageSeconds))
             guard let self, !Task.isCancelled else { return }
-            guard TaskSurfaceDismiss.shouldAutoDismiss(boltInNotch: AvatarStatus.shared.alwaysInNotch) else { return }
-            guard self.notch.model.approval == nil,
-                  self.topBar.menuOpen != true,
-                  self.topBar.tabEditing != true,
-                  self.topBar.homeCustomizing != true,
-                  self.topBar.prompterActive != true else { return }
-            self.buddy.hideCaptionNow()
+            let listening = self.voice?.isListening == true
+            let notchBlocked = self.notch.model.approval != nil
+                || self.topBar.menuOpen == true
+                || self.topBar.tabEditing == true
+                || self.topBar.homeCustomizing == true
+                || self.topBar.prompterActive == true
+            let dismissNotch = !listening && !notchBlocked
+                && TaskSurfaceDismiss.shouldAutoDismiss(boltInNotch: AvatarStatus.shared.alwaysInNotch)
+            if !listening {
+                self.buddy.hideCaptionNow(linger: dismissNotch ? 0 : BuddyVisibility.linger)
+                self.buddy.clearPlayingChrome(keepFlight: true)
+            }
+            guard dismissNotch else { return }
             let presentation = self.notch.model.presentation
             if presentation == .panel || presentation == .peek {
                 self.notch.dismissAutomatically()

@@ -23,6 +23,8 @@ final class BuddyController: NSObject {
     private var recheck: Task<Void, Never>?
     private var callExpiry: Task<Void, Never>?
     private var shownAlpha: CGFloat = -1
+    /// How long the buddy stays after the caption reason is the last one to end.
+    private var captionEndLinger = BuddyVisibility.linger
 
     var showPolicy: BuddyShow {
         get { visibility.policy }
@@ -61,7 +63,8 @@ final class BuddyController: NSObject {
         model.onModeChange = { [weak self] mode in self?.modeChanged(mode) }
         model.onCaptionChange = { [weak self] shown in
             guard let self else { return }
-            if shown { self.visibility.begin(.caption) } else { self.visibility.end(.caption, at: Date()) }
+            if shown { self.visibility.begin(.caption) }
+            else { self.visibility.end(.caption, at: Date(), linger: self.captionEndLinger) }
             self.applyVisibility()
         }
         rebuildWindows()
@@ -206,6 +209,9 @@ final class BuddyController: NSObject {
             visibility.end(.turn, at: now)
             visibility.end(.pointing, at: now)
         case .listening, .thinking:
+            // A listen or a think is not still pointing. Leaving the pointing reason up
+            // kept "Playing" beside Zeus after the task that flew there had ended.
+            visibility.end(.pointing, at: now)
             visibility.begin(.turn)
             callExpiry?.cancel()
             visibility.end(.call, at: now)
@@ -266,6 +272,7 @@ final class BuddyController: NSObject {
     /// can never strand the caption (or keep `.onCall` Buddy visible) indefinitely.
     func showCaption(_ text: String, autoHideAfter: TimeInterval? = 4.5) {
         captionHide?.cancel()
+        captionEndLinger = BuddyVisibility.linger
         guard Preferences.shared.showCaptions else { return }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
@@ -283,11 +290,33 @@ final class BuddyController: NSObject {
         }
     }
 
-    /// Hides the caption immediately.
-    func hideCaptionNow() {
+    /// Hides the caption immediately. `linger` applies only when the caption was the last reason to end.
+    func hideCaptionNow(linger: TimeInterval = BuddyVisibility.linger) {
         captionHide?.cancel()
         captionHide = nil
+        captionEndLinger = linger
         model.captionVisible = false
+    }
+
+    /// Drops a landed task word such as "Playing". A flight that must stay in the air keeps moving,
+    /// without the word. A listen or a think keeps its mode.
+    func clearPlayingChrome(keepFlight: Bool) {
+        model.bubbleVisible = false
+        model.bubbleText = ""
+        if var state = pointing {
+            state.label = CompanionPointingLabel(text: "", beganAt: 0, reduceMotion: true)
+            pointing = state
+        }
+        switch model.mode {
+        case .flying, .returning:
+            guard !keepFlight else { return }
+            idle()
+        case .pointing:
+            idle()
+        case .listening, .thinking, .following:
+            visibility.end(.pointing, at: Date())
+            applyVisibility()
+        }
     }
 
     /// Glance never draws a companion over its open panel: fade the spark while the pointer
@@ -297,16 +326,16 @@ final class BuddyController: NSObject {
         applyVisibility()
     }
 
-    func hideCaption(after delay: TimeInterval = 3.0) {
+    func hideCaption(after delay: TimeInterval = 3.0, linger: TimeInterval = BuddyVisibility.linger) {
         captionHide?.cancel()
         guard delay > 0 else {
-            model.captionVisible = false
+            hideCaptionNow(linger: linger)
             return
         }
         captionHide = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(delay))
-            guard !Task.isCancelled else { return }
-            self?.model.captionVisible = false
+            guard let self, !Task.isCancelled else { return }
+            self.hideCaptionNow(linger: linger)
         }
     }
 
@@ -500,11 +529,20 @@ final class BuddyController: NSObject {
         }
         if var state = pointing {
             state.label = CompanionPointingLabel(text: state.label.text, beganAt: now, reduceMotion: Motion.reduced)
-            model.bubbleText = state.label.visibleText
-            if state.label.isComplete { state.holdUntil = now + 3 }
+            if state.label.text.isEmpty {
+                model.bubbleText = ""
+                model.bubbleVisible = false
+                state.holdUntil = now
+                state.returnAt = now
+            } else {
+                model.bubbleText = state.label.visibleText
+                model.bubbleVisible = true
+                if state.label.isComplete { state.holdUntil = now + 3 }
+            }
             pointing = state
+        } else {
+            model.bubbleVisible = false
         }
-        model.bubbleVisible = true
     }
 
     private func advancePointing(now: CFTimeInterval) {

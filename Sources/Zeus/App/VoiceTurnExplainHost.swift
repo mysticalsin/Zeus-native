@@ -34,26 +34,27 @@ extension VoiceTurnController {
         }
         drawActive = true
         explainBegan = Date()
+        let generation = openTaskChrome()
         let beats = plan.schedule.indexes
         if let first = beats.first { presenter.reveal(sentence: first, token: token) }
         flyExplainPlan(plan, at: 0, shot: shot)
         if let afterFirstBeat {
             afterFirstBeat()
-            buddy.showCaption(plan.boltCaption(at: 0))
+            buddy.showCaption(plan.boltCaption(at: 0), autoHideAfter: nil)
         }
         explainReveal = Task { @MainActor [weak self] in
             for (offset, beat) in beats.dropFirst().enumerated() {
                 try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
-                guard let self, !Task.isCancelled else { return }
+                guard let self, self.taskChromeAllows(generation) else { return }
                 self.presenter.reveal(sentence: beat, token: token)
                 let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
                 self.flyExplainPlan(plan, at: elapsed, shot: shot)
                 if showStepCaptions {
-                    self.buddy.showCaption(plan.boltCaption(at: elapsed))
+                    self.buddy.showCaption(plan.boltCaption(at: elapsed), autoHideAfter: nil)
                 }
             }
-            guard let self, !Task.isCancelled else { return }
-            await self.finishExplainDrawing(token: token, speak: speak)
+            guard let self, self.taskChromeAllows(generation) else { return }
+            await self.finishExplainDrawing(token: token, speak: speak, generation: generation)
         }
     }
 
