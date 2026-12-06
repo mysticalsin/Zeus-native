@@ -729,6 +729,13 @@
       "scope": "Section 13 visual rules, a general ExplainSceneBuilder for arbitrary explanation requests, and Roadster fixture A as the golden regression. The builder and the fixture share ExplainScenePlayer and the same path, arrow, card, and highlight primitives. No new geometry kind, no TalkDraw fork, no URL fetch, no live provider, no SceneKit, no capture, and no hardware frame-time claim."
     },
     {
+      "id": "portable-glass-board-segment",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "glass-board-segment",
+      "scope": "Reduce Motion replaces the glass-board ink bow with the straight segment between the same endpoints. The caller passes the accessibility Reduce Motion setting. The bow is a pure function of those endpoints. No panel, no system setting read, no capture, and no tip-exact pass."
+    },
+    {
       "id": "native-ExplanationAudioTests",
       "kind": "native-fixture",
       "tier": "native-integration",
@@ -5604,6 +5611,25 @@
             {
               "file": "Tests/ZeusCoreTests/ExplainSceneBuilderTests.swift",
               "function": "anArbitraryRequestBuildsTheSamePrimitivesAsTheRoadsterFixture"
+            }
+          ]
+        },
+        {
+          "id": "F09.glass-board-segment",
+          "check": "portable-glass-board-segment",
+          "acceptance": "On the glass board, Reduce Motion draws each ink segment as the straight chord between its endpoints and keeps the quadratic control on that chord. The caller passes the accessibility Reduce Motion setting, and the straight chord replaces the bow in the same step. Motion bows off the chord by a stable amount and repeats the same bow for the same endpoints. A segment shorter than one point stays on its chord. A zero-length segment, a non-finite endpoint, and a one-point list draw nothing. This geometry check does not open a panel, does not read the system setting, and does not record a tip-exact pass.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/GlassBoardSegmentTests.swift",
+              "function": "reducedMotionDrawsTheStraightSegment"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GlassBoardSegmentTests.swift",
+              "function": "motionBowsOffTheChordAndStaysStable"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GlassBoardSegmentTests.swift",
+              "function": "aShortOrUnusableSegmentDoesNotInventABow"
             }
           ]
         }
