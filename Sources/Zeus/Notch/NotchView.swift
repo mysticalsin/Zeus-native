@@ -280,7 +280,7 @@ struct NotchView: View {
                                             home: topBar.selectedTab == .home, homeStrip: topBar.homeExtraHeight)
             }
             let rows = CGFloat(max(model.sessions.count, 1))
-            return CGSize(width: 540, height: barHeight + 20 + rows * 62 + (model.approval != nil ? 110 : 0) + 14)
+            return CGSize(width: 540, height: barHeight + 20 + rows * 62 + (model.approval != nil ? 110 + (model.approval?.extraHeight ?? 0) : 0) + 14)
         }
     }
 
@@ -478,7 +478,9 @@ struct NotchView: View {
             VStack(spacing: 10) {
                 peekBar
                 if let approval = model.approval {
-                    ApprovalBody(approval: approval, compact: true)
+                    let peekWidth = Self.peekSize(model: model, footprint: footprint).width
+                    ApprovalBody(approval: approval, compact: true,
+                                 contentWidth: peekWidth - 2 * ClaudeAcceptCardLayout.peekHorizontalPadding)
                         .transition(Motion.reduced ? .identity : .opacity.animation(.easeOut(duration: 0.2).delay(0.12)))
                 } else if let completion = model.completion {
                     CompletionCardView(completion: completion) { model.completion = nil; NotchControllerBridge.closePeek() }
@@ -670,6 +672,7 @@ enum VerdictButtonVoice {
 private struct ApprovalBody: View {
     let approval: NotchModel.Approval
     let compact: Bool
+    var contentWidth: CGFloat = ClaudeAcceptCardLayout.standardContentWidth
 
     private var cardKind: AgentCardKind {
         if case .questions? = approval.detail?.kind { return .question }
@@ -712,67 +715,47 @@ private struct ApprovalBody: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: ClaudeAcceptCardLayout.gap) {
             header
             if ApprovalHiddenDetailCard.showsAcceptWithDeny(detailsHidden: MeetingState.hideDetails,
                                                            hasOwnActions: approval.detail?.hasOwnActions == true) {
-                // Rich question/plan text stays private; Accept and Deny still resolve in-app.
+                // Rich question and plan text stays private. Deny is one row; Accept is the row under it.
                 let hiddenBody = ApprovalHiddenDetailCard.body(inMeeting: MeetingState.active)
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(hiddenBody)
-                        .font(.system(size: 12, weight: .medium, design: .rounded))
-                        .foregroundStyle(Theme.cloudSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .accessibilityLabel(hiddenBody)
-                    HStack(spacing: 8) {
-                        Spacer(minLength: 0)
-                        NotchButton(title: ApprovalHiddenDetailCard.secondaryTitle, tint: Theme.cloudSecondary, filled: false) {
-                            if case .plan = approval.detail?.kind {
-                                approval.detail?.denyMessage = AgentPlan.feedbackMessage("")
-                            }
-                            approval.resolve(.deny)
-                        }
-                        .accessibilityHint("Stops \(approval.agent) from running this.")
-                        NotchButton(title: ApprovalHiddenDetailCard.primaryTitle, tint: Theme.leaf, filled: true) {
-                            approval.resolve(.allow)
-                        }
-                        .accessibilityHint("Lets \(approval.agent) continue.")
+                let layout = ClaudeAcceptCardLayout.action(
+                    message: hiddenBody,
+                    acceptTitle: ApprovalHiddenDetailCard.acceptTitle,
+                    denyTitle: ApprovalHiddenDetailCard.denyTitle,
+                    contentWidth: contentWidth)
+                AcceptActionRows(layout: layout, message: hiddenBody, accessibilityLabel: hiddenBody,
+                                 monospaced: false, acceptTint: Theme.leaf,
+                                 acceptHint: "Lets \(approval.agent) continue.",
+                                 denyHint: "Stops \(approval.agent) from running this.") {
+                    approval.resolve(.allow)
+                } onDeny: {
+                    if case .plan = approval.detail?.kind {
+                        approval.detail?.denyMessage = AgentPlan.feedbackMessage("")
                     }
+                    approval.resolve(.deny)
                 }
             } else if let detail = approval.detail, !MeetingState.hideDetails {
                 // Never built while details are hidden: a diff's file name and source text are the content too.
                 ApprovalDetailView(detail: detail, agent: approval.agent, resolve: approval.resolve)
             }
             if approval.detail?.hasOwnActions != true {
-                let preview = NotchModel.Approval.isChangePreview(approval.command) && !MeetingState.hideDetails
-                if preview {
-                    Text(CommandDisplay.plain(approval.command))
-                        .accessibilityLabel(approval.command)
-                        .font(.system(size: 12, weight: .medium, design: .monospaced))
-                        .foregroundStyle(Theme.cloudPrimary)
-                        .lineLimit(8)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 10).padding(.vertical, 7)
-                        .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                }
-                HStack(spacing: 8) {
-                    if !preview {
-                        Text(MeetingState.hideDetails ? (MeetingState.active ? "Details hidden (Meeting mode)" : "Details hidden (Settings > Privacy)") : CommandDisplay.plain(approval.command))
-                            .accessibilityLabel(MeetingState.hideDetails ? "Details hidden" : approval.command)
-                            .font(.system(size: 12, weight: .medium, design: .monospaced))
-                            .foregroundStyle(Theme.cloudPrimary)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 10).padding(.vertical, 7)
-                            .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    }
-                    // Neither button is the default: approving shouldn't be one reflexive keypress.
-                    NotchButton(title: "Deny", tint: Theme.cloudSecondary, filled: false) { approval.resolve(.deny) }
-                        .accessibilityHint("Stops \(approval.agent) from running this.")
-                    NotchButton(title: "Approve", tint: Theme.ember, filled: true) { approval.resolve(.allow) }
-                        .accessibilityHint("Lets \(approval.agent) run this once.")
+                let hidden = MeetingState.hideDetails
+                let message = hidden
+                    ? (MeetingState.active ? "Details hidden (Meeting mode)" : "Details hidden (Settings > Privacy)")
+                    : approval.command
+                let layout = ClaudeAcceptCardLayout.action(message: message, acceptTitle: "Approve", denyTitle: "Deny",
+                                                           contentWidth: contentWidth)
+                AcceptActionRows(layout: layout, message: message,
+                                 accessibilityLabel: hidden ? "Details hidden" : approval.command,
+                                 monospaced: true, acceptTint: Theme.ember,
+                                 acceptHint: "Lets \(approval.agent) run this once.",
+                                 denyHint: "Stops \(approval.agent) from running this.") {
+                    approval.resolve(.allow)
+                } onDeny: {
+                    approval.resolve(.deny)
                 }
             }
             HStack(spacing: 6) {
@@ -801,7 +784,66 @@ private struct ApprovalBody: View {
             }
             .font(.system(size: 10.5, design: .rounded))
             .foregroundStyle(Theme.cloudQuiet)
+            .frame(height: ClaudeAcceptCardLayout.metaRowHeight)
         }
+    }
+}
+
+/// The notice, then Deny, then Accept or Approve alone. The frames are the measured rows.
+private struct AcceptActionRows: View {
+    let layout: ClaudeAcceptCardLayout
+    let message: String
+    let accessibilityLabel: String
+    let monospaced: Bool
+    let acceptTint: Color
+    let acceptHint: String
+    let denyHint: String
+    let onAccept: () -> Void
+    let onDeny: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: ClaudeAcceptCardLayout.gap) {
+            Text(shown)
+                .font(.system(size: 12, weight: .medium, design: monospaced ? .monospaced : .rounded))
+                .foregroundStyle(monospaced ? Theme.cloudPrimary : Theme.cloudSecondary)
+                .lineLimit(messageLineCount)
+                .multilineTextAlignment(.leading)
+                .padding(.horizontal, 10)
+                .padding(.vertical, ClaudeAcceptCardLayout.messageVerticalPadding / 2)
+                .frame(maxWidth: .infinity, minHeight: layout.messageHeight, maxHeight: layout.messageHeight, alignment: .topLeading)
+                .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .accessibilityLabel(accessibilityLabel)
+            if let more = layout.moreText {
+                Text(more)
+                    .font(.system(size: 12, weight: .medium, design: .rounded))
+                    .foregroundStyle(Theme.cloudSecondary)
+                    .frame(maxWidth: .infinity, minHeight: ClaudeAcceptCardLayout.moreLineHeight,
+                           maxHeight: ClaudeAcceptCardLayout.moreLineHeight, alignment: .leading)
+            }
+            HStack(spacing: 8) {
+                NotchButton(title: layout.rows.first { $0.kind == .deny }?.text ?? "Deny",
+                            tint: Theme.cloudSecondary, filled: false, action: onDeny)
+                    .accessibilityHint(denyHint)
+                Spacer(minLength: 0)
+            }
+            .frame(height: ClaudeAcceptCardLayout.denyRowHeight)
+            NotchButton(title: layout.acceptTitle, tint: acceptTint, filled: true, fillsRow: true, action: onAccept)
+                .frame(maxWidth: .infinity)
+                .frame(height: ClaudeAcceptCardLayout.acceptRowHeight)
+                .accessibilityHint(acceptHint)
+        }
+    }
+
+    private var messageLineCount: Int {
+        max((layout.rows.first { $0.kind == .message }?.text ?? message)
+            .split(separator: "\n", omittingEmptySubsequences: false).count, 1)
+    }
+
+    private var shown: String {
+        let lines = layout.rows.first { $0.kind == .message }?.text ?? message
+        return lines.split(separator: "\n", omittingEmptySubsequences: false)
+            .map { CommandDisplay.plain(String($0)) }
+            .joined(separator: "\n")
     }
 }
 
@@ -818,6 +860,7 @@ private struct NotchButton: View {
     let title: String
     let tint: Color
     let filled: Bool
+    var fillsRow: Bool = false
     let action: () -> Void
 
     var body: some View {
@@ -825,12 +868,14 @@ private struct NotchButton: View {
             Text(title)
                 .font(.system(size: 12, weight: .semibold, design: .rounded))
                 .foregroundStyle(filled ? Theme.storm : tint)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
                 .padding(.horizontal, 14)
-                .frame(minHeight: 28)
+                .frame(maxWidth: fillsRow ? .infinity : nil, minHeight: fillsRow ? ClaudeAcceptCardLayout.acceptRowHeight : 28)
                 .background(
                     Capsule().fill(filled ? tint : Color.white.opacity(0.12))
                 )
-                .shadow(color: filled ? tint.opacity(0.6) : .clear, radius: 6)
+                .shadow(color: filled ? tint.opacity(fillsRow ? 0.35 : 0.6) : .clear, radius: fillsRow ? 4 : 6)
                 .contentShape(Capsule())
         }
         .buttonStyle(PressableStyle())

@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1614",
+      "failure": "The Claude Code Accept control shared a row with the command or with Deny, so a long line could shrink the title or push Accept out of the notch window.",
+      "features": ["F13"],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ClaudeAcceptCardLayoutTests.swift",
+        "function": "acceptSitsOnItsOwnRowUnderTheNotice"
+      }
     }
   ]
 }

@@ -236,7 +236,9 @@ final class ApprovalDetail {
     /// Extra height the card needs, so the notch window grows to fit.
     var height: CGFloat {
         switch kind {
-        case .plan: 150 + 40
+        case .plan: ClaudeAcceptCardLayout.planScrollHeight + ClaudeAcceptCardLayout.gap
+            + ClaudeAcceptCardLayout.denyRowHeight + ClaudeAcceptCardLayout.gap
+            + ClaudeAcceptCardLayout.acceptRowHeight
         case .questions(let questions):
             min(questions.reduce(0) { $0 + 22 + CGFloat($1.options.count) * 30 } + 40, 300)
         case .diff(let diff): 24 + CGFloat(diff.lines.count) * 15 + (diff.hiddenLines > 0 ? 14 : 0)
@@ -287,26 +289,29 @@ struct ApprovalDetailView: View {
     }
 
     private func planView(_ plan: String) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: ClaudeAcceptCardLayout.gap) {
             PageScroll(.vertical) {
                 MarkdownBlocksView(text: plan, size: 11.5)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(10)
             }
-            .frame(height: 150)
+            .frame(height: ClaudeAcceptCardLayout.planScrollHeight)
             .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             .accessibilityLabel("Plan")
             HStack(spacing: 8) {
                 terminalButton(title: "Edit in Terminal")
-                Spacer()
+                Spacer(minLength: 8)
                 CardButton(title: "Keep Planning", tint: Theme.cloudSecondary, filled: false) {
                     detail.denyMessage = AgentPlan.feedbackMessage("")
                     resolve(.deny)
                 }
                 .accessibilityHint("Sends the plan back to \(agent) to keep working on it.")
-                CardButton(title: "Approve Plan", tint: Theme.leaf, filled: true) { resolve(.allow) }
-                    .accessibilityHint("Lets \(agent) start on this plan.")
             }
+            .frame(height: ClaudeAcceptCardLayout.denyRowHeight)
+            CardButton(title: "Approve Plan", tint: Theme.leaf, filled: true, fillsRow: true) { resolve(.allow) }
+                .frame(maxWidth: .infinity)
+                .frame(height: ClaudeAcceptCardLayout.acceptRowHeight)
+                .accessibilityHint("Lets \(agent) start on this plan.")
         }
     }
 
@@ -642,6 +647,7 @@ struct CardButton: View {
     let title: String
     let tint: Color
     let filled: Bool
+    var fillsRow: Bool = false
     let action: () -> Void
 
     var body: some View {
@@ -649,8 +655,10 @@ struct CardButton: View {
             Text(title)
                 .font(.system(size: 11.5, weight: .semibold, design: .rounded))
                 .foregroundStyle(filled ? Theme.storm : tint)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
                 .padding(.horizontal, 12)
-                .frame(minHeight: 26)
+                .frame(maxWidth: fillsRow ? .infinity : nil, minHeight: fillsRow ? ClaudeAcceptCardLayout.acceptRowHeight : 26)
                 .background(Capsule().fill(filled ? tint : Color.white.opacity(0.12)))
                 .contentShape(Capsule())
         }

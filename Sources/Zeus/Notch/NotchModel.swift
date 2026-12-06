@@ -67,23 +67,40 @@ final class NotchModel {
             return ["Send", "Trash", "Buy", "Change"].contains(String(first))
         }
 
-        /// Height a change preview adds above the buttons: up to 8 wrapped monospaced lines
-        /// (about 55 characters each at 12 pt), 7 pt padding each side and 8 pt spacing. 0 otherwise.
-        @MainActor var previewHeight: CGFloat {
-            guard detail?.hasOwnActions != true, !MeetingState.hideDetails, Self.isChangePreview(command) else { return 0 }
-            let wrapped = command.split(separator: "\n", omittingEmptySubsequences: false)
-                .reduce(0) { $0 + max(1, ($1.count + 54) / 55) }
-            return CGFloat(min(wrapped, 8)) * 15 + 14 + 8
+        /// Everything the card grows by beyond the plain one-line layout.
+        /// Privacy-hidden plan and question cards stay compact: Deny, then Accept on its own row.
+        @MainActor var extraHeight: CGFloat {
+            acceptLayout().peekExtension
         }
 
-        /// Everything the card grows by beyond the plain one-line layout.
-        /// Privacy-hidden plan/question cards stay compact (Accept/Deny only).
-        @MainActor var extraHeight: CGFloat {
-            ApprovalHiddenDetailCard.extraHeight(
-                detailsHidden: MeetingState.hideDetails,
-                hasOwnActions: detail?.hasOwnActions == true,
-                detailHeight: detail?.height ?? 0,
-                previewHeight: previewHeight)
+        /// Where the filled Accept, Approve, or Approve Plan control sits, measured from the bottom of the bar.
+        @MainActor func acceptCenterFromBarBottom(contentWidth: CGFloat) -> CGFloat {
+            acceptLayout(contentWidth: contentWidth).acceptCenterFromBarBottom
+        }
+
+        @MainActor private func acceptLayout(contentWidth: CGFloat = ClaudeAcceptCardLayout.standardContentWidth) -> ClaudeAcceptCardLayout {
+            let hidden = MeetingState.hideDetails
+            let own = detail?.hasOwnActions == true
+            if ApprovalHiddenDetailCard.showsAcceptWithDeny(detailsHidden: hidden, hasOwnActions: own) {
+                return ClaudeAcceptCardLayout.action(
+                    message: ApprovalHiddenDetailCard.body(inMeeting: MeetingState.active),
+                    acceptTitle: ApprovalHiddenDetailCard.acceptTitle,
+                    denyTitle: ApprovalHiddenDetailCard.denyTitle,
+                    contentWidth: contentWidth)
+            }
+            if own, case .plan = detail?.kind {
+                return ClaudeAcceptCardLayout.planReview(contentWidth: contentWidth)
+            }
+            if own {
+                return ClaudeAcceptCardLayout.reservedDetail(height: detail?.height ?? 0)
+            }
+            let message = hidden
+                ? (MeetingState.active ? "Details hidden (Meeting mode)" : "Details hidden (Settings > Privacy)")
+                : command
+            let detailAbove = hidden ? 0 : (detail?.height ?? 0)
+            return ClaudeAcceptCardLayout.action(
+                message: message, acceptTitle: "Approve", denyTitle: "Deny",
+                contentWidth: contentWidth, detailAbove: detailAbove)
         }
     }
 

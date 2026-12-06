@@ -624,7 +624,7 @@ final class NotchController {
                                                  homeStrip: topBar?.homeExtraHeight ?? 0)
             } else {
                 let rows = CGFloat(max(model.sessions.count, 1))
-                size = CGSize(width: 560, height: barHeight + 34 + rows * 62 + (model.approval != nil ? 110 : 0))
+                size = CGSize(width: 560, height: barHeight + 34 + rows * 62 + (model.approval != nil ? 110 + (model.approval?.extraHeight ?? 0) : 0))
             }
             // Glance-like slack: a little room past the sides and bottom before it closes.
             let outside = abs(mouse.x - centre.midX) > size.width / 2 + 36 || mouse.y < top - size.height - 48
@@ -792,22 +792,16 @@ final class NotchController {
         localDragEndMonitor = nil
     }
 
-    /// Where the Approve button sits on screen while an approval peek is open (global AppKit coordinates).
+    /// Where Accept, Approve, or Approve Plan sits while an approval peek is open (global AppKit coordinates).
     var approveButtonPoint: CGPoint? {
-        guard let screen else { return nil }
-        // Mirrors NotchView's approval peek: a diff card is 520 wide, the plain one 440. The button row
-        // sits 10 pt under the bar, after the 22 pt header row and 8 pt of spacing (its centre is about 55 pt
-        // below the bar); a diff detail above the buttons pushes them down by its height plus 8 pt, and a
-        // multi-line change preview by its own height.
-        let hiddenOwn = ApprovalHiddenDetailCard.showsAcceptWithDeny(
-            detailsHidden: MeetingState.hideDetails,
-            hasOwnActions: model.approval?.detail?.hasOwnActions == true
-        )
-        let detailHeight = hiddenOwn ? ApprovalHiddenDetailCard.compactExtraHeight : (model.approval?.detail?.height ?? 0)
-        let wide = (model.approval?.detail?.height ?? 0) > 0
-        let peekWidth = max(footprint.layoutSize.width + 16 + 240, wide ? 520 : 440)
-        let rowOffset: CGFloat = 55 + (hiddenOwn ? 24 : (detailHeight > 0 ? detailHeight + 8 : 0)) + (hiddenOwn ? 0 : (model.approval?.previewHeight ?? 0))
-        return CGPoint(x: anchorFrame(screen).midX + peekWidth / 2 - 60, y: screen.frame.maxY - topOffset - max(footprint.layoutSize.height, 30) - rowOffset)
+        guard let screen, let approval = model.approval else { return nil }
+        let wide = (approval.detail?.height ?? 0) > 0
+        let peekWidth = max(footprint.layoutSize.width + 2 * 8 + 240, wide ? 520 : ClaudeAcceptCardLayout.plainPeekWidth)
+        let contentWidth = peekWidth - 2 * ClaudeAcceptCardLayout.peekHorizontalPadding
+        let fromBar = approval.acceptCenterFromBarBottom(contentWidth: contentWidth)
+        let barHeight = max(footprint.layoutSize.height, 30)
+        return CGPoint(x: anchorFrame(screen).midX,
+                       y: screen.frame.maxY - topOffset - barHeight - fromBar)
     }
 
     // MARK: Window

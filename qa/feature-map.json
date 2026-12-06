@@ -9904,6 +9904,25 @@
               "function": "githubLinkIsThePublicRepo"
             }
           ]
+        },
+        {
+          "id": "F13.claude-accept-card",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "A Claude Code approval puts the notice or command on its own lines, Deny on the next row, and Accept, Approve, or Approve Plan alone on the last action row. The title is the full word and that row stays inside the notch window. This is layout math, not a rendered Mac card.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/ClaudeAcceptCardLayoutTests.swift",
+              "function": "acceptSitsOnItsOwnRowUnderTheNotice"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ClaudeAcceptCardLayoutTests.swift",
+              "function": "aLongCommandWrapsAndKeepsAcceptInsideTheWindow"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ClaudeAcceptCardLayoutTests.swift",
+              "function": "theAcceptTitleStaysTheFullWord"
+            }
+          ]
         }
       ]
     },

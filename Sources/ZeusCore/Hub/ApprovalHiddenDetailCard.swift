@@ -6,20 +6,22 @@ import Foundation
 public enum ApprovalHiddenDetailCard {
     public static let acceptTitle = "Accept"
     public static let denyTitle = "Deny"
-    /// Accept is the filled primary. Deny stays the unfilled secondary beside it.
+    /// Accept is the filled primary on its own row. Deny is the unfilled row above it.
     public static let primaryTitle = acceptTitle
     public static let secondaryTitle = denyTitle
     public static let body = "Details hidden. Accept or Deny here."
     public static let meetingBody = "Details hidden (Meeting mode). Accept or Deny here."
-    /// Extra height reserved for the compact two-row privacy card (notice + buttons) so the countdown
-    /// row stays unclipped without reserving the full hidden plan/question detail height (190-300 pt).
-    public static let compactExtraHeight: CGFloat = 72
+    /// Extra height for the compact privacy card (notice, Deny, Accept on its own row) so the
+    /// countdown stays unclipped without reserving the full hidden plan or question height.
+    public static var compactExtraHeight: CGFloat {
+        ClaudeAcceptCardLayout.action(message: body, acceptTitle: acceptTitle, denyTitle: denyTitle).peekExtension
+    }
 
     public static func body(inMeeting: Bool) -> String {
         inMeeting ? meetingBody : body
     }
 
-    /// True when the rich plan/question body is withheld and the compact Accept/Deny row is shown instead.
+    /// True when the rich plan or question body is withheld and Accept sits on its own row under Deny.
     public static func showsAcceptWithDeny(detailsHidden: Bool, hasOwnActions: Bool) -> Bool {
         detailsHidden && hasOwnActions
     }
