@@ -180,7 +180,9 @@ final class UltronAudioChain {
     private(set) var outputLevel: Double = 0
     /// Bumped on barge-in and stop so a late render cannot enter the next cue generation.
     private var mediaClockEpoch: UInt64 = 1
-    private var mediaClockValid = true
+    /// Queued timeline at the last clock break. The cue clock hears only audio scheduled after this.
+    private var cueSecondsOrigin: Double = 0
+    private var cueFramesOrigin: Int = 0
     private var ducked = false
     var outputSampleRate: Double { Self.format.sampleRate }
     /// PCM still held for a seek, capped at 90 seconds. Not a recording of the user.
@@ -226,6 +228,7 @@ final class UltronAudioChain {
         ledger.reset()
         scheduledSeconds = 0
         scheduledFrames = 0
+        discardCueTimeline()
         outputLevel = 0
         retained.removeAll()
         retainedFrames = 0
@@ -273,7 +276,6 @@ final class UltronAudioChain {
         Self.publishOrbBands(from: converted)
         if firstScheduledAt == nil { firstScheduledAt = Date() }
         releaseDuck(newSchedule: true, drained: false)
-        mediaClockValid = true
         if retainScheduledAudio { remember(converted) }
         outputLevel = SpeechLevelScale.unit(rms: Self.rms(converted))
         scheduledSeconds += Double(converted.frameLength) / converted.format.sampleRate
@@ -291,8 +293,8 @@ final class UltronAudioChain {
                 ledger.noteCompleted(generation: ledgerGeneration)
                 guard self.ledger.generation == ledgerEpoch, ledgerGeneration == ledgerEpoch else { return }
                 if self.pending.value == 0 { self.releaseDuck(newSchedule: false, drained: true) }
-                guard let playhead = MediaClockGate.playhead(scheduledEpoch: clockEpoch, liveEpoch: self.mediaClockEpoch, renderPlayhead: self.rawMediaPlayhead()) else { return }
-                self.onMediaClock?(playhead, self.scheduledSeconds)
+                guard let playhead = MediaClockGate.playhead(scheduledEpoch: clockEpoch, liveEpoch: self.mediaClockEpoch, renderPlayhead: self.rawMediaPlayhead(), origin: self.cueSecondsOrigin, audibleSinceOrigin: self.cueAudibleSeconds) else { return }
+                self.onMediaClock?(playhead, self.cueAudibleSeconds)
             }
         }
         if !player.isPlaying { player.play() }
@@ -353,6 +355,7 @@ final class UltronAudioChain {
         ducked = false
         scheduledSeconds = 0
         scheduledFrames = 0
+        discardCueTimeline()
         outputLevel = 0
         retained.removeAll()
         retainedFrames = 0
@@ -395,6 +398,7 @@ final class UltronAudioChain {
         ledger.reset()
         scheduledSeconds = 0
         scheduledFrames = 0
+        discardCueTimeline()
         retainScheduledAudio = false
         defer { retainScheduledAudio = true }
         for piece in pieces {
@@ -433,11 +437,22 @@ final class UltronAudioChain {
         return out
     }
 
+    /// Seconds of audio queued after the last barge-in, stop, or device change.
+    var cueAudibleSeconds: Double { max(0, scheduledSeconds - cueSecondsOrigin) }
+    /// Frames queued after that same break. Phrase ranges use this, not the node's whole timeline.
+    var cueFrameIndex: Int { max(0, scheduledFrames - cueFramesOrigin) }
+
     /// Drops in-flight render samples. The node may keep playing; its old time cannot enter the next cue generation.
     func invalidateMediaClock() {
         mediaClockEpoch &+= 1
         if mediaClockEpoch == 0 { mediaClockEpoch = 1 }
-        mediaClockValid = false
+        cueSecondsOrigin = scheduledSeconds
+        cueFramesOrigin = scheduledFrames
+    }
+
+    private func discardCueTimeline() {
+        cueSecondsOrigin = 0
+        cueFramesOrigin = 0
     }
 
     /// Lowers Zeus's own speech. The fraction is `SpeechBargeInDecision.duckFraction`. Mute stays mute.
@@ -473,8 +488,7 @@ final class UltronAudioChain {
 
     /// Player timeline in seconds. Nil when the node has not rendered or the time is not a sample time.
     func mediaPlayheadSeconds() -> Double? {
-        guard mediaClockValid else { return nil }
-        return rawMediaPlayhead()
+        MediaClockGate.playhead(scheduledEpoch: mediaClockEpoch, liveEpoch: mediaClockEpoch, renderPlayhead: rawMediaPlayhead(), origin: cueSecondsOrigin, audibleSinceOrigin: cueAudibleSeconds)
     }
 
     private func rawMediaPlayhead() -> Double? {

@@ -147,6 +147,10 @@ final class VoiceTurnController {
     private let partialSlot = LatestValueSlot<String>()
 
     private var heardSomething = false
+    /// A live partial cleared the speaker. The final transcript may commit after the level falls.
+    private var liveSpeechAccepted = false
+    /// A live partial was the speaker. That text must not become the committed turn.
+    private var liveEchoRejected = false
 
     private var handsFreeTask: Task<Void, Never>?
 
@@ -219,7 +223,12 @@ final class VoiceTurnController {
     /// One live partial, after a burst has collapsed to the newest text.
     private func consumePartial(_ text: String) {
         guard listening else { return }
-        guard SpeechEchoGate.acceptsListen(outputActive: speaker.isSpeaking, inputLevel: buddy.model.audioLevel ?? 0, outputLevel: speaker.outputLevel) else { return }
+        let input = buddy.model.audioLevel ?? 0
+        guard SpeechEchoGate.acceptsListen(outputActive: speaker.isSpeaking, inputLevel: input, outputLevel: speaker.outputLevel) else {
+            liveEchoRejected = true
+            return
+        }
+        liveSpeechAccepted = true
         lastPartialAt = .now
         heardSomething = !text.trimmingCharacters(in: .whitespaces).isEmpty
         if liveWords.applyPartial(text), !liveWords.visible.isEmpty {
@@ -450,6 +459,8 @@ final class VoiceTurnController {
         seams.duckBegin()
         lastPartialAt = nil
         heardSomething = false
+        liveSpeechAccepted = false
+        liveEchoRejected = false
         FastPath.shared.reset()
         liveWords.clear()
         buddy.model.audioLevel = 0
@@ -550,6 +561,8 @@ final class VoiceTurnController {
         turnEngine = nil
         seams.duckEnd()
         liveWords.clear()
+        liveSpeechAccepted = false
+        liveEchoRejected = false
         buddy.model.audioLevel = nil
         buddy.model.captionVisible = false
         buddy.idle()
@@ -675,6 +688,12 @@ final class VoiceTurnController {
                 .trimmingCharacters(in: .whitespacesAndNewlines)
         }
         turnEngine = nil
+        let input = buddy.model.audioLevel ?? 0
+        if !SpeechEchoGate.acceptsCommitted(acceptedLive: liveSpeechAccepted, rejectedEcho: liveEchoRejected, outputActive: speaker.isSpeaking, inputLevel: input, outputLevel: speaker.outputLevel) {
+            transcript = ""
+        }
+        liveSpeechAccepted = false
+        liveEchoRejected = false
         buddy.model.audioLevel = nil
         speech.noteDelivered(generation: generation)
         return await complete(transcript: transcript, finalAt: .now)
