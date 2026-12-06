@@ -691,9 +691,13 @@ class Pass3SpeakerWiring(unittest.TestCase):
             self.assertIn("countsAsFailure()", line, line)
 
     def test_rendered_files_are_dropped_after_a_cancel(self):
+        helper = pass3_function_body(self.TEXT, "private func mayCommitAudio()")
+        self.assertIn("VoicePathSeam.ttsMayCommit", helper)
+        self.assertIn("SpeechAttemptPolicy.mayPlay", helper)
         for engine in ("speakKokoro", "speakChatterbox"):
             body = pass3_function_body(self.TEXT, f"private func {engine}(")
-            self.assertIn("SpeechAttemptPolicy.mayPlay", body, engine)
+            self.assertIn("mayCommitAudio()", body, engine)
+            self.assertIn("removeItem(at: url)", body, engine)
 
 
 class Pass3RaceRunWiring(unittest.TestCase):
@@ -1981,6 +1985,31 @@ class HeaderAndMonitorPreviewLint(unittest.TestCase):
         self.assertIn("RecordlyCaptureChrome.column(for:", page)
         self.assertIn("SurfaceAffordance.spoken", page)
         self.assertIn("SurfaceAffordance.fill", page)
+
+
+class HotkeyPermissionPassWiring(unittest.TestCase):
+    """The talk key uses the second-pass prompt seam, and a key grant does not release the recovered hold."""
+
+    def test_the_talk_press_asks_through_the_pass_and_finishes_on_the_answer(self):
+        delegate = pass3_source("Sources/Zeus/App/AppDelegate.swift")
+        self.assertIn("private var hotkeyPermissions = HotkeyPermissionPass()", delegate)
+        pressed = pass3_function_body(delegate, "private func talkKeyPressed(builtinCue: Bool = true) -> Bool")
+        self.assertIn("hotkeyPermissions.press(voice: hotkeyVoice(VoicePermissions.access))", pressed)
+        self.assertNotIn("CommandHotkeyAccess.press", pressed)
+        finished = pass3_function_body(delegate, "private func finishTalkPrompt(_ access: VoiceAccess, builtinCue: Bool)")
+        self.assertIn("hotkeyPermissions.recover(voice: hotkeyVoice(access), keyStillDown: hotkey.shortcutIsDown())", finished)
+        held = pass3_function_body(delegate, "private func beginPermissionHold(recovered: Bool, builtinCue: Bool) -> Bool")
+        self.assertIn("hotkey.noteRecoveredHold()", held)
+        self.assertIn("hotkeyPermissions.cancelRecovered()", held)
+        self.assertIn("hotkey.cancelRecoveredHold()", held)
+
+    def test_a_key_grant_does_not_release_the_recovered_hold(self):
+        monitor = pass3_source("Sources/Zeus/Voice/HotkeyMonitor.swift")
+        listen = pass3_function_body(monitor, "private func performListen(_ effects: [KeyListenRecovery.Effect])")
+        self.assertIn("HotkeyPermissionPass.releasesRecoveredHold(.keyGrant)", listen)
+        self.assertNotIn("interrupt()", listen)
+        sleep = pass3_function_body(monitor, "func interrupt()")
+        self.assertIn("HotkeyPermissionPass.releasesRecoveredHold(.sleepOrWake)", sleep)
 
 
 if __name__ == "__main__":

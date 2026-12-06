@@ -496,7 +496,7 @@ struct NotchView: View {
         }
         .animation(Motion.live(MotionTokens.peekContent), value: model.approval?.id)
         .animation(Motion.live(MotionTokens.panelResize), value: model.sessions.count)
-        .animation(Self.wingsSpring, value: topBar.map { ClosedWings.kind(of: $0) })
+        .animation(Self.wingsSpring, value: topBar.map { ClosedWings.kind(of: $0).springIdentity })
     }
 
     @ViewBuilder

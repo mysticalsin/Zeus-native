@@ -81,8 +81,8 @@ final class InstalledTalkCuePlayer: TalkCuePlaying {
     }
 
     private func load(_ kind: TalkCueKind) -> Loaded? {
-        for path in lookupPaths(TalkCueFiles.fileName(kind), extra: TalkCueFiles.candidates(kind))
-            where FileManager.default.isReadableFile(atPath: path) {
+        let paths = lookupPaths(TalkCueFiles.fileName(kind), extra: TalkCueFiles.candidates(kind))
+        for path in paths where Self.mayOpen(path, approved: paths) {
             let url = URL(fileURLWithPath: path)
             if let player = try? AVAudioPlayer(contentsOf: url) {
                 player.prepareToPlay()
@@ -126,5 +126,14 @@ final class InstalledTalkCuePlayer: TalkCuePlaying {
         }
         var seen = Set<String>()
         return paths.filter { seen.insert($0).inserted }
+    }
+
+    /// The cue is one path this load already listed, a regular file, and not a symlink to a different path.
+    private static func mayOpen(_ path: String, approved: [String]) -> Bool {
+        let url = URL(fileURLWithPath: path)
+        let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+        let regular = values?.isRegularFile == true && values?.isSymbolicLink != true
+        let resolved = url.resolvingSymlinksInPath().path
+        return TalkCueFiles.mayOpen(path, approved: approved, isRegularFile: { _ in regular }, resolvedPath: { _ in resolved })
     }
 }

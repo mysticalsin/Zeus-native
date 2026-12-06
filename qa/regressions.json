@@ -2339,7 +2339,7 @@
     },
     {
       "id": "REG-194",
-      "failure": "A rejected Chat switch could leave another conversation’s private history active for submission under the newly selected Chat.",
+      "failure": "A rejected Chat switch could leave another conversation\u2019s private history active for submission under the newly selected Chat.",
       "features": [
         "F09"
       ],
@@ -10255,7 +10255,7 @@
     },
     {
       "id": "REG-1459",
-      "failure": "Automatic fan restore cleared only the mode byte and left the force bit set, a failed force-mask read wrote a zero mask, or a proximity reading at or above 95°C still accepted a manual RPM.",
+      "failure": "Automatic fan restore cleared only the mode byte and left the force bit set, a failed force-mask read wrote a zero mask, or a proximity reading at or above 95\u00b0C still accepted a manual RPM.",
       "features": [
         "F09"
       ],
@@ -10611,6 +10611,162 @@
       "guard": {
         "file": "Tests/ZeusCoreTests/MarkLayoutTests.swift",
         "function": "aBlankMarkTitleDoesNotLeaveADanglingComma"
+      }
+    },
+    {
+      "id": "REG-1489",
+      "failure": "Hold Shift while releasing dictation push-to-talk was read from the live modifiers at paste time, so Return was missed once Shift came up, and a later Shift pressed Return on a turn that was not released that way.",
+      "features": [
+        "F01"
+      ],
+      "check": "portable-regressions",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DictationPushToTalkReturnTests.swift",
+        "function": "aShiftedHoldReleasePressesReturn"
+      }
+    },
+    {
+      "id": "REG-1490",
+      "failure": "A second talk press while the microphone prompt was up started a second hold, and a later answer from the first press could start again over a press that was already allowed. Returning from a key-listen grant also released the hold the voice answer had just opened.",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-regressions",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/CommandDictatePathTests.swift",
+        "function": "aSecondPressWhileThePromptIsUpAsksOnceAndStartsOnce"
+      }
+    },
+    {
+      "id": "REG-1491",
+      "failure": "A voice turn that had already been replaced could still stop the new microphone, send the old transcript to a model, and speak the old reply. An Apple recognition restart that lost the race could still install its task. Recovery opens another Apple request only while Apple recognition is on, the session is current, and that attempt is still the newest one.",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-voice-path-seams",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoicePathSeamTests.swift",
+        "function": "appleRecoveryInstallsOnlyTheCurrentAttempt"
+      }
+    },
+    {
+      "id": "REG-1492",
+      "failure": "A letter that was already down with Right Option showed the talk bar when that letter lifted, while Right Option stayed down.",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-right-option-hold",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/RightOptionHoldTests.swift",
+        "function": "aLetterDownFromTheFirstPressDoesNotShowTheBarWhenItLifts"
+      }
+    },
+    {
+      "id": "REG-1493",
+      "failure": "A Control-Option talk hold that picked up Shift, Command, or Function sent the turn, or armed again while one of those modifiers was still down.",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-right-option-hold",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/TalkHoldTests.swift",
+        "function": "aSpoiledTalkHoldDoesNotSendOrRearmUntilBothModifiersAreUp"
+      }
+    },
+    {
+      "id": "REG-1494",
+      "failure": "A talk cue could open a path that was not an approved file, including a Sounds suffix, a dot-dot segment, an empty segment, a URL, or a symlink to a different path.",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-right-option-hold",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/TalkHoldTests.swift",
+        "function": "aCuePathOutsideTheApprovedListOrWithADotDotSegmentIsRefused"
+      }
+    },
+    {
+      "id": "REG-1495",
+      "failure": "A visual scene asset id containing dot-dot, a trailing dot, or a dot lookalike was stored, so a later path join could leave the approved asset.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-voice-visual",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceVisualSceneTests.swift",
+        "function": "aDotDotOrLookalikeAssetIdDoesNotEnterTheScene"
+      }
+    },
+    {
+      "id": "REG-1496",
+      "failure": "A type run wrote a null, a line break, or a piece longer than 20 UTF-16 units into the field.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-regressions",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DriveTypingFlowTests.swift",
+        "function": "aNullLineBreakOrOversizedPieceIsNotTyped"
+      }
+    },
+    {
+      "id": "REG-1497",
+      "failure": "A dictate counted as landed when the field already held those words and this write did not add another copy.",
+      "features": [
+        "F01"
+      ],
+      "check": "portable-dictation-insertion",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WarmFieldInsertBoxTests.swift",
+        "function": "anAlreadyPresentFieldDoesNotCountAsANewLanding"
+      }
+    },
+    {
+      "id": "REG-1498",
+      "failure": "A mono mix of the stereo Classic Murmur hold cue cancelled the opposed onset or buried the later note, and a DC bias or long tail skewed the shaped level.",
+      "features": [
+        "F01"
+      ],
+      "check": "portable-murmur-listen",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MurmurHoldPolishTests.swift",
+        "function": "holdCommandKeepsTheSuperwhisperImageWhenListeningStarts"
+      }
+    },
+    {
+      "id": "REG-1499",
+      "failure": "A stale playing sample after pause flipped the music-bar play/pause control and rewound the bar.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-NowPlayingHubTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/NowPlayingHubTests.swift",
+        "function": "aStalePlayingSampleKeepsThePausedBarSteady"
+      }
+    },
+    {
+      "id": "REG-1500",
+      "failure": "Repeated readings of the same system HUD restarted the notch wing spring instead of continuing the same HUD identity.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WingMotionTests.swift",
+        "function": "aRepeatedVolumeCueKeepsTheSameWingMotion"
+      }
+    },
+    {
+      "id": "REG-1501",
+      "failure": "A repeated system HUD level opened the notch HUD again, so the wing spring restarted.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-SystemHUDLiveTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/SystemHUDLiveTests.swift",
+        "function": "aRepeatedHudLevelDoesNotOpenTheHudAgain"
       }
     }
   ]

@@ -422,7 +422,7 @@
       "kind": "portable",
       "tier": "contract",
       "group": "right-option-hold",
-      "scope": "Right Option hold: the bar is requested at the key-down and listening starts once the hold is still alone. No microphone, no AppKit, no notch window."
+      "scope": "Right Option hold and the Control-Option talk cue hold. The bar is requested at the key-down. Listening starts once the hold is still alone. A letter that starts with the key, or a spoiled talk chord, stays down until that key is up. A cue opens only as one approved regular file. No microphone, no AppKit, no notch window."
     },
     {
       "id": "portable-equaliser",
@@ -458,6 +458,13 @@
       "tier": "contract",
       "group": "text-tools",
       "scope": "Snippet expansion and tracking-parameter removal. No pasteboard, network, or notch view."
+    },
+    {
+      "id": "portable-murmur-listen",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "murmur-listen",
+      "scope": "Command-hold Murmur cue keeps the Classic stereo image, trims the pad, and removes DC bias. No microphone, playback device, or volume HUD."
     },
     {
       "id": "portable-color-words",
@@ -736,6 +743,13 @@
       "scope": "t89u visual-scene JSON, validator, and reducer, plus a sample fake clock. A caller-supplied single OCR word moves the planned ring. No AppKit overlay, no TTS, no capture, no reference-recording parity."
     },
     {
+      "id": "portable-voice-path-seams",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "voice-path-seams",
+      "scope": "ASR, model, and TTS handoffs drop a cancelled or replaced turn, and Apple recognition recovery installs a task only while Apple recognition is on and that attempt is still current. No microphone, model request, or audio."
+    },
+    {
       "id": "portable-whiteboard-overlay",
       "kind": "portable",
       "tier": "contract",
@@ -887,6 +901,14 @@
       "suite": "NowPlayingHubTests",
       "file": "Tests/ZeusAppTests/NowPlayingHubTests.swift",
       "scope": "Actual NowPlayingHub and TopBarModel with recording closures for every effect: no player, browser, Apple Event, artwork fetch or permission, and no device acceptance."
+    },
+    {
+      "id": "native-SystemHUDLiveTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "SystemHUDLiveTests",
+      "file": "Tests/ZeusAppTests/SystemHUDLiveTests.swift",
+      "scope": "Actual TopBarModel system HUD updates with the shared settings store. No CoreAudio device, no display, and no device acceptance."
     },
     {
       "id": "native-PageArtworkDiskTests",
@@ -1451,7 +1473,7 @@
         {
           "id": "F01.receipt",
           "check": "portable-dictation-insertion",
-          "acceptance": "Only an acknowledged exact field/text/caret receipt permits cross-turn replacement; changed ownership and unconfirmed writes never retry.",
+          "acceptance": "Only an acknowledged exact field/text/caret receipt permits cross-turn replacement; changed ownership and unconfirmed writes never retry. Words already in the field are not a new dictation landing unless this write added another copy.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/TextInsertionReceiptTests.swift",
@@ -1464,6 +1486,10 @@
             {
               "file": "Tests/ZeusCoreTests/TextInsertionReceiptTests.swift",
               "function": "setterFailureIsUnconfirmedNeverRetries"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WarmFieldInsertBoxTests.swift",
+              "function": "anAlreadyPresentFieldDoesNotCountAsANewLanding"
             }
           ]
         },
@@ -1740,6 +1766,48 @@
             {
               "file": "Tests/ZeusCoreTests/DictationQAFixTests.swift",
               "function": "anOlderCancelDoesNotClearTheCurrentDictateSamples"
+            }
+          ]
+        },
+        {
+          "id": "F01.dictation-ptt-return",
+          "check": "portable-regressions",
+          "acceptance": "A dictation push-to-talk release that was marked with Shift presses Return. The mark is taken on that release, including when Shift comes up before the dictation key. A plain hold release does not press Return. The mode's own send still does. A stop that is not a hold release ignores Shift. A later plain release clears the mark. No microphone and no Mac window.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/DictationPushToTalkReturnTests.swift",
+              "function": "aShiftedHoldReleasePressesReturn"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DictationPushToTalkReturnTests.swift",
+              "function": "shiftUpBeforeTheKeyStillPressesReturn"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DictationPushToTalkReturnTests.swift",
+              "function": "aPlainHoldReleaseDoesNotPressReturn"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DictationPushToTalkReturnTests.swift",
+              "function": "aToggleStopIgnoresShift"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DictationPushToTalkReturnTests.swift",
+              "function": "aLaterPlainReleaseClearsTheShiftMark"
+            }
+          ]
+        },
+        {
+          "id": "F01.murmur-listen-stereo",
+          "check": "portable-murmur-listen",
+          "acceptance": "A hold that starts Murmur listening plays the bundled stereo StartClassic file as a short cue: both ears stay, the louder ear meets the Crystal peak, then the Settings volume. A mono sum is not the cue. The long silent tail is cut. A DC bias does not set the level. Press-to-toggle keeps the page cue. The hold does not open the volume HUD.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/MurmurHoldPolishTests.swift",
+              "function": "holdCommandKeepsTheSuperwhisperImageWhenListeningStarts"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MurmurHoldPolishTests.swift",
+              "function": "aBiasOrALongTailDoesNotSetTheListenCue"
             }
           ]
         }
@@ -3764,7 +3832,7 @@
         },
         {
           "check": "portable-regressions",
-          "acceptance": "Typing yields before replacement and on focus changes.",
+          "acceptance": "Typing yields before replacement and on focus changes. A null, a line break, or a piece past 20 UTF-16 units is not typed. A CRLF is one Return, and the text after a null stays untyped.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/DriveTypingFlowTests.swift",
@@ -3773,6 +3841,10 @@
             {
               "file": "Tests/ZeusCoreTests/DriveTypingFlowTests.swift",
               "function": "focusDriftBetweenChunksStopsBeforeWritingIntoTheNewField"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DriveTypingFlowTests.swift",
+              "function": "aNullLineBreakOrOversizedPieceIsNotTyped"
             }
           ],
           "id": "F09.2"
@@ -3792,7 +3864,7 @@
         {
           "id": "F09.voice-visual-scene",
           "check": "portable-voice-visual",
-          "acceptance": "A t89u visualCue decodes only known fields, kinds, and operations. A sequence gap, a conflicting duplicate, a nonfinite number, an unknown operation, a URL asset, and a chart with no values do not change the scene. An assistant patch of a user-owned object is refused. A wire upsert cannot mint or escalate owner user, so clear and cancel do not keep that mark. An event past the byte limit is refused. Clearing the turn scope keeps a user mark and a persistent mark. Cancellation drops later cues. The fake clock advances only by samples: a phrase starts at its sample boundary, pause holds the playhead, a late cue reports lateness, and a cancelled generation drops the cue. A bare why question is not a local explain, so a speculative brain run can revise it; explain why still draws. An explain that is not the Roadster, composer, or Tesla-fly fixture schedules each cue at the playback-clock millisecond of its phrase, and the overlay marks for that phrase become visible at the same playhead. A ring-only draft still gains an arrow, ink, and a card on those spoken phrases. Placeholder milliseconds are not the clock. When the caller supplies a display frame and OCR boxes from an already granted read, the explain ring sits on the single matching word. A longer line that only contains that word does not take the ring. The line is used only when no single word box matched. The arrow and the underline follow that word. A secret line, a word outside the display, a non-finite frame, and a read with no boxes leave the ring on the default sketch. A target id still wins when no word box was supplied. This does not play audio, draw a window, capture the screen, or measure HeyClicky.",
+          "acceptance": "A t89u visualCue decodes only known fields, kinds, and operations. A sequence gap, a conflicting duplicate, a nonfinite number, an unknown operation, a URL asset, an asset id containing dot-dot or a dot lookalike, and a chart with no values do not change the scene. An assistant patch of a user-owned object is refused. A wire upsert cannot mint or escalate owner user, so clear and cancel do not keep that mark. An event past the byte limit is refused. Clearing the turn scope keeps a user mark and a persistent mark. Cancellation drops later cues. The fake clock advances only by samples: a phrase starts at its sample boundary, pause holds the playhead, a late cue reports lateness, and a cancelled generation drops the cue. A bare why question is not a local explain, so a speculative brain run can revise it; explain why still draws. An explain that is not the Roadster, composer, or Tesla-fly fixture schedules each cue at the playback-clock millisecond of its phrase, and the overlay marks for that phrase become visible at the same playhead. A ring-only draft still gains an arrow, ink, and a card on those spoken phrases. Placeholder milliseconds are not the clock. When the caller supplies a display frame and OCR boxes from an already granted read, the explain ring sits on the single matching word. A longer line that only contains that word does not take the ring. The line is used only when no single word box matched. The arrow and the underline follow that word. A secret line, a word outside the display, a non-finite frame, and a read with no boxes leave the ring on the default sketch. A target id still wins when no word box was supplied. This does not play audio, draw a window, capture the screen, or measure HeyClicky.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/VoiceVisualSceneTests.swift",
@@ -3857,6 +3929,10 @@
             {
               "file": "Tests/ZeusCoreTests/VoiceVisualExplainTests.swift",
               "function": "aGrantedOCRWordSeatsTheExplainRingOnThatWord"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceVisualSceneTests.swift",
+              "function": "aDotDotOrLookalikeAssetIdDoesNotEnterTheScene"
             }
           ]
         },
@@ -7594,7 +7670,7 @@
         {
           "id": "F11.right-option-hold",
           "check": "portable-right-option-hold",
-          "acceptance": "Right Option alone shows the bar at the key-down. The same hold listens once it is still alone after the typing window. A letter or a release inside that window hides the bar and does not listen. Left Option does nothing.",
+          "acceptance": "Right Option alone shows the bar at the key-down. The same hold listens once it is still alone after the typing window. A letter or a release inside that window hides the bar and does not listen. A letter that is already down on the first press keeps the bar down after that letter lifts, until Right Option itself is up. A Control-Option hold that includes Shift, Command, or Function aborts and stays down until both modifiers are up. A cue path outside the approved list, or one with a dot-dot segment, an empty segment, a URL, or a symlink to another path, stays closed. Left Option does nothing.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/RightOptionHoldTests.swift",
@@ -7615,6 +7691,18 @@
             {
               "file": "Tests/ZeusCoreTests/RightOptionHoldTests.swift",
               "function": "leftOptionShowsNothingAndDoesNotListen"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/RightOptionHoldTests.swift",
+              "function": "aLetterDownFromTheFirstPressDoesNotShowTheBarWhenItLifts"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TalkHoldTests.swift",
+              "function": "aSpoiledTalkHoldDoesNotSendOrRearmUntilBothModifiersAreUp"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TalkHoldTests.swift",
+              "function": "aCuePathOutsideTheApprovedListOrWithADotDotSegmentIsRefused"
             }
           ]
         },
@@ -7648,7 +7736,7 @@
         {
           "id": "F11.capture-engine-lifecycle-race",
           "check": "native-CaptureEngineLifecycleRaceTests",
-          "acceptance": "A late stop or cancel closes the engine of the turn it belongs to and never a newer turn's engine or configuration observer, and an engine that finished starting after its turn was stopped is closed again so the microphone is not left running, a stopped turn keeps no live configuration observer and reports no late failure, and a tap installed after a stop is removed. Fake capture engines: no audio hardware or speech recognition.",
+          "acceptance": "A late stop or cancel closes the engine of the turn it belongs to and never a newer turn's engine or configuration observer. A stop that names the session it started leaves a newer session's engine running, and still closes the engine when that session is current. An engine that finished starting after its turn was stopped is closed again so the microphone is not left running, a stopped turn keeps no live configuration observer and reports no late failure, and a tap installed after a stop is removed. Fake capture engines: no audio hardware or speech recognition.",
           "cases": [
             {
               "file": "Tests/ZeusAppTests/CaptureEngineLifecycleRaceTests.swift",
@@ -7689,6 +7777,14 @@
             {
               "file": "Tests/ZeusAppTests/CaptureEngineLifecycleRaceTests.swift",
               "function": "aStopBetweenTheOwnershipCheckAndTheTapInstallLeavesNoTapOnTheStoppedEngine"
+            },
+            {
+              "file": "Tests/ZeusAppTests/CaptureEngineLifecycleRaceTests.swift",
+              "function": "aStopNamedForAnOlderSessionLeavesTheNewerEngineRunning"
+            },
+            {
+              "file": "Tests/ZeusAppTests/CaptureEngineLifecycleRaceTests.swift",
+              "function": "aStopNamedForTheCurrentSessionStillClosesThatEngine"
             }
           ]
         },
@@ -8670,6 +8766,76 @@
             {
               "file": "Tests/ZeusCoreTests/VoicePipelineSeamTests.swift",
               "function": "aFinalTranscriptReachesTheModelOnlyWhileItsTurnIsCurrent"
+            }
+          ]
+        },
+        {
+          "id": "F11.hotkey-permission-pass-2",
+          "check": "portable-regressions",
+          "acceptance": "A second talk press while the microphone prompt is up joins that prompt and starts one recovered hold when the answer is ready and the key is still down. A newer press that is already allowed owns the turn, and the older answer stays quiet. A key that came up does not start. A denial does not start or ask again. A key-listen grant does not release the recovered hold. Sleep and wake do. No microphone, prompt, or event tap is opened.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/CommandDictatePathTests.swift",
+              "function": "aSecondPressWhileThePromptIsUpAsksOnceAndStartsOnce"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CommandDictatePathTests.swift",
+              "function": "aNewerReadyPressClaimsTheTurnAndTheOldAnswerStaysQuiet"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CommandDictatePathTests.swift",
+              "function": "aGrantWhoseKeyAlreadyCameUpWaitsAndDoesNotStart"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CommandDictatePathTests.swift",
+              "function": "aDeniedAnswerDoesNotStartOrAskAgain"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CommandDictatePathTests.swift",
+              "function": "aFailedRecoveredStartDropsTheHold"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CommandDictatePathTests.swift",
+              "function": "aKeyGrantLeavesTheRecoveredHoldAndSleepReleasesIt"
+            }
+          ]
+        },
+        {
+          "id": "F11.voice-path-seams",
+          "check": "portable-voice-path-seams",
+          "acceptance": "A recogniser transcript enters the model only for the generation that heard it. A model sentence is spoken only while that turn is still current. A TTS line is queued and its audio is committed only for the speak epoch that asked. A stop closes only the capture session it was given. Apple recognition recovery opens another request only while Apple recognition is the listener, the session is current, and the attempt is still the newest one. A local-model-only turn does not reopen Apple recognition. Blank edges are space, tab, newline, carriage return, and no-break space. A zero-width space stays. Other C0 controls and DEL are removed. No microphone, model request, network, or audio.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/VoicePathSeamTests.swift",
+              "function": "blankScalarsStayTheFiveDocumentedMembers"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoicePathSeamTests.swift",
+              "function": "asrKeepsTheHeardGenerationAndDropsAReplacement"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoicePathSeamTests.swift",
+              "function": "asrStripsControlsAndKeepsAZeroWidthSpace"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoicePathSeamTests.swift",
+              "function": "asrCutsARunawayTranscriptAtTheStageLimit"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoicePathSeamTests.swift",
+              "function": "modelTextReachesSpeechOnlyForTheLiveTurn"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoicePathSeamTests.swift",
+              "function": "ttsQueuesOnlyTheCurrentEpochAndRefusesALateCommit"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoicePathSeamTests.swift",
+              "function": "aStopAndItsFlushStayOnTheSessionThatClaimedThem"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoicePathSeamTests.swift",
+              "function": "appleRecoveryInstallsOnlyTheCurrentAttempt"
             }
           ]
         }
@@ -9654,7 +9820,7 @@
         {
           "id": "F13.now-playing-hub",
           "check": "native-NowPlayingHubTests",
-          "acceptance": "The actual hub with recording closures: one shown source from many entries, commands checked against the shown item's capabilities and ignored outside them, a nil browser closure does nothing, a pin holds, entries go when a feed stops, an equal sample writes nothing, a quick double toggle gives pause then play, dictation pauses and resumes only the same live source and never reaches Music, a played or paused player is read back and a browser source is not, the track cue and the shuffle and repeat reads follow the shown item. Real players, a real Chrome and VoiceOver remain device proof.",
+          "acceptance": "The actual hub with recording closures: one shown source from many entries, commands checked against the shown item's capabilities and ignored outside them, a nil browser closure does nothing, a pin holds, entries go when a feed stops, an equal sample writes nothing, a quick double toggle gives pause then play, a stale playing sample after pause keeps the paused bar, dictation pauses and resumes only the same live source and never reaches Music, a played or paused player is read back and a browser source is not, the track cue and the shuffle and repeat reads follow the shown item. Real players, a real Chrome and VoiceOver remain device proof.",
           "cases": [
             {
               "file": "Tests/ZeusAppTests/NowPlayingHubTests.swift",
@@ -9771,6 +9937,10 @@
             {
               "file": "Tests/ZeusAppTests/NowPlayingHubTests.swift",
               "function": "theCommandTargetIsObservedAndFollowsTheSetting"
+            },
+            {
+              "file": "Tests/ZeusAppTests/NowPlayingHubTests.swift",
+              "function": "aStalePlayingSampleKeepsThePausedBarSteady"
             }
           ]
         },
@@ -10878,6 +11048,55 @@
             {
               "file": "Tests/ZeusCoreTests/MurmurAmbientAndMusicIconTests.swift",
               "function": "aMutedOrUnselectedMusicIconUsesTheGrayedNote"
+            }
+          ]
+        },
+        {
+          "id": "F13.playback-hold",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "A play or pause guess stays on the music bar until the same track reports that state, a different track arrives, or the hold ends. Another source does not clear it. No player is launched.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/PlaybackHoldTests.swift",
+              "function": "aContradictingSampleKeepsPlayPauseAndTheBar"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/PlaybackHoldTests.swift",
+              "function": "aMatchingSampleEndsTheHold"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/PlaybackHoldTests.swift",
+              "function": "aNewTrackOrALateSampleWins"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/PlaybackHoldTests.swift",
+              "function": "anotherSourceDoesNotDropTheHold"
+            }
+          ]
+        },
+        {
+          "id": "F13.hud-wing-motion",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "Repeated readings of the same system HUD share one wing motion identity. A different HUD or a cue that is not a HUD starts a new one. No display is drawn.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/WingMotionTests.swift",
+              "function": "aRepeatedVolumeCueKeepsTheSameWingMotion"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WingMotionTests.swift",
+              "function": "aDifferentHudOrAFreshCueStartsTheWing"
+            }
+          ]
+        },
+        {
+          "id": "F13.hud-wing-open",
+          "check": "native-SystemHUDLiveTests",
+          "acceptance": "Presenting repeated levels of the same system HUD (brightness) does not count as a new HUD open, so the wing spring is not asked to start over. Switching to another system HUD (keyboard backlight) counts as a new open. Volume HUD remains disabled.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/SystemHUDLiveTests.swift",
+              "function": "aRepeatedHudLevelDoesNotOpenTheHudAgain"
             }
           ]
         }

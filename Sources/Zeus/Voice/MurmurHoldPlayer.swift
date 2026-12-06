@@ -72,48 +72,58 @@ final class MurmurHoldPlayer {
         return paths.filter { seen.insert($0).inserted }
     }
 
-    /// Shaped WAV of the file, or nil when the file cannot be read as samples.
+    /// Shaped stereo WAV of the file, or nil when the file cannot be read as samples.
     private static func shapedPlayer(_ url: URL) -> AVAudioPlayer? {
         guard let pcm = MurmurHoldPCM.read(url) else { return nil }
-        let shaped = MurmurHoldPolish.shape(pcm.samples, sampleRate: pcm.rate)
-        guard !shaped.isEmpty else { return nil }
-        let wav = PCM16.wav(shaped, sampleRate: pcm.rate)
-        guard let player = try? AVAudioPlayer(data: wav) else { return nil }
-        return player
+        let shaped = MurmurHoldPolish.shape(channels: pcm.channels, sampleRate: pcm.rate)
+        guard shaped.frameCount > 0 else { return nil }
+        return try? AVAudioPlayer(data: shaped.wav())
     }
 }
 
-/// One mono float buffer from an audio file, at the file's own sample rate.
+/// Float ears from an audio file, at the file's own sample rate.
+/// A stereo file stays stereo. A mono file is one ear, which the shaper centers.
 enum MurmurHoldPCM {
-    nonisolated static func read(_ url: URL) -> (samples: [Float], rate: Int)? {
+    nonisolated static func read(_ url: URL) -> (channels: [[Float]], rate: Int)? {
         guard let file = try? AVAudioFile(forReading: url), file.length > 0 else { return nil }
         let rate = file.processingFormat.sampleRate
-        guard rate > 0,
-              let mono = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: rate, channels: 1, interleaved: false),
-              let source = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)),
+        let sourceChannels = Int(file.processingFormat.channelCount)
+        guard rate > 0, rate.isFinite, sourceChannels > 0 else { return nil }
+        let want = min(2, sourceChannels)
+        guard let planar = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: rate,
+                                         channels: AVAudioChannelCount(want), interleaved: false),
+              let source = AVAudioPCMBuffer(pcmFormat: file.processingFormat,
+                                            frameCapacity: AVAudioFrameCount(file.length)),
               (try? file.read(into: source)) != nil,
               source.frameLength > 0 else { return nil }
         let buffer: AVAudioPCMBuffer
-        if source.format.sampleRate == mono.sampleRate, source.format.channelCount == 1,
-           source.format.commonFormat == .pcmFormatFloat32, !source.format.isInterleaved {
+        if source.format.sampleRate == planar.sampleRate,
+           source.format.channelCount == planar.channelCount,
+           source.format.commonFormat == .pcmFormatFloat32,
+           !source.format.isInterleaved {
             buffer = source
-        } else if let converted = convert(source, to: mono) {
+        } else if let converted = convert(source, to: planar) {
             buffer = converted
         } else {
             return nil
         }
-        guard let channels = buffer.floatChannelData else { return nil }
+        guard let data = buffer.floatChannelData else { return nil }
         let count = Int(buffer.frameLength)
         guard count > 0 else { return nil }
-        let pointer = channels[0]
-        var samples = [Float](repeating: 0, count: count)
-        for index in 0..<count { samples[index] = pointer[index] }
-        return (samples, Int(rate.rounded()))
+        var channels: [[Float]] = []
+        for channel in 0..<Int(buffer.format.channelCount) {
+            let pointer = data[channel]
+            var samples = [Float](repeating: 0, count: count)
+            for index in 0..<count { samples[index] = pointer[index] }
+            channels.append(samples)
+        }
+        return (channels, Int(rate.rounded()))
     }
 
     private nonisolated static func convert(_ source: AVAudioPCMBuffer, to format: AVAudioFormat) -> AVAudioPCMBuffer? {
         guard let converter = AVAudioConverter(from: source.format, to: format) else { return nil }
-        let capacity = AVAudioFrameCount(Double(source.frameLength) * format.sampleRate / source.format.sampleRate) + 32
+        let ratio = format.sampleRate / source.format.sampleRate
+        let capacity = AVAudioFrameCount(Double(source.frameLength) * ratio) + 32
         guard let output = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: capacity) else { return nil }
         nonisolated(unsafe) let input = source
         nonisolated(unsafe) var supplied = false

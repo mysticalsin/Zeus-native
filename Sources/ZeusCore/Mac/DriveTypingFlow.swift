@@ -30,7 +30,7 @@ public enum DriveTypingFlow {
         }
         var typed = 0
         for chunk in chunks {
-            guard mayEmit() else { return .interrupted(piecesTyped: typed) }
+            guard mayEmit(), TypePieceSafety.admits(chunk) else { return .interrupted(piecesTyped: typed) }
             type(chunk)
             typed += 1
             await sleep(12)
@@ -42,6 +42,74 @@ public enum DriveTypingFlow {
     /// A run that never started stays quiet.
     public nonisolated static func typingReadout(started: Bool, outcome: Outcome, note: String = "") -> String {
         DriveTypingReadout.title(started: started, outcome: outcome, note: note)
+    }
+}
+
+/// One keyboard piece. A piece past 20 UTF-16 units is refused. A null or a line break is not a
+/// piece: line breaks are their own Return press, and a null stops the run.
+public enum TypedPiece: Equatable, Sendable {
+    case text(String)
+    case lineBreak
+}
+
+public enum TypePieceSafety {
+    public static let maxUnits = 20
+
+    public static func admits(_ text: String) -> Bool {
+        guard !text.isEmpty, text.utf16.count <= maxUnits else { return false }
+        for scalar in text.unicodeScalars {
+            if scalar == "\u{0000}" || isBreak(scalar) { return false }
+        }
+        return true
+    }
+
+    public static func isBreak(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar {
+        case "\n", "\r", "\u{000B}", "\u{000C}", "\u{0085}", "\u{2028}", "\u{2029}":
+            return true
+        default:
+            return false
+        }
+    }
+
+    /// Unicode pieces stay within `maxUnits`. A line break, including CRLF, is one `.lineBreak`.
+    /// A null ends the list so the caller stops before the rest of the text.
+    public static func pieces(_ text: String) -> [TypedPiece] {
+        var out: [TypedPiece] = []
+        var current = ""
+        let scalars = Array(text.unicodeScalars)
+        var index = 0
+        func flush() {
+            if !current.isEmpty {
+                out.append(.text(current))
+                current = ""
+            }
+        }
+        while index < scalars.count {
+            let scalar = scalars[index]
+            if scalar == "\u{0000}" {
+                flush()
+                out.append(.text("\u{0000}"))
+                return out
+            }
+            if isBreak(scalar) {
+                flush()
+                out.append(.lineBreak)
+                if scalar == "\r", index + 1 < scalars.count, scalars[index + 1] == "\n" {
+                    index += 1
+                }
+                index += 1
+                continue
+            }
+            let addition = String(scalar)
+            if current.utf16.count + addition.utf16.count > maxUnits {
+                flush()
+            }
+            current.append(addition)
+            index += 1
+        }
+        flush()
+        return out
     }
 }
 

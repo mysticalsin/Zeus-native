@@ -75,13 +75,13 @@ struct GlyphButton: View {
     /// Spoken state for a toggle ("on", "all"); none for a plain button.
     var value: String?
     var identifier: String?
+    /// Play and pause swap glyphs without a symbol bounce, so the button stays where it is.
+    var steadySymbol = false
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: size, weight: .semibold))
-                .foregroundStyle(active ? Theme.cloudPrimary : tint)
+            glyph
                 .frame(width: max(28, size + 16), height: max(28, size + 16))
                 .background(Capsule().fill(Color.white.opacity(ToggleOnLook.fill(active: active))))
                 .overlay(Capsule().strokeBorder(Color.white.opacity(ToggleOnLook.stroke(active: active)), lineWidth: 1))
@@ -93,6 +93,18 @@ struct GlyphButton: View {
         .accessibilityAddTraits(active ? .isSelected : [])
         .accessibilityValue(value ?? "")
         .accessibilityIdentifier(identifier ?? "")
+    }
+
+    @ViewBuilder
+    private var glyph: some View {
+        let image = Image(systemName: symbol)
+            .font(.system(size: size, weight: .semibold))
+            .foregroundStyle(active ? Theme.cloudPrimary : tint)
+        if steadySymbol {
+            image.contentTransition(.identity)
+        } else {
+            image
+        }
     }
 }
 
@@ -977,6 +989,7 @@ struct MusicControls: View {
             if shown.contains(.playPause) {
                 GlyphButton(symbol: isPlaying ? "pause.fill" : "play.fill", size: size + 3,
                             label: isPlaying ? "Pause" : "Play",
+                            steadySymbol: true,
                             identifier: "music.playPause") {
                     topBar.musicCommand(.playPause)
                 }
@@ -2656,6 +2669,12 @@ enum ClosedWingVoice {
     @MainActor static var speakWings: () -> Void = {}
 }
 
+/// The closed-wing spring's identity. HUD levels share one case so the open does not replay.
+enum WingSpringIdentity: Equatable {
+    case hud(SystemHUDKind)
+    case exact(ClosedWings.Kind)
+}
+
 /// What sits either side of the camera housing while the notch is closed: a cue, a live
 /// dictation, a focus countdown or the track that's playing (in that order of importance).
 struct ClosedWings: View {
@@ -2663,7 +2682,20 @@ struct ClosedWings: View {
     /// The width between the wings: the footprint's wing base, so the gap is exactly the notch.
     var notchGap: CGFloat = NotchClosedBodyLayout.noNotchGap
 
-    enum Kind: Equatable { case recordly, scribe, recordingFeedback, actionReceipt, cue(NotchCue), dictation, avatar(AvatarState), focus, music, none }
+    enum Kind: Equatable {
+        case recordly, scribe, recordingFeedback, actionReceipt, cue(NotchCue), dictation, avatar(AvatarState), focus, music, none
+
+        /// What the wing spring watches. A HUD level change stays on the same identity.
+        var springIdentity: WingSpringIdentity {
+            switch self {
+            case .cue(let cue):
+                if let hud = WingMotion.hudIdentity(cue) { return .hud(hud) }
+                return .exact(self)
+            default:
+                return .exact(self)
+            }
+        }
+    }
 
     static func kind(of topBar: TopBarModel) -> Kind {
         if RecordlyController.shared.isRecording { return .recordly }
@@ -2873,6 +2905,7 @@ struct ClosedWings: View {
         case .earbuds(_, let connected): (connected ? "headphones" : "speaker.slash", connected ? Theme.leaf : Theme.cloudSecondary)
         }
         Image(systemName: symbol).font(.system(size: 12, weight: .bold)).foregroundStyle(color)
+            .contentTransition(.identity)
             .shadow(color: color.opacity(0.7), radius: 4)
     }
 

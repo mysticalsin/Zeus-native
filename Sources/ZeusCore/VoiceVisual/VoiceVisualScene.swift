@@ -489,6 +489,36 @@ extension VoiceVisualScene {
     }
 }
 
+/// A scene asset id is a file name, not a path. `..`, a trailing dot, a slash, or a dot or
+/// slash written with a lookalike character is refused. A single dot inside the name stays.
+public enum VoiceVisualAssetId {
+    public static func admits(_ raw: String) -> Bool {
+        let folded = fold(raw)
+        guard folded == raw else { return false }
+        guard raw.range(of: #"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"#, options: .regularExpression) != nil else {
+            return false
+        }
+        if raw.contains("..") || raw.hasSuffix(".") { return false }
+        return true
+    }
+
+    /// Map fullwidth and other dot and slash lookalikes onto ASCII so they cannot spell `..` or a separator.
+    static func fold(_ raw: String) -> String {
+        var out = ""
+        for scalar in raw.unicodeScalars {
+            switch scalar.value {
+            case 0xFF0E, 0x2024, 0xFE52, 0x3002:
+                out.append(".")
+            case 0xFF0F, 0x2215, 0x2044, 0x29F8, 0xFF3C:
+                out.append("/")
+            default:
+                out.append(String(scalar))
+            }
+        }
+        return out
+    }
+}
+
 public enum VoiceVisualDecoder {
     public static func event(from json: String) throws -> VoiceVisualEvent {
         let data = Data(json.utf8)
@@ -863,7 +893,7 @@ public enum VoiceVisualDecoder {
         guard let value else { return nil }
         guard let raw = value as? String else { throw VoiceVisualFailure.unauthorizedAsset }
         try rejectExecutable(raw)
-        guard raw.range(of: #"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"#, options: .regularExpression) != nil else {
+        guard VoiceVisualAssetId.admits(raw) else {
             throw VoiceVisualFailure.unauthorizedAsset
         }
         return raw

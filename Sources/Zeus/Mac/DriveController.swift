@@ -271,18 +271,49 @@ final class DriveController {
 
     private func type(_ text: String, replacing: Bool, into intended: AXUIElement) async -> DriveError? {
         guard !AXFinder.isSecure(intended) else { return .secureField("The focused field") }
-        let result = await DriveTypingFlow.run(
-            chunks: Self.chunks(text), replacing: replacing,
-            mayEmit: { !self.shouldStop && AXFinder.isFocused(intended) && !AXFinder.isSecure(intended) },
-            sleep: { try? await Task.sleep(for: .milliseconds($0)) },
-            selectAll: { if let code = KeyCodes.code(for: "a") { Self.press(code: code, modifiers: ["cmd"]) } },
-            delete: { if let code = KeyCodes.code(for: "delete") { Self.press(code: code, modifiers: []) } },
-            type: { Self.typeUnicode($0) }
-        )
-        guard case .interrupted = result else { return nil }
-        if shouldStop { return nil }
-        if AXFinder.isSecure(intended) { return .secureField("The focused field") }
-        return DriveError(.mayHaveActed, "The focused field changed or couldn't be verified, so I stopped typing. Check the field before trying again.", retrySafe: false)
+        var replacingNow = replacing
+        var buffer: [String] = []
+
+        func stopped() -> DriveError? {
+            if shouldStop { return nil }
+            if AXFinder.isSecure(intended) { return .secureField("The focused field") }
+            return DriveError(.mayHaveActed, "The focused field changed or couldn't be verified, so I stopped typing. Check the field before trying again.", retrySafe: false)
+        }
+
+        func flush() async -> DriveError? {
+            let clearing = replacingNow && buffer.isEmpty
+            guard !buffer.isEmpty || clearing else { return nil }
+            let result = await DriveTypingFlow.run(
+                chunks: buffer, replacing: replacingNow,
+                mayEmit: { !self.shouldStop && AXFinder.isFocused(intended) && !AXFinder.isSecure(intended) },
+                sleep: { try? await Task.sleep(for: .milliseconds($0)) },
+                selectAll: { if let code = KeyCodes.code(for: "a") { Self.press(code: code, modifiers: ["cmd"]) } },
+                delete: { if let code = KeyCodes.code(for: "delete") { Self.press(code: code, modifiers: []) } },
+                type: { Self.typeUnicode($0) }
+            )
+            buffer.removeAll()
+            replacingNow = false
+            guard case .interrupted = result else { return nil }
+            return stopped()
+        }
+
+        for piece in TypePieceSafety.pieces(text) {
+            switch piece {
+            case .text(let chunk):
+                guard TypePieceSafety.admits(chunk) else {
+                    if !buffer.isEmpty, let error = await flush() { return error }
+                    return DriveError(.mayHaveActed, "A piece of that text can't be typed, so I stopped. Check the field before trying again.", retrySafe: false)
+                }
+                buffer.append(chunk)
+            case .lineBreak:
+                if let error = await flush() { return error }
+                guard !self.shouldStop && AXFinder.isFocused(intended) && !AXFinder.isSecure(intended) else {
+                    return stopped()
+                }
+                if let code = KeyCodes.code(for: "return") { Self.press(code: code, modifiers: []) }
+            }
+        }
+        return await flush()
     }
 
     /// Pop-up buttons, menu buttons and combo boxes: open the menu, press the item. Tab groups,
@@ -498,17 +529,6 @@ final class DriveController {
                 post(event)
             }
         }
-    }
-
-    static func chunks(_ text: String) -> [String] {
-        var out: [String] = []
-        var current = ""
-        for character in text {
-            current.append(character)
-            if current.utf16.count >= 16 { out.append(current); current = "" }
-        }
-        if !current.isEmpty { out.append(current) }
-        return out
     }
 
     static func typeUnicode(_ text: String) {

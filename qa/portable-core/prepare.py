@@ -61,6 +61,10 @@ GROUPS = {
              "Whiteboard/WhiteboardOverlaySession.swift"),
         tests("VoiceVisualSceneTests", "VoiceVisualFixtureTests", "VoiceVisualExplainTests", "ExplainWalkthroughCaptureShareTests", "WhiteboardSceneTests"),
     ),
+    "voice-path-seams": (
+        core("Voice/VoicePathSeam.swift"),
+        tests("VoicePathSeamTests"),
+    ),
     "whiteboard-overlay": (
         core("Whiteboard/WhiteboardOverlayGeometry.swift", "Whiteboard/WhiteboardOverlayMotion.swift",
              "Whiteboard/WhiteboardOverlayModel.swift", "Whiteboard/WhiteboardOverlaySession.swift",
@@ -131,7 +135,7 @@ GROUPS = {
         core("Dictation/TextInsertionReceipt.swift", "Dictation/WarmFieldInsert.swift", "Dictation/WarmFieldInsertBox.swift",
              "Dictation/DictationWingText.swift",
              "Edit/SelectionEdit.swift", "Edit/SelectionEditBox.swift"),
-        tests("TextInsertionReceiptTests", "WarmFieldInsertTests", "SelectionEditBoxTests", "DictationWingTextTests"),
+        tests("TextInsertionReceiptTests", "WarmFieldInsertTests", "WarmFieldInsertBoxTests", "SelectionEditBoxTests", "DictationWingTextTests"),
     ),
     "polyglot": (
         core("Polyglot/PolyglotModels.swift", "Polyglot/PolyglotPinPolicy.swift", "Polyglot/PolyglotPipeline.swift",
@@ -145,6 +149,7 @@ GROUPS = {
              "Earbuds/ListeningMode.swift", "Earbuds/EarbudsCuePolicy.swift",
              "Earbuds/EarbudsBattery.swift", "Earbuds/EarbudsPresence.swift", "Earbuds/CanopySlot.swift", "Earbuds/EarbudsCuePolicyBox.swift",
              "Dictation/SpokenDictationMarkup.swift", "Dictation/TranscriptionEngine.swift", "Dictation/WhisperPromptRecovery.swift",
+             "Dictation/DictationPushToTalkReturn.swift", "Shortcut.swift", "KeyFacts.swift", "VoiceKeyMachine.swift",
              "Dictation/ThinkingOrbMath.swift", "Dictation/FocusedFieldWrite.swift",
              "Voice/UltronVoiceSignal.swift", "Voice/STTLatency.swift", "Voice/STTFlushLines.swift", "Voice/CommandHotkeyAccess.swift",
              "Voice/PartialPause.swift", "Voice/LatestValueSlot.swift",
@@ -157,7 +162,8 @@ GROUPS = {
               "CanopyDropReadoutTests", "CanopySlotTests", "EarbudsCuePolicyBoxTests",
               "UltronVoiceSignalTests", "RecordlyCaptureTimelineTests", "DriveTypingFlowTests", "WhisperPromptRecoveryTests",
               "ThinkingOrbMathTests", "STTLatencyTests", "STTFlushLinesTests", "CommandDictatePathTests",
-              "LatencyLeanTests", "Gemini38AudioTests", "OpenAILiveProtocolTests", "VoicePipelineSeamTests"),
+              "LatencyLeanTests", "Gemini38AudioTests", "OpenAILiveProtocolTests", "VoicePipelineSeamTests",
+              "DictationPushToTalkReturnTests"),
     ),
     "scribe": (
         core("MeetingCopilot.swift", "TopBar/RecordingMotion.swift", "TopBar/RecordingFeedback.swift",
@@ -250,8 +256,8 @@ GROUPS = {
               "PointingWave3Tests"),
     ),
     "right-option-hold": (
-        core("Shortcut.swift", "ChatHotkey.swift", "VoiceKey.swift", "Voice/RightOptionHold.swift"),
-        tests("RightOptionHoldTests"),
+        core("Shortcut.swift", "ChatHotkey.swift", "VoiceKey.swift", "Voice/RightOptionHold.swift", "Voice/TalkHold.swift"),
+        tests("RightOptionHoldTests", "TalkHoldTests"),
     ),
     "buddy": (
         core("BuddyVisibility.swift", "Present/CompanionPointing.swift", "Present/CompanionMotion.swift", "Present/CompanionMotionBox.swift", "Present/CoordinateMapper.swift",
@@ -318,6 +324,14 @@ GROUPS = {
     "text-tools": (
         core("TopBar/SnippetDesk.swift", "TopBar/LinkClean.swift"),
         tests("SnippetDeskTests", "LinkCleanTests"),
+    ),
+    # Command-hold Murmur cue: keep the Classic stereo image, trim the pad, and drop DC bias.
+    "murmur-listen": (
+        core("DictationBehavior.swift", "Dictation/DictationFlow.swift", "Dictation/MurmurHoldCue.swift",
+             "Dictation/MurmurHoldPolish.swift", "Sound/DictationCue.swift", "Sound/SoundCatalog.swift",
+             "Voice/TalkHold.swift"),
+        tests("MurmurHoldPolishTests", "TalkHoldTests"),
+        ["Sources/Zeus/Sounds/StartClassic.m4a", "Sources/Zeus/Sounds/StopClassic.m4a"],
     ),
     # Foundation only. Pure utility policies (equaliser boost persistence, clipboard auto-clear,
     # window fill toggle, music blocker, sleep bluetooth, display DDC/shade, telemetry alerts,

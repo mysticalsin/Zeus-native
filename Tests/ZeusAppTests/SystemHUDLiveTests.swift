@@ -77,4 +77,27 @@ import ZeusCore
         #expect(topBar.cue == nil)
         #expect(topBar.volumeSteady == nil)
     }
+
+    @Test func aRepeatedHudLevelDoesNotOpenTheHudAgain() {
+        let brightnessID = "lights.hud.brightness"
+        let keyboardID = "lights.hud.keyboard"
+        let store = SettingsStore.shared
+        let savedBrightness = store.string(brightnessID)
+        let savedKeyboard = store.string(keyboardID)
+        defer {
+            store.set(brightnessID, savedBrightness)
+            store.set(keyboardID, savedKeyboard)
+        }
+        store.set(brightnessID, "true")
+        store.set(keyboardID, "true")
+        let topBar = TopBarModel()
+        topBar.presentSystemHUD(.brightness, value: 0.2, muted: false)
+        let opened = topBar.systemHUDOpenCount
+        #expect(opened == 1)
+        topBar.presentSystemHUD(.brightness, value: 0.45, muted: false)
+        topBar.presentSystemHUD(.brightness, value: 0.8, muted: false)
+        #expect(topBar.systemHUDOpenCount == opened)
+        topBar.presentSystemHUD(.keyboardBacklight, value: 0.3, muted: false)
+        #expect(topBar.systemHUDOpenCount == opened + 1)
+    }
 }

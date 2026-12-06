@@ -41,6 +41,58 @@ struct CommandDictatePathTests {
         #expect(CommandHotkeyAccess.recover(voice: .needsPrompt, keyStillDown: true) == .wait)
     }
 
+    @Test func aSecondPressWhileThePromptIsUpAsksOnceAndStartsOnce() {
+        var pass = HotkeyPermissionPass()
+        #expect(pass.press(voice: .needsPrompt) == .ask)
+        #expect(pass.isAsking)
+        #expect(pass.press(voice: .needsPrompt) == .joined)
+        #expect(pass.recover(voice: .ready, keyStillDown: true) == .start(recovered: true))
+        #expect(pass.hasRecoveredHold)
+        #expect(!pass.isAsking)
+        #expect(pass.recover(voice: .ready, keyStillDown: true) == .superseded)
+        #expect(pass.hasRecoveredHold)
+    }
+
+    @Test func aNewerReadyPressClaimsTheTurnAndTheOldAnswerStaysQuiet() {
+        var pass = HotkeyPermissionPass()
+        #expect(pass.press(voice: .needsPrompt) == .ask)
+        #expect(pass.press(voice: .ready) == .start(recovered: false))
+        #expect(!pass.hasRecoveredHold)
+        #expect(pass.recover(voice: .ready, keyStillDown: true) == .superseded)
+        #expect(!pass.hasRecoveredHold)
+    }
+
+    @Test func aGrantWhoseKeyAlreadyCameUpWaitsAndDoesNotStart() {
+        var pass = HotkeyPermissionPass()
+        #expect(pass.press(voice: .needsPrompt) == .ask)
+        #expect(pass.recover(voice: .ready, keyStillDown: false) == .wait(hint: true))
+        #expect(!pass.hasRecoveredHold)
+        #expect(pass.press(voice: .needsPrompt) == .ask)
+        #expect(pass.recover(voice: .needsPrompt, keyStillDown: true) == .wait(hint: false))
+    }
+
+    @Test func aDeniedAnswerDoesNotStartOrAskAgain() {
+        var pass = HotkeyPermissionPass()
+        #expect(pass.press(voice: .needsPrompt) == .ask)
+        #expect(pass.recover(voice: .denied, keyStillDown: true) == .degrade)
+        #expect(!pass.hasRecoveredHold)
+        #expect(pass.press(voice: .denied) == .degrade)
+        #expect(pass.recover(voice: .ready, keyStillDown: true) == .superseded)
+    }
+
+    @Test func aFailedRecoveredStartDropsTheHold() {
+        var pass = HotkeyPermissionPass()
+        #expect(pass.press(voice: .needsPrompt) == .ask)
+        #expect(pass.recover(voice: .ready, keyStillDown: true) == .start(recovered: true))
+        pass.cancelRecovered()
+        #expect(!pass.hasRecoveredHold)
+    }
+
+    @Test func aKeyGrantLeavesTheRecoveredHoldAndSleepReleasesIt() {
+        #expect(HotkeyPermissionPass.releasesRecoveredHold(.keyGrant) == false)
+        #expect(HotkeyPermissionPass.releasesRecoveredHold(.sleepOrWake) == true)
+    }
+
     @Test func anUnsetDictateFileGenerationDoesNotFlushTheTrace() {
         var book = STTUtteranceBook()
         let noted = book.begin(path: .murmurTap, atMs: 0)

@@ -90,7 +90,10 @@ final class VoiceTurnController {
         var duckEnd: @MainActor () -> Void = { SystemAudioDucker.end() }
         var captureScreens: @MainActor () async -> [ScreenShot] = { await ScreenCapture.captureAll() }
         var speechStart: @MainActor (SpeechInput) throws -> Int = { try $0.start() }
-        var speechStop: @MainActor (SpeechInput) async -> String = { await $0.stop() }
+        /// The second value is the session `speechStart` returned. A stop for that session leaves a newer one running.
+        var speechStop: @MainActor (SpeechInput, Int?) async -> String = { input, session in
+            await input.stop(ownedSession: session)
+        }
         static func silent() -> Seams { Seams(warmsOnPress: false, duckBegin: {}, duckEnd: {}, captureScreens: { [] }) }
     }
 
@@ -727,7 +730,7 @@ final class VoiceTurnController {
     private func finishTurn(session: Int?, run: UInt64) async -> TurnResult {
         let generation = speechGeneration
         let engine = turnEngine
-        let live = await seams.speechStop(speech).trimmingCharacters(in: .whitespacesAndNewlines)
+        let live = await seams.speechStop(speech, session).trimmingCharacters(in: .whitespacesAndNewlines)
         guard stillCurrent(generation: generation, run: run) else {
             return dropFinishedTurn(generation: generation)
         }
