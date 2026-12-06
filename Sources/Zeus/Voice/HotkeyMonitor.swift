@@ -141,6 +141,8 @@ final class HotkeyMonitor {
     /// The number the machine gave the last turn that `onPress` was asked to start, 0 before the first.
     private var ownerTurn = 0
 
+    /// Talk push-to-talk uses the same Murmur Command-hold cue path as dictation hold.
+    private var talkPath = DictationPushToTalk.State()
     private var rightCommand = RightCommandTap()
     private var rightCommandDown = false
     private var rightCommandHoldOwned = false
@@ -265,10 +267,15 @@ final class HotkeyMonitor {
     /// abandoned that press, so this hold owns the matching release.
     func noteRecoveredHold() {
         recoveredHold = true
+        // The first press was refused, so its cue already closed. This hold is a new one.
+        if role == .talk, talkPath.phase != .holding { applyTalkPath(.press) }
         finishRecoveredHoldIfReleased()
     }
 
-    func cancelRecoveredHold() { recoveredHold = false }
+    func cancelRecoveredHold() {
+        recoveredHold = false
+        if role == .talk, talkPath.phase == .holding { applyTalkPath(.cancel) }
+    }
 
     /// The owner's turn stopped listening for a reason of its own (Esc, a failed start): the machine forgets it. It
     /// names the last turn the owner was given. When the machine has ended that turn itself (the echo of its own `send`
@@ -283,6 +290,7 @@ final class HotkeyMonitor {
         rightCommandDown = false
         _ = rightCommand.hardwareRightCommandUp(at: now())
         send(.interrupt(live: liveModifiers()))
+        if talkPath.phase == .holding { applyTalkPath(.cancel) }
         if wasRecovered { onRelease?() }
     }
 
@@ -374,6 +382,7 @@ final class HotkeyMonitor {
         }
         recoveredPoll = false
         recoveredHold = false
+        if role == .talk { applyTalkPath(.release) }
         onRelease?()
     }
 
@@ -475,6 +484,20 @@ final class HotkeyMonitor {
 
     // MARK: Effects
 
+    /// Talk and dictation hold share `DictationPushToTalk`. A refused begin closes the classic cue in this call.
+    private func applyTalkPath(_ step: DictationPushToTalk.Step) {
+        let listening = talkPath.phase == .holding
+        let (next, outcome) = DictationPushToTalk.reduce(talkPath, step, lane: .talk, flowListening: listening)
+        talkPath = next
+        for played in outcome.cues {
+            switch played {
+            case .classic(.start): cues?.playStart()
+            case .classic(.end): cues?.playEnd()
+            case .page: break
+            }
+        }
+    }
+
     private var config: VoiceKeyMachine.Config {
         let key = keyProvider()
         let shared = sharedProvider()
@@ -519,11 +542,17 @@ final class HotkeyMonitor {
                 launcherSpaceSeen = false
                 VoiceLog.log("key", "\(role == .talk ? "talk" : "dictation") shortcut down (\(heard.key?.title ?? "none"))")
                 if role == .talk {
-                    rightCommand.noteSession(listening: true)
                     cues?.preload()
-                    cues?.playStart()
+                    applyTalkPath(.press)
+                    rightCommand.noteSession(listening: true)
                 }
-                if onPress?() == false { send(.abandon(turn: turn)) }
+                if onPress?() == false {
+                    if role == .talk {
+                        applyTalkPath(.beginRefused)
+                        rightCommand.noteSession(listening: false)
+                    }
+                    send(.abandon(turn: turn))
+                }
             case .send:
                 // A launcher or another app may hold Option-Space (Carbon cannot see it): a Space the system reports down at the release
                 // of a second-key turn means the person was not talking, so the turn is cancelled, not sent.
@@ -535,16 +564,16 @@ final class HotkeyMonitor {
                     onRelease?()
                 }
                 if role == .talk {
+                    applyTalkPath(.release)
                     rightCommand.noteSession(listening: false)
-                    cues?.playEnd()
                 }
             case .cancel:
                 launcherSpaceSeen = false
                 VoiceLog.log("key", "\(role == .talk ? "talk" : "dictation") shortcut (\(heard.key?.title ?? "none")) became another shortcut: cancelled, nothing sent")
                 onCancel?()
                 if role == .talk {
+                    applyTalkPath(.cancel)
                     rightCommand.noteSession(listening: false)
-                    cues?.playEnd()
                 }
             case .refused:
                 onBlocked?("VoiceOver is using Control and Option. Record another shortcut in ZEUS Settings.")
