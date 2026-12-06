@@ -2,8 +2,8 @@ import Foundation
 import Testing
 @testable import ZeusCore
 
-/// ElevenLabs first when configured, then Google Voice, then Kokoro and Mac. An explicit owner pick still wins.
-@Suite("Ultron voice: ElevenLabs first, Kokoro failsafe")
+/// Kokoro first when set up, then ElevenLabs, Google Voice, and Mac. An explicit owner pick still wins.
+@Suite("Ultron voice: Kokoro first, ElevenLabs & cloud failover")
 struct UltronElevenFirstTests {
     typealias A = UltronEngineAvailability
     private func engines(_ a: A, observed: [UltronEngine: Int] = [:]) -> [UltronEngine] {
@@ -13,12 +13,14 @@ struct UltronElevenFirstTests {
     // MARK: Defaults
 
     @Test func aKokoroStoredWithoutAnOwnerPickDoesNotBeatElevenLabs() {
-        let engine = UltronVoicePlan.initialEngine(stored: .kokoro, userSelected: false, kokoroReady: true, elevenLabsKeyValid: true)
-        #expect(engine == .elevenLabs)
+        // Without an explicit owner pick, default priority is Kokoro when ready, else ElevenLabs when valid, else Mac.
+        #expect(UltronVoicePlan.initialEngine(stored: .elevenLabs, userSelected: false, kokoroReady: true, elevenLabsKeyValid: true) == .kokoro)
+        #expect(UltronVoicePlan.initialEngine(stored: .kokoro, userSelected: false, kokoroReady: false, elevenLabsKeyValid: true) == .elevenLabs)
     }
 
     @Test func aFreshInstallWithAKeyAndKokoroStartsOnElevenLabs() {
-        #expect(UltronVoicePlan.initialEngine(stored: nil, userSelected: false, kokoroReady: true, elevenLabsKeyValid: true) == .elevenLabs)
+        #expect(UltronVoicePlan.initialEngine(stored: nil, userSelected: false, kokoroReady: true, elevenLabsKeyValid: true) == .kokoro)
+        #expect(UltronVoicePlan.initialEngine(stored: nil, userSelected: false, kokoroReady: false, elevenLabsKeyValid: true) == .elevenLabs)
         #expect(UltronVoicePlan.initialEngine(stored: nil, userSelected: false, kokoroReady: true, elevenLabsKeyValid: false) == .kokoro)
         #expect(UltronVoicePlan.initialEngine(stored: nil, userSelected: false, kokoroReady: false, elevenLabsKeyValid: false) == .system)
     }
@@ -30,8 +32,9 @@ struct UltronElevenFirstTests {
     }
 
     @Test func elevenLabsIsTheDefaultProviderEvenWhenKokoroIsSetUp() {
-        #expect(UltronVoicePlan.defaultProvider(kokoroReady: true, elevenLabsKeyValid: true) == .elevenLabs)
-        #expect(UltronVoicePlan.defaultProvider(kokoroReady: false, elevenLabsKeyValid: true) == .elevenLabs)
+        // Kokoro is the default Settings provider regardless of whether a cloud key is saved; cloud stays opt-in or failover.
+        #expect(UltronVoicePlan.defaultProvider(kokoroReady: true, elevenLabsKeyValid: true) == .kokoro)
+        #expect(UltronVoicePlan.defaultProvider(kokoroReady: false, elevenLabsKeyValid: true) == .kokoro)
     }
 
     @Test func kokoroIsTheDefaultProviderWithoutAUsableElevenLabsKey() {
@@ -40,13 +43,15 @@ struct UltronElevenFirstTests {
     }
 
     @Test func autoOrderIsElevenLabsThenKokoroThenTheMacVoice() {
-        #expect(engines(A(elevenLabsConfigured: true, kokoroReady: true)) == [.elevenLabs, .kokoro, .system])
+        #expect(engines(A(elevenLabsConfigured: true, kokoroReady: true)) == [.kokoro, .elevenLabs, .system])
     }
 
     @Test func aSlowElevenLabsStillLeadsAndTheTimeoutIsTheFailsafe() {
-        // A demoted engine is never tried, so its slow reading could never recover.
+        // Local Kokoro leads when ready; when Kokoro is unavailable, ElevenLabs stays pinned ahead of slower cloud engines.
         let both = A(elevenLabsConfigured: true, kokoroReady: true)
-        #expect(engines(both, observed: [.elevenLabs: 3_400, .kokoro: 900]) == [.elevenLabs, .kokoro, .system])
+        #expect(engines(both, observed: [.elevenLabs: 3_400, .kokoro: 900]) == [.kokoro, .elevenLabs, .system])
+        let cloudOnly = A(elevenLabsConfigured: true, geminiConfigured: true, kokoroReady: false)
+        #expect(engines(cloudOnly, observed: [.elevenLabs: 3_400, .gemini: 900]) == [.elevenLabs, .gemini, .system])
     }
 
     // MARK: Failsafe
@@ -91,7 +96,8 @@ struct UltronElevenFirstTests {
         #expect(!UltronVoicePlan.isPaused(until: until, now: until))
         #expect(!UltronVoicePlan.isPaused(until: nil, now: now))
         let after = !UltronVoicePlan.isPaused(until: until, now: until.addingTimeInterval(1))
-        #expect(engines(A(elevenLabsConfigured: true, elevenLabsPaused: !after, kokoroReady: true)).first == .elevenLabs)
+        #expect(engines(A(elevenLabsConfigured: true, elevenLabsPaused: !after, kokoroReady: false)).first == .elevenLabs)
+        #expect(UltronEngineRouter.chain(choice: .fixed(.elevenLabs), availability: A(elevenLabsConfigured: true, elevenLabsPaused: !after, kokoroReady: true)).first?.engine == .elevenLabs)
     }
 
     @Test func anExplicitKokoroPickLeadsAndElevenLabsStaysTheFallback() {

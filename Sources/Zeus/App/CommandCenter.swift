@@ -566,6 +566,7 @@ final class CommandCenter {
             "voice": voice.voiceDescription,
             "stt": "\(dictationSettings.engine.rawValue) (lang: \(dictationSettings.language.rawValue))",
             "gemini voice": "\(voiceSettings.geminiVoiceDisplayName) / \(voiceSettings.geminiModel.rawValue) (key: \(voiceSettings.geminiKeySaved ? "saved" : "none"))",
+            "openai live": "\(OpenAILiveController.shared.state.rawValue) (\(voiceSettings.openAILiveModel.rawValue), \(voiceSettings.openAILiveSpeakWithKokoro ? "kokoro" : voiceSettings.openAILiveVoice))",
             "gemini live": "\(GeminiLiveController.shared.state.rawValue) (\(voiceSettings.geminiLiveModel.rawValue))",
             "gemini mcp": AgentHookInstaller.isGeminiMCPInstalled() ? "installed" : "off",
             "talk key": Preferences.shared.talkKeyHint,

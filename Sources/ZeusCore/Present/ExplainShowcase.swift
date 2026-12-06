@@ -4,10 +4,13 @@ import Foundation
 ///
 /// Beats are revealed in order, one `ExplainBeatSchedule.gap` apart, including when no voice
 /// engine starts. A motion ask (fly, move, path, and the words listed below) draws an open pen
-/// stroke that grows across those beats. A still ask draws its box during the first sentence,
-/// one side at a time, then the arrow, then the card. The words name the mechanism and say the
-/// drawing does not prove the asked end happens. Canvas is 1280 by 720 screenshot pixels,
-/// top-left origin. No model call, no screenshot, and no provider key.
+/// stroke that grows across those beats: a ring on the subject, a ring on the pen, an upward
+/// arrow, the ink, and callout cards. A spoken turn queues those same beats on the voice path
+/// while the first marks are already scheduled. A still ask draws its box during the first
+/// sentence, one side at a time, then the arrow, then the card. The words name the mechanism
+/// and say the drawing does not prove the asked end happens. Canvas is 1280 by 720 screenshot
+/// pixels, top-left origin. No model call and no provider key. Screen words, when the caller
+/// already has them, only record that a vehicle was visible. They are not a capture request.
 public struct ExplainShowcase: Equatable, Sendable {
     public static let canvasWidth = 1280.0
     public static let canvasHeight = 720.0
@@ -20,23 +23,28 @@ public struct ExplainShowcase: Equatable, Sendable {
     /// Open stroke, or the still box, in canvas pixels. A moving ask shows a prefix one point
     /// per beat. A still ask draws this box during the first sentence, one side at a time.
     public var stroke: [TalkDraw.Point]
+    /// True when the caller already read a vehicle word off the screen. Otherwise the sketch is the subject.
+    public var sawSubject: Bool
 
     public init(sentences: [String], draw: TalkDraw, travels: Bool, schedule: ExplainBeatSchedule,
-                stroke: [TalkDraw.Point] = []) {
+                stroke: [TalkDraw.Point] = [], sawSubject: Bool = false) {
         self.sentences = sentences
         self.draw = draw
         self.travels = travels
         self.schedule = schedule
         self.stroke = stroke
+        self.sawSubject = sawSubject
     }
 
     public var explanation: String { sentences.joined(separator: " ") }
 
     /// Nil for a command, or for "explain" with no subject.
     /// A spoken "draw on my screen" or "annotate" uses this same plan, so the overlay
-    /// is the one "explain how a car can fly" already draws. It does not call a model.
-    public static func plan(for request: String) -> ExplainShowcase? {
-        let request = screenDrawRequest(request) ?? request
+    /// is the one "explain how a car can fly" already draws. "how can this Tesla fly"
+    /// is that same plan. It does not call a model.
+    /// `screenWords` are labels the caller already read. They never start a capture.
+    public static func plan(for request: String, screenWords: [String] = []) -> ExplainShowcase? {
+        let request = screenDrawRequest(request) ?? conceptualHowRequest(request) ?? request
         if let equation = equationShowcase(for: request) { return equation }
         guard let subject = subject(in: request) else { return nil }
         let pieces = parts(of: subject)
@@ -44,13 +52,15 @@ public struct ExplainShowcase: Equatable, Sendable {
         let asked = clip(pieces.asked)
         guard !start.isEmpty, !asked.isEmpty else { return nil }
         let motion = asksMotion(subject)
-        let sentences = motion ? motionSentences(start: start, asked: asked) : stillSentences(start: start, asked: asked)
+        let grounded = motion && sawVehicle(in: screenWords)
+        let sentences = motion ? motionSentences(start: start, asked: asked, grounded: grounded) : stillSentences(start: start, asked: asked)
         let stroke = motion ? motionStroke : stillBox
         let marks = motion ? motionMarks(asked: asked, stroke: stroke) : stillMarks(start: start, asked: asked)
         guard let draw = TalkDrawParser.parse(TalkDraw(screen: 1, marks: marks).json) else { return nil }
         let indexes = Array(Set(draw.marks.map(\.at))).sorted()
         return ExplainShowcase(sentences: sentences, draw: draw, travels: motion,
-                               schedule: ExplainBeatSchedule(indexes: indexes), stroke: stroke)
+                               schedule: ExplainBeatSchedule(indexes: indexes), stroke: stroke,
+                               sawSubject: grounded)
     }
 
     /// The short line beside the bolt for the sentence that is visible at `elapsed`.
@@ -156,14 +166,7 @@ public struct ExplainShowcase: Equatable, Sendable {
         let count = min(stroke.count, step + 2)
         let shown = Array(stroke.prefix(count))
         let beat = min(2, step * 3 / steps)
-        var marks: [TalkDraw.Mark] = [
-            .init(shape: .ink(shown), at: 0),
-            .init(shape: .ring(center: shown[shown.count - 1], radius: 18), at: 0),
-            .init(shape: .card(origin: .init(x: 200, y: 140), text: "force"), at: 0),
-        ]
-        if beat >= 2 {
-            marks.append(.init(shape: .card(origin: .init(x: 200, y: 80), text: "fly?"), at: 2))
-        }
+        let marks = Self.motionOverlay(shown: shown, full: stroke, askedText: askedEndText, beat: beat)
         // These marks are already inside TalkDraw's limits, so the frame does not encode and
         // parse JSON on every pen step. `plan` still parses the showcase once.
         let draw = TalkDraw(screen: 1, marks: marks)
@@ -183,6 +186,37 @@ public struct ExplainShowcase: Equatable, Sendable {
         return Double(step) * ExplainBeatSchedule.gap
     }
 
+    /// The marks the talk turn puts on the overlay at `elapsed`.
+    /// A moving ask is the pen frame. A still ask is the box built so far.
+    public func scheduledOverlay(at elapsed: TimeInterval) -> TalkDraw? {
+        if travels {
+            return penFrame(at: elapsed)?.draw
+        }
+        return builtFrame(at: elapsed)
+    }
+
+    /// What a spoken turn queues while the overlay is already scheduled.
+    /// `speaksWhileDrawing` is true only when replies are spoken and the opening frame has marks.
+    /// Speech off still returns the frames, with no lines, so a silent sketch is not this success path.
+    public func speakDraw(speakReplies: Bool) -> ExplainSpeakDraw? {
+        guard let opening = scheduledOverlay(at: 0),
+              let finished = scheduledOverlay(at: ExplainBeatSchedule.gap * 4) else { return nil }
+        let lines = speakReplies ? sentences : []
+        return ExplainSpeakDraw(
+            lines: lines,
+            speaksWhileDrawing: speakReplies && !lines.isEmpty && opening.marks.count > 1,
+            opening: opening,
+            finished: finished)
+    }
+
+    /// The asked-end card already stored on the plan. The live pen repeats it on the last beat.
+    private var askedEndText: String {
+        for mark in draw.marks.reversed() {
+            if case .card(_, let text) = mark.shape, mark.at == 2 { return text }
+        }
+        return "fly?"
+    }
+
     /// True while the words are an explain request, including before the subject is long enough
     /// to draw. The speculative model race stays quiet for these, so the local plan is the answer.
     public static func blocksModelRace(_ request: String) -> Bool {
@@ -197,6 +231,7 @@ public struct ExplainShowcase: Equatable, Sendable {
         if let rewritten = screenDrawRequest(fromNormalized: key) {
             return rewritten == "explain" || rewritten.hasPrefix("explain ")
         }
+        if conceptualHowRequest(fromNormalized: key) != nil { return true }
         return false
     }
 
@@ -220,6 +255,39 @@ public struct ExplainShowcase: Equatable, Sendable {
         "please draw",
         "draw",
     ]
+
+    /// "how can this Tesla fly" is the same local overlay as "explain how this tesla can fly".
+    /// The last word has to be a motion word. "how can I open Safari" stays nil.
+    private static func conceptualHowRequest(_ request: String) -> String? {
+        conceptualHowRequest(fromNormalized: normalized(request))
+    }
+
+    private static let conceptualHowLeads = [
+        "how can ", "how could ", "how does ", "how do ", "how would ",
+    ]
+
+    private static func conceptualHowRequest(fromNormalized key: String) -> String? {
+        let stripped = screenDrawKey(fromNormalized: key)
+        for lead in conceptualHowLeads where stripped.hasPrefix(lead) {
+            let rest = stripped.dropFirst(lead.count)
+            let words = rest.split(separator: " ").map(String.init)
+            guard words.count >= 2, rest.count <= 240, let verb = words.last, motionWords.contains(verb) else { return nil }
+            let thing = words.dropLast().joined(separator: " ")
+            guard !thing.isEmpty else { return nil }
+            return "explain how \(thing) can \(verb)"
+        }
+        return nil
+    }
+
+    /// A vehicle word already read off the screen. A secret label is not a vehicle.
+    private static func sawVehicle(in screenWords: [String]) -> Bool {
+        for raw in screenWords {
+            let key = normalized(raw)
+            if key.contains("tesla") { return true }
+            if key == "car" || key.hasPrefix("car ") || key.contains(" car") { return true }
+        }
+        return false
+    }
 
     /// "draw on my screen how a car can fly" is the same local overlay as "explain how a car can fly".
     /// A settings question ("draw on screen is on") is not a drawing and stays nil.
@@ -393,7 +461,7 @@ public struct ExplainShowcase: Equatable, Sendable {
 
     private static func bare(_ text: String) -> String {
         var words = text.split(separator: " ").map(String.init)
-        while let first = words.first, ["the", "a", "an"].contains(first) { words.removeFirst() }
+        while let first = words.first, ["the", "a", "an", "this"].contains(first) { words.removeFirst() }
         return words.joined(separator: " ")
     }
 
@@ -422,11 +490,13 @@ public struct ExplainShowcase: Equatable, Sendable {
 
     /// The mechanism is an upward force the sketch does not contain. No registry source is invented.
     /// The last sentence still refuses to treat the drawing as proof.
-    private static func motionSentences(start: String, asked: String) -> [String] {
-        [
-            "To leave the ground, \(start) would need an upward force greater than its weight, from a wing or a rotor this sketch does not draw.",
-            "No source is on file for that force. The pen only traces the question.",
-            "The asked end is \(asked). The drawing does not prove that the end happens.",
+    /// Each sentence is one beat: the subject, then the arrow, then the asked end.
+    private static func motionSentences(start: String, asked: String, grounded: Bool) -> [String] {
+        let seen = grounded ? "A \(start) is on the screen. " : ""
+        return [
+            "\(seen)\(start) stays on the ground because its weight pulls down. To leave the ground, \(start) would need an upward force greater than its weight. A wing or a rotor would push air downward, and the air would push back up. This sketch does not draw that wing or rotor.",
+            "The arrow marks that upward force, from the subject toward the sky. No source is on file for that force. The ink is only the question the pen traces.",
+            "The asked end is \(asked). The cards name the force and the question. The drawing does not prove that the end happens.",
         ]
     }
 
@@ -455,13 +525,37 @@ public struct ExplainShowcase: Equatable, Sendable {
     ]
 
     private static func motionMarks(asked: String, stroke: [TalkDraw.Point]) -> [TalkDraw.Mark] {
-        let tip = stroke.last ?? .init(x: 200, y: 500)
-        return [
-            .init(shape: .ink(stroke), at: 0),
+        motionOverlay(shown: stroke, full: stroke, askedText: askedCard(asked), beat: 2)
+    }
+
+    /// Ring on the pen and on the start, an upward arrow, the ink, and the callout cards.
+    /// The arrow waits for the climb beat. The asked-end card waits for the last beat.
+    /// Six marks is the talk-draw limit, so the last card is never dropped on a parse.
+    private static func motionOverlay(shown: [TalkDraw.Point], full: [TalkDraw.Point], askedText: String, beat: Int) -> [TalkDraw.Mark] {
+        let tip = shown.last ?? .init(x: 200, y: 500)
+        let start = full.first ?? tip
+        var marks: [TalkDraw.Mark] = [
+            .init(shape: .ink(shown), at: 0),
             .init(shape: .ring(center: tip, radius: 18), at: 0),
-            .init(shape: .card(origin: .init(x: 200, y: 140), text: "force"), at: 0),
-            .init(shape: .card(origin: .init(x: 200, y: 80), text: askedCard(asked)), at: 2),
         ]
+        if start != tip {
+            marks.append(.init(shape: .ring(center: start, radius: 36), at: 0))
+        }
+        marks.append(.init(shape: .card(origin: .init(x: 200, y: 140), text: "upward force"), at: 0))
+        if beat >= 1, let arrow = liftArrow(from: start) {
+            marks.append(.init(shape: .arrow(from: arrow.from, to: arrow.to), at: 1))
+        }
+        if beat >= 2 {
+            marks.append(.init(shape: .card(origin: .init(x: 200, y: 80), text: askedText), at: 2))
+        }
+        return marks
+    }
+
+    /// Upward on a top-left canvas is a smaller y. The arrow leaves the subject and points at the sky.
+    private static func liftArrow(from start: TalkDraw.Point) -> (from: TalkDraw.Point, to: TalkDraw.Point)? {
+        let to = TalkDraw.Point(x: start.x, y: max(80, start.y - 220))
+        guard to != start else { return nil }
+        return (start, to)
     }
 
     private static func stillMarks(start: String, asked: String) -> [TalkDraw.Mark] {
@@ -525,6 +619,23 @@ public struct ExplainShowcase: Equatable, Sendable {
             return fast
         }
         return nil
+    }
+}
+
+/// The voice lines and the overlay frames of one explain turn.
+/// The opening frame is what is already scheduled when the first line is queued.
+public struct ExplainSpeakDraw: Equatable, Sendable {
+    public var lines: [String]
+    /// True when this turn queues `lines` on the voice path while `opening` is already scheduled.
+    public var speaksWhileDrawing: Bool
+    public var opening: TalkDraw
+    public var finished: TalkDraw
+
+    public init(lines: [String], speaksWhileDrawing: Bool, opening: TalkDraw, finished: TalkDraw) {
+        self.lines = lines
+        self.speaksWhileDrawing = speaksWhileDrawing
+        self.opening = opening
+        self.finished = finished
     }
 }
 

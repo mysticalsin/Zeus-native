@@ -63,9 +63,10 @@ struct UltronEngineRouterTests {
         #expect(engines(.auto, A(openAIConfigured: true)) == [.system])
         #expect(engines(.auto, A(kokoroReady: true)) == [.kokoro, .system])
         #expect(engines(.auto, A(elevenLabsConfigured: true, geminiConfigured: true, googleCloudConfigured: true, kokoroReady: true))
-                == [.elevenLabs, .gemini, .googleCloud, .kokoro, .system])
+                == [.kokoro, .elevenLabs, .gemini, .googleCloud, .system])
         #expect(engines(.auto, A(elevenLabsConfigured: true, elevenLabsPaused: true, geminiConfigured: true)) == [.gemini, .system])
         #expect(engines(.auto, A(elevenLabsConfigured: true, elevenLabsPaused: true, geminiConfigured: true, geminiPaused: true, kokoroReady: true)) == [.kokoro, .system])
+        #expect(engines(.auto, A(elevenLabsConfigured: true, geminiConfigured: true, kokoroReady: true, kokoroPaused: true)) == [.elevenLabs, .gemini, .system])
     }
 
     @Test func systemIsAlwaysLastAndAlwaysPresent() {
@@ -87,18 +88,18 @@ struct UltronEngineRouterTests {
 
     @Test func explicitChoiceLeadsWhenUsableAndExplainsWhenNot() {
         let ready = A(elevenLabsConfigured: true, kokoroReady: true)
-        let chosen = UltronEngineRouter.chain(choice: .fixed(.kokoro), availability: ready)
-        #expect(chosen.first?.engine == .kokoro)
+        let chosen = UltronEngineRouter.chain(choice: .fixed(.elevenLabs), availability: ready)
+        #expect(chosen.first?.engine == .elevenLabs)
         #expect(chosen.first?.reason == "chosen in Settings")
         let missing = UltronEngineRouter.chain(choice: .fixed(.openAI), availability: ready)
-        #expect(missing.first?.engine == .elevenLabs)
+        #expect(missing.first?.engine == .kokoro)
         #expect(missing.first?.reason.contains("OpenAI voice chosen but no OpenAI key") == true)
     }
 
     @Test func aSlowEngineDropsBehindAFasterOne() {
-        let both = A(geminiConfigured: true, kokoroReady: true)
-        #expect(engines(.auto, both, observed: [.gemini: 3_400, .kokoro: 900]) == [.kokoro, .gemini, .system])
-        #expect(engines(.auto, both, observed: [.gemini: 400]) == [.gemini, .kokoro, .system])
+        let cloudPair = A(geminiConfigured: true, googleCloudConfigured: true)
+        #expect(engines(.auto, cloudPair, observed: [.gemini: 3_400, .googleCloud: 900]) == [.googleCloud, .gemini, .system])
+        #expect(engines(.auto, cloudPair, observed: [.gemini: 400]) == [.gemini, .googleCloud, .system])
     }
 
     @Test func everyDecisionHasAReasonAndNoKeyMaterial() {
@@ -110,7 +111,8 @@ struct UltronEngineRouterTests {
     }
 
     @Test func legacyPlanDelegatesToTheRouter() {
-        #expect(UltronVoicePlan.preferred(kokoroReady: true, elevenLabsKeyValid: true) == .elevenLabs)
+        #expect(UltronVoicePlan.preferred(kokoroReady: true, elevenLabsKeyValid: true) == .kokoro)
+        #expect(UltronVoicePlan.preferred(kokoroReady: false, elevenLabsKeyValid: true) == .elevenLabs)
         #expect(UltronVoicePlan.preferred(kokoroReady: true, elevenLabsKeyValid: false) == .kokoro)
         #expect(UltronVoicePlan.preferred(kokoroReady: false, elevenLabsKeyValid: false) == .system)
     }

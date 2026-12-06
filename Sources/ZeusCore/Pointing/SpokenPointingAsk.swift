@@ -92,9 +92,27 @@ public enum SpokenPointingAsk {
     }
 
     /// The same allowlist as a control label, applied to OCR lines. A secret word is not a guide.
+    /// Screen-text ids are not accessibility target ids, so this does not send them through that gate.
     public static func screenTextGuide(in utterance: String, boxes: [ScreenTextBox]) -> Show? {
         let candidates = boxes.map { PointingProposalCandidate(id: $0.id, isSecure: false, label: $0.text) }
-        return show(in: utterance, candidates: candidates)
+        guard let ask = askedLabel(in: utterance) else { return nil }
+        guard let match = best(ask.phrase, in: candidates) else { return nil }
+        let name = match.label.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, screenTextID(match.id) else { return nil }
+        let summary = String("\(ask.verb) \(name)".prefix(160))
+        let bolt = PointerGuideCaptionSplit.oneLine(summary)
+            ?? PointerGuideCaptionSplit.boltText(name)
+            ?? "Here"
+        guard PointerGuideCaptionSplit.boltText(bolt) == bolt else { return nil }
+        return Show(spoken: "\(name) is right here.", bolt: bolt, targetID: match.id)
+    }
+
+    /// An OCR box id. Letters, digits, hyphen, and underscore, bounded like a proposal id.
+    private static func screenTextID(_ id: String) -> Bool {
+        let bytes = Array(id.utf8)
+        return (1...64).contains(bytes.count) && bytes.allSatisfy { byte in
+            (65...90).contains(byte) || (97...122).contains(byte) || (48...57).contains(byte) || byte == 45 || byte == 95
+        }
     }
 
     private static let leads: [(prefix: String, verb: String)] = [

@@ -27,7 +27,7 @@ struct SpeechEngineSection: View {
     var body: some View {
         Section("Speech engine") {
             Picker("Engine", selection: Binding(get: { settings.engine }, set: { settings.engine = $0 })) {
-                ForEach(TranscriptionEngineKind.allCases.filter { $0 != .whisper }) { kind in
+                ForEach(TranscriptionEngineKind.allCases) { kind in
                     Text(kind.title).tag(kind)
                 }
             }
