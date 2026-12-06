@@ -288,18 +288,28 @@ struct TopBarHeader: View {
             TabEditorRow(topBar: topBar)
         } else {
         let quickTabs = dailyQuickTabs
+        let sideTabs = sideQuickTabs
         let hasEarbuds = topBar.earbudsStatus != nil
         let tight = !quickTabs.isEmpty || hasEarbuds
         let crowded = !quickTabs.isEmpty && hasEarbuds
         let mainSpacing: CGFloat = crowded ? 2 : (tight ? 3 : 5)
         let compactPadding: CGFloat = crowded ? 3 : (tight ? 4 : 6)
         let quickWidth: CGFloat = crowded ? 20 : 22
+        let sideSpacing = CGFloat(DailySideMarks.spacing(crowded: crowded))
+        let sideLead = CGFloat(DailySideMarks.clusterLead(crowded: crowded))
+        let sideWidth = CGFloat(DailySideMarks.iconSlot)
         let circleSize: CGFloat = crowded ? 28 : GlanceTopBar.moreSize
         HStack(spacing: crowded ? 4 : (tight ? 5 : 6)) {
-            // One continuous capsule: primary tabs + daily logos (Today/Music/Calendar/To-do/Weather).
+            // One continuous capsule: primary tabs, then Today/Music, then Calendar/To-do/Weather.
             HStack(spacing: mainSpacing) {
                 ForEach(rowTabs) { tab in item(tab, unselectedPadding: compactPadding) }
-                ForEach(quickTabs) { tab in quickItem(tab, width: quickWidth) }
+                ForEach(leadingQuickTabs) { tab in quickItem(tab, width: quickWidth) }
+                if !sideTabs.isEmpty {
+                    HStack(spacing: sideSpacing) {
+                        ForEach(sideTabs) { tab in quickItem(tab, width: sideWidth) }
+                    }
+                    .padding(.leading, sideLead)
+                }
             }
             .padding(.horizontal, GlanceTopBar.capsuleInset.width)
             .padding(.vertical, GlanceTopBar.capsuleInset.height)
@@ -390,30 +400,53 @@ struct TopBarHeader: View {
     }
 
     /// Daily-driver tabs kept one click away in the same capsule when omitted from the default row.
-    /// To-do sits here with Music/Calendar/Weather so the checklist is not duplicated in the primary row.
+    /// To-do sits here with Music/Calendar/Weather so its square check is not duplicated in the primary row.
     private var dailyQuickTabs: [TopBarTab] {
         guard !TopBarStyle.isSnapshot else { return [] }
         let wanted: [TopBarTab] = [.today, .music, .calendar, .todo, .weather]
         return wanted.filter { !rowTabs.contains($0) }
     }
 
+    /// Today and Music stay with the primary spacing. Calendar, To-do, and Weather are the spaced right cluster.
+    private var leadingQuickTabs: [TopBarTab] {
+        dailyQuickTabs.filter { !DailySideMarks.tabs.contains($0.rawValue) }
+    }
+
+    private var sideQuickTabs: [TopBarTab] {
+        let quick = dailyQuickTabs
+        return DailySideMarks.tabs.compactMap { id in quick.first { $0.rawValue == id } }
+    }
+
     private func quickItem(_ tab: TopBarTab, width: CGFloat = 24) -> some View {
-        Button {
+        let selected = topBar.selectedTab == tab
+        let side = DailySideMarks.tabs.contains(tab.rawValue)
+        let slot = side && selected ? CGFloat(DailySideMarks.selectedSlot) : width
+        let point = side ? DailySideMarks.iconPointSize : 12
+        return Button {
             topBar.selectedTab = tab
         } label: {
             Image(systemName: tab.symbol)
-                .font(.system(size: 12, weight: .semibold))
+                .font(.system(size: CGFloat(point), weight: .semibold))
                 .symbolRenderingMode(.monochrome)
-                .foregroundStyle(Color.white.opacity(0.78))
-                .frame(width: width, height: GlanceTopBar.selectedPill.height)
+                .foregroundStyle(Color.white.opacity(selected ? 1 : 0.78))
+                .frame(width: slot, height: GlanceTopBar.selectedPill.height)
+                .background {
+                    if selected {
+                        // Same gray pill as Home (`DailySideMarks.selectionFill`), icon only.
+                        Capsule().fill(GlanceTint.pill)
+                            .overlay(Capsule().strokeBorder(GlanceTint.pillRim, lineWidth: 1))
+                            .matchedGeometryEffect(id: "pill", in: pill, properties: reduceMotion ? [] : .frame)
+                            .animation(Motion.page(reduceMotion: reduceMotion)?.delay(0.05), value: topBar.selectedTab)
+                    }
+                }
                 .contentShape(Capsule())
         }
         .buttonStyle(PressableStyle())
         .help(tab.help)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(tab.help)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityHint("Shows \(tab.title).")
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityHint(selected ? "" : "Shows \(tab.title).")
         .accessibilityIdentifier("notch.tab.\(tab.rawValue)")
         .accessibilityAction { topBar.selectedTab = tab }
     }

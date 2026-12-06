@@ -43,6 +43,7 @@ Use `--output /path/to/new-directory` to retain artifacts at a chosen location. 
 | `equaliser` | Complete equaliser value types, band table, filter maths, app policy, lifecycle reducer and card rules with their tests, plus the Scribe and intent files the policy reads | Real taps, aggregates, listeners, render callbacks, the System Audio Recording prompt and the Settings card. Apple platform only: the filter maths takes its lock from the Apple SDK |
 | `sound-desk` | The Music-notch sound desk, the writer port, and the notch rows bound to the readout | A real device write, a process tap, the Mac notch view and the menu bar |
 | `machine-glance` | CPU, memory and battery rows taken from a meter reading | A live sample, the Machine tab, graphs, GPU, fans and network |
+| `daily-side-marks` | Distinct Calendar, To-do, and Weather logos, the gap between them, and Home's gray pill | The notch view, a click, and a rendered frame |
 | `display-desk` | The display desk and its tests: per-display hardware level, software shade, order, and one main display | Screen reads, display writes, the notch view, and the menu bar |
 | `text-tools` | Snippet expansion, the snippet list, and tracking-parameter removal, with their tests | The pasteboard, the clock, the network, and the notch view |
 | `color-words` | Hex, rgb, hsl and SwiftUI words for a supplied color | A screen sample, the magnifier, and the Recordly view |

@@ -246,6 +246,11 @@ GROUPS = {
         core("MenuBar/MenuBarMeters.swift", "TopBar/MachineGlance.swift"),
         tests("MachineGlanceTests"),
     ),
+    # Foundation only. Logos, gaps, and the Home gray pill for the right-side cluster. No notch view.
+    "daily-side-marks": (
+        core("TopBar/DailySideMarks.swift"),
+        tests("DailySideMarksTests"),
+    ),
     # Foundation only. The desk decides per-display level and shade. It does not read a screen.
     "display-desk": (
         core("TopBar/DisplayDesk.swift"),
