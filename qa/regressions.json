@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1418",
+      "failure": "Full-mode feature-map on f808aa66 blocked every native check after the compiler barrier failed to link zeus_visual (685.557s, run 47654838223). The hosted app job on that commit gives each native check 3600s and passed native-ZeusCoreTests in 1544.14s. Feature-map still capped native compile, discovery and suites at the 1800s portable timeout inside a 90 minute job. Feature-map now uses 3600s for those native commands, allows 180 minutes, and restores the SwiftPM caches. Portable checks keep 1800s. This does not build libzeus_visual.a.",
+      "features": ["F13"],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_contracts.py",
+        "function": "test_native_budget_stays_above_the_hosted_core_module"
+      }
     }
   ]
 }

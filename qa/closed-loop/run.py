@@ -179,6 +179,19 @@ def python_summary(log, code):
     return int(summaries[0]), 1, functions
 
 
+def command_timeout(args, native=False):
+    """Portable checks keep --timeout. Native compile, discovery and suites use --native-timeout when set.
+
+    The hosted app job budgets the Core module at 3600s. Callers that omit
+    --native-timeout keep one budget for every check.
+    """
+    if native:
+        override = getattr(args, "native_timeout", None)
+        if override is not None:
+            return override
+    return args.timeout
+
+
 def compile_native(args, output, source_hash):
     folder = output / "native-build"
     folder.mkdir()
@@ -188,7 +201,7 @@ def compile_native(args, output, source_hash):
     try:
         require(snapshot(output)["sha256"] == source_hash, "Source changed before the native compiler barrier")
         row["command"] = ["swift", "build", "--build-tests", "--jobs", str(args.jobs)]
-        code, seconds = execute(row["command"], log, args.timeout)
+        code, seconds = execute(row["command"], log, command_timeout(args, native=True))
         row.update(exit_code=code, duration_seconds=seconds, artifacts=[artifact(log, output)])
         require(code == 0, f"native compiler command exited {code}")
         require(snapshot(output)["sha256"] == source_hash, "Source changed during the native compiler barrier")
@@ -222,7 +235,7 @@ def discover_native(args, output, source_hash, definitions):
     try:
         require(snapshot(output)["sha256"] == source_hash, "Source changed before native discovery")
         row["command"] = native.discovery_command(str(output))
-        code, seconds = execute(row["command"], log, args.timeout)
+        code, seconds = execute(row["command"], log, command_timeout(args, native=True))
         row.update(exit_code=code, duration_seconds=seconds)
         row["artifacts"] = [artifact(path, output) for path in (log, folder / "events.jsonl") if path.is_file()]
         row["status"] = "passed"
@@ -269,7 +282,7 @@ def run_native_check(definition, args, output, native_build, discovery_receipt, 
         environment = {"ZEUS_QA_ARTIFACT_DIR": str(folder / "native-artifacts")}
         if native.native_app_host.selected(selection):
             environment.update(native.native_app_host.prepare(output, definition["id"]))
-        code, seconds = execute(row["command"], log, args.timeout, environment)
+        code, seconds = execute(row["command"], log, command_timeout(args, native=True), environment)
         row.update(exit_code=code, duration_seconds=seconds)
         count, suites, _ = swift_summary(log.read_text(), code)
         metrics = native.execution(events, compiled, selection)
@@ -446,10 +459,12 @@ def main(argv=None):
     parser.add_argument("--output", required=True, type=Path, help="New directory; never overwrite old evidence")
     parser.add_argument("--jobs", type=int, default=4)
     parser.add_argument("--timeout", type=int, default=1800, help="Per-check seconds; timeout is failure")
+    parser.add_argument("--native-timeout", type=int, default=None,
+                        help="Seconds for the native compiler, discovery and each native suite. Defaults to --timeout. Timeout is failure.")
     parser.add_argument("--trusted-receipt", type=Path,
                         help="Full mode only: receipt.json from scripts/trusted-ax-journey.sh for this exact clean HEAD")
     args = parser.parse_args(argv)
-    if args.jobs < 1 or args.timeout < 1:
+    if args.jobs < 1 or args.timeout < 1 or (args.native_timeout is not None and args.native_timeout < 1):
         parser.error("jobs and timeout must be positive")
     output = args.output.expanduser().resolve()
     output.mkdir(parents=True, exist_ok=False)

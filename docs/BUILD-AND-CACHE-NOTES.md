@@ -21,13 +21,14 @@ Layers are ordered from slowest-changing to fastest-changing so small Swift edit
    - Caches `~/.cargo/registry/index`, `~/.cargo/registry/cache`, `~/.cargo/git/db`, `crates/zeus-visual/target`, and `Sources/CZeusVisual/lib`.
    - Primary key prefixes `hashFiles('crates/zeus-visual/Cargo.lock')` before hashing `crates/zeus-visual/Cargo.toml`, `crates/zeus-visual/src/**`, `tools/hide-visual-personality.sh`, `tools/rename-personality-object.py`, and `scripts/build-visual-lib.sh`, so `restore-keys` falls back cleanly on `Cargo.lock` edits.
    - `scripts/build-visual-lib.sh` hashes `uname -sm`, `rustc -vV`, `Cargo.toml`, `Cargo.lock`, the script/tool inputs, and sorted `crates/zeus-visual/src/**/*.rs` into `Sources/CZeusVisual/lib/.zeus-visual.stamp`. It clears the stamp before `cargo build`, captures `BUILD_STAMP` prior to compiling (no post-build TOCTOU), and writes the stamp only after `hide-visual-personality.sh` succeeds. Set `ZEUS_VISUAL_FORCE_REBUILD=1` to bypass the stamp.
-2. **SwiftPM package download cache** (`app` job):
+2. **SwiftPM package download cache** (`app` and `feature-map` jobs):
    - Caches `~/Library/Caches/org.swift.swiftpm` keyed on `Package.resolved` with OS/arch prefix fallback.
-3. **SwiftPM incremental `.build` layer** (`app` job):
-   - Caches `.build` separately, keyed on `Package.swift` + `Package.resolved` + `github.sha`, with `restore-keys` strictly scoped to the same `Package.swift` + `Package.resolved` hash so stale `*.bundle` directories never survive target or manifest changes.
+3. **SwiftPM incremental `.build` layer** (`app` and `feature-map` jobs):
+   - Caches `.build` separately. The primary key is `Package.swift`, `Package.resolved`, the source and test hashes used by the app job, and the Xcode 26.3 / OS / arch prefix. `restore-keys` fall back to the same package manifest, then to that prefix, so a source edit can reuse a previous compile of unchanged files.
 4. **Portable-core incremental scratch layer** (`feature-map` job):
    - Caches `~/Library/Caches/zeus-portable-scratch` keyed on `qa/portable-core/prepare.py` + `github.sha` with `prepare.py`-hash fallback.
    - `qa/closed-loop/run.py` honors `ZEUS_PORTABLE_SCRATCH_ROOT` only when the resolved group scratch path neither sits inside nor encloses `ROOT` or `output`, passing `--scratch-path <scratch>/<group>` to `swift test --package-path <package>`. The generated portable package tree and `validation-manifest.json` remain untouched and strictly verified.
+   - Full-mode feature-map passes `--native-timeout 3600` and `--jobs 4`. Portable checks keep the 1800s `--timeout`. The feature-map job limit is 180 minutes. The hosted app job already passes `--timeout 3600` for the Core module. On `f808aa66` that module passed in 1544.14s ([run 47654838223](https://github.com/mysticalsin/Zeus-native/actions/runs/47654838223)); the same run's feature-map job blocked every native check because the compiler barrier could not link `zeus_visual` after 685.557s. This timeout does not build `libzeus_visual.a`. Unimplemented device obligations still fail the gate.
 
 ## SwiftPM Module-Boundary Rules
 

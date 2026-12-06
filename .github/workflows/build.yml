@@ -270,13 +270,34 @@ jobs:
 
   feature-map:
     runs-on: macos-15
-    timeout-minutes: 90
+    # Native compile, discovery and each suite use the hosted app job's 3600s
+    # Core-module budget. Portable checks keep the 1800s default. The job limit
+    # has to hold that native walk after the portable checks; 90 minutes does not
+    # when the Core module uses the hosted budget.
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
       - name: Select Xcode 26.3
         run: sudo xcode-select --switch /Applications/Xcode_26.3.app/Contents/Developer
+      - name: Cache SwiftPM package downloads
+        uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/org.swift.swiftpm
+          key: zeus-spm-pkgs-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Package.resolved') }}
+          restore-keys: |
+            zeus-spm-pkgs-${{ runner.os }}-${{ runner.arch }}-
+          save-always: true
+      - name: Cache SwiftPM incremental build layer
+        uses: actions/cache@v4
+        with:
+          path: .build
+          key: zeus-spm-build-xcode26.3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Package.swift', 'Package.resolved') }}-${{ hashFiles('Sources/**', '!Sources/CZeusVisual/lib/**', 'crates/zeus-visual/Cargo.lock', 'crates/zeus-visual/Cargo.toml', 'crates/zeus-visual/src/**', 'crates/zeus-utils/Cargo.toml', 'crates/zeus-utils/src/**', 'qa/native-app-host/**', 'qa/fling-peer/**') }}-${{ hashFiles('Tests/**') }}
+          restore-keys: |
+            zeus-spm-build-xcode26.3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Package.swift', 'Package.resolved') }}-${{ hashFiles('Sources/**', '!Sources/CZeusVisual/lib/**', 'crates/zeus-visual/Cargo.lock', 'crates/zeus-visual/Cargo.toml', 'crates/zeus-visual/src/**', 'crates/zeus-utils/Cargo.toml', 'crates/zeus-utils/src/**', 'qa/native-app-host/**', 'qa/fling-peer/**') }}-
+            zeus-spm-build-xcode26.3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Package.swift', 'Package.resolved') }}-
+          save-always: true
       - name: Cache portable-core SwiftPM scratch layers
         uses: actions/cache@v4
         with:
@@ -294,7 +315,7 @@ jobs:
           ZEUS_PORTABLE_SCRATCH_ROOT: ~/Library/Caches/zeus-portable-scratch
         run: |
           printf 'Synthetic voice fixture interpreter: %s\n' "$ZEUS_TEST_PYTHON_EXECUTABLE" | tee "$RUNNER_TEMP/zeus-fixture-python.log"
-          python3 qa/closed-loop/run.py --mode "$ZEUS_FEATURE_MODE" --output "$RUNNER_TEMP/zeus-results/feature-map" 2>&1 | tee "$RUNNER_TEMP/zeus-feature-map.log"
+          python3 qa/closed-loop/run.py --mode "$ZEUS_FEATURE_MODE" --jobs 4 --native-timeout 3600 --output "$RUNNER_TEMP/zeus-results/feature-map" 2>&1 | tee "$RUNNER_TEMP/zeus-feature-map.log"
       - name: Preserve runner diagnostics
         if: always()
         run: |
