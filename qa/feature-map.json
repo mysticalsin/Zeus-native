@@ -5968,6 +5968,43 @@
               "function": "heyClickyRingClickDoesNotBecomeAWalkthroughReceipt"
             }
           ]
+        },
+        {
+          "id": "F09.overlay-sample-clock",
+          "check": "portable-roadster-visuals",
+          "acceptance": "OverlaySampleClock admits explanation steps on ElevenLabs and System word/phrase sample boundaries, holds on pause/buffering/unavailable timing, drops stale generations on barge-in, and falls back to static layout without timing.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/OverlaySampleClockTests.swift",
+              "function": "providerWordMarksAdmitEachStepOnThatSample"
+            }
+          ]
+        },
+        {
+          "id": "F09.explain-walkthrough-capture",
+          "check": "portable-voice-visual",
+          "acceptance": "Explain and walkthrough share a capture-and-share privacy gate that strips secrets and hidden Zeus chrome, rejects stale capture revisions, verifies once per control, and never attaches image pixels or requests Screen Recording.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/ExplainWalkthroughCaptureShareTests.swift",
+              "function": "aSecretOrHiddenZeusWordStaysOutOfTheShare"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplainWalkthroughCaptureShareTests.swift",
+              "function": "aCurrentCaptureVerifiesOnceAndAStaleCaptureDoesNot"
+            }
+          ]
+        },
+        {
+          "id": "F09.explain-overlay-capture",
+          "check": "portable-explain-showcase",
+          "acceptance": "ExplainOverlayCapture moves the subject ring onto a matching granted non-secret OCR word when draw-on-screen consent and Screen Recording are active, clamps coordinates, enforces capture revisions, and stays conceptual otherwise.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/ExplainOverlayCaptureTests.swift",
+              "function": "aGrantedLineMovesTheSubjectRingOntoThatWord"
+            }
+          ]
         }
       ]
     },
@@ -8402,6 +8439,17 @@
             {
               "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
               "function": "aStudyWithoutSystemAudioConsentStaysUnmeasured"
+            }
+          ]
+        },
+        {
+          "id": "F11.voice-pipeline-seam",
+          "check": "portable-regressions",
+          "acceptance": "Superseded voice turns drop cleanly without draining the next capture or sending stale text to the model or speaker, and live backends serialize via LiveVoiceBackendGate.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/VoicePipelineSeamTests.swift",
+              "function": "aFinalTranscriptReachesTheModelOnlyWhileItsTurnIsCurrent"
             }
           ]
         }

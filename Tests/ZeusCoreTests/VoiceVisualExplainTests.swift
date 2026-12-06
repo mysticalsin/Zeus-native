@@ -162,6 +162,41 @@ import Testing
         }
     }
 
+    @Test func generalExplainRevealsMarksOnPhraseAudioStartAndHonorsCousinKinds() throws {
+        let bread = try #require(VoiceVisualExplainRouter.plan(utterance: "explain how sourdough bread rises"))
+        let indexes = Array(Set(bread.overlay.marks.map(\.at))).sorted()
+        let relationStart = 1.4
+        let duringRelation = VoiceVisualExplainPlayback.visibleMarks(
+            bread.overlay,
+            beats: VoiceVisualExplainPlayback.visibleBeats(
+                markIndexes: indexes, phraseCount: bread.phrases.count,
+                audioStarts: [0.05, relationStart, nil], elapsed: relationStart, speak: true))
+        #expect(Set(duringRelation.map(shapeName)).isSuperset(of: ["ring", "arrow", "ink", "card"]))
+        #expect(!duringRelation.contains { $0.at == 2 })
+        let earlyRelation = VoiceVisualExplainPlayback.visibleMarks(
+            bread.overlay,
+            beats: VoiceVisualExplainPlayback.visibleBeats(
+                markIndexes: indexes, phraseCount: bread.phrases.count,
+                audioStarts: [0.05, relationStart, nil], elapsed: relationStart - 0.01, speak: true))
+        #expect(!earlyRelation.map(shapeName).contains("arrow"))
+
+        var early = try VoiceVisualExplainScheduler.schedule(bread, sampleCounts: [9_600, 4_800, 12_800], generationId: "bread-cancel")
+        early.clock.advance(samples: 9_600)
+        early.clock.cancelGeneration()
+        #expect(early.timing(for: "subject") == .late(latenessMs: 200))
+        #expect(early.timing(for: "relation") == .due(onsetErrorMs: 0))
+        #expect(early.timing(for: "question") == .dropped)
+
+        let cousins = """
+        [{"v":1,"sessionId":"s1","turnId":"t1","generationId":"g1","seq":0,"type":"textSegment","payload":{"text":"The pane is the subject.","phraseId":"subject"}},{"v":1,"sessionId":"s1","turnId":"t1","generationId":"g1","seq":1,"type":"visualCue","payload":{"cueId":"pane","phraseId":"subject","clock":"turnAudioMs","atMs":0,"durationMs":300,"ops":[{"op":"upsert","object":{"id":"pane-frame","revision":1,"owner":"assistant","scope":"turn","kind":"frame","anchor":{"kind":"normalized","u":0.4,"v":0.4}}}]}},{"v":1,"sessionId":"s1","turnId":"t1","generationId":"g1","seq":2,"type":"visualCue","payload":{"cueId":"stroke","phraseId":"subject","clock":"turnAudioMs","atMs":0,"durationMs":300,"ops":[{"op":"upsert","object":{"id":"pane-ink","revision":1,"owner":"assistant","scope":"turn","kind":"underline","points":[{"u":0.2,"v":0.6},{"u":0.6,"v":0.5}]}}]}},{"v":1,"sessionId":"s1","turnId":"t1","generationId":"g1","seq":3,"type":"visualCue","payload":{"cueId":"link","phraseId":"subject","clock":"turnAudioMs","atMs":0,"durationMs":300,"ops":[{"op":"upsert","object":{"id":"pane-link","revision":1,"owner":"assistant","scope":"turn","kind":"connector","points":[{"u":0.2,"v":0.6},{"u":0.6,"v":0.5}]}}]}}]
+        """
+        let framed = try #require(VoiceVisualExplainRouter.plan(utterance: "explain how a pane works", modelJSON: cousins))
+        #expect(framed.speaksWhileDrawing)
+        #expect(framed.usedModelDraft)
+        #expect(!kinds(in: framed).contains(.ring))
+        #expect(kinds(in: framed).isSuperset(of: [.frame, .underline, .connector, .card]))
+    }
+
     private func shapeName(_ mark: TalkDraw.Mark) -> String {
         switch mark.shape {
         case .ring: return "ring"

@@ -127,6 +127,12 @@ final class DictationTurnOwnership {
         if turn == generation { active = nil }
     }
 
+    /// The speech session this turn opened, while that turn is still current.
+    func speechSession(for turn: UInt64) -> Int? {
+        guard let active, active.generation == turn, turn == generation else { return nil }
+        return active.speechSessionID
+    }
+
     func accepts(sessionID: Int, generation turn: UInt64) -> Bool {
         DictationPartialUpdateGate.accepts(
             queuedSpeechSessionID: sessionID, queuedControllerGeneration: turn,
@@ -1020,7 +1026,7 @@ final class DictationController {
             return .init(text: "", engine: .apple, samples: [])
         }
         speech.onCaptureFailure = nil
-        let samples = speech.takeSamples()
+        let samples = ownership.speechSession(for: context.generation).map { speech.takeSamples(owning: $0) } ?? []
         speech.onSamples = nil
         turnStream = nil
         guard context.useLocal, let engine = context.engine, !samples.isEmpty else {

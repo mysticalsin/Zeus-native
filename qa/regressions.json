@@ -10264,6 +10264,78 @@
         "file": "Tests/ZeusCoreTests/Wave2UtilitiesTests.swift",
         "function": "automaticFanRestoreClearsModeAndForceBitAndHeatRefusesManualRPM"
       }
+    },
+    {
+      "id": "REG-1460",
+      "failure": "An explanation drawing could appear from a fixture word estimate or from heard samples running ahead of the provider, so the overlay and the voice were not on the same sample.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-roadster-visuals",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/OverlaySampleClockTests.swift",
+        "function": "providerWordMarksAdmitEachStepOnThatSample"
+      }
+    },
+    {
+      "id": "REG-1461",
+      "failure": "An explain or walkthrough share kept a password or Zeus chrome in the text it would hand onward, or attached pixels after a secret or a hidden Zeus word was in the capture.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-voice-visual",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ExplainWalkthroughCaptureShareTests.swift",
+        "function": "aSecretOrHiddenZeusWordStaysOutOfTheShare"
+      }
+    },
+    {
+      "id": "REG-1462",
+      "failure": "A walkthrough treated a stale capture revision as the current control, or a second verified click advanced the same step again.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-voice-visual",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ExplainWalkthroughCaptureShareTests.swift",
+        "function": "aCurrentCaptureVerifiesOnceAndAStaleCaptureDoesNot"
+      }
+    },
+    {
+      "id": "REG-1463",
+      "failure": "An explain overlay kept its fixed canvas point when a granted OCR line named the subject, and a reading supplied with draw-on-screen off was still applied.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-explain-showcase",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ExplainOverlayCaptureTests.swift",
+        "function": "aGrantedLineMovesTheSubjectRingOntoThatWord"
+      }
+    },
+    {
+      "id": "REG-1464",
+      "failure": "A general explain revealed later beats on a fixed 0.7s gap instead of phrase audio starts, or rejected cousin kinds (.frame/.highlight/.connector) from speaksWhileDrawing.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-voice-visual",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceVisualExplainTests.swift",
+        "function": "generalExplainRevealsMarksOnPhraseAudioStartAndHonorsCousinKinds"
+      }
+    },
+    {
+      "id": "REG-1465",
+      "failure": "A voice turn that lost the race to the next press could end the new capture and drain its samples into the previous model call, and a live transcript could stick to the next turn.",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-regressions",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoicePipelineSeamTests.swift",
+        "function": "aFinalTranscriptReachesTheModelOnlyWhileItsTurnIsCurrent"
+      }
     }
   ]
 }

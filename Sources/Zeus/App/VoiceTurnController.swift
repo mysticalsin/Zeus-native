@@ -489,6 +489,7 @@ final class VoiceTurnController {
         listening = false
         publishMicLevel(nil)
         speech.onCaptureFailure = nil
+        let heardSession = talkSession
         talkSession = nil
         turnReleasedAt = .now
         VoiceLatency.shared.begin()
@@ -500,7 +501,7 @@ final class VoiceTurnController {
         buddy.think()
         let run = turnRun.begin()
         turnTask = Task {
-            let result = await finishTurn()
+            let result = await finishTurn(session: heardSession, run: run)
             self.onTurnFinished()
             let live = turnRun.finish(run)
             if live, wakeConversationActive, result.error == nil, !result.cancelled {
@@ -612,9 +613,10 @@ final class VoiceTurnController {
         tabTask = chromeInFront ? Task { await ChromeBridge.activeTab(elements: true) } : nil
         buddy.think()
         spokenApprovalCardID = SpokenApprovalCapture.atSpeechStart(displayedCardID: notch.model.approval?.id)
+        let generation = speechGeneration
         let run = turnRun.begin()
         turnTask = Task {
-            let result = await complete(transcript: request, finalAt: heardAt)
+            let result = await complete(transcript: request, finalAt: heardAt, run: run, speechGenerationAtRelease: generation)
             let live = turnRun.finish(run)
             if live, wakeConversationActive, result.error == nil, !result.cancelled {
                 handsFree()
@@ -699,13 +701,26 @@ final class VoiceTurnController {
         Task { await brain.cancel(turn: turn) }
     }
 
-    private func finishTurn() async -> TurnResult {
+    private func finishTurn(session: Int?, run: UInt64) async -> TurnResult {
         let generation = speechGeneration
-        var transcript = await seams.speechStop(speech).trimmingCharacters(in: .whitespacesAndNewlines)
-        if let engine = turnEngine, let dictation = DictationHub.shared.controller {
-            let samples = speech.takeSamples()
-            transcript = await dictation.transcribeVoice(samples: samples, live: transcript, with: engine)
-                .trimmingCharacters(in: .whitespacesAndNewlines)
+        let engine = turnEngine
+        let live = await seams.speechStop(speech).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard stillCurrent(generation: generation, run: run) else {
+            return dropFinishedTurn(generation: generation)
+        }
+        var transcript = live
+        if let engine, let session, let dictation = DictationHub.shared.controller {
+            let samples = speech.takeSamples(owning: session)
+            guard stillCurrent(generation: generation, run: run) else {
+                return dropFinishedTurn(generation: generation)
+            }
+            if !samples.isEmpty {
+                transcript = await dictation.transcribeVoice(samples: samples, live: transcript, with: engine)
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+        }
+        guard stillCurrent(generation: generation, run: run) else {
+            return dropFinishedTurn(generation: generation)
         }
         turnEngine = nil
         let input = lastRawMicLevel
@@ -717,22 +732,58 @@ final class VoiceTurnController {
         lastRawMicLevel = 0
         publishMicLevel(nil)
         speech.noteDelivered(generation: generation)
-        return await complete(transcript: transcript, finalAt: .now)
+        return await complete(transcript: transcript, finalAt: .now, run: run, speechGenerationAtRelease: generation)
+    }
+
+    private func stillCurrent(generation: Int, run: UInt64) -> Bool {
+        !Task.isCancelled && speechGeneration == generation && turnRun.isCurrent(run)
+    }
+
+    private func dropFinishedTurn(generation: Int) -> TurnResult {
+        speech.noteDelivered(generation: generation)
+        if speechGeneration == generation && !listening {
+            turnEngine = nil
+            liveSpeechAccepted = false
+            liveEchoRejected = false
+            lastRawMicLevel = 0
+            publishMicLevel(nil)
+            spokenApprovalCardID = nil
+        }
+        return TurnResult(cancelled: true)
     }
 
     /// A finished transcript: approval answers, walkthrough steering, the fast path, then the LLM.
-    private func complete(transcript: String, finalAt: ContinuousClock.Instant) async -> TurnResult {
+    private func complete(transcript rawTranscript: String, finalAt: ContinuousClock.Instant,
+                          run: UInt64? = nil, speechGenerationAtRelease: Int? = nil) async -> TurnResult {
         guard !Task.isCancelled else {
             spokenApprovalCardID = nil
             return TurnResult(cancelled: true)
         }
-        guard !transcript.isEmpty else {
+        let currentRun = turnRun.generation
+        switch VoicePipelineSeam.admitToModel(
+            transcript: rawTranscript,
+            speechGeneration: speechGenerationAtRelease ?? speechGeneration,
+            currentSpeechGeneration: speechGeneration,
+            run: run ?? currentRun,
+            currentRun: currentRun,
+            cancelled: false,
+            captureFailed: false
+        ) {
+        case .drop:
+            if speechGenerationAtRelease == nil || speechGenerationAtRelease == speechGeneration {
+                spokenApprovalCardID = nil
+            }
+            return TurnResult(cancelled: true)
+        case .nothingHeard:
             spokenApprovalCardID = nil
             VoiceLog.log("transcript", "(\(speech.diagnostics.nothingHeardSummary))")
             buddy.idle()
             buddy.hideCaptionNow()
             return .nothingHeard
+        case .send:
+            break
         }
+        let transcript = rawTranscript.trimmingCharacters(in: .whitespacesAndNewlines)
         VoiceLog.logContent("transcript", transcript)
         if turnReleasedAt == nil { turnReleasedAt = finalAt }
         if !VoiceLatency.shared.isActive { VoiceLatency.shared.begin(at: finalAt) }
@@ -1119,17 +1170,20 @@ final class VoiceTurnController {
             }
             return speakInstant(local, transcript: transcript, speak: speak)
         }
-        if VoiceVisualExplainRouter.handles(transcript) {
-            let words = await ScreenTextFinder.frontDisplay().map(\.text)
-            if let turn = VoiceVisualExplainRouter.plan(utterance: transcript, grounding: VoiceVisualScreenHint(words: words)) {
-                return presentProtocolExplain(turn, transcript: transcript, speak: speak)
+        if VoiceVisualExplainRouter.handles(transcript) || ExplainShowcase.plan(for: transcript) != nil {
+            let placed = await explainOverlayPlacement(for: transcript)
+            if let placed, placed.anchored, let revision = placed.captureRevision {
+                return presentExplain(placed.shown(at: revision), transcript: transcript, speak: speak)
             }
-        }
-        if ExplainShowcase.plan(for: transcript) != nil {
-            // Already-granted capture only. `frontDisplay` returns nothing and does not prompt otherwise.
-            let words = await ScreenTextFinder.frontDisplay().map(\.text)
-            if let showcase = ExplainShowcase.plan(for: transcript, screenWords: words) {
-                return presentExplain(showcase, transcript: transcript, speak: speak)
+            if VoiceVisualExplainRouter.handles(transcript) {
+                let found = await ScreenTextFinder.frontDisplay()
+                let packet = ExplainWalkthroughCaptureShare.admit(explainCaptureOffer(transcript, words: found))
+                if let turn = packet.explainTurn {
+                    return presentProtocolExplain(turn, transcript: transcript, speak: speak)
+                }
+            }
+            if let placed {
+                return presentExplain(placed.conceptual, transcript: transcript, speak: speak)
             }
         }
         if let pointed = await pointSpokenAsk(transcript, speak: speak) {
@@ -1671,12 +1725,53 @@ final class VoiceTurnController {
         return TurnResult(spoken: question)
     }
 
+    /// Screen Recording is an input. This does not request it, and it does not attach pixels.
+    private func explainCaptureOffer(_ transcript: String, words: [ScreenTextFinder.Box]) -> ExplainWalkthroughCaptureShare.Offer {
+        let granted = screenPermission()
+        let readable = granted && !words.isEmpty
+        return ExplainWalkthroughCaptureShare.Offer(
+            flow: .explain,
+            utterance: transcript,
+            screenRecordingGranted: granted,
+            pixelsAuthorized: false,
+            showZeusInShare: SettingsStore.shared.bool(ZeusScreenSharePolicy.showInSharingKey),
+            captureRevision: readable ? 0 : -1,
+            displayID: readable ? "front" : "",
+            windowID: readable ? "front" : "",
+            words: words.map { ExplainWalkthroughCaptureShare.Word(id: $0.id, text: $0.text, fromZeusSurface: false) },
+            wantedTargetID: nil,
+            heldRevision: nil
+        )
+    }
+
+    /// Local tour shots stay only when this look is a current, granted capture. Pixels are not attached.
+    private func walkthroughCaptureOffer(title: String, shots: [ScreenShot]) -> ExplainWalkthroughCaptureShare.Offer {
+        let granted = screenPermission()
+        let readable = granted && !shots.isEmpty
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let utterance = (trimmed.isEmpty || VoiceVisualExplainRouter.handles(trimmed)) ? "how do I continue" : trimmed
+        return ExplainWalkthroughCaptureShare.Offer(
+            flow: .walkthrough,
+            utterance: utterance,
+            screenRecordingGranted: granted,
+            pixelsAuthorized: false,
+            showZeusInShare: SettingsStore.shared.bool(ZeusScreenSharePolicy.showInSharingKey),
+            captureRevision: readable ? 0 : -1,
+            displayID: readable ? "turn" : "",
+            windowID: readable ? "front" : "",
+            words: [],
+            wantedTargetID: nil,
+            heldRevision: nil
+        )
+    }
+
     /// Any explain request: the scene protocol is already built, then speech is queued in the same turn.
+    /// The opening beat is on screen when the first line is queued. Later beats appear when that
+    /// phrase's audio starts on the speech playback clock. A 0.7s gap is only the silent sketch.
     private func presentProtocolExplain(_ turn: VoiceVisualExplainTurn, transcript: String, speak: Bool) -> TurnResult {
         VoiceLog.log("route", "explain-protocol")
         VoiceLog.log("brain", "engine=\(turn.usedModelDraft ? "draft" : "local") model=none first_token_ms=0 done_ms=0")
         clearDrawingForNewTurn()
-        explainAudioStarts = Array(repeating: nil, count: max(turn.phrases.count, 1))
         let shot = illustrationShot()
         let draw = ExplainShowcase.scaled(turn.overlay, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
         let token = UUID()
@@ -1692,20 +1787,42 @@ final class VoiceTurnController {
             })
         }
         if ready {
-            presenter.reveal(sentence: 0, token: token)
             let indexes = Array(Set(draw.marks.map(\.at))).sorted()
+            if let first = indexes.first {
+                presenter.reveal(sentence: first, token: token)
+            }
             explainReveal = Task { @MainActor [weak self] in
-                for (step, beat) in indexes.dropFirst().enumerated() {
-                    let target = Double(step + 1) * ExplainBeatSchedule.gap
-                    while !Task.isCancelled {
-                        guard let self else { return }
-                        let elapsed = self.explainElapsed(speech: speaksNow)
-                        if elapsed >= target { break }
-                        if speaksNow, self.speaker.drivesSpeechClock, !self.speaker.isSpeaking, elapsed + 0.000_001 < target { break }
-                        try? await Task.sleep(for: .milliseconds(40))
+                var shown = Set(indexes.prefix(1))
+                var sawSpeech = false
+                var quietSince: Date?
+                while !Task.isCancelled {
+                    guard let self else { return }
+                    let elapsed = self.explainElapsed(speech: speaksNow)
+                    let due = VoiceVisualExplainPlayback.visibleBeats(
+                        markIndexes: indexes,
+                        phraseCount: turn.phrases.count,
+                        audioStarts: self.explainAudioStarts,
+                        elapsed: elapsed,
+                        speak: speaksNow
+                    )
+                    for beat in due where shown.insert(beat).inserted {
+                        self.presenter.reveal(sentence: beat, token: token)
                     }
-                    guard !Task.isCancelled else { return }
-                    self?.presenter.reveal(sentence: beat, token: token)
+                    if indexes.allSatisfy({ shown.contains($0) }) { break }
+                    if speaksNow {
+                        if self.speaker.isSpeaking || self.explainAudioStarts.contains(where: { $0 != nil }) {
+                            sawSpeech = true
+                        }
+                        if self.speaker.isSpeaking {
+                            quietSince = nil
+                        } else if sawSpeech {
+                            if quietSince == nil { quietSince = Date() }
+                            if let quietSince, Date().timeIntervalSince(quietSince) >= 0.2 { break }
+                        } else if Date().timeIntervalSince(self.explainBegan) >= VoiceVisualExplainPlayback.silentGap {
+                            break
+                        }
+                    }
+                    try? await Task.sleep(for: .milliseconds(40))
                 }
                 guard let self, !Task.isCancelled else { return }
                 await self.finishExplainDrawing(token: token, speak: speak)
@@ -2329,7 +2446,8 @@ final class VoiceTurnController {
                     let tour = Walkthrough.parse(action.payload)
                     task = Task { @MainActor in
                         guard let tour else { return "I couldn't put that tour together." }
-                        WalkthroughController.shared.start(tour, screenshots: shots)
+                        let share = ExplainWalkthroughCaptureShare.admit(self.walkthroughCaptureOffer(title: tour.title, shots: shots))
+                        WalkthroughController.shared.start(tour, screenshots: share.localCaptureAllowed ? shots : [])
                         return nil
                     }
                 case .presentCard:
@@ -2415,7 +2533,7 @@ final class VoiceTurnController {
                     if speak {
                         let index = spokenSentenceCount - 1
                         let reveal = revealCallback(index, token: drawBegun ? drawToken : nil)
-                        speaker.speak(Self.voiced(sentence), onStart: reveal)
+                        if !speakModelLine(sentence, turn: turn, onStart: reveal) { break }
                     } else if let index = TalkDrawReveal.sentenceReady(index: spokenSentenceCount - 1, speak: false, drawingReady: drawBegun) {
                         presenter.reveal(sentence: index, token: drawToken)
                     }
@@ -2577,7 +2695,7 @@ final class VoiceTurnController {
                 spokenSentenceCount += 1
                 if speak {
                     let reveal = revealCallback(index, token: drawBegun ? drawToken : nil)
-                    speaker.speak(Self.voiced(rest), onStart: reveal)
+                    _ = speakModelLine(rest, turn: turn, onStart: reveal)
                 } else if let ready = TalkDrawReveal.sentenceReady(index: index, speak: false, drawingReady: drawBegun) {
                     presenter.reveal(sentence: ready, token: drawToken)
                 }
@@ -2694,6 +2812,22 @@ final class VoiceTurnController {
 
     private func globalPoint(x: Int, y: Int, screen: Int?, in shots: [ScreenShot]) -> CGPoint? {
         PresentPointMapping.screenPoint(x: x, y: y, screen: screen, in: shots)
+    }
+
+    /// Draw-on-screen consent plus an already-granted capture. The adapter does not prompt.
+    /// A turn that is not a showcase plan gets no reading. Words stay empty when consent is off.
+    private func explainOverlayPlacement(for transcript: String) async -> ExplainOverlayPlacement? {
+        guard ExplainShowcase.plan(for: transcript) != nil else { return nil }
+        let consent = ExplainDrawOnScreenConsent(
+            settingOn: drawConsent(),
+            utteranceAsked: ExplainOverlayCapture.askedToDraw(transcript))
+        let reading: ExplainDisplayReading?
+        if ExplainOverlayCapture.shouldCapture(consent: consent, screenRecordingGranted: screenPermission()) {
+            reading = await ExplainCaptureAdapter.reading()
+        } else {
+            reading = nil
+        }
+        return ExplainOverlayCapture.place(request: transcript, reading: reading, consent: consent)
     }
 
     /// A spoken "point at" or "show me" becomes one allowlisted guide. The bolt is drawn
@@ -2851,6 +2985,19 @@ final class VoiceTurnController {
         } else {
             say(line)
         }
+    }
+
+    /// Model text reaches the speaker only while this turn is still the current one.
+    @discardableResult
+    private func speakModelLine(_ sentence: String, turn: UUID, onStart: (@MainActor () -> Void)?) -> Bool {
+        guard case .speak(let line) = VoicePipelineSeam.admitToSpeech(
+            text: sentence,
+            turn: turn,
+            currentTurn: currentTurn,
+            cancelled: Task.isCancelled
+        ) else { return false }
+        speaker.speak(Self.voiced(line), onStart: onStart)
+        return true
     }
 
     /// Speaks and captions a short message of ZEUS's own (errors, "Approved.").

@@ -42,6 +42,11 @@ public struct VoiceVisualExplainTurn: Equatable, Sendable {
 /// Any explain request becomes a scene protocol turn. A model draft is accepted only when it validates.
 /// Cue `atMs` values here are placeholders. `VoiceVisualExplainScheduler` replaces them from the playback clock.
 public enum VoiceVisualExplainRouter {
+    /// The words the explain plan can ground, after the same normalization `handles` uses.
+    static func screenSubject(in utterance: String) -> String? {
+        subject(in: normalize(utterance))
+    }
+
     public static func handles(_ utterance: String) -> Bool {
         let key = normalize(utterance)
         if key.hasPrefix("point ") || key.hasPrefix("highlight ") || key.hasPrefix("where is ") { return false }
@@ -144,10 +149,11 @@ public enum VoiceVisualExplainRouter {
         let kinds = objectKinds(in: detailed)
         let draws = kinds.contains(.ring) || kinds.contains(.point) || kinds.contains(.arrow) || kinds.contains(.path) || kinds.contains(.card) || kinds.contains(.label)
             || kinds.contains(.freehand) || kinds.contains(.sticky) || kinds.contains(.shape)
-        let hasSubject = kinds.contains(.ring) || kinds.contains(.point) || kinds.contains(.shape)
+        let hasSubject = kinds.contains(.ring) || kinds.contains(.point) || kinds.contains(.frame) || kinds.contains(.highlight) || kinds.contains(.shape)
+        let hasArrow = kinds.contains(.arrow) || kinds.contains(.connector)
         let hasInk = kinds.contains(.path) || kinds.contains(.underline) || kinds.contains(.freehand)
         let hasNote = kinds.contains(.card) || kinds.contains(.sticky)
-        let detailedDraw = draws && kinds.contains(.arrow) && hasInk && hasNote && hasSubject
+        let detailedDraw = draws && hasArrow && hasInk && hasNote && hasSubject
         return VoiceVisualExplainTurn(phrases: phrases, events: detailed, speaksWhileDrawing: detailedDraw && !phrases.isEmpty, usedModelDraft: usedModelDraft, overlay: overlay)
     }
 
@@ -326,8 +332,18 @@ public struct VoiceVisualExplainSchedule: Equatable, Sendable {
         return overlay.marks.filter { $0.at == index }
     }
 
+    /// After cancel, a phrase that already started keeps the frozen playhead timing.
+    /// A phrase that has not started is dropped, matching `visibleMarks()`.
     public func timing(for phraseId: String) -> VoiceVisualCueTiming? {
-        guard let cue = cues(for: phraseId).first else { return nil }
+        guard let cue = cues(for: phraseId).first,
+              let span = spans.first(where: { $0.id == phraseId }) else { return nil }
+        if clock.cancelled {
+            guard span.startSample <= clock.playhead else { return .dropped }
+            let past = clock.playheadMs - cue.atMs
+            if past < 0 { return .waiting }
+            if past <= cue.durationMs { return .due(onsetErrorMs: past) }
+            return .late(latenessMs: past - cue.durationMs)
+        }
         return clock.timing(atMs: cue.atMs, durationMs: cue.durationMs)
     }
 
@@ -373,5 +389,47 @@ public enum VoiceVisualExplainScheduler {
             events.append(copy)
         }
         return VoiceVisualExplainSchedule(phrases: turn.phrases, spans: spans, events: events, overlay: turn.overlay, clock: clock)
+    }
+}
+
+/// Which overlay beats a general explain may show.
+///
+/// Spoken turns reveal the opening beat as soon as the lines are queued, then each later
+/// beat only after that phrase's audio start. `ExplainBeatSchedule.gap` does not admit a
+/// beat while speech is on. A silent sketch still advances on `silentGap`, which matches
+/// that schedule, because no engine will report a start. Sample counts stay on
+/// `VoiceVisualExplainScheduler`. This type does not invent them from the words.
+public enum VoiceVisualExplainPlayback {
+    public static let silentGap: TimeInterval = 0.7
+
+    public static func visibleBeats(
+        markIndexes: [Int],
+        phraseCount: Int,
+        audioStarts: [TimeInterval?],
+        elapsed: TimeInterval,
+        speak: Bool
+    ) -> [Int] {
+        let beats = Array(Set(markIndexes.filter { $0 >= 0 })).sorted()
+        let indexes = beats.isEmpty ? [0] : beats
+        if !speak {
+            guard elapsed.isFinite, elapsed > 0 else { return Array(indexes.prefix(1)) }
+            let raw = elapsed / silentGap
+            if !raw.isFinite || raw >= Double(indexes.count) { return indexes }
+            let steps = Int(raw.rounded(.down))
+            return Array(indexes.prefix(max(min(indexes.count, steps + 1), 1)))
+        }
+        let now = (elapsed.isFinite && elapsed > 0) ? elapsed : 0
+        let opening = indexes[0]
+        return indexes.filter { beat in
+            if beat == opening { return true }
+            guard phraseCount > 0, beat < phraseCount, beat < audioStarts.count else { return false }
+            guard let start = audioStarts[beat], start.isFinite, start >= 0 else { return false }
+            return start <= now
+        }
+    }
+
+    public static func visibleMarks(_ overlay: TalkDraw, beats: [Int]) -> [TalkDraw.Mark] {
+        let allowed = Set(beats)
+        return overlay.marks.filter { allowed.contains($0.at) }
     }
 }
