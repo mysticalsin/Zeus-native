@@ -446,6 +446,13 @@
       "scope": "Snippet expansion and tracking-parameter removal. No pasteboard, network, or notch view."
     },
     {
+      "id": "portable-murmur-listen",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "murmur-listen",
+      "scope": "Command-hold Murmur cue keeps the Classic stereo image, trims the pad, and pairs start with stop. No microphone, playback device, or volume HUD."
+    },
+    {
       "id": "portable-color-words",
       "kind": "portable",
       "tier": "contract",
@@ -1618,6 +1625,21 @@
             {
               "file": "Tests/ZeusCoreTests/LinkCleanTests.swift",
               "function": "aNonLinkIsLeftAlone"
+            }
+          ]
+        },
+        {
+          "id": "F01.murmur-listen-stereo",
+          "check": "portable-murmur-listen",
+          "acceptance": "A hold that starts Murmur listening plays the bundled stereo StartClassic file as a short cue: both ears stay, the louder ear meets the Crystal peak, then the Settings volume. A mono sum is not the cue. The long silent tail is cut. A DC bias does not set the level. The stop plays once, and only after the start began. A sound switch, meeting mode, test mute, or the None style keeps it quiet. Reduce Motion does not silence it. Press-to-toggle keeps the page cue. The hold does not open the volume HUD.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/MurmurHoldPolishTests.swift",
+              "function": "holdCommandKeepsTheSuperwhisperImageWhenListeningStarts"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MurmurHoldPolishTests.swift",
+              "function": "aBiasOrALongTailDoesNotSetTheListenCue"
             }
           ]
         }

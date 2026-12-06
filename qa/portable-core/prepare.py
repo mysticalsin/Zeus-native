@@ -266,6 +266,14 @@ GROUPS = {
         core("TopBar/SnippetDesk.swift", "TopBar/LinkClean.swift"),
         tests("SnippetDeskTests", "LinkCleanTests"),
     ),
+    # Command-hold Murmur cue: keep the Classic stereo image, trim the pad, and pair start with stop.
+    "murmur-listen": (
+        core("DictationBehavior.swift", "Dictation/DictationFlow.swift", "Dictation/MurmurHoldCue.swift",
+             "Dictation/MurmurHoldPolish.swift", "Sound/DictationCue.swift", "Sound/SoundCatalog.swift",
+             "Voice/TalkHold.swift"),
+        tests("MurmurHoldPolishTests", "TalkHoldTests"),
+        ["Sources/Zeus/Sounds/StartClassic.m4a", "Sources/Zeus/Sounds/StopClassic.m4a"],
+    ),
     # Foundation only. Pure utility policies (equaliser boost persistence, clipboard auto-clear,
     # window fill toggle, music blocker, sleep bluetooth, display DDC/shade, telemetry alerts,
     # command bar, dock, mouse, finder, maintenance).

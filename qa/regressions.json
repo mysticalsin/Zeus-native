@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1934",
+      "failure": "Holding Command to start Murmur listening played StartClassic on the key-down, before the microphone opened, and a mono mix of that stereo file cancelled the opposed onset or buried the later note. The raw file is a quiet gesture inside 1.16 seconds of pad. A refused start could still play the stop.",
+      "features": ["F01"],
+      "check": "portable-murmur-listen",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MurmurHoldPolishTests.swift",
+        "function": "holdCommandKeepsTheSuperwhisperImageWhenListeningStarts"
+      }
     }
   ]
 }
