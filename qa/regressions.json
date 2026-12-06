@@ -9577,7 +9577,7 @@
       }
     },
     {
-      "id": "REG-1417",
+      "id": "REG-1460",
       "failure": "The closed music bar hid while a track was paused and had no play control the pointer could press on a hardware notch.",
       "features": ["F13"],
       "check": "native-ZeusCoreTests",
@@ -9587,7 +9587,7 @@
       }
     },
     {
-      "id": "REG-1418",
+      "id": "REG-1461",
       "failure": "A volume change still opened the notch volume HUD when the stored switch was on.",
       "features": ["F13"],
       "check": "native-ZeusCoreTests",
