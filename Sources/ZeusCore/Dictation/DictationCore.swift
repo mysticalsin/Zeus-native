@@ -1,4 +1,9 @@
 import Foundation
+#if canImport(Darwin)
+import Darwin
+#else
+import Glibc
+#endif
 
 /// A deterministic fix applied after speech recognition ("zeus dot app" → "zeus.app").
 public struct Replacement: Codable, Equatable, Identifiable, Sendable {
@@ -222,8 +227,131 @@ public struct DictationHistoryLoad: Sendable {
     public var isClean: Bool { problems.isEmpty }
 }
 
+/// The id, mode key, or folder name is not one plain name inside the dictate folder.
+public enum DictationAssetRefusal: Error, Equatable, Sendable {
+    case identity
+}
+
+/// Names and bytes for one dictate folder. A parent segment, a URL, or a symlink is not a save path.
+/// Writes use `O_NOFOLLOW` and `rename`, so a symlink or a hard link is not the file that gets replaced.
+enum DictationAssetPath {
+    enum NodeKind {
+        case absent, directory, file, symlink, unusable
+    }
+
+    static func admits(_ name: String) -> Bool {
+        guard (1...64).contains(name.count), !name.hasPrefix("."), !name.contains("..") else { return false }
+        return name.unicodeScalars.allSatisfy { scalar in
+            switch scalar.value {
+            case 48...57, 65...90, 97...122, 45, 95: true
+            default: false
+            }
+        }
+    }
+
+    static func lexical(_ name: String, under parent: URL) -> URL? {
+        guard admits(name) else { return nil }
+        let child = parent.appendingPathComponent(name, isDirectory: true)
+        guard child.lastPathComponent == name else { return nil }
+        let base = parent.standardizedFileURL.path
+        let path = child.standardizedFileURL.path
+        let prefix = base.hasSuffix("/") ? base : base + "/"
+        guard path.hasPrefix(prefix) else { return nil }
+        return child
+    }
+
+    static func nodeKind(_ path: String) -> NodeKind {
+        var info = stat()
+        guard lstat(path, &info) == 0 else { return errno == ENOENT ? .absent : .unusable }
+        let kind = mode_t(info.st_mode) & mode_t(S_IFMT)
+        if kind == mode_t(S_IFLNK) { return .symlink }
+        if kind == mode_t(S_IFDIR) { return .directory }
+        if kind == mode_t(S_IFREG) { return .file }
+        return .unusable
+    }
+
+    static func commit(_ data: Data, named name: String, in directory: URL) throws {
+        guard admitsFileName(name) else { throw DictationAssetRefusal.identity }
+        let destination = directory.appendingPathComponent(name)
+        guard destination.lastPathComponent == name else { throw DictationAssetRefusal.identity }
+        switch nodeKind(destination.path) {
+        case .absent, .file: break
+        default: throw DictationAssetRefusal.identity
+        }
+        let temporaryName = ".\(name).\(UUID().uuidString).tmp"
+        let temporary = directory.appendingPathComponent(temporaryName)
+        let fd = open(temporary.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, mode_t(0o600))
+        guard fd >= 0 else { throw DictationAssetRefusal.identity }
+        var opened = true
+        do {
+            if !data.isEmpty {
+                try data.withUnsafeBytes { buffer in
+                    guard let base = buffer.baseAddress else { throw DictationAssetRefusal.identity }
+                    var offset = 0
+                    while offset < buffer.count {
+                        let amount = write(fd, base.advanced(by: offset), buffer.count - offset)
+                        if amount < 0, errno == EINTR { continue }
+                        guard amount > 0 else { throw DictationAssetRefusal.identity }
+                        offset += amount
+                    }
+                }
+            }
+            let closed = close(fd)
+            opened = false
+            guard closed == 0 else { throw DictationAssetRefusal.identity }
+            switch nodeKind(destination.path) {
+            case .absent, .file: break
+            default: throw DictationAssetRefusal.identity
+            }
+            guard rename(temporary.path, destination.path) == 0 else { throw DictationAssetRefusal.identity }
+        } catch {
+            if opened { _ = close(fd) }
+            if nodeKind(temporary.path) != .absent { _ = unlink(temporary.path) }
+            throw error
+        }
+    }
+
+    static func readRegular(at url: URL) -> Data? {
+        guard nodeKind(url.path) == .file else { return nil }
+        let fd = open(url.path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC)
+        guard fd >= 0 else { return nil }
+        defer { _ = close(fd) }
+        var info = stat()
+        guard fstat(fd, &info) == 0 else { return nil }
+        let kind = mode_t(info.st_mode) & mode_t(S_IFMT)
+        guard kind == mode_t(S_IFREG), info.st_size >= 0, info.st_size <= 512 * 1024 * 1024 else { return nil }
+        let count = Int(info.st_size)
+        if count == 0 { return Data() }
+        var data = Data(count: count)
+        var filled = 0
+        let complete = data.withUnsafeMutableBytes { raw -> Bool in
+            guard let base = raw.baseAddress else { return false }
+            while filled < count {
+                let amount = read(fd, base.advanced(by: filled), count - filled)
+                if amount < 0, errno == EINTR { continue }
+                guard amount > 0 else { return false }
+                filled += amount
+            }
+            return true
+        }
+        guard complete, filled == count else { return nil }
+        return data
+    }
+
+    private static func admitsFileName(_ name: String) -> Bool {
+        guard (1...80).contains(name.count), !name.hasPrefix("."), !name.contains("..") else { return false }
+        return name.unicodeScalars.allSatisfy { scalar in
+            switch scalar.value {
+            case 48...57, 65...90, 97...122, 45, 46, 95: true
+            default: false
+            }
+        }
+    }
+}
+
 /// Dictation history, modes and vocabulary as plain JSON under one folder:
 /// `history/<id>/meta.json`, `modes/<key>.json`, `vocabulary.json`.
+/// A recording's audio is `history/<id>/audio.wav`. The id and the mode key are only that folder name.
 public struct DictationStore: Sendable {
     public let root: URL
 
@@ -247,9 +375,26 @@ public struct DictationStore: Sendable {
     }
 
     public func save(_ record: DictationRecord) throws {
-        let folder = historyDir.appendingPathComponent(record.id, isDirectory: true)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try Self.encoder().encode(record).write(to: folder.appendingPathComponent("meta.json"), options: .atomic)
+        let folder = try makeAssetFolder(id: record.id)
+        try DictationAssetPath.commit(Self.encoder().encode(record), named: "meta.json", in: folder)
+    }
+
+    /// Writes the dictate recording next to its history folder. A refused id writes nothing.
+    public func retainAudio(_ data: Data, id: String) throws {
+        let folder = try makeAssetFolder(id: id)
+        try DictationAssetPath.commit(data, named: "audio.wav", in: folder)
+    }
+
+    /// Bytes of `audio.wav` when that id is still a regular file inside its history folder.
+    public func readAudio(id: String) -> Data? {
+        guard let folder = assetFolderIfPresent(id: id) else { return nil }
+        return DictationAssetPath.readRegular(at: folder.appendingPathComponent("audio.wav"))
+    }
+
+    /// True when `audio.wav` is a regular file in that history folder. A symlink is not audio.
+    public func hasRetainedAudio(id: String) -> Bool {
+        guard let folder = assetFolderIfPresent(id: id) else { return false }
+        return DictationAssetPath.nodeKind(folder.appendingPathComponent("audio.wav").path) == .file
     }
 
     /// Newest first. A corrupt metadata file is set aside (see `loadHistory`).
@@ -257,21 +402,32 @@ public struct DictationStore: Sendable {
         loadHistory(limit: limit).records
     }
 
-    /// Newest first, plus any metadata file that could not be read. An unreadable `meta.json` is moved
-    /// aside to `meta.json.<timestamp>.corrupt` (0600) so it is never overwritten, and listed in
-    /// `problems`. Folders with no `meta.json` are not an error.
+    /// Newest first, plus any metadata file that could not be read. An unreadable `meta.json`, and one
+    /// whose id is not the folder name, is moved aside to `meta.json.<timestamp>.corrupt` (0600) so it
+    /// is never overwritten, and listed in `problems`. A symlink folder or file is not an asset.
+    /// Folders with no `meta.json` are not an error.
     public func loadHistory(limit: Int = 200, now: Date = Date()) -> DictationHistoryLoad {
+        guard DictationAssetPath.nodeKind(historyDir.path) == .directory else {
+            return DictationHistoryLoad(records: [], problems: [])
+        }
         let fm = FileManager.default
         let folders = (try? fm.contentsOfDirectory(at: historyDir, includingPropertiesForKeys: nil)) ?? []
         var records: [DictationRecord] = []
         var problems: [URL] = []
         for folder in folders {
-            let meta = folder.appendingPathComponent("meta.json")
-            guard fm.fileExists(atPath: meta.path) else { continue }
-            if let data = try? Data(contentsOf: meta), let record = try? Self.decoder().decode(DictationRecord.self, from: data) {
-                records.append(record)
-            } else {
-                problems.append(Self.quarantine(meta, now: now))
+            let name = folder.lastPathComponent
+            guard assetFolderIfPresent(id: name) != nil else { continue }
+            let meta = historyDir.appendingPathComponent(name, isDirectory: true).appendingPathComponent("meta.json")
+            switch DictationAssetPath.nodeKind(meta.path) {
+            case .file:
+                if let data = DictationAssetPath.readRegular(at: meta),
+                   let record = try? Self.decoder().decode(DictationRecord.self, from: data), record.id == name {
+                    records.append(record)
+                } else {
+                    problems.append(Self.quarantine(meta, now: now))
+                }
+            case .absent, .symlink, .directory, .unusable:
+                continue
             }
         }
         return DictationHistoryLoad(records: Array(records.sorted { $0.datetime > $1.datetime }.prefix(limit)), problems: problems)
@@ -298,7 +454,36 @@ public struct DictationStore: Sendable {
     }
 
     public func delete(_ id: String) {
-        try? FileManager.default.removeItem(at: historyDir.appendingPathComponent(id, isDirectory: true))
+        guard let folder = assetFolderIfPresent(id: id) else { return }
+        try? FileManager.default.removeItem(at: folder)
+    }
+
+    /// `history/<id>` when that id is one real directory name. A symlink is not a folder.
+    private func makeAssetFolder(id: String) throws -> URL {
+        let history = try requireDirectory("history", under: root, createParents: true)
+        return try requireDirectory(id, under: history, createParents: false)
+    }
+
+    private func assetFolderIfPresent(id: String) -> URL? {
+        guard let history = DictationAssetPath.lexical("history", under: root),
+              DictationAssetPath.nodeKind(history.path) == .directory,
+              let folder = DictationAssetPath.lexical(id, under: history),
+              DictationAssetPath.nodeKind(folder.path) == .directory else { return nil }
+        return folder
+    }
+
+    private func requireDirectory(_ name: String, under parent: URL, createParents: Bool) throws -> URL {
+        guard let child = DictationAssetPath.lexical(name, under: parent) else { throw DictationAssetRefusal.identity }
+        switch DictationAssetPath.nodeKind(child.path) {
+        case .directory:
+            return child
+        case .absent:
+            try FileManager.default.createDirectory(at: child, withIntermediateDirectories: createParents)
+            guard DictationAssetPath.nodeKind(child.path) == .directory else { throw DictationAssetRefusal.identity }
+            return child
+        case .file, .symlink, .unusable:
+            throw DictationAssetRefusal.identity
+        }
     }
 
     /// Removes records older than `days` (0 keeps everything). Returns how many went. Nothing is
@@ -317,27 +502,49 @@ public struct DictationStore: Sendable {
     /// Built-ins, overridden or extended by any JSON files in `modes/`.
     public func modes() -> [DictationMode] {
         var modes = DictationMode.builtIns
+        guard DictationAssetPath.nodeKind(modesDir.path) == .directory else { return modes }
         let files = (try? FileManager.default.contentsOfDirectory(at: modesDir, includingPropertiesForKeys: nil)) ?? []
         for file in files.filter({ $0.pathExtension == "json" }).sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
-            guard let data = try? Data(contentsOf: file), let mode = try? Self.decoder().decode(DictationMode.self, from: data) else { continue }
+            let key = String(file.lastPathComponent.dropLast(".json".count))
+            guard DictationAssetPath.admits(key), DictationAssetPath.nodeKind(file.path) == .file else { continue }
+            guard let data = DictationAssetPath.readRegular(at: file),
+                  let mode = try? Self.decoder().decode(DictationMode.self, from: data), mode.key == key else { continue }
             if let index = modes.firstIndex(where: { $0.key == mode.key }) { modes[index] = mode } else { modes.append(mode) }
         }
         return modes
     }
 
     public func save(_ mode: DictationMode) throws {
-        try FileManager.default.createDirectory(at: modesDir, withIntermediateDirectories: true)
-        try Self.encoder().encode(mode).write(to: modesDir.appendingPathComponent("\(mode.key).json"), options: .atomic)
+        let folder = try requireDirectory("modes", under: root, createParents: true)
+        guard DictationAssetPath.admits(mode.key) else { throw DictationAssetRefusal.identity }
+        try DictationAssetPath.commit(Self.encoder().encode(mode), named: "\(mode.key).json", in: folder)
+    }
+
+    /// Removes one mode file inside `modes/`. A parent key or a symlink is left where it is.
+    public func deleteMode(key: String) {
+        guard DictationAssetPath.admits(key), DictationAssetPath.nodeKind(modesDir.path) == .directory else { return }
+        let file = modesDir.appendingPathComponent("\(key).json")
+        guard file.lastPathComponent == "\(key).json", DictationAssetPath.nodeKind(file.path) == .file else { return }
+        try? FileManager.default.removeItem(at: file)
     }
 
     public func vocabulary() -> Vocabulary {
-        guard let data = try? Data(contentsOf: vocabularyURL) else { return Vocabulary() }
+        guard DictationAssetPath.nodeKind(root.path) == .directory,
+              let data = DictationAssetPath.readRegular(at: vocabularyURL) else { return Vocabulary() }
         return (try? Self.decoder().decode(Vocabulary.self, from: data)) ?? Vocabulary()
     }
 
     public func save(_ vocabulary: Vocabulary) throws {
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        try Self.encoder().encode(vocabulary).write(to: vocabularyURL, options: .atomic)
+        switch DictationAssetPath.nodeKind(root.path) {
+        case .directory:
+            break
+        case .absent:
+            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+            guard DictationAssetPath.nodeKind(root.path) == .directory else { throw DictationAssetRefusal.identity }
+        case .file, .symlink, .unusable:
+            throw DictationAssetRefusal.identity
+        }
+        try DictationAssetPath.commit(Self.encoder().encode(vocabulary), named: "vocabulary.json", in: root)
     }
 }
 

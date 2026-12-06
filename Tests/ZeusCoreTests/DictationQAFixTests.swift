@@ -98,6 +98,162 @@ struct DictationCorruptHistoryTests {
     }
 }
 
+@Suite("Dictate folder save path")
+struct DictateFolderSavePathTests {
+    private func makeRoot() throws -> URL {
+        let base = FileManager.default.temporaryDirectory
+            .appendingPathComponent("zeus-dictate-folder-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+        return base
+    }
+
+    private func record(_ id: String, daysAgo: Int = 0) -> DictationRecord {
+        DictationRecord(id: id, datetime: Date().addingTimeInterval(-Double(daysAgo) * 86_400),
+                        duration: 1000, processingTime: 100, modeKey: "voice", modeName: "Voice",
+                        rawResult: "hello", result: "hello")
+    }
+
+    @Test func aParentOrSlashIdDoesNotLeaveTheDictateFolder() throws {
+        let root = try makeRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let marker = root.appendingPathComponent("marker")
+        try Data("keep".utf8).write(to: marker)
+        let store = DictationStore(root: root)
+        for id in ["..", "../marker", "a/b", "a\\b", "", ".hidden", "foo/../../marker", "https://example.test/a.wav"] {
+            #expect(throws: DictationAssetRefusal.identity) { try store.save(record(id)) }
+            #expect(throws: DictationAssetRefusal.identity) { try store.retainAudio(Data("pcm".utf8), id: id) }
+            store.delete(id)
+            #expect(store.readAudio(id: id) == nil)
+        }
+        try store.save(record("turn-1"))
+        try store.retainAudio(Data([9, 8, 7]), id: "turn-1")
+        #expect(store.readAudio(id: "turn-1") == Data([9, 8, 7]))
+        #expect(store.hasRetainedAudio(id: "turn-1"))
+        let meta = root.appendingPathComponent("history/turn-1/meta.json")
+        #expect(FileManager.default.fileExists(atPath: meta.path))
+        store.delete("turn-1")
+        #expect(store.readAudio(id: "turn-1") == nil)
+        #expect(!store.hasRetainedAudio(id: "turn-1"))
+        #expect(try Data(contentsOf: marker) == Data("keep".utf8))
+        #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("audio.wav").path))
+    }
+
+    @Test func aHistorySymlinkIsNotASavePath() throws {
+        let root = try makeRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let outside = root.appendingPathComponent("outside", isDirectory: true)
+        try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
+        let keep = outside.appendingPathComponent("keep")
+        try Data("outside".utf8).write(to: keep)
+        try FileManager.default.createSymbolicLink(at: root.appendingPathComponent("history"), withDestinationURL: outside)
+        let store = DictationStore(root: root)
+        #expect(throws: DictationAssetRefusal.identity) { try store.save(record("turn-1")) }
+        #expect(throws: DictationAssetRefusal.identity) { try store.retainAudio(Data("nope".utf8), id: "turn-1") }
+        store.delete("turn-1")
+        #expect(store.readAudio(id: "turn-1") == nil)
+        #expect(store.history().isEmpty)
+        #expect(try Data(contentsOf: keep) == Data("outside".utf8))
+        #expect(!FileManager.default.fileExists(atPath: outside.appendingPathComponent("turn-1").path))
+        #expect(!FileManager.default.fileExists(atPath: outside.appendingPathComponent("meta.json").path))
+        #expect(!FileManager.default.fileExists(atPath: outside.appendingPathComponent("audio.wav").path))
+    }
+
+    @Test func aSymlinkOrHardLinkDoesNotRewriteTheOutsideFile() throws {
+        let root = try makeRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let outside = root.appendingPathComponent("outside", isDirectory: true)
+        try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
+        let keep = outside.appendingPathComponent("keep")
+        try Data("outside".utf8).write(to: keep)
+        let store = DictationStore(root: root)
+        try store.save(record("linked"))
+        let folder = root.appendingPathComponent("history/linked", isDirectory: true)
+        let meta = folder.appendingPathComponent("meta.json")
+        try FileManager.default.removeItem(at: meta)
+        try FileManager.default.createSymbolicLink(at: meta, withDestinationURL: keep)
+        let audio = folder.appendingPathComponent("audio.wav")
+        try FileManager.default.createSymbolicLink(at: audio, withDestinationURL: keep)
+        #expect(throws: DictationAssetRefusal.identity) { try store.save(record("linked")) }
+        #expect(throws: DictationAssetRefusal.identity) { try store.retainAudio(Data("nope".utf8), id: "linked") }
+        #expect(store.readAudio(id: "linked") == nil)
+        #expect(try Data(contentsOf: keep) == Data("outside".utf8))
+
+        let hard = root.appendingPathComponent("history/hard", isDirectory: true)
+        try FileManager.default.createDirectory(at: hard, withIntermediateDirectories: true)
+        let linkedMeta = hard.appendingPathComponent("meta.json")
+        try FileManager.default.linkItem(at: keep, to: linkedMeta)
+        try store.save(record("hard"))
+        #expect(try Data(contentsOf: keep) == Data("outside".utf8))
+        let saved = try Data(contentsOf: linkedMeta)
+        #expect(saved != Data("outside".utf8))
+        #expect(store.history().map(\.id).contains("hard"))
+    }
+
+    @Test func aModeKeyOrModesSymlinkDoesNotLeaveTheFolder() throws {
+        let root = try makeRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let marker = root.appendingPathComponent("marker")
+        try Data("keep".utf8).write(to: marker)
+        let store = DictationStore(root: root)
+        let outside = root.appendingPathComponent("outside", isDirectory: true)
+        try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: root.appendingPathComponent("modes"), withDestinationURL: outside)
+        #expect(throws: DictationAssetRefusal.identity) {
+            try store.save(DictationMode(key: "email", name: "Email"))
+        }
+        #expect(!FileManager.default.fileExists(atPath: outside.appendingPathComponent("email.json").path))
+        try FileManager.default.removeItem(at: root.appendingPathComponent("modes"))
+        for key in ["../marker", "..", "", "a/b", "https://example.test/mode"] {
+            #expect(throws: DictationAssetRefusal.identity) {
+                try store.save(DictationMode(key: key, name: "Nope"))
+            }
+            store.deleteMode(key: key)
+        }
+        try store.save(DictationMode(key: "standup", name: "Standup", prompt: "Summarise"))
+        let saved = root.appendingPathComponent("modes/standup.json")
+        #expect(FileManager.default.fileExists(atPath: saved.path))
+        #expect(store.modes().contains { $0.key == "standup" && $0.name == "Standup" })
+        store.deleteMode(key: "standup")
+        #expect(!FileManager.default.fileExists(atPath: saved.path))
+        #expect(try Data(contentsOf: marker) == Data("keep".utf8))
+    }
+
+    @Test func aVocabularySymlinkIsNotFollowed() throws {
+        let root = try makeRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let outside = root.appendingPathComponent("outside", isDirectory: true)
+        try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
+        let keep = outside.appendingPathComponent("keep")
+        try Data("secret words".utf8).write(to: keep)
+        try FileManager.default.createSymbolicLink(at: root.appendingPathComponent("vocabulary.json"), withDestinationURL: keep)
+        let store = DictationStore(root: root)
+        #expect(store.vocabulary() == Vocabulary())
+        #expect(throws: DictationAssetRefusal.identity) {
+            try store.save(Vocabulary(words: ["Zeus"]))
+        }
+        #expect(try Data(contentsOf: keep) == Data("secret words".utf8))
+        let link = root.appendingPathComponent("vocabulary.json")
+        #expect((try? FileManager.default.destinationOfSymbolicLink(atPath: link.path)) != nil)
+    }
+
+    @Test func aMismatchedHistoryIdDoesNotReleaseAnotherAsset() throws {
+        let root = try makeRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = DictationStore(root: root)
+        try store.save(record("keeper"))
+        try store.retainAudio(Data("keeper-audio".utf8), id: "keeper")
+        let liar = root.appendingPathComponent("history/liar", isDirectory: true)
+        try FileManager.default.createDirectory(at: liar, withIntermediateDirectories: true)
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        try encoder.encode(record("keeper", daysAgo: 400)).write(to: liar.appendingPathComponent("meta.json"))
+        #expect(store.prune(olderThanDays: 30) == 0)
+        #expect(store.readAudio(id: "keeper") == Data("keeper-audio".utf8))
+        #expect(FileManager.default.fileExists(atPath: root.appendingPathComponent("history/keeper/meta.json").path))
+        #expect(!FileManager.default.fileExists(atPath: liar.appendingPathComponent("meta.json").path))
+    }
+}
+
 @Suite("Dictation QA fixes: text transforms")
 struct DictationQAFixTests {
     // MARK: Self-correction only on clear correction patterns

@@ -10516,6 +10516,18 @@
         "file": "Tests/ZeusCoreTests/OpenPanelFitTests.swift",
         "function": "anApprovalShrinksThePageBeforeYieldingTheNotchDropAndStaysInsideTheWindow"
       }
+    },
+    {
+      "id": "REG-1934",
+      "failure": "A dictate history folder, mode file, or vocabulary file followed a symlink or a parent path, so a save could write the asset outside that folder.",
+      "features": [
+        "F01"
+      ],
+      "check": "portable-regressions",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DictationQAFixTests.swift",
+        "function": "aHistorySymlinkIsNotASavePath"
+      }
     }
   ]
 }

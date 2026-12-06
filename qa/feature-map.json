@@ -13,7 +13,7 @@
       "id": "portable-regressions",
       "kind": "portable",
       "tier": "contract",
-      "scope": "Correction, vocabulary echo, offline DSP, typing and clock contracts; no native insertion, playback or capture.",
+      "scope": "Correction, vocabulary echo, offline DSP, typing and clock contracts, and the dictate folder save path. No native insertion, playback or capture.",
       "group": "regressions"
     },
     {
@@ -1626,6 +1626,37 @@
             {
               "file": "Tests/ZeusAppTests/AudioSamplesConversionTests.swift",
               "function": "contestedConversionRejectsWithoutWaitingAndThenRecovers"
+            }
+          ]
+        },
+        {
+          "id": "F01.dictate-folder-save-path",
+          "check": "portable-regressions",
+          "acceptance": "A dictate recording, mode file, and vocabulary file stay inside the dictate folder. A parent segment, a slash, a URL, a symlink directory, a symlink file, or a hard-linked metadata file does not write or delete the asset outside that folder. A metadata id that names a different folder does not release that folder, and a failed load still does not prune. A normal id still saves, reads, and deletes inside history. This does not capture a microphone or play audio.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/DictationQAFixTests.swift",
+              "function": "aParentOrSlashIdDoesNotLeaveTheDictateFolder"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DictationQAFixTests.swift",
+              "function": "aHistorySymlinkIsNotASavePath"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DictationQAFixTests.swift",
+              "function": "aSymlinkOrHardLinkDoesNotRewriteTheOutsideFile"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DictationQAFixTests.swift",
+              "function": "aModeKeyOrModesSymlinkDoesNotLeaveTheFolder"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DictationQAFixTests.swift",
+              "function": "aVocabularySymlinkIsNotFollowed"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DictationQAFixTests.swift",
+              "function": "aMismatchedHistoryIdDoesNotReleaseAnotherAsset"
             }
           ]
         },
