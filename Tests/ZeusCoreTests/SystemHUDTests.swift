@@ -77,6 +77,18 @@ import Testing
         #expect(SystemHUDSettings.isEnabled(.brightness) { flags[$0] ?? true })
     }
 
+    @Test func notchVolumeHUDStaysOffEvenWhenTheSwitchReadsOn() {
+        #expect(!SystemHUDSettings.showsNotchHUD(.volume, enabled: { _ in true }))
+        #expect(!SystemHUDSettings.showsNotchHUD(.volume, enabled: { _ in true }, forced: true))
+        #expect(!SystemHUDSettings.showsNotchHUD(.volume, enabled: { _ in false }))
+    }
+
+    @Test func brightnessHUDStillFollowsItsSwitch() {
+        #expect(SystemHUDSettings.showsNotchHUD(.brightness, enabled: { _ in true }))
+        #expect(!SystemHUDSettings.showsNotchHUD(.brightness, enabled: { _ in false }))
+        #expect(SystemHUDSettings.showsNotchHUD(.keyboardBacklight, enabled: { _ in false }, forced: true))
+    }
+
     @Test func migrationTurnsAllHudOffWhenLegacyVolumeOff() throws {
         let suite = NSTemporaryDirectory() + "zeus.hud.migrate.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
@@ -87,6 +99,19 @@ import Testing
         #expect(defaults.string(forKey: "opt.lights.hud.brightness") == "false")
         #expect(defaults.string(forKey: "opt.lights.hud.keyboard") == "false")
         #expect(defaults.string(forKey: "opt.lights.hud.mute") == "false")
+    }
+
+    @Test func retiringTheNotchVolumeHUDTurnsAStoredOnSwitchOff() throws {
+        let suite = NSTemporaryDirectory() + "zeus.hud.retire.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set("true", forKey: "opt.lights.hud.volume")
+        SystemHUDMigration.retireNotchVolumeHUD(defaults: defaults)
+        #expect(defaults.string(forKey: "opt.lights.hud.volume") == "false")
+        #expect(defaults.bool(forKey: SystemHUDMigration.volumeRetiredKey))
+        defaults.set("true", forKey: "opt.lights.hud.volume")
+        SystemHUDMigration.retireNotchVolumeHUD(defaults: defaults)
+        #expect(defaults.string(forKey: "opt.lights.hud.volume") == "true")
     }
 
     @Test func notchHudLightSegmentsFillToValue() {

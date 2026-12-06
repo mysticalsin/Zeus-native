@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// Which screen the Record section shows, and what a click on a source tile does.
@@ -32,7 +33,13 @@ public struct RecordlyRecordNavigation: Equatable, Sendable {
         return nil
     }
 
-    /// Displays: one click selects and opens the setup preview with a live still.
+    /// The display whose local still fills the preview stage. Nil on the diagram and for any other detail.
+    public var localScreenPreviewID: UInt32? {
+        guard case .detail(.display(let id)) = screen else { return nil }
+        return id
+    }
+
+    /// Displays: one click selects and opens the local screen still (`RecordlyMonitorPreview`).
     /// Windows: one click selects on the grid; a double click opens the detail screen.
     /// While capturing nothing can be selected, so only the source already selected opens.
     @discardableResult
@@ -40,11 +47,16 @@ public struct RecordlyRecordNavigation: Equatable, Sendable {
         _ intent: RecordlySourceSelection.SelectionIntent, count: Int, canChoose: Bool, isSelected: Bool
     ) -> ClickEffect {
         guard count >= 1, intent.kind != .region else { return .none }
-        // Monitor tiles: a single click must show the live still, not wait for a double click.
-        if case .display = intent, count == 1 {
-            guard canChoose || isSelected else { return .none }
-            open(intent)
-            return canChoose ? .selectAndOpen : .open
+        if case .display(let id) = intent {
+            switch RecordlyMonitorPreview.decide(displayID: id, count: count, canChoose: canChoose, isSelected: isSelected) {
+            case .pass:
+                break
+            case .blocked:
+                return .none
+            case .show(let show):
+                open(intent)
+                return show.refreshStill ? .selectAndOpen : .open
+            }
         }
         if count == 1 { return canChoose ? .select : .none }
         guard canChoose || isSelected else { return .none }
@@ -153,5 +165,112 @@ public enum RecordlyRecordLayout {
 public enum RecordlyPageFit {
     public static func scrolls(offeredHeight: CGFloat, minimumHeight: CGFloat) -> Bool {
         offeredHeight > 0 && offeredHeight < minimumHeight
+    }
+}
+
+/// Words and placement for the preferred Record flow.
+///
+/// The control stays in the side column in every capture state. While a capture is running, the live
+/// capsule replaces the options and the notice slot. A saved clip opens the editor and the source
+/// navigation returns to the grid. Nothing here starts a recording or writes a file.
+public enum RecordlyCaptureChrome {
+    public enum Phase: Equatable, Sendable {
+        case idle
+        case countdown(Int)
+        case starting
+        case recording
+        case stopping
+    }
+
+    /// What the side column shows above the control.
+    public enum Column: Equatable, Sendable {
+        /// Options and the notice slot.
+        case setup
+        /// Live capsule: dot, timer and meters.
+        case feedback
+    }
+
+    /// Where a finished capture goes.
+    public enum Result: Equatable, Sendable {
+        case capture
+        case savedEditor
+    }
+
+    public enum Press: Equatable, Sendable {
+        case start
+        case cancelCountdown
+        case cancelStart
+        case stop
+        case ignore
+    }
+
+    public static let gridIdentifier = "record.grid"
+    public static let detailIdentifier = "record.detail"
+    public static let controlIdentifier = "record.capture"
+
+    /// Starting, recording, and saving show the live capsule. Idle and the countdown keep the options.
+    public static func column(for phase: Phase) -> Column {
+        switch phase {
+        case .starting, .recording, .stopping: .feedback
+        case .idle, .countdown: .setup
+        }
+    }
+
+    public static func column(running: Bool) -> Column {
+        running ? .feedback : .setup
+    }
+
+    public static func result(editorOpen: Bool) -> Result {
+        editorOpen ? .savedEditor : .capture
+    }
+
+    public static func headline(_ phase: Phase) -> String {
+        switch phase {
+        case .idle: "Record"
+        case .countdown(let remaining): "Starting in \(remaining)"
+        case .starting: "Starting"
+        case .recording: "Stop"
+        case .stopping: "Saving"
+        }
+    }
+
+    public static func caption(_ phase: Phase, sourceName: String?, blockedReason: String?) -> String {
+        switch phase {
+        case .idle:
+            if let blockedReason { return blockedReason }
+            return "Records \(sourceName ?? "the selected source")"
+        case .countdown: return "Press Esc or the button to cancel"
+        case .starting: return "Checking the source"
+        case .recording: return "Saves when you stop"
+        case .stopping: return "Finishing the file"
+        }
+    }
+
+    public static func spokenLabel(_ phase: Phase, idle: String = "Record", stop: String = "Stop recording") -> String {
+        switch phase {
+        case .idle: idle
+        case .countdown(let remaining): "Cancel countdown, \(remaining)"
+        case .starting: "Cancel starting the recording"
+        case .recording: stop
+        case .stopping: "Stopping, unavailable"
+        }
+    }
+
+    public static func controlEnabled(_ phase: Phase, canRecord: Bool) -> Bool {
+        switch phase {
+        case .idle: canRecord
+        case .countdown, .starting, .recording: true
+        case .stopping: false
+        }
+    }
+
+    public static func press(_ phase: Phase) -> Press {
+        switch phase {
+        case .idle: .start
+        case .countdown: .cancelCountdown
+        case .starting: .cancelStart
+        case .recording: .stop
+        case .stopping: .ignore
+        }
     }
 }

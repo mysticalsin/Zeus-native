@@ -173,11 +173,12 @@ final class ChatModel {
     func send() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !isSending else { return }
-        draft = ""
         var conversation = current
         let history = conversation.exchanges()
-        conversation.append(ChatMessage(role: .user, text: text))
+        let userMessage = ChatMessage(role: .user, text: text)
+        conversation.append(userMessage)
         if let spoken = InstantTable.spokenAnswer(for: text) {
+            draft = ""
             conversation.append(ChatMessage(role: .assistant, text: spoken, engine: "local", engineReason: "Instant"))
             upsert(conversation)
             onExchangeFinished()
@@ -186,6 +187,7 @@ final class ChatModel {
         if case .fastCommand = InstantTable.route(text), let intent = FastIntent.parse(text) {
             switch FastActions.shared.resolve(intent) {
             case .plan(let plan):
+                draft = ""
                 let ack = plan.ack ?? plan.summary
                 conversation.append(ChatMessage(role: .assistant, text: ack, engine: "local", engineReason: "Instant"))
                 upsert(conversation)
@@ -193,6 +195,7 @@ final class ChatModel {
                 Task { _ = await plan.run { } }
                 return
             case .ask(let question):
+                draft = ""
                 conversation.append(ChatMessage(role: .assistant, text: question, engine: "local", engineReason: "Instant"))
                 upsert(conversation)
                 onExchangeFinished()
@@ -209,15 +212,17 @@ final class ChatModel {
         let answering = fellBack ? RouterEngine.claude : picked
         let reply = ChatMessage(role: .assistant, text: "", engine: answering?.rawValue,
                                 engineReason: fellBack ? "\(picked!.title) isn't installed, so Claude answered." : decision.reason)
-        conversation.append(reply)
-        upsert(conversation)
-
         guard let brain = routed else {
             let message = answering == nil ? decision.reason : "Zeus isn't connected to \(answering!.title) yet. Open Setup to connect it."
-            mutate(conversation.id) { $0.update(reply.id, text: message, failed: true) }
+            conversation.messages.removeAll { $0.id == userMessage.id }
+            conversation.append(ChatMessage(role: .assistant, text: message, failed: true))
+            upsert(conversation)
             onExchangeFinished()
             return
         }
+        conversation.append(reply)
+        upsert(conversation)
+        draft = ""
         activeBrain = brain
         let turn = UUID()
         self.turn = turn
@@ -252,6 +257,16 @@ final class ChatModel {
                 let partial = written.trimmingCharacters(in: .whitespacesAndNewlines)
                 if Task.isCancelled {
                     self?.mutate(id) { $0.update(reply.id, text: partial.isEmpty ? "Stopped." : partial) }
+                } else if partial.isEmpty {
+                    if let self, self.turn == turn {
+                        self.mutate(id) { conversation in
+                            conversation.messages.removeAll { $0.id == userMessage.id || $0.id == reply.id }
+                            conversation.append(ChatMessage(role: .assistant, text: VoiceTurnController.spokenError(error), failed: true))
+                        }
+                        if self.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            self.draft = text
+                        }
+                    }
                 } else {
                     self?.mutate(id) { $0.update(reply.id, text: VoiceTurnController.spokenError(error), failed: true) }
                 }

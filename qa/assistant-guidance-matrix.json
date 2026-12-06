@@ -1,12 +1,14 @@
 {
   "slice": "sections 17-21 screenshot walkthrough, policy, records, scene persistence",
-  "evidence_note": "Rows are proposed product requirements. Reference parity is unmeasured. No row is matched to a HeyClicky recording.",
+  "evidence_note": "Rows are proposed product requirements. Reference parity is unmeasured. No row is a tip-exact pass. No row is matched to a HeyClicky recording. Live Totos runs are unmeasured.",
   "held": [
-    "Soft Digests were not added.",
+    "Soft Digests are void and were not added.",
+    "Pull 754 was not modified.",
     "Cap3 was not restored.",
     "Invent remasure was not performed.",
     "Metis was not changed.",
     "Menu-bar toolkit item 754 was not implemented.",
+    "This checkout did not capture the screen, microphone, or system audio.",
     "REG-944 and REG-946 were not modified."
   ],
   "rows": [
@@ -126,7 +128,7 @@
       "normal_test": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift reducedMotionAnnouncesImmediately",
       "failure_test": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift aStepWithoutATextAlternativeDoesNotStart",
       "accessibility_test": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift reducedMotionAnnouncesImmediately",
-      "measurement": "Reduced motion guidance is immediate and the label names pause, skip, back, and cancel. VoiceOver on a Mac was not run.",
+      "measurement": "Reduced motion guidance is immediate and the label names pause, skip, back, and cancel. VoiceOver on a Mac was not run. The synthetic device path covers the text alternative and immediate guidance. That is not a VoiceOver run.",
       "status": "tested",
       "evidence_link": "qa/feature-map.json F09.walkthrough-verification"
     },
@@ -143,16 +145,88 @@
       "evidence_link": "qa/feature-map.json F09.policy-approval and F09.scene-snapshot"
     },
     {
-      "id": "F38",
-      "capability": "Reference parity for this slice",
+      "id": "F39",
+      "capability": "Device-facing AX and UI-state check advances a walkthrough once",
+      "evidence": "proposed",
+      "implementation": "Sources/ZeusCore/Walkthrough/WalkthroughAXVerifier.swift",
+      "normal_test": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift anAccessibilityPressAdvancesExactlyOnce",
+      "failure_test": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift aWrongClickDoesNotAdvance",
+      "accessibility_test": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift voiceOverUsesTheTextAlternative",
+      "measurement": "Synthetic snapshots only, including one composed journey: hover, wrong click, scroll, and window change stay on the step, a move onto a display with a negative origin is grounded again, and the following press advances once. VoiceOver is given the text alternative. Reduce Motion from the device is immediate. The in-app tour controller still sleeps before it advances; that controller was not switched to this check. No live Accessibility tree was read.",
+      "status": "tested",
+      "evidence_link": "qa/feature-map.json F09.walkthrough-ax-ui"
+    },
+    {
+      "id": "F40",
+      "capability": "Live Totos run and VoiceOver on a Mac for sections 17-21",
       "evidence": "unmeasured",
       "implementation": "none",
       "normal_test": "not run",
       "failure_test": "not run",
       "accessibility_test": "not run",
-      "measurement": "No authorized reference recording was compared.",
+      "measurement": "No Totos run. VoiceOver was not started on a Mac. No live app, media, or tool was controlled. Sections 18-21 stay on the contracts from the walkthrough machine, policy, records, and scene snapshot. This row is unmeasured.",
       "status": "unmeasured",
       "evidence_link": ""
+    },
+    {
+      "id": "F38",
+      "capability": "Reference parity for this slice",
+      "evidence": "unmeasured",
+      "implementation": "qa/parity-capture/evidence.py",
+      "normal_test": "qa/closed-loop/tests/test_parity_capture.py test_absent_request_stays_unmeasured",
+      "failure_test": "qa/closed-loop/tests/test_parity_capture.py test_a_capture_request_does_not_read_a_file",
+      "accessibility_test": "unmeasured",
+      "measurement": "No capture was performed. Consent is not a recording. qa/parity-capture/f38-capture-posture.json keeps F38 unmeasured. Named beats go to qa/beat-compare/report.py only after Tony supplies files. The evidence does not invent a matched score.",
+      "status": "unmeasured",
+      "evidence_link": "qa/parity-capture/f38-capture-posture.json"
+    },
+    {
+      "id": "F41",
+      "capability": "Top-bar walkthrough advances once per verified tab",
+      "evidence": "proposed",
+      "implementation": "Sources/ZeusCore/Walkthrough/WalkthroughPaths.swift WalkthroughTopBarPath",
+      "normal_test": "Tests/ZeusCoreTests/WalkthroughPathTests.swift topbarJourneyAdvancesOncePerVerifiedTab",
+      "failure_test": "Tests/ZeusCoreTests/WalkthroughPathTests.swift topbarJourneyAdvancesOncePerVerifiedTab",
+      "accessibility_test": "Tests/ZeusCoreTests/WalkthroughPathTests.swift topbarJourneyAdvancesOncePerVerifiedTab",
+      "measurement": "The default row plus More is one receipt per verified tab. A pointer on the tab, a point in the gap, and a repeat of the same revision do not add a receipt. Music and To-do are absent from that row. Reduced motion says Shown at once. The notch window stays closed.",
+      "status": "tested",
+      "evidence_link": "qa/feature-map.json F09.walkthrough-paths"
+    },
+    {
+      "id": "F42",
+      "capability": "Music-page walkthrough leaves the player alone",
+      "evidence": "proposed",
+      "implementation": "Sources/ZeusCore/Walkthrough/WalkthroughPaths.swift WalkthroughMusicPath",
+      "normal_test": "Tests/ZeusCoreTests/WalkthroughPathTests.swift musicJourneyDoesNotPlayAndOmitsNextOnChrome",
+      "failure_test": "Tests/ZeusCoreTests/WalkthroughPathTests.swift musicJourneyDoesNotPlayAndOmitsNextOnChrome",
+      "accessibility_test": "Tests/ZeusCoreTests/WalkthroughPathTests.swift musicJourneyDoesNotPlayAndOmitsNextOnChrome",
+      "measurement": "Chrome keeps Play and Open and leaves Next out. Idle keeps Play while nothing is playing. Shuffle and Lyrics are wrong clicks. App automation may be armed and is not executed. commandsIssued stays empty.",
+      "status": "tested",
+      "evidence_link": "qa/feature-map.json F09.walkthrough-paths"
+    },
+    {
+      "id": "F43",
+      "capability": "Whiteboard ink walkthrough waits for a mark and keeps the host closed",
+      "evidence": "proposed",
+      "implementation": "Sources/ZeusCore/Walkthrough/WalkthroughPaths.swift WalkthroughWhiteboardPath",
+      "normal_test": "Tests/ZeusCoreTests/WalkthroughPathTests.swift whiteboardJourneyKeepsEmptyGlassAndDoesNotOpenAPanel",
+      "failure_test": "Tests/ZeusCoreTests/WalkthroughPathTests.swift whiteboardJourneyKeepsEmptyGlassAndDoesNotOpenAPanel",
+      "accessibility_test": "Tests/ZeusCoreTests/WalkthroughPathTests.swift whiteboardJourneyKeepsEmptyGlassAndDoesNotOpenAPanel",
+      "measurement": "A pointer on the pen or on the glass adds no receipt. A mark shorter than 4 points stays on the ink step. A resulting-state observation of 4 points advances once. liveHostOpened stays false while WhiteboardGlassOverlay stays separate from the portable path.",
+      "status": "tested",
+      "evidence_link": "qa/feature-map.json F09.walkthrough-paths"
+    },
+    {
+      "id": "F44",
+      "capability": "HeyClicky ring click is guidance and is not a walkthrough receipt",
+      "evidence": "proposed",
+      "implementation": "Sources/ZeusCore/Walkthrough/WalkthroughPaths.swift WalkthroughHeyClickyPath",
+      "normal_test": "Tests/ZeusCoreTests/WalkthroughPathTests.swift heyClickyRingClickDoesNotBecomeAWalkthroughReceipt",
+      "failure_test": "Tests/ZeusCoreTests/WalkthroughPathTests.swift heyClickyRingClickDoesNotBecomeAWalkthroughReceipt",
+      "accessibility_test": "Tests/ZeusCoreTests/WalkthroughPathTests.swift heyClickyRingClickDoesNotBecomeAWalkthroughReceipt",
+      "measurement": "A point on the Share ring's far edge moves ringIndex and leaves the receipt list empty. The same revision cannot advance Copy. An authorized accessibility effect is not executed. PointerGuidePlan is not called from this path.",
+      "status": "tested",
+      "evidence_link": "qa/feature-map.json F09.walkthrough-paths"
     }
   ]
 }

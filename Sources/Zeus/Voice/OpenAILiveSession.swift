@@ -236,9 +236,10 @@ final class OpenAILiveController {
     @ObservationIgnored private var kokoroPlayer: AVAudioPlayer?
     @ObservationIgnored private var fallbackSpeaker: Speaker?
     @ObservationIgnored private var controllerGeneration: UInt64 = 0
+    @ObservationIgnored private var leaseToken: UInt64 = 0
     @ObservationIgnored private var responseInFlight = false
-    @ObservationIgnored private var inputTranscriptComplete = false
-    @ObservationIgnored private var outputTurnComplete = false
+    @ObservationIgnored private var inputTranscript = LiveTranscriptAssembly()
+    @ObservationIgnored private var outputTranscript = LiveTranscriptAssembly()
     @ObservationIgnored private var syntheticSilentSession = false
 
     init() {}
@@ -264,7 +265,9 @@ final class OpenAILiveController {
         }
         // Only one live voice backend holds audio I/O at a time.
         GeminiLiveController.shared.stop()
-        stop()
+        let claim = LiveVoiceBackendGate.shared.claim(.openAI)
+        leaseToken = claim.token
+        stop(releaseLease: false)
         controllerGeneration &+= 1
         let gen = controllerGeneration
 
@@ -283,8 +286,8 @@ final class OpenAILiveController {
         kokoroDispatchedSentences = []
         cancelRequestsSent = 0
         responseInFlight = false
-        inputTranscriptComplete = false
-        outputTurnComplete = false
+        inputTranscript = LiveTranscriptAssembly()
+        outputTranscript = LiveTranscriptAssembly()
         syntheticSilentSession = false
         sentenceChunker = SentenceChunker()
 
@@ -335,6 +338,8 @@ final class OpenAILiveController {
             callbacks: callbacks
         )
         if !started {
+            LiveVoiceBackendGate.shared.release(.openAI, token: leaseToken)
+            leaseToken = 0
             teardownIO()
             state = .error
             if statusMessage.hasPrefix("Connecting") {
@@ -350,19 +355,23 @@ final class OpenAILiveController {
         let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else { return .failure(ZeusMessageError("Nothing to send.")) }
         guard isRunning else { return .failure(ZeusMessageError("OpenAI Live is not running. Start it first.")) }
+        outputTranscript.beginUtterance()
         lastOutputTranscript = ""
-        outputTurnComplete = false
         sentenceChunker = SentenceChunker()
         liveSession.sendTextTurn(clean)
         return .success("Sent to OpenAI Live.")
     }
 
-    func stop() {
+    func stop(releaseLease: Bool = true) {
+        if releaseLease {
+            LiveVoiceBackendGate.shared.release(.openAI, token: leaseToken)
+            leaseToken = 0
+        }
         controllerGeneration &+= 1
         syntheticSilentSession = false
         responseInFlight = false
-        inputTranscriptComplete = false
-        outputTurnComplete = false
+        inputTranscript = LiveTranscriptAssembly()
+        outputTranscript = LiveTranscriptAssembly()
         liveSession.disconnect()
         teardownIO()
         state = .idle
@@ -372,6 +381,7 @@ final class OpenAILiveController {
     /// Processes one parsed Realtime event; exposed internally for deterministic unit tests.
     func handleEvent(_ event: LiveVoiceServerEvent, generation gen: UInt64) {
         guard controllerGeneration == gen else { return }
+        guard syntheticSilentSession || LiveVoiceBackendGate.shared.holds(.openAI) else { return }
         switch event {
         case .ready:
             guard state == .connecting else { return }
@@ -391,38 +401,24 @@ final class OpenAILiveController {
             }
         case .responseStarted:
             responseInFlight = true
+            outputTranscript.beginUtterance()
             lastOutputTranscript = ""
-            outputTurnComplete = false
             sentenceChunker = SentenceChunker()
         case .audioPCM24k(let data):
             responseInFlight = true
             guard activeOutputMode == .nativeAudio else { return }
             schedulePCM24k(data)
         case .inputTranscript(let text, let isFinal):
-            if isFinal {
-                lastInputTranscript = text
-                inputTranscriptComplete = true
-            } else {
-                if inputTranscriptComplete {
-                    lastInputTranscript = ""
-                    inputTranscriptComplete = false
-                }
-                lastInputTranscript += text
-            }
+            inputTranscript.applyOpenAI(text: text, isFinal: isFinal)
+            lastInputTranscript = inputTranscript.text
         case .outputTranscript(let delta):
             responseInFlight = true
-            if outputTurnComplete {
-                lastOutputTranscript = ""
-                outputTurnComplete = false
-            }
-            lastOutputTranscript += delta
+            outputTranscript.applyOpenAI(text: delta, isFinal: false)
+            lastOutputTranscript = outputTranscript.text
         case .outputText(let delta):
             responseInFlight = true
-            if outputTurnComplete {
-                lastOutputTranscript = ""
-                outputTurnComplete = false
-            }
-            lastOutputTranscript += delta
+            outputTranscript.applyOpenAI(text: delta, isFinal: false)
+            lastOutputTranscript = outputTranscript.text
             if activeOutputMode == .kokoro {
                 for sentence in sentenceChunker.feed(delta) {
                     enqueueKokoroSentence(sentence, generation: gen)
@@ -430,9 +426,9 @@ final class OpenAILiveController {
             }
         case .interrupted:
             flushPlayback(resumePlayer: true)
-            inputTranscriptComplete = false
+            inputTranscript.beginUtterance()
             lastInputTranscript = ""
-            outputTurnComplete = true
+            outputTranscript.closeUtterance()
             if responseInFlight {
                 responseInFlight = false
                 cancelRequestsSent += 1
@@ -441,7 +437,7 @@ final class OpenAILiveController {
         case .turnComplete:
             pendingPCMByte = nil
             responseInFlight = false
-            outputTurnComplete = true
+            outputTranscript.closeUtterance()
             if activeOutputMode == .kokoro, let tail = sentenceChunker.flush() {
                 enqueueKokoroSentence(tail, generation: gen)
             }
@@ -450,6 +446,8 @@ final class OpenAILiveController {
         case .notice(let note):
             statusMessage = note
         case .error(let message):
+            LiveVoiceBackendGate.shared.release(.openAI, token: leaseToken)
+            leaseToken = 0
             controllerGeneration &+= 1
             responseInFlight = false
             liveSession.disconnect()
@@ -473,15 +471,16 @@ final class OpenAILiveController {
         kokoroDispatchedSentences = []
         cancelRequestsSent = 0
         responseInFlight = false
-        inputTranscriptComplete = false
-        outputTurnComplete = false
+        inputTranscript = LiveTranscriptAssembly()
+        outputTranscript = LiveTranscriptAssembly()
         sentenceChunker = SentenceChunker()
         return controllerGeneration
     }
 
     private func enqueueKokoroSentence(_ sentence: String, generation gen: UInt64) {
-        let clean = sentence.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !clean.isEmpty else { return }
+        let clean = ResponseSanitizer.sanitize(sentence).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty, controllerGeneration == gen else { return }
+        guard syntheticSilentSession || LiveVoiceBackendGate.shared.holds(.openAI) else { return }
         kokoroDispatchedSentences.append(clean)
         guard !syntheticSilentSession, !Self.isSilentTestEnvironment() else { return }
         kokoroQueue.append(clean)

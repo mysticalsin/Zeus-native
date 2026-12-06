@@ -1903,5 +1903,85 @@ class SpokenProbeChromeLint(unittest.TestCase):
         self.assertEqual(spoken_probe_offenders(kept), [])
 
 
+PREFERRED_RECORD_MARKS = (
+    "RecordlyCaptureChrome.gridIdentifier",
+    "RecordlyCaptureChrome.detailIdentifier",
+    "RecordlyCaptureChrome.controlIdentifier",
+    "RecordlyCaptureChrome.column(for:",
+    "RecordlyCaptureChrome.result(editorOpen:",
+    "RecordlyCaptureChrome.headline(",
+    "RecordlyCaptureChrome.press(",
+    "struct RecordlyGrid",
+    "struct RecordlyFitOrScroll",
+    "struct RecordlySideColumn",
+    "struct RecordlyDetail",
+    "struct RecordlyWindowGrid",
+)
+
+SCROLLING_RECORD_MARKS = (
+    "record.captureSurface",
+    "struct RecordlyWindowList",
+    "struct RecordlyIdleColumn",
+    "struct RecordlyDisplayLegend",
+)
+
+
+def record_page_left_the_preferred_grid(text):
+    """The preferred Record page is a fixed grid. A scrolling source list is the regression."""
+    missing = [mark for mark in PREFERRED_RECORD_MARKS if mark not in text]
+    returned = [mark for mark in SCROLLING_RECORD_MARKS if mark in text]
+    return missing + returned
+
+
+class RecordPageGridLint(unittest.TestCase):
+    def test_record_page_keeps_the_preferred_fixed_grid(self):
+        record = (APP / "Recordly/RecordlyPage.swift").read_text(encoding="utf-8")
+        self.assertEqual(record_page_left_the_preferred_grid(record), [])
+        scrolling = "\n".join([
+            'accessibilityIdentifier("record.captureSurface")',
+            "struct RecordlyWindowList: View {}",
+            "struct RecordlyIdleColumn: View {}",
+        ])
+        self.assertTrue(record_page_left_the_preferred_grid(scrolling))
+
+
+class HeaderAndMonitorPreviewLint(unittest.TestCase):
+    def test_monitor_preview_and_header_chrome_are_wired(self):
+        page = (APP / "Recordly/RecordlyPage.swift").read_text(encoding="utf-8")
+        capture = page[page.index("private struct RecordlyCapture"): page.index("private struct RecordlyScroll")]
+        self.assertIn("localScreenPreviewID", capture)
+        self.assertIn("record.screenPreview", page)
+        self.assertIn("record.monitor", page)
+        navigation = (ROOT / "Sources/ZeusCore/Recordly/RecordlyRecordNavigation.swift").read_text(encoding="utf-8")
+        self.assertIn("RecordlyMonitorPreview.decide", navigation)
+        header = (APP / "TopBar/TopBarViews.swift").read_text(encoding="utf-8")
+        block = header[header.index("struct TopBarHeader"): header.index("private struct TabLabelBlur")]
+        self.assertIn("TopBarHeaderChrome.placement", block)
+        self.assertIn("topBar.openSettings()", block)
+        self.assertIn("NotchControllerBridge.dismissExplicitly()", block)
+        self.assertIn("MoreMenu.show(topBar: topBar)", block)
+        self.assertIn("control.glyph", block)
+        self.assertIn("glyph.opticalY", block)
+        self.assertIn("TopBarHeaderChrome.rimWidth", block)
+        self.assertIn("TopBarHeaderChrome.focusRingInset", block)
+        self.assertIn("scrollBounceBehavior(.basedOnSize, axes: .horizontal)", block)
+        settings = (APP / "Settings/GlanceSettingsWindow.swift").read_text(encoding="utf-8")
+        self.assertIn("SettingsWindowPlacement.origin", settings)
+        self.assertIn("SettingsChromeHostingView", settings)
+        self.assertIn("standardWindowButton", settings)
+        self.assertIn("SettingsWindowPlacement.yields", settings)
+        self.assertIn("SettingsWindowPlacement.mascotY", settings)
+        self.assertIn("SettingsWindowPlacement.wordmarkY", settings)
+        host = settings[settings.index("final class SettingsChromeHostingView"): settings.index("struct GlanceSettingsRoot")]
+        self.assertIn("return nil", host)
+        notch = (APP / "Notch/NotchView.swift").read_text(encoding="utf-8")
+        self.assertIn("OpenCapsuleClearance.measure", notch)
+        self.assertIn("fit.drop", notch)
+        self.assertIn("fit.pageFrameHeight", notch)
+        self.assertIn("RecordlyCaptureChrome.column(for:", page)
+        self.assertIn("SurfaceAffordance.spoken", page)
+        self.assertIn("SurfaceAffordance.fill", page)
+
+
 if __name__ == "__main__":
     unittest.main()

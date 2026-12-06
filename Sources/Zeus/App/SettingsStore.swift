@@ -81,6 +81,7 @@ final class SettingsStore {
         if !TopBarStyle.isSnapshot {
             HaloMigration.run(defaults: defaults)
             SystemHUDMigration.run(defaults: defaults)
+            SystemHUDMigration.retireNotchVolumeHUD(defaults: defaults)
             ScreenShareMigration.run(defaults: defaults)
         }
         for option in SettingsCatalog.all where option.state != .custom {

@@ -3,7 +3,7 @@ import Foundation
 /// A spoken face-presence check, and the cards drawn while Zeus answers it.
 ///
 /// The voice says the same status word the Privacy card shows.
-/// A saved face name stays off this card.
+/// A saved face name stays off this card. Face ID and local authentication stay their own ask.
 public enum FaceAsk {
     public static let unread = "I can't read face presence."
     public static let words = ["Off", "Needs camera", "Enrolling", "Watching", "Present", "Locked", "Paused", "Unavailable"]

@@ -38,11 +38,25 @@
       "group": "presentation"
     },
     {
+      "id": "portable-speech-cues",
+      "kind": "portable",
+      "tier": "contract",
+      "scope": "Fake playback clock and cue scheduler for phrase-aligned speech. No audio device, display, or live speech provider.",
+      "group": "speech-cues"
+    },
+    {
       "id": "portable-explain-showcase",
       "kind": "portable",
       "tier": "contract",
       "scope": "An explain request produces spoken sentences and a talk-draw plan on the existing drawing schema. A Tesla-fly explain schedules a ring, an arrow, ink, and cards, and arms those sentences on the voice path in the same turn. No model, no capture, no AppKit renderer.",
       "group": "explain-showcase"
+    },
+    {
+      "id": "portable-assistant-delivery",
+      "kind": "portable",
+      "tier": "contract",
+      "scope": "Master HeyClicky-like matrix, proposed timing budgets, parity refusal, and the clock seam. PR 947 landed on main and its voice-visual suite is not re-run here. PR 949 landed on main and its guidance suite is not re-run here. Other sibling suites are not re-run. No device, recording, or permission proof.",
+      "group": "assistant-delivery"
     },
     {
       "id": "portable-recordly-geometry",
@@ -401,7 +415,7 @@
       "kind": "portable",
       "tier": "contract",
       "group": "buddy",
-      "scope": "Actual companion pointing, flight and coordinate math; Linux Foundation geometry shim, no native display or renderer proof."
+      "scope": "Actual companion pointing, flight and coordinate math, the gold mic-bar gate, and the three-second post-task clear. Linux Foundation geometry shim, no native display or renderer proof."
     },
     {
       "id": "portable-right-option-hold",
@@ -457,7 +471,7 @@
       "kind": "portable",
       "tier": "contract",
       "group": "assistant-guidance",
-      "scope": "Screenshot walkthrough verification, approval and app-control gates, scene snapshot save/load/conflict, and memory, job, routine, and result-card records. No overlay, capture, microphone, network, or live app control."
+      "scope": "Screenshot walkthrough verification, synthetic AX and UI-state observations, approval and app-control gates, scene snapshot save/load/conflict, and memory, job, routine, and result-card records. No overlay, capture, microphone, network, live Accessibility, VoiceOver, Totos run, or live app control."
     },
     {
       "id": "portable-mac-utilities",
@@ -719,14 +733,28 @@
       "kind": "portable",
       "tier": "contract",
       "group": "voice-visual",
-      "scope": "t89u visual-scene JSON, validator, and reducer, plus a sample fake clock. No overlay, no TTS, no capture, no reference-recording parity."
+      "scope": "t89u visual-scene JSON, validator, and reducer, plus a sample fake clock, general explain scheduling, and whiteboard stroke adoption/callout placement with the glass session. No window, no TTS, no capture, no reference-recording parity."
+    },
+    {
+      "id": "portable-whiteboard-overlay",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "whiteboard-overlay",
+      "scope": "Glass whiteboard session: clear board fill, click-through except ink and the tool chip, reference tools, arc-length reveal, reduced motion, undo, persistence, and the overlay-local projection handed to the explanation scene. No native window, capture, speech clock, or device acceptance."
     },
     {
       "id": "portable-roadster-visuals",
       "kind": "portable",
       "tier": "contract",
       "group": "roadster-visuals",
-      "scope": "Section 13 visual rules, a general ExplainSceneBuilder for arbitrary explanation requests, and Roadster fixture A as the golden regression. The builder and the fixture share ExplainScenePlayer and the same path, arrow, card, and highlight primitives. No new geometry kind, no TalkDraw fork, no URL fetch, no live provider, no SceneKit, no capture, and no hardware frame-time claim."
+      "scope": "Section 13 visual rules, a general ExplainSceneBuilder for arbitrary explanation requests, and Roadster fixture A as the golden regression. The builder and the fixture share ExplainScenePlayer and the same path, arrow, card, and highlight primitives. No new geometry kind, no TalkDraw fork, no URL fetch, no live provider, no capture, and no hardware frame-time claim. The overlay-clock policy admits a bounded snapshot or rejects it, and a host failure is a flat projection. This group does not execute SceneKit, RealityKit, or a shader."
+    },
+    {
+      "id": "portable-composer-outline",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "composer-outline",
+      "scope": "Coordinate contract across imagePixel, normalized, displayLogical, desktop, windowLocal, overlay, accessibility, and scene spaces; passive click-through and bounded hit-target overlay policies; capture exclusion; live/vision/labeled-mock composer grounding; and Golden Fixture B outline/pill geometry and motion. No native window, Accessibility IPC, or capture hardware."
     },
     {
       "id": "native-ExplanationAudioTests",
@@ -1391,6 +1419,21 @@
       "suite": "KokoroWhisperOpenAILiveAppTests",
       "file": "Tests/ZeusAppTests/KokoroWhisperOpenAILiveAppTests.swift",
       "scope": "Isolated DictationSettings WhisperKit & engineForVoice defaults, OpenAILiveController synthetic Kokoro sentence-streaming & barge-in flush, stale generation rejection, fail-closed idle sendText, and KokoroWorker modelDir override. No network, Keychain, or audio hardware."
+    },
+    {
+      "id": "native-ComposerOutlineOverlayTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "ComposerOutlineOverlayTests",
+      "file": "Tests/ZeusAppTests/ComposerOutlineOverlayTests.swift",
+      "scope": "Own-process non-activating transparent click-through guidance panels and bounded hit panels on a synthetic display, screen-share exclusion, and Theme.cardRadius parity with ComposerOutlineFixture. No physical screen, capture, or message send."
+    },
+    {
+      "id": "portable-windows-path",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "windows-path",
+      "scope": "Shared support-folder layout for a Mac home and a Windows roaming app-data root. The macOS app target, its Package.swift executable, and Apple-only transports are not in this package. Not a tip-exact pass of any other commit."
     }
   ],
   "features": [
@@ -1618,6 +1661,43 @@
             {
               "file": "Tests/ZeusCoreTests/LinkCleanTests.swift",
               "function": "aNonLinkIsLeftAlone"
+            }
+          ]
+        },
+        {
+          "id": "F01.murmur-hold-sound",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "A hold that starts Murmur listening plays the bundled Murmur file Sources/Zeus/Sounds/StartClassic.m4a. Press-to-toggle keeps the Settings page cue. The hold does not open the volume HUD.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/TaskSurfaceDismissTests.swift",
+              "function": "holdCommandListenStartPlaysTheBundledMurmurSound"
+            }
+          ]
+        },
+        {
+          "id": "F01.murmur-hold-polish",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "A hold that starts Murmur listening plays the bundled StartClassic file shaped to Crystal peak without its silent tail, respects sound/meeting/mute/None gates, and caps hot/near-silent cues cleanly.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/TaskSurfaceDismissTests.swift",
+              "function": "holdCommandListenStartPlaysTheBundledMurmurSound"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TaskSurfaceDismissTests.swift",
+              "function": "aHotOrNearSilentHoldCueStaysWithinTheLevelCap"
+            }
+          ]
+        },
+        {
+          "id": "F01.murmur-ambient",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "A hold that is listening plays the running_loop ambient bed at half the clamped dictation cue volume while respecting dictation sounds, sound feedback, meeting mode, and output mute gates.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/MurmurAmbientAndMusicIconTests.swift",
+              "function": "aMutedHoldSkipsTheAmbientBedAndTheClassicFiles"
             }
           ]
         }
@@ -3190,6 +3270,25 @@
           ]
         },
         {
+          "id": "F08.capture-chrome",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "Record start, stop and saving stay distinct. While a capture is running the live capsule replaces the options, and a saved clip opens the editor and returns source navigation to the grid. The control stays in the side column. No capture, microphone or window.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/RecordlyRecordNavigationTests.swift",
+              "function": "startStopAndSavingStayDistinct"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/RecordlyRecordNavigationTests.swift",
+              "function": "runningReplacesOptionsWithLiveFeedback"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/RecordlyRecordNavigationTests.swift",
+              "function": "aSavedClipOpensTheEditorAndReturnsToTheGrid"
+            }
+          ]
+        },
+        {
           "id": "F08.color-words",
           "check": "portable-color-words",
           "acceptance": "A supplied red is hex, rgb, hsl and SwiftUI words. White and black stay neutral. A channel outside 0 to 255 is refused. No screen is read.",
@@ -3205,6 +3304,25 @@
             {
               "file": "Tests/ZeusCoreTests/ColorWordsTests.swift",
               "function": "aChannelOutsideZeroTo255IsRefused"
+            }
+          ]
+        },
+        {
+          "id": "F08.monitor-preview",
+          "check": "portable-recordly-geometry",
+          "acceptance": "One click on a monitor selects that display and asks for its local screen still. A locked capture opens only the display already selected. A double click is not this rule.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/RecordlyMonitorPreviewTests.swift",
+              "function": "monitorClickShowsThatDisplaysLocalStill"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/RecordlyMonitorPreviewTests.swift",
+              "function": "monitorClickWhileChoosingIsLockedShowsOnlyTheSelectedDisplay"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/RecordlyMonitorPreviewTests.swift",
+              "function": "aDoubleClickIsNotTheMonitorPreviewRule"
             }
           ]
         }
@@ -3250,6 +3368,97 @@
             {
               "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
               "function": "unscopedAccessibilityDoesNotRun"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
+              "function": "aVerifiedActionAfterAWrongClickAdvancesOnce"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
+              "function": "aVerifiedClickDuringPermissionRecoveryDoesNotAdvance"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
+              "function": "aVerifiedClickDuringAWindowChangeDoesNotAdvance"
+            }
+          ]
+        },
+        {
+          "id": "F09.walkthrough-ax-ui",
+          "check": "portable-assistant-guidance",
+          "acceptance": "A synthetic accessibility event or resulting UI-state change advances a walkthrough once. A wrong click, a scroll, or a window change does not. A stale capture, a stale accessibility ref, or a control that moved to another display is grounded again and does not advance until the new capture is verified. A pointer inside the control is not a click. A point on another display, including a display with a negative origin, does not hit. VoiceOver is given the text alternative. Reduce Motion from the device is immediate. A live Totos run and VoiceOver on a Mac are not claimed.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift",
+              "function": "anAccessibilityPressAdvancesExactlyOnce"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift",
+              "function": "aRepeatedPressDoesNotAdvanceTheNextStep"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift",
+              "function": "aResultingStateChangeAdvancesOnce"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift",
+              "function": "aPointerInsideTheControlDoesNotAdvance"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift",
+              "function": "aWrongClickDoesNotAdvance"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift",
+              "function": "aScrollDoesNotAdvanceAClickStep"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift",
+              "function": "aWindowChangeDoesNotAdvance"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift",
+              "function": "aStaleCaptureRegroundsBeforeAVerifiedPress"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift",
+              "function": "aMoveToAnotherDisplayRegroundsWithoutAdvancing"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift",
+              "function": "aStaleAccessibilityRefRegroundsByRoleAndLabel"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift",
+              "function": "aNegativeOriginDisplayAcceptsOnlyItsOwnPress"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift",
+              "function": "voiceOverUsesTheTextAlternative"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift",
+              "function": "reduceMotionFromTheDeviceIsImmediate"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift",
+              "function": "anAmbiguousControlDoesNotAdvance"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift",
+              "function": "permissionDenialAndDisappearanceDoNotAdvance"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift",
+              "function": "aVerifiedPressAfterAWrongClickAdvancesOnce"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift",
+              "function": "anUnobservedStepDoesNotInventAClick"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift",
+              "function": "aDeviceJourneyStaysPutUntilTheRegroundedPress"
             }
           ]
         },
@@ -3358,8 +3567,24 @@
         {
           "id": "F09.buddy",
           "check": "portable-buddy",
-          "acceptance": "Display moves rebase in-flight and arrived targets consistently; reduced motion reveals the full label immediately.",
+          "acceptance": "Display moves rebase in-flight and arrived targets consistently; reduced motion reveals the full label immediately. The gold mic bars stay off in silence and after the listen ends, a repeated level does not flash them, and Playing beside Zeus clears about three seconds after a task when Always On is off.",
           "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/MicIndicatorTests.swift",
+              "function": "yellowBarsStayOffInSilenceAndAfterTheListenEnds"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MicIndicatorTests.swift",
+              "function": "aRepeatedLevelDoesNotFlashTheYellowBars"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/PostTaskStatusClearTests.swift",
+              "function": "aFinishedMessageLeavesInThreeSeconds"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/PostTaskStatusClearTests.swift",
+              "function": "playingWithZeusClearsWhenAlwaysOnIsOff"
+            },
             {
               "file": "Tests/ZeusCoreTests/CompanionPointingTests.swift",
               "function": "movingDisplayDuringFlightKeepsLandingAndPointingAtTheSameTarget"
@@ -3371,6 +3596,14 @@
             {
               "file": "Tests/ZeusCoreTests/CompanionPointingTests.swift",
               "function": "reducedMotionShowsTheWholeUnicodeLabelAtArrival"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/PostTaskStatusClearTests.swift",
+              "function": "aFlyingOrReturningGuideIsNotIdledWhenExplainFinishes"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/PostTaskStatusClearTests.swift",
+              "function": "stuckChromeWaitsOutAFlightThenClearsPlaying"
             }
           ]
         },
@@ -3465,6 +3698,10 @@
             {
               "file": "Tests/ZeusCoreTests/Wave5UtilitiesTests.swift",
               "function": "maintenanceModelsParsePortsBrewLeftoversAndSparkleAppcast"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/Wave2UtilitiesTests.swift",
+              "function": "automaticFanRestoreClearsModeAndForceBitAndHeatRefusesManualRPM"
             }
           ]
         },
@@ -3513,7 +3750,7 @@
         {
           "id": "F09.voice-visual-scene",
           "check": "portable-voice-visual",
-          "acceptance": "A t89u visualCue decodes only known fields, kinds, and operations. A sequence gap, a conflicting duplicate, a nonfinite number, an unknown operation, a URL asset, and a chart with no values do not change the scene. An assistant patch of a user-owned object is refused. A wire upsert cannot mint or escalate owner user, so clear and cancel do not keep that mark. An event past the byte limit is refused. Clearing the turn scope keeps a user mark and a persistent mark. Cancellation drops later cues. The fake clock advances only by samples: a phrase starts at its sample boundary, pause holds the playhead, a late cue reports lateness, and a cancelled generation drops the cue. A bare why question is not a local explain, so a speculative brain run can revise it; explain why still draws. This does not play audio, draw a window, or measure HeyClicky.",
+          "acceptance": "A t89u visualCue decodes only known fields, kinds, and operations. A sequence gap, a conflicting duplicate, a nonfinite number, an unknown operation, a URL asset, and a chart with no values do not change the scene. An assistant patch of a user-owned object is refused. A wire upsert cannot mint or escalate owner user, so clear and cancel do not keep that mark. An event past the byte limit is refused. Clearing the turn scope keeps a user mark and a persistent mark. Cancellation drops later cues. The fake clock advances only by samples: a phrase starts at its sample boundary, pause holds the playhead, a late cue reports lateness, and a cancelled generation drops the cue. A bare why question is not a local explain, so a speculative brain run can revise it; explain why still draws. An explain that is not the Roadster, composer, or Tesla-fly fixture schedules each cue at the playback-clock millisecond of its phrase, and the overlay marks for that phrase become visible at the same playhead. A ring-only draft still gains an arrow, ink, and a card on those spoken phrases. Placeholder milliseconds are not the clock. This does not play audio, draw a window, or measure HeyClicky.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/VoiceVisualSceneTests.swift",
@@ -3570,6 +3807,57 @@
             {
               "file": "Tests/ZeusCoreTests/VoiceVisualExplainTests.swift",
               "function": "aModelDraftBecomesTheSceneAndGroundingReplacesItsTarget"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceVisualExplainTests.swift",
+              "function": "aNonFixtureExplainSchedulesCuesAndMarksOnThePlaybackClock"
+            }
+          ]
+        },
+        {
+          "id": "F09.whiteboard-strokes",
+          "check": "portable-voice-visual",
+          "acceptance": "Freehand, sticky, and shape strokes are cases on the t89u scene kind list. An assistant frame, an assistant freehand stroke, a user sticky, and a persistent shape share one scene. Clearing the turn drops the assistant turn marks and keeps the user sticky and the persistent shape. A user append replaces the assistant stroke; a later assistant patch of that id is refused and the scene is unchanged. A one-point stroke, a zero-length stroke, an oversized point list, a URL sticky, a rectangle without a size, a zero-length line, a collinear triangle, and an unknown kind are rejected. Stroke reveal follows the sample clock: a 400 ms stroke is partway through at 100 ms, the next phrase's stroke is still waiting, pause holds the playhead, seek back restores the prefix, and a 100 ms or 900 ms reveal is clamped into 300...500 ms. Reduced motion shows the finished stroke at the cue time. Barge-in drops the turn stroke, keeps the user mark and the persistent mark, and a cancelled clock does not wipe that persistent reveal. A late pulse is obsolete. An unresolved phrase cue is labeled staticFallback and is not word sync. The handoff media times are the phrase starts in seconds for SpeechCueSession.scheduleCue. A snapshot round-trips objects, reveal, and the event log. An unknown version, an oversized file, and a symlink are refused. The same strokes adopt onto the #956 glass session: freehand is ink, a sticky is a card, a rectangle is a rectangle, a user stroke stays locked when an assistant copy arrives, and empty glass stays click-through with a clear fill. Labels, badges, and pills keep that session's callout placement and hit test. While text is editing, empty glass still ignores the pointer and is not the key window. The editor hit can stay key. The harness report keeps measured fill, chip area, and motion. A future cue stays off the glass until its sample, then the host trims the ink. A wire upsert that names owner user is refused for freehand, sticky, and shape, and an assistant wire mark is stored as assistant. A local user stroke still uses applyUserStroke. This does not open an NSPanel, call a live CueScheduler type, play audio, or measure HeyClicky.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/WhiteboardSceneTests.swift",
+              "function": "freehandStickyAndShapeShareOneSceneWithAnExplainDrawFrame"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WhiteboardSceneTests.swift",
+              "function": "aUserStrokeSurvivesAnAssistantPatch"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WhiteboardSceneTests.swift",
+              "function": "aWireUpsertCannotMintAUserOwnedFreehandStickyOrShape"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WhiteboardSceneTests.swift",
+              "function": "malformedWhiteboardStrokesAreRejected"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WhiteboardSceneTests.swift",
+              "function": "voiceAndDrawStayOnOneSampleClock"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WhiteboardSceneTests.swift",
+              "function": "reducedMotionAndBargeInKeepPersistentUserMarks"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WhiteboardSceneTests.swift",
+              "function": "aLatePulseIsSkippedAndStaticFallbackIsLabeled"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WhiteboardSceneTests.swift",
+              "function": "aWhiteboardSceneRoundTripsAndABadFileDoesNot"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WhiteboardSceneTests.swift",
+              "function": "whiteboardStrokesAdoptOntoTheGlassOverlay"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WhiteboardSceneTests.swift",
+              "function": "glassHostKeepsCalloutsPassThroughAndHarnessMeasures"
             }
           ]
         },
@@ -4139,6 +4427,14 @@
               "function": "cardContentReportsWorldAndCaptionSizeForPlacement"
             },
             {
+              "file": "Tests/ZeusCoreTests/ExplanationCardPlacementTests.swift",
+              "function": "cardPlacementStaysBelowTheOpenHomePanelAndALoweredNotch"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplanationCardPlacementTests.swift",
+              "function": "overlayRenderBudgetIsCappedAndDoesNotSweepOrMultisample"
+            },
+            {
               "file": "Tests/ZeusCoreTests/ExplanationPlaybackTests.swift",
               "function": "replayRebuildMatchesTheIncrementalCache"
             },
@@ -4176,6 +4472,14 @@
             {
               "file": "Tests/ZeusCoreTests/ListeningModeTests.swift",
               "function": "aWriteIsReadBackBeforeReady"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CanopyDropReadoutTests.swift",
+              "function": "aBlankIdSaysBlankEvenOverAProtectedCueAndANoteKeepsTheThreeScalars"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CanopySlotTests.swift",
+              "function": "theSlotDropReadoutMatchesThePolicyAndOmitsTheName"
             }
           ]
         },
@@ -4515,6 +4819,10 @@
             {
               "file": "Tests/ZeusAppTests/ExplanationRendererTests.swift",
               "function": "nativeSceneRejectsMalformedGeometryAndReadOnlyModeNeverEmitsKeyboardEdits"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ExplanationRendererTests.swift",
+              "function": "overlayBudgetClearsTheBackgroundAndDropsMultisamplingWithoutAClock"
             }
           ]
         },
@@ -5557,9 +5865,24 @@
           ]
         },
         {
+          "id": "F09.whiteboard-overlay",
+          "check": "portable-whiteboard-overlay",
+          "acceptance": "Empty glass stays click-through while a capturing tool is armed. Mouse-down on that glass does not enter drawing or accept clicks until the pointer travels into a stroke. A click that does not move leaves the glass armed and click-through. Text still places on mouse-up.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/WhiteboardOverlayTests.swift",
+              "function": "glassBoardHasNoFillAndEmptySpacePassesClicks"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WhiteboardOverlayTests.swift",
+              "function": "emptyGlassMouseDownWhileArmedStaysClickThroughUntilTheStrokeMoves"
+            }
+          ]
+        },
+        {
           "id": "F09.roadster-visuals",
           "check": "portable-roadster-visuals",
-          "acceptance": "ExplainSceneBuilder turns an arbitrary explanation into path, arrow, card, and highlight marks on ExplainScenePlayer. A lever request does not reuse the Roadster script. Golden fixture A still distinguishes a ramp jump from a hypothetical hover. The car, ground, ramp, ballistic arc, ramp-jump label, hover label, downward airflow, and the upward reaction arrow plus its label appear in speech order on the stub playback clock. A follow-up scales only the upward arrow. A user hide blocks a stale model patch. Section 13 covers click-through points and rings, frames that do not cover text, resize-stable paths, curved and straight arrowheads, collision-aware pills, heading cards, charts with units and provenance, licensed photos with a failure label, generated images that require consent, shaded 3D primitives, and guidance marks that do not perform an action. No geometry kind is added. Pause, seek, and buffering hold the stub clock. Interrupt cancels later cues and keeps the ramp. A hover card scales in and the thrust label fades in on the clock. RoadsterAlignmentReport records phrase-plus-fixture-word-marks and that the live provider was not run. SceneKit, URL fetch, and reference-recording parity are not claimed.",
+          "acceptance": "ExplainSceneBuilder turns an arbitrary explanation into path, arrow, card, and highlight marks on ExplainScenePlayer. A lever request does not reuse the Roadster script. Golden fixture A still distinguishes a ramp jump from a hypothetical hover. The car, ground, ramp, ballistic arc, ramp-jump label, hover label, downward airflow, and the upward reaction arrow plus its label appear in speech order on the stub playback clock. A follow-up scales only the upward arrow. A user hide blocks a stale model patch. Section 13 covers click-through points and rings, frames that do not cover text, resize-stable paths, curved and straight arrowheads, collision-aware pills, heading cards, charts with units and provenance, licensed photos with a failure label, generated images that require consent, shaded 3D primitives, and guidance marks that do not perform an action. No geometry kind is added. Pause, seek, and buffering hold the stub clock. Interrupt cancels later cues and keeps the ramp. A hover card scales in and the thrust label fades in on the clock. RoadsterAlignmentReport records phrase-plus-fixture-word-marks and that the live provider was not run. SceneKit, URL fetch, and reference-recording parity are not claimed. Section 13 F21 admits box, sphere, cylinder, cone, and a thin box as a plane on the overlay clock, with a label and the fixed two-light camera window. A script, shader, mesh, or out-of-range camera is rejected. A renderer failure draws the flat marks and does not advance the clock. The portable group does not execute SceneKit or RealityKit.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
@@ -5604,6 +5927,167 @@
             {
               "file": "Tests/ZeusCoreTests/ExplainSceneBuilderTests.swift",
               "function": "anArbitraryRequestBuildsTheSamePrimitivesAsTheRoadsterFixture"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/OverlayClock3DTests.swift",
+              "function": "aSafePrimitiveIsAdmittedOnTheOverlayClock"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/OverlayClock3DTests.swift",
+              "function": "aShaderScriptMeshOrOutOfRangeCameraIsRejected"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/OverlayClock3DTests.swift",
+              "function": "aRendererFailureFallsBackToFlatMarksWithoutAdvancingTheClock"
+            }
+          ]
+        },
+        {
+          "id": "F09.composer-outline",
+          "check": "portable-composer-outline",
+          "acceptance": "Coordinate conversions round-trip across imagePixel, normalized, displayLogical, desktop, windowLocal, overlay, accessibility, and scene spaces without mixing backing scale and delivered pixels. Passive overlays stay click-through and bounded hit targets own only their rects. Composer grounding hugs the Message Zeus field within budget, clears when covered, scrolled, moved, or stale, keeps labeled mocks non-actionable, and synchronizes reveal trim to phrase onset or Reduced Motion.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/GuidanceCoordinateContractTests.swift",
+              "function": "deliveredPixelsDoNotUseBackingScale"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GuidanceCoordinateContractTests.swift",
+              "function": "aMarkThatCrossesDisplaysIsSplitByEachScale"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GuidanceOverlayPolicyTests.swift",
+              "function": "boundedHitsOwnOnlyTheirRect"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GuidanceOverlayPolicyTests.swift",
+              "function": "clearingATurnKeepsAUserMark"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ComposerOutlineFixtureTests.swift",
+              "function": "outlineHugsTheComposerInsideTheBudgetAndDoesNotSend"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ComposerOutlineFixtureTests.swift",
+              "function": "aCoveredScrolledOrMovedWindowClearsAndAFollowUpKeepsOnlyWhenAsked"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ComposerOutlineFixtureTests.swift",
+              "function": "theStrokeWaitsForTheSpokenPhraseAndAMissingClockIsAStaticFallback"
+            }
+          ]
+        },
+        {
+          "id": "F09.composer-outline-native",
+          "check": "native-ComposerOutlineOverlayTests",
+          "acceptance": "Own-process guidance panels stay transparent, click-through, non-activating, and excluded from capture; bounded hit targets receive separate small panels on their converted desktop rects; and Theme.cardRadius matches ComposerOutlineFixture.controlCornerRadiusPt.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/ComposerOutlineOverlayTests.swift",
+              "function": "theFullScreenPanelIsClickThroughAndTheHitPanelIsOnlyItsRect"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ComposerOutlineOverlayTests.swift",
+              "function": "theComposerCornerRadiusMatchesTheFixtureConstant"
+            }
+          ]
+        },
+        {
+          "id": "F09.walkthrough-paths",
+          "check": "portable-assistant-guidance",
+          "acceptance": "Synthetic top-bar, music, whiteboard, and HeyClicky walkthrough paths advance once per verified observation, refuse pointers, short whiteboard strokes, and ring clicks as receipts, and never run a player script or open a live host.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughPathTests.swift",
+              "function": "topbarJourneyAdvancesOncePerVerifiedTab"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughPathTests.swift",
+              "function": "musicJourneyDoesNotPlayAndOmitsNextOnChrome"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughPathTests.swift",
+              "function": "whiteboardJourneyKeepsEmptyGlassAndDoesNotOpenAPanel"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughPathTests.swift",
+              "function": "heyClickyRingClickDoesNotBecomeAWalkthroughReceipt"
+            }
+          ]
+        },
+        {
+          "id": "F09.overlay-sample-clock",
+          "check": "portable-roadster-visuals",
+          "acceptance": "OverlaySampleClock admits explanation steps on ElevenLabs and System word/phrase sample boundaries, holds on pause/buffering/unavailable timing, drops stale generations on barge-in, and falls back to static layout without timing.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/OverlaySampleClockTests.swift",
+              "function": "providerWordMarksAdmitEachStepOnThatSample"
+            }
+          ]
+        },
+        {
+          "id": "F09.explain-walkthrough-capture",
+          "check": "portable-voice-visual",
+          "acceptance": "Explain and walkthrough share a capture-and-share privacy gate that strips secrets and hidden Zeus chrome, rejects stale capture revisions, verifies once per control, and never attaches image pixels or requests Screen Recording.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/ExplainWalkthroughCaptureShareTests.swift",
+              "function": "aSecretOrHiddenZeusWordStaysOutOfTheShare"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplainWalkthroughCaptureShareTests.swift",
+              "function": "aCurrentCaptureVerifiesOnceAndAStaleCaptureDoesNot"
+            }
+          ]
+        },
+        {
+          "id": "F09.explain-overlay-capture",
+          "check": "portable-explain-showcase",
+          "acceptance": "ExplainOverlayCapture moves the subject ring onto a matching granted non-secret OCR word when draw-on-screen consent and Screen Recording are active, clamps coordinates, enforces capture revisions, and stays conceptual otherwise.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/ExplainOverlayCaptureTests.swift",
+              "function": "aGrantedLineMovesTheSubjectRingOntoThatWord"
+            }
+          ]
+        },
+        {
+          "id": "F09.live-mark-accessibility",
+          "check": "portable-roadster-visuals",
+          "acceptance": "LiveMarkAccessibility names marks the live overlay draws, omits hidden marks and empty drawings, distinguishes guidance from actions, notes reduced motion once, refuses invented charts, and names pointing rings and screen ink strokes.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/LiveMarkAccessibilityTests.swift",
+              "function": "liveMarksNameTheRoadsterLabelsWithoutAdvancing"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/LiveMarkAccessibilityTests.swift",
+              "function": "aHiddenMarkAndAnEmptyDrawingSayNothing"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/LiveMarkAccessibilityTests.swift",
+              "function": "guidanceNamesTheGestureAndDoesNotPerformIt"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/LiveMarkAccessibilityTests.swift",
+              "function": "reducedMotionSaysShownAtOnceOnce"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/LiveMarkAccessibilityTests.swift",
+              "function": "aRefusedChartDoesNotInventValues"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/LiveMarkAccessibilityTests.swift",
+              "function": "aMissingPhotoSaysItIsUnavailable"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/LiveMarkAccessibilityTests.swift",
+              "function": "repeatedDescriptionsAreSpokenOnce"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/LiveMarkAccessibilityTests.swift",
+              "function": "screenPinsKeepTheirLabelsAndARingOrInkIsNamed"
             }
           ]
         }
@@ -7807,6 +8291,89 @@
           ]
         },
         {
+          "id": "F11.speech-cue-clock",
+          "check": "portable-speech-cues",
+          "acceptance": "A fake playback clock fires phrase cues inside the 50 ms absolute-error budget, keeps the first mark inside 100 ms and phrase onset inside 250 ms, and freezes, buffers, seeks, drops frames, skips obsolete pulses, and invalidates a generation on barge-in. Live 120 ms speech-to-cue error is not measured here.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/SpeechCueSchedulerTests.swift",
+              "function": "fakeClockCueErrorStaysInsideTheFiftyMillisecondBudget"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SpeechCueSchedulerTests.swift",
+              "function": "firstVisibleMarkLandsWithinOneHundredMilliseconds"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SpeechCueSchedulerTests.swift",
+              "function": "phraseOnsetFiresWithinTwoHundredFiftyMilliseconds"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SpeechCueSchedulerTests.swift",
+              "function": "pauseFreezesPlayheadAndResumeContinues"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SpeechCueSchedulerTests.swift",
+              "function": "bufferingDoesNotAdvanceVisualsPastAudibleAudio"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SpeechCueSchedulerTests.swift",
+              "function": "aDroppedFrameEvaluatesCurrentStateWithoutReplaying"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SpeechCueSchedulerTests.swift",
+              "function": "bargeInInvalidatesTheOldGenerationAndKeepsPersistentCues"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SpeechCueSchedulerTests.swift",
+              "function": "fixtureScriptSpeaksPhraseMarksAndFiresCuesTogether"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SpeechCueSchedulerTests.swift",
+              "function": "reducedMotionKeepsOrderWithoutTravel"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SpeechCueSchedulerTests.swift",
+              "function": "outputLatencyHoldsVisualsUntilTheSoundIsHeard"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SpeechCueSchedulerTests.swift",
+              "function": "deviceChangeRestartsTheTimelineWithoutDroppingPersistentCues"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SpeechCueSchedulerTests.swift",
+              "function": "phraseSampleCountsResolveTheNextCue"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SpeechCueSchedulerTests.swift",
+              "function": "echoFromTheSpeakerIsNotUserSpeech"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SpeechCueSchedulerTests.swift",
+              "function": "timingReportMarksAShortSamplePreliminary"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SpeechCueSchedulerTests.swift",
+              "function": "speechDrawClockFollowsThePlayheadAndFreezesWithoutIt"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SpeechCueSchedulerTests.swift",
+              "function": "seekFrameStaysInsideRetainedAudio"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SpeechCueSchedulerTests.swift",
+              "function": "speakerAndMicLevelsShareOneScale"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SpeechCueSchedulerTests.swift",
+              "function": "anyExplainScriptUsesTheSamePhraseClock"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SpeechCueSchedulerTests.swift",
+              "function": "bargeInClockAndEchoStayOnTheLiveListenPath"
+            }
+          ]
+        },
+        {
           "id": "F11.ptt-indicator",
           "check": "native-ZeusCoreTests",
           "acceptance": "While push to talk is held, a pure model drives a top-bar light and a round mark inside the existing notch panel. Hold is not a toggle. The held flag is copied in the same call that sets it, so a short hold is not lost waiting for the avatar feed. The level clamps the ring. Reduce Motion is static with no pulse and is never given a default. Release leaves listening inside one frame and is idle after 150 ms with no clock. An error leaves no clock. VoiceOver hears Listening or Stopped listening once per transition. The SwiftUI drawing is Mac-pending.",
@@ -7846,6 +8413,128 @@
             {
               "file": "Tests/ZeusCoreTests/PTTIndicatorTests.swift",
               "function": "theHoldReachesTheIndicatorInTheSameSample"
+            }
+          ]
+        },
+        {
+          "id": "F11.heyclicky-product-delivery",
+          "check": "portable-assistant-delivery",
+          "acceptance": "The master matrix lists F01 through F38, refuses a matched or observed-reference row, and keeps F38 blocked. The Roadster stub clock cannot become the delivery clock. Proposed fake-clock, acknowledgement, and frame budgets fail closed, and a sample under ten stays preliminary. An unauthorized parity study stays unmeasured, and ten annotated repetitions still do not claim a clone. Generated images, camera-for-screen, and Zeus Desk stay off. Hardening cannot pass while reference parity is unmeasured. The delivery record has ten sections and an observed pass string does not clear blocked rows.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
+              "function": "matrixListsEveryRequiredFeature"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
+              "function": "noRowClaimsParityOrAMatch"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
+              "function": "whiteboardIsPresentAndDeskStaysHeld"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
+              "function": "aStubClockCannotBecomeTheDeliveryClock"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
+              "function": "fakeClockCueErrorMeetsTheFiftyMillisecondBudget"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
+              "function": "aFiftyOneMillisecondSeriesFailsTheBudget"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
+              "function": "aSmallSampleIsPreliminary"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
+              "function": "parityWithoutAuthorizationIsUnmeasured"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
+              "function": "tenRepetitionsStayMeasurementsWithoutACloneClaim"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
+              "function": "generatedImagesStayOffWithoutConsent"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
+              "function": "hardeningCannotPassWhileParityIsUnmeasured"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
+              "function": "buildingBlocksLeaveUnselectedPackagesOut"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
+              "function": "deliveryRecordCoversTheTenSections"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
+              "function": "anObservedPassDoesNotClearBlockedRows"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
+              "function": "specSectionsTwentyTwoThroughTwentySevenAreAddressed"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
+              "function": "theMeasurementHookKeepsFixtureResultsOffTheDevicePercentile"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
+              "function": "referenceParityRowMustStayBlocked"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
+              "function": "generalExplainIsRequiredAndTheGoldenFixturesAreNotTheProduct"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
+              "function": "totosAndMacHostsStayUnmeasured"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
+              "function": "aGeneralExplainSubjectStaysRequired"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
+              "function": "anUnattestedPathStaysUnmeasured"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
+              "function": "tenEmptyTakesStayUnmeasured"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
+              "function": "sceneProtocolLandedOnMainAndWasNotRerun"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
+              "function": "guidanceLandedOnMainAndWasNotRerun"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
+              "function": "aPreliminaryStudyDoesNotFinishSectionNineOrPhaseEight"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
+              "function": "aStudyWithoutSystemAudioConsentStaysUnmeasured"
+            }
+          ]
+        },
+        {
+          "id": "F11.voice-pipeline-seam",
+          "check": "portable-regressions",
+          "acceptance": "Superseded voice turns drop cleanly without draining the next capture or sending stale text to the model or speaker, and live backends serialize via LiveVoiceBackendGate.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/VoicePipelineSeamTests.swift",
+              "function": "aFinalTranscriptReachesTheModelOnlyWhileItsTurnIsCurrent"
             }
           ]
         }
@@ -7973,6 +8662,84 @@
             {
               "file": "Tests/ZeusCoreTests/AgentChoiceDismissTests.swift",
               "function": "anotherSessionsChoiceLeavesThisPopupUp"
+            }
+          ]
+        },
+        {
+          "id": "F12.icon-strip",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "Open-notch icons share one capsule, equal gaps fill the bar, and the last icon uses the same selection spring as the first. A fitting-size probe stays compact so Settings, Close and More keep their trailing hit targets. On a hardware notch the capsule drops about 2% of the display height so it clears the camera housing, and Music plus Today, Calendar, To-do and Weather use Home's selected card surface.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/TopBarIconStripTests.swift",
+              "function": "iconsSpanTheOpenBarWithEqualGapsPastTheOldCluster"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TopBarIconStripTests.swift",
+              "function": "theLastIconGrowsWithTheSameSpringAsTheFirst"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TopBarIconStripTests.swift",
+              "function": "aFittingProbeStaysCompactAndATightBarKeepsTheLastIconInside"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TopBarIconStripTests.swift",
+              "function": "dailyTabsStayOnTheSameStripAsThePrimaryLogos"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/OpenPanelFitTests.swift",
+              "function": "theOpenCapsuleDropsTwoPercentBelowAHardwareNotch"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/OpenPanelFitTests.swift",
+              "function": "aNotchlessDisplayAndAMissingHeightDoNotDropTheCapsule"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/OpenPanelFitTests.swift",
+              "function": "musicAndTheTrailingDailyPagesUseHomesGrayedPanel"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/OpenPanelFitTests.swift",
+              "function": "anApprovalShrinksThePageBeforeYieldingTheNotchDropAndStaysInsideTheWindow"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/RecordButtonAffordanceTests.swift",
+              "function": "aGrayedIdleButtonMatchesMusicSelectionAndDoesNotMove"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/RecordButtonAffordanceTests.swift",
+              "function": "theCaptureControlAndMusicUnknownModeReadTheSameGray"
+            }
+          ]
+        },
+        {
+          "id": "F12.header-chrome",
+          "check": "portable-recordly-geometry",
+          "acceptance": "Settings and Close stay inside the open notch at a full hit size with optical glyph alignment and focus ring clearance, the Settings window's close button stays below the notch band and yields traffic-light hits, and Music/Record share one neutral surface affordance.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/TopBarHeaderChromeTests.swift",
+              "function": "settingsAndCloseStayInsideTheOpenNotch"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TopBarHeaderChromeTests.swift",
+              "function": "settingsWindowCloseStaysBelowTheNotch"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TopBarHeaderChromeTests.swift",
+              "function": "headerGlyphsAndSidebarIdentityClearTheirChromeBounds"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SurfaceAffordanceTests.swift",
+              "function": "selectedFillIsTheTopBarCapsule"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SurfaceAffordanceTests.swift",
+              "function": "recordingRedIsOnlyTheLiveStopSquare"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SurfaceAffordanceTests.swift",
+              "function": "aSeekableLineShowsThePlayhead"
             }
           ]
         }
@@ -8120,6 +8887,18 @@
             {
               "file": "Tests/ZeusCoreTests/ScribeMuteReadSchedulerTests.swift",
               "function": "blockedReadersCannotKeepStaleEvidenceFreshOrLetLateUnmutedReplaceNewerMute"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AlertSurfaceFitTests.swift",
+              "function": "anIdlePillAlertCoversTheLiftedGlassAndTheRowKeepsItsWords"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AlertSurfaceFitTests.swift",
+              "function": "aHardwareNotchAndAWingedPillKeepTheBarAndTheLiftStaysBelowTheBody"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AlertSurfaceFitTests.swift",
+              "function": "aLongAlertEndsOnAWordAndTheActionWordsStillFit"
             }
           ]
         },
@@ -9046,6 +9825,53 @@
           ]
         },
         {
+          "id": "F13.music-bar-and-volume-hud",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "The closed music bar stays up while a shown track is paused, its control is play/pause, and a hardware notch or pill takes the pointer on that bar's body and nowhere outside it. A volume change does not open a notch HUD even when the stored switch reads on or a debug force is set, and retiring that switch turns a stored on value off once. Brightness and keyboard backlight still follow their switches.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/MusicBarTransportTests.swift",
+              "function": "musicBarStaysWhileATrackIsPaused"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MusicBarTransportTests.swift",
+              "function": "musicBarHidesWithoutATrackOrWhenWingsAreOff"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MusicBarTransportTests.swift",
+              "function": "musicBarCommandIsPlayPause"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MusicBarTransportTests.swift",
+              "function": "aClosedScriptStillSendsPlayPauseAsAMediaKey"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MusicBarTransportTests.swift",
+              "function": "mediaKeyPressUsesThePlayNextAndPreviousCodes"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/NotchFootprintTests.swift",
+              "function": "theMusicBarTakesThePointerOnAHardwareNotchAndThePill"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/NotchFootprintTests.swift",
+              "function": "theMusicBarDoesNotTakeThePointerOutsideItsBody"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SystemHUDTests.swift",
+              "function": "notchVolumeHUDStaysOffEvenWhenTheSwitchReadsOn"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SystemHUDTests.swift",
+              "function": "brightnessHUDStillFollowsItsSwitch"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SystemHUDTests.swift",
+              "function": "retiringTheNotchVolumeHUDTurnsAStoredOnSwitchOff"
+            }
+          ]
+        },
+        {
           "id": "F13.closed-wings-notch",
           "check": "native-ClosedWingsNotchTests",
           "acceptance": "At a 220 x 38 notch the laid-out left and right wing frames and their content never intersect the centred notch rectangle for long hint, copied, track, permission, volume, mascot, music and Scribe ticker cues. Layout evidence in an owned window; not device proof.",
@@ -9844,6 +10670,10 @@
             {
               "file": "Tests/ZeusAppTests/NotchDebugAnimatorTests.swift",
               "function": "volumeHudUsesWingsSpringTiming"
+            },
+            {
+              "file": "Tests/ZeusAppTests/NotchDebugAnimatorTests.swift",
+              "function": "volumeAndMuteLeaveTheNotchDark"
             }
           ]
         },
@@ -9902,6 +10732,17 @@
             {
               "file": "Tests/ZeusAppTests/AboutPageTests.swift",
               "function": "githubLinkIsThePublicRepo"
+            }
+          ]
+        },
+        {
+          "id": "F13.music-icon-gray",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "Muted Music icon and album artwork use MusicIconTone.grayedOpacity (0.55) while selected unmuted tabs stay full white and unselected tabs keep their unified strip state.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/MurmurAmbientAndMusicIconTests.swift",
+              "function": "aMutedOrUnselectedMusicIconUsesTheGrayedNote"
             }
           ]
         }
@@ -10230,6 +11071,29 @@
           "acceptance": "Developer ID signature+secure timestamp+runtime, accepted notarization, stapled app/DMG, Gatekeeper clean-machine launch and rollback; exact app/DMG hashes, licenses/assets/version and commercial gating settled.",
           "cases": [],
           "id": "S06.3"
+        },
+        {
+          "id": "S06.4",
+          "check": "portable-windows-path",
+          "acceptance": "The shared support layout puts a Mac home under Library/Application Support/Zeus and a Windows roaming root under Zeus with backslashes. The same interior names are used on both. The readout does not speak the path. This does not build the macOS app target and it is not a tip-exact pass of any other commit.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/ZeusPathLayoutTests.swift",
+              "function": "macOSSupportStaysUnderLibraryApplicationSupport"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ZeusPathLayoutTests.swift",
+              "function": "windowsSupportIsTheRoamingZeusFolder"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ZeusPathLayoutTests.swift",
+              "function": "sharedInteriorNamesMatchOnBothHosts"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ZeusPathLayoutTests.swift",
+              "function": "theReadoutDoesNotSpeakEitherPath"
+            }
+          ]
         }
       ]
     },

@@ -8,7 +8,10 @@ import ZeusCore
 /// The real closed-bar wings in an owned window at the owner's notch (220 x 38). Each wing and its content is read
 /// back as laid out and must stay clear of the centred notch rectangle. Synthetic cues and a synthetic Scribe
 /// controller only: no device, permission, capture or user input is involved. Hosted: see qa/closed-loop/native_app_host.py.
-@MainActor @Suite("Closed wings clear the notch", .inNativeHost)
+/// Serialized: `ClosedWings.kind` reads `AvatarStatus.shared` (and the recording singletons). The mascot
+/// case pins a non-idle avatar, whose extra wing width is 14 pt. A parallel music measurement was sampling
+/// that pin, so the two wings differed by 14 pt and the album tile sat outside the left wing.
+@MainActor @Suite("Closed wings clear the notch", .inNativeHost, .serialized)
 struct ClosedWingsNotchTests {
     private static let notch = CGSize(width: 220, height: 38)
     private static let shoulder: CGFloat = 8
@@ -140,11 +143,17 @@ struct ClosedWingsNotchTests {
     }
 
     @Test func theMusicWingsStayClearOfTheNotch() async throws {
+        let avatar = AvatarStatus.shared
+        let pinned = avatar.pinned
+        avatar.pinned = .idle
+        defer { avatar.pinned = pinned }
         let model = topBar {
             $0.liveMusicWings = true
             $0.nowPlaying = NowPlaying(player: .music, title: "Title", artist: "Artist", album: "Album",
                                        isPlaying: true, duration: 200, position: 10)
         }
+        // Sample the width only after the idle pin. A non-idle avatar replaces music and adds 14 pt per wing.
+        #expect(ClosedWings.kind(of: model) == .music)
         try await check("music", extra: ClosedWings.extraWidth(for: model)) { gap in
             ClosedWings(topBar: model, notchGap: gap).frame(height: Self.notch.height)
         }

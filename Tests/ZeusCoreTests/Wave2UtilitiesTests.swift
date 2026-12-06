@@ -10,6 +10,8 @@ struct Wave2UtilitiesTests {
         #expect(FanControlPolicy.validatedHelperArguments(fanIndex: 0, targetRPM: 300, minRPM: 1200, maxRPM: 5800) == ["set-rpm", "0", "1200"])
         #expect(FanControlPolicy.validatedHelperArguments(fanIndex: -1, targetRPM: 3000, minRPM: 1200, maxRPM: 5800) == nil)
         #expect(FanControlPolicy.validatedHelperArguments(fanIndex: 8, targetRPM: 3000, minRPM: 1200, maxRPM: 5800) == nil)
+        #expect(FanControlPolicy.automaticRestoreArguments(fanIndex: 3) == ["set-auto", "3"])
+        #expect(FanControlPolicy.automaticRestoreArguments(fanIndex: 8) == nil)
         #expect(FanControlPolicy.parseSafetyCutoffC("92°C") == 92)
         #expect(FanControlPolicy.parseSafetyCutoffC("bad") == 95)
         for preset in FanControlPolicy.Preset.allCases {
@@ -128,5 +130,23 @@ struct Wave2UtilitiesTests {
         #expect(HeadphoneQuiet.parseCeiling("20%") == 0.2)
         let drop = HeadphoneQuiet.drop(symbol: "headphones", name: "AirPods", current: "0.35", ceiling: 0.2)
         #expect(drop?.unit == 0.2)
+    }
+
+    @Test func automaticFanRestoreClearsModeAndForceBitAndHeatRefusesManualRPM() {
+        #expect(FanControlPolicy.automaticRestoreWrites == ["mode-auto", "clear-force-bit"])
+        #expect(FanControlPolicy.manualEngageWrites == ["mode-manual", "set-force-bit", "target-rpm"])
+        #expect(FanControlPolicy.releaseSucceeded(modeWriteOK: true, forceMaskWriteOK: false))
+        #expect(FanControlPolicy.releaseSucceeded(modeWriteOK: false, forceMaskWriteOK: true))
+        #expect(!FanControlPolicy.releaseSucceeded(modeWriteOK: false, forceMaskWriteOK: false))
+        #expect(FanControlPolicy.manualTargetMayBeWritten(modeWriteOK: false, forceMaskWriteOK: true))
+        #expect(!FanControlPolicy.manualTargetMayBeWritten(modeWriteOK: false, forceMaskWriteOK: false))
+        #expect(!FanControlPolicy.forceMaskWriteAllowed(readOK: false))
+        #expect(FanControlPolicy.forceMaskWriteAllowed(readOK: true))
+        #expect(FanControlPolicy.helperHeatBackstopC == 95)
+        #expect(FanControlPolicy.helperCommand(requestedRPM: true, proximityC: 95) == .setAuto)
+        #expect(FanControlPolicy.helperCommand(requestedRPM: true, proximityC: 94.9) == .setRPM)
+        #expect(FanControlPolicy.helperCommand(requestedRPM: true, proximityC: nil) == .setRPM)
+        #expect(FanControlPolicy.helperCommand(requestedRPM: true, proximityC: .nan) == .setRPM)
+        #expect(FanControlPolicy.helperCommand(requestedRPM: false, proximityC: 120) == .setAuto)
     }
 }

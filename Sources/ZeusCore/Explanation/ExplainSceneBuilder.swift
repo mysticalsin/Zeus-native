@@ -358,14 +358,22 @@ public struct ExplainScenePlayer: Equatable, Sendable {
     public var clock: FixturePlaybackClock
     public var reduceMotion: Bool
     public var staticFallback: Bool
+    /// When set, cue onsets come from provider samples instead of fixture phrase durations.
+    public var liveSchedule: [CueScheduleEntry]?
     public private(set) var interruptedAt: Double?
 
     public init(plan: ExplainScenePlan, clock: FixturePlaybackClock = .init(), reduceMotion: Bool = false,
-                staticFallback: Bool = false) {
+                staticFallback: Bool = false, liveSchedule: [CueScheduleEntry]? = nil) {
         self.plan = plan
         self.clock = clock
         self.reduceMotion = reduceMotion
         self.staticFallback = staticFallback
+        self.liveSchedule = liveSchedule
+    }
+
+    /// Copies a sample-aligned clock, including pause and buffering.
+    public mutating func adopt(_ sample: PlaybackClockSample) {
+        clock.install(sample)
     }
 
     public mutating func interrupt() {
@@ -373,7 +381,8 @@ public struct ExplainScenePlayer: Equatable, Sendable {
     }
 
     public func schedule() throws -> [CueScheduleEntry] {
-        try ExplainCueScheduler.schedule(events: plan.events, phrases: plan.phrases, alignment: plan.alignment,
+        if let liveSchedule { return liveSchedule }
+        return try ExplainCueScheduler.schedule(events: plan.events, phrases: plan.phrases, alignment: plan.alignment,
                                  staticFallback: staticFallback)
     }
 

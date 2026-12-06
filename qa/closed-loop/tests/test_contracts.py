@@ -532,6 +532,59 @@ class EvidenceContractTests(unittest.TestCase):
             package = portable.prepare(Path(directory), "polyglot", platform_name="darwin")
             self.assertIn('platforms: [.macOS("14.2")]', (package / "Package.swift").read_text())
 
+    def test_windows_path_package_omits_the_macos_floor_and_the_app_target(self):
+        portable = runner.portable_module()
+        share = self._windows_share()
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+            package = portable.prepare(output / "win", "windows-path", platform_name="win32")
+            text = (package / "Package.swift").read_text()
+            self.assertNotIn('platforms: [.macOS("14.2")]', text)
+            self.assertNotIn('.executable(name: "Zeus"', text)
+            manifest = c.load(package / "validation-manifest.json")
+            self.assertEqual(manifest["platform"], "win32")
+            sources = [row["source"] for row in manifest["files"]]
+            self.assertEqual(sources, [
+                "Sources/ZeusCore/ZeusPaths.swift",
+                "Tests/ZeusCoreTests/ZeusPathLayoutTests.swift",
+                "Tests/ZeusCoreTests/ZeusPathReadoutTests.swift",
+            ])
+            self.assertEqual(share.windows_package_rejects(text, sources), [])
+            darwin = portable.prepare(output / "mac", "windows-path", platform_name="darwin")
+            self.assertIn('platforms: [.macOS("14.2")]', (darwin / "Package.swift").read_text())
+            with self.assertRaises(ValueError):
+                portable.prepare(output / "refused", "polyglot", platform_name="win32")
+
+    def test_windows_share_markers_match_the_app_package_and_the_doc(self):
+        share = self._windows_share()
+        markers = share.mac_os_only_markers()
+        self.assertIn("Sources/Zeus", markers)
+        self.assertIn("FluidAudio", markers)
+        self.assertNotIn("Sources/ZeusCore", markers)
+        package = share.production_package_text()
+        self.assertIn('platforms: [.macOS("14.2")]', package)
+        self.assertIn('.executable(name: "Zeus", targets: ["Zeus"])', package)
+        for marker in ("ZeusFling", "ZeusObjCGuard", "ZeusWhisperKit", "CZeusVisual", "FluidAudio"):
+            self.assertIn(marker, package)
+        self.assertEqual(share.shared_source(), "Sources/ZeusCore/ZeusPaths.swift")
+        self.assertIn("bin", share.shared_interior_names())
+        doc = (c.ROOT / "docs/WINDOWS-BUILD.md").read_text()
+        self.assertIn("tip_exact_pass", doc)
+        self.assertIn("Soft digests are void", doc)
+        self.assertIn("Pull request 754", doc)
+        self.assertIn("Sources/ZeusCore/ZeusPaths.swift", doc)
+        self.assertIn("%APPDATA%\\Zeus", doc)
+        self.assertIn("does not record a tip-exact PASS", doc)
+        self.assertNotIn("tip-exact PASS of f808aa66 stands", doc)
+
+    def _windows_share(self):
+        import importlib.util
+        path = c.ROOT / "qa/windows-build/share.py"
+        spec = importlib.util.spec_from_file_location("zeus_windows_share", path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
     def test_mac_geometry_excerpts_preserve_their_required_framework_import(self):
         portable = runner.portable_module()
         for group, original in [("presentation", "Mac/AXSnapshot.swift"),
@@ -643,12 +696,80 @@ class PortableRetryTests(unittest.TestCase):
         row, calls, kept = self.run_portable([swift_log(["one", "two"])])
         self.assertEqual((row["status"], calls, kept), ("passed", 1, ["test.log"]))
 
-    def test_a_log_that_stays_incomplete_stops_at_the_attempt_limit(self):
+    def test_parameterized_swift_testing_log_is_complete(self):
+        log = (
+            "✔ Test plainCase() passed after 0.001 seconds.\n"
+            "✔ Test parameterizedCase(_:) with 7 test cases passed after 0.003 seconds.\n"
+            "✔ Test run with 2 tests in 1 suite passed after 0.01 seconds.\n"
+        )
+        self.assertTrue(c.swift_log_complete(log))
+        count, suites, functions = c.swift_summary(log, 0)
+        self.assertEqual((count, suites, functions), (2, 1, ["parameterizedCase", "plainCase"]))
+
+    def test_a_log_that_stays_incomplete_stops_at_the_attempt_limit_and_is_not_a_pass(self):
         lossy = swift_log(["one", "two"], lost=("two",))
         row, calls, _ = self.run_portable([lossy])
         self.assertEqual(calls, self.ATTEMPT_LIMIT)
-        # The structured results (PR #7) are the evidence: they keep the case the console log kept dropping.
-        self.assertEqual(row["passed_functions"], ["one", "two"])
+        self.assertEqual(row["status"], "failed")
+        self.assertIn("incomplete", row.get("reason", ""))
+        self.assertNotEqual(row.get("passed_functions"), ["one", "two"])
+
+    def test_a_recorded_failure_is_not_replaced_by_a_later_pass(self):
+        failed = "✘ Test one() recorded an issue: expected value\n✘ Test run with 1 test in 1 suite failed after 0.1 seconds.\n"
+        passed = swift_log(["one"])
+        calls = []
+        def execute(command, log, timeout, environment=None):
+            log.write_text(failed if not calls else passed)
+            calls.append(command)
+            return 0, 0.1
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+            def prepare(folder, group, **keywords):
+                package = Path(folder) / "package"
+                package.mkdir(exist_ok=True)
+                return package
+            portable = SimpleNamespace(prepare=prepare)
+            definition = {"id": "portable-synthetic", "kind": "portable", "scope": "Synthetic.", "group": "synthetic"}
+            with patch.object(runner, "execute", side_effect=execute), patch("builtins.print"):
+                row = runner.run_check(definition, SimpleNamespace(mode="development", jobs=1, timeout=5), output, portable)
+        self.assertEqual((row["status"], len(calls)), ("failed", 1))
+        self.assertNotIn("passed", row["status"])
+
+    def test_a_structured_failure_is_not_retried_into_a_later_pass(self):
+        lossy = swift_log(["one", "two"], lost=("two",))
+        calls = []
+
+        def execute(command, log, timeout, environment=None):
+            failed = not calls
+            log.write_text(lossy if failed else swift_log(["one", "two"]))
+            xunit = c.swift_testing_xunit_path(log.parent / "results.xml")
+            if failed:
+                xunit.write_text(
+                    '<?xml version="1.0"?><testsuites><testsuite name="T" tests="1" failures="1" errors="0" skipped="0">'
+                    '<testcase classname="S" name="one()" time="0.1"><failure message="flake">no</failure></testcase>'
+                    "</testsuite></testsuites>")
+            else:
+                xunit.write_text(
+                    '<?xml version="1.0"?><testsuites><testsuite name="T" tests="2" failures="0" errors="0" skipped="0">'
+                    '<testcase classname="S" name="one()" time="0.1"/>'
+                    '<testcase classname="S" name="two()" time="0.1"/>'
+                    "</testsuite></testsuites>")
+            calls.append(command)
+            return 0, 0.1
+
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+
+            def prepare(folder, group, **keywords):
+                package = Path(folder) / "package"
+                package.mkdir(exist_ok=True)
+                return package
+
+            portable = SimpleNamespace(prepare=prepare)
+            definition = {"id": "portable-synthetic", "kind": "portable", "scope": "Synthetic.", "group": "synthetic"}
+            with patch.object(runner, "execute", side_effect=execute), patch("builtins.print"):
+                row = runner.run_check(definition, SimpleNamespace(mode="development", jobs=1, timeout=5), output, portable)
+        self.assertEqual((row["status"], len(calls)), ("failed", 1))
 
     def test_a_failing_run_is_never_retried(self):
         failed = "✘ Test one() recorded an issue: expected value\n✘ Test run with 1 test in 1 suite failed after 0.1 seconds.\n"
@@ -676,10 +797,13 @@ class NativeBuildBarrierTests(unittest.TestCase):
                  "scope": "Synthetic runner control-flow fixture only.", "suite": name,
                  "file": "Tests/ZeusAppTests/" + name + ".swift"} for name in ["FirstTests", "SecondTests", "ThirdTests"]]
 
-    def run_matrix(self, output, build_code=0, failed_suite=None):
+    def run_matrix(self, output, build_code=0, failed_suite=None, visual_code=0):
         commands = []
         def execute(command, log, timeout, environment=None):
             commands.append(command)
+            if command == runner.VISUAL_LIBRARY_COMMAND:
+                log.write_text("build-visual-lib: up to date\n" if visual_code == 0 else "error: visual library build failed\n")
+                return visual_code, 0.05
             if command[1] == "build":
                 log.write_text("error: synthetic compiler failure\n" if build_code else "Build complete! (0.1s)\n")
                 return build_code, 0.1
@@ -701,10 +825,68 @@ class NativeBuildBarrierTests(unittest.TestCase):
             runner.run_checks(self.definitions(), SimpleNamespace(mode="full", jobs=2, timeout=10), output, None, result)
         return result, commands
 
+    def test_native_budget_stays_above_the_hosted_core_module(self):
+        self.assertEqual(runner.command_timeout(SimpleNamespace(timeout=1800)), 1800)
+        self.assertEqual(runner.command_timeout(SimpleNamespace(timeout=10), native=True), 10)
+        self.assertEqual(runner.command_timeout(SimpleNamespace(timeout=10, native_timeout=3600), native=True), 3600)
+        workflow = (c.ROOT / ".github/workflows/build.yml").read_text()
+        feature = workflow.split("\n  feature-map:\n", 1)[1].split("\n  required-checks:\n", 1)[0]
+        self.assertIn("\n    timeout-minutes: 180\n", feature)
+        self.assertIn(
+            'python3 qa/closed-loop/run.py --mode "$ZEUS_FEATURE_MODE" --jobs 4 --native-timeout 3600 '
+            '--output "$RUNNER_TEMP/zeus-results/feature-map"',
+            feature,
+        )
+        self.assertLess(feature.index("path: .build"), feature.index("qa/closed-loop/run.py"))
+        self.assertIn("~/Library/Caches/org.swift.swiftpm", feature)
+        seen = []
+
+        def execute(command, log, timeout, environment=None):
+            seen.append((command[1], timeout))
+            if command[1] == "scripts/build-visual-lib.sh":
+                log.write_text("visual library ready\n")
+                return 0, 0.1
+            if command[1] == "build":
+                log.write_text("Build complete! (0.1s)\n")
+                return 0, 0.1
+            log.write_text("not a suite\n")
+            return 1, 0.1
+
+        args = SimpleNamespace(mode="full", jobs=2, timeout=10, native_timeout=3600)
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+            result = {"checks": [], "source_snapshot_sha256": "a" * 64}
+            with patch.object(runner.platform, "system", return_value="Darwin"), \
+                 patch.object(runner, "snapshot", return_value={"sha256": "a" * 64}), \
+                 patch.object(runner, "execute", side_effect=execute), patch("builtins.print"), \
+                 patch.object(runner.native, "validate_discovery_receipt", return_value={}):
+                runner.run_checks(self.definitions()[:1], args, output, None, result)
+            self.assertEqual(seen[:2], [("scripts/build-visual-lib.sh", 3600), ("build", 3600)])
+            self.assertGreaterEqual(len(seen), 4)
+            self.assertTrue(all(timeout == 3600 for _, timeout in seen))
+
+            def prepare(folder, group, **keywords):
+                package = Path(folder) / "package"
+                package.mkdir(exist_ok=True)
+                return package
+
+            portable_seen = []
+
+            def portable_execute(command, log, timeout, environment=None):
+                portable_seen.append(timeout)
+                log.write_text("not a suite\n")
+                return 1, 0.1
+
+            with patch.object(runner, "execute", side_effect=portable_execute), patch("builtins.print"):
+                runner.run_check(
+                    {"id": "portable-synthetic", "kind": "portable", "scope": "Synthetic.", "group": "synthetic"},
+                    args, output, SimpleNamespace(prepare=prepare))
+            self.assertEqual(portable_seen, [10])
+
     def test_failed_common_build_blocks_every_native_suite_without_executing_tests(self):
         with tempfile.TemporaryDirectory() as directory:
             result, commands = self.run_matrix(Path(directory), build_code=1)
-            self.assertEqual(commands, [["swift", "build", "--build-tests", "--jobs", "2"]])
+            self.assertEqual(commands, [runner.VISUAL_LIBRARY_COMMAND, ["swift", "build", "--build-tests", "--jobs", "2"]])
             self.assertEqual(result["native_build"]["status"], "failed")
             self.assertEqual(len(result["checks"]), 3)
             for check in result["checks"]:
@@ -715,10 +897,11 @@ class NativeBuildBarrierTests(unittest.TestCase):
     def test_one_runtime_failure_keeps_its_failure_and_runs_remaining_suites(self):
         with tempfile.TemporaryDirectory() as directory:
             result, commands = self.run_matrix(Path(directory), failed_suite="SecondTests")
-            self.assertEqual(len(commands), 4)
+            self.assertEqual(len(commands), 5)
             self.assertEqual(result["native_build"]["status"], "passed")
+            self.assertEqual(result["native_build"]["command"], ["swift", "build", "--build-tests", "--jobs", "2"])
             self.assertEqual([c["status"] for c in result["checks"]], ["passed", "failed", "passed"])
-            self.assertEqual(["--skip-build" in command for command in commands], [False, True, True, True])
+            self.assertEqual(["--skip-build" in command for command in commands], [False, False, True, True, True])
             self.assertNotIn("blocker", result["checks"][1])
 
     def test_native_artifacts_allow_an_aliased_output_root_but_reject_redirected_children(self):
@@ -748,6 +931,17 @@ class NativeBuildBarrierTests(unittest.TestCase):
                                        SimpleNamespace(mode="full", jobs=2, timeout=10), output, None, result["native_build"])
             execute.assert_not_called()
             self.assertEqual((row["status"], row["blocker"], row["command"]), ("blocked", "native-build", []))
+
+    def test_visual_library_failure_blocks_the_compiler_before_swift(self):
+        with tempfile.TemporaryDirectory() as directory:
+            result, commands = self.run_matrix(Path(directory), visual_code=1)
+            self.assertEqual(commands, [runner.VISUAL_LIBRARY_COMMAND])
+            self.assertEqual(result["native_build"]["status"], "failed")
+            self.assertEqual(result["native_build"]["command"], [])
+            self.assertIn("visual library command exited 1", result["native_build"]["reason"])
+            self.assertEqual(len(result["checks"]), 3)
+            for check in result["checks"]:
+                self.assertEqual((check["status"], check["blocker"], check["command"]), ("blocked", "native-build", []))
 
     def test_development_or_linux_never_attempts_a_native_build(self):
         for mode, host in [("development", "Darwin"), ("full", "Linux")]:

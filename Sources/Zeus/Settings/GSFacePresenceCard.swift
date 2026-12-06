@@ -6,6 +6,12 @@ enum FacePresenceSetVoice {
     @MainActor static var speakSet: () -> Void = {}
 }
 
+/// Face ID and local authentication speak that macOS has no Face ID and Zeus stores no login password.
+/// Nothing is read from the Keychain and nothing unlocks.
+enum FaceAuthVoice {
+    @MainActor static var speakAuth: () -> Void = {}
+}
+
 /// The enroll button speaks Enroll, and whether Delete is on a saved face. Nothing is enrolled or deleted.
 enum EnrollButtonVoice {
     @MainActor static var speakEnroll: () -> Void = {}

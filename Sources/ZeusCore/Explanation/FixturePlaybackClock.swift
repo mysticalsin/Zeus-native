@@ -65,4 +65,12 @@ public struct FixturePlaybackClock: Equatable, Sendable {
         guard next.isFinite else { return }
         sample.presentationTime = next
     }
+
+    /// Replaces the sample outright. `OverlaySampleClock` uses this so the player
+    /// admits drawings at a provider sample time. Pause and buffering are kept.
+    public mutating func install(_ sample: PlaybackClockSample) {
+        guard sample.presentationTime.isFinite, sample.presentationTime >= 0,
+              sample.rate.isFinite, sample.rate > 0, sample.rate <= 4 else { return }
+        self.sample = sample
+    }
 }

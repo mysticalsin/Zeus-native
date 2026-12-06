@@ -129,11 +129,13 @@ class AXCrashReportTests(unittest.TestCase):
         os.utime(path, (moment, moment))
         return path
 
-    def run_main(self):
+    def run_main(self, *, capture=True):
         validate, verify = ax.validate_original, ax.verify_unchanged
+        sink = redirect_stdout(io.StringIO()) if capture else redirect_stdout(sys.stdout)
         with patch.object(ax, "require_hosted_mac"), patch.object(ax.Path, "home", return_value=self.home), \
              patch.object(ax, "validate_original", side_effect=lambda path: validate(path, self.repo)), \
-             patch.object(ax, "verify_unchanged", side_effect=lambda context, path: verify(context, path, self.repo)):
+             patch.object(ax, "verify_unchanged", side_effect=lambda context, path: verify(context, path, self.repo)), \
+             sink:
             return ax.main(["--evidence", str(self.evidence), "--output", str(self.output)])
 
     def test_hosted_mac_and_restored_motion_environment_are_required(self):
@@ -370,7 +372,7 @@ class AXCrashReportTests(unittest.TestCase):
             path = self.write_report(body=body)
             console = io.StringIO()
             with redirect_stdout(console):
-                self.assertEqual(self.run_main(), 1)
+                self.assertEqual(self.run_main(capture=False), 1)
             result = json.loads((self.output / "result.json").read_text())
             self.assertEqual(result["phase"], phase)
             self.assertIn("phase=" + phase, console.getvalue())
@@ -382,7 +384,7 @@ class AXCrashReportTests(unittest.TestCase):
         self.save_receipt()
         console = io.StringIO()
         with redirect_stdout(console):
-            self.assertEqual(self.run_main(), 1)
+            self.assertEqual(self.run_main(capture=False), 1)
         self.assertIn("phase=provenance", console.getvalue())
         self.assertFalse(self.output.exists())
 

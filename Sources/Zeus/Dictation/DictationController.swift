@@ -127,6 +127,12 @@ final class DictationTurnOwnership {
         if turn == generation { active = nil }
     }
 
+    /// The speech session this turn opened, while that turn is still current.
+    func speechSession(for turn: UInt64) -> Int? {
+        guard let active, active.generation == turn, turn == generation else { return nil }
+        return active.speechSessionID
+    }
+
     func accepts(sessionID: Int, generation turn: UInt64) -> Bool {
         DictationPartialUpdateGate.accepts(
             queuedSpeechSessionID: sessionID, queuedControllerGeneration: turn,
@@ -405,6 +411,8 @@ final class DictationController {
         }
         hotkey.start()
         DictationCuePlayer.prepare()
+        MurmurHoldPlayer.shared.preload()
+        InstalledTalkCuePlayer.shared.preload()
         speech.onLevel = { [weak self] level in
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.topBar.pushDictationLevel(level) } }
         }
@@ -432,31 +440,20 @@ final class DictationController {
     private func handleDictationKeyPress() -> Bool {
         switch effectiveBehavior.actionOnPress(isDictating: topBar.isDictating) {
         case .begin:
-            let classic = MurmurHoldCue.playsClassicFiles(effectiveBehavior)
-            if classic { InstalledTalkCuePlayer.shared.playStart() }
             begin(pageCue: MurmurHoldCue.playsPageCue(effectiveBehavior))
-            if classic, !flow.isListening {
-                InstalledTalkCuePlayer.shared.playEnd()
-                pageCueEnabled = true
-            }
+            if !flow.isListening { endClassicHold() }
             return flow.isListening
         case .finish:
-            if MurmurHoldCue.playsClassicFiles(effectiveBehavior) {
-                InstalledTalkCuePlayer.shared.playEnd()
-            }
             finish()
-            pageCueEnabled = true
+            endClassicHold()
             return true
         }
     }
 
     private func handleDictationKeyRelease() {
         if effectiveBehavior.finishesOnRelease {
-            if MurmurHoldCue.playsClassicFiles(effectiveBehavior) {
-                InstalledTalkCuePlayer.shared.playEnd()
-            }
             finish()
-            pageCueEnabled = true
+            endClassicHold()
         }
     }
 
@@ -597,19 +594,43 @@ final class DictationController {
         speech.onSamples = nil
         turnStream?.cancel()
         turnStream = nil
+        InstalledTalkCuePlayer.shared.stopAmbient()
         resumeMedia()
         topBar.dictationPartial = ""
     }
 
-    /// Page cues are Crystal and the other Settings sounds. A Command hold plays the classic files instead.
-    private var pageCueEnabled = true
+    /// Page cues are Crystal and the other Settings sounds. A Command hold plays the shaped
+    /// Classic files from the moment listening starts (`beginCapture`), at the page-cue level,
+    /// with the quiet ambient bed while listening.
+    private var classicHoldCue = false
+    /// True after the start file has actually begun, so a refused start does not play the stop file alone.
+    private var classicStartPlayed = false
+
+    private func endClassicHold() {
+        InstalledTalkCuePlayer.shared.stopAmbient()
+        classicHoldCue = false
+        classicStartPlayed = false
+    }
+
+    /// One gate for the classic edges and the ambient bed: dictation sounds, sound feedback, meeting, output mute.
+    private func murmurAudible() -> MurmurHoldCue.Audibility {
+        MurmurHoldCue.Audibility(
+            dictationSounds: settings.sounds,
+            soundsOn: ExtraPreferences.shared.soundsOn,
+            meeting: MeetingState.active,
+            outputMuted: topBar.outputMuted)
+    }
+
+    private func beginMurmurBed() {
+        let audible = murmurAudible()
+        guard MurmurHoldCue.playsAmbient(behavior: effectiveBehavior, listening: flow.isListening, audible: audible) else { return }
+        InstalledTalkCuePlayer.shared.startAmbient(volume: Float(MurmurHoldCue.ambientUnit(cuePercent: settings.cueVolume)))
+    }
 
     func begin(pageCue: Bool = true) {
-        pageCueEnabled = pageCue
-        guard flow.canStartJob else {
-            pageCueEnabled = true
-            return
-        }
+        guard flow.canStartJob else { return }
+        classicHoldCue = !pageCue
+        classicStartPlayed = false
         ExplanationAudioArbitration.yieldToNewCapture()
         fallbackNote = nil
         let real = seams.access?(speech, settings)
@@ -631,6 +652,7 @@ final class DictationController {
                     ? "On-device speech recognition isn't available for this language. Nothing was recorded. Choose another language or a local engine."
                     : "Apple Speech is unavailable for the selected language on this Mac."
             apply(.startFailed(reason: reason))
+            endClassicHold()
             topBar.show(.dictation(microphoneAllowed ? "Speech recognition is unavailable" : "Dictation needs the microphone"))
             return
         }
@@ -678,6 +700,7 @@ final class DictationController {
             turnStream?.cancel()
             turnStream = nil
             apply(.startFailed(reason: error.localizedDescription))
+            endClassicHold()
             topBar.show(.dictation("Dictation could not start"))
             return
         }
@@ -687,6 +710,7 @@ final class DictationController {
         topBar.dictationModeSymbol = mode.symbol
         topBar.dictationPartial = ""
         apply(.micOpened(turn: turnGeneration))
+        if classicHoldCue && classicStartPlayed { beginMurmurBed() }
         if let pause = seams.pauseMedia { pausedMedia = pause(topBar) }
         else if settings.pauseMedia { pausedMedia = topBar.pauseForDictation() }
         removeEscape()
@@ -828,6 +852,7 @@ final class DictationController {
     func cancel() {
         guard flow.isActive else { return }
         apply(.cancelRequested)
+        endClassicHold()
         topBar.show(.dictation("Dictation cancelled"))
         pruneStoredAudioIfDue()
     }
@@ -838,6 +863,7 @@ final class DictationController {
         guard flow.isListening, ownership.accepts(sessionID: session, generation: origin) else { return }
         VoiceLog.log("listen", "dictation capture failed (\(failure)): the turn ended")
         apply(.cancelRequested)
+        endClassicHold()
         topBar.show(.hint(CaptureFailureHint.text(for: failure)))
         pruneStoredAudioIfDue()
     }
@@ -856,6 +882,7 @@ final class DictationController {
         guard let context = turnContext, ownership.owns(generation: context.generation) else { return }
         removeEscape()
         apply(.finishRequested)
+        endClassicHold()
         let audioMs = Int(Date().timeIntervalSince(startedAt) * 1000)
         let released = Date()
         let generation = context.generation
@@ -1021,7 +1048,7 @@ final class DictationController {
             return .init(text: "", engine: .apple, samples: [])
         }
         speech.onCaptureFailure = nil
-        let samples = speech.takeSamples()
+        let samples = ownership.speechSession(for: context.generation).map { speech.takeSamples(owning: $0) } ?? []
         speech.onSamples = nil
         turnStream = nil
         guard context.useLocal, let engine = context.engine, !samples.isEmpty else {
@@ -1252,9 +1279,31 @@ final class DictationController {
 
     /// Start, stop and cancel sounds (DictationCueRule says when). Played on the key press and release
     /// themselves, not after transcription, so they mark the moment the microphone opens and closes.
+    /// A Command hold plays the shaped Classic file at that same moment and runs the ambient bed while listening.
     private func cue(_ phase: DictationCuePhase) {
-        guard pageCueEnabled, settings.sounds else { return }
-        DictationCuePlayer.play(phase)
+        if phase != .start {
+            InstalledTalkCuePlayer.shared.stopAmbient()
+        }
+        let decision = MurmurHoldCue.audible(MurmurHoldCue.play(
+            phase: phase,
+            classicFiles: classicHoldCue,
+            dictationSounds: settings.sounds,
+            soundsOn: ExtraPreferences.shared.soundsOn,
+            meeting: MeetingState.active,
+            muted: ZeusSound.isMutedForTesting || topBar.outputMuted,
+            styleIsNone: settings.cueStyle == .none,
+            volumePercent: settings.cueVolume
+        ), startAlreadyPlayed: classicStartPlayed)
+        switch decision {
+        case .classic(let kind, let volume):
+            let played = MurmurHoldPlayer.shared.play(kind, volumePercent: volume)
+            if kind == .start, played { classicStartPlayed = true }
+            if kind == .end { classicStartPlayed = false }
+        case .page:
+            DictationCuePlayer.play(phase)
+        case .silent:
+            break
+        }
     }
 
     // MARK: History: reprocess and corrections

@@ -270,13 +270,49 @@ jobs:
 
   feature-map:
     runs-on: macos-15
-    timeout-minutes: 90
+    # Full mode compiles Zeus and then runs every native suite. Those suites
+    # need the same visual archive as the app job. Portable checks keep the
+    # 1800s default while native compile/suites use --native-timeout 3600.
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
       - name: Select Xcode 26.3
         run: sudo xcode-select --switch /Applications/Xcode_26.3.app/Contents/Developer
+      - name: Cache Rust visual staticlib layer
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            crates/zeus-visual/target
+            Sources/CZeusVisual/lib
+          key: zeus-visual-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('crates/zeus-visual/Cargo.lock') }}-${{ hashFiles('crates/zeus-visual/Cargo.toml', 'crates/zeus-visual/src/**', 'crates/zeus-utils/Cargo.toml', 'crates/zeus-utils/src/**', 'tools/hide-visual-personality.sh', 'tools/rename-personality-object.py', 'scripts/build-visual-lib.sh') }}
+          restore-keys: |
+            zeus-visual-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('crates/zeus-visual/Cargo.lock') }}-
+            zeus-visual-${{ runner.os }}-${{ runner.arch }}-
+          save-always: true
+      - name: Visual math library
+        run: bash scripts/build-visual-lib.sh
+      - name: Cache SwiftPM package downloads
+        uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/org.swift.swiftpm
+          key: zeus-spm-pkgs-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Package.resolved') }}
+          restore-keys: |
+            zeus-spm-pkgs-${{ runner.os }}-${{ runner.arch }}-
+          save-always: true
+      - name: Cache SwiftPM incremental build layer
+        uses: actions/cache@v4
+        with:
+          path: .build
+          key: zeus-spm-build-xcode26.3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Package.swift', 'Package.resolved') }}-${{ hashFiles('Sources/**', '!Sources/CZeusVisual/lib/**', 'crates/zeus-visual/Cargo.lock', 'crates/zeus-visual/Cargo.toml', 'crates/zeus-visual/src/**', 'crates/zeus-utils/Cargo.toml', 'crates/zeus-utils/src/**', 'qa/native-app-host/**', 'qa/fling-peer/**') }}-${{ hashFiles('Tests/**') }}
+          restore-keys: |
+            zeus-spm-build-xcode26.3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Package.swift', 'Package.resolved') }}-${{ hashFiles('Sources/**', '!Sources/CZeusVisual/lib/**', 'crates/zeus-visual/Cargo.lock', 'crates/zeus-visual/Cargo.toml', 'crates/zeus-visual/src/**', 'crates/zeus-utils/Cargo.toml', 'crates/zeus-utils/src/**', 'qa/native-app-host/**', 'qa/fling-peer/**') }}-
+            zeus-spm-build-xcode26.3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Package.swift', 'Package.resolved') }}-
+          save-always: true
       - name: Cache portable-core SwiftPM scratch layers
         uses: actions/cache@v4
         with:
@@ -294,7 +330,7 @@ jobs:
           ZEUS_PORTABLE_SCRATCH_ROOT: ~/Library/Caches/zeus-portable-scratch
         run: |
           printf 'Synthetic voice fixture interpreter: %s\n' "$ZEUS_TEST_PYTHON_EXECUTABLE" | tee "$RUNNER_TEMP/zeus-fixture-python.log"
-          python3 qa/closed-loop/run.py --mode "$ZEUS_FEATURE_MODE" --output "$RUNNER_TEMP/zeus-results/feature-map" 2>&1 | tee "$RUNNER_TEMP/zeus-feature-map.log"
+          python3 qa/closed-loop/run.py --mode "$ZEUS_FEATURE_MODE" --jobs 4 --native-timeout 3600 --output "$RUNNER_TEMP/zeus-results/feature-map" 2>&1 | tee "$RUNNER_TEMP/zeus-feature-map.log"
       - name: Preserve runner diagnostics
         if: always()
         run: |
@@ -310,6 +346,12 @@ jobs:
           receipt = root / "result.json"
           if receipt.is_file() and not receipt.is_symlink():
               value = json.loads(receipt.read_text())
+              print(f"feature-map status={value.get('status')}")
+              build = value.get("native_build") or {}
+              if build.get("status") not in (None, "passed"):
+                  print(f"native-build: {build.get('status')}: {build.get('reason', 'unknown')}")
+              for error in (value.get("errors") or [])[:1]:
+                  print(error if len(error) <= 2000 else error[:2000] + "…")
               for row in value.get("checks", []):
                   ident = row.get("id", "")
                   if row.get("status") != "failed" or not re.fullmatch(r"[A-Za-z0-9_-]+", ident):

@@ -44,7 +44,7 @@ private actor FanHelperExecutor {
     func restoreAuto(indices: [Int]) async {
         guard FileManager.default.isExecutableFile(atPath: helperPath) else { return }
         for idx in indices {
-            if let args = FanControlPolicy.validatedHelperArguments(fanIndex: idx, targetRPM: nil, minRPM: 0, maxRPM: 0) {
+            if let args = FanControlPolicy.automaticRestoreArguments(fanIndex: idx) {
                 _ = await FanControlController.runAsyncProcess(path: helperPath, args: args)
             }
         }
@@ -170,7 +170,7 @@ final class FanControlController {
         lastTargetRPM = nil
         if immediate {
             for idx in indices {
-                if let args = FanControlPolicy.validatedHelperArguments(fanIndex: idx, targetRPM: nil, minRPM: 0, maxRPM: 0) {
+                if let args = FanControlPolicy.automaticRestoreArguments(fanIndex: idx) {
                     Self.spawnHelperImmediate(args: args)
                 }
             }
@@ -442,6 +442,8 @@ final class FanControlController {
 
     /// Minimal, strictly scoped AppleSMC fan helper C source.
     /// Accepts ONLY `set-auto <fan 0..7>` or `set-rpm <fan 0..7> <rpm>` (clamped to hardware `F{i}Mn`..`F{i}Mx`).
+    /// Automatic restore attempts both the mode byte and this fan's force bit (`FanControlPolicy.automaticRestoreWrites`).
+    /// A proximity reading at or above `FanControlPolicy.helperHeatBackstopC` turns `set-rpm` into that restore.
     private nonisolated static let helperCSource = #"""
     #include <CoreFoundation/CoreFoundation.h>
     #include <IOKit/IOKitLib.h>
@@ -547,10 +549,9 @@ final class FanControlController {
 
     static int smc_update_force_mask(io_connect_t conn, int fan, int enable) {
         uint8_t fs[2] = {0, 0};
-        uint16_t mask = 0;
-        if (smc_read_bytes(conn, "FS! ", fs, 2, NULL) == 0) {
-            mask = ((uint16_t)fs[0] << 8) | fs[1];
-        }
+        /* A failed read must not write a zero mask: that would clear every fan's force bit. */
+        if (smc_read_bytes(conn, "FS! ", fs, 2, NULL) != 0) return -1;
+        uint16_t mask = ((uint16_t)fs[0] << 8) | fs[1];
         if (enable) {
             mask |= (uint16_t)(1u << fan);
         } else {
@@ -559,6 +560,34 @@ final class FanControlController {
         fs[0] = (uint8_t)(mask >> 8);
         fs[1] = (uint8_t)(mask & 0xFF);
         return smc_write_bytes(conn, "FS! ", fs, 2);
+    }
+
+    /* mode-auto AND clear-force-bit. Success when either write lands. */
+    static int release_auto(io_connect_t conn, int fan, const char *mdKey) {
+        int released = 0;
+        uint8_t zero = 0;
+        if (smc_write_bytes(conn, mdKey, &zero, 1) == 0) released = 1;
+        if (smc_update_force_mask(conn, fan, 0) == 0) released = 1;
+        return released ? 0 : -1;
+    }
+
+    /* mode-manual AND set-force-bit. The caller writes the target only when this returns 0. */
+    static int engage_manual(io_connect_t conn, int fan, const char *mdKey) {
+        int engaged = 0;
+        uint8_t one = 1;
+        if (smc_write_bytes(conn, mdKey, &one, 1) == 0) engaged = 1;
+        if (smc_update_force_mask(conn, fan, 1) == 0) engaged = 1;
+        return engaged ? 0 : -1;
+    }
+
+    /* FanControlPolicy.helperHeatBackstopC. Missing keys do not invent a trip. */
+    static int heat_at_or_above_backstop(io_connect_t conn) {
+        static const char *keys[] = {"TC0P", "TC0D", "TG0P"};
+        for (int i = 0; i < (int)(sizeof(keys) / sizeof(keys[0])); i++) {
+            double val = 0.0;
+            if (smc_read_val(conn, keys[i], &val) == 0 && isfinite(val) && val >= 95.0) return 1;
+        }
+        return 0;
     }
 
     static int parse_fan_index(const char *s, int *outFan) {
@@ -599,10 +628,7 @@ final class FanControlController {
 
         int rc = 0;
         if (strcmp(argv[1], "set-auto") == 0 && argc == 3) {
-            uint8_t zero = 0;
-            if (smc_write_bytes(conn, mdKey, &zero, 1) != 0) {
-                rc = smc_update_force_mask(conn, fan, 0);
-            }
+            rc = release_auto(conn, fan, mdKey);
         } else if (strcmp(argv[1], "set-rpm") == 0 && argc == 4) {
             double req = 0.0;
             if (parse_rpm(argv[3], &req) != 0) {
@@ -610,17 +636,16 @@ final class FanControlController {
                 IOObjectRelease(svc);
                 return 2;
             }
-            double mn = 1000.0, mx = 6000.0;
-            if (smc_read_val(conn, mnKey, &mn) != 0 || !isfinite(mn) || mn < 0.0) mn = 1000.0;
-            if (smc_read_val(conn, mxKey, &mx) != 0 || !isfinite(mx) || mx < mn) mx = fmax(mn, 6000.0);
-            if (req < mn) req = mn;
-            if (req > mx) req = mx;
-            uint8_t one = 1;
-            int modeRc = smc_write_bytes(conn, mdKey, &one, 1);
-            if (modeRc != 0) {
-                modeRc = smc_update_force_mask(conn, fan, 1);
+            if (heat_at_or_above_backstop(conn)) {
+                rc = release_auto(conn, fan, mdKey);
+            } else {
+                double mn = 1000.0, mx = 6000.0;
+                if (smc_read_val(conn, mnKey, &mn) != 0 || !isfinite(mn) || mn < 0.0) mn = 1000.0;
+                if (smc_read_val(conn, mxKey, &mx) != 0 || !isfinite(mx) || mx < mn) mx = fmax(mn, 6000.0);
+                if (req < mn) req = mn;
+                if (req > mx) req = mx;
+                rc = (engage_manual(conn, fan, mdKey) == 0) ? smc_write_rpm(conn, tgKey, req) : -1;
             }
-            rc = (modeRc == 0) ? smc_write_rpm(conn, tgKey, req) : -1;
         } else {
             rc = 2;
         }

@@ -18,6 +18,8 @@ struct BuddyOverlayView: View {
         let reduced = Motion.reduced
         let marker = PointingInkVariant.resolve(reduceMotion: reduced, reduceTransparency: reduceTransparency).marker
         let ringGlow = marker.glowPulses ? model.glow : marker.glowRadius
+        let micOn = MicIndicator.showsYellowBars(listening: model.mode == .listening, level: model.audioLevel)
+        let micLevel = MicIndicator.liveLevel(listening: model.mode == .listening, level: model.audioLevel)
 
         ZStack(alignment: .topLeading) {
             if let ring = model.ringFrame {
@@ -63,9 +65,9 @@ struct BuddyOverlayView: View {
                     .offset(x: spark.x - SparkView.avatarSize / 2, y: spark.y - SparkView.avatarSize / 2)
             }
 
-            WaveformView(level: model.audioLevel, active: model.mode == .listening, reduceMotion: reduced)
-                .opacity(model.mode == .listening ? 1 : 0)
-                .animation(Motion.reducible(.easeInOut(duration: 0.15)), value: model.mode)
+            WaveformView(level: micLevel, active: micOn, reduceMotion: reduced)
+                .opacity(micOn ? 1 : 0)
+                .animation(Motion.reducible(.easeInOut(duration: 0.15)), value: micOn)
                 .offset(x: spark.x - 9, y: spark.y - 8)
 
             SpinnerView(active: model.mode == .thinking, reduceMotion: reduced)
@@ -109,7 +111,8 @@ struct SparkView: View {
     }
 }
 
-/// Five bars driven by the mic level; idles on a slow sine until real audio arrives (PR 03).
+/// Five gold bars for a real mic level. Silence and a finished listen draw nothing,
+/// so the bars cannot flash on a fake wave or stay yellow after the turn.
 struct WaveformView: View {
     let level: Double?
     /// Hidden bars must not tick: an always-on .animation timeline redrew the overlay every frame.
@@ -119,18 +122,13 @@ struct WaveformView: View {
 
     var body: some View {
         if active {
-            if reduceMotion {
-                staticBars
-            } else {
-                DisplaySynchronizedView(preferredFramesPerSecond: Motion.ambientFPS) { context in
-                    bars(at: context.date)
-                }
-            }
+            // Reduce Motion and the live meter draw the same still bars. The level is the motion.
+            staticBars
         }
     }
 
     private var staticBars: some View {
-        let value = min(max(level ?? 0.5, 0), 1)
+        let value = min(max(level ?? 0, 0), 1)
         return HStack(alignment: .center, spacing: 2) {
             ForEach(0..<5, id: \.self) { index in
                 Capsule()
@@ -139,21 +137,6 @@ struct WaveformView: View {
             }
         }
         .frame(height: 16)
-    }
-
-    private func bars(at date: Date) -> some View {
-        let t = date.timeIntervalSinceReferenceDate
-        return HStack(alignment: .center, spacing: 2) {
-            ForEach(0..<5, id: \.self) { index in
-                let simulated = 0.45 + 0.45 * sin(t * 9 + Double(index) * 1.3) * sin(t * 2.3)
-                let value = min(max(level ?? abs(simulated), 0), 1)
-                Capsule()
-                    .fill(Theme.bolt)
-                    .frame(width: 2, height: 3 + pow(value, 0.76) * 10 * profile[index] + 1.5 * sin(t * 3.6 + Double(index)))
-            }
-        }
-        .frame(height: 16)
-        .shadow(color: Theme.bolt.opacity(0.7), radius: 4)
     }
 }
 

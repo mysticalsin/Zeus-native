@@ -128,7 +128,7 @@ final class TopBarModel {
     var cuesEnabled: Bool {
         didSet { defaults.set(cuesEnabled, forKey: "topBar.cues") }
     }
-    /// Music artwork and bars beside the closed notch while something plays.
+    /// Music artwork and the play and pause control beside the closed notch while a track is shown.
     var liveMusicWings: Bool {
         didSet { defaults.set(liveMusicWings, forKey: "topBar.musicWings") }
     }
@@ -140,6 +140,9 @@ final class TopBarModel {
     }
 
     // MARK: Live data
+
+    /// Default output mute. The Music note and a muted selection use the grayed music icon while this is true.
+    var outputMuted = false
 
     var nowPlaying: NowPlaying? {
         didSet {
@@ -546,7 +549,7 @@ final class TopBarModel {
 
     /// Something worth showing beside the closed notch.
     var hasLiveActivity: Bool {
-        isDictating || RecordlyController.shared.isRecording || cue != nil || (focus.phase != .idle && SettingsStore.shared.bool("lights.timer")) || (liveMusicWings && nowPlaying?.isPlaying == true)
+        isDictating || RecordlyController.shared.isRecording || cue != nil || (focus.phase != .idle && SettingsStore.shared.bool("lights.timer")) || MusicBarTransport.shows(liveWings: liveMusicWings, hasTrack: nowPlaying != nil)
     }
 
     var nextEvent: CalendarItem? {
@@ -632,8 +635,8 @@ final class TopBarModel {
     /// H2/H3: continues the same light (springs from where the arm already was, not from zero)
     /// and adds a limit echo when the same direction hits 0 or 1 again.
     func presentSystemHUD(_ kind: SystemHUDKind, value: Double, muted: Bool, ignoreSettings: Bool = false) {
-        // Volume yellow HUD stays off via lights.hud.volume (prefs + catalog default false).
-        // Do not clear volumeSteady here, as that churned Observation while volume keys repeated.
+        // Volume never opens a notch HUD, including the debug path. Brightness and keyboard still do.
+        guard SystemHUDSettings.showsNotchHUD(kind, enabled: { SettingsStore.shared.bool($0) }, forced: ignoreSettings) else { return }
         let cue: NotchCue = switch kind {
         case .volume: .volume(value, muted: muted)
         case .brightness: .brightness(value)
@@ -645,12 +648,7 @@ final class TopBarModel {
         let light = NotchLightKind.hudLevel(
             kind, value: value, previousLevel: previous.seen ? previous.value : value,
             muted: muted, limitEcho: atLowerBound || atUpperBound)
-        let volumeLightOn = ignoreSettings || SettingsStore.shared.bool(SystemHUDSettings.settingID(for: .volume))
         withAnimation(Motion.reducible(Motion.cueGrow)) {
-            // The wing cue still fades. The steady mark on the black bar does not.
-            if kind == .volume, volumeLightOn {
-                volumeSteady = VolumeSteadyLight(level: value, muted: muted)
-            }
             show(cue)
             flash(light, ignoreSettings: ignoreSettings)
         }

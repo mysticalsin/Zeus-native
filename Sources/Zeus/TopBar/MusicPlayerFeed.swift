@@ -214,7 +214,8 @@ final class MusicPlayerFeed {
     }
 
     /// Only a player that is already running is talked to, so a tap never launches one. Apple Events would prompt
-    /// the first time; without consent the notch points to Settings. True when a play, pause, next or previous went out.
+    /// the first time. Play, pause, next and previous do not raise that hint: they post a media key instead, so
+    /// the music bar stays up. Shuffle, repeat and seek still point at Settings. True when a transport command went out.
     ///
     /// When the preferred player is not running (common: follow-any defaults to Music while Spotify is up), the
     /// command moves to another running scripted player. If none can be scripted, play/pause/next/previous fall
@@ -233,10 +234,16 @@ final class MusicPlayerFeed {
             return postMediaKey(for: kind)
         }
         guard Automation.allowed(target.bundleID) else {
-            NSLog("[ZEUS] permissions: Automation off for %@, showing hint", target.bundleID)
-            model.show(.hint(PermissionsModel.hint(.automation)))
-            // Still try the media key so a refused Apple Event does not leave the bar dead.
-            return postMediaKey(for: kind)
+            switch MusicTransportRoute.fallback(kind) {
+            case .mediaKey:
+                return postMediaKey(for: kind)
+            case .automationHint:
+                NSLog("[ZEUS] permissions: Automation off for %@, showing hint", target.bundleID)
+                model.show(.hint(PermissionsModel.hint(.automation)))
+                return false
+            case .none:
+                return false
+            }
         }
         guard let verb else {
             changeMusicMode(kind, player: target)
