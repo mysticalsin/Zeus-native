@@ -52,6 +52,13 @@
       "group": "recordly-geometry"
     },
     {
+      "id": "portable-settings-chrome",
+      "kind": "portable",
+      "tier": "contract",
+      "scope": "Settings, Close, and More keep a full hit on the open notch, and the Settings window close button stays below the notch and off the sidebar identity. Linux geometry reexport only; not a running window.",
+      "group": "settings-chrome"
+    },
+    {
       "id": "portable-wiki-relationships",
       "kind": "portable",
       "tier": "contract",
@@ -7973,6 +7980,25 @@
             {
               "file": "Tests/ZeusCoreTests/AgentChoiceDismissTests.swift",
               "function": "anotherSessionsChoiceLeavesThisPopupUp"
+            }
+          ]
+        },
+        {
+          "id": "F12.settings-chrome",
+          "check": "portable-settings-chrome",
+          "acceptance": "Settings, Close, and More keep a 30 pt hit inside the open notch, including beside the widest earbud readout, with glyphs on one optical row and a focus ring inside the hit. The Settings window close button stays below the notch and on the visible frame, and the sidebar identity starts below the traffic-light band.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/SettingsChromeTests.swift",
+              "function": "settingsAndCloseKeepAFullHitAndOneOpticalRow"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SettingsChromeTests.swift",
+              "function": "theWindowCloseStaysReachableBelowTheNotch"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SettingsChromeTests.swift",
+              "function": "theSidebarIdentityClearsTheTrafficLightBand"
             }
           ]
         }

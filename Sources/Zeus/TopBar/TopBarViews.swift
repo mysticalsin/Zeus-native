@@ -276,13 +276,12 @@ struct TopBarHeader: View {
     let notchWidth: CGFloat
     let height: CGFloat
     @Namespace private var pill
+    @FocusState private var focusedChrome: SettingsChrome.Control?
     private var reduceMotion: Bool { Motion.reduced }
 
-    /// Glance's layout: the menu-bar row stays clear around the notch (Mini ZEUS sits left of it),
-    /// and the tabs live in one glass capsule just under it, the selected one showing its name.
-    /// Glance's tab row (TOPBAR-SPEC §3): one 34 pt capsule of mono icons on white 10 %, the
-    /// selected tab on an 80 x 28 pill with its name, plain grey counts, and only a 30 pt
-    /// "more" circle on the right. The notch row above stays empty.
+    /// One capsule of tabs, then Settings, Close, and More pinned to the trailing edge.
+    /// The capsule scrolls when the row is full. The circles stay a 30 pt hit: `SettingsChrome`
+    /// places them, and each glyph sits on the same optical row inside its own rim.
     var body: some View {
         if topBar.tabEditing {
             TabEditorRow(topBar: topBar)
@@ -294,21 +293,29 @@ struct TopBarHeader: View {
         let mainSpacing: CGFloat = crowded ? 2 : (tight ? 3 : 5)
         let compactPadding: CGFloat = crowded ? 3 : (tight ? 4 : 6)
         let quickWidth: CGFloat = crowded ? 20 : 22
-        let circleSize: CGFloat = crowded ? 28 : GlanceTopBar.moreSize
-        HStack(spacing: crowded ? 4 : (tight ? 5 : 6)) {
+        let accessoryWidth: CGFloat = hasEarbuds
+            ? (quickTabs.isEmpty ? SettingsChrome.earbudWide : SettingsChrome.earbudNarrow) : 0
+        let placement = SettingsChrome.cluster(
+            contentWidth: SettingsChrome.openContentWidth,
+            rowHeight: GlanceTopBar.tabRowHeight,
+            accessoryWidth: accessoryWidth)
+        HStack(spacing: 0) {
             // One continuous capsule: primary tabs + daily logos (Today/Music/Calendar/To-do/Weather).
-            HStack(spacing: mainSpacing) {
-                ForEach(rowTabs) { tab in item(tab, unselectedPadding: compactPadding) }
-                ForEach(quickTabs) { tab in quickItem(tab, width: quickWidth) }
+            tabScroller(maxWidth: placement.capsuleMaxWidth) {
+                HStack(spacing: mainSpacing) {
+                    ForEach(rowTabs) { tab in item(tab, unselectedPadding: compactPadding) }
+                    ForEach(quickTabs) { tab in quickItem(tab, width: quickWidth) }
+                }
+                .padding(.horizontal, GlanceTopBar.capsuleInset.width)
+                .padding(.vertical, GlanceTopBar.capsuleInset.height)
+                .frame(height: GlanceTopBar.tabRowHeight)
+                .background(Capsule().fill(GlanceTint.capsule))
+                .overlay(Capsule().strokeBorder(GlanceTint.capsuleRim, lineWidth: 1))
             }
-            .padding(.horizontal, GlanceTopBar.capsuleInset.width)
-            .padding(.vertical, GlanceTopBar.capsuleInset.height)
-            .frame(height: GlanceTopBar.tabRowHeight)
-            .background(Capsule().fill(GlanceTint.capsule))
-            .overlay(Capsule().strokeBorder(GlanceTint.capsuleRim, lineWidth: 1))
+            .layoutPriority(1)
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Top bar tabs")
-            Spacer(minLength: 0)
+            Spacer(minLength: placement.gap)
             if let earbuds = topBar.earbudsStatus {
                 HStack(spacing: 4) {
                     Image(systemName: "headphones")
@@ -321,67 +328,82 @@ struct TopBarHeader: View {
                 }
                 .padding(.horizontal, 6)
                 .frame(height: 24)
-                .frame(maxWidth: quickTabs.isEmpty ? 148 : 96)
-                .layoutPriority(1)
+                .frame(maxWidth: placement.accessoryWidth)
                 .background(Capsule().fill(Color.white.opacity(0.08)))
                 .overlay(Capsule().strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
-                .padding(.trailing, 1)
+                .padding(.trailing, placement.gap)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(earbuds.accessibilityLabel)
             }
-            HStack(spacing: tight ? 4 : 6) {
-                headerCircleButton(symbol: "gearshape", label: "Settings", hint: "Opens Zeus Settings.",
-                                   identifier: "notch.settings", size: circleSize) {
-                    topBar.openSettings()
+            HStack(spacing: placement.spacing) {
+                ForEach(SettingsChrome.Control.allCases, id: \.self) { control in
+                    chromeButton(control, diameter: placement.hit)
                 }
-                headerCircleButton(symbol: "xmark", label: "Close", hint: "Closes the notch panel.",
-                                   identifier: "notch.close", size: circleSize) {
-                    NotchControllerBridge.dismissExplicitly()
-                }
-                Button { MoreMenu.show(topBar: topBar) } label: {
-                    Image(systemName: "ellipsis")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(Color.white.opacity(0.85))
-                        .frame(width: circleSize, height: circleSize)
-                        .background(Circle().fill(GlanceTint.more))
-                        .contentShape(Circle())
-                }
-                .buttonStyle(PressableStyle())
-                .help("More")
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("More")
-                .accessibilityHint("Opens a menu with settings and the Zeus pointer toggle.")
-                .accessibilityAddTraits(.isButton)
-                .accessibilityIdentifier("notch.more")
-                .accessibilityAction { MoreMenu.show(topBar: topBar) }
             }
+            .fixedSize(horizontal: true, vertical: false)
+            .layoutPriority(2)
         }
-        .frame(height: GlanceTopBar.tabRowHeight)
+        .frame(width: placement.contentWidth, height: GlanceTopBar.tabRowHeight, alignment: .leading)
         // N9 (parity/N9-glance-switch): new label appears at once; pill slides about 3 frames later
         // (~50 ms) and settles by about 420 ms. Labels use a blur-out removal, not a shared spring.
         .animation(nil, value: topBar.selectedTab)
         }
     }
 
-    private func headerCircleButton(symbol: String, label: String, hint: String, identifier: String,
-                                    size: CGFloat = GlanceTopBar.moreSize,
-                                    action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 11, weight: .bold))
-                .foregroundStyle(Color.white.opacity(0.85))
-                .frame(width: size, height: size)
+    /// Tabs scroll inside the room left after the chrome. Snapshots lay the capsule out flat:
+    /// ImageRenderer cannot draw a scroll view, and the snapshot row has no daily logos.
+    @ViewBuilder
+    private func tabScroller<Content: View>(maxWidth: CGFloat, @ViewBuilder content: () -> Content) -> some View {
+        if TopBarStyle.isSnapshot {
+            content()
+                .frame(maxWidth: maxWidth, alignment: .leading)
+                .clipped()
+        } else {
+            ScrollView(.horizontal, showsIndicators: false) {
+                content()
+            }
+            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+            .frame(minWidth: 0, maxWidth: maxWidth, alignment: .leading)
+        }
+    }
+
+    private func chromeButton(_ control: SettingsChrome.Control, diameter: CGFloat) -> some View {
+        let glyph = control.glyph
+        return Button { perform(control) } label: {
+            Image(systemName: control.symbol)
+                .font(.system(size: glyph.pointSize, weight: .bold))
+                .foregroundStyle(Color.white.opacity(SettingsChrome.inkOpacity))
+                .offset(y: glyph.opticalY)
+                .frame(width: diameter, height: diameter)
                 .background(Circle().fill(GlanceTint.more))
+                .overlay(Circle().strokeBorder(Color.white.opacity(SettingsChrome.rimOpacity), lineWidth: SettingsChrome.rimWidth))
+                .overlay {
+                    if focusedChrome == control {
+                        Circle()
+                            .strokeBorder(Color.white.opacity(SettingsChrome.focusRingOpacity), lineWidth: SettingsChrome.focusRingWidth)
+                            .padding(SettingsChrome.focusRingInset)
+                            .allowsHitTesting(false)
+                    }
+                }
                 .contentShape(Circle())
         }
         .buttonStyle(PressableStyle())
-        .help(label)
+        .focused($focusedChrome, equals: control)
+        .help(control.title)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(label)
-        .accessibilityHint(hint)
+        .accessibilityLabel(control.title)
+        .accessibilityHint(control.hint)
         .accessibilityAddTraits(.isButton)
-        .accessibilityIdentifier(identifier)
-        .accessibilityAction { action() }
+        .accessibilityIdentifier(control.identifier)
+        .accessibilityAction { perform(control) }
+    }
+
+    private func perform(_ control: SettingsChrome.Control) {
+        switch control.command {
+        case .openSettings: topBar.openSettings()
+        case .closePanel: NotchControllerBridge.dismissExplicitly()
+        case .showMore: MoreMenu.show(topBar: topBar)
+        }
     }
 
     /// At most fourteen tabs, in your order; the selected one always shows.
