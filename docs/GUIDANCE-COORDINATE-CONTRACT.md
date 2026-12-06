@@ -64,8 +64,22 @@ Space. Joining every Space is available for other desktop guidance and is not
 what this fixture uses.
 
 An approval or close control uses `bounded` mode. The full-screen panel stays
-click-through. Each control is its own panel, sized to the hit rect. Clicks
-outside those rects are not delivered to Zeus.
+click-through. Each control is its own panel, sized to the part of the hit rect
+that lies on that display. A rect that runs past the display is cut back, so
+the panel does not cover the next display. A point on the far edge is not a
+hit. Two hits that share an id take no pointer. Clicks outside the remaining
+rects are not delivered to Zeus.
+
+`windowChrome` is what the panel applies. The composer outline uses Active
+Space: the panel moves with the chat window and does not join every Space.
+Every Space joins all Spaces, stays put, and does not also move to the active
+Space. The full-screen panel's accessibility hit test returns nothing. A hit
+panel does not swallow that test.
+
+Accessibility conversion needs a display whose desktop origin is `(0, 0)`, the
+Quartz origin. A layout with no such display returns nil. Other conversions on
+that layout still run. Duplicate display ids return nil and produce no slices.
+A `.right` bitmap round-trips through desktop points.
 
 Turn marks clear without removing user marks. A missing display, a missing
 target, or an accessibility frame that disagrees with the control clears the
@@ -102,8 +116,8 @@ The pill reads "Message Zeus" and is placed above the field when it fits, otherw
 | C2 | Normalized crop, letterbox, orientation | Proposed | same | `normalizedCoordinatesFollowTheCropTheModelSees`, `letterboxBarsAreOutsideTheModelCrop`, `orientationDownFlipsTheStoredBitmapAndRoundTrips` | Crop outside the full image is rejected | n/a | Pixel map ignores backing scale | Implemented, tests written, not run here |
 | C3 | Negative origins, mixed scales, split marks, mirrors | Proposed | same | `negativeOriginWindowAndDisplayAboveRoundTrip`, `aMarkThatCrossesDisplaysIsSplitByEachScale`, `mirroredDisplaysEachReceiveTheSameLogicalSlice` | Off-screen image points return nil | n/a | Each slice uses its own scale | Implemented, tests written, not run here |
 | C4 | Cursor is a hint | Proposed | `GuidanceCursorHint` | `mockCoordinatesAreLabeledAndTheCursorDoesNotMoveTheField` | Non-finite cursor is dropped | n/a | `isProof == false` | Implemented, tests written, not run here |
-| O1 | Click-through full-screen panel | User-described | `GuidanceOverlayPolicy`, `GuidanceOverlayController` | `passiveModeDoesNotHitTheComposer`, `theFullScreenPanelIsClickThroughAndTheHitPanelIsOnlyItsRect` | Passive policy has no hit panels | Panel is hidden from the AX hit test; a label is posted | `ignoresMouseEvents`, not key | Implemented. Window policy test is macOS-only and was not run here |
-| O2 | Bounded hit panels | Proposed | same | `boundedHitsOwnOnlyTheirRect` | A point outside the rect is not a hit | Hit label is the control's label | Hit frame matches the desktop conversion | Implemented, core test written, not run here |
+| O1 | Click-through full-screen panel | User-described | `GuidanceOverlayPolicy`, `GuidanceOverlayController` | `passiveModeDoesNotHitTheComposer`, `allSpacesStaysPutInsteadOfFollowingTheActiveSpace`, `theFullScreenPanelIsClickThroughAndTheHitPanelIsOnlyItsRect` | Passive policy has no hit panels | The full-screen panel is hidden from the AX hit test; a hit panel is not | `ignoresMouseEvents`, not key. Active Space and every Space are separate flags | Chrome rule ran in the portable group. The macOS window was not launched |
+| O2 | Bounded hit panels | Proposed | same | `boundedHitsOwnOnlyTheirRect`, `aHitThatRunsPastTheDisplayDoesNotCoverTheNextOne` | A point outside the rect, on the next display, or a repeated id is not a hit | Hit label is the control's label | The desktop frame stays on its display | Portable group executed on Linux. The macOS window was not launched |
 | O3 | Turn clear, stale clear, reacquire | Proposed | `GuidanceMarkStore`, `ComposerOutlineFixture.reconcile` | `clearingATurnKeepsAUserMark`, `negativeOriginAndMovedWindowReacquire` | `staleDisplayLossAndDisagreementClearInsteadOfLingering` | Cleared mark is not left as a confident target | Movement above 6 pt reacquires | Implemented, tests written, not run here |
 | B1 | Red composer outline | User-described | `ComposerOutlineFixture`, chat probe | `outlineHugsTheComposerInsideTheBudgetAndDoesNotSend` | `aSevenPointOffsetFailsTheBudget` | "Red outline around the Message Zeus field. Typing still reaches the field." | Median 3 pt, max 3 pt, radius delta 3 pt in the controlled fixture | Implemented, tests written, not run here. Live device error is unmeasured |
 | B2 | Pill does not cover the field | User-described | same | `outlineHugsTheComposerInsideTheBudgetAndDoesNotSend`, `aControlNearTheTopPutsThePillBelowAndAFullScreenControlDropsThePill` | Full-screen control leaves the pill unplaced | Fallback text "Message Zeus"; mock adds "Mock coordinates" | 8 pt gap | Implemented, tests written, not run here |
@@ -131,6 +145,7 @@ swift test --filter 'GuidanceCoordinateContractTests|GuidanceOverlayPolicyTests|
 swift test --filter 'ComposerOutlineOverlayTests|DebugForwardTests'
 ```
 
-This checkout did not run those Swift commands. A prepared package is not a
-passing test run. Live Spaces, full-screen apps, protected content, screen
-sharing, OCR, and device placement error were not executed.
+A prepared Linux package can run the portable group. That run is not a GitHub
+check on a pull-request tip, and it is not device acceptance. The AppKit
+overlay was not launched here. Live Spaces, full-screen apps, protected
+content, screen sharing, OCR, and device placement error were not executed.

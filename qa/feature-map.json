@@ -3520,7 +3520,7 @@
         {
           "id": "F09.composer-outline",
           "check": "portable-composer-outline",
-          "acceptance": "The Message Zeus outline is click-through, does not send, and stays inside the proposed 3 pt median and 6 pt maximum edge budgets. A 7 pt offset fails. A phrase onset waits, then smoothsteps over 400 ms. Reduce Motion waits for that onset and then shows the finished stroke. Without a phrase clock the timing is staticFallback. Reacquiring a moved window keeps the phrase cue, the pointer color, and the retention policy. The scene mark uses the overlay frame and pill ids, and speechSynced is false. A cursor hint does not move the rectangle. Live Spaces, OCR, device edge error, and speech-sample sync are not measured here.",
+          "acceptance": "The Message Zeus outline is click-through, does not send, and stays inside the proposed 3 pt median and 6 pt maximum edge budgets. A 7 pt offset fails. A phrase onset waits, then smoothsteps over 400 ms. Reduce Motion waits for that onset and then shows the finished stroke. Without a phrase clock the timing is staticFallback. Reacquiring a moved window keeps the phrase cue, the pointer color, and the retention policy. The scene mark uses the overlay frame and pill ids, and speechSynced is false. A cursor hint does not move the rectangle. A hit that runs past its display is cut back so it does not cover the next display, and a repeated hit id takes no pointer. Accessibility conversion fails when no display sits at the Quartz origin. Duplicate display ids do not produce a slice. Active Space and every Space are separate window flags. A right-oriented bitmap round-trips through desktop points. Live Spaces, OCR, device edge error, and speech-sample sync are not measured here.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/ComposerOutlineFixtureTests.swift",
@@ -3549,6 +3549,22 @@
             {
               "file": "Tests/ZeusCoreTests/GuidanceCoordinateContractTests.swift",
               "function": "cursorHintIsNotProofAndNonfiniteValuesFail"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GuidanceCoordinateContractTests.swift",
+              "function": "accessibilityConversionFailsWithoutAQuartzOrigin"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GuidanceCoordinateContractTests.swift",
+              "function": "orientationRightRoundTripsThroughDesktop"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GuidanceOverlayPolicyTests.swift",
+              "function": "aHitThatRunsPastTheDisplayDoesNotCoverTheNextOne"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GuidanceOverlayPolicyTests.swift",
+              "function": "allSpacesStaysPutInsteadOfFollowingTheActiveSpace"
             }
           ]
         },

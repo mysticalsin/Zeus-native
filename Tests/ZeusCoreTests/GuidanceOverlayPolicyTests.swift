@@ -13,8 +13,19 @@ import Testing
         #expect(!policy.canBecomeKey && !policy.canBecomeMain && !policy.activatesApplication)
         #expect(policy.excludesFromCapture)
         #expect(policy.spaceBehavior == .activeSpace)
+        #expect(policy.windowChrome.movesToActiveSpace && !policy.windowChrome.joinsEverySpace)
+        #expect(policy.windowChrome.isConsistent)
         #expect(policy.target(atOverlay: CGPoint(x: 20, y: 20), displayID: 1) == nil)
         #expect(policy.hitPanelFrames(layout: layout).isEmpty)
+    }
+
+    @Test func allSpacesStaysPutInsteadOfFollowingTheActiveSpace() {
+        let chrome = GuidanceOverlayPolicy.passive(space: .allSpaces).windowChrome
+        #expect(chrome.joinsEverySpace && chrome.stationary)
+        #expect(!chrome.movesToActiveSpace)
+        #expect(chrome.isConsistent)
+        let active = GuidanceOverlayPolicy.bounded(hits: [], space: .activeSpace).windowChrome
+        #expect(active.movesToActiveSpace && !active.joinsEverySpace && !active.stationary)
     }
 
     @Test func boundedHitsOwnOnlyTheirRect() {
@@ -33,6 +44,31 @@ import Testing
         #expect(abs(frames[0].height - 22) < 0.001)
         // Overlay y 10 is 10 pt below the top of a 600 pt display, so the desktop origin is 600 - 32.
         #expect(abs(frames[0].minY - 568) < 0.001)
+    }
+
+    @Test func aHitThatRunsPastTheDisplayDoesNotCoverTheNextOne() {
+        let main = GuidanceDisplay(id: 1, frame: CGRect(x: 0, y: 0, width: 800, height: 600), backingScale: 2)
+        let next = GuidanceDisplay(id: 2, frame: CGRect(x: 800, y: 0, width: 800, height: 600), backingScale: 1)
+        let desk = GuidanceDisplayLayout(displays: [main, next])
+        let spill = GuidanceHitTarget(id: "close", displayID: 1,
+                                      overlayRect: CGRect(x: 760, y: 10, width: 80, height: 22),
+                                      accessibilityLabel: "Close outline", role: .close)
+        let policy = GuidanceOverlayPolicy.bounded(hits: [spill])
+        let frames = policy.hitPanelFrames(layout: desk)
+        #expect(frames.count == 1)
+        #expect(abs(frames[0].minX - 760) < 0.001)
+        #expect(abs(frames[0].width - 40) < 0.001)
+        #expect(frames[0].maxX <= main.frame.maxX + 0.001)
+        #expect(!GuidanceGeometry.overlaps(frames[0], next.frame))
+        #expect(policy.target(atOverlay: CGPoint(x: 790, y: 20), displayID: 1, layout: desk)?.id == "close")
+        #expect(policy.target(atOverlay: CGPoint(x: 810, y: 20), displayID: 1, layout: desk) == nil)
+        #expect(policy.target(atOverlay: CGPoint(x: 800, y: 20), displayID: 1, layout: desk) == nil)
+        let duplicate = GuidanceHitTarget(id: "close", displayID: 1,
+                                          overlayRect: CGRect(x: 12, y: 12, width: 20, height: 10),
+                                          accessibilityLabel: "Close outline", role: .close)
+        let doubled = GuidanceOverlayPolicy.bounded(hits: [spill, duplicate])
+        #expect(doubled.hitPanels(layout: desk).isEmpty)
+        #expect(doubled.target(atOverlay: CGPoint(x: 790, y: 20), displayID: 1, layout: desk) == nil)
     }
 
     @Test func aCaptureDropsTheTransparentOverlayAndKeepsTheComposer() {

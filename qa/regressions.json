@@ -9605,6 +9605,36 @@
         "file": "Tests/ZeusCoreTests/ComposerOutlineFixtureTests.swift",
         "function": "theSceneMarkMatchesTheClickThroughOutlineAndDoesNotSend"
       }
+    },
+    {
+      "id": "REG-2610",
+      "failure": "A bounded hit rect that ran past its display became a panel on the next display, so a click there went to Zeus instead of the window underneath.",
+      "features": ["F09"],
+      "check": "portable-composer-outline",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/GuidanceOverlayPolicyTests.swift",
+        "function": "aHitThatRunsPastTheDisplayDoesNotCoverTheNextOne"
+      }
+    },
+    {
+      "id": "REG-2611",
+      "failure": "Accessibility conversion used the first display when none sat at the Quartz origin, and a duplicated display id still produced a slice.",
+      "features": ["F09"],
+      "check": "portable-composer-outline",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/GuidanceCoordinateContractTests.swift",
+        "function": "accessibilityConversionFailsWithoutAQuartzOrigin"
+      }
+    },
+    {
+      "id": "REG-2612",
+      "failure": "Asking for every Space still moved the guidance panel with the active Space.",
+      "features": ["F09"],
+      "check": "portable-composer-outline",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/GuidanceOverlayPolicyTests.swift",
+        "function": "allSpacesStaysPutInsteadOfFollowingTheActiveSpace"
+      }
     }
   ]
 }

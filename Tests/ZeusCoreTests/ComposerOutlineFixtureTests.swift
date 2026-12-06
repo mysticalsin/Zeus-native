@@ -10,6 +10,7 @@ import Testing
         let grounding = try grounded(rect: CGRect(x: 400, y: 80, width: 420, height: 44), source: .accessibility)
         let plan = try #require(ComposerOutlineFixture.plan(grounding: grounding, layout: layout, reduceMotion: false))
         #expect(plan.draws && plan.clickThrough && !plan.sendsMessage)
+        #expect(plan.policy.windowChrome.movesToActiveSpace && !plan.policy.windowChrome.joinsEverySpace)
         #expect(!plan.grounding.actionableClick)
         #expect(plan.policy.hitTargets.isEmpty)
         #expect(plan.measurement.passesBudget)

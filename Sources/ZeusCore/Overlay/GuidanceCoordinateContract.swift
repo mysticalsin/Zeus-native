@@ -63,6 +63,12 @@ public struct GuidanceDisplayLayout: Equatable, Sendable {
     /// Changes when ids, frames, scales, refresh rates, or mirroring change.
     public var revision: UInt64 { Self.revision(of: displays) }
 
+    /// False when two rows share an id. Conversions then fail instead of picking the first row.
+    public var hasDistinctIDs: Bool {
+        var seen = Set<Int>()
+        return displays.allSatisfy { seen.insert($0.id).inserted }
+    }
+
     public init(displays: [GuidanceDisplay]) {
         self.displays = displays
     }
@@ -327,7 +333,7 @@ public struct GuidanceCursorHint: Equatable, Sendable {
 public enum GuidanceCoordinates {
     public static func convert(_ point: GuidancePoint, to destination: GuidanceSpace,
                                layout: GuidanceDisplayLayout, context: GuidanceMapContext) -> GuidancePoint? {
-        guard point.isFinite else { return nil }
+        guard point.isFinite, layout.hasDistinctIDs else { return nil }
         // Scene units and image pixels meet only at the desktop, and only when the caller
         // asked for a desktop-family space. A scene point is not an image pixel.
         if point.space == .scene, destination == .imagePixel || destination == .normalized { return nil }
@@ -345,7 +351,7 @@ public enum GuidanceCoordinates {
 
     public static func convert(rect: CGRect, from source: GuidanceSpace, to destination: GuidanceSpace,
                                layout: GuidanceDisplayLayout, context: GuidanceMapContext) -> CGRect? {
-        guard GuidanceGeometry.rect(rect) else { return nil }
+        guard layout.hasDistinctIDs, GuidanceGeometry.rect(rect) else { return nil }
         guard source != .scene, destination != .scene else { return nil }
         let origin = GuidancePoint(source, x: rect.minX, y: rect.minY)
         let far = GuidancePoint(source, x: rect.maxX, y: rect.maxY)
@@ -363,7 +369,7 @@ public enum GuidanceCoordinates {
     }
 
     public static func clip(desktopRect: CGRect, layout: GuidanceDisplayLayout) -> [GuidanceDisplaySlice] {
-        guard GuidanceGeometry.rect(desktopRect) else { return [] }
+        guard layout.hasDistinctIDs, GuidanceGeometry.rect(desktopRect) else { return [] }
         let mapper = mapper(layout)
         return layout.displays.sorted { $0.id < $1.id }.compactMap { display in
             guard display.backingScale > 0, display.frame.width > 0, display.frame.height > 0 else { return nil }
@@ -421,6 +427,7 @@ public enum GuidanceCoordinates {
         case .imagePixel, .normalized:
             return desktop(fromImage: point, context: context)
         case .displayLogical, .windowLocal, .overlay, .accessibility:
+            if point.space == .accessibility, quartzOrigin(in: layout) == nil { return nil }
             let mapped = GuidancePoint(point.space, x: point.x, y: point.y)
             return mapper(layout).convert(mapped.cgPoint, from: mapperSpace(point.space), to: .screen, context: mapperContext(context, screen: nil))
         }
@@ -436,8 +443,17 @@ public enum GuidanceCoordinates {
         case .imagePixel, .normalized:
             return imagePoint(fromDesktop: desktop, destination: destination, context: context)
         case .displayLogical, .windowLocal, .overlay, .accessibility:
+            if destination == .accessibility, quartzOrigin(in: layout) == nil { return nil }
             guard let point = mapper(layout).convert(desktop, from: .screen, to: mapperSpace(destination), context: mapperContext(context, screen: desktop)) else { return nil }
             return GuidancePoint(destination, x: point.x, y: point.y)
+        }
+    }
+
+    /// The display whose desktop origin is the Quartz origin. Accessibility frames are not
+    /// measured from some other display when this one is missing.
+    private static func quartzOrigin(in layout: GuidanceDisplayLayout) -> GuidanceDisplay? {
+        layout.displays.first { display in
+            display.frame.minX == 0 && display.frame.minY == 0 && GuidanceGeometry.rect(display.frame)
         }
     }
 

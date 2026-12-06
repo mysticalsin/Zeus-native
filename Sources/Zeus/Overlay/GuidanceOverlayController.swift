@@ -86,6 +86,7 @@ final class GuidanceOverlayController {
             panel.setFrame(screen.frame, display: false)
             panel.ignoresMouseEvents = policy.fullScreenIgnoresMouse
             panel.level = Self.overlayLevel
+            applyChrome(panel)
             applyCaptureExclusion(panel)
             let model = models[screen.id] ?? GuidanceCanvasModel()
             model.frames = store.frames(on: screen.id)
@@ -130,13 +131,14 @@ final class GuidanceOverlayController {
             return
         }
         var next: [String: GuidancePanel] = [:]
-        for target in policy.hitTargets {
-            guard let frame = GuidanceCoordinates.convert(rect: target.overlayRect, from: .overlay, to: .desktop,
-                                                          layout: layout, context: GuidanceMapContext(displayID: target.displayID)) else { continue }
+        for hit in policy.hitPanels(layout: layout) {
+            let target = hit.target
+            let frame = hit.desktopFrame
             let panel = hitPanels[target.id] ?? makePanel(frame: frame, displayID: target.displayID, ignoresMouse: false, hidesFromAccessibility: false)
             panel.setFrame(frame, display: false)
             panel.ignoresMouseEvents = false
             panel.level = Self.overlayLevel
+            applyChrome(panel)
             applyCaptureExclusion(panel)
             let view = (panel.contentView as? GuidanceHitView) ?? GuidanceHitView(frame: CGRect(origin: .zero, size: frame.size))
             view.frame = CGRect(origin: .zero, size: frame.size)
@@ -186,11 +188,23 @@ final class GuidanceOverlayController {
         panel.isReleasedWhenClosed = false
         panel.ignoresMouseEvents = ignoresMouse
         panel.level = Self.overlayLevel
-        panel.collectionBehavior = [.fullScreenAuxiliary, .moveToActiveSpace, .ignoresCycle]
+        applyChrome(panel)
         panel.setAccessibilityElement(!hidesFromAccessibility)
         panel.setAccessibilityHidden(hidesFromAccessibility)
         applyCaptureExclusion(panel)
         return panel
+    }
+
+    /// Active Space follows the chat window. Every Space stays put and does not also move.
+    private func applyChrome(_ panel: NSWindow) {
+        let chrome = policy.windowChrome
+        var behavior: NSWindow.CollectionBehavior = []
+        if chrome.fullScreenAuxiliary { behavior.insert(.fullScreenAuxiliary) }
+        if chrome.ignoresCycle { behavior.insert(.ignoresCycle) }
+        if chrome.movesToActiveSpace { behavior.insert(.moveToActiveSpace) }
+        if chrome.joinsEverySpace { behavior.insert(.canJoinAllSpaces) }
+        if chrome.stationary { behavior.insert(.stationary) }
+        panel.collectionBehavior = behavior
     }
 
     private func applyCaptureExclusion(_ panel: NSPanel) {
@@ -292,7 +306,10 @@ private final class GuidancePanel: NSPanel {
     var onHit: ((GuidanceHitTarget) -> Void)?
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
-    override func accessibilityHitTest(_ point: NSPoint) -> Any? { nil }
+    override func accessibilityHitTest(_ point: NSPoint) -> Any? {
+        if ignoresMouseEvents { return nil }
+        return super.accessibilityHitTest(point)
+    }
 }
 
 private final class GuidanceHitView: NSView {

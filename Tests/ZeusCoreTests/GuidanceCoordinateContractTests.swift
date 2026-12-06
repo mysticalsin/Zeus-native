@@ -186,6 +186,43 @@ import Testing
         #expect(transform.ax == 1 && transform.ay == -1)
     }
 
+    @Test func accessibilityConversionFailsWithoutAQuartzOrigin() {
+        let shifted = GuidanceDisplay(id: 7, frame: CGRect(x: 100, y: 0, width: 800, height: 600), backingScale: 1)
+        let layout = GuidanceDisplayLayout(displays: [shifted])
+        let context = GuidanceMapContext(displayID: 7)
+        #expect(GuidanceCoordinates.convert(GuidancePoint(.desktop, x: 150, y: 40), to: .accessibility, layout: layout, context: context) == nil)
+        #expect(GuidanceCoordinates.convert(GuidancePoint(.accessibility, x: 50, y: 10), to: .desktop, layout: layout, context: context) == nil)
+        let overlay = GuidanceCoordinates.convert(GuidancePoint(.desktop, x: 150, y: 40), to: .overlay, layout: layout, context: context)
+        expect(overlay, 50, 560)
+        let twin = GuidanceDisplay(id: 1, frame: CGRect(x: 0, y: 0, width: 400, height: 300), backingScale: 1)
+        let copy = GuidanceDisplay(id: 1, frame: CGRect(x: 400, y: 0, width: 400, height: 300), backingScale: 2)
+        let duplicated = GuidanceDisplayLayout(displays: [twin, copy])
+        #expect(!duplicated.hasDistinctIDs)
+        #expect(GuidanceCoordinates.clip(desktopRect: CGRect(x: 10, y: 10, width: 20, height: 20), layout: duplicated).isEmpty)
+        #expect(GuidanceCoordinates.convert(GuidancePoint(.desktop, x: 20, y: 20), to: .overlay, layout: duplicated, context: GuidanceMapContext(displayID: 1)) == nil)
+    }
+
+    @Test func orientationRightRoundTripsThroughDesktop() throws {
+        let display = GuidanceDisplay(id: 1, frame: CGRect(x: 0, y: 0, width: 200, height: 100), backingScale: 1)
+        let capture = try #require(GuidanceCaptureRecord.image(
+            revision: 1, timestamp: 1, sourceKind: .display, sourceID: "display-1", displayID: 1,
+            sourceBounds: display.frame, fullPixelSize: CGSize(width: 200, height: 100),
+            crop: CGRect(x: 0, y: 0, width: 200, height: 100),
+            deliveredPixelSize: CGSize(width: 100, height: 40),
+            contentRect: CGRect(x: 0, y: 0, width: 40, height: 100),
+            orientation: .right, layoutRevision: 1, backingScale: 1))
+        let layout = GuidanceDisplayLayout(displays: [display])
+        let context = GuidanceMapContext(displayID: 1, capture: capture)
+        let corner = GuidanceCoordinates.convert(GuidancePoint(.imagePixel, x: 0, y: 0), to: .desktop, layout: layout, context: context)
+        expect(corner, 200, 100)
+        let back = GuidanceCoordinates.convert(try #require(corner), to: .imagePixel, layout: layout, context: context)
+        expect(back, 0, 0)
+        let interior = GuidanceCoordinates.convert(GuidancePoint(.imagePixel, x: 10, y: 5), to: .desktop, layout: layout, context: context)
+        expect(interior, 175, 90)
+        let returned = GuidanceCoordinates.convert(try #require(interior), to: .imagePixel, layout: layout, context: context)
+        expect(returned, 10, 5)
+    }
+
     @Test func accessibilityFramesUseTheQuartzFlip() {
         let ax = GuidanceCoordinates.convert(GuidancePoint(.desktop, x: 40, y: 80), to: .accessibility, layout: desk, context: GuidanceMapContext())
         let quartz = CursorAnchor.flipToQuartz(CGRect(x: 40, y: 80, width: 0, height: 0), mainScreenHeight: 1080)

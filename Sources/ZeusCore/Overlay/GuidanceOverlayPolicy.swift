@@ -95,6 +95,21 @@ public enum GuidanceSpaceBehavior: String, Sendable, Equatable {
     case allSpaces
 }
 
+/// The Space flags a guidance panel applies. Active Space and every Space are not combined.
+public struct GuidanceWindowChrome: Equatable, Sendable {
+    public var joinsEverySpace: Bool
+    public var movesToActiveSpace: Bool
+    public var fullScreenAuxiliary: Bool
+    public var ignoresCycle: Bool
+    public var stationary: Bool
+
+    /// True when the panel does exactly one of "follow the active Space" or "stay on every Space".
+    public var isConsistent: Bool {
+        joinsEverySpace != movesToActiveSpace && stationary == joinsEverySpace
+            && fullScreenAuxiliary && ignoresCycle
+    }
+}
+
 public enum GuidanceHitRole: String, Sendable, Equatable {
     case close
     case approve
@@ -157,19 +172,77 @@ public struct GuidanceOverlayPolicy: Equatable, Sendable {
     /// and only the small hit panels accept clicks.
     public var fullScreenIgnoresMouse: Bool { true }
 
+    public var windowChrome: GuidanceWindowChrome {
+        switch spaceBehavior {
+        case .activeSpace:
+            return GuidanceWindowChrome(joinsEverySpace: false, movesToActiveSpace: true,
+                                        fullScreenAuxiliary: true, ignoresCycle: true, stationary: false)
+        case .allSpaces:
+            return GuidanceWindowChrome(joinsEverySpace: true, movesToActiveSpace: false,
+                                        fullScreenAuxiliary: true, ignoresCycle: true, stationary: true)
+        }
+    }
+
     public func target(atOverlay point: CGPoint, displayID: Int) -> GuidanceHitTarget? {
-        guard mode == .boundedHits, point.x.isFinite, point.y.isFinite else { return nil }
-        return hitTargets.first { $0.displayID == displayID && $0.overlayRect.contains(point) }
+        guard mode == .boundedHits, point.x.isFinite, point.y.isFinite, hitIdentifiersAreDistinct else { return nil }
+        return hitTargets.first { $0.displayID == displayID && Self.contains($0.overlayRect, point) }
+    }
+
+    /// A hit only where the rect lies on that display. A point past the display's far edge is not a hit.
+    public func target(atOverlay point: CGPoint, displayID: Int, layout: GuidanceDisplayLayout) -> GuidanceHitTarget? {
+        guard mode == .boundedHits, point.x.isFinite, point.y.isFinite, layout.hasDistinctIDs, hitIdentifiersAreDistinct else { return nil }
+        guard let display = layout.display(id: displayID) else { return nil }
+        let bounds = CGRect(origin: .zero, size: display.frame.size)
+        guard Self.contains(bounds, point) else { return nil }
+        return hitTargets.first { target in
+            guard target.displayID == displayID, let clamped = Self.clamped(target.overlayRect, to: bounds) else { return false }
+            return Self.contains(clamped, point)
+        }
     }
 
     /// Desktop frames for the small hit panels. Empty in passive mode.
+    /// A rect that runs past its display is cut back to that display, so the panel does not cover the next one.
     public func hitPanelFrames(layout: GuidanceDisplayLayout) -> [CGRect] {
-        guard mode == .boundedHits else { return [] }
+        hitPanels(layout: layout).map(\.desktopFrame)
+    }
+
+    public func hitPanels(layout: GuidanceDisplayLayout) -> [GuidanceHitPanel] {
+        guard mode == .boundedHits, layout.hasDistinctIDs, hitIdentifiersAreDistinct else { return [] }
         return hitTargets.compactMap { target in
-            GuidanceCoordinates.convert(rect: target.overlayRect, from: .overlay, to: .desktop,
-                                        layout: layout, context: GuidanceMapContext(displayID: target.displayID))
+            guard let display = layout.display(id: target.displayID) else { return nil }
+            let bounds = CGRect(origin: .zero, size: display.frame.size)
+            guard let clamped = Self.clamped(target.overlayRect, to: bounds) else { return nil }
+            guard let desktop = GuidanceCoordinates.convert(rect: clamped, from: .overlay, to: .desktop,
+                                                            layout: layout, context: GuidanceMapContext(displayID: target.displayID)) else { return nil }
+            let onDisplay = desktop.intersection(display.frame)
+            guard GuidanceGeometry.rect(onDisplay) else { return nil }
+            return GuidanceHitPanel(target: target, desktopFrame: onDisplay)
         }
     }
+
+    private var hitIdentifiersAreDistinct: Bool {
+        var seen = Set<String>()
+        return hitTargets.allSatisfy { seen.insert($0.id).inserted }
+    }
+
+    /// Half-open. A point on the maximum edge belongs to the next region, not this one.
+    private static func contains(_ rect: CGRect, _ point: CGPoint) -> Bool {
+        rect.width > 0 && rect.height > 0 && point.x >= rect.minX && point.x < rect.maxX
+            && point.y >= rect.minY && point.y < rect.maxY
+    }
+
+    private static func clamped(_ rect: CGRect, to bounds: CGRect) -> CGRect? {
+        let hit = rect.intersection(bounds)
+        guard GuidanceGeometry.rect(hit) else { return nil }
+        return hit
+    }
+}
+
+/// A bounded control after it has been cut back to its display.
+public struct GuidanceHitPanel: Equatable, Sendable {
+    public var target: GuidanceHitTarget
+    /// Desktop points. This does not extend onto a neighboring display.
+    public var desktopFrame: CGRect
 }
 
 public struct GuidanceFrameMark: Equatable, Sendable, Identifiable {
