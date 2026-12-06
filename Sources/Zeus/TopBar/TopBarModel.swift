@@ -632,6 +632,8 @@ final class TopBarModel {
     /// H2/H3: continues the same light (springs from where the arm already was, not from zero)
     /// and adds a limit echo when the same direction hits 0 or 1 again.
     func presentSystemHUD(_ kind: SystemHUDKind, value: Double, muted: Bool, ignoreSettings: Bool = false) {
+        // A Murmur Command hold does not open the notch volume HUD. Music pause stays on the dictation controller.
+        guard DictationPushToTalk.allowsVolumeHUD(holdPublished: kind == .volume && (talkHeld || dictationHold)) else { return }
         // Volume yellow HUD stays off via lights.hud.volume (prefs + catalog default false).
         // Do not clear volumeSteady here, as that churned Observation while volume keys repeated.
         let cue: NotchCue = switch kind {
@@ -706,6 +708,8 @@ final class TopBarModel {
     var micLevel: Double = 0
     /// The talk key is held. Copied from the flag the hotkey already publishes. The indicator only reads it.
     var talkHeld = false
+    /// A dictation hold is published. Written in the same call as the Murmur Command-hold cue.
+    var dictationHold = false
     /// Recent dictation levels, newest last, for the live waveform.
     private(set) var dictationLevels: [Double] = Array(repeating: 0, count: 28)
 

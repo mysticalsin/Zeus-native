@@ -405,6 +405,7 @@ final class DictationController {
         }
         hotkey.start()
         DictationCuePlayer.prepare()
+        InstalledTalkCuePlayer.shared.preload()
         speech.onLevel = { [weak self] level in
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.topBar.pushDictationLevel(level) } }
         }
@@ -428,35 +429,79 @@ final class DictationController {
         settings.selectedBehavior
     }
 
+    /// Dictation hold and talk push-to-talk share this path. The key handlers are the only press entry.
+    private var holdPath = DictationPushToTalk.State()
+
     /// Whether the press took: a begin that left the flow listening did, and so did a finish.
     private func handleDictationKeyPress() -> Bool {
         switch effectiveBehavior.actionOnPress(isDictating: topBar.isDictating) {
         case .begin:
-            let classic = MurmurHoldCue.playsClassicFiles(effectiveBehavior)
-            if classic { InstalledTalkCuePlayer.shared.playStart() }
-            begin(pageCue: MurmurHoldCue.playsPageCue(effectiveBehavior))
-            if classic, !flow.isListening {
-                InstalledTalkCuePlayer.shared.playEnd()
+            guard flow.canStartJob else { return false }
+            _ = driveHold(.press, flowListening: false)
+            begin(pageCue: false)
+            if !flow.isListening {
+                _ = driveHold(.beginRefused, flowListening: false)
                 pageCueEnabled = true
             }
             return flow.isListening
         case .finish:
-            if MurmurHoldCue.playsClassicFiles(effectiveBehavior) {
-                InstalledTalkCuePlayer.shared.playEnd()
-            }
             finish()
-            pageCueEnabled = true
             return true
         }
     }
 
     private func handleDictationKeyRelease() {
-        if effectiveBehavior.finishesOnRelease {
-            if MurmurHoldCue.playsClassicFiles(effectiveBehavior) {
+        if effectiveBehavior.finishesOnRelease { finish() }
+    }
+
+    /// Plays the path's cue and publishes the hold mark in this call. Page cues still honor the sound switch.
+    private func driveHold(_ step: DictationPushToTalk.Step, flowListening: Bool) -> DictationPushToTalk.Outcome {
+        let (next, outcome) = DictationPushToTalk.reduce(
+            holdPath, step, lane: .dictation(effectiveBehavior), flowListening: flowListening)
+        holdPath = next
+        for played in outcome.cues {
+            switch played {
+            case .classic(.start):
+                InstalledTalkCuePlayer.shared.playStart()
+            case .classic(.end):
                 InstalledTalkCuePlayer.shared.playEnd()
+            case .page(let phase):
+                pageCueEnabled = true
+                cue(Self.pagePhase(phase))
             }
-            finish()
-            pageCueEnabled = true
+        }
+        if let held = outcome.publishHold { topBar.dictationHold = held }
+        return outcome
+    }
+
+    private func closeHoldPathIfOpen() {
+        switch holdPath.phase {
+        case .holding:
+            _ = driveHold(.release, flowListening: flow.isListening)
+            pageCueEnabled = false
+        case .toggling:
+            _ = driveHold(.press, flowListening: true)
+            pageCueEnabled = false
+        case .idle:
+            break
+        }
+    }
+
+    private func cancelHoldPathIfOpen() {
+        switch holdPath.phase {
+        case .holding, .toggling:
+            _ = driveHold(.cancel, flowListening: flow.isListening)
+            pageCueEnabled = false
+        case .idle:
+            break
+        }
+    }
+
+    private static func pagePhase(_ phase: DictationPushToTalk.Page) -> DictationCuePhase {
+        switch phase {
+        case .start: .start
+        case .stop: .stop
+        case .cancel: .cancel
         }
     }
 
@@ -826,8 +871,13 @@ final class DictationController {
     }
 
     func cancel() {
-        guard flow.isActive else { return }
+        cancelHoldPathIfOpen()
+        guard flow.isActive else {
+            pageCueEnabled = true
+            return
+        }
         apply(.cancelRequested)
+        pageCueEnabled = true
         topBar.show(.dictation("Dictation cancelled"))
         pruneStoredAudioIfDue()
     }
@@ -851,11 +901,19 @@ final class DictationController {
     }
 
     func finish() {
-        guard flow.isListening else { return }
+        closeHoldPathIfOpen()
+        guard flow.isListening else {
+            pageCueEnabled = true
+            return
+        }
         // Everything below reads this turn's context, never the shared vars a replacement rewrites.
-        guard let context = turnContext, ownership.owns(generation: context.generation) else { return }
+        guard let context = turnContext, ownership.owns(generation: context.generation) else {
+            pageCueEnabled = true
+            return
+        }
         removeEscape()
         apply(.finishRequested)
+        pageCueEnabled = true
         let audioMs = Int(Date().timeIntervalSince(startedAt) * 1000)
         let released = Date()
         let generation = context.generation

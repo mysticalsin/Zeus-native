@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1417",
+      "failure": "A dictation Command hold and talk push-to-talk did not share the Murmur hold cue. The mark waited, a refused or cancelled hold left the start cue open, and the hold could open the volume HUD.",
+      "features": ["F01", "F11"],
+      "check": "portable-regressions",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DictationPushToTalkTests.swift",
+        "function": "aCommandHoldPublishesTheMarkAndPlaysTheClassicCueTogether"
+      }
     }
   ]
 }

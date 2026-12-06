@@ -1433,6 +1433,33 @@
           "id": "F01.1"
         },
         {
+          "id": "F01.dictation-ptt",
+          "check": "portable-regressions",
+          "acceptance": "Dictation hold-to-speak and talk push-to-talk share one path. The press publishes the push-to-talk mark and plays the Murmur Command-hold start cue in that same step. Release, cancel, and a refused begin each play the end cue once and clear the mark. Press-to-toggle keeps the page cue and does not publish the hold. A published hold does not open the volume HUD. No microphone and no Mac window.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/DictationPushToTalkTests.swift",
+              "function": "aCommandHoldPublishesTheMarkAndPlaysTheClassicCueTogether"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DictationPushToTalkTests.swift",
+              "function": "aRefusedHoldClosesTheClassicCueAndClearsTheMark"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DictationPushToTalkTests.swift",
+              "function": "aCancelClosesTheHoldWithTheClassicEndCue"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DictationPushToTalkTests.swift",
+              "function": "pressToToggleKeepsThePageCueAndLeavesTheVolumeHUD"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DictationPushToTalkTests.swift",
+              "function": "talkAndDictationHoldShareTheMurmurCommandCue"
+            }
+          ]
+        },
+        {
           "check": "portable-regressions",
           "acceptance": "On an injected clock, both the talk hold and the Murmur tap endpoint after silence, reuse one on-device model, and deliver the final within budget of the endpoint. No transcript text is recorded. The partial-action key matches the previous whitespace collapse and is at least twice as fast. A repeated phrase does not buy another 700 ms pause. An unchanged caption does not publish, and stale mic levels collapse to the latest sample.",
           "cases": [

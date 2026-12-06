@@ -443,10 +443,17 @@ struct NotchView: View {
         .overlay(alignment: .top) {
             // Beside the existing lights on the closed top bar. The round mark stays in this panel.
             if let topBar, model.presentation == .closed {
+                let marks = DictationPushToTalk.notchMarks(
+                    talkHeld: topBar.talkHeld,
+                    talkListening: topBar.micListening,
+                    talkLevel: topBar.micLevel,
+                    dictationHold: topBar.dictationHold,
+                    dictationListening: topBar.dictationPhase == .listening,
+                    dictationLevel: topBar.dictationLevel)
                 PTTIndicatorOverlay(
-                    held: topBar.talkHeld,
-                    listening: topBar.micListening,
-                    level: topBar.micLevel,
+                    held: marks.held,
+                    listening: marks.listening,
+                    level: marks.level,
                     failureText: Self.pttFailureText(topBar.cue),
                     reduceMotion: Motion.reduced)
             }
