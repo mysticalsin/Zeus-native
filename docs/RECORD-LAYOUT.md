@@ -3,8 +3,8 @@
 The Record page lives in the open top bar: 870 pt wide, a 236 pt page, so about 806 x 208 pt of room
 inside the card (`RecordlyPageLayout.innerHeight`). The old layout stacked the source list, notices and
 option chips in a scrolling column next to a fixed 340 pt preview, so windows and notices pushed the
-options out of view. The new layout fits that room with no scroll view, and a double click on a source
-opens a setup screen of its own.
+options out of view. The new layout fits that room with no scroll view. A click on a display,
+or a double click on a window, opens a setup screen of its own.
 
 ## Grid screen (default)
 
@@ -27,7 +27,7 @@ opens a setup screen of its own.
 While recording, the options and notice slot are replaced by the live capsule (dot, timer, meters).
 The capture control stays in the same place in every state.
 
-## Detail screen (double click on a source)
+## Detail screen (a display click, or a window double click)
 
 ```
 +----------------------------------------------------------------------------------------+

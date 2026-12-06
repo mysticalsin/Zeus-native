@@ -1933,16 +1933,34 @@ def record_page_left_the_preferred_grid(text):
     return missing + returned
 
 
+def _type_body(text, name):
+    start = text.index(f"private struct {name}")
+    rest = text[start + 1:]
+    end = rest.index("\nprivate struct ")
+    return text[start:start + 1 + end]
+
+
+def display_tile_claims_a_double_click(text):
+    """A display opens on one click. Its help must not tell the person to double-click."""
+    body = _type_body(text, "RecordlyDisplayTile")
+    return "double-click" in body.lower()
+
+
 class RecordPageGridLint(unittest.TestCase):
     def test_record_page_keeps_the_preferred_fixed_grid(self):
         record = (APP / "Recordly/RecordlyPage.swift").read_text(encoding="utf-8")
         self.assertEqual(record_page_left_the_preferred_grid(record), [])
+        self.assertFalse(display_tile_claims_a_double_click(record))
+        self.assertIn("double-click", _type_body(record, "RecordlyWindowGrid").lower())
+        self.assertIn("Click to open this display's setup", record)
         scrolling = "\n".join([
             'accessibilityIdentifier("record.captureSurface")',
             "struct RecordlyWindowList: View {}",
             "struct RecordlyIdleColumn: View {}",
         ])
         self.assertTrue(record_page_left_the_preferred_grid(scrolling))
+        claimed = "private struct RecordlyDisplayTile: View {\n.help(\"double-click to set up\")\n}\nprivate struct Next: View {\n}\n"
+        self.assertTrue(display_tile_claims_a_double_click(claimed))
 
 
 if __name__ == "__main__":
