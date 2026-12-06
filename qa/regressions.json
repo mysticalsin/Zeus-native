@@ -9567,6 +9567,26 @@
       }
     },
     {
+      "id": "REG-1417",
+      "failure": "A general explain, including a model draft that was only a ring, spoke with no arrow, ink, or card, or the opening frame was a lone point ring. Roadster and Message Zeus stayed examples. The same turn now schedules a ring, an arrow, ink, and cards, and the opening frame is already more than a ring when the spoken lines are armed. This does not measure a recording.",
+      "features": ["F09", "F11"],
+      "check": "portable-voice-visual",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceVisualExplainTests.swift",
+        "function": "aGeneralExplainSpeaksWhileDrawingRingsArrowInkAndCards"
+      }
+    },
+    {
+      "id": "REG-1418",
+      "failure": "A Tesla-fly explain was handled as a general protocol turn, so the voice path never scheduled the traveling overlay and the turn stayed voice-only or a lone point ring. The showcase now claims that voice turn before the general plan. A what-is question and a point ask stay off that claim. No recording is treated as parity.",
+      "features": ["F11"],
+      "check": "portable-explain-showcase",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ExplainShowcaseTests.swift",
+        "function": "teslaFlyClaimsTheVoiceTurnBeforeAGeneralExplain"
+      }
+    },
+    {
       "id": "REG-1150",
       "failure": "A Roadster explanation could not show a ramp jump as a ballistic arc distinct from a hypothetical hover, or a follow-up could rebuild the scene instead of scaling the upward arrow. The fixture clock now admits those marks in speech order and the patch keeps every other object.",
       "features": ["F09"],

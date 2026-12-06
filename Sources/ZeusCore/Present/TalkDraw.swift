@@ -3,6 +3,12 @@ import Foundation
 import CoreFoundation
 #endif
 
+/// Spacing between explain beats when that sentence has not started.
+/// `ExplainBeatSchedule.gap` uses this value. It is not a measured audio duration.
+public enum TalkDrawTiming {
+    public static let beatGap: TimeInterval = 0.7
+}
+
 /// What a talk reply asks the screen to show: marks in screenshot pixels (top-left origin, as
 /// `[POINT]`), each tied to the spoken sentence it appears with. Wire form, leading in the reply:
 /// `[DRAW:{"s":1,"m":[{"k":"ring","x":412,"y":88,"r":24,"at":0}]}]`.
