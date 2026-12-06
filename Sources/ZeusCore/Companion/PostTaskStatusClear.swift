@@ -6,9 +6,42 @@ public enum PostTaskStatusClear {
     /// Hide the bolt caption after the drawn or spoken answer is done.
     public static let hideCaptionWhenFinished = true
 
+    /// The message after a finished task leaves after about three seconds.
+    /// Always On keeps the bolt. It does not keep the message.
+    public static let dismissSeconds = 3.0
+
+    /// What the companion is doing, for the post-task clear.
+    public enum Activity: Equatable, Sendable {
+        case following, listening, thinking, flying, pointing, returning
+    }
+
     /// Return the avatar to idle once the task is done, unless a hands-free conversation
     /// or an active listen turn still owns the companion.
     public static func shouldReturnAvatarToIdle(conversationActive: Bool, listening: Bool) -> Bool {
         !conversationActive && !listening
+    }
+
+    /// "Playing" and the other task words beside Zeus clear when Always On is off.
+    /// A listen that is still open, or a guide that is still flying, keeps the companion.
+    /// Pointing is the stuck label: the task is done and the words are just sitting there.
+    public static func shouldClearPlayingWithZeus(alwaysOn: Bool, listening: Bool, activity: Activity) -> Bool {
+        guard !alwaysOn, !listening else { return false }
+        switch activity {
+        case .listening, .thinking, .flying: return false
+        case .following, .pointing, .returning: return true
+        }
+    }
+
+    /// Whether explain drawing may send the companion home.
+    /// A guide still in the air (`.flying`) stays up. Pretending the activity is `.pointing`
+    /// would idle the buddy and wipe that flight.
+    public static func shouldIdleAfterExplain(
+        alwaysOn: Bool, listening: Bool, conversationActive: Bool, activity: Activity
+    ) -> Bool {
+        guard activity != .flying else { return false }
+        if shouldClearPlayingWithZeus(alwaysOn: alwaysOn, listening: listening, activity: activity) {
+            return true
+        }
+        return shouldReturnAvatarToIdle(conversationActive: conversationActive, listening: listening)
     }
 }
