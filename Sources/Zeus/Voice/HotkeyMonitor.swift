@@ -277,13 +277,20 @@ final class HotkeyMonitor {
 
     /// Sleep or wake: an open turn is cancelled, and nothing begins until every key is up.
     /// A Right Command press whose key-up was lost is cleared, so the next tap is a new press.
+    /// A hold the voice prompt recovered is released too. A key-listen grant does not use this path.
     func interrupt() {
+        abandonStuckPress(releaseRecovered: HotkeyPermissionPass.releasesRecoveredHold(.sleepOrWake))
+    }
+
+    /// Drops a press the machine got stuck on. `releaseRecovered` is false for a key-listen grant,
+    /// so a hold the voice answer just opened stays until its key comes up.
+    private func abandonStuckPress(releaseRecovered: Bool) {
         let wasRecovered = recoveredHold
-        recoveredHold = false
+        if releaseRecovered { recoveredHold = false }
         rightCommandDown = false
         _ = rightCommand.hardwareRightCommandUp(at: now())
         send(.interrupt(live: liveModifiers()))
-        if wasRecovered { onRelease?() }
+        if releaseRecovered, wasRecovered { onRelease?() }
     }
 
     /// A key the monitor reads changed (a setting, VoiceOver): one tick so a turn the change ends is ended at once, as turning the
@@ -353,7 +360,7 @@ final class HotkeyMonitor {
             case .announceMissing:
                 onListenAccessMissing?()
             case .clearStuckPress:
-                interrupt()
+                abandonStuckPress(releaseRecovered: HotkeyPermissionPass.releasesRecoveredHold(.keyGrant))
             }
         }
     }

@@ -6464,6 +6464,37 @@
           "id": "F11.1"
         },
         {
+          "id": "F11.hotkey-permission-pass-2",
+          "check": "portable-regressions",
+          "acceptance": "A second talk press while the microphone prompt is up joins that prompt and starts one recovered hold when the answer is ready and the key is still down. A newer press that is already allowed owns the turn, and the older answer stays quiet. A key that came up does not start. A denial does not start or ask again. A key-listen grant does not release the recovered hold. Sleep and wake do. No microphone, prompt, or event tap is opened.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/CommandDictatePathTests.swift",
+              "function": "aSecondPressWhileThePromptIsUpAsksOnceAndStartsOnce"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CommandDictatePathTests.swift",
+              "function": "aNewerReadyPressClaimsTheTurnAndTheOldAnswerStaysQuiet"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CommandDictatePathTests.swift",
+              "function": "aGrantWhoseKeyAlreadyCameUpWaitsAndDoesNotStart"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CommandDictatePathTests.swift",
+              "function": "aDeniedAnswerDoesNotStartOrAskAgain"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CommandDictatePathTests.swift",
+              "function": "aFailedRecoveredStartDropsTheHold"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CommandDictatePathTests.swift",
+              "function": "aKeyGrantLeavesTheRecoveredHoldAndSleepReleasesIt"
+            }
+          ]
+        },
+        {
           "id": "F11.pocket-jarvis",
           "check": "portable-pocket-jarvis",
           "acceptance": "Zeus CLI subcommands (stop, voice, stt, utility, settings), CLIGate sensitivity and capture rules, ZeusControlMCPServer 15-tool JSON-RPC 2.0 mapping and ZEUS_INTERNAL recursion guard, Gemini CLI ~/.gemini/settings.json MCP registration, and ~/.gemini/.env key parsing hold across synthetic fixtures.",

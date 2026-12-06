@@ -10516,6 +10516,18 @@
         "file": "Tests/ZeusCoreTests/OpenPanelFitTests.swift",
         "function": "anApprovalShrinksThePageBeforeYieldingTheNotchDropAndStaysInsideTheWindow"
       }
+    },
+    {
+      "id": "REG-17542",
+      "failure": "A second talk press while the microphone prompt was up started a second hold, and a later answer from the first press could start again over a press that was already allowed. Returning from a key-listen grant also released the hold the voice answer had just opened.",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-regressions",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/CommandDictatePathTests.swift",
+        "function": "aSecondPressWhileThePromptIsUpAsksOnceAndStartsOnce"
+      }
     }
   ]
 }
