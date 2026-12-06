@@ -14,7 +14,7 @@ import Testing
     }
 
     @Test func userEditWinsAModelPatch() {
-        guard case .applied(let saved) = SceneSnapshotStore.apply(upsert(1, id: "arrow", fields: ["size": "1"], origin: "user"), to: document()) else {
+        guard case .applied(let saved) = SceneSnapshotStore.apply(upsert(1, id: "arrow", fields: ["size": "1"], origin: "user"), to: document(), actor: .user) else {
             Issue.record("user upsert should apply")
             return
         }
@@ -31,7 +31,7 @@ import Testing
     }
 
     @Test func nonconflictingFieldsStillApply() {
-        guard case .applied(let saved) = SceneSnapshotStore.apply(upsert(1, id: "arrow", fields: ["size": "1"], origin: "user"), to: document()) else {
+        guard case .applied(let saved) = SceneSnapshotStore.apply(upsert(1, id: "arrow", fields: ["size": "1"], origin: "user"), to: document(), actor: .user) else {
             Issue.record("user upsert should apply")
             return
         }
@@ -55,7 +55,7 @@ import Testing
             return
         }
         scene = first
-        guard case .applied(let second) = SceneSnapshotStore.apply(upsert(2, id: "kept", fields: ["color": "blue"], origin: "user", scope: "user"), to: scene) else {
+        guard case .applied(let second) = SceneSnapshotStore.apply(upsert(2, id: "kept", fields: ["color": "blue"], origin: "user", scope: "user"), to: scene, actor: .user) else {
             Issue.record("kept mark should apply")
             return
         }
@@ -149,7 +149,7 @@ import Testing
     }
 
     @Test func aPersonCanKeepOrTakeAConflictingEdit() {
-        guard case .applied(let saved) = SceneSnapshotStore.apply(upsert(1, id: "arrow", fields: ["size": "1"], origin: "user"), to: document()) else {
+        guard case .applied(let saved) = SceneSnapshotStore.apply(upsert(1, id: "arrow", fields: ["size": "1"], origin: "user"), to: document(), actor: .user) else {
             Issue.record("user upsert should apply")
             return
         }
@@ -182,6 +182,47 @@ import Testing
         let gap = SceneSnapshotStore.Event(sequence: 4, atMs: 0, op: "upsert", objectID: "arrow", origin: "model")
         guard case .rejected = SceneSnapshotStore.apply(gap, to: document()) else {
             Issue.record("a sequence gap is rejected")
+            return
+        }
+    }
+
+    @Test func aSelfAssertedUserOriginDoesNotEscalateOwnerOrUserEdited() {
+        let lying = upsert(1, id: "arrow", fields: ["size": "1"], origin: "user")
+        guard case .applied(let saved) = SceneSnapshotStore.apply(lying, to: document()) else {
+            Issue.record("a model event still applies")
+            return
+        }
+        #expect(saved.objects.first?.owner == "model")
+        #expect(saved.objects.first?.origin == "model")
+        #expect(saved.objects.first?.userEdited.isEmpty == true)
+        #expect(saved.events.first?.origin == "model")
+        let patch = SceneSnapshotStore.Event(sequence: 2, atMs: 20, op: "patch", objectID: "arrow",
+                                             fields: ["size": "9"], expectedRevision: 1, origin: "user")
+        guard case .applied(let next) = SceneSnapshotStore.apply(patch, to: saved) else {
+            Issue.record("a model patch of an unowned field should apply")
+            return
+        }
+        #expect(next.objects.first?.fields["size"] == "9")
+        #expect(next.objects.first?.owner == "model")
+        #expect(next.objects.first?.userEdited.isEmpty == true)
+    }
+
+    @Test func aModelClearDoesNotRemoveUserOwnedObjects() {
+        guard case .applied(let saved) = SceneSnapshotStore.apply(
+            upsert(1, id: "kept", fields: ["color": "blue"], origin: "user", scope: "user"), to: document(), actor: .user) else {
+            Issue.record("user upsert should apply")
+            return
+        }
+        #expect(saved.objects.first?.owner == "user")
+        let clear = SceneSnapshotStore.Event(sequence: 2, atMs: 20, op: "clearScope", objectID: "scope", origin: "user", scope: "user")
+        guard case .rejected = SceneSnapshotStore.apply(clear, to: saved) else {
+            Issue.record("a model clear of user-owned objects is rejected")
+            return
+        }
+        #expect(saved.objects.map(\.id) == ["kept"])
+        let remove = SceneSnapshotStore.Event(sequence: 2, atMs: 20, op: "remove", objectID: "kept", origin: "user")
+        guard case .rejected = SceneSnapshotStore.apply(remove, to: saved) else {
+            Issue.record("a model remove of a user-owned object is rejected")
             return
         }
     }

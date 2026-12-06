@@ -3279,6 +3279,10 @@
             {
               "file": "Tests/ZeusCoreTests/PolicyEngineTests.swift",
               "function": "aRebuiltLedgerDoesNotExecuteASpentKey"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/PolicyEngineTests.swift",
+              "function": "cancelDuringExecutionChecksTheDestination"
             }
           ]
         },
@@ -3318,6 +3322,14 @@
             {
               "file": "Tests/ZeusCoreTests/SceneSnapshotStoreTests.swift",
               "function": "aMalformedOperationIsRejected"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SceneSnapshotStoreTests.swift",
+              "function": "aSelfAssertedUserOriginDoesNotEscalateOwnerOrUserEdited"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SceneSnapshotStoreTests.swift",
+              "function": "aModelClearDoesNotRemoveUserOwnedObjects"
             }
           ]
         },

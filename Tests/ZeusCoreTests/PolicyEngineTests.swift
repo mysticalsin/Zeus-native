@@ -161,9 +161,33 @@ import Testing
         #expect(timed.ledger.record?.receipt == nil)
         #expect(timed.effects.contains(.checkDestination))
         let cancelled = ApprovalLedger.reduce(ledger, .cancel)
-        #expect(cancelled.ledger.record?.phase == .canceled)
+        #expect(cancelled.ledger.record?.phase == .outcomeUnknown)
+        #expect(cancelled.ledger.record?.receipt == nil)
+        #expect(cancelled.effects.contains(.checkDestination))
+        #expect(!cancelled.effects.contains(.executeOnce))
+        #expect(cancelled.ledger.spentKeys == ["once"])
+    }
+
+    @Test func cancelDuringExecutionChecksTheDestination() {
+        let binding = PolicyEngine.binding(proposal(.send, external: true, reversible: false, destination: "sam@example.com",
+                                                    terms: "hello", consequences: "Sam receives it."))
+        var ledger = ApprovalLedger.reduce(ApprovalLedger(), .propose(binding)).ledger
+        ledger = ApprovalLedger.reduce(ledger, .approve(binding)).ledger
+        ledger = ApprovalLedger.reduce(ledger, .execute).ledger
+        #expect(ledger.record?.phase == .executing)
+        #expect(ledger.spentKeys == ["once"])
+        let cancelled = ApprovalLedger.reduce(ledger, .cancel)
+        #expect(cancelled.effects.contains(.checkDestination))
+        #expect(cancelled.ledger.record?.phase == .outcomeUnknown)
         #expect(cancelled.ledger.record?.receipt == nil)
         #expect(!cancelled.effects.contains(.executeOnce))
+        #expect(cancelled.ledger.spentKeys == ["once"])
+        let again = ApprovalLedger.reduce(cancelled.ledger, .execute)
+        #expect(!again.effects.contains(.executeOnce))
+        let waiting = ApprovalLedger.reduce(ApprovalLedger(), .propose(binding)).ledger
+        let early = ApprovalLedger.reduce(waiting, .cancel)
+        #expect(early.ledger.record?.phase == .canceled)
+        #expect(!early.effects.contains(.checkDestination))
     }
 
     @Test func appControlNamesTheAppAndDoesNotClaimItRan() {

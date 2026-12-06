@@ -97,10 +97,16 @@ public struct ApprovalLedger: Equatable, Sendable {
         case .cancel:
             guard var record = ledger.record else { return [.blocked("Nothing is open to cancel.")] }
             switch record.phase {
-            case .awaitingApproval, .approved, .executing:
+            case .awaitingApproval, .approved:
                 record.phase = .canceled
                 ledger.record = record
                 return [.report(.canceled)]
+            case .executing:
+                // The idempotency key is already spent and executeOnce may have reached the destination.
+                // Cancel is not a receipt. Check before treating the action as undone.
+                record.phase = .outcomeUnknown
+                ledger.record = record
+                return [.checkDestination, .report(.outcomeUnknown)]
             case .proposed, .confirmed, .denied, .expired, .failed, .canceled, .outcomeUnknown:
                 return [.blocked("That action can no longer be canceled.")]
             }

@@ -9485,6 +9485,36 @@
         "file": "Tests/ZeusCoreTests/AssistantRecordsTests.swift",
         "function": "aTranscriptDoesNotBecomeMemory"
       }
+    },
+    {
+      "id": "REG-1410",
+      "failure": "A scene event that named its own origin as user became the owner and locked those fields as user-edited, and a model clear removed user-owned objects.",
+      "features": ["F09"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/SceneSnapshotStoreTests.swift",
+        "function": "aSelfAssertedUserOriginDoesNotEscalateOwnerOrUserEdited"
+      }
+    },
+    {
+      "id": "REG-1411",
+      "failure": "Cancel during an execution that had already spent its idempotency key skipped the destination check.",
+      "features": ["F09"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/PolicyEngineTests.swift",
+        "function": "cancelDuringExecutionChecksTheDestination"
+      }
+    },
+    {
+      "id": "REG-1416",
+      "failure": "A model clear or remove deleted objects the person owned when the event claimed a user origin.",
+      "features": ["F09"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/SceneSnapshotStoreTests.swift",
+        "function": "aModelClearDoesNotRemoveUserOwnedObjects"
+      }
     }
   ]
 }

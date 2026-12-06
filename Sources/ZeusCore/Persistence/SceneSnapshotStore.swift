@@ -111,8 +111,17 @@ public enum SceneSnapshotStore {
         case failedToWrite
     }
 
-    public static func apply(_ event: Event, to document: Document) -> ApplyResult {
+    /// Who is applying the event. The event's own `origin` string is not authority:
+    /// a model payload that says `user` does not become the owner and does not mark fields user-edited.
+    public enum Actor: String, Sendable, Equatable {
+        case user
+        case model
+    }
+
+    public static func apply(_ event: Event, to document: Document, actor: Actor = .model) -> ApplyResult {
         var document = document
+        var event = event
+        event.origin = actor.rawValue
         guard document.schemaVersion == currentSchema else { return .rejected("This snapshot version cannot be edited.") }
         guard document.events.count < maxEvents, document.objects.count <= maxObjects else {
             return .rejected("The scene log is full.")
@@ -134,14 +143,24 @@ public enum SceneSnapshotStore {
             if let expected = event.expectedRevision, document.objects[index].revision != expected {
                 return .rejected("The object changed. Reload it before removing it.")
             }
+            if event.origin != "user", document.objects[index].owner == "user" {
+                return .rejected("A model event cannot remove a user-owned object.")
+            }
             pushUndo(&document)
             document.objects.remove(at: index)
             document.events.append(event)
             return .applied(document)
         case "clearScope":
             guard let scope = event.scope, !scope.isEmpty else { return .rejected("A clear needs a scope.") }
+            let targets = document.objects.filter { $0.scope == scope }
+            let trustedUser = event.origin == "user"
+            if !trustedUser, !targets.isEmpty, targets.allSatisfy({ $0.owner == "user" }) {
+                return .rejected("A model event cannot clear user-owned objects.")
+            }
             pushUndo(&document)
-            document.objects.removeAll { $0.scope == scope }
+            document.objects.removeAll { object in
+                object.scope == scope && (trustedUser || object.owner != "user")
+            }
             document.events.append(event)
             return .applied(document)
         default:
@@ -315,6 +334,7 @@ public enum SceneSnapshotStore {
             if !applied.isEmpty {
                 object.revision += 1
                 object.origin = event.origin
+                if event.origin == "user" { object.owner = "user" }
             }
             if applied.isEmpty, !preserved.isEmpty {
                 document.events.append(event)
