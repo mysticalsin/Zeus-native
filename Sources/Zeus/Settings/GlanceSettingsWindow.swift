@@ -176,13 +176,9 @@ final class GlanceSettingsWindowController: NSObject, NSWindowDelegate {
     /// Places Settings centered horizontally and below the closed notch band + user offset so the
     /// status-layer notch never overlaps the window header (traffic-light Close / titlebar hits).
     static func frameOriginBelowNotch(size: CGSize, visible: CGRect, topOffset: CGFloat) -> NSPoint {
-        let notchClearance: CGFloat = max(18, topOffset + NotchClosedBodyLayout.belowNotch + 12)
-        let safeTop = visible.maxY - notchClearance
-        let x = (visible.minX + (visible.width - size.width) / 2).rounded()
-        let centeredY = (visible.minY + (max(0, safeTop - visible.minY) - size.height) / 2).rounded()
-        let maxYOrigin = safeTop - size.height
-        let y = max(visible.minY, min(centeredY, maxYOrigin))
-        return NSPoint(x: x, y: y)
+        let point = SettingsWindowPlacement.origin(
+            size: size, visible: visible, topOffset: topOffset, notchBand: NotchClosedBodyLayout.belowNotch)
+        return NSPoint(x: point.x, y: point.y)
     }
 
     private static func positionBelowNotch(_ window: NSWindow) {

@@ -150,8 +150,11 @@ GROUPS = {
         core("BuddyVisibility.swift", "Present/CompanionMotionBox.swift", "Recordly/RecordlyCursorFollowPath.swift", "Recordly/RecordlyCursorSmoother.swift",
              "Recordly/RecordlyCursorLog.swift", "Recordly/RecordlyZoomRegions.swift", "Recordly/RecordlyExportPlan.swift",
              "Recordly/RecordlyExportSettings.swift", "Recordly/RecordlyExportFormatBox.swift",
-             "Recordly/RecordlyEditOps.swift"),
-        tests("RecordlyCursorFollowTests", "RecordlyExportPlanTests", "Wave4RecordlyEditTests"),
+             "Recordly/RecordlyEditOps.swift", "Recordly/RecordlyMonitorPreview.swift",
+             "TopBar/MotionTokens.swift", "TopBar/GlanceTopBar.swift",
+             "TopBar/TopBarHeaderChrome.swift", "TopBar/SettingsWindowPlacement.swift"),
+        tests("RecordlyCursorFollowTests", "RecordlyExportPlanTests", "Wave4RecordlyEditTests",
+              "RecordlyMonitorPreviewTests", "TopBarHeaderChromeTests"),
     ),
     "pointing": (
         core("Explanation/ExplanationProtocol.swift", "Explanation/ExplanationReducer.swift",

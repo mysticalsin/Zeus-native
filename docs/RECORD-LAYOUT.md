@@ -56,7 +56,9 @@ The capture control stays in the same place in every state.
 
 Pure rules in `ZeusCore/Recordly/RecordlyRecordNavigation.swift`, tested with Swift Testing.
 
-- Display (monitor) tiles: one click selects and opens or refreshes the display preview with a live still.
+- Display (monitor) controls: one click selects that display and fills the preview stage with its local
+  still. Sources returns to the monitor diagram. While capturing, nothing can be selected, so only the
+  selected display opens.
 - Window tiles: one click selects on the grid; a double click opens the detail screen. While capturing,
   nothing can be selected, so only the selected source opens.
 - Back (button, or the accessibility action) returns to the grid.
@@ -88,7 +90,7 @@ Snapshots never use a scroll view (ImageRenderer cannot draw one).
 | Existing option | Where it is now |
 |---|---|
 | Display / Window / Area switcher | grid header, left |
-| Display picker (main selected by default, others selectable) | stage diagram tiles; one click selects and refreshes the live still preview |
+| Display picker (main selected by default, others selectable) | monitor icon and stage tiles; one click fills the stage with that display's local still |
 | Display legend (name, size, Main tag) | tile labels and the detail header |
 | Window list (load, loading + cancel, stale, denied, failed, refresh) | window tile grid with the same states and buttons, pager and Refresh at the bottom |
 | Permission banner | header pill (grid), notice slot (detail) |

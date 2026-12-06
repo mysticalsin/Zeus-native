@@ -227,18 +227,21 @@ private struct RecordlyCardBeam: View {
 private struct RecordlyCapture: View {
     let recordly: RecordlyController
     let topBar: TopBarModel
+    @State private var navigation = RecordlyRecordNavigation()
     private var reduceMotion: Bool { Motion.reduced }
 
     var body: some View {
         HStack(alignment: .top, spacing: 16) {
-            RecordlyStage(recordly: recordly)
+            RecordlyStage(recordly: recordly, previewDisplayID: navigation.localScreenPreviewID,
+                          onSelectDisplay: openDisplay, onBack: { navigation.back() })
                 .frame(width: 340)
             VStack(alignment: .leading, spacing: 10) {
                 RecordlyScroll {
                     if recordly.showsRunning {
                         RecordlyLiveCapsule(recordly: recordly).transition(.opacity)
                     } else {
-                        RecordlyIdleColumn(recordly: recordly)
+                        RecordlyIdleColumn(recordly: recordly, onMonitor: showSelectedMonitor,
+                                           onLeaveDisplay: { navigation.back() }, onSelectDisplay: openDisplay)
                     }
                 }
                 .layoutPriority(1)
@@ -256,8 +259,42 @@ private struct RecordlyCapture: View {
             WindowButtonVoice.detailOpen = false
             PageButtonVoice.close()
         }
+        .onChange(of: previewToken) { reconcile() }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("record.captureSurface")
+    }
+
+    /// Displays and whether a new source can be chosen. A gone display closes its preview while idle.
+    private var previewToken: String {
+        recordly.displays.map { String($0.id) }.joined(separator: ",") + (recordly.canChooseSource ? "|choose" : "|locked")
+    }
+
+    /// The monitor icon: the display already selected, or the one `selectSourceKind` just restored.
+    private func showSelectedMonitor() {
+        guard case .display(let id)? = recordly.selectionIntent else { return }
+        openDisplay(id)
+    }
+
+    private func openDisplay(_ id: UInt32) {
+        let intent = RecordlySourceSelection.SelectionIntent.display(id: id)
+        let effect = navigation.click(intent, count: 1, canChoose: recordly.canChooseSource,
+                                      isSelected: recordly.isSelected(intent))
+        switch effect {
+        case .select, .selectAndOpen:
+            recordly.selectSource(intent)
+        case .open, .none:
+            break
+        }
+    }
+
+    private func reconcile() {
+        let available: Bool
+        if case .display(let id)? = navigation.detailSource {
+            available = recordly.displays.contains { $0.id == id }
+        } else {
+            available = true
+        }
+        navigation.reconcile(sourceAvailable: available, capturing: !recordly.canChooseSource, editor: false)
     }
 }
 
@@ -287,11 +324,14 @@ private enum RecordlySurface {
 
 private struct RecordlyIdleColumn: View {
     let recordly: RecordlyController
+    let onMonitor: () -> Void
+    let onLeaveDisplay: () -> Void
+    let onSelectDisplay: (UInt32) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             VStack(alignment: .leading, spacing: 8) {
-                RecordlySourceSwitcher(recordly: recordly)
+                RecordlySourceSwitcher(recordly: recordly, onMonitor: onMonitor, onLeaveDisplay: onLeaveDisplay)
                 sourceDetail
             }
             .recordlyEntrance(.picker)
@@ -305,7 +345,7 @@ private struct RecordlyIdleColumn: View {
     private var sourceDetail: some View {
         switch recordly.sourceKind {
         case .display:
-            RecordlyDisplayLegend(recordly: recordly)
+            RecordlyDisplayLegend(recordly: recordly, onSelectDisplay: onSelectDisplay)
         case .window:
             RecordlyWindowList(recordly: recordly)
         case .region:
@@ -319,6 +359,8 @@ private struct RecordlyIdleColumn: View {
 
 private struct RecordlySourceSwitcher: View {
     let recordly: RecordlyController
+    let onMonitor: () -> Void
+    let onLeaveDisplay: () -> Void
     @Namespace private var selection
     private var reduceMotion: Bool { Motion.reduced }
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -356,8 +398,15 @@ private struct RecordlySourceSwitcher: View {
         let available = kind != .region
         let enabled = available && recordly.canChooseSource
         return Button {
-            recordly.selectSourceKind(kind)
-            Task { await recordly.loadSourceCatalog() }
+            if kind == .display {
+                recordly.selectSourceKind(kind)
+                Task { await recordly.loadSourceCatalog() }
+                onMonitor()
+            } else {
+                if recordly.sourceKind == .display { onLeaveDisplay() }
+                recordly.selectSourceKind(kind)
+                Task { await recordly.loadSourceCatalog() }
+            }
         } label: {
             HStack(spacing: 5) {
                 Image(systemName: Self.symbol(kind)).font(.system(size: 11, weight: .semibold))
@@ -377,7 +426,8 @@ private struct RecordlySourceSwitcher: View {
         .buttonStyle(.plain)
         .disabled(!enabled)
         .opacity(available ? (enabled || selected ? 1 : 0.6) : 0.4)
-        .help(available ? "" : "Area recording isn't available yet.")
+        .help(kind == .display ? "Show a preview of this Mac's screen" : (available ? "" : "Area recording isn't available yet."))
+        .accessibilityIdentifier(kind == .display ? "record.monitor" : "record.source.\(kind.rawValue)")
         .accessibilityLabel(Self.title(kind))
         .accessibilityHint(available ? "" : "Not available yet")
         .accessibilityAddTraits(selected ? .isSelected : [])
@@ -388,6 +438,7 @@ private struct RecordlySourceSwitcher: View {
 
 private struct RecordlyDisplayLegend: View {
     let recordly: RecordlyController
+    let onSelectDisplay: (UInt32) -> Void
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
@@ -409,25 +460,35 @@ private struct RecordlyDisplayLegend: View {
         recordly.isSelected(.display(id: display.id))
     }
 
-    /// One display: a single selected row, "Built-in Retina Display, Main".
+    /// One display: the monitor icon opens that screen's local still.
     private func compactRow(_ display: RecordlySourceSelection.CatalogSnapshot.Display) -> some View {
         let selected = isSelected(display)
-        return HStack(spacing: 7) {
-            Image(systemName: "display").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.cloudPrimary)
-            Text(RecordlyDisplayChoice.compactLine(display, position: 0))
-                .font(TopBarStyle.label(11, .semibold)).foregroundStyle(Theme.cloudPrimary).lineLimit(1)
-            Text(RecordlyDisplayChoice.size(display))
-                .font(TopBarStyle.label(10).monospacedDigit()).foregroundStyle(Theme.cloudSecondary).lineLimit(1)
-            if selected {
-                Image(systemName: "checkmark.circle.fill").font(.system(size: 11)).foregroundStyle(Theme.accent)
+        return Button { onSelectDisplay(display.id) } label: {
+            HStack(spacing: 7) {
+                Image(systemName: "display").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.cloudPrimary)
+                Text(RecordlyDisplayChoice.compactLine(display, position: 0))
+                    .font(TopBarStyle.label(11, .semibold)).foregroundStyle(Theme.cloudPrimary).lineLimit(1)
+                Text(RecordlyDisplayChoice.size(display))
+                    .font(TopBarStyle.label(10).monospacedDigit()).foregroundStyle(Theme.cloudSecondary).lineLimit(1)
+                if selected {
+                    Image(systemName: "checkmark.circle.fill").font(.system(size: 11)).foregroundStyle(Theme.accent)
+                }
             }
+            .padding(.horizontal, 10).frame(height: 26)
+            .background(Capsule().fill(selected ? Theme.accent.opacity(reduceTransparency ? 0.4 : 0.18) : RecordlySurface.soft(reduceTransparency)))
+            .overlay(Capsule().strokeBorder(selected ? Theme.accent : Color.clear, lineWidth: 1))
+            .contentShape(Capsule())
         }
-        .padding(.horizontal, 10).frame(height: 26)
-        .background(Capsule().fill(selected ? Theme.accent.opacity(reduceTransparency ? 0.4 : 0.18) : RecordlySurface.soft(reduceTransparency)))
-        .overlay(Capsule().strokeBorder(selected ? Theme.accent : Color.clear, lineWidth: 1))
+        .buttonStyle(.plain)
+        .disabled(!recordly.canChooseSource && !selected)
+        .help("Show a preview of this display")
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(RecordlyDisplayChoice.spokenLabel(display, position: 0))
+        .accessibilityHint("Shows a preview of this display")
+        .accessibilityAddTraits(.isButton)
         .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier("record.monitor.legend")
+        .accessibilityAction { onSelectDisplay(display.id) }
     }
 
     private func mainTag(_ selected: Bool) -> some View {
@@ -438,9 +499,7 @@ private struct RecordlyDisplayLegend: View {
 
     private func chip(_ display: RecordlySourceSelection.CatalogSnapshot.Display, position: Int) -> some View {
         let selected = isSelected(display)
-        return Button {
-            recordly.selectSource(.display(id: display.id))
-        } label: {
+        return Button { onSelectDisplay(display.id) } label: {
             HStack(spacing: 5) {
                 Text("\(position + 1)")
                     .font(TopBarStyle.label(9, .bold).monospacedDigit())
@@ -464,8 +523,10 @@ private struct RecordlyDisplayLegend: View {
             .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
         }
         .buttonStyle(.plain)
-        .disabled(!recordly.canChooseSource)
+        .disabled(!recordly.canChooseSource && !selected)
+        .help("Show a preview of this display")
         .accessibilityLabel(RecordlyDisplayChoice.spokenLabel(display, position: position))
+        .accessibilityHint("Shows a preview of this display")
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier("record.legend.display.\(position + 1)")
     }
@@ -648,6 +709,9 @@ private struct RecordlyOptionChips: View {
 
 private struct RecordlyStage: View {
     let recordly: RecordlyController
+    let previewDisplayID: UInt32?
+    let onSelectDisplay: (UInt32) -> Void
+    let onBack: () -> Void
     private var reduceMotion: Bool { Motion.reduced }
 
     var body: some View {
@@ -677,7 +741,11 @@ private struct RecordlyStage: View {
     private var content: some View {
         switch recordly.sourceKind {
         case .display:
-            RecordlyDisplayDiagram(recordly: recordly)
+            if let previewDisplayID {
+                RecordlyLocalScreenPreview(recordly: recordly, displayID: previewDisplayID, onBack: onBack)
+            } else {
+                RecordlyDisplayDiagram(recordly: recordly, onSelectDisplay: onSelectDisplay)
+            }
         case .window, .region:
             VStack(spacing: 8) {
                 Image(systemName: recordly.sourceKind == .window ? "macwindow" : "rectangle.dashed")
@@ -693,6 +761,7 @@ private struct RecordlyStage: View {
 /// The connected displays as rectangles to scale, placed like System Settings > Displays.
 private struct RecordlyDisplayDiagram: View {
     let recordly: RecordlyController
+    let onSelectDisplay: (UInt32) -> Void
 
     var body: some View {
         GeometryReader { proxy in
@@ -700,24 +769,93 @@ private struct RecordlyDisplayDiagram: View {
             let bounds = CGSize(width: max(1, proxy.size.width - inset * 2), height: max(1, proxy.size.height - inset * 2))
             let displays = recordly.displays
             let tiles = RecordlyDisplayChoice.arrangement(displays, in: bounds, gap: displays.count > 1 ? 6 : 0)
-            if displays.isEmpty {
-                Text("No displays found.").font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudSecondary)
-                    .frame(width: proxy.size.width, height: proxy.size.height)
-            }
             ZStack(alignment: .topLeading) {
+                Color.clear
+                if displays.isEmpty {
+                    Text("No displays found.").font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudSecondary)
+                        .frame(width: proxy.size.width, height: proxy.size.height)
+                }
                 ForEach(Array(displays.enumerated()), id: \.element.id) { index, display in
                     if let tile = tiles.first(where: { $0.id == display.id }) {
                         RecordlyDisplayTile(
                             display: display, position: index, size: tile.rect.size,
                             selected: recordly.isSelected(.display(id: display.id)),
                             live: recordly.showsRunning,
-                            selectable: recordly.canChooseSource,
+                            selectable: recordly.canChooseSource || recordly.isSelected(.display(id: display.id)),
                             thumbnail: recordly.thumbnail
-                        ) { recordly.selectSource(.display(id: display.id)) }
+                        ) { onSelectDisplay(display.id) }
                         .position(x: inset + tile.rect.midX, y: inset + tile.rect.midY)
                     }
                 }
             }
+            .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
+        }
+    }
+}
+
+/// The local still of one display, filling the preview stage. A still is taken only when Screen Recording
+/// is already granted. Sources returns to the monitor diagram.
+private struct RecordlyLocalScreenPreview: View {
+    let recordly: RecordlyController
+    let displayID: UInt32
+    let onBack: () -> Void
+
+    private var display: (RecordlySourceSelection.CatalogSnapshot.Display, Int)? {
+        guard let index = recordly.displays.firstIndex(where: { $0.id == displayID }) else { return nil }
+        return (recordly.displays[index], index)
+    }
+
+    private var name: String {
+        guard let pair = display else { return "This display" }
+        return RecordlyDisplayChoice.title(pair.0, position: pair.1)
+    }
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            still
+            Button(action: onBack) {
+                HStack(spacing: 4) {
+                    Image(systemName: "chevron.left").font(.system(size: 9, weight: .bold))
+                    Text("Sources").font(TopBarStyle.label(10, .semibold))
+                }
+                .foregroundStyle(Theme.cloudPrimary)
+                .padding(.horizontal, 8)
+                .frame(height: 22)
+                .background(Capsule().fill(Color.black.opacity(0.55)))
+                .contentShape(Capsule())
+            }
+            .buttonStyle(PressableStyle())
+            .padding(8)
+            .help("Back to sources")
+            .accessibilityLabel("Back to sources")
+            .accessibilityIdentifier("record.preview.back")
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("record.screenPreview")
+    }
+
+    @ViewBuilder
+    private var still: some View {
+        if recordly.isSelected(.display(id: displayID)), let thumbnail = recordly.thumbnail {
+            Image(decorative: thumbnail, scale: 1)
+                .resizable()
+                .scaledToFill()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .clipped()
+                .accessibilityLabel("Screen preview, \(name)")
+        } else {
+            VStack(spacing: 6) {
+                Image(systemName: "display").font(.system(size: 28, weight: .light)).foregroundStyle(Theme.cloudSecondary)
+                Text(name).font(TopBarStyle.label(12, .semibold)).foregroundStyle(Theme.cloudPrimary)
+                    .multilineTextAlignment(.center).lineLimit(2)
+                Text(recordly.screenRecordingGranted ? "Refreshing this display." : "No still until Screen Recording is on.")
+                    .font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudSecondary)
+                    .multilineTextAlignment(.center).lineLimit(2)
+            }
+            .padding(.horizontal, 16)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .accessibilityLabel("Screen preview, \(name)")
         }
     }
 }
@@ -739,7 +877,7 @@ private struct RecordlyDisplayTile: View {
                 .buttonStyle(.plain)
                 .help("Click to preview this display")
                 .accessibilityLabel(RecordlyDisplayChoice.spokenLabel(display, position: position))
-                .accessibilityHint("Refreshes the live still of this display")
+                .accessibilityHint("Shows a preview of this display")
                 .accessibilityAddTraits(selected ? .isSelected : [])
                 .accessibilityIdentifier("record.source.display.\(position + 1)")
         } else {

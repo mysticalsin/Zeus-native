@@ -35,7 +35,17 @@ struct RecordlyRecordNavigationTests {
         let effect = navigation.click(display, count: 1, canChoose: true, isSelected: false)
         #expect(effect == .selectAndOpen)
         #expect(navigation.screen == .detail(display))
+        #expect(navigation.localScreenPreviewID == 1)
         #expect(navigation.openCount == 1)
+        navigation.back()
+        #expect(navigation.localScreenPreviewID == nil)
+    }
+
+    @Test func aWindowClickDoesNotOpenTheScreenPreview() {
+        var navigation = RecordlyRecordNavigation()
+        let effect = navigation.click(window, count: 1, canChoose: true, isSelected: false)
+        #expect(effect == .select)
+        #expect(navigation.localScreenPreviewID == nil)
     }
 
     @Test func displaySingleClickWhileCapturingOpensOnlyWhenSelected() {
