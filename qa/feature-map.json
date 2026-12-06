@@ -446,6 +446,13 @@
       "scope": "Snippet expansion and tracking-parameter removal. No pasteboard, network, or notch view."
     },
     {
+      "id": "portable-murmur-hold",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "murmur-hold",
+      "scope": "Command-hold Murmur cue trim, Crystal level, and the one-shot start/stop pair. No microphone, playback device, or volume HUD."
+    },
+    {
       "id": "portable-color-words",
       "kind": "portable",
       "tier": "contract",
@@ -1618,6 +1625,21 @@
             {
               "file": "Tests/ZeusCoreTests/LinkCleanTests.swift",
               "function": "aNonLinkIsLeftAlone"
+            }
+          ]
+        },
+        {
+          "id": "F01.murmur-hold-polish-2",
+          "check": "portable-murmur-hold",
+          "acceptance": "A hold that starts Murmur listening plays the bundled StartClassic file as a short cue at the Crystal peak, then the Settings volume. The long silent tail is cut. A DC bias does not set the level. The stop plays once, and only after the start began. A sound switch, meeting mode, test mute, or the None style keeps it quiet. Reduce Motion does not silence it. Press-to-toggle keeps the page cue. The hold does not open the volume HUD.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/MurmurHoldPolishTests.swift",
+              "function": "holdCommandCuePolishPassTwoClosesAShortPair"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MurmurHoldPolishTests.swift",
+              "function": "aBiasOrALongTailDoesNotSetTheHoldCue"
             }
           ]
         }

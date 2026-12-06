@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1927",
+      "failure": "Holding Command to start Murmur listening played the raw StartClassic file on the key-down, before the microphone opened: a quiet blip near peak 0.05 inside 1.16 seconds of silence, or nothing when the m4a did not decode. A refused start could still play the stop, and a second stop could play again. The cue did not sit with the Crystal page chime.",
+      "features": ["F01"],
+      "check": "portable-murmur-hold",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MurmurHoldPolishTests.swift",
+        "function": "holdCommandCuePolishPassTwoClosesAShortPair"
+      }
     }
   ]
 }
