@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1067",
+      "failure": "A general explain placed cues and marks on invented millisecond gaps, so a later sentence could draw before its phrase audio. Only the Roadster fixture computed onsets from samples. CueScheduler now schedules any explain on PlaybackClock, and the Roadster events are one example of that same schedule.",
+      "features": ["F09"],
+      "check": "portable-voice-visual",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ExplainClockScheduleTests.swift",
+        "function": "aLeverExplainSchedulesCuesAndMarksFromPhraseAudio"
+      }
     }
   ]
 }
