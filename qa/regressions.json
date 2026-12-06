@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1417",
+      "failure": "The voice overlay clock could move from a wall estimate or a words-per-minute guess, so a mark could appear before the provider had spoken the sample it belongs to.",
+      "features": ["F09"],
+      "check": "portable-voice-visual",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceVisualOverlayClockTests.swift",
+        "function": "providerSamplesAndPlayheadMarksMoveTheOverlayClock"
+      }
     }
   ]
 }
