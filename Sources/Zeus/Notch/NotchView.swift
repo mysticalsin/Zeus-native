@@ -118,6 +118,13 @@ struct NotchView: View {
         return CGFloat(TopBarPosition.applied(resolved: resolved, panelOpen: model.presentation == .panel))
     }
 
+    /// Home content sits about 2% of this screen lower so the cards clear the camera housing.
+    /// Other pages stay put. No screen height (snapshots, previews) means no drop.
+    private var homeNotchDrop: CGFloat {
+        guard topBar?.selectedTab == .home else { return 0 }
+        return TopBarIconRow.homeDrop(screenHeight: facts?.frame.height ?? 0)
+    }
+
     /// The hardware size (width 0 for the pill).
     private var notch: CGSize { footprint.layoutSize }
     private var slimPill: Bool { footprint.isPill }
@@ -277,7 +284,8 @@ struct NotchView: View {
         case .panel:
             if let topBar {
                 return Self.topBarPanelSize(barHeight: barHeight, hasApproval: model.approval != nil, extra: model.approval?.extraHeight ?? 0,
-                                            home: topBar.selectedTab == .home, homeStrip: topBar.homeExtraHeight)
+                                            home: topBar.selectedTab == .home, homeStrip: topBar.homeExtraHeight,
+                                            homeDrop: homeNotchDrop)
             }
             let rows = CGFloat(max(model.sessions.count, 1))
             return CGSize(width: 540, height: barHeight + 20 + rows * 62 + (model.approval != nil ? 110 : 0) + 14)
@@ -285,8 +293,10 @@ struct NotchView: View {
     }
 
     /// Glance's open panel: 870 x 210 on Home (taller pages get more room), plus the ears.
-    static func topBarPanelSize(barHeight: CGFloat, hasApproval: Bool, extra: CGFloat = 0, home: Bool = false, homeStrip: CGFloat = 0) -> CGSize {
-        GlanceTopBar.panelSize(home: home, extra: (hasApproval ? 126 + extra + 8 : 0) + (home ? homeStrip : 0))
+    /// `homeDrop` lengthens Home only, by about 2% of the screen, and leaves the measured 210 pt body otherwise.
+    static func topBarPanelSize(barHeight: CGFloat, hasApproval: Bool, extra: CGFloat = 0, home: Bool = false, homeStrip: CGFloat = 0, homeDrop: CGFloat = 0) -> CGSize {
+        let lower = home && homeDrop.isFinite ? max(homeDrop, 0) : 0
+        return GlanceTopBar.panelSize(home: home, extra: (hasApproval ? 126 + extra + 8 : 0) + (home ? homeStrip : 0) + lower)
     }
 
     /// The closed outline the lights follow: the black shape with wings, or the bare notch.
@@ -518,7 +528,7 @@ struct NotchView: View {
         case .panel:
             Group {
                 if let topBar {
-                    TopBarPanelBody(model: model, topBar: topBar, barHeight: barHeight, notchWidth: notch.width)
+                    TopBarPanelBody(model: model, topBar: topBar, barHeight: barHeight, notchWidth: notch.width, homeDrop: homeNotchDrop)
                 } else {
                     PanelBody(model: model, barHeight: barHeight, notchWidth: notch.width)
                 }
@@ -887,6 +897,8 @@ private struct TopBarPanelBody: View {
     let topBar: TopBarModel
     let barHeight: CGFloat
     let notchWidth: CGFloat
+    /// Extra drop applied only while Home is showing, so the cards clear the camera housing.
+    var homeDrop: CGFloat = 0
 
     /// Glance's layout (TOPBAR-SPEC §2-4): the notch row stays empty, the tab capsule sits at
     /// y 41 (24 in from the body), the page starts at y 82 (18 in), 14 above the bottom. Ambient
@@ -895,7 +907,7 @@ private struct TopBarPanelBody: View {
         ZStack(alignment: .topLeading) {
             // Absolute black behind the content: no ambient glow (the owner's choice over the reference look).
             VStack(alignment: .leading, spacing: 0) {
-                Color.clear.frame(height: GlanceTopBar.tabRowTop)
+                Color.clear.frame(height: GlanceTopBar.tabRowTop + (topBar.selectedTab == .home ? max(homeDrop, 0) : 0))
                 TopBarHeader(topBar: topBar, agentCount: model.sessions.count, needsYou: model.status == .needsYou,
                              notchWidth: notchWidth, height: barHeight)
                     .padding(.leading, GlanceTopBar.tabRowInset)
