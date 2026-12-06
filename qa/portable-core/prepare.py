@@ -139,6 +139,7 @@ GROUPS = {
              "Earbuds/ListeningMode.swift", "Earbuds/EarbudsCuePolicy.swift",
              "Earbuds/EarbudsBattery.swift", "Earbuds/EarbudsPresence.swift", "Earbuds/CanopySlot.swift", "Earbuds/EarbudsCuePolicyBox.swift",
              "Dictation/SpokenDictationMarkup.swift", "Dictation/TranscriptionEngine.swift", "Dictation/WhisperPromptRecovery.swift",
+             "Dictation/DictationPushToTalkReturn.swift", "Shortcut.swift", "KeyFacts.swift", "VoiceKeyMachine.swift",
              "Dictation/ThinkingOrbMath.swift", "Dictation/FocusedFieldWrite.swift",
              "Voice/UltronVoiceSignal.swift", "Voice/STTLatency.swift", "Voice/STTFlushLines.swift", "Voice/CommandHotkeyAccess.swift",
              "Voice/PartialPause.swift", "Voice/LatestValueSlot.swift",
@@ -151,7 +152,8 @@ GROUPS = {
               "CanopyDropReadoutTests", "CanopySlotTests", "EarbudsCuePolicyBoxTests",
               "UltronVoiceSignalTests", "RecordlyCaptureTimelineTests", "DriveTypingFlowTests", "WhisperPromptRecoveryTests",
               "ThinkingOrbMathTests", "STTLatencyTests", "STTFlushLinesTests", "CommandDictatePathTests",
-              "LatencyLeanTests", "Gemini38AudioTests", "OpenAILiveProtocolTests", "VoicePipelineSeamTests"),
+              "LatencyLeanTests", "Gemini38AudioTests", "OpenAILiveProtocolTests", "VoicePipelineSeamTests",
+              "DictationPushToTalkReturnTests"),
     ),
     "scribe": (
         core("MeetingCopilot.swift", "TopBar/RecordingMotion.swift", "TopBar/RecordingFeedback.swift",
