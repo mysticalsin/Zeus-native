@@ -135,7 +135,7 @@ struct AlbumTile: View {
                     .shadow(color: store.tint(for: playing, saturation: 0.7, brightness: 0.9).opacity(0.45), radius: size * 0.18)
             } else {
                 shape.fill(Color.white.opacity(0.08))
-                    .overlay(Image(systemName: "music.note").font(.system(size: 17, weight: .medium)).foregroundStyle(Color.white.opacity(0.55)))
+                    .overlay(Image(systemName: MusicIconSelection.symbol).font(.system(size: 17, weight: .medium)).foregroundStyle(Color.white.opacity(MusicIconSelection.placeholderOpacity)))
             }
         }
         .frame(width: size, height: size)
@@ -401,10 +401,10 @@ struct TopBarHeader: View {
         Button {
             topBar.selectedTab = tab
         } label: {
-            Image(systemName: tab.symbol)
+            Image(systemName: tab == .music ? MusicIconSelection.symbol : tab.symbol)
                 .font(.system(size: 12, weight: .semibold))
                 .symbolRenderingMode(.monochrome)
-                .foregroundStyle(Color.white.opacity(0.78))
+                .foregroundStyle(Color.white.opacity(tab == .music ? MusicIconSelection.paint(selected: false).opacity : 0.78))
                 .frame(width: width, height: GlanceTopBar.selectedPill.height)
                 .contentShape(Capsule())
         }
@@ -420,14 +420,16 @@ struct TopBarHeader: View {
 
     private func item(_ tab: TopBarTab, unselectedPadding: CGFloat = GlanceTopBar.tabPadding) -> some View {
         let selected = topBar.selectedTab == tab
+        let musicPaint = tab == .music ? MusicIconSelection.paint(selected: selected) : nil
+        let showPill = selected && (musicPaint?.drawsSelectionPill ?? true)
         return Button {
             topBar.selectedTab = tab
         } label: {
             HStack(spacing: selected ? 7 : 4) {
-                Image(systemName: tab.symbol)
+                Image(systemName: tab == .music ? MusicIconSelection.symbol : tab.symbol)
                     .font(.system(size: 12.5, weight: .semibold))
                     .symbolRenderingMode(.monochrome)
-                    .foregroundStyle(Color.white.opacity(selected ? 1 : 0.78))
+                    .foregroundStyle(Color.white.opacity(musicPaint?.opacity ?? (selected ? 1 : 0.78)))
                     // A fixed 13 pt slot: symbol boxes are wider than their ink, which spread the row.
                     .frame(width: GlanceTopBar.tabIcon)
                 if selected {
@@ -458,7 +460,7 @@ struct TopBarHeader: View {
             .frame(minWidth: selected ? GlanceTopBar.selectedPill.width : nil)
             .frame(height: GlanceTopBar.selectedPill.height)
             .background {
-                if selected {
+                if showPill {
                     Capsule().fill(GlanceTint.pill)
                         .overlay(Capsule().strokeBorder(GlanceTint.pillRim, lineWidth: 1))
                         .matchedGeometryEffect(id: "pill", in: pill, properties: reduceMotion ? [] : .frame)
@@ -475,6 +477,7 @@ struct TopBarHeader: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(count(for: tab).map { $0 > 0 ? "\(tab.help), \($0)" : tab.help } ?? tab.help)
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+        .modifier(MusicIconAccess(value: musicPaint?.accessibilityValue))
         .accessibilityHint(selected ? "" : "Shows \(tab.title).")
         .accessibilityIdentifier("notch.tab.\(tab.rawValue)")
         // `.ignore` replaces the Button with a new element that has no default action of its own, so AXPress
@@ -494,6 +497,19 @@ struct TopBarHeader: View {
         }
     }
 
+}
+
+/// The Music note stays gray, so VoiceOver gets the selection value from the pill policy.
+private struct MusicIconAccess: ViewModifier {
+    var value: String?
+
+    func body(content: Content) -> some View {
+        if let value, !value.isEmpty {
+            content.accessibilityValue(value)
+        } else {
+            content
+        }
+    }
 }
 
 /// Blur + fade used when a tab label leaves the selected pill (N9 Glance right column).

@@ -583,7 +583,20 @@ final class DictationController {
         }
         // After the effects, so a cancel blip plays once the microphone is already released.
         if let sound { cue(sound) }
+        syncMurmurBed()
         return next != before || !effects.isEmpty
+    }
+
+    /// The quiet wash under an open Murmur turn. It does not play into the microphone.
+    func syncMurmurBed() {
+        let order = MurmurAmbientBed.order(
+            listening: flow.isListening && !suppressMurmurBed,
+            soundsOn: settings.sounds,
+            cuesSilent: settings.cueStyle == .none,
+            meetingActive: MeetingState.active,
+            agentLoopPlaying: ZeusSound.agentLoopIsPlaying)
+        let opacity = (order.playing && !MurmurAmbientBed.playsIntoOpenMicrophone) ? order.gain : 0
+        if topBar.murmurBedOpacity != opacity { topBar.murmurBedOpacity = opacity }
     }
 
     /// Everything a running turn holds: the Escape monitor, the preview card, the recorder, the streaming
@@ -603,6 +616,8 @@ final class DictationController {
 
     /// Page cues are Crystal and the other Settings sounds. A Command hold plays the classic files instead.
     private var pageCueEnabled = true
+    /// File inject and the microphone-free test seam keep the ambient bed off. A real begin clears it.
+    private var suppressMurmurBed = false
 
     func begin(pageCue: Bool = true) {
         pageCueEnabled = pageCue
@@ -610,6 +625,7 @@ final class DictationController {
             pageCueEnabled = true
             return
         }
+        suppressMurmurBed = false
         ExplanationAudioArbitration.yieldToNewCapture()
         fallbackNote = nil
         let real = seams.access?(speech, settings)
@@ -710,6 +726,11 @@ final class DictationController {
     /// quiet-hours run proves dictation, self-correction and auto-insert end to end without ever
     /// playing the phrase through the real speakers.
     func injectDictationFile(_ url: URL) async -> String {
+        suppressMurmurBed = true
+        defer {
+            if !flow.isListening { suppressMurmurBed = false }
+            syncMurmurBed()
+        }
         if topBar.isDictating { cancel() }
         for _ in 0..<60 {
             if flow == .idle { break }
@@ -844,6 +865,7 @@ final class DictationController {
 
     /// Test seam: opens a listening turn on `session` without the microphone. Returns the turn.
     func beginListeningForTesting(session: Int) -> UInt64 {
+        suppressMurmurBed = true
         let turn = ownership.beginTurn()
         ownership.bind(speechSessionID: session, generation: turn)
         apply(.micOpened(turn: turn))

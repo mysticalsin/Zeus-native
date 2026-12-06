@@ -231,6 +231,7 @@ enum ZeusSound {
 
     private static var loop: AVAudioPlayer?
     /// The ambient running loop, held while an agent works and "Ambient loop" is on (AppDelegate.feedExtras).
+    static var agentLoopIsPlaying: Bool { loop?.isPlaying == true }
     static func startRunningLoop() {
         guard loop?.isPlaying != true, ExtraPreferences.shared.soundsOn, !MeetingState.active else { return }
         loop = play(slot: .runningLoop, style: nil, loops: -1)

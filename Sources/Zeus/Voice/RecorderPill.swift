@@ -166,6 +166,12 @@ struct RecorderPillView: View {
         // Capsule fill, then the glow over it (rounded clip), all beneath the pill's content.
         .background {
             Capsule(style: .continuous).fill(Color(white: 0.09, opacity: 0.96))
+                .overlay {
+                    if topBar.murmurBedOpacity > 0 {
+                        Capsule(style: .continuous).fill(Color.white.opacity(topBar.murmurBedOpacity))
+                            .accessibilityHidden(true)
+                    }
+                }
                 .voiceGlow(level: { topBar.dictationLevel },
                            processing: topBar.dictationPhase == .transcribing || topBar.dictationPhase == .rewriting,
                            preset: .pill, variant: variant,

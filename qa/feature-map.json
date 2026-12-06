@@ -807,6 +807,13 @@
       "group": "chimes"
     },
     {
+      "id": "portable-murmur-music-polish",
+      "kind": "portable",
+      "tier": "contract",
+      "scope": "Murmur ambient-bed wash and the gray Music note selection. No audio device, microphone, or window.",
+      "group": "murmur-music-polish"
+    },
+    {
       "id": "portable-pointing",
       "kind": "portable",
       "tier": "contract",
@@ -9574,6 +9581,33 @@
             {
               "file": "Tests/ZeusCoreTests/ChimeTests.swift",
               "function": "aLinkedOversizedOrLongFileIsNotStored"
+            }
+          ]
+        },
+        {
+          "id": "F13.murmur-music-polish",
+          "check": "portable-murmur-music-polish",
+          "acceptance": "An open Murmur turn with sounds on asks for a wash at opacity 0.22 and refuses to play it into the microphone. It does not replace the start and stop cues, pause playback, or open the volume HUD. Sound off, a silent cue style, a meeting, or the agent loop keeps the gain at 0. Reduce Motion does not change it. The selected Music note stays gray inside the selection pill and exposes Selected; the idle note is quieter and the empty album tile is not a selection.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/MurmurAmbientBedTests.swift",
+              "function": "aListeningMurmurShowsAQuietBed"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MurmurAmbientBedTests.swift",
+              "function": "silenceMeetingAndTheAgentLoopKeepTheBedOff"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MurmurAmbientBedTests.swift",
+              "function": "reduceMotionDoesNotSilenceTheBed"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MusicIconSelectionTests.swift",
+              "function": "aSelectedMusicIconStaysGrayInsideThePill"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MusicIconSelectionTests.swift",
+              "function": "anIdleMusicIconIsQuieterAndTheEmptyTileIsNotASelection"
             }
           ]
         },
