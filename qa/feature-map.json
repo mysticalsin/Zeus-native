@@ -457,7 +457,7 @@
       "kind": "portable",
       "tier": "contract",
       "group": "assistant-guidance",
-      "scope": "Screenshot walkthrough verification, approval and app-control gates, scene snapshot save/load/conflict, and memory, job, routine, and result-card records. No overlay, capture, microphone, network, or live app control."
+      "scope": "Screenshot walkthrough verification, surface guides for the top bar, Music, whiteboard marks, and HeyClicky, approval and app-control gates, scene snapshot save/load/conflict, and memory, job, routine, and result-card records. No overlay draw, capture, microphone, network, or live app control."
     },
     {
       "id": "portable-mac-utilities",
@@ -3250,6 +3250,49 @@
             {
               "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
               "function": "unscopedAccessibilityDoesNotRun"
+            }
+          ]
+        },
+        {
+          "id": "F09.surface-walkthroughs",
+          "check": "portable-assistant-guidance",
+          "acceptance": "Guides for the top bar, Music, the whiteboard marks (ring, arrow, ink, and card), and HeyClicky each start with a text alternative on every step. A supplied look or confirmation advances once. A pointer guess does not finish Music, the whiteboard, or HeyClicky. Play, skip, seek, erase, capture, and a click on the pointing ring or confirmation card do not complete a step. Declining the HeyClicky card does not finish the guide. Automation does not press those controls. Soft Digests and Zeus Desk #754 are not surfaces. Reduced motion shows the first top-bar step and the pointing ring at once. A receipt flag named clickVerified means the test supplied the step's expected look. This portable contract does not run the Mac human-qa driver, does not draw a window, and is not a measured end-to-end pass.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/SurfaceWalkthroughsTests.swift",
+              "function": "journeysCoverTopBarMusicWhiteboardAndHeyClicky"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SurfaceWalkthroughsTests.swift",
+              "function": "aVerifiedJourneyFinishesOnce"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SurfaceWalkthroughsTests.swift",
+              "function": "aPointerGuessDoesNotFinishMusicWhiteboardOrHeyClicky"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SurfaceWalkthroughsTests.swift",
+              "function": "aClickDoesNotPlaySkipEraseCaptureOrPoint"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SurfaceWalkthroughsTests.swift",
+              "function": "decliningTheHeyClickyCardDoesNotFinish"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SurfaceWalkthroughsTests.swift",
+              "function": "automationDoesNotPressASurfaceControl"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SurfaceWalkthroughsTests.swift",
+              "function": "aControlFromAnotherSurfaceIsRefused"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SurfaceWalkthroughsTests.swift",
+              "function": "reducedMotionShowsTheTopBarAtOnce"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SurfaceWalkthroughsTests.swift",
+              "function": "cancelLeavesMusicAndHeyClickyUnpressed"
             }
           ]
         },

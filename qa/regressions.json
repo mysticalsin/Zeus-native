@@ -9575,6 +9575,56 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1431",
+      "failure": "A surface walkthrough finished from a pointer guess, or a verified look advanced the same step twice.",
+      "features": ["F09"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/SurfaceWalkthroughsTests.swift",
+        "function": "aPointerGuessDoesNotFinishMusicWhiteboardOrHeyClicky"
+      }
+    },
+    {
+      "id": "REG-1432",
+      "failure": "A click on Play, Previous, Next, or the progress line, a capture or erase name, or a click on the pointing ring completed a surface step.",
+      "features": ["F09"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/SurfaceWalkthroughsTests.swift",
+        "function": "aClickDoesNotPlaySkipEraseCaptureOrPoint"
+      }
+    },
+    {
+      "id": "REG-1433",
+      "failure": "Automation pressed a top bar, Music, whiteboard, or HeyClicky control. Those guides only show the step.",
+      "features": ["F09"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/SurfaceWalkthroughsTests.swift",
+        "function": "automationDoesNotPressASurfaceControl"
+      }
+    },
+    {
+      "id": "REG-1434",
+      "failure": "A verified surface journey recorded a confirmation as a click, or a second confirmation added another receipt.",
+      "features": ["F09"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/SurfaceWalkthroughsTests.swift",
+        "function": "aVerifiedJourneyFinishesOnce"
+      }
+    },
+    {
+      "id": "REG-1435",
+      "failure": "Declining the HeyClicky confirmation card finished the guide or recorded a click.",
+      "features": ["F09"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/SurfaceWalkthroughsTests.swift",
+        "function": "decliningTheHeyClickyCardDoesNotFinish"
+      }
     }
   ]
 }
