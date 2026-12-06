@@ -729,6 +729,13 @@
       "scope": "Section 13 visual rules, a general ExplainSceneBuilder for arbitrary explanation requests, and Roadster fixture A as the golden regression. The builder and the fixture share ExplainScenePlayer and the same path, arrow, card, and highlight primitives. No new geometry kind, no TalkDraw fork, no URL fetch, no live provider, no SceneKit, no capture, and no hardware frame-time claim."
     },
     {
+      "id": "portable-explain-overlay-capture",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "explain-overlay-capture",
+      "scope": "A caller-supplied OCR reading can move an explain overlay's subject ring onto a matched word when draw-on-screen consent is on and Screen Recording is already granted. Consent off, an ungranted reading, a secret line, and a stale capture revision keep the conceptual marks. No ScreenCaptureKit call, no Vision run, no permission prompt, no model request, and no device frame."
+    },
+    {
       "id": "native-ExplanationAudioTests",
       "kind": "native-fixture",
       "tier": "native-integration",
@@ -5604,6 +5611,45 @@
             {
               "file": "Tests/ZeusCoreTests/ExplainSceneBuilderTests.swift",
               "function": "anArbitraryRequestBuildsTheSamePrimitivesAsTheRoadsterFixture"
+            }
+          ]
+        },
+        {
+          "id": "F09.explain-overlay-capture",
+          "check": "portable-explain-overlay-capture",
+          "acceptance": "When draw-on-screen consent is on and the caller supplies a granted OCR line whose text matches the subject, the explain overlay's subject ring moves onto that word in the 1280 by 720 canvas, including a display whose origin is negative. The traveling pen still leaves that word. Draw consent off ignores the reading. A password, a change-password line, and an api-key line are not targets. A different capture revision shows the conceptual plan. A settings question and an open-app command stay undrawn. An ungranted or non-finite reading does not move the ring. This obligation does not capture a display, run OCR, prompt for Screen Recording, or claim a device pass.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/ExplainOverlayCaptureTests.swift",
+              "function": "aGrantedLineMovesTheSubjectRingOntoThatWord"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplainOverlayCaptureTests.swift",
+              "function": "drawConsentOffIgnoresTheReading"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplainOverlayCaptureTests.swift",
+              "function": "aSecretLineIsNotADrawTarget"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplainOverlayCaptureTests.swift",
+              "function": "aStaleRevisionReturnsTheUnanchoredPlan"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplainOverlayCaptureTests.swift",
+              "function": "thePenTravelsFromTheAnchoredWord"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplainOverlayCaptureTests.swift",
+              "function": "aNegativeDisplayOriginStillLandsOnTheWord"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplainOverlayCaptureTests.swift",
+              "function": "aSettingsQuestionStaysUndrawn"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplainOverlayCaptureTests.swift",
+              "function": "anUngrantedReadingDoesNotMoveTheRing"
             }
           ]
         }

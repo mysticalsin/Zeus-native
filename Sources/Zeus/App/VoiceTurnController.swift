@@ -1075,17 +1075,19 @@ final class VoiceTurnController {
             }
             return speakInstant(local, transcript: transcript, speak: speak)
         }
-        if VoiceVisualExplainRouter.handles(transcript) {
-            let words = await ScreenTextFinder.frontDisplay().map(\.text)
-            if let turn = VoiceVisualExplainRouter.plan(utterance: transcript, grounding: VoiceVisualScreenHint(words: words)) {
-                return presentProtocolExplain(turn, transcript: transcript, speak: speak)
+        if VoiceVisualExplainRouter.handles(transcript) || ExplainShowcase.plan(for: transcript) != nil {
+            let placed = await explainOverlayPlacement(for: transcript)
+            if let placed, placed.anchored, let revision = placed.captureRevision {
+                return presentExplain(placed.shown(at: revision), transcript: transcript, speak: speak)
             }
-        }
-        if ExplainShowcase.plan(for: transcript) != nil {
-            // Already-granted capture only. `frontDisplay` returns nothing and does not prompt otherwise.
-            let words = await ScreenTextFinder.frontDisplay().map(\.text)
-            if let showcase = ExplainShowcase.plan(for: transcript, screenWords: words) {
-                return presentExplain(showcase, transcript: transcript, speak: speak)
+            if VoiceVisualExplainRouter.handles(transcript) {
+                let words = placed?.screenWords ?? []
+                if let turn = VoiceVisualExplainRouter.plan(utterance: transcript, grounding: VoiceVisualScreenHint(words: words)) {
+                    return presentProtocolExplain(turn, transcript: transcript, speak: speak)
+                }
+            }
+            if let placed {
+                return presentExplain(placed.conceptual, transcript: transcript, speak: speak)
             }
         }
         if let pointed = await pointSpokenAsk(transcript, speak: speak) {
@@ -1674,7 +1676,8 @@ final class VoiceTurnController {
     /// grows the pen, then the upward arrow, then the asked-end card. A still ask draws the box
     /// one side at a time during the first sentence, then the arrow, then the card. Later beats
     /// follow `ExplainBeatSchedule` even when no voice engine starts, so the sequence is not
-    /// spoken-only and not painted all at once. No new capture and no model request.
+    /// spoken-only and not painted all at once. This function does not capture and does not
+    /// call a model. The caller may already have moved the subject ring onto a granted OCR word.
     /// `talk.drawOnScreen` still gates a screenshot sent to an engine. This path does not send one.
     private func presentExplain(_ plan: ExplainShowcase, transcript: String, speak: Bool) -> TurnResult {
         VoiceLog.log("route", "explain-showcase")
@@ -2580,6 +2583,22 @@ final class VoiceTurnController {
 
     private func globalPoint(x: Int, y: Int, screen: Int?, in shots: [ScreenShot]) -> CGPoint? {
         PresentPointMapping.screenPoint(x: x, y: y, screen: screen, in: shots)
+    }
+
+    /// Draw-on-screen consent plus an already-granted capture. The adapter does not prompt.
+    /// A turn that is not a showcase plan gets no reading. Words stay empty when consent is off.
+    private func explainOverlayPlacement(for transcript: String) async -> ExplainOverlayPlacement? {
+        guard ExplainShowcase.plan(for: transcript) != nil else { return nil }
+        let consent = ExplainDrawOnScreenConsent(
+            settingOn: drawConsent(),
+            utteranceAsked: ExplainOverlayCapture.askedToDraw(transcript))
+        let reading: ExplainDisplayReading?
+        if ExplainOverlayCapture.shouldCapture(consent: consent, screenRecordingGranted: screenPermission()) {
+            reading = await ExplainCaptureAdapter.reading()
+        } else {
+            reading = nil
+        }
+        return ExplainOverlayCapture.place(request: transcript, reading: reading, consent: consent)
     }
 
     /// A spoken "point at" or "show me" becomes one allowlisted guide. The bolt is drawn
