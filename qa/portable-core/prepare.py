@@ -27,6 +27,11 @@ def tests(*names):
     return [TESTS + name + ".swift" for name in names]
 
 
+# The Windows validation package prepares only these groups. Every other group
+# stays on the macOS app package or the Linux/Mac portable run. See docs/WINDOWS-BUILD.md.
+WINDOWS_BUILD_GROUPS = ("windows-path",)
+
+
 GROUPS = {
     "explanation": (
         core("Explanation/ExplanationProtocol.swift", "Explanation/ExplanationReducer.swift",
@@ -65,6 +70,11 @@ GROUPS = {
     "socket-safety": (
         core("UnixSocket.swift", "PeerCredentials.swift", "PeerSigning.swift", "PeerBinaryRule.swift", "ZeusPaths.swift"),
         tests("UnixSocketSafetyTests", "PeerCredentialsTests", "PeerBinaryRuleTests", "PollingWait"),
+    ),
+    # Foundation only. Mac and Windows support-folder layout. Not the app target.
+    "windows-path": (
+        core("ZeusPaths.swift"),
+        tests("ZeusPathLayoutTests", "ZeusPathReadoutTests"),
     ),
     "bridge-transport": (
         core("Bridge.swift", "BridgePendingReplies.swift", "NativeMessageIO.swift", "UnixSocket.swift",
@@ -431,9 +441,19 @@ def write_excerpts(root, group, manifest):
 
 
 def prepare(output, group, *, platform_name=None):
-    platform_name = platform_name or ("linux" if sys.platform.startswith("linux") else sys.platform)
-    if platform_name not in {"linux", "darwin"}:
-        raise ValueError("Portable recipe supports only linux or darwin")
+    if platform_name is None:
+        if sys.platform.startswith("linux"):
+            platform_name = "linux"
+        elif sys.platform == "win32":
+            platform_name = "win32"
+        else:
+            platform_name = sys.platform
+    if platform_name not in {"linux", "darwin", "win32"}:
+        raise ValueError("Portable recipe supports only linux, darwin, or win32")
+    if platform_name == "win32" and group not in WINDOWS_BUILD_GROUPS:
+        raise ValueError(
+            f"{group} is not in the Windows build. The macOS app target and the other portable groups stay off this package."
+        )
     if group in DARWIN_GROUPS and platform_name != "darwin":
         raise ValueError(f"The {group} group uses CoreGraphics and CryptoKit and runs on darwin only")
     definition = GROUPS[group] if group in GROUPS else DARWIN_GROUPS[group]
@@ -486,10 +506,18 @@ def prepare(output, group, *, platform_name=None):
         manifest["compatibility"] = "Linux-only CoreGraphics module reexports Foundation geometry value types. Not Apple CoreGraphics validation."
         extra_target = '    .target(name: "CoreGraphics"),\n'
         core_dependencies = '["CoreGraphics"]'
+    # SwiftPM has no Windows platform enum. A macOS-only platforms list does not
+    # build on Windows. Linux and Mac packages keep the production floor.
+    platforms = "" if platform_name == "win32" else 'platforms: [.macOS("14.2")], '
+    if platform_name == "win32":
+        manifest["package_platforms"] = (
+            "omitted: SwiftPM has no Windows platform enum. A macOS-only platforms list does not build on Windows. "
+            "This validation package is not the macOS app target."
+        )
     (root / "Package.swift").write_text(
         '// swift-tools-version: 6.0\nimport PackageDescription\n'
-        'let package = Package(name: "ZeusPortableValidation", platforms: [.macOS("14.2")], '
-        + products + 'targets: [\n'
+        'let package = Package(name: "ZeusPortableValidation", '
+        + platforms + products + 'targets: [\n'
         + extra_target + f'    .target(name: "ZeusCore", dependencies: {core_dependencies}),\n'
         +
         f'    .testTarget(name: "ZeusCoreTests", dependencies: {test_dependencies}{test_settings})\n])\n')
@@ -512,7 +540,10 @@ def main():
         output.mkdir(parents=True, exist_ok=False)
     else:
         output = Path(tempfile.mkdtemp(prefix="zeus-portable-"))
-    groups = list(dict.fromkeys(args.group or [name for name in GROUPS if name != "wiki"]))
+    if sys.platform == "win32" and not args.group:
+        groups = list(WINDOWS_BUILD_GROUPS)
+    else:
+        groups = list(dict.fromkeys(args.group or [name for name in GROUPS if name != "wiki"]))
     results = []
     for group in groups:
         root = prepare(output, group)
