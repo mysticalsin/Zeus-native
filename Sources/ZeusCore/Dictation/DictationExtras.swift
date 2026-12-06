@@ -77,24 +77,19 @@ public enum WAVFile {
 }
 
 extension DictationStore {
-    public func audioURL(for id: String) -> URL {
-        root.appendingPathComponent("history", isDirectory: true).appendingPathComponent(id, isDirectory: true)
-            .appendingPathComponent("audio.wav")
-    }
-
     public func saveAudio(_ samples: [Float], for id: String) throws {
-        let url = audioURL(for: id)
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try WAVFile.encode(samples).write(to: url, options: .atomic)
+        try retainAudio(WAVFile.encode(samples), id: id)
     }
 
     public func audio(for id: String) -> [Float]? {
-        guard let data = try? Data(contentsOf: audioURL(for: id)) else { return nil }
+        guard let data = readAudio(id: id) else { return nil }
         return WAVFile.decode(data)?.samples
     }
 
     public func hasAudio(for id: String) -> Bool {
-        FileManager.default.fileExists(atPath: audioURL(for: id).path)
+        guard let file = audioFile(id: id) else { return false }
+        var isDirectory: ObjCBool = false
+        return FileManager.default.fileExists(atPath: file.path, isDirectory: &isDirectory) && !isDirectory.boolValue
     }
 }
 

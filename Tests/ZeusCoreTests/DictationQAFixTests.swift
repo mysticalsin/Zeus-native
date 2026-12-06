@@ -98,6 +98,94 @@ struct DictationCorruptHistoryTests {
     }
 }
 
+@Suite("Dictate asset lifecycle")
+struct DictateAssetLifecycleTests {
+    private func makeRoot() throws -> URL {
+        let base = FileManager.default.temporaryDirectory
+            .appendingPathComponent("zeus-dictate-asset-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+        return base
+    }
+
+    private func record(_ id: String, daysAgo: Int = 0) -> DictationRecord {
+        DictationRecord(id: id, datetime: Date().addingTimeInterval(-Double(daysAgo) * 86_400),
+                        duration: 1000, processingTime: 100, modeKey: "voice", modeName: "Voice",
+                        rawResult: "hello", result: "hello", source: "microphone")
+    }
+
+    @Test func aParentOrSlashIdDoesNotLeaveHistory() throws {
+        let root = try makeRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let marker = root.appendingPathComponent("marker")
+        try Data("keep".utf8).write(to: marker)
+        let store = DictationStore(root: root)
+        for id in ["..", "../marker", "a/b", "a\\b", "", ".hidden", "foo/../../marker", "https://example.test/a.wav"] {
+            #expect(throws: DictationAssetRefusal.self) { try store.save(record(id)) }
+            #expect(throws: DictationAssetRefusal.self) { try store.retainAudio(Data("pcm".utf8), id: id) }
+            store.delete(id)
+            #expect(store.readAudio(id: id) == nil)
+        }
+        #expect(try Data(contentsOf: marker) == Data("keep".utf8))
+        #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("audio.wav").path))
+    }
+
+    @Test func aMismatchedIdDoesNotReleaseAnotherDictateAsset() throws {
+        let root = try makeRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = DictationStore(root: root)
+        try store.save(record("keeper"))
+        try store.retainAudio(Data("keeper-audio".utf8), id: "keeper")
+        let liar = root.appendingPathComponent("history/liar", isDirectory: true)
+        try FileManager.default.createDirectory(at: liar, withIntermediateDirectories: true)
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        try encoder.encode(record("keeper", daysAgo: 400)).write(to: liar.appendingPathComponent("meta.json"))
+        #expect(store.prune(olderThanDays: 30) == 0)
+        #expect(store.readAudio(id: "keeper") == Data("keeper-audio".utf8))
+        #expect(FileManager.default.fileExists(atPath: root.appendingPathComponent("history/keeper/meta.json").path))
+        #expect(!FileManager.default.fileExists(atPath: liar.appendingPathComponent("meta.json").path))
+    }
+
+    @Test func aSymlinkFolderIsNotAnAsset() throws {
+        let root = try makeRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let outside = root.appendingPathComponent("outside", isDirectory: true)
+        try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
+        try Data("outside".utf8).write(to: outside.appendingPathComponent("keep"))
+        let history = root.appendingPathComponent("history", isDirectory: true)
+        try FileManager.default.createDirectory(at: history, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: history.appendingPathComponent("linked"), withDestinationURL: outside)
+        let store = DictationStore(root: root)
+        #expect(throws: DictationAssetRefusal.self) { try store.retainAudio(Data("nope".utf8), id: "linked") }
+        #expect(throws: DictationAssetRefusal.self) { try store.save(record("linked")) }
+        store.delete("linked")
+        #expect(try Data(contentsOf: outside.appendingPathComponent("keep")) == Data("outside".utf8))
+        #expect(!FileManager.default.fileExists(atPath: outside.appendingPathComponent("audio.wav").path))
+        #expect(!FileManager.default.fileExists(atPath: outside.appendingPathComponent("meta.json").path))
+    }
+
+    @Test func releaseRemovesAudioAndASecondReadIsEmpty() throws {
+        let root = try makeRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = DictationStore(root: root)
+        try store.save(record("turn-1"))
+        try store.retainAudio(Data([9, 8, 7]), id: "turn-1")
+        #expect(store.readAudio(id: "turn-1") == Data([9, 8, 7]))
+        store.delete("turn-1")
+        #expect(store.readAudio(id: "turn-1") == nil)
+        store.delete("turn-1")
+        #expect(store.history().isEmpty)
+    }
+
+    @Test func anOlderCancelDoesNotClearTheCurrentDictateSamples() {
+        #expect(DictateCaptureRelease.keptSamples(owner: 4, current: 4, samples: [0.2, 0.3]).isEmpty)
+        #expect(DictateCaptureRelease.keptSamples(owner: 3, current: 4, samples: [0.2, 0.3]) == [0.2, 0.3])
+        #expect(DictationAssetID.admits("turn-1"))
+        #expect(!DictationAssetID.admits("../turn"))
+        #expect(!DictationAssetID.admits("https://example.test/audio.wav"))
+    }
+}
+
 @Suite("Dictation QA fixes: text transforms")
 struct DictationQAFixTests {
     // MARK: Self-correction only on clear correction patterns
