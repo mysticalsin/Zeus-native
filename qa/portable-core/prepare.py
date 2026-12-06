@@ -306,12 +306,13 @@ GROUPS = {
     # and the memory, job, and routine records. No overlay, capture, microphone, or network.
     "assistant-guidance": (
         core("Walkthrough/WalkthroughMachine.swift", "Policy/PolicyEngine.swift", "Policy/ApprovalLedger.swift",
+             "Approval/ApprovalBiometric.swift",
              "Persistence/SceneSnapshotStore.swift", "Persistence/AssistantMemoryGate.swift",
              "Persistence/AssistantJobLedger.swift", "Persistence/AssistantRoutineGate.swift",
              "Persistence/GuidancePrivacyLog.swift",
              "UserMemory.swift", "Intent/Utterance.swift", "Intent/WakePhrase.swift", "ZeusPaths.swift"),
         tests("WalkthroughMachineTests", "PolicyEngineTests", "SceneSnapshotStoreTests",
-              "AssistantRecordsTests"),
+              "AssistantRecordsTests", "FaceApprovalTests"),
     ),
     # Optional: the Linux Foundation replaceItemAt limitation affects persistence tests here.
     "wiki": (

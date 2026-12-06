@@ -508,26 +508,47 @@ final class NotchController {
             let finish: @MainActor (HookDecision.Verdict) -> Void = { [weak self] verdict in
                 guard !finished else { return }
                 finished = true
+                self?.approvalBiometricTask?.cancel()
+                self?.approvalBiometricTask = nil
+                ApprovalBiometricPrompt.invalidate()
                 if self?.model.approval?.id == id { self?.model.approval = nil }
                 if self?.openChoice?.id == id { self?.openChoice = nil }
                 continuation.resume(returning: verdict)
             }
+            let biometric = SettingsStore.shared.bool(ApprovalBiometricGate.settingID)
+            // A timeout is not a biometric match, so it cannot approve while the check is on.
+            let timeoutVerdict: HookDecision.Verdict = (biometric && onTimeout == .allow) ? .deny : onTimeout
             let seconds = Double(timeout.components.seconds)
-            let note = switch onTimeout {
+            let note = switch timeoutVerdict {
             case .ask: "then your terminal asks"
             case .allow: "then it's approved"
             case .deny: "then it's denied"
             }
+            let resolve: @MainActor (HookDecision.Verdict) -> Void = { [weak self] verdict in
+                guard verdict == .allow, SettingsStore.shared.bool(ApprovalBiometricGate.settingID) else {
+                    finish(verdict)
+                    return
+                }
+                self?.confirmApprovalBiometric(cardID: id, trust: nil, finish: finish)
+            }
             var trustChat: (@MainActor () -> Void)?
             if let onTrust = trust?.onTrust {
-                trustChat = { onTrust(); finish(.allow) }
+                trustChat = { [weak self] in
+                    guard SettingsStore.shared.bool(ApprovalBiometricGate.settingID) else {
+                        onTrust()
+                        finish(.allow)
+                        return
+                    }
+                    self?.confirmApprovalBiometric(cardID: id, trust: onTrust, finish: finish)
+                }
             }
             model.approval = NotchModel.Approval(
                 id: id, agent: agent, project: project, tool: tool, command: command, risk: risk,
                 deadline: Date().addingTimeInterval(seconds), timeoutNote: note, detail: detail,
                 sessionID: trust?.session,
                 trustChat: trustChat,
-                resolve: finish
+                biometricNote: biometric ? ApprovalBiometricGate.cardNote : "",
+                resolve: resolve
             )
             openChoice = OpenChoice(id: id, session: choiceSession ?? "", tool: sourceTool ?? tool)
             // The peer app closed its side of this decision (it took the choice there). Clear this card.
@@ -546,7 +567,42 @@ final class NotchController {
             setIgnoresMouse(ignoresMouse(for: model.presentation))
             Task { @MainActor in
                 try? await Task.sleep(for: timeout)
-                finish(onTimeout)
+                finish(timeoutVerdict)
+            }
+        }
+    }
+
+    private var approvalBiometricFailures = 0
+    private var approvalBiometricTask: Task<Void, Never>?
+
+    /// Allow reaches the caller only after Touch ID or Apple Watch matches. A miss leaves the card up.
+    private func confirmApprovalBiometric(cardID: String, trust: (@MainActor () -> Void)?,
+                                          finish: @escaping @MainActor (HookDecision.Verdict) -> Void) {
+        if approvalBiometricTask != nil { return }
+        approvalBiometricTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            defer { self.approvalBiometricTask = nil }
+            var gate = ApprovalBiometricGate(enabled: true, failures: self.approvalBiometricFailures, killSwitch: true)
+            let stamp = Int(Date().timeIntervalSince1970)
+            let decision: ApprovalBiometricGate.Decision
+            if let immediate = gate.beginAllow(cardID: cardID, at: stamp) {
+                decision = immediate
+            } else {
+                let reply = await ApprovalBiometricPrompt.reply()
+                guard !Task.isCancelled, self.model.approval?.id == cardID else { return }
+                decision = gate.receive(reply: reply, cardID: cardID, at: Int(Date().timeIntervalSince1970))
+            }
+            self.approvalBiometricFailures = gate.failures
+            if !decision.audit.isEmpty { ApprovalBiometricAudit.shared.record(decision.audit) }
+            if decision.approves {
+                trust?()
+                finish(.allow)
+                return
+            }
+            guard var card = self.model.approval, card.id == cardID else { return }
+            if let sentence = decision.sentence, !sentence.isEmpty {
+                card.biometricNote = sentence
+                self.model.approval = card
             }
         }
     }

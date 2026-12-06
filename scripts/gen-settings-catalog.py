@@ -175,6 +175,7 @@ o(S,'Music metadata','Chrome extension needs a reload','status','-','Press Reloa
 o(S,'Face presence','Face presence','toggle','-','Locks the Mac when no enrolled face has been seen for the time you pick. Off until you turn it on.','missing','face.presence','toggle',[],'false','live','Zeus addition (docs/FACE-PRESENCE-PLAN.md). The camera opens only after the switch is on, and stops on lock, sleep and switch off. Zeus never unlocks the Mac, never types a login password and keeps no image. An import never turns it on.')
 o(S,'Face presence','Lock after absent for','menu','-','How long no enrolled face may be missing before the Mac locks.','missing','face.lockAfter','choice',['30 seconds','1 minute','2 minutes','5 minutes','10 minutes'],'2 minutes','live','Zeus addition. Counted from the last time an enrolled face was seen.')
 o(S,'Face presence','Status','status','-','','missing','face.status','status',[],'','custom','Zeus addition. Hand-built row on the card: one word and a symbol, with the time left while away.')
+o(S,'Approvals','Touch ID for approvals','toggle','off','This Mac has no Face ID. Touch ID or Apple Watch confirms Allow on an approval card. Zeus does not store your login password, and it cannot unlock the Mac login screen.','missing','approval.biometric','toggle',[],'false','live','Off until you turn it on. An import cannot turn it on. The check uses Touch ID or Apple Watch and never the Mac login password. No face image, template, or password is stored.')
 o(S,'Access','Open Accessibility settings','button','-','Jumps to System Settings.','has','privacy.openAccessibility','action',[],'','live','')
 
 S='interview'
@@ -401,7 +402,7 @@ def validate_table():
               'lights.liveSpectrum', 'audio.equaliser', 'general.showInScreenSharing',
               'present.physicalPointer', 'explanation.enabled',
               'pointing.sendScreenshot', 'pointing.textEntry', 'pointing.dictationFnControl', 'talk.drawOnScreen',
-              'face.presence', 'tiling.enabled', 'fling.enabled', 'camera.preview',
+              'face.presence', 'approval.biometric', 'tiling.enabled', 'fling.enabled', 'camera.preview',
               'clipboard.autoClear', 'clipboard.cleanLinks',
               'clipboard.clearOnSleep', 'clipboard.clearOnLock', 'clipboard.autoCleanURLs', 'clipboard.persistHistory',
               'shelf.nearCursorTray', 'quickPanel.enabled',
