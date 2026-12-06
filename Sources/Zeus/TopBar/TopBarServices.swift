@@ -480,6 +480,8 @@ final class TopBarServices {
             }
         }
         lastVolume = currentVolume() ?? -1
+        lastMuted = isMuted()
+        model.outputMuted = lastMuted
         VoiceLog.log("cue", "volume listener on output device \(device), volume \(lastVolume)")
         // The virtual main volume is synthesized by AudioHardwareService and often never notifies;
         // the device's own scalar volume (main element and the stereo channels) does. Listen to all.
@@ -525,6 +527,8 @@ final class TopBarServices {
         defer { lastVolume = volume; lastMuted = muted }
         // Only a real level or mute-edge change; a stuck mute must not re-enter on every CoreAudio callback.
         guard abs(volume - lastVolume) > 0.001 || muted != lastMuted else { return }
+        model.outputMuted = muted
+        if muted { InstalledTalkCuePlayer.shared.stopAmbient() }
         hudMonitor?.volumeChanged(volume: volume, muted: muted)
     }
 

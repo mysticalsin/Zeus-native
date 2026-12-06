@@ -9575,6 +9575,26 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1701",
+      "failure": "A muted hold still played the murmur ambient bed or the classic start and stop files, or a live hold skipped the bed.",
+      "features": ["F01"],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MurmurAmbientAndMusicIconTests.swift",
+        "function": "aMutedHoldSkipsTheAmbientBedAndTheClassicFiles"
+      }
+    },
+    {
+      "id": "REG-1702",
+      "failure": "Mute or an unselected icon used a different gray than the empty album music note, or a selected unmuted icon stayed gray.",
+      "features": ["F13"],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MurmurAmbientAndMusicIconTests.swift",
+        "function": "aMutedOrUnselectedMusicIconUsesTheGrayedNote"
+      }
     }
   ]
 }

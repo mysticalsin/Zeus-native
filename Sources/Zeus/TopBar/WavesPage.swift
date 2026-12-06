@@ -44,7 +44,7 @@ struct WavesPage: View {
             Tile(padding: 12) {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 10) {
-                        AlbumTile(playing: topBar.nowPlaying, size: 56)
+                        AlbumTile(playing: topBar.nowPlaying, size: 56, muted: topBar.outputMuted)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(topBar.nowPlaying?.title ?? "Nothing playing")
                                 .font(TopBarStyle.label(13.5, .bold)).foregroundStyle(Theme.cloudPrimary).lineLimit(2)

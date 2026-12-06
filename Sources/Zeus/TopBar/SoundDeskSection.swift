@@ -178,6 +178,11 @@ final class SoundDeskModel: ObservableObject {
     }
 }
 
+/// Mute's selected ink matches the grayed Music note. A live control keeps the primary tone.
+private func musicMuteInk(_ muted: Bool) -> Color {
+    muted ? Color.white.opacity(MusicIconTone.grayedOpacity) : Theme.cloudPrimary
+}
+
 /// The Sound control beside the output list. It does not add a menu-bar icon.
 struct SoundDeskToggle: View {
     @ObservedObject var model: SoundDeskModel
@@ -287,13 +292,14 @@ struct SoundDeskRows: View {
                 }
                 .buttonStyle(PressableStyle())
                 .font(TopBarStyle.label(10, .semibold))
-                .foregroundStyle(micMuted ? Theme.ember : Theme.cloudPrimary)
+                .foregroundStyle(musicMuteInk(micMuted))
                 .padding(.horizontal, 8)
                 .padding(.vertical, 3)
                 .background(
                     Capsule()
-                        .fill(micMuted ? Theme.ember.opacity(0.20) : Color.white.opacity(0.08))
+                        .fill(Color.white.opacity(0.08))
                 )
+                .overlay(Capsule().strokeBorder(Color.white.opacity(micMuted ? 0.16 : 0), lineWidth: 1))
                 .contentShape(Capsule())
                 .accessibilityAddTraits(micMuted ? [.isSelected] : [])
                 .accessibilityIdentifier("music.soundDesk.micMute")
@@ -366,13 +372,14 @@ struct SoundDeskRows: View {
                 }
                 .buttonStyle(PressableStyle())
                 .font(TopBarStyle.label(10, .semibold))
-                .foregroundStyle(lane.muted ? Theme.ember : Theme.cloudPrimary)
+                .foregroundStyle(musicMuteInk(lane.muted))
                 .padding(.horizontal, 7)
                 .padding(.vertical, 3)
                 .background(
                     Capsule()
-                        .fill(lane.muted ? Theme.ember.opacity(0.20) : Color.white.opacity(0.08))
+                        .fill(Color.white.opacity(0.08))
                 )
+                .overlay(Capsule().strokeBorder(Color.white.opacity(lane.muted ? 0.16 : 0), lineWidth: 1))
                 .contentShape(Capsule())
                 .accessibilityAddTraits(lane.muted ? [.isSelected] : [])
                 Button(lane.pinned ? "Unpin" : "Pin") {
