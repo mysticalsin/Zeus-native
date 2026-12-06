@@ -722,6 +722,13 @@
       "scope": "t89u visual-scene JSON, validator, and reducer, plus a sample fake clock. No overlay, no TTS, no capture, no reference-recording parity."
     },
     {
+      "id": "portable-whiteboard-sticky-ink",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "whiteboard-sticky-ink",
+      "scope": "Pass 2 of glass sticky ink: an ivory-mixed wash at 140/255, writing that stays out of the fold and inside the card, a wider gap on a heavier dot, a straight stroke under Reduce Motion, refused URL and full-canvas sheet, a clear buffer after erase, and a hollow selection outline. No Mac panel, no screen capture, and no reference-recording parity."
+    },
+    {
       "id": "portable-roadster-visuals",
       "kind": "portable",
       "tier": "contract",
@@ -5604,6 +5611,53 @@
             {
               "file": "Tests/ZeusCoreTests/ExplainSceneBuilderTests.swift",
               "function": "anArbitraryRequestBuildsTheSamePrimitivesAsTheRoadsterFixture"
+            }
+          ]
+        },
+        {
+          "id": "F09.whiteboard-sticky-ink",
+          "check": "portable-whiteboard-sticky-ink",
+          "acceptance": "Pass 2 paints a glass sticky. The wash is an ivory-mixed tint at 140/255 and the buffer corner stays clear. Writing ink is darker than the wash, misses the folded corner, and a line that does not fit stops inside the bottom inset. A heavier dot keeps a wider gap. Reduce Motion draws the straight stroke; the same bow is stable. A URL and a full-canvas sheet paint nothing. Erase leaves the glass clear and does not paint white. The selection outline is hollow. Adopting g1 mints g2. This is not a Mac panel and not a screen capture.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/WhiteboardStickyInkTests.swift",
+              "function": "aStickyWashStaysTranslucentAndTheCornerStaysClear"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WhiteboardStickyInkTests.swift",
+              "function": "inkSitsOnTheWashAndMissesTheFold"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WhiteboardStickyInkTests.swift",
+              "function": "overflowInkStaysInsideTheCard"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WhiteboardStickyInkTests.swift",
+              "function": "aHeavierDotKeepsAWiderGap"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WhiteboardStickyInkTests.swift",
+              "function": "reducedMotionKeepsTheStrokeStraight"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WhiteboardStickyInkTests.swift",
+              "function": "aURLStickyIsRefusedAndPaintsNothing"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WhiteboardStickyInkTests.swift",
+              "function": "aFullCanvasSheetIsDropped"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WhiteboardStickyInkTests.swift",
+              "function": "erasingTheStickyLeavesTheGlassClear"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WhiteboardStickyInkTests.swift",
+              "function": "theSelectionOutlineIsHollow"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WhiteboardStickyInkTests.swift",
+              "function": "adoptingG1MintsG2"
             }
           ]
         }
