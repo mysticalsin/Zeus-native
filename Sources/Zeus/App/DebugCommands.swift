@@ -95,6 +95,14 @@ enum DebugCommands {
         }
         // `Zeus --voice-selftest file.wav [--transcript "..."] [--speak]`: the wake word and turn stages, offline.
         if VoiceSelfTest.runIfRequested(arguments) { return true }
+        // `Zeus --composer-outline`: open the chat and draw Fixture B around the Message Zeus field.
+        // The overlay is click-through. Nothing is sent.
+        if arguments.contains("--composer-outline") {
+            Task { @MainActor in
+                ComposerOutlineHarness.shared.launch()
+            }
+            return true
+        }
         if let flag = arguments.firstIndex(of: "--chrome"), flag + 1 < arguments.count {
             #if DEBUG
             runChrome(type: arguments[flag + 1], json: flag + 2 < arguments.count ? arguments[flag + 2] : "{}")
