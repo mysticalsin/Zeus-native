@@ -2440,7 +2440,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
                 let listening = (self.voice?.isListening ?? false) || pointingListening
                 if self.topBar.micListening != listening { self.topBar.micListening = listening }
-                let level = Double(self.buddy.model.audioLevel ?? 0)
+                // A finished task must not keep a stale level lighting the mic after listening has stopped.
+                if !listening, self.buddy.model.audioLevel != nil { self.buddy.model.audioLevel = nil }
+                let level = listening ? Double(self.buddy.model.audioLevel ?? 0) : 0
                 if self.topBar.micLevel != level { self.topBar.micLevel = level }
                 let held = WakeWordController.shared.talkKeyHeld || pointingHeld
                 if self.topBar.talkHeld != held { self.topBar.talkHeld = held }

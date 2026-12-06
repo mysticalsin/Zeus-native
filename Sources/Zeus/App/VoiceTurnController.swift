@@ -181,10 +181,12 @@ final class VoiceTurnController {
         self.presenter = presenter ?? TalkVisualPresenter()
         let levels = levelSlot
         let partials = partialSlot
-        speech.onLevel = { [weak buddy, levels] level in
+        speech.onLevel = { [weak self, weak buddy, levels] level in
             guard levels.offer(level) else { return }
             Task { @MainActor in
                 while let next = levels.take() {
+                    // A level that arrives after the turn has stopped must not restart the gold bars.
+                    guard let self, self.listening else { continue }
                     buddy?.model.audioLevel = next
                 }
             }
@@ -1772,7 +1774,7 @@ final class VoiceTurnController {
 
     /// The marks stay up through the last spoken sentence, then the presenter keeps them a few seconds.
     /// Also clears the bolt caption / pointing chrome so "Playing" (and other task words) do not stick
-    /// beside Zeus after the answer is done, especially when Always On (bolt in notch) is off.
+    /// beside Zeus after the answer is done, and stops the gold microphone bars unless a listen still owns them.
     func finishExplainDrawing(token: UUID, speak: Bool) async {
         if speak {
             while speaker.isSpeaking {
@@ -1780,14 +1782,22 @@ final class VoiceTurnController {
                 try? await Task.sleep(for: .milliseconds(80))
             }
         }
+        guard !Task.isCancelled else { return }
         presenter.answerFinished(token: token)
-        if PostTaskStatusClear.hideCaptionWhenFinished {
-            buddy.hideCaption()
+        let listeningNow = listening
+        if PostTaskStatusClear.shouldHideCaption(listening: listeningNow) {
+            buddy.hideCaptionNow()
         }
         if PostTaskStatusClear.shouldReturnAvatarToIdle(
-            conversationActive: wakeConversationActive, listening: listening
+            conversationActive: wakeConversationActive, listening: listeningNow
         ) {
             buddy.idle()
+            if PostTaskStatusClear.shouldStopMicrophoneFlash(listening: listeningNow) {
+                buddy.model.audioLevel = nil
+            }
+        } else if PostTaskStatusClear.clearsPointingChromeWhenFinished {
+            // A listen that is already open keeps the mic, but the task word (Playing) does not.
+            buddy.listen()
         }
     }
 
