@@ -52,6 +52,13 @@
       "group": "recordly-geometry"
     },
     {
+      "id": "portable-monitor-settings-close",
+      "kind": "portable",
+      "tier": "contract",
+      "scope": "One click on a Record monitor selects that screen and fills the stage only when Screen Recording is already granted. Settings and Close keep a full hit, and the Settings close button stays below the notch and on screen. No capture, no permission prompt, no window.",
+      "group": "monitor-settings-close"
+    },
+    {
       "id": "portable-wiki-relationships",
       "kind": "portable",
       "tier": "contract",
@@ -3186,6 +3193,33 @@
             {
               "file": "Tests/ZeusAppTests/RecordlyDefaultSourceTests.swift",
               "function": "ensureDefaultDisplaySourceRestoresAClearedPick"
+            }
+          ]
+        },
+        {
+          "id": "F08.monitor-preview",
+          "check": "portable-monitor-settings-close",
+          "acceptance": "One click on a display tile, chip, or the Display control selects that screen. The stage fills with a still only when Screen Recording is already granted, and Sources returns to the monitor diagram. No display is read.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/MonitorSettingsCloseTests.swift",
+              "function": "oneClickOnATileSelectsAndFillsWhenRecordingIsGranted"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MonitorSettingsCloseTests.swift",
+              "function": "oneClickOnAChipOrTheMonitorIconRefreshesTheSelectedScreen"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MonitorSettingsCloseTests.swift",
+              "function": "aStillIsNotTakenUntilScreenRecordingIsGranted"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MonitorSettingsCloseTests.swift",
+              "function": "sourcesReturnsToTheMonitorDiagram"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MonitorSettingsCloseTests.swift",
+              "function": "aLockedMonitorAndADoubleClickDoNotOpenTheStill"
             }
           ]
         },
@@ -7954,6 +7988,21 @@
             {
               "file": "Tests/ZeusCoreTests/AgentHubTests.swift",
               "function": "offeredAgentsFollowTheIntegrationToggles"
+            }
+          ]
+        },
+        {
+          "id": "F12.settings-close-restore",
+          "check": "portable-monitor-settings-close",
+          "acceptance": "Settings and Close keep a 30 pt hit beside the earbud readout. The Settings window close button stays below the notch on a short display and on the visible frame on a narrow display.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/MonitorSettingsCloseTests.swift",
+              "function": "settingsAndCloseKeepAFullHitBesideTheEarbudReadout"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MonitorSettingsCloseTests.swift",
+              "function": "theSettingsCloseButtonStaysBelowTheNotchAndOnScreen"
             }
           ]
         },

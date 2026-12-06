@@ -294,21 +294,34 @@ struct TopBarHeader: View {
         let mainSpacing: CGFloat = crowded ? 2 : (tight ? 3 : 5)
         let compactPadding: CGFloat = crowded ? 3 : (tight ? 4 : 6)
         let quickWidth: CGFloat = crowded ? 20 : 22
-        let circleSize: CGFloat = crowded ? 28 : GlanceTopBar.moreSize
-        HStack(spacing: crowded ? 4 : (tight ? 5 : 6)) {
-            // One continuous capsule: primary tabs + daily logos (Today/Music/Calendar/To-do/Weather).
-            HStack(spacing: mainSpacing) {
-                ForEach(rowTabs) { tab in item(tab, unselectedPadding: compactPadding) }
-                ForEach(quickTabs) { tab in quickItem(tab, width: quickWidth) }
+        let circleSize = GlanceTopBar.moreSize
+        let buttonSpacing: CGFloat = tight ? 4 : 6
+        let clusterGap: CGFloat = crowded ? 4 : (tight ? 5 : 6)
+        let contentWidth = GlanceTopBar.bodyWidth - GlanceTopBar.tabRowInset - GlanceTopBar.rowTrailing
+        let accessoryWidth: CGFloat = hasEarbuds ? (quickTabs.isEmpty ? 148 : 96) : 0
+        let placement = TopBarHeaderChrome.placement(
+            contentWidth: contentWidth, button: circleSize, buttonSpacing: buttonSpacing,
+            clusterGap: clusterGap, accessoryWidth: accessoryWidth
+        )
+        let settings = TopBarHeaderChrome.Control.settings
+        let close = TopBarHeaderChrome.Control.close
+        let more = TopBarHeaderChrome.Control.more
+        HStack(spacing: 0) {
+            // The capsule scrolls in the room that is left. Settings, Close, and More stay a full hit.
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: mainSpacing) {
+                    ForEach(rowTabs) { tab in item(tab, unselectedPadding: compactPadding) }
+                    ForEach(quickTabs) { tab in quickItem(tab, width: quickWidth) }
+                }
+                .padding(.horizontal, GlanceTopBar.capsuleInset.width)
+                .padding(.vertical, GlanceTopBar.capsuleInset.height)
+                .frame(height: GlanceTopBar.tabRowHeight)
+                .background(Capsule().fill(GlanceTint.capsule))
+                .overlay(Capsule().strokeBorder(GlanceTint.capsuleRim, lineWidth: 1))
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("Top bar tabs")
             }
-            .padding(.horizontal, GlanceTopBar.capsuleInset.width)
-            .padding(.vertical, GlanceTopBar.capsuleInset.height)
-            .frame(height: GlanceTopBar.tabRowHeight)
-            .background(Capsule().fill(GlanceTint.capsule))
-            .overlay(Capsule().strokeBorder(GlanceTint.capsuleRim, lineWidth: 1))
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel("Top bar tabs")
-            Spacer(minLength: 0)
+            .frame(width: placement.capsuleMaxWidth, alignment: .leading)
             if let earbuds = topBar.earbudsStatus {
                 HStack(spacing: 4) {
                     Image(systemName: "headphones")
@@ -320,26 +333,24 @@ struct TopBarHeader: View {
                         .lineLimit(1)
                 }
                 .padding(.horizontal, 6)
-                .frame(height: 24)
-                .frame(maxWidth: quickTabs.isEmpty ? 148 : 96)
-                .layoutPriority(1)
+                .frame(width: accessoryWidth, height: 24)
                 .background(Capsule().fill(Color.white.opacity(0.08)))
                 .overlay(Capsule().strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
-                .padding(.trailing, 1)
+                .padding(.leading, clusterGap)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(earbuds.accessibilityLabel)
             }
-            HStack(spacing: tight ? 4 : 6) {
-                headerCircleButton(symbol: "gearshape", label: "Settings", hint: "Opens Zeus Settings.",
-                                   identifier: "notch.settings", size: circleSize) {
+            HStack(spacing: buttonSpacing) {
+                headerCircleButton(symbol: settings.symbol, label: settings.title, hint: settings.hint,
+                                   identifier: settings.identifier, size: circleSize) {
                     topBar.openSettings()
                 }
-                headerCircleButton(symbol: "xmark", label: "Close", hint: "Closes the notch panel.",
-                                   identifier: "notch.close", size: circleSize) {
+                headerCircleButton(symbol: close.symbol, label: close.title, hint: close.hint,
+                                   identifier: close.identifier, size: circleSize) {
                     NotchControllerBridge.dismissExplicitly()
                 }
                 Button { MoreMenu.show(topBar: topBar) } label: {
-                    Image(systemName: "ellipsis")
+                    Image(systemName: more.symbol)
                         .font(.system(size: 12, weight: .bold))
                         .foregroundStyle(Color.white.opacity(0.85))
                         .frame(width: circleSize, height: circleSize)
@@ -347,16 +358,17 @@ struct TopBarHeader: View {
                         .contentShape(Circle())
                 }
                 .buttonStyle(PressableStyle())
-                .help("More")
+                .help(more.title)
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("More")
-                .accessibilityHint("Opens a menu with settings and the Zeus pointer toggle.")
+                .accessibilityLabel(more.title)
+                .accessibilityHint(more.hint)
                 .accessibilityAddTraits(.isButton)
-                .accessibilityIdentifier("notch.more")
+                .accessibilityIdentifier(more.identifier)
                 .accessibilityAction { MoreMenu.show(topBar: topBar) }
             }
+            .padding(.leading, clusterGap)
         }
-        .frame(height: GlanceTopBar.tabRowHeight)
+        .frame(width: contentWidth, height: GlanceTopBar.tabRowHeight)
         // N9 (parity/N9-glance-switch): new label appears at once; pill slides about 3 frames later
         // (~50 ms) and settles by about 420 ms. Labels use a blur-out removal, not a shared spring.
         .animation(nil, value: topBar.selectedTab)

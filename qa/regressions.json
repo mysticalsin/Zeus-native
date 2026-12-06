@@ -9575,6 +9575,46 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1624",
+      "failure": "A single click on a Record monitor waited for a second click, or filled the stage before Screen Recording was granted.",
+      "features": ["F08"],
+      "check": "portable-monitor-settings-close",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MonitorSettingsCloseTests.swift",
+        "function": "oneClickOnATileSelectsAndFillsWhenRecordingIsGranted"
+      }
+    },
+    {
+      "id": "REG-1625",
+      "failure": "Sources left the live still up, or a locked monitor and a double click opened it.",
+      "features": ["F08"],
+      "check": "portable-monitor-settings-close",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MonitorSettingsCloseTests.swift",
+        "function": "sourcesReturnsToTheMonitorDiagram"
+      }
+    },
+    {
+      "id": "REG-1626",
+      "failure": "Settings and Close shrank below a 30 pt hit when the earbud readout was showing.",
+      "features": ["F12"],
+      "check": "portable-monitor-settings-close",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MonitorSettingsCloseTests.swift",
+        "function": "settingsAndCloseKeepAFullHitBesideTheEarbudReadout"
+      }
+    },
+    {
+      "id": "REG-1627",
+      "failure": "The Settings close button slid under the notch on a short display, or off the left edge on a narrow display.",
+      "features": ["F12"],
+      "check": "portable-monitor-settings-close",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MonitorSettingsCloseTests.swift",
+        "function": "theSettingsCloseButtonStaysBelowTheNotchAndOnScreen"
+      }
     }
   ]
 }
