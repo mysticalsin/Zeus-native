@@ -19,8 +19,8 @@ import shutil
 
 from contracts import (ROOT, Invalid, case_passed, digest, evaluate_features, load,
                        manifest_matches, read_swift_testing_xunit, require, source_snapshot, swift_log_complete,
-                       swift_structured_results, swift_summary, swift_testing_xunit_path, validate_map, validate_registry,
-                       validate_native_build)
+                       swift_log_has_failure, swift_structured_results, swift_summary, swift_testing_xunit_path,
+                       swift_xunit_records_failure, validate_map, validate_registry, validate_native_build)
 
 
 TRUSTED_COMMAND = "scripts/trusted-ax-journey.sh"
@@ -358,16 +358,28 @@ def run_check(definition, args, output, portable, native_build=None, discovery_r
         while True:
             code, seconds = execute(command, log, args.timeout,
                                     {"ZEUS_QA_ARTIFACT_DIR": str(folder / "native-artifacts")})
-            # A passing run whose console log lost lines is rerun, not trusted or failed: the runner
-            # drops lines under machine load. Failing runs and complete logs are never rerun.
-            if kind != "portable" or code != 0 or attempt == PORTABLE_LOG_ATTEMPTS or swift_log_complete(log.read_text()):
+            if kind != "portable":
+                break
+            log_text = log.read_text(errors="replace")
+            structured = swift_testing_xunit_path(xunit)
+            # A recorded failure or cancellation is never rerun into a later pass.
+            # Only an exit-0 log that lost lines, and records neither, may be rerun.
+            # That rerun's log still has to be complete before anything is a pass.
+            recorded_failure = code != 0 or swift_log_has_failure(log_text) or swift_xunit_records_failure(structured)
+            if recorded_failure or attempt == PORTABLE_LOG_ATTEMPTS or swift_log_complete(log_text):
                 break
             shutil.copyfile(log, folder / f"test.attempt-{attempt}.log")
+            if structured.is_file() and not structured.is_symlink():
+                shutil.copyfile(structured, folder / f"results.attempt-{attempt}.xml")
             attempt += 1
         row.update(exit_code=code, duration_seconds=seconds)
         if kind == "portable":
             structured = swift_testing_xunit_path(xunit)
-            count, suites, functions = swift_structured_results(read_swift_testing_xunit(structured), code, log.read_text())
+            log_text = log.read_text(errors="replace")
+            if code == 0 and not swift_log_has_failure(log_text):
+                require(swift_log_complete(log_text),
+                        "portable console log is incomplete; an incomplete log is not a pass")
+            count, suites, functions = swift_structured_results(read_swift_testing_xunit(structured), code, log_text)
         else:
             count, suites, functions = (python_summary if kind in {"selftests", "release-mocks"} else swift_summary)(log.read_text(), code)
         row.update(tests=count, suites=suites, passed_functions=functions)
@@ -383,10 +395,16 @@ def run_check(definition, args, output, portable, native_build=None, discovery_r
         row.update(status="failed", reason=str(error))
     if log.is_file():
         row["artifacts"].append(artifact(log, output))
+    for prior in sorted(folder.glob("test.attempt-*.log")):
+        if prior.is_file() and not prior.is_symlink():
+            row["artifacts"].append(artifact(prior, output))
     if kind == "portable":
         structured = swift_testing_xunit_path(folder / "results.xml")
         if structured.is_file():
             row["artifacts"].append(artifact(structured, output))
+        for prior in sorted(folder.glob("results.attempt-*.xml")):
+            if prior.is_file() and not prior.is_symlink():
+                row["artifacts"].append(artifact(prior, output))
     for file in sorted((folder / "native-artifacts").rglob("*")):
         if file.is_file():
             row["artifacts"].append(artifact(file, output))
@@ -406,6 +424,18 @@ def evaluate_registry(registry, checks, output):
                 status, reason = "failed", str(error)
         rows.append({"id": entry["id"], "check": entry["check"], "status": status, "reason": reason})
     return rows
+
+
+def barrier_failures(result):
+    """A compiler or discovery barrier that did not pass stays unmet, including when it was cancelled."""
+    unmet = []
+    build = result.get("native_build")
+    if isinstance(build, dict) and build.get("status") != "passed":
+        unmet.append("native-build")
+    discovery = result.get("native_discovery")
+    if isinstance(discovery, dict) and discovery.get("status") != "passed":
+        unmet.append("native-discovery")
+    return unmet
 
 
 def finish(args, output, result):
@@ -436,6 +466,15 @@ def finish(args, output, result):
     if result.get("errors"):
         lines.extend(["", *result["errors"]])
     (output / "summary.md").write_text("\n".join(lines) + "\n")
+    build = result.get("native_build")
+    if isinstance(build, dict) and build.get("status") != "passed":
+        print(f"native-build: {build.get('status')} ({build.get('reason', 'unknown')})", flush=True)
+    discovery = result.get("native_discovery")
+    if isinstance(discovery, dict) and discovery.get("status") != "passed":
+        print(f"native-discovery: {discovery.get('status')} ({discovery.get('reason', 'unknown')})", flush=True)
+    for error in result.get("errors") or []:
+        text = error if len(error) <= 1500 else error[:1500] + "…"
+        print(f"CLOSED_LOOP error: {text}", flush=True)
     print(f"CLOSED_LOOP status={result['status']} mode={args.mode} tests={result.get('totals', {}).get('tests', 0)}", flush=True)
     return 0 if result["status"] == "passed" else 1
 
@@ -487,6 +526,7 @@ def main(argv=None):
         require(snapshot(output) == before, "Repository input changed while checks ran; rerun on a stable snapshot")
         require(git("rev-parse", "HEAD") == tested_sha, "Checkout changed while checks ran")
         result["release_ready"] = args.mode == "full" and all(f["status"] == "passed" for f in result["features"])
+        bad = barrier_failures(result) + bad
         if bad:
             result["errors"].append("Unmet required checks/cases: " + ", ".join(bad))
         result["status"] = "passed" if not bad else "failed"

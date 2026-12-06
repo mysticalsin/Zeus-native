@@ -310,6 +310,14 @@ jobs:
           receipt = root / "result.json"
           if receipt.is_file() and not receipt.is_symlink():
               value = json.loads(receipt.read_text())
+              print(f"feature-map status={value.get('status')}")
+              build = value.get("native_build") or {}
+              if isinstance(build, dict) and build.get("status") not in (None, "passed"):
+                  print(f"native-build: {build.get('status')}: {build.get('reason', 'unknown')}")
+              errors = value.get("errors") or []
+              if errors:
+                  error = errors[0]
+                  print(error if len(error) <= 2000 else error[:2000] + "…")
               for row in value.get("checks", []):
                   ident = row.get("id", "")
                   if row.get("status") != "failed" or not re.fullmatch(r"[A-Za-z0-9_-]+", ident):

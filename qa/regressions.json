@@ -9575,6 +9575,18 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1422",
+      "failure": "A flaky or cancelled portable feature-map attempt could be rerun until a later log looked like a pass.",
+      "features": [
+        "F13"
+      ],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_contracts.py",
+        "function": "test_a_cancelled_run_is_not_retried_into_a_pass"
+      }
     }
   ]
 }

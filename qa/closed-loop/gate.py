@@ -294,6 +294,8 @@ def validate_feature_map(root: Path, expected_sha: str, head_sha: str, mode: str
         raise ValueError("feature map schema is unsupported")
     if result.get("status") != "passed" or result.get("mode") != mode:
         raise ValueError(f"feature map did not pass {mode} mode")
+    if result.get("errors") != []:
+        raise ValueError("feature map claims pass while recording errors")
     if result.get("tested_sha") != expected_sha or result.get("head_sha") != head_sha:
         raise ValueError("feature map belongs to another source/head SHA")
     if result.get("map_sha256") != digest(repo / "qa/feature-map.json") or result.get("registry_sha256") != digest(repo / "qa/regressions.json"):
@@ -375,12 +377,18 @@ def validate_feature_map(root: Path, expected_sha: str, head_sha: str, mode: str
                 raise ValueError(f"feature check evidence hash mismatch: {ident}")
             if path.name == "test.log":
                 logs.append(path)
+            if re.fullmatch(r"test\.attempt-\d+\.log", path.name) and contracts.swift_log_has_failure(path.read_text(errors="replace")):
+                raise ValueError(f"feature check hides a failed or cancelled attempt: {ident}")
+            if re.fullmatch(r"results\.attempt-\d+\.xml", path.name) and contracts.swift_xunit_records_failure(path):
+                raise ValueError(f"feature check hides a failed or cancelled attempt: {ident}")
             if path.name == "results-swift-testing.xml":
                 structured.append(path)
         if len(logs) != 1:
             raise ValueError(f"feature check must have exactly one test log: {ident}")
-        log = logs[0].read_text()
+        log = logs[0].read_text(errors="replace")
         if definition["kind"] == "portable":
+            if not contracts.swift_log_complete(log) or contracts.swift_log_has_failure(log):
+                raise ValueError(f"feature check console log is incomplete, failed, or cancelled: {ident}")
             if len(structured) != 1:
                 raise ValueError(f"feature check must have exactly one Swift Testing result: {ident}")
             actual_tests, _, functions = contracts.swift_structured_results(

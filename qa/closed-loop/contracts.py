@@ -377,7 +377,7 @@ def swift_summary(log, returncode):
     require(len(summaries) == 1, "missing or ambiguous Swift Testing summary")
     count, suites, status = summaries[0]
     require(status == "passed" and int(count) > 0 and int(suites) > 0, "zero, failed, or skipped-only tests cannot pass")
-    require(not re.search(r"(?:✘|Test run .* failed|[1-9]\d* failures?)", log), "failure diagnostic in otherwise passing log")
+    require(not swift_log_has_failure(log), "failure diagnostic in otherwise passing log")
     functions = sorted(set(re.findall(r"✔ Test ([A-Za-z_][A-Za-z_0-9]*)\([^\n]*\) passed after", log)))
     require(functions, "no passed test cases")
     return int(count), int(suites), functions
@@ -385,16 +385,39 @@ def swift_summary(log, returncode):
 
 SWIFT_OUTCOME_LINE = re.compile(
     r'^(?:✔|➜|✘) Test (?:[A-Za-z_]\w*\([^\n]*?\)|"[^\n]*?") (?:passed after|skipped|failed after)\b', re.MULTILINE)
+_CANCELLATION_LINE = re.compile(
+    r"\b(?:was cancelled|was canceled|cancelled after|canceled after|test cancelled|test canceled)\b",
+    re.IGNORECASE)
+
+
+def swift_log_has_failure(log):
+    """True when the console log records a failure or a cancellation.
+
+    A dropped outcome line is not this. A recorded failure or cancellation stays failed.
+    A passing line whose name contains "cancelled" is not a cancellation.
+    """
+    text = log or ""
+    if re.search(r"(?:✘|Test run .* failed|[1-9]\d* failures?)", text):
+        return True
+    if re.search(r"CHECK (?:TIMEOUT|COULD NOT START|CLEANUP)\b", text):
+        return True
+    for line in text.splitlines():
+        if re.search(r"✔ .*\bpassed after\b", line):
+            continue
+        if _CANCELLATION_LINE.search(line):
+            return True
+    return False
 
 
 def swift_log_complete(log):
     """True when the log holds one outcome line for every test its summary counts.
 
-    swift test can drop or cut console lines when the machine is loaded, even though the run
-    itself passed. A log that lost lines cannot show which cases ran, so the caller reruns it.
+    swift test can drop or cut console lines when the machine is loaded. A log that lost
+    lines cannot show which cases ran. The caller may rerun only when this is false and
+    the log records no failure and no cancellation. An incomplete log is never a pass.
     """
-    summaries = re.findall(r"Test run with (\d+) tests? in ", log)
-    return len(summaries) == 1 and len(SWIFT_OUTCOME_LINE.findall(log)) == int(summaries[0])
+    summaries = re.findall(r"Test run with (\d+) tests? in ", log or "")
+    return len(summaries) == 1 and len(SWIFT_OUTCOME_LINE.findall(log or "")) == int(summaries[0])
 
 
 def swift_testing_xunit_path(requested):
@@ -404,6 +427,31 @@ def swift_testing_xunit_path(requested):
 
 
 XUNIT_MAX_BYTES = 32 * 1024 * 1024
+
+
+def swift_xunit_records_failure(path):
+    """True when structured results record a failure or cancellation.
+
+    A missing file is not a recorded failure. A symlink, or a file too large to prove
+    it is clean, is treated as a failure so a later attempt cannot replace it with a pass.
+    """
+    path = Path(path)
+    if path.is_symlink() or (path.exists() and not path.is_file()):
+        return True
+    if not path.is_file():
+        return False
+    with path.open("rb") as handle:
+        data = handle.read(XUNIT_MAX_BYTES + 1)
+    if len(data) > XUNIT_MAX_BYTES:
+        return True
+    text = data.decode("utf-8", errors="replace")
+    if re.search(r"<(?:failure|error|skipped|cancelled|canceled)\b", text, re.IGNORECASE):
+        return True
+    if re.search(r'\b(?:failures|errors|skipped)="[1-9]', text):
+        return True
+    if re.search(r'\b(?:status|result)="(?:cancelled|canceled)"', text, re.IGNORECASE):
+        return True
+    return _CANCELLATION_LINE.search(text) is not None
 
 
 def read_swift_testing_xunit(path, limit=XUNIT_MAX_BYTES):
@@ -445,7 +493,7 @@ def swift_structured_results(text, returncode, log=""):
     reject a document whose testcases look clean.
     """
     require(type(returncode) is int and returncode == 0, f"command exited {returncode}")
-    require(not re.search(r"(?:✘|Test run .* failed|[1-9]\d* failures?)", log),
+    require(not swift_log_has_failure(log),
             "failure diagnostic in otherwise passing log")
     encoded = text.encode("utf-8")
     require(len(encoded) <= XUNIT_MAX_BYTES, "Swift Testing xUnit exceeds 32 MiB")
@@ -486,10 +534,13 @@ def swift_structured_results(text, returncode, log=""):
         name = case.get("name") or ""
         match = re.match(r"([A-Za-z_][A-Za-z_0-9]*)\(", name)
         require(match, "Swift Testing xUnit testcase has no function name")
-        if any(child.tag in {"failure", "error", "skipped"} for child in case):
+        cancelled = (case.get("status") or "").lower() in {"cancelled", "canceled"} or (case.get("result") or "").lower() in {"cancelled", "canceled"}
+        cancelled = cancelled or any(child.tag.lower() in {"failure", "error", "skipped", "cancelled", "canceled"} for child in case)
+        cancelled = cancelled or _CANCELLATION_LINE.search(" ".join(case.itertext())) is not None
+        if cancelled:
             failed.append(match.group(1))
         functions.append(match.group(1))
-    require(not failed, "Swift Testing xUnit has a failed or skipped test: " + ", ".join(sorted(set(failed))))
+    require(not failed, "Swift Testing xUnit has a failed, skipped, or cancelled test: " + ", ".join(sorted(set(failed))))
     if declared_total is not None:
         require(declared_total == len(cases), f"Swift Testing xUnit testsuites tests is {declared_total}, not {len(cases)}")
     suite_count = sum(1 for suite in root.iter("testsuite") if any(child.tag == "testcase" for child in suite))

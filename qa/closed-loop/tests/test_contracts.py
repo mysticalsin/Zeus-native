@@ -209,6 +209,11 @@ class EvidenceContractTests(unittest.TestCase):
             '<testcase classname="PointingOverlayGeometryTests" name="oneXDisplayWithANegativeOrigin()" time="0.001"><skipped /></testcase>')
         with self.assertRaises(c.Invalid):
             c.swift_structured_results(skipped, 0)
+        cancelled = text.replace(
+            '<testcase classname="PointingOverlayGeometryTests" name="oneXDisplayWithANegativeOrigin()" time="0.001" />',
+            '<testcase classname="PointingOverlayGeometryTests" name="oneXDisplayWithANegativeOrigin()" time="0.001" status="cancelled"/>')
+        with self.assertRaises(c.Invalid):
+            c.swift_structured_results(cancelled, 0)
 
     def test_structured_results_fail_closed_when_a_required_case_is_missing(self):
         text = """<?xml version="1.0" encoding="UTF-8"?>
@@ -600,6 +605,30 @@ class DroppedLogLineTests(unittest.TestCase):
         self.assertFalse(c.swift_log_complete(""))
         self.assertFalse(c.swift_log_complete(swift_log(["one"]) * 2))
 
+    def test_a_passing_name_that_contains_cancelled_is_not_a_failure(self):
+        log = swift_log(["aCancelledMeetingStaysClosed"])
+        self.assertFalse(c.swift_log_has_failure(log))
+        self.assertTrue(c.swift_log_complete(log))
+        self.assertEqual(c.swift_summary(log, 0)[2], ["aCancelledMeetingStaysClosed"])
+
+    def test_cancellation_and_cleanup_markers_stay_failures(self):
+        passed = swift_log(["one"])
+        for extra in ("Test one() was cancelled after 0.1 seconds.\n",
+                      "\nCHECK TIMEOUT after 1 seconds\n",
+                      "\nCHECK CLEANUP UNCONFIRMED: direct child already reaped\n"):
+            self.assertTrue(c.swift_log_has_failure(passed + extra))
+            with self.assertRaises(c.Invalid):
+                c.swift_summary(passed + extra, 0)
+
+    def test_cancelled_barrier_stays_unmet(self):
+        self.assertEqual(runner.barrier_failures({}), [])
+        self.assertEqual(runner.barrier_failures({"native_build": {"status": "passed"}}), [])
+        self.assertEqual(runner.barrier_failures({"native_build": {"status": "failed"}}), ["native-build"])
+        self.assertEqual(runner.barrier_failures({"native_build": {"status": "cancelled"}}), ["native-build"])
+        self.assertEqual(
+            runner.barrier_failures({"native_build": {"status": "passed"}, "native_discovery": {"status": "cancelled"}}),
+            ["native-discovery"])
+
 
 class PortableRetryTests(unittest.TestCase):
     ATTEMPT_LIMIT = 3
@@ -643,12 +672,106 @@ class PortableRetryTests(unittest.TestCase):
         row, calls, kept = self.run_portable([swift_log(["one", "two"])])
         self.assertEqual((row["status"], calls, kept), ("passed", 1, ["test.log"]))
 
-    def test_a_log_that_stays_incomplete_stops_at_the_attempt_limit(self):
+    def test_a_log_that_stays_incomplete_stops_at_the_attempt_limit_and_is_not_a_pass(self):
         lossy = swift_log(["one", "two"], lost=("two",))
         row, calls, _ = self.run_portable([lossy])
         self.assertEqual(calls, self.ATTEMPT_LIMIT)
-        # The structured results (PR #7) are the evidence: they keep the case the console log kept dropping.
-        self.assertEqual(row["passed_functions"], ["one", "two"])
+        self.assertEqual(row["status"], "failed")
+        self.assertIn("incomplete", row.get("reason", ""))
+        self.assertNotEqual(row.get("passed_functions"), ["one", "two"])
+
+    def test_a_recorded_failure_is_not_replaced_by_a_later_pass(self):
+        failed = "✘ Test one() recorded an issue: expected value\n✘ Test run with 1 test in 1 suite failed after 0.1 seconds.\n"
+        calls = []
+
+        def execute(command, log, timeout, environment=None):
+            log.write_text(failed if not calls else swift_log(["one"]))
+            calls.append(command)
+            return 0, 0.1
+
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+
+            def prepare(folder, group, **keywords):
+                package = Path(folder) / "package"
+                package.mkdir(exist_ok=True)
+                return package
+
+            portable = SimpleNamespace(prepare=prepare)
+            definition = {"id": "portable-synthetic", "kind": "portable", "scope": "Synthetic.", "group": "synthetic"}
+            with patch.object(runner, "execute", side_effect=execute), patch("builtins.print"):
+                row = runner.run_check(definition, SimpleNamespace(mode="development", jobs=1, timeout=5), output, portable)
+        self.assertEqual((row["status"], len(calls)), ("failed", 1))
+        self.assertNotEqual(row["status"], "passed")
+
+    def test_a_cancelled_run_is_not_retried_into_a_pass(self):
+        cancelled = ("◇ Test one() started.\n"
+                     "Test one() was cancelled after 0.1 seconds.\n"
+                     "✔ Test run with 1 test in 1 suite passed after 0.1 seconds.\n")
+        calls = []
+
+        def execute(command, log, timeout, environment=None):
+            log.write_text(cancelled if not calls else swift_log(["one"]))
+            xunit = c.swift_testing_xunit_path(log.parent / "results.xml")
+            xunit.write_text(
+                '<?xml version="1.0"?><testsuites><testsuite name="T" tests="1" failures="0" errors="0" skipped="0">'
+                '<testcase classname="S" name="one()" time="0.1"/>'
+                "</testsuite></testsuites>")
+            calls.append(command)
+            return 0, 0.1
+
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+
+            def prepare(folder, group, **keywords):
+                package = Path(folder) / "package"
+                package.mkdir(exist_ok=True)
+                return package
+
+            portable = SimpleNamespace(prepare=prepare)
+            definition = {"id": "portable-synthetic", "kind": "portable", "scope": "Synthetic.", "group": "synthetic"}
+            with patch.object(runner, "execute", side_effect=execute), patch("builtins.print"):
+                row = runner.run_check(definition, SimpleNamespace(mode="development", jobs=1, timeout=5), output, portable)
+        self.assertEqual((row["status"], len(calls)), ("failed", 1))
+        self.assertNotEqual(row["status"], "passed")
+        self.assertIn("failure", row.get("reason", "").lower() + row.get("status", ""))
+
+    def test_a_structured_cancellation_is_not_retried_into_a_later_pass(self):
+        lossy = swift_log(["one", "two"], lost=("two",))
+        calls = []
+
+        def execute(command, log, timeout, environment=None):
+            cancelled = not calls
+            log.write_text(lossy if cancelled else swift_log(["one", "two"]))
+            xunit = c.swift_testing_xunit_path(log.parent / "results.xml")
+            if cancelled:
+                xunit.write_text(
+                    '<?xml version="1.0"?><testsuites><testsuite name="T" tests="1" failures="0" errors="0" skipped="0">'
+                    '<testcase classname="S" name="one()" time="0.1" status="cancelled"/>'
+                    "</testsuite></testsuites>")
+            else:
+                xunit.write_text(
+                    '<?xml version="1.0"?><testsuites><testsuite name="T" tests="2" failures="0" errors="0" skipped="0">'
+                    '<testcase classname="S" name="one()" time="0.1"/>'
+                    '<testcase classname="S" name="two()" time="0.1"/>'
+                    "</testsuite></testsuites>")
+            calls.append(command)
+            return 0, 0.1
+
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+
+            def prepare(folder, group, **keywords):
+                package = Path(folder) / "package"
+                package.mkdir(exist_ok=True)
+                return package
+
+            portable = SimpleNamespace(prepare=prepare)
+            definition = {"id": "portable-synthetic", "kind": "portable", "scope": "Synthetic.", "group": "synthetic"}
+            with patch.object(runner, "execute", side_effect=execute), patch("builtins.print"):
+                row = runner.run_check(definition, SimpleNamespace(mode="development", jobs=1, timeout=5), output, portable)
+        self.assertEqual((row["status"], len(calls)), ("failed", 1))
+        self.assertNotEqual(row["status"], "passed")
 
     def test_a_failing_run_is_never_retried(self):
         failed = "✘ Test one() recorded an issue: expected value\n✘ Test run with 1 test in 1 suite failed after 0.1 seconds.\n"
