@@ -43,12 +43,12 @@ public enum AgentPeekCardLayout {
     public static func barStatus(state: AgentRunState, cardShowsStatusChip: Bool) -> String {
         if cardShowsStatusChip { return "" }
         switch state {
-        case .needsYou: "Needs you"
-        case .working: "Running"
-        case .done: "Done"
-        case .failed: "Failed"
-        case .stalled: "Quiet"
-        case .idle: ""
+        case .needsYou: return "Needs you"
+        case .working: return "Running"
+        case .done: return "Done"
+        case .failed: return "Failed"
+        case .stalled: return "Quiet"
+        case .idle: return ""
         }
     }
 
