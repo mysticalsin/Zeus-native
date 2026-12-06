@@ -452,6 +452,7 @@ final class DictationController {
 
     private func handleDictationKeyRelease() {
         if effectiveBehavior.finishesOnRelease {
+            holdReleaseShift = hotkey.dictationReleaseShift
             if MurmurHoldCue.playsClassicFiles(effectiveBehavior) {
                 InstalledTalkCuePlayer.shared.playEnd()
             }
@@ -603,6 +604,11 @@ final class DictationController {
 
     /// Page cues are Crystal and the other Settings sounds. A Command hold plays the classic files instead.
     private var pageCueEnabled = true
+    /// Set only by a hold-to-speak release, for the finish that follows it in the same call.
+    /// Nil means this finish is not that release, so a later Shift does not press Return.
+    private var holdReleaseShift: Bool?
+    /// The Return decision of one finish, so a later paste of that same turn does not read the keys again.
+    private var releaseReturn = (generation: UInt64(0), press: false)
 
     func begin(pageCue: Bool = true) {
         pageCueEnabled = pageCue
@@ -799,7 +805,10 @@ final class DictationController {
                 context.targetApp?.activate()
                 try? await Task.sleep(for: .milliseconds(200))
                 guard ownership.owns(generation: context.generation) else { return "ERROR dictate-file superseded" }
-                _ = await deliver(turn.resultText, context: context, allowClipboardFallback: false)
+                let again = releaseReturn.generation == context.generation
+                    ? releaseReturn.press
+                    : context.mode.autoSend
+                _ = await deliver(turn.resultText, context: context, allowClipboardFallback: false, pressReturn: again)
                 try? await Task.sleep(for: .milliseconds(400))
                 guard ownership.owns(generation: context.generation) else { return "ERROR dictate-file superseded" }
                 field = TextInserter.focusedFieldText()
@@ -851,9 +860,16 @@ final class DictationController {
     }
 
     func finish() {
+        let shiftAtRelease = holdReleaseShift
+        holdReleaseShift = nil
         guard flow.isListening else { return }
         // Everything below reads this turn's context, never the shared vars a replacement rewrites.
         guard let context = turnContext, ownership.owns(generation: context.generation) else { return }
+        let pressReturn = DictationPushToTalkReturn.pressesReturn(
+            autoSend: context.mode.autoSend,
+            holdRelease: shiftAtRelease != nil,
+            shiftAtRelease: shiftAtRelease ?? false)
+        releaseReturn = (context.generation, pressReturn)
         removeEscape()
         apply(.finishRequested)
         let audioMs = Int(Date().timeIntervalSince(startedAt) * 1000)
@@ -915,7 +931,8 @@ final class DictationController {
                     deliveryMessage = result.message
                     return result.outcome
                 }
-                return await deliver(text, context: context, allowClipboardFallback: true, onTextReady: logTextReady)
+                return await deliver(text, context: context, allowClipboardFallback: true,
+                                     pressReturn: pressReturn, onTextReady: logTextReady)
             },
             onEmpty: { [self] in
                 VoiceLog.log("dictation", "transcript empty")
@@ -1117,7 +1134,7 @@ final class DictationController {
     }
 
     private func deliver(_ text: String, context: DictationTurnContext, allowClipboardFallback: Bool,
-                         onTextReady: (@MainActor (String) -> Void)? = nil) async -> TextInserter.Outcome {
+                         pressReturn: Bool, onTextReady: (@MainActor (String) -> Void)? = nil) async -> TextInserter.Outcome {
         // A new ordinary turn supersedes any older replacement receipt, even on clipboard fallback.
         insertionTracker.invalidate()
         // Hold Shift while releasing to press Return after pasting.
@@ -1155,7 +1172,7 @@ final class DictationController {
         case .abort:
             return .copiedOnly
         }
-        let pressReturn = context.mode.autoSend || NSEvent.modifierFlags.contains(.shift)
+        // `pressReturn` was decided on the push-to-talk release, or by the mode. The modifiers now are not it.
         let before = insertionTracker.prepareInsertion(in: context.insertionField)
         // The same verdict is asked again at every delayed paste, Return and typed piece.
         let check: TextInserter.DeliveryCheck = { [self] in

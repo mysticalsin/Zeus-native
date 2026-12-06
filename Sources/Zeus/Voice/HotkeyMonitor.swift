@@ -77,6 +77,9 @@ final class HotkeyMonitor {
     /// start) tells the machine the turn never opened, so no release or cancel follows.
     var onPress: (() -> Bool)?
     var onRelease: (() -> Void)?
+    /// Shift was part of the dictation push-to-talk release that just finished the hold.
+    /// A recovered hold samples the modifiers at that release. A later paste does not.
+    private(set) var dictationReleaseShift = false
     /// Control+Option hold, after the debounce. Separate from `onPress` so other shortcuts keep their path.
     var onTalkBegin: (() -> Void)?
     var onTalkEnd: (() -> Void)?
@@ -283,7 +286,10 @@ final class HotkeyMonitor {
         rightCommandDown = false
         _ = rightCommand.hardwareRightCommandUp(at: now())
         send(.interrupt(live: liveModifiers()))
-        if wasRecovered { onRelease?() }
+        if wasRecovered {
+            dictationReleaseShift = false
+            onRelease?()
+        }
     }
 
     /// A key the monitor reads changed (a setting, VoiceOver): one tick so a turn the change ends is ended at once, as turning the
@@ -374,6 +380,8 @@ final class HotkeyMonitor {
         }
         recoveredPoll = false
         recoveredHold = false
+        // The machine already dropped this press, so the release sample is the modifiers still down.
+        dictationReleaseShift = role == .dictation && (live?.contains(.shift) == true)
         onRelease?()
     }
 
@@ -532,6 +540,7 @@ final class HotkeyMonitor {
                     VoiceLog.log("key", "talk shortcut (\(heard.key?.title ?? "none")) released with Space down: cancelled, nothing sent")
                     onCancel?()
                 } else {
+                    dictationReleaseShift = role == .dictation && pair.dictationReleaseShift(of: slot)
                     onRelease?()
                 }
                 if role == .talk {

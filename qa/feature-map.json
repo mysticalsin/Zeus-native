@@ -1433,6 +1433,33 @@
           "id": "F01.1"
         },
         {
+          "id": "F01.dictation-ptt-return",
+          "check": "portable-regressions",
+          "acceptance": "A dictation push-to-talk release that was marked with Shift presses Return. The mark is taken on that release, including when Shift comes up before the dictation key. A plain hold release does not press Return. The mode's own send still does. A stop that is not a hold release ignores Shift. A later plain release clears the mark. No microphone and no Mac window.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/DictationPushToTalkReturnTests.swift",
+              "function": "aShiftedHoldReleasePressesReturn"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DictationPushToTalkReturnTests.swift",
+              "function": "shiftUpBeforeTheKeyStillPressesReturn"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DictationPushToTalkReturnTests.swift",
+              "function": "aPlainHoldReleaseDoesNotPressReturn"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DictationPushToTalkReturnTests.swift",
+              "function": "aToggleStopIgnoresShift"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DictationPushToTalkReturnTests.swift",
+              "function": "aLaterPlainReleaseClearsTheShiftMark"
+            }
+          ]
+        },
+        {
           "check": "portable-regressions",
           "acceptance": "On an injected clock, both the talk hold and the Murmur tap endpoint after silence, reuse one on-device model, and deliver the final within budget of the endpoint. No transcript text is recorded. The partial-action key matches the previous whitespace collapse and is at least twice as fast. A repeated phrase does not buy another 700 ms pause. An unchanged caption does not publish, and stale mic levels collapse to the latest sample.",
           "cases": [
