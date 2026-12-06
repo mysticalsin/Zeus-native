@@ -1,6 +1,6 @@
 # Menu-bar toolkit, still open
 
-Study only. The public feature list at `https://github.com/vorssaint/vorssaint-utils` (GPL-3.0-or-later) is a checklist. No source from that repository is copied. #754 stays on hold.
+Study only. The public feature list at `https://github.com/vorssaint/vorssaint-utils` (GPL-3.0-or-later) is a checklist. The utilities program itself is the separate GPL executable at `Utilities/ZeusDesk`. It is not a Zeus target. #754 stays on hold and is not this path.
 
 This note is the gap list after the text-tools pack. It does not replace the sound-desk map on #750 and #815.
 

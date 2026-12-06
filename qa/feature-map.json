@@ -446,6 +446,13 @@
       "scope": "Snippet expansion and tracking-parameter removal. No pasteboard, network, or notch view."
     },
     {
+      "id": "portable-zeus-desk",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "zeus-desk",
+      "scope": "Identity of the separate GPL utilities program. No link, launch, or Zeus target."
+    },
+    {
       "id": "portable-color-words",
       "kind": "portable",
       "tier": "contract",
@@ -9730,6 +9737,17 @@
             {
               "file": "Tests/ZeusAppTests/UtilitiesAndCanopyProofTests.swift",
               "function": "explainShowcaseExcludesThirdPartyClickyTriggerWords"
+            }
+          ]
+        },
+        {
+          "id": "F13.zeus-desk-program",
+          "check": "portable-zeus-desk",
+          "acceptance": "Zeus Desk keeps bundle id app.zeus.desk, executable ZeusDesk, and source path Utilities/ZeusDesk. The identity is not the upstream name. This does not build or link the GPL program.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/ZeusDeskProgramTests.swift",
+              "function": "theSiblingKeepsItsOwnIdentity"
             }
           ]
         },

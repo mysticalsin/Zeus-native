@@ -261,6 +261,11 @@ GROUPS = {
              "Chime/ChimeSoundResolver.swift", "Chime/ChimeTone.swift", "Chime/ChimeFileAccess.swift", "Chime/FinishChimeGate.swift"),
         tests("ChimeTests", "FinishChimeGateTests"),
     ),
+    # Foundation only. Identity of the sibling GPL program. It does not link that program.
+    "zeus-desk": (
+        core("Desk/ZeusDeskProgram.swift"),
+        tests("ZeusDeskProgramTests"),
+    ),
     # Foundation only. Snippets and link cleaning. No pasteboard and no network.
     "text-tools": (
         core("TopBar/SnippetDesk.swift", "TopBar/LinkClean.swift"),
