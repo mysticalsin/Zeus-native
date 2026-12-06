@@ -153,16 +153,16 @@ final class GlanceSettingsWindowController: NSObject, NSWindowDelegate {
             let window = NSWindow(contentRect: NSRect(origin: .zero, size: GS.size),
                                   styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
                                   backing: .buffered, defer: false)
-            window.titleVisibility = .hidden
-            window.titlebarAppearsTransparent = true
-            window.isReleasedWhenClosed = false
             window.title = "Zeus Settings"
+            window.isReleasedWhenClosed = false
             window.delegate = self
+            SettingsWindowChrome.apply(window, resolved: SettingsWindowChrome.resolved(for: window))
             let hosting = NSHostingView(rootView: GlanceSettingsRoot(navigation: navigation, context: context))
             hosting.sizingOptions = []
             window.contentView = hosting
             window.setFrame(NSRect(origin: .zero, size: GS.size), display: false)
             Self.positionBelowNotch(window)
+            SettingsWindowChrome.apply(window, resolved: SettingsWindowChrome.resolved(for: window))
             self.window = window
         } else if let window {
             Self.positionBelowNotch(window)
@@ -231,11 +231,14 @@ struct GlanceSettingsRoot: View {
         WindowGlassAppearance.install(resolved)
         return ZStack(alignment: .topLeading) {
             GS.window
+                .contentShape(SettingsWindowHitShape(), eoFill: true)
             GSSidebar(navigation: navigation)
             GSPanelHost(navigation: navigation, context: context)
                 .frame(width: GS.panelFrame.width, height: GS.panelFrame.height)
                 .offset(x: GS.panelFrame.minX, y: GS.panelFrame.minY)
+            SettingsWindowBand()
         }
+        .background { SettingsChromeApplier(resolved: resolved) }
         .frame(width: GS.size.width, height: GS.size.height)
         .ignoresSafeArea()
         .preferredColorScheme(resolved == .light ? .light : .dark)
@@ -251,8 +254,10 @@ struct GSSidebar: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            MascotTile(pose: .idle, side: 48, animated: false).offset(x: 26, y: 48)
-            Text("Zeus").font(GS.wordmark).tracking(-1.6).foregroundStyle(GS.text).offset(x: 90, y: 51)
+            MascotTile(pose: .idle, side: CGFloat(SettingsChromeLayout.mark.width), animated: false)
+                .offset(x: CGFloat(SettingsChromeLayout.mark.x), y: CGFloat(SettingsChromeLayout.mark.y))
+            Text("Zeus").font(GS.wordmark).tracking(-1.6).foregroundStyle(GS.text)
+                .offset(x: CGFloat(SettingsChromeLayout.wordmark.x), y: CGFloat(SettingsChromeLayout.wordmark.y))
                 .accessibilityAddTraits(.isHeader)
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(GSSection.Group.allCases, id: \.self) { group in
@@ -364,6 +369,108 @@ struct GSPageHeading: View {
         }
         .padding(.trailing, 3)
         .padding(.bottom, 31)
+    }
+}
+
+/// Paints the AppKit window band to the glass palette and keeps the system titlebar line off.
+@MainActor
+enum SettingsWindowChrome {
+    static func resolved(for window: NSWindow) -> WindowGlassPalette.Resolved {
+        let stored = UserDefaults.standard.string(forKey: WindowGlassPalette.storageKey)
+        let match = window.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua])
+        return WindowGlassPalette.resolve(stored: stored, systemIsLight: match == .aqua)
+    }
+
+    static func apply(_ window: NSWindow, resolved: WindowGlassPalette.Resolved) {
+        let rgb = SettingsChromeLayout.background(resolved)
+        window.backgroundColor = NSColor(
+            srgbRed: CGFloat(rgb.red) / 255,
+            green: CGFloat(rgb.green) / 255,
+            blue: CGFloat(rgb.blue) / 255,
+            alpha: 1)
+        window.isOpaque = true
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.titlebarSeparatorStyle = SettingsChromeLayout.showsTitlebarSeparator ? .line : .none
+        window.appearance = NSAppearance(named: resolved == .light ? .aqua : .darkAqua)
+        window.isMovableByWindowBackground = true
+        let close = window.standardWindowButton(.closeButton)
+        close?.isHidden = false
+        close?.isEnabled = true
+    }
+}
+
+/// Writes the palette onto the live window when the Settings theme changes.
+private struct SettingsChromeApplier: NSViewRepresentable {
+    var resolved: WindowGlassPalette.Resolved
+
+    func makeNSView(context: Context) -> SettingsChromeAnchor {
+        let view = SettingsChromeAnchor()
+        view.resolved = resolved
+        return view
+    }
+
+    func updateNSView(_ view: SettingsChromeAnchor, context: Context) {
+        view.resolved = resolved
+        view.applyIfNeeded()
+    }
+}
+
+private final class SettingsChromeAnchor: NSView {
+    var resolved = WindowGlassPalette.Resolved.dark
+    private var applied: WindowGlassPalette.Resolved?
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        applied = nil
+        applyIfNeeded()
+    }
+
+    func applyIfNeeded() {
+        guard let window, applied != resolved else { return }
+        applied = resolved
+        SettingsWindowChrome.apply(window, resolved: resolved)
+    }
+}
+
+/// The window fill stays painted, and the traffic-light cluster is a hole so Close receives the click.
+private struct SettingsWindowHitShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.addRect(rect)
+        path.addRect(CGRect(x: 0, y: 0, width: CGFloat(SettingsChromeLayout.trafficWidth), height: CGFloat(SettingsChromeLayout.bandHeight)))
+        return path
+    }
+}
+
+/// The window band beside Close. Dragging here moves Settings. The traffic cluster is left to the system buttons.
+private struct SettingsWindowBand: View {
+    var body: some View {
+        HStack(spacing: 0) {
+            Color.clear
+                .frame(width: CGFloat(SettingsChromeLayout.trafficWidth), height: CGFloat(SettingsChromeLayout.bandHeight))
+                .allowsHitTesting(false)
+            SettingsWindowBandDrag()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .frame(width: CGFloat(SettingsChromeLayout.windowWidth), height: CGFloat(SettingsChromeLayout.bandHeight), alignment: .leading)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct SettingsWindowBandDrag: NSViewRepresentable {
+    func makeNSView(context: Context) -> SettingsWindowBandDragView { SettingsWindowBandDragView() }
+    func updateNSView(_ view: SettingsWindowBandDragView, context: Context) {}
+}
+
+private final class SettingsWindowBandDragView: NSView {
+    override var mouseDownCanMoveWindow: Bool { true }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func mouseDown(with event: NSEvent) {
+        window?.performDrag(with: event)
     }
 }
 

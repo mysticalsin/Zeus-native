@@ -267,6 +267,33 @@ enum NotchShapeVoice {
     @MainActor static var speakShape: () -> Void = {}
 }
 
+/// Black header disc with a top-lit rim. Close uses a stronger rim than Settings and More.
+private struct HeaderDisc: View {
+    let symbol: String
+    var point: CGFloat
+    let chrome: SettingsChromeLayout.HeaderControl
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: point, weight: .bold))
+            .foregroundStyle(Color.white.opacity(chrome.symbolOpacity))
+            .frame(width: CGFloat(chrome.diameter), height: CGFloat(chrome.diameter))
+            .background(Circle().fill(GlanceTint.more))
+            .overlay(
+                Circle().strokeBorder(
+                    LinearGradient(
+                        colors: [
+                            Color.white.opacity(chrome.rimOpacity),
+                            Color.white.opacity(chrome.rimOpacity * 0.35),
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom),
+                    lineWidth: 1)
+            )
+            .contentShape(Circle())
+    }
+}
+
 /// Tab icons along the top of the open notch, split around the camera housing like the
 /// menu bar itself. The selected tab sits on a sliding pill.
 struct TopBarHeader: View {
@@ -294,7 +321,6 @@ struct TopBarHeader: View {
         let mainSpacing: CGFloat = crowded ? 2 : (tight ? 3 : 5)
         let compactPadding: CGFloat = crowded ? 3 : (tight ? 4 : 6)
         let quickWidth: CGFloat = crowded ? 20 : 22
-        let circleSize: CGFloat = crowded ? 28 : GlanceTopBar.moreSize
         HStack(spacing: crowded ? 4 : (tight ? 5 : 6)) {
             // One continuous capsule: primary tabs + daily logos (Today/Music/Calendar/To-do/Weather).
             HStack(spacing: mainSpacing) {
@@ -331,20 +357,18 @@ struct TopBarHeader: View {
             }
             HStack(spacing: tight ? 4 : 6) {
                 headerCircleButton(symbol: "gearshape", label: "Settings", hint: "Opens Zeus Settings.",
-                                   identifier: "notch.settings", size: circleSize) {
+                                   identifier: "notch.settings",
+                                   chrome: SettingsChromeLayout.headerControl(.settings, crowded: crowded)) {
                     topBar.openSettings()
                 }
                 headerCircleButton(symbol: "xmark", label: "Close", hint: "Closes the notch panel.",
-                                   identifier: "notch.close", size: circleSize) {
+                                   identifier: "notch.close",
+                                   chrome: SettingsChromeLayout.headerControl(.close, crowded: crowded)) {
                     NotchControllerBridge.dismissExplicitly()
                 }
                 Button { MoreMenu.show(topBar: topBar) } label: {
-                    Image(systemName: "ellipsis")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(Color.white.opacity(0.85))
-                        .frame(width: circleSize, height: circleSize)
-                        .background(Circle().fill(GlanceTint.more))
-                        .contentShape(Circle())
+                    HeaderDisc(symbol: "ellipsis", point: 12,
+                               chrome: SettingsChromeLayout.headerControl(.more, crowded: crowded))
                 }
                 .buttonStyle(PressableStyle())
                 .help("More")
@@ -364,15 +388,10 @@ struct TopBarHeader: View {
     }
 
     private func headerCircleButton(symbol: String, label: String, hint: String, identifier: String,
-                                    size: CGFloat = GlanceTopBar.moreSize,
+                                    chrome: SettingsChromeLayout.HeaderControl,
                                     action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 11, weight: .bold))
-                .foregroundStyle(Color.white.opacity(0.85))
-                .frame(width: size, height: size)
-                .background(Circle().fill(GlanceTint.more))
-                .contentShape(Circle())
+            HeaderDisc(symbol: symbol, point: 11, chrome: chrome)
         }
         .buttonStyle(PressableStyle())
         .help(label)

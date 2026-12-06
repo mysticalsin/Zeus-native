@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1612",
+      "failure": "The Settings window band covered Close, or the drag strip included the traffic lights.",
+      "features": ["F13"],
+      "check": "portable-settings-chrome",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/SettingsChromeLayoutTests.swift",
+        "function": "closeStaysInTheTrafficClusterAndOutOfTheDragBand"
+      }
     }
   ]
 }
