@@ -292,10 +292,11 @@ public struct WhiteboardChromePolicy: Equatable, Sendable {
 
     /// Passive glass passes clicks through. An armed tool that needs empty glass
     /// captures the display until Done. Ink, notes, and the chip are always hits.
+    /// Text editing keeps the key focus, and empty glass still passes the click through.
     public static func resolve(interaction: WhiteboardInteraction, hit: WhiteboardHit, capturesEmptyGlass: Bool) -> WhiteboardChromePolicy {
         switch interaction {
         case .editingText:
-            return WhiteboardChromePolicy(ignoresMouseEvents: false, canBecomeKey: true)
+            return WhiteboardChromePolicy(ignoresMouseEvents: hit == .none, canBecomeKey: true)
         case .drawing:
             return WhiteboardChromePolicy(ignoresMouseEvents: false, canBecomeKey: false)
         case .armed:

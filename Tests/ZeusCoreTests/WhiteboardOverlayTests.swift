@@ -16,6 +16,13 @@ import Testing
         #expect(report.inkHitCaptures)
         #expect(report.selectEmptyGlassPassesThrough)
         #expect(report.armedRectangleCaptures)
+        let editingGlass = WhiteboardChromePolicy.resolve(interaction: .editingText, hit: .none, capturesEmptyGlass: false)
+        let editingInk = WhiteboardChromePolicy.resolve(interaction: .editingText, hit: .mark("w1"), capturesEmptyGlass: false)
+        #expect(editingGlass.ignoresMouseEvents)
+        #expect(editingGlass.canBecomeKey)
+        #expect(editingGlass.boardFillOpacity == 0)
+        #expect(editingInk.ignoresMouseEvents == false)
+        #expect(editingInk.canBecomeKey)
     }
 
     @Test func harnessDrawsPersistsClearsAndKeepsTheDesktopContract() {

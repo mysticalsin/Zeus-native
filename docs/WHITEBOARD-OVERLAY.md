@@ -8,7 +8,9 @@ contain another product's private code.
 
 The board fill is clear. The desktop shows through. A small translucent chip holds
 the tools. Clicks pass through empty glass. They land on the overlay only for a
-stroke, a note, the chip, or while a drawing tool is explicitly armed.
+stroke, a note, the chip, or while a drawing tool is explicitly armed. A text
+field can stay key while the pointer is on empty glass; that empty glass still
+passes the click through.
 
 ## What this host owns
 

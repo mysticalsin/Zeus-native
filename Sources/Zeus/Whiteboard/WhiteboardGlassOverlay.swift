@@ -235,7 +235,9 @@ final class WhiteboardGlassOverlay {
     private func applyPolicy(_ policy: WhiteboardChromePolicy, on panel: WhiteboardGlassPanel) {
         panel.ignoresMouseEvents = policy.ignoresMouseEvents
         panel.allowsKey = policy.canBecomeKey
-        if policy.ignoresMouseEvents, panel.isKeyWindow { panel.resignKey() }
+        // Editing keeps the text field key while the pointer is on empty glass.
+        // Resign only when the glass is no longer allowed to be key.
+        if !policy.canBecomeKey, panel.isKeyWindow { panel.resignKey() }
     }
 
     private func refresh(pointer: WhiteboardPoint?) {
