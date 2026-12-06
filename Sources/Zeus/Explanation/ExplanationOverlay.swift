@@ -38,6 +38,10 @@ final class ExplanationOverlay {
     private var hitTesting: Bool { hitTestDepth > 0 }
     /// Chat annotations sit at `.floating`. The pointing overlay must stay above open menus.
     var windowLevel: NSWindow.Level = .floating
+    /// What this process can host. Callers set it; the default is the flat drawing.
+    var worldAvailability = OverlayWorldAvailability(sceneKit: false, realityKit: false)
+    /// The last overlay-clock sample. Panels are separate: hiding them clears this too.
+    private(set) var worldFrame: OverlayWorldFrame?
 
     var isVisible: Bool { panels.values.contains(where: \.isVisible) }
     var displayIDs: Set<UInt32> { Set(panels.keys) }
@@ -51,19 +55,39 @@ final class ExplanationOverlay {
 
     @discardableResult
     func present(scene: ExplanationScene, context: ExplanationScreenContext,
-                 registry: ExplanationRegistry = .empty, reduceMotion: Bool = true) -> Bool {
+                 registry: ExplanationRegistry = .empty, reduceMotion: Bool = true,
+                 presentationTime: Double = 0, worldReduceMotion: Bool? = nil) -> Bool {
         context.recheckLease()
-        guard let capture = context.annotationContext else { hide(); return false }
-        return show(scene: scene, capture: capture, registry: registry, reduceMotion: reduceMotion) { [weak self] in
-            context.observeInvalidation { _ in self?.hide() }
+        let shown: Bool
+        if let capture = context.annotationContext {
+            shown = show(scene: scene, capture: capture, registry: registry, reduceMotion: reduceMotion) { [weak self] in
+                context.observeInvalidation { _ in self?.hide() }
+            }
+        } else {
+            hide(); shown = false
         }
+        remember(scene, presentationTime: presentationTime, reduceMotion: worldReduceMotion ?? reduceMotion)
+        return shown
     }
 
     /// Draws a scene on the display of a capture the app itself holds (the talk turn's screenshot), with no lease:
     /// the caller hides it when the screen or the frontmost app changes.
     @discardableResult
-    func present(scene: ExplanationScene, capture: ExplanationCaptureContext, reduceMotion: Bool = true) -> Bool {
-        show(scene: scene, capture: capture, registry: .empty, reduceMotion: reduceMotion) { nil }
+    func present(scene: ExplanationScene, capture: ExplanationCaptureContext, reduceMotion: Bool = true,
+                 presentationTime: Double = 0, worldReduceMotion: Bool? = nil) -> Bool {
+        let shown = show(scene: scene, capture: capture, registry: .empty, reduceMotion: reduceMotion) { nil }
+        remember(scene, presentationTime: presentationTime, reduceMotion: worldReduceMotion ?? reduceMotion)
+        return shown
+    }
+
+    /// Records the clock sample without opening or closing a panel. Used when the turn has 3D and no capture.
+    func recordClock(scene: ExplanationScene, presentationTime: Double, reduceMotion: Bool) {
+        remember(scene, presentationTime: presentationTime, reduceMotion: reduceMotion)
+    }
+
+    private func remember(_ scene: ExplanationScene, presentationTime: Double, reduceMotion: Bool) {
+        worldFrame = OverlayWorldClock.sample(scene, presentationTime: presentationTime, reduceMotion: reduceMotion,
+                                              availability: worldAvailability)
     }
 
     /// Hides the drawing and ignores a present until the matching `endHitTestPassThrough`.
@@ -135,6 +159,7 @@ final class ExplanationOverlay {
         panels.removeAll()
         surfaceModels.removeAll()
         captureID = nil
+        worldFrame = nil
         for panel in retiring { panel.orderOut(nil); panel.contentView = nil; panel.close() }
     }
 

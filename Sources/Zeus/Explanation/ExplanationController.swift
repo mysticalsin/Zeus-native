@@ -435,10 +435,23 @@ final class ExplanationController {
                 scene = try replayPresentation.sample(at: time, reduceMotion: reduceMotion || muted)
             }
         }
-        if let scene, screenContext.annotationContext != nil {
-            _ = overlay.present(scene: scene, context: screenContext, reduceMotion: reduceMotion)
+        if let scene {
+            publishOverlayClock(scene: scene, canvasReduceMotion: reduceMotion, worldReduceMotion: reduceMotion,
+                                presentationTime: playback?.presentationTime ?? 0)
         }
         updateDesktopCard()
+    }
+
+    /// Capture marks use the overlay. The same presentation time poses the desktop card's 3D host.
+    private func publishOverlayClock(scene: ExplanationScene, canvasReduceMotion: Bool, worldReduceMotion: Bool,
+                                     presentationTime: Double) {
+        overlay.worldAvailability = ExplanationWorldAvailabilityProbe.current
+        if screenContext.annotationContext != nil {
+            _ = overlay.present(scene: scene, context: screenContext, reduceMotion: canvasReduceMotion,
+                                presentationTime: presentationTime, worldReduceMotion: worldReduceMotion)
+        } else {
+            overlay.recordClock(scene: scene, presentationTime: presentationTime, reduceMotion: worldReduceMotion)
+        }
     }
 
     /// Non-capture objects a beat creates: the beat's own share of the card.
@@ -455,9 +468,10 @@ final class ExplanationController {
         return ids
     }
 
-    /// Pointing turns only: charts, cards, diagrams and 3D have no overlay surface, so they go to the
-    /// desktop card, beside (never over) what the owner pointed at. Capture-space marks stay on the overlay.
-    private func updateDesktopCard() {
+    /// Pointing turns: capture-space marks stay on the overlay. Charts and 3D go to the desktop card,
+    /// posed at the same presentation time. SceneKit draws when Metal is available, RealityKit when
+    /// that is the only host, and the flat projection otherwise.
+    private func updateDesktopCard(presentationTime: Double? = nil, worldReduceMotion: Bool? = nil, token: UUID? = nil) {
         guard let pointing = activePointing, !isReplaying, let scene else { return }
         if let capture = screenContext.annotationContext {
             let marks = scene.objects.values.filter { $0.space == .capture && $0.captureID == capture.geometry.captureID }
@@ -469,15 +483,21 @@ final class ExplanationController {
         let anchors = cardAnchors ?? PointingCardAnchorBuilder.make(
             pointer: pointing.pointer.map { ExplanationVector3(x: $0.x, y: $0.y) },
             inputArea: pointing.inputArea.map { ExplanationRect(x: $0.minX, y: $0.minY, width: $0.width, height: $0.height) })
-        desktopCard.update(.init(token: generation, scene: scene, caption: caption, beatIDs: beatObjectIDs,
-                                 anchors: anchors, displayID: pointing.displayID, pointer: pointing.pointer))
+        overlay.worldAvailability = ExplanationWorldAvailabilityProbe.current
+        desktopCard.update(.init(token: token ?? generation, scene: scene, caption: caption, beatIDs: beatObjectIDs,
+                                 anchors: anchors, displayID: pointing.displayID, pointer: pointing.pointer,
+                                 presentationTime: presentationTime ?? playback?.presentationTime ?? 0,
+                                 reduceMotion: worldReduceMotion ?? reduceMotion,
+                                 worldAvailability: overlay.worldAvailability))
     }
 
     /// Barge-in during speech: stops audio/stream immediately and keeps the current overlay frame frozen in place.
     func freezeSpeechAndKeepDrawing() {
+        let cardToken = generation
+        let frozenTime = playback?.presentationTime ?? 0
         let frozen: ExplanationScene?
         if let presentation {
-            frozen = (try? presentation.sample(at: playback?.presentationTime ?? 0, reduceMotion: true)) ?? scene
+            frozen = (try? presentation.sample(at: frozenTime, reduceMotion: true)) ?? scene
         } else {
             frozen = scene
         }
@@ -489,15 +509,15 @@ final class ExplanationController {
         admission = nil
         if playback != nil { _ = playback!.cancel() }
         playback = nil; presentation = nil; replayPresentation = nil; projected = nil
-        activePointing = nil
         isReceiving = false; isReplaying = false; phase = .idle
         if ownsAudio { ownsAudio = false; releaseAudio() }
         if let frozen {
             scene = frozen
-            if screenContext.annotationContext != nil {
-                _ = overlay.present(scene: frozen, context: screenContext, reduceMotion: true)
-            }
+            publishOverlayClock(scene: frozen, canvasReduceMotion: true, worldReduceMotion: reduceMotion,
+                                presentationTime: frozenTime)
+            updateDesktopCard(presentationTime: frozenTime, worldReduceMotion: reduceMotion, token: cardToken)
         }
+        activePointing = nil
     }
 
     /// Stop freezes the sampled pose, invalidates every asynchronous generation,

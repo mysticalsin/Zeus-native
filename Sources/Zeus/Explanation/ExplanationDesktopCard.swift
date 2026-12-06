@@ -32,6 +32,10 @@ final class ExplanationDesktopCard {
         var anchors: PointingCardAnchors
         var displayID: UInt32?
         var pointer: CGPoint?
+        /// Playback presentation time. The card's 3D host poses from this, not from a display link.
+        var presentationTime: Double = 0
+        var reduceMotion: Bool = true
+        var worldAvailability = OverlayWorldAvailability(sceneKit: false, realityKit: false)
     }
 
     private struct Signature: Equatable {
@@ -155,6 +159,9 @@ final class ExplanationDesktopCard {
         let shifted = ExplanationCardContentBuilder.applying(fit, to: scene)
         model.scene = shifted
         model.caption = input.caption
+        model.reduceMotion = input.reduceMotion
+        model.worldFrame = OverlayWorldClock.sample(shifted, presentationTime: input.presentationTime,
+                                                    reduceMotion: input.reduceMotion, availability: input.worldAvailability)
         model.accessibilitySummary = shifted.objects.values.filter { $0.geometry.kind != .group }
             .sorted { $0.id < $1.id }.map(\.accessibleDescription).joined(separator: ". ")
     }
@@ -261,6 +268,7 @@ final class ExplanationDesktopCard {
         cardPanel = nil; closePanel = nil; connectorPanel = nil; connectorHost = nil
         model.scene = nil; model.caption = ""; model.visualSize = nil
         model.worldHeight = 0; model.captionHeight = 0; model.accessibilitySummary = ""
+        model.worldFrame = nil
     }
 
     // MARK: Esc

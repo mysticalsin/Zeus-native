@@ -111,8 +111,12 @@ public struct VisualDrawFrame: Equatable, Sendable {
 /// this evaluates the same scene data into marks a harness can measure.
 /// Reduced Motion snaps a partial reveal to fully shown. Reveal at zero stays hidden.
 public enum VisualPrimitiveRenderer {
+    /// `clock` is the overlay presentation pose. Nil keeps the rest drawing: no spin and no flow
+    /// markers, which is what the section-13 gallery measures. A clock draws the same parts after
+    /// their spin and lays flow markers on the path at that pose.
     public static func render(_ scene: ExplanationScene, reduceMotion: Bool = false,
-                              assets: [String: VisualAssetRecord] = [:]) -> VisualDrawFrame {
+                              assets: [String: VisualAssetRecord] = [:],
+                              clock: ExplanationModelClock? = nil) -> VisualDrawFrame {
         var marks: [VisualDrawMark] = []
         let viewport = scene.canvasSize
         for object in scene.objects.values.sorted(by: { $0.id < $1.id }) {
@@ -124,7 +128,13 @@ public enum VisualPrimitiveRenderer {
             for part in model.parts.values.sorted(by: { $0.id < $1.id }) {
                 guard part.visible else { continue }
                 if model.cutaway.style == .hide, model.cutaway.partIDs.contains(part.id) { continue }
-                marks.append(contentsOf: partMarks(part, camera: scene.camera, viewport: viewport))
+                marks.append(contentsOf: partMarks(part, camera: scene.camera, viewport: viewport, clock: clock, reduceMotion: reduceMotion))
+            }
+            if clock != nil {
+                for flow in model.flows.values.sorted(by: { $0.id < $1.id }) {
+                    marks.append(contentsOf: flowMarks(flow, model: model, camera: scene.camera, viewport: viewport,
+                                                       clock: clock, reduceMotion: reduceMotion))
+                }
             }
             for callout in model.callouts.values.sorted(by: { $0.id < $1.id }) where callout.visible {
                 marks.append(calloutMark(callout, model: model, camera: scene.camera, viewport: viewport))
@@ -246,12 +256,19 @@ public enum VisualPrimitiveRenderer {
     }
 
     private static func partMarks(_ part: ExplanationPart, camera: ExplanationCamera,
-                                  viewport: ExplanationSize2) -> [VisualDrawMark] {
+                                  viewport: ExplanationSize2, clock: ExplanationModelClock?,
+                                  reduceMotion: Bool) -> [VisualDrawMark] {
         switch part.kind {
         case .recipe:
             guard let recipe = part.recipe else { return [] }
+            let angle = reduceMotion ? 0 : (clock?.spinAngles[part.id] ?? 0)
+            let axis = part.spin?.axis ?? .z
             return ExplanationRecipes.primitives(recipe).map { primitive in
-                let world = worldPoint(primitive.position, part.transform)
+                var local = primitive.position
+                if let spin = primitive.spin, clock != nil, angle != 0 {
+                    local = rotated(local, around: spin.pivot, angle: angle * spin.factor, axis: axis)
+                }
+                let world = worldPoint(local, part.transform)
                 let shape: String
                 switch primitive.shape {
                 case .box: shape = "box"
@@ -269,6 +286,31 @@ public enum VisualPrimitiveRenderer {
                                  world: part.transform.position, camera: camera, viewport: viewport,
                                  metalness: part.material.metalness)]
         }
+    }
+
+    private static func flowMarks(_ flow: ExplanationFlow, model: ExplanationModel3D, camera: ExplanationCamera,
+                                  viewport: ExplanationSize2, clock: ExplanationModelClock?,
+                                  reduceMotion: Bool) -> [VisualDrawMark] {
+        guard flow.active, let path = model.paths[flow.pathID] else { return [] }
+        let progress = reduceMotion ? 0 : (clock?.flowProgress[flow.id] ?? 0)
+        return ExplanationFlowMath.markers(for: flow, path: path, progress: progress).enumerated().map { index, marker in
+            primitiveMark(id: "\(flow.id).\(index)", shape: "flow", description: "Flow \(flow.id)",
+                          world: marker.position, camera: camera, viewport: viewport)
+        }
+    }
+
+    /// Right-handed spin about `axis` through `pivot`. The same rule poses a SceneKit spinner.
+    private static func rotated(_ point: ExplanationVector3, around pivot: ExplanationVector3,
+                                angle: Double, axis: ExplanationAxis) -> ExplanationVector3 {
+        let x = point.x - pivot.x, y = point.y - pivot.y, z = point.z - pivot.z
+        let cosine = cos(angle), sine = sin(angle)
+        let turned: ExplanationVector3
+        switch axis {
+        case .x: turned = .init(x: x, y: y * cosine - z * sine, z: y * sine + z * cosine)
+        case .y: turned = .init(x: x * cosine + z * sine, y: y, z: -x * sine + z * cosine)
+        case .z: turned = .init(x: x * cosine - y * sine, y: x * sine + y * cosine, z: z)
+        }
+        return .init(x: pivot.x + turned.x, y: pivot.y + turned.y, z: pivot.z + turned.z)
     }
 
     private static func calloutMark(_ callout: ExplanationCallout, model: ExplanationModel3D,
