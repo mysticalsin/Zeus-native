@@ -1750,6 +1750,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(withTitle: "Play Demo", action: #selector(playDemoFromMenu), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Chat with ZEUS…", action: #selector(openChatFromMenu), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Teleprompter Window", action: #selector(openPrompterFromMenu), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Whiteboard", action: #selector(toggleWhiteboardFromMenu), keyEquivalent: "").target = self
         // menuBarAppSwitcher: visible apps the user can bring forward. Left click stays the Zeus panel.
         if let menuBarAppSwitcher {
             menu.addItem(.separator())
@@ -1818,6 +1819,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard on(.teleprompter) else { return }
         PrompterHub.shared.toggle()
     }
+    @objc private func toggleWhiteboardFromMenu() { WhiteboardOverlay.shared.toggle() }
     @objc private func stopSpeakingFromMenu() { pointing?.interrupt(); explanation?.stop(); voice?.stopSpeaking() }
     @objc private func openSettingsFromMenu() { showSettings() }
     @objc private func toggleScreenShareFromMenu() {

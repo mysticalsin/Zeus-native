@@ -722,6 +722,13 @@
       "scope": "t89u visual-scene JSON, validator, and reducer, plus a sample fake clock. No overlay, no TTS, no capture, no reference-recording parity."
     },
     {
+      "id": "portable-whiteboard",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "whiteboard",
+      "scope": "Shapes, arrows, freehand ink, and stickies on a clear buffer. A short click does not start a stroke. Empty glass stays click-through until the pointer travels. A sheet fill is refused. No window, no capture, no reference-recording parity."
+    },
+    {
       "id": "portable-roadster-visuals",
       "kind": "portable",
       "tier": "contract",
@@ -5604,6 +5611,41 @@
             {
               "file": "Tests/ZeusCoreTests/ExplainSceneBuilderTests.swift",
               "function": "anArbitraryRequestBuildsTheSamePrimitivesAsTheRoadsterFixture"
+            }
+          ]
+        },
+        {
+          "id": "F09.whiteboard",
+          "check": "portable-whiteboard",
+          "acceptance": "A drag draws a rectangle outline, an ellipse, a diamond, an arrow, or freehand ink. A diamond stroke misses the box corner. An arrow head sits off the shaft. A sticky is a translucent card, and deleting the marks leaves the buffer clear. A click that does not travel leaves the glass empty. Empty glass stays click-through until the stroke travels. Reduced motion draws the straight geometry. A full-canvas sheet is refused. This does not open a window, capture the screen, or measure a reference recording.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/WhiteboardBoardTests.swift",
+              "function": "aClickThatDoesNotMoveLeavesTheGlassClear"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WhiteboardBoardTests.swift",
+              "function": "aDragDrawsAnOutlineAndMissesTheDiamondCorner"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WhiteboardBoardTests.swift",
+              "function": "anArrowHeadSitsOffTheShaft"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WhiteboardBoardTests.swift",
+              "function": "freehandInkAndAStickyStayTranslucent"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WhiteboardBoardTests.swift",
+              "function": "aDashedGapGrowsWithTheStrokeAndASheetIsRefused"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WhiteboardBoardTests.swift",
+              "function": "emptyGlassStaysClickThroughUntilTheStrokeTravels"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WhiteboardBoardTests.swift",
+              "function": "reduceMotionDrawsAStraightStroke"
             }
           ]
         }
