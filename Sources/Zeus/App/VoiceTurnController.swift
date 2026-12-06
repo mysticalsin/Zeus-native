@@ -181,11 +181,17 @@ final class VoiceTurnController {
         self.presenter = presenter ?? TalkVisualPresenter()
         let levels = levelSlot
         let partials = partialSlot
-        speech.onLevel = { [weak buddy, levels] level in
+        speech.onLevel = { [weak self, weak buddy, levels] level in
             guard levels.offer(level) else { return }
             Task { @MainActor in
                 while let next = levels.take() {
-                    buddy?.model.audioLevel = next
+                    // A level that arrives after the turn has stopped must not light the gold bars.
+                    guard let self, self.listening else { continue }
+                    if let scale = PostTaskStatusClear.microphoneBarScale(listening: true, level: next) {
+                        buddy?.model.audioLevel = scale
+                    } else {
+                        buddy?.model.audioLevel = nil
+                    }
                 }
             }
         }
@@ -476,6 +482,7 @@ final class VoiceTurnController {
         seams.duckEnd()
         handsFreeTask?.cancel()
         handsFreeTask = nil
+        buddy.model.audioLevel = nil
         buddy.think()
         let run = turnRun.begin()
         turnTask = Task {
@@ -1771,8 +1778,8 @@ final class VoiceTurnController {
     }
 
     /// The marks stay up through the last spoken sentence, then the presenter keeps them a few seconds.
-    /// Also clears the bolt caption / pointing chrome so "Playing" (and other task words) do not stick
-    /// beside Zeus after the answer is done, especially when Always On (bolt in notch) is off.
+    /// The bolt word, including Playing, and the pointing chrome leave immediately. A conversation
+    /// or a listen can keep the companion. That hold does not keep the task word or the gold bars.
     func finishExplainDrawing(token: UUID, speak: Bool) async {
         if speak {
             while speaker.isSpeaking {
@@ -1780,14 +1787,25 @@ final class VoiceTurnController {
                 try? await Task.sleep(for: .milliseconds(80))
             }
         }
+        guard !Task.isCancelled else { return }
         presenter.answerFinished(token: token)
-        if PostTaskStatusClear.hideCaptionWhenFinished {
-            buddy.hideCaption()
+        let listeningNow = listening
+        let keepTurn = PostTaskStatusClear.keepsCompanion(
+            conversationActive: wakeConversationActive, listening: listeningNow)
+        if PostTaskStatusClear.clearsPointingChromeWhenFinished {
+            buddy.releasePointingChrome(keepTurn: keepTurn)
+        } else if PostTaskStatusClear.shouldHideCaption(listening: listeningNow) {
+            buddy.hideCaptionNow()
+        }
+        if PostTaskStatusClear.shouldStopMicrophoneFlash(listening: listeningNow) {
+            buddy.model.audioLevel = nil
         }
         if PostTaskStatusClear.shouldReturnAvatarToIdle(
-            conversationActive: wakeConversationActive, listening: listening
+            conversationActive: wakeConversationActive, listening: listeningNow
         ) {
             buddy.idle()
+        } else if listeningNow {
+            buddy.listen()
         }
     }
 

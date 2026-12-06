@@ -19,6 +19,8 @@ final class BuddyController: NSObject {
 
     /// When Zeus shows beside the pointer: "Only when I call him" by default (see `BuddyVisibility`).
     private var visibility = BuddyVisibility(policy: BuddyShow.stored(UserDefaults.standard.string(forKey: BuddyShow.defaultsKey)))
+    /// While true, leaving a flight for rest does not end the turn that still owns the companion.
+    private var holdTurn = false
     private var hiddenForPanel = false
     private var recheck: Task<Void, Never>?
     private var callExpiry: Task<Void, Never>?
@@ -202,8 +204,10 @@ final class BuddyController: NSObject {
         case .following:
             callExpiry?.cancel()
             callExpiry = nil
-            visibility.end(.call, at: now)
-            visibility.end(.turn, at: now)
+            if !holdTurn {
+                visibility.end(.call, at: now)
+                visibility.end(.turn, at: now)
+            }
             visibility.end(.pointing, at: now)
         case .listening, .thinking:
             visibility.begin(.turn)
@@ -261,6 +265,28 @@ final class BuddyController: NSObject {
     func listen() { wake(); resetPointing(); model.mode = .listening; AvatarStatus.shared.set(\.turn, .listening) }
     func think() { wake(); resetPointing(); model.mode = .thinking; AvatarStatus.shared.set(\.turn, .thinking) }
     func idle() { wake(); resetPointing(); model.mode = .following; AvatarStatus.shared.set(\.turn, .idle) }
+
+    /// Drops the bolt word, the ring, and the flight label as soon as the answer is done.
+    /// A conversation or a listen can keep the companion up. That hold does not keep "Playing".
+    func releasePointingChrome(keepTurn: Bool) {
+        wake()
+        hideCaptionNow()
+        let traveling = model.mode == .flying || model.mode == .pointing || model.mode == .returning
+        resetPointing()
+        model.bubbleText = ""
+        model.bubbleVisible = false
+        model.strikeProgress = 1
+        strikeStart = nil
+        guard traveling else { return }
+        if keepTurn {
+            visibility.begin(.turn)
+            holdTurn = true
+        }
+        model.mode = .following
+        holdTurn = false
+        AvatarStatus.shared.set(\.turn, .idle)
+        if keepTurn { applyVisibility() }
+    }
 
     /// Shows `text` as a caption by the spark. Arms a safety auto-hide timer so a finished task
     /// can never strand the caption (or keep `.onCall` Buddy visible) indefinitely.

@@ -3358,8 +3358,12 @@
         {
           "id": "F09.buddy",
           "check": "portable-buddy",
-          "acceptance": "Display moves rebase in-flight and arrived targets consistently; reduced motion reveals the full label immediately.",
+          "acceptance": "Display moves rebase in-flight and arrived targets consistently; reduced motion reveals the full label immediately. After a task finishes, Playing chrome clears and the gold microphone bars stay off unless a listen still has a real level.",
           "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/PostTaskStatusClearTests.swift",
+              "function": "aFinishedTaskClearsPlayingChromeAndStopsTheMicFlash"
+            },
             {
               "file": "Tests/ZeusCoreTests/CompanionPointingTests.swift",
               "function": "movingDisplayDuringFlightKeepsLandingAndPointingAtTheSameTarget"

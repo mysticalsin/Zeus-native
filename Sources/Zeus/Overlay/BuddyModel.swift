@@ -43,7 +43,7 @@ final class BuddyModel {
     /// 0 → 1 while the arrival ring expands; 1 means hidden.
     var strikeProgress: Double = 1
 
-    /// Live mic level 0…1. nil until audio capture lands; the waveform then idles on its own.
+    /// Live mic level 0…1. nil until a real level arrives. Silence does not flash the gold bars.
     var audioLevel: Double?
 
     var sparkVisible: Bool {

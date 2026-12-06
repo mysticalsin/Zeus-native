@@ -1583,8 +1583,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         pointing.say = { [weak self] text in self?.voice?.say(text) }
         controller.microphone.onLevelChanged = { [weak self] level in
             guard let self else { return }
-            self.topBar.micLevel = level
-            self.buddy.model.audioLevel = level > 0 ? level : nil
+            let listening = self.pointing?.explanation.microphone.state == .listening
+            if let scale = PostTaskStatusClear.microphoneBarScale(listening: listening, level: level) {
+                self.topBar.micLevel = scale
+                self.buddy.model.audioLevel = scale
+            } else {
+                self.topBar.micLevel = 0
+                self.buddy.model.audioLevel = nil
+            }
         }
         pointing.onPTTStateChanged = { [weak self] held, listening in
             guard let self else { return }
@@ -2440,7 +2446,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
                 let listening = (self.voice?.isListening ?? false) || pointingListening
                 if self.topBar.micListening != listening { self.topBar.micListening = listening }
-                let level = Double(self.buddy.model.audioLevel ?? 0)
+                if !listening, self.buddy.model.audioLevel != nil { self.buddy.model.audioLevel = nil }
+                let raw = listening ? Double(self.buddy.model.audioLevel ?? 0) : 0
+                let level = PostTaskStatusClear.microphoneFlashes(listening: listening, level: raw) ? raw : 0
                 if self.topBar.micLevel != level { self.topBar.micLevel = level }
                 let held = WakeWordController.shared.talkKeyHeld || pointingHeld
                 if self.topBar.talkHeld != held { self.topBar.talkHeld = held }
