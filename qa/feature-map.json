@@ -4159,7 +4159,7 @@
         {
           "id": "F09.quality-lane",
           "check": "portable-regressions",
-          "acceptance": "A revised spoken partial does not commit an action. Canopy refuses a blank id and a protected notch cue. The listening-mode row keeps one choice list.",
+          "acceptance": "A revised spoken partial does not commit an action. Canopy refuses a blank id and a protected notch cue. A dropped blank id or levels update is named, and a shown offer or a protected hold stays quiet in that sentence. The listening-mode row keeps one choice list.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/PartialActionQualityTests.swift",
@@ -4172,6 +4172,14 @@
             {
               "file": "Tests/ZeusCoreTests/EarbudsCuePolicyTests.swift",
               "function": "aBlankIdIsRefusedEvenWhenTheNotchIsClear"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CanopyDropReadoutTests.swift",
+              "function": "aBlankIdSaysBlankEvenOverAProtectedCueAndANoteKeepsTheThreeScalars"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CanopySlotTests.swift",
+              "function": "theSlotDropReadoutMatchesThePolicyAndOmitsTheName"
             },
             {
               "file": "Tests/ZeusCoreTests/ListeningModeTests.swift",

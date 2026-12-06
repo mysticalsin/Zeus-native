@@ -51,4 +51,12 @@ public enum CanopySlot {
             queued: 0
         )
     }
+
+    /// Why this offer was dropped. A shown offer stays quiet. A protected hold stays quiet
+    /// here, because that sentence belongs to the hold readout. The device name is not read.
+    public static func dropReadout(
+        _ cue: EarbudsCueShow, over occupant: EarbudsCueOccupant, note: String = ""
+    ) -> String {
+        EarbudsCuePolicy.canopyDropReadout(cue, over: occupant, note: note)
+    }
 }
