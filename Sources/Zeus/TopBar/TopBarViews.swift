@@ -2550,6 +2550,13 @@ struct ClosedWings: View {
 
     enum Kind: Equatable { case recordly, scribe, recordingFeedback, actionReceipt, cue(NotchCue), dictation, avatar(AvatarState), focus, music, none }
 
+    /// HUD level ticks share one case, so the closed wings are not rebuilt on every volume step.
+    static func motionKind(of topBar: TopBarModel) -> Kind {
+        let live = kind(of: topBar)
+        if case .cue(let cue) = live { return .cue(cue.stabilizedForWingMotion()) }
+        return live
+    }
+
     static func kind(of topBar: TopBarModel) -> Kind {
         if RecordlyController.shared.isRecording { return .recordly }
         if ScribeController.shared.isRecording { return .scribe }
@@ -2568,7 +2575,7 @@ struct ClosedWings: View {
     }
 
     var body: some View {
-        switch Self.kind(of: topBar) {
+        switch Self.motionKind(of: topBar) {
         case .recordly:
             wings {
                 RecordingActivityWings.Leading(input: .recordly(elapsed: RecordlyController.shared.elapsed))
@@ -2645,7 +2652,8 @@ struct ClosedWings: View {
                 }
             }
         case .cue(let cue):
-            wings { cueIcon(cue) } right: { cueDetail(cue) }
+            let live = topBar.cue ?? cue
+            wings { cueIcon(live) } right: { cueDetail(live) }
         case .avatar(let state):
             // ZEUS itself: the v2 mascot posed for what it is doing, and a word for it.
             wings { MiniMascotView(state: state, size: NotchClosedBodyLayout.miniMascotSize) } right: {

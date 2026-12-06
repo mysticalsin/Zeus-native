@@ -63,4 +63,42 @@ import ZeusCore
         #expect(previous2 > value2) // retracting, not regrowing from zero
         #expect(!limitEcho2)
     }
+
+    /// Holding the volume key used to call `show` on every tick, which logged a new cue and
+    /// sprang the closed wings again. The level moves. The cue's start does not.
+    @Test func aSecondVolumeTickKeepsTheCueStart() {
+        let id = "lights.hud.volume"
+        let store = SettingsStore.shared
+        let saved = store.string(id)
+        defer { store.set(id, saved) }
+        store.set(id, "true")
+        let topBar = TopBarModel()
+        topBar.presentSystemHUD(.volume, value: 0.2, muted: false)
+        let started = topBar.cueStartedAt
+        var spins = 0
+        while Date() == started, spins < 1_000_000 { spins += 1 }
+        topBar.presentSystemHUD(.volume, value: 0.8, muted: false)
+        #expect(topBar.cueStartedAt == started)
+        guard case .volume(let level, let muted) = topBar.cue else {
+            Issue.record("expected the volume cue to stay up")
+            return
+        }
+        #expect(abs(level - 0.8) < 0.001)
+        #expect(!muted)
+        topBar.presentSystemHUD(.volume, value: 0, muted: true)
+        #expect(topBar.cueStartedAt == started)
+        guard case .volume(_, let nowMuted) = topBar.cue else {
+            Issue.record("expected the volume cue to stay up when muted")
+            return
+        }
+        #expect(nowMuted)
+
+        let brightness = "lights.hud.brightness"
+        let savedBrightness = store.string(brightness)
+        defer { store.set(brightness, savedBrightness) }
+        store.set(brightness, "true")
+        topBar.presentSystemHUD(.brightness, value: 0.4, muted: false)
+        #expect(topBar.cueStartedAt != started)
+        #expect(topBar.cue == .brightness(0.4))
+    }
 }

@@ -214,6 +214,22 @@ private final class Fired: @unchecked Sendable { var count = 0 }
         #expect(rig.browser.map(\.kind) == [.pause, .play])
     }
 
+    @Test func aStalePlayingSampleInsideTheEchoWindowDoesNotUndoPause() {
+        let rig = Rig()
+        rig.report(rig.music)
+        rig.hub.musicCommand(.playPause)
+        #expect(rig.model.nowPlaying?.isPlaying == false)
+        let echoed = rig.item(rig.music, playing: true)
+        #expect(rig.hub.update(rig.music, echoed, announce: false) == false)
+        #expect(rig.model.nowPlaying?.isPlaying == false)
+        let confirming = rig.item(rig.music, playing: false)
+        #expect(rig.hub.update(rig.music, confirming, announce: false) == true)
+        #expect(rig.model.nowPlaying?.isPlaying == false)
+        rig.advance(PlaybackEchoHold.window)
+        rig.hub.update(rig.music, rig.item(rig.music, playing: true), announce: false)
+        #expect(rig.model.nowPlaying?.isPlaying == true)
+    }
+
     @Test func aPlayerKeepsItsToggleAndFlipsAtOnce() {
         let rig = Rig()
         rig.report(rig.music)

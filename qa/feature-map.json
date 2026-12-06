@@ -861,6 +861,14 @@
       "scope": "Actual NowPlayingHub and TopBarModel with recording closures for every effect: no player, browser, Apple Event, artwork fetch or permission, and no device acceptance."
     },
     {
+      "id": "native-SystemHUDLiveTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "SystemHUDLiveTests",
+      "file": "Tests/ZeusAppTests/SystemHUDLiveTests.swift",
+      "scope": "Actual TopBarModel HUD presentation with the volume setting flipped in the test store. No hardware key, no screen-edge overlay, and no device acceptance."
+    },
+    {
       "id": "native-PageArtworkDiskTests",
       "kind": "native-fixture",
       "tier": "native-integration",
@@ -8740,7 +8748,7 @@
         {
           "id": "F13.now-playing-hub",
           "check": "native-NowPlayingHubTests",
-          "acceptance": "The actual hub with recording closures: one shown source from many entries, commands checked against the shown item's capabilities and ignored outside them, a nil browser closure does nothing, a pin holds, entries go when a feed stops, an equal sample writes nothing, a quick double toggle gives pause then play, dictation pauses and resumes only the same live source and never reaches Music, a played or paused player is read back and a browser source is not, the track cue and the shuffle and repeat reads follow the shown item. Real players, a real Chrome and VoiceOver remain device proof.",
+          "acceptance": "The actual hub with recording closures: one shown source from many entries, commands checked against the shown item's capabilities and ignored outside them, a nil browser closure does nothing, a pin holds, entries go when a feed stops, an equal sample writes nothing, a quick double toggle gives pause then play, a contradictory sample inside the echo window does not undo that press, dictation pauses and resumes only the same live source and never reaches Music, a played or paused player is read back and a browser source is not, the track cue and the shuffle and repeat reads follow the shown item. Real players, a real Chrome and VoiceOver remain device proof.",
           "cases": [
             {
               "file": "Tests/ZeusAppTests/NowPlayingHubTests.swift",
@@ -8857,6 +8865,10 @@
             {
               "file": "Tests/ZeusAppTests/NowPlayingHubTests.swift",
               "function": "theCommandTargetIsObservedAndFollowsTheSetting"
+            },
+            {
+              "file": "Tests/ZeusAppTests/NowPlayingHubTests.swift",
+              "function": "aStalePlayingSampleInsideTheEchoWindowDoesNotUndoPause"
             }
           ]
         },
@@ -9902,6 +9914,48 @@
             {
               "file": "Tests/ZeusAppTests/AboutPageTests.swift",
               "function": "githubLinkIsThePublicRepo"
+            }
+          ]
+        },
+        {
+          "id": "F13.music-bar-press",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "A play or pause press keeps a matching sample and drops the contradictory one until the window ends. A running scriptable player is the one the bar flips. A pin does not send the press to the other player. Volume, brightness and keyboard ticks continue the cue already showing, and those level changes share one wing-motion token. Real players and a physical volume key remain device proof.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/PlaybackEchoHoldTests.swift",
+              "function": "aContradictorySampleInsideTheWindowIsDropped"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/PlaybackEchoHoldTests.swift",
+              "function": "aMatchingSampleAnotherSourceARemovalAndALateSampleAreKept"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MusicCommandRoutingTests.swift",
+              "function": "aRunningScriptablePlayerIsFlipped"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MusicCommandRoutingTests.swift",
+              "function": "aPinDoesNotStealTheOtherPlayer"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SystemHUDRefreshTests.swift",
+              "function": "aVolumeTickContinuesTheSameCue"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SystemHUDRefreshTests.swift",
+              "function": "volumeLevelChangesShareOneWingMotion"
+            }
+          ]
+        },
+        {
+          "id": "F13.volume-hud-hold",
+          "check": "native-SystemHUDLiveTests",
+          "acceptance": "A later volume tick on the live top bar updates the level and the mute and leaves the cue start in place, so the closed wings are not sprung again. Switching to brightness starts a new cue. A physical volume key remains device proof.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/SystemHUDLiveTests.swift",
+              "function": "aSecondVolumeTickKeepsTheCueStart"
             }
           ]
         }
