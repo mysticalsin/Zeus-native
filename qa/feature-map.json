@@ -401,7 +401,7 @@
       "kind": "portable",
       "tier": "contract",
       "group": "buddy",
-      "scope": "Actual companion pointing, flight and coordinate math; Linux Foundation geometry shim, no native display or renderer proof."
+      "scope": "Actual companion pointing, flight and coordinate math, the gold and yellow mic-bar gate, and the short post-task clear. Linux Foundation geometry shim, no native display or renderer proof."
     },
     {
       "id": "portable-right-option-hold",
@@ -3358,8 +3358,28 @@
         {
           "id": "F09.buddy",
           "check": "portable-buddy",
-          "acceptance": "Display moves rebase in-flight and arrived targets consistently; reduced motion reveals the full label immediately.",
+          "acceptance": "Display moves rebase in-flight and arrived targets consistently; reduced motion reveals the full label immediately. The gold and yellow mic bars stay off in silence and after the listen ends, a repeated level does not flash them, the post-task message leaves after three seconds, and stuck Playing beside Zeus clears once the mic is closed. Always On keeps the notch and does not keep the task word. A guide that is still flying or on its way home is not idled until that motion ends.",
           "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/MicIndicatorTests.swift",
+              "function": "goldAndYellowBarsStayOffInSilenceAndAfterTheListenEnds"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MicIndicatorTests.swift",
+              "function": "aRepeatedLevelDoesNotFlashTheGoldOrYellowBars"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/PostTaskStatusClearTests.swift",
+              "function": "aFinishedMessageLeavesAfterAShortDelay"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/PostTaskStatusClearTests.swift",
+              "function": "playingChromeClearsWhenTheMicIsClosed"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/PostTaskStatusClearTests.swift",
+              "function": "aFlyingGuideWaitsThenClearsPlaying"
+            },
             {
               "file": "Tests/ZeusCoreTests/CompanionPointingTests.swift",
               "function": "movingDisplayDuringFlightKeepsLandingAndPointingAtTheSameTarget"

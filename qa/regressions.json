@@ -9575,6 +9575,56 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1420",
+      "failure": "The gold and yellow mic bars flashed on a fake wave during silence and could stay lit after the listen ended.",
+      "features": ["F09"],
+      "check": "portable-buddy",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MicIndicatorTests.swift",
+        "function": "goldAndYellowBarsStayOffInSilenceAndAfterTheListenEnds"
+      }
+    },
+    {
+      "id": "REG-1421",
+      "failure": "A repeated mic level republished the gold and yellow bars, so the indicator flashed while the listen had not changed.",
+      "features": ["F09"],
+      "check": "portable-buddy",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MicIndicatorTests.swift",
+        "function": "aRepeatedLevelDoesNotFlashTheGoldOrYellowBars"
+      }
+    },
+    {
+      "id": "REG-1422",
+      "failure": "After a task finished, the post-task message stayed up instead of leaving on the three-second clock.",
+      "features": ["F09"],
+      "check": "portable-buddy",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/PostTaskStatusClearTests.swift",
+        "function": "aFinishedMessageLeavesAfterAShortDelay"
+      }
+    },
+    {
+      "id": "REG-1423",
+      "failure": "After a task finished with Always On off, Playing beside Zeus stayed, including a listen mode whose mic had already closed.",
+      "features": ["F09"],
+      "check": "portable-buddy",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/PostTaskStatusClearTests.swift",
+        "function": "playingChromeClearsWhenTheMicIsClosed"
+      }
+    },
+    {
+      "id": "REG-1424",
+      "failure": "Finishing an explain idled a guide that was still flying or on its way home, and a stuck flight never cleared Playing.",
+      "features": ["F09"],
+      "check": "portable-buddy",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/PostTaskStatusClearTests.swift",
+        "function": "aFlyingGuideWaitsThenClearsPlaying"
+      }
     }
   ]
 }

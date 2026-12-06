@@ -34,6 +34,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let notch = NotchController()
     /// Closes the notch and caption after a finished task when the bolt is not always on.
     private var taskDismiss: Task<Void, Never>?
+    /// Gold and yellow mic bars for a pointing listen. A voice turn keeps its own meter.
+    private var pointingMic = MicIndicator()
     private let permissions = PermissionsModel()
     private let hotkey = HotkeyMonitor()
     /// menuBarAppSwitcher: front app on the existing Zeus icon. Nil when a QA startup denies it.
@@ -406,6 +408,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if on(.voiceTurn) {
             voice = VoiceTurnController(buddy: buddy, notch: notch, brain: ClaudeCLIProvider())
             voice.onTurnFinished = { [weak self] in self?.dismissAfterFinishedTask() }
+            voice.onStuckChrome = { [weak self] in self?.dismissAfterFinishedTask() }
             commands = CommandCenter(voice: voice)
         }
         // The fast path: instant app, media, volume, to-do, timer, link and lock commands.
@@ -1419,27 +1422,61 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return false
     }
 
-    /// Floating chat leaves after three seconds. When the bolt is not always in the notch,
-    /// the open notch and the caption leave on that same clock.
+    /// Floating chat leaves after three seconds. Stuck "Playing" beside Zeus uses that same clock
+    /// when the bolt is not always in the notch. A listen, a flight, and the trip home keep the companion.
+    /// The post-task message leaves on that short delay.
     private func dismissAfterFinishedTask() {
         chatWindow?.armIdleDismiss()
         taskDismiss?.cancel()
-        guard TaskSurfaceDismiss.shouldAutoDismiss(boltInNotch: AvatarStatus.shared.alwaysInNotch) else { return }
         taskDismiss = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(TaskSurfaceDismiss.seconds))
-            guard let self, !Task.isCancelled else { return }
-            guard TaskSurfaceDismiss.shouldAutoDismiss(boltInNotch: AvatarStatus.shared.alwaysInNotch) else { return }
-            guard self.notch.model.approval == nil,
-                  self.topBar.menuOpen != true,
-                  self.topBar.tabEditing != true,
-                  self.topBar.homeCustomizing != true,
-                  self.topBar.prompterActive != true else { return }
-            self.buddy.hideCaptionNow()
-            let presentation = self.notch.model.presentation
-            if presentation == .panel || presentation == .peek {
-                self.notch.dismissAutomatically()
+            var flightWaits = 0
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(PostTaskStatusClear.messageSeconds))
+                guard let self, !Task.isCancelled else { return }
+                let listening = (self.voice?.isListening == true)
+                    || self.pointing?.explanation.microphone.state == .listening
+                var step = PostTaskStatusClear.stuckChromeStep(
+                    alwaysOn: AvatarStatus.shared.alwaysInNotch,
+                    listening: listening,
+                    activity: self.buddy.postTaskActivity(),
+                    notchBusy: self.notchChromeIsBusy()
+                )
+                if step.waitAgain {
+                    flightWaits += 1
+                    if !PostTaskStatusClear.forcesClearAfterFlightWaits(flightWaits) { continue }
+                    step = PostTaskStatusClear.StuckChromeStep(
+                        hideCaption: true, idleCompanion: true, dismissNotch: true, waitAgain: false)
+                }
+                if step.hideCaption { self.buddy.hideCaptionNow() }
+                if step.idleCompanion { self.buddy.idle() }
+                if step.dismissNotch {
+                    let presentation = self.notch.model.presentation
+                    if presentation == .panel || presentation == .peek {
+                        self.notch.dismissAutomatically()
+                    }
+                }
+                return
             }
         }
+    }
+
+    /// The open notch is in the middle of something the person still needs.
+    private func notchChromeIsBusy() -> Bool {
+        if notch.model.approval != nil { return true }
+        if topBar.menuOpen == true { return true }
+        if topBar.tabEditing == true { return true }
+        if topBar.homeCustomizing == true { return true }
+        if topBar.prompterActive == true { return true }
+        return false
+    }
+
+    /// Writes the pointing meter's gold and yellow bars only when the drawn level changes.
+    private func publishPointingMic(listening: Bool, level: Double?) {
+        _ = pointingMic.sample(listening: listening, level: level)
+        let shown = pointingMic.level
+        let meter = pointingMic.meter
+        if topBar.micLevel != meter { topBar.micLevel = meter }
+        if buddy.model.audioLevel != shown { buddy.model.audioLevel = shown }
     }
 
     /// Whether a turn opened: false tells the key machine nothing is listening, so no release or cancel is owed.
@@ -1583,16 +1620,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         pointing.say = { [weak self] text in self?.voice?.say(text) }
         controller.microphone.onLevelChanged = { [weak self] level in
             guard let self else { return }
-            self.topBar.micLevel = level
-            self.buddy.model.audioLevel = level > 0 ? level : nil
+            let pointingListening = self.pointing?.explanation.microphone.state == .listening
+            guard pointingListening, self.voice?.isListening != true else { return }
+            self.publishPointingMic(listening: true, level: level)
         }
         pointing.onPTTStateChanged = { [weak self] held, listening in
             guard let self else { return }
             if self.topBar.talkHeld != held { self.topBar.talkHeld = held }
             if self.topBar.micListening != listening { self.topBar.micListening = listening }
-            if !held && !listening {
-                self.topBar.micLevel = 0
-                self.buddy.model.audioLevel = nil
+            if !held && !listening, self.voice?.isListening != true {
+                self.publishPointingMic(listening: false, level: nil)
             }
         }
         pointing.onNotice = { [weak self] notice in
@@ -2440,8 +2477,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
                 let listening = (self.voice?.isListening ?? false) || pointingListening
                 if self.topBar.micListening != listening { self.topBar.micListening = listening }
-                let level = Double(self.buddy.model.audioLevel ?? 0)
-                if self.topBar.micLevel != level { self.topBar.micLevel = level }
+                // A finished task must not keep a stale level lighting the gold or yellow bars.
+                if !listening {
+                    if self.buddy.model.audioLevel != nil { self.buddy.model.audioLevel = nil }
+                    if self.topBar.micLevel != 0 { self.topBar.micLevel = 0 }
+                } else {
+                    let level = Double(self.buddy.model.audioLevel ?? 0)
+                    if self.topBar.micLevel != level { self.topBar.micLevel = level }
+                }
                 let held = WakeWordController.shared.talkKeyHeld || pointingHeld
                 if self.topBar.talkHeld != held { self.topBar.talkHeld = held }
             }
