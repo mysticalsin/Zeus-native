@@ -226,7 +226,7 @@ struct AssistantDeliveryHarnessTests {
         ], zeus: [ParityAnnotation(beatID: "rampDeparture", onsetSeconds: 10.2)])
         let input = ParityStudyInput(
             authorized: true, referenceRecordingPath: "/tmp/reference.mov", zeusRecordingPath: "/tmp/zeus.mov",
-            systemAudioConsent: true, takes: [first, second], conditions: .notADevice)
+            systemAudioConsent: true, takes: [first, second], conditions: .notADevice, recordingsAttested: true)
         let report = AssistantParityStudy.study(input)
         let departures = report.deltas.filter { $0.beatID == "rampDeparture" }
         #expect(departures.count == 2)
@@ -243,7 +243,7 @@ struct AssistantDeliveryHarnessTests {
         let takes = (1...10).map { take($0, reference: 1.0, zeus: 1.04) }
         let input = ParityStudyInput(
             authorized: true, referenceRecordingPath: "/tmp/reference.mov", zeusRecordingPath: "/tmp/zeus.mov",
-            systemAudioConsent: true, takes: takes, conditions: .notADevice)
+            systemAudioConsent: true, takes: takes, conditions: .notADevice, recordingsAttested: true)
         let report = AssistantParityStudy.study(input)
         #expect(report.verdict == AssistantParityStudy.measured)
         #expect(!report.preliminary)
@@ -256,7 +256,7 @@ struct AssistantDeliveryHarnessTests {
         let takes = (1...9).map { take($0, reference: 1.0, zeus: 1.04) }
         let input = ParityStudyInput(
             authorized: true, referenceRecordingPath: "/tmp/reference.mov", zeusRecordingPath: "/tmp/zeus.mov",
-            systemAudioConsent: true, takes: takes, conditions: .notADevice)
+            systemAudioConsent: true, takes: takes, conditions: .notADevice, recordingsAttested: true)
         #expect(AssistantParityStudy.study(input).preliminary)
     }
 
@@ -447,6 +447,29 @@ struct AssistantDeliveryHarnessTests {
         #expect(AssistantProofHost.isForbidden(hardware: "studio", operatingSystem: "macOS"))
     }
 
+    @Test func anUnattestedPathStaysUnmeasured() {
+        let input = ParityStudyInput(
+            authorized: true, referenceRecordingPath: "/tmp/reference.mov", zeusRecordingPath: "/tmp/zeus.mov",
+            systemAudioConsent: true, takes: [take(1, reference: 1, zeus: 1.1)], conditions: .notADevice)
+        let report = AssistantParityStudy.study(input)
+        #expect(report.verdict == AssistantParityStudy.unmeasured)
+        #expect(report.deltas.isEmpty)
+        #expect(!AssistantCIRecord.selfMerge)
+        #expect(!AssistantCIRecord.isDeliveryProof(AssistantCICheck(name: "app", state: "passed", host: "macos-15")))
+        #expect(AssistantCIRecord.isLinuxPass(AssistantCICheck(name: "extension", state: "passed", host: "ubuntu-latest")))
+        #expect(!AssistantCIRecord.isLinuxPass(AssistantCICheck(name: "feature-map", state: "queued", host: "ubuntu-latest")))
+        let duplicated = ParityTake(index: 1, reference: [
+            ParityAnnotation(beatID: "thrust", onsetSeconds: 1),
+            ParityAnnotation(beatID: "thrust", onsetSeconds: 2),
+        ], zeus: [ParityAnnotation(beatID: "thrust", onsetSeconds: 1.1)])
+        let attested = ParityStudyInput(
+            authorized: true, referenceRecordingPath: "/tmp/reference.mov", zeusRecordingPath: "/tmp/zeus.mov",
+            systemAudioConsent: true, takes: [duplicated], conditions: .notADevice, recordingsAttested: true)
+        let compared = AssistantParityStudy.study(attested)
+        #expect(compared.deltas.contains { $0.beatID == "thrust" && $0.deltaSeconds == nil })
+        #expect(compared.missingBeats == 1)
+    }
+
     @Test func aGeneralExplainSubjectStaysRequired() {
         #expect(AssistantExplainScope.satisfiesRequiredExplain("explain how photosynthesis works"))
         #expect(!AssistantExplainScope.satisfiesRequiredExplain("explain how a Tesla Roadster could appear to fly"))
@@ -466,7 +489,7 @@ struct AssistantDeliveryHarnessTests {
         let takes = (1...10).map { take($0, reference: 2, zeus: 2.05) }
         let input = ParityStudyInput(
             authorized: true, referenceRecordingPath: "/tmp/reference.mov", zeusRecordingPath: "/tmp/zeus.mov",
-            systemAudioConsent: true, takes: takes, conditions: .notADevice)
+            systemAudioConsent: true, takes: takes, conditions: .notADevice, recordingsAttested: true)
         let report = AssistantDeliveryHarness.report(parity: input)
         #expect(report.parityVerdict == AssistantParityStudy.measured)
         #expect(report.sections.first { $0.index == 9 }?.state == "measured")

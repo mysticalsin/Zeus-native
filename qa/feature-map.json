@@ -7882,6 +7882,10 @@
             {
               "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
               "function": "aGeneralExplainSubjectStaysRequired"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
+              "function": "anUnattestedPathStaysUnmeasured"
             }
           ]
         }

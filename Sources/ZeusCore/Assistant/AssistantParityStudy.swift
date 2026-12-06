@@ -30,20 +30,24 @@ public struct ParityStudyInput: Equatable, Sendable {
     public var systemAudioConsent: Bool
     public var takes: [ParityTake]
     public var conditions: MeasurementConditions
+    /// A path string is not a recording. The caller sets this only after the files were actually kept.
+    public var recordingsAttested: Bool
 
     public init(authorized: Bool, referenceRecordingPath: String?, zeusRecordingPath: String?,
-                systemAudioConsent: Bool, takes: [ParityTake], conditions: MeasurementConditions) {
+                systemAudioConsent: Bool, takes: [ParityTake], conditions: MeasurementConditions,
+                recordingsAttested: Bool = false) {
         self.authorized = authorized
         self.referenceRecordingPath = referenceRecordingPath
         self.zeusRecordingPath = zeusRecordingPath
         self.systemAudioConsent = systemAudioConsent
         self.takes = takes
         self.conditions = conditions
+        self.recordingsAttested = recordingsAttested
     }
 
     public static let none = ParityStudyInput(
         authorized: false, referenceRecordingPath: nil, zeusRecordingPath: nil, systemAudioConsent: false,
-        takes: [], conditions: .notADevice)
+        takes: [], conditions: .notADevice, recordingsAttested: false)
 }
 
 public struct ParityBeatDelta: Equatable, Sendable {
@@ -94,7 +98,7 @@ public enum AssistantParityStudy {
                 deltas: [], uncertainty: "Totos and Mac hosts are not proof for this record.",
                 missingBeats: 0)
         }
-        let blocked = !input.authorized
+        let blocked = !input.authorized || !input.recordingsAttested
             || input.referenceRecordingPath?.isEmpty != false
             || input.zeusRecordingPath?.isEmpty != false
             || input.takes.isEmpty
@@ -109,8 +113,8 @@ public enum AssistantParityStudy {
         for take in input.takes {
             let ids = orderedBeatIDs(take)
             for id in ids {
-                let reference = take.reference.first { $0.beatID == id }?.onsetSeconds
-                let zeus = take.zeus.first { $0.beatID == id }?.onsetSeconds
+                let reference = uniqueOnset(take.reference, id: id)
+                let zeus = uniqueOnset(take.zeus, id: id)
                 if let reference, let zeus, reference.isFinite, zeus.isFinite {
                     deltas.append(ParityBeatDelta(beatID: id, takeIndex: take.index, deltaSeconds: zeus - reference))
                 } else {
@@ -128,6 +132,13 @@ public enum AssistantParityStudy {
         return ParityStudyReport(
             verdict: measured, exactClone: false, claimParity: false, preliminary: !enough,
             deltas: deltas, uncertainty: uncertainty, missingBeats: missing)
+    }
+
+    /// One finite onset for the beat. A duplicate id is not a measurement.
+    private static func uniqueOnset(_ annotations: [ParityAnnotation], id: String) -> Double? {
+        let matches = annotations.filter { $0.beatID == id }
+        guard matches.count == 1, let onset = matches[0].onsetSeconds, onset.isFinite else { return nil }
+        return onset
     }
 
     private static func orderedBeatIDs(_ take: ParityTake) -> [String] {
