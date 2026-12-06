@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1417",
+      "failure": "An explain overlay kept its fixed canvas point when a granted OCR line named the subject, and a reading supplied with draw-on-screen off was still applied.",
+      "features": ["F09"],
+      "check": "portable-explain-overlay-capture",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ExplainOverlayCaptureTests.swift",
+        "function": "aGrantedLineMovesTheSubjectRingOntoThatWord"
+      }
     }
   ]
 }
