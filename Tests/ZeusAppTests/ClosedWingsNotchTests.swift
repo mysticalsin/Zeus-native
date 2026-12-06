@@ -8,7 +8,11 @@ import ZeusCore
 /// The real closed-bar wings in an owned window at the owner's notch (220 x 38). Each wing and its content is read
 /// back as laid out and must stay clear of the centred notch rectangle. Synthetic cues and a synthetic Scribe
 /// controller only: no device, permission, capture or user input is involved. Hosted: see qa/closed-loop/native_app_host.py.
-@MainActor @Suite("Closed wings clear the notch", .inNativeHost)
+///
+/// Serialized because avatar, Recordly and Scribe state is process-global. A non-idle mascot widens both wings by
+/// 14 pt (`ClosedWings.extraWidth`). The music test has no cue, so that mascot wins, and reading the left wing
+/// before the update and the right wing after it reports a 14 pt mismatch from two symmetric layouts.
+@MainActor @Suite("Closed wings clear the notch", .inNativeHost, .serialized)
 struct ClosedWingsNotchTests {
     private static let notch = CGSize(width: 220, height: 38)
     private static let shoulder: CGFloat = 8
@@ -39,14 +43,28 @@ struct ClosedWingsNotchTests {
     private func frame(_ id: String, _ registry: OwnedWindowControlRegistry, _ window: NSWindow) async -> CGRect? {
         let deadline = Date().addingTimeInterval(5)
         while Date() < deadline {
+            window.contentView?.layoutSubtreeIfNeeded()
             let probes = registry.probes(for: id, in: window)
             if probes.count == 1, let probe = probes.first {
-                window.contentView?.layoutSubtreeIfNeeded()
                 return probe.convert(probe.bounds, to: nil)
             }
             try? await Task.sleep(nanoseconds: 20_000_000)
         }
         return nil
+    }
+
+    /// Every requested wing, from a single layout pass. Separate waits mixed a 48 pt music wing with the 62 pt
+    /// wing from a mascot update that landed between the two reads (48 + 14).
+    private func wingSnapshot(_ ids: [String], _ registry: OwnedWindowControlRegistry, _ window: NSWindow) -> [String: CGRect] {
+        window.contentView?.layoutSubtreeIfNeeded()
+        var found: [String: CGRect] = [:]
+        for id in ids {
+            let probes = registry.probes(for: "closed-wings.\(id)", in: window)
+            if probes.count == 1, let probe = probes.first {
+                found[id] = probe.convert(probe.bounds, to: nil)
+            }
+        }
+        return found
     }
 
     /// Hosts `content` at the body width for `extra` and checks every wing frame against the notch rectangle.
@@ -61,18 +79,25 @@ struct ClosedWingsNotchTests {
             let window = window(width: body, content: content(Self.notch.width), registry: registry)
             defer { OwnedWindowFixtureApplication.close(window) }
             let gap = CGRect(x: body / 2 - Self.notch.width / 2, y: -1000, width: Self.notch.width, height: 2000)
+            let ids = ["left", "right", "left.content", "right.content"]
+            let required = ids.filter { !emptyContent.contains($0) }
+            let deadline = Date().addingTimeInterval(5)
             var found: [String: CGRect] = [:]
-            for id in ["left", "right"] {
-                if let rect = await frame("closed-wings.\(id)", registry, window) { found[id] = rect }
-                else if !emptyContent.contains(id) {
-                    Issue.record("\(name): no \(id) wing frame was laid out")
-                    return
+            while Date() < deadline {
+                let shot = wingSnapshot(ids, registry, window)
+                if required.allSatisfy({ shot[$0] != nil }) {
+                    found = shot
+                    break
                 }
+                try? await Task.sleep(nanoseconds: 20_000_000)
+            }
+            for id in ["left", "right"] where found[id] == nil && !emptyContent.contains(id) {
+                Issue.record("\(name): no \(id) wing frame was laid out")
+                return
             }
             // The idle mascot's right side holds nothing, so it has no content view to measure.
-            for id in ["left.content", "right.content"] {
-                if let rect = await frame("closed-wings.\(id)", registry, window) { found[id] = rect }
-                else { #expect(emptyContent.contains(id), "\(name): no \(id) frame was laid out") }
+            for id in ["left.content", "right.content"] where found[id] == nil {
+                #expect(emptyContent.contains(id), "\(name): no \(id) frame was laid out")
             }
             let left = try #require(found["left"])
             #expect(left.maxX <= gap.minX + 0.5, "\(name): left wing runs into the notch")
@@ -140,6 +165,12 @@ struct ClosedWingsNotchTests {
     }
 
     @Test func theMusicWingsStayClearOfTheNotch() async throws {
+        // Music loses to a non-idle mascot, and that mascot's extra is 14 pt. Pin idle so this window is the
+        // music layout (extra 0, equal 48 pt wings) for the whole read.
+        let avatar = AvatarStatus.shared
+        let before = avatar.pinned
+        avatar.pinned = .idle
+        defer { avatar.pinned = before }
         let model = topBar {
             $0.liveMusicWings = true
             $0.nowPlaying = NowPlaying(player: .music, title: "Title", artist: "Artist", album: "Album",
