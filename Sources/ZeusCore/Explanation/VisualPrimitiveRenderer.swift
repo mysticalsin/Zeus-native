@@ -286,13 +286,15 @@ public enum VisualPrimitiveRenderer {
     private static func primitiveMark(id: String, shape: String, description: String,
                                       world: ExplanationVector3, camera: ExplanationCamera,
                                       viewport: ExplanationSize2, metalness: Double? = nil) -> VisualDrawMark {
+        let shaded = shape == "callout" ? nil : VisualShade.factor(metalness: metalness)
         if let projected = ExplanationProjection.project(world, camera: camera, viewport: viewport) {
             return VisualDrawMark(id: id, kind: .primitive,
                                   points: [.init(x: projected.x, y: projected.y, z: 0)],
                                   text: shape, accessibleDescription: description,
-                                  shade: shape == "callout" ? nil : VisualShade.factor(metalness: metalness))
+                                  shade: shaded)
         }
-        return VisualDrawMark(id: id, kind: .primitive, text: shape, accessibleDescription: description, flatFallback: true)
+        return VisualDrawMark(id: id, kind: .primitive, text: shape, accessibleDescription: description,
+                              flatFallback: true, shade: shaded)
     }
 
     /// Yaw around Y, then scale, then translate. A zero rotation leaves the local point unchanged.

@@ -49,6 +49,44 @@ public enum ExplanationCardRung: Int, Equatable, Sendable, Comparable {
 
 public enum ExplanationCardTier: Int, Equatable, Sendable { case full, compact, minimum }
 
+/// The Home panel the SceneKit card must stay off. Rectangles are AppKit points with a bottom-left
+/// origin, and the top of the screen is the larger y. The open size matches
+/// `GlanceTopBar.panelSize(home: true)`: body 870 plus two 27.5 ears, height 82 + 114 + 14.
+/// The desktop card reserves whatever `panelSize` returns, so a live Home change follows these rules.
+public enum HomeClearance {
+    public static let openWidth = 925.0
+    public static let openHeight = 210.0
+    public static let closedWidth = 185.0
+    public static let closedHeight = 32.0
+
+    public static func openPanel(on screen: ExplanationRect) -> ExplanationRect {
+        panel(on: screen, width: openWidth, height: openHeight)
+    }
+
+    public static func closedPanel(on screen: ExplanationRect) -> ExplanationRect {
+        panel(on: screen, width: closedWidth, height: closedHeight)
+    }
+
+    /// Centered on `screen` and flush with its top edge. A panel larger than the screen is clipped to it.
+    /// A non-finite size contributes nothing on that axis.
+    public static func panel(on screen: ExplanationRect, width: Double, height: Double) -> ExplanationRect {
+        let limitW = max(0, screen.width)
+        let limitH = max(0, screen.height)
+        let w = width.isFinite ? min(max(0, width), limitW) : 0
+        let h = height.isFinite ? min(max(0, height), limitH) : 0
+        return ExplanationRect(x: screen.x + (screen.width - w) / 2,
+                               y: screen.y + screen.height - h,
+                               width: w, height: h)
+    }
+
+    /// `panel` plus `gap` on every side: the reserved rect that keeps the card off Home.
+    public static func keepingClear(_ panel: ExplanationRect, gap: Double) -> ExplanationRect {
+        let pad = gap.isFinite ? max(0, gap) : 0
+        return ExplanationRect(x: panel.x - pad, y: panel.y - pad,
+                               width: panel.width + pad * 2, height: panel.height + pad * 2)
+    }
+}
+
 public struct ExplanationCardLayout: Equatable, Sendable {
     public var rung: ExplanationCardRung
     /// nil only for `.speechOnly`.

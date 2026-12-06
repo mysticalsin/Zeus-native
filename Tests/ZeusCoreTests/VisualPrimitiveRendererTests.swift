@@ -298,6 +298,107 @@ import Testing
         #expect(bumperX(scaled) != bumperX(straightPart))
     }
 
+    @Test func flatFallbackParksAnOffCameraPrimitiveAndKeepsItsShade() throws {
+        let scene = try VisualKindGallery.scene()
+        let drawn = VisualPrimitiveRenderer.render(scene)
+        let failed = try #require(drawn.mark("back-cone"))
+        #expect(failed.flatFallback && failed.points.isEmpty)
+        #expect(failed.shade == VisualShade.factor(metalness: nil))
+
+        let glyphs = SceneKitOverlayFallback.glyphs(for: scene)
+        #expect(glyphs == SceneKitOverlayFallback.glyphs(for: scene))
+        #expect(glyphs.contains { $0.id == "dot" } == false)
+        #expect(glyphs.contains { $0.id == "card-a" } == false)
+        let block = try #require(glyphs.first { $0.id == "block" })
+        #expect(block.shape == "box" && block.silhouette == .box && block.parked == false)
+        let note = try #require(glyphs.first { $0.id == "block-note" })
+        #expect(note.parked == false && note.shade == nil && note.silhouette == .mark)
+        let nozzle = try #require(glyphs.first { $0.id == "nozzle" })
+        let projected = try #require(drawn.mark("nozzle"))
+        #expect(nozzle.parked == false && nozzle.silhouette == .cone && nozzle.shape == "cone")
+        #expect(nozzle.point == projected.points.first)
+        #expect(nozzle.shade == VisualShade.factor(metalness: nil))
+        let parked = try #require(glyphs.first { $0.id == "back-cone" })
+        #expect(parked.parked && parked.silhouette == .cone)
+        #expect(parked.shade == VisualShade.factor(metalness: nil))
+        #expect(parked.accessibleDescription.contains("Cone behind the camera"))
+        #expect(parked.point.x >= 1 && parked.point.x <= scene.canvasSize.width - 1)
+        #expect(parked.point.y >= 1 && parked.point.y <= scene.canvasSize.height - 1)
+        let summary = SceneKitOverlayFallback.spokenSummary(glyphs)
+        #expect(summary.contains("flat fallback"))
+        #expect(summary.contains("Cone behind the camera"))
+        #expect(summary.contains("cone, projected"))
+
+        let edge = ExplanationVector3(x: 190, y: 60, z: 0)
+        let viewport = ExplanationSize2(width: 200, height: 120)
+        let fitted = SceneKitOverlayFallback.centerKeepingTheLabelInside(edge, shape: "cone", viewport: viewport)
+        #expect(fitted.x < edge.x)
+        let labelRight = fitted.x + SceneKitOverlayFallback.glyphRadius + SceneKitOverlayFallback.labelGap
+            + SceneKitOverlayFallback.labelWidth(shape: "cone")
+        #expect(labelRight <= viewport.width - SceneKitOverlayFallback.labelInset + 0.001)
+
+        let thin = ExplanationObject(id: "plane", space: .world,
+                                    geometry: .init(kind: .box, size: .init(x: 4, y: 0.02, z: 2)),
+                                    transform: .init(position: .init(x: 0, y: 0, z: 0)),
+                                    accessibleDescription: "Thin box standing in for a plane.")
+        var withPlane = scene
+        withPlane.objects["plane"] = thin
+        let plane = try #require(SceneKitOverlayFallback.glyphs(for: withPlane).first { $0.id == "plane" })
+        #expect(plane.shape == "box" && plane.silhouette == .box && plane.parked == false)
+
+        var far = ExplanationScene(sessionID: scene.sessionID, sceneID: scene.sceneID,
+                                   canvasSize: scene.canvasSize, camera: scene.camera)
+        far.objects["left-behind"] = ExplanationObject(
+            id: "left-behind", space: .world, geometry: .init(kind: .cone, radius: 0.2, depth: 0.4),
+            transform: .init(position: .init(x: 0, y: 0.5, z: 30)),
+            accessibleDescription: "First cone behind the camera.")
+        far.objects["wide"] = ExplanationObject(
+            id: "wide", space: .world, geometry: .init(kind: .box, size: .init(x: 0.4, y: 0.4, z: 0.4)),
+            transform: .init(position: .init(x: 80, y: 0, z: 0)),
+            accessibleDescription: "Box outside the viewport.")
+        let outside = SceneKitOverlayFallback.glyphs(for: far)
+        let first = try #require(outside.first { $0.id == "left-behind" })
+        let second = try #require(outside.first { $0.id == "wide" })
+        #expect(first.parked && second.parked && first.point != second.point)
+        #expect(first.silhouette == .cone && second.silhouette == .box)
+
+        var hidden = ExplanationScene(sessionID: scene.sessionID, sceneID: scene.sceneID, canvasSize: scene.canvasSize)
+        hidden.objects["asleep"] = ExplanationObject(
+            id: "asleep", space: .world, geometry: .init(kind: .sphere, radius: 0.2),
+            accessibleDescription: "Hidden sphere.", reveal: 0)
+        #expect(SceneKitOverlayFallback.glyphs(for: hidden).isEmpty)
+        var degenerate = scene
+        degenerate.canvasSize = .init(width: 0, height: 720)
+        #expect(SceneKitOverlayFallback.glyphs(for: degenerate).isEmpty)
+
+        let covered = ExplanationPart(id: "cover", kind: .box, accessibleDescription: "Covered box.")
+        let open = ExplanationPart(id: "open", kind: .sphere, accessibleDescription: "Open sphere.")
+        var cut = ExplanationScene(sessionID: scene.sessionID, sceneID: scene.sceneID, canvasSize: scene.canvasSize)
+        cut.model = ExplanationModel3D(parts: ["cover": covered, "open": open],
+                                      cutaway: .init(style: .hide, partIDs: ["cover"]))
+        let cutGlyphs = SceneKitOverlayFallback.glyphs(for: cut)
+        #expect(cutGlyphs.contains { $0.id == "cover" } == false)
+        #expect(cutGlyphs.contains { $0.id == "open" && $0.silhouette == .sphere })
+
+        var shell = ExplanationPart(id: "shell", kind: .recipe, recipe: .carShell, accessibleDescription: "Shaded shell.")
+        shell.material.metalness = 1
+        var shaded = ExplanationScene(sessionID: scene.sessionID, sceneID: scene.sceneID, canvasSize: scene.canvasSize)
+        shaded.model = ExplanationModel3D(parts: ["shell": shell])
+        let bumper = try #require(SceneKitOverlayFallback.glyphs(for: shaded).first { $0.id == "shell.bumper-front" })
+        #expect(bumper.parked == false && bumper.silhouette == .box)
+        #expect(bumper.shade == VisualShade.factor(metalness: 1))
+        var turned = shell
+        turned.transform.rotation.y = 0.8
+        var yawed = shaded
+        yawed.model = ExplanationModel3D(parts: ["shell": turned])
+        let turnedBumper = try #require(SceneKitOverlayFallback.glyphs(for: yawed).first { $0.id == "shell.bumper-front" })
+        #expect(turnedBumper.point.x != bumper.point.x)
+
+        #expect(SceneKitOverlayFallback.useFlatOverlay(metalAvailable: false))
+        #expect(SceneKitOverlayFallback.useFlatOverlay(metalAvailable: true) == false)
+        #expect(SceneKitOverlayFallback.useFlatOverlay(metalAvailable: true, forced: true))
+    }
+
     @Test func theCapabilityMatrixMatchesTheProtocolKinds() {
         #expect(Set(ExplanationGeometry.Kind.allCases.map(\.rawValue)) == Set(VisualCapabilityMatrix.geometryKindsOnMain))
         #expect(!VisualCapabilityMatrix.geometryKindsOnMain.contains("pill"))

@@ -289,14 +289,21 @@ final class ExplanationDesktopCard {
 
     // MARK: Screens
 
-    /// The turn display's visible frame (menu bar and a docked Dock excluded) plus bands to keep clear.
+    /// The turn display's visible frame (menu bar and a docked Dock excluded) plus bands to keep clear,
+    /// including the open Home panel and the same 12 pt gap used at the screen edge.
     static func screenGeometry(displayID: UInt32?, pointer: CGPoint?) -> (usable: ExplanationRect, reserved: [ExplanationRect])? {
         let screens = NSScreen.screens
         let screen = displayID.flatMap { id in screens.first { $0.displayID == id } }
             ?? pointer.flatMap { point in screens.first { $0.frame.contains(point) } } ?? NSScreen.main
         guard let screen else { return nil }
         let full = screen.frame, visible = screen.visibleFrame
-        var reserved = [ExplanationRect(x: full.minX, y: full.maxY - 40, width: full.width, height: 40)] // menu bar
+        let screenRect = ExplanationRect(x: full.minX, y: full.minY, width: full.width, height: full.height)
+        let homeSize = GlanceTopBar.panelSize(home: true)
+        let home = HomeClearance.panel(on: screenRect, width: Double(homeSize.width), height: Double(homeSize.height))
+        var reserved = [
+            HomeClearance.keepingClear(home, gap: ExplanationCardPlacement.edgeInset),
+            ExplanationRect(x: full.minX, y: full.maxY - 40, width: full.width, height: 40), // menu bar
+        ]
         if let defaults = UserDefaults(suiteName: "com.apple.dock"), defaults.bool(forKey: "autohide") {
             switch defaults.string(forKey: "orientation") ?? "bottom" {
             case "left": reserved.append(ExplanationRect(x: full.minX, y: full.minY, width: 96, height: full.height))

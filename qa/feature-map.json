@@ -712,7 +712,7 @@
       "kind": "portable",
       "tier": "contract",
       "group": "explanation",
-      "scope": "Exact Foundation scene protocol, bounded NDJSON/SSE, reducer, actual-clock consumer, coordinates, local history, bounded numeric diagnostics, chart scales (nice ticks, zero-inclusive bars, finite plans, provenance) and the desktop card's pure placement, fallback ladder and lifecycle with synthetic data. No native rendering, sound, capture, provider requests, measured hardware performance or physical-device acceptance."
+      "scope": "Exact Foundation scene protocol, bounded NDJSON/SSE, reducer, actual-clock consumer, coordinates, local history, bounded numeric diagnostics, chart scales (nice ticks, zero-inclusive bars, finite plans, provenance) and the desktop card's pure placement, fallback ladder and lifecycle with synthetic data. The SceneKit card stays at least 12 pt clear of the open Home panel. No native rendering, sound, capture, provider requests, measured hardware performance or physical-device acceptance."
     },
     {
       "id": "portable-voice-visual",
@@ -726,7 +726,7 @@
       "kind": "portable",
       "tier": "contract",
       "group": "roadster-visuals",
-      "scope": "Section 13 visual rules, a general ExplainSceneBuilder for arbitrary explanation requests, and Roadster fixture A as the golden regression. The builder and the fixture share ExplainScenePlayer and the same path, arrow, card, and highlight primitives. No new geometry kind, no TalkDraw fork, no URL fetch, no live provider, no SceneKit, no capture, and no hardware frame-time claim."
+      "scope": "Section 13 visual rules, a general ExplainSceneBuilder for arbitrary explanation requests, and Roadster fixture A as the golden regression. The builder and the fixture share ExplainScenePlayer and the same path, arrow, card, and highlight primitives. A failed 3D projection is parked on the flat overlay, keeps its shade, and uses a box, sphere, cylinder, or cone silhouette. No new geometry kind, no TalkDraw fork, no URL fetch, no live provider, no SceneKit, no capture, and no hardware frame-time claim."
     },
     {
       "id": "native-ExplanationAudioTests",
@@ -3576,7 +3576,7 @@
         {
           "id": "F09.explanation-contracts",
           "check": "portable-explanation",
-          "acceptance": "Versioned typed events reject untrusted operations, incorrect identities, revision conflicts and resource exhaustion. A plain JSON string matches a decoder, and an escape or a raw control byte stays on the decoder. Escaped speech still round-trips. Only real playback observations or explicit caption advance admit cues; interruption/replay, history/undo and coordinate transforms retain their stated boundaries. Bounded numeric diagnostics reject stale/invalid samples, exclude content and identity, and do not infer physical sound, photons or process metrics.",
+          "acceptance": "Versioned typed events reject untrusted operations, incorrect identities, revision conflicts and resource exhaustion. A plain JSON string matches a decoder, and an escape or a raw control byte stays on the decoder. Escaped speech still round-trips. Only real playback observations or explicit caption advance admit cues; interruption/replay, history/undo and coordinate transforms retain their stated boundaries. Bounded numeric diagnostics reject stale/invalid samples, exclude content and identity, and do not infer physical sound, photons or process metrics. The SceneKit desktop card stays at least 12 pt clear of the open Home panel, including on a display whose origin is not zero.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/ExplanationCompletionStreamTests.swift",
@@ -4137,6 +4137,10 @@
             {
               "file": "Tests/ZeusCoreTests/ExplanationCardPlacementTests.swift",
               "function": "cardContentReportsWorldAndCaptionSizeForPlacement"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplanationCardPlacementTests.swift",
+              "function": "sceneKitCardKeepsTwelvePointsClearOfHome"
             },
             {
               "file": "Tests/ZeusCoreTests/ExplanationPlaybackTests.swift",
@@ -5559,7 +5563,7 @@
         {
           "id": "F09.roadster-visuals",
           "check": "portable-roadster-visuals",
-          "acceptance": "ExplainSceneBuilder turns an arbitrary explanation into path, arrow, card, and highlight marks on ExplainScenePlayer. A lever request does not reuse the Roadster script. Golden fixture A still distinguishes a ramp jump from a hypothetical hover. The car, ground, ramp, ballistic arc, ramp-jump label, hover label, downward airflow, and the upward reaction arrow plus its label appear in speech order on the stub playback clock. A follow-up scales only the upward arrow. A user hide blocks a stale model patch. Section 13 covers click-through points and rings, frames that do not cover text, resize-stable paths, curved and straight arrowheads, collision-aware pills, heading cards, charts with units and provenance, licensed photos with a failure label, generated images that require consent, shaded 3D primitives, and guidance marks that do not perform an action. No geometry kind is added. Pause, seek, and buffering hold the stub clock. Interrupt cancels later cues and keeps the ramp. A hover card scales in and the thrust label fades in on the clock. RoadsterAlignmentReport records phrase-plus-fixture-word-marks and that the live provider was not run. SceneKit, URL fetch, and reference-recording parity are not claimed.",
+          "acceptance": "ExplainSceneBuilder turns an arbitrary explanation into path, arrow, card, and highlight marks on ExplainScenePlayer. A lever request does not reuse the Roadster script. Golden fixture A still distinguishes a ramp jump from a hypothetical hover. The car, ground, ramp, ballistic arc, ramp-jump label, hover label, downward airflow, and the upward reaction arrow plus its label appear in speech order on the stub playback clock. A follow-up scales only the upward arrow. A user hide blocks a stale model patch. Section 13 covers click-through points and rings, frames that do not cover text, resize-stable paths, curved and straight arrowheads, collision-aware pills, heading cards, charts with units and provenance, licensed photos with a failure label, generated images that require consent, shaded 3D primitives, and guidance marks that do not perform an action. No geometry kind is added. Pause, seek, and buffering hold the stub clock. Interrupt cancels later cues and keeps the ramp. A hover card scales in and the thrust label fades in on the clock. RoadsterAlignmentReport records phrase-plus-fixture-word-marks and that the live provider was not run. SceneKit, URL fetch, and reference-recording parity are not claimed. A primitive behind the camera or outside the viewport is parked inside the flat overlay, keeps its shade, and canvas marks stay out of that overlay.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
@@ -5600,6 +5604,10 @@
             {
               "file": "Tests/ZeusCoreTests/VisualPrimitiveRendererTests.swift",
               "function": "section13CapabilitiesAreGeneralSceneRules"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VisualPrimitiveRendererTests.swift",
+              "function": "flatFallbackParksAnOffCameraPrimitiveAndKeepsItsShade"
             },
             {
               "file": "Tests/ZeusCoreTests/ExplainSceneBuilderTests.swift",

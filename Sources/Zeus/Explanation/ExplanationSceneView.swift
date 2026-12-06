@@ -41,6 +41,8 @@ struct ExplanationSceneView: View {
     var isInteractive = true
     /// Render only: no camera controls, provenance line or object list (the desktop card).
     var compact = false
+    /// Draws the portable flat glyphs instead of SceneKit. Production leaves this false and follows the Metal device.
+    var forcesFlatOverlay = false
     var registry: ExplanationRegistry = .empty
     var onEdit: (ExplanationOperation) -> Void = { _ in }
     private var reduceMotion: Bool { Motion.reduced }
@@ -53,9 +55,8 @@ struct ExplanationSceneView: View {
             if (try? ExplanationSceneReducer.validate(scene, registry: registry)) == nil {
                 ContentUnavailableView("Scene unavailable", systemImage: "exclamationmark.triangle",
                     description: Text("The scene did not pass geometry validation."))
-            } else if !ExplanationSceneCapability.hasMetalDevice {
-                ContentUnavailableView("3D rendering unavailable", systemImage: "cube",
-                    description: Text("The objects and their descriptions remain available below."))
+            } else if showsFlatOverlay {
+                SceneKitFlatOverlay(scene: scene, interactive: isInteractive, compact: compact)
             } else {
                 ExplanationSceneSurface(scene: pauseMotion ? frozenScene ?? scene : scene,
                     selection: $selection, isActive: isActive, isInteractive: isInteractive,
@@ -71,6 +72,12 @@ struct ExplanationSceneView: View {
         .onChange(of: pauseMotion) { _, paused in frozenScene = paused ? scene : nil }
         .onChange(of: orbitToken) { _, _ in publishOrbitButtons() }
         .accessibilityElement(children: .contain)
+    }
+
+    /// Metal is missing, or a caller forced the flat overlay. The desktop card is the compact path.
+    private var showsFlatOverlay: Bool {
+        SceneKitOverlayFallback.useFlatOverlay(metalAvailable: ExplanationSceneCapability.hasMetalDevice,
+                                               forced: forcesFlatOverlay)
     }
 
     /// Camera controls, the provenance line and the object list. The desktop card omits them: it is click-through.
@@ -130,6 +137,77 @@ struct ExplanationSceneView: View {
         let scale = min(10_000, max(0.25, length * factor)) / max(length, 0.000001)
         onEdit(.camera(.init(position: .init(x: t.x + (p.x - t.x) * scale, y: t.y + (p.y - t.y) * scale,
                                             z: t.z + (p.z - t.z) * scale), target: t, fieldOfView: scene.camera.fieldOfView)))
+    }
+}
+
+/// F21 primitives as a flat drawing. No SceneKit, no clock, and no hit testing unless the caller asked for it.
+@MainActor
+private struct SceneKitFlatOverlay: View {
+    let scene: ExplanationScene
+    var interactive: Bool
+    var compact: Bool
+
+    private var glyphs: [SceneKitOverlayGlyph] { SceneKitOverlayFallback.glyphs(for: scene) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(caption).font(.caption).foregroundStyle(.secondary)
+            Canvas { context, size in
+                var drawing = context
+                paint(glyphs, context: &drawing, size: size)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .accessibilityHidden(true)
+        }
+        .padding(compact ? 8 : 0)
+        .frame(minHeight: compact ? 0 : 260)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .allowsHitTesting(interactive)
+        .transaction { $0.disablesAnimations = true }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(glyphs.isEmpty ? "3D rendering unavailable." : SceneKitOverlayFallback.spokenSummary(glyphs))
+    }
+
+    private var caption: String {
+        if glyphs.isEmpty { return "3D rendering unavailable." }
+        return compact ? "Flat drawing" : "3D rendering unavailable. Flat drawing."
+    }
+
+    private func paint(_ glyphs: [SceneKitOverlayGlyph], context: inout GraphicsContext, size: CGSize) {
+        let width = max(scene.canvasSize.width, 1)
+        let height = max(scene.canvasSize.height, 1)
+        let sx = size.width / width
+        let sy = size.height / height
+        for glyph in glyphs {
+            let center = CGPoint(x: glyph.point.x * sx, y: glyph.point.y * sy)
+            let radius: CGFloat = glyph.parked ? 5 : 7
+            let alpha = glyph.shade ?? 1
+            let ink = Color.primary.opacity(alpha)
+            let rect = CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2)
+            switch glyph.silhouette {
+            case .box:
+                context.fill(Path(roundedRect: rect, cornerRadius: 2), with: .color(ink))
+            case .sphere:
+                context.fill(Path(ellipseIn: rect), with: .color(ink))
+            case .cylinder:
+                context.fill(Path(roundedRect: rect.insetBy(dx: radius * 0.25, dy: 0), cornerRadius: radius), with: .color(ink))
+            case .cone:
+                var path = Path()
+                path.move(to: CGPoint(x: center.x, y: rect.minY))
+                path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+                path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+                path.closeSubpath()
+                context.fill(path, with: .color(ink))
+            case .mark:
+                context.stroke(Path(ellipseIn: rect), with: .color(ink), lineWidth: 1.5)
+            }
+            if glyph.parked {
+                context.stroke(Path(ellipseIn: rect.insetBy(dx: -3, dy: -3)), with: .color(Color.primary), lineWidth: 1)
+            }
+            let label = Text(glyph.shape).font(.system(size: 10, weight: .medium)).foregroundStyle(Color.primary)
+            context.draw(label, at: CGPoint(x: center.x + radius + 6, y: center.y), anchor: .leading)
+        }
     }
 }
 

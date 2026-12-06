@@ -9575,6 +9575,26 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1930",
+      "failure": "The SceneKit desktop card could cover the open Home panel. Placement now reserves that panel plus the 12 pt screen-edge gap.",
+      "features": ["F09"],
+      "check": "portable-explanation",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ExplanationCardPlacementTests.swift",
+        "function": "sceneKitCardKeepsTwelvePointsClearOfHome"
+      }
+    },
+    {
+      "id": "REG-1931",
+      "failure": "When SceneKit could not draw, a primitive behind the camera had no shade and no place on the flat overlay. The overlay now parks it inside the viewport, keeps its shade, and leaves canvas marks out.",
+      "features": ["F09"],
+      "check": "portable-roadster-visuals",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VisualPrimitiveRendererTests.swift",
+        "function": "flatFallbackParksAnOffCameraPrimitiveAndKeepsItsShade"
+      }
     }
   ]
 }

@@ -337,4 +337,39 @@ struct ExplanationCardPlacementTests {
         #expect(worldOnly.hasWorld && !worldOnly.hasCanvas)
         #expect(ExplanationCardContentBuilder.content(worldOnly, caption: "").visual == nil)
     }
+
+    @Test func sceneKitCardKeepsTwelvePointsClearOfHome() throws {
+        let screen = rect(0, 0, 1440, 900)
+        let home = HomeClearance.openPanel(on: screen)
+        #expect(near(home.width, HomeClearance.openWidth) && near(home.height, HomeClearance.openHeight))
+        #expect(near(home.x, (1440 - HomeClearance.openWidth) / 2))
+        #expect(near(home.y + home.height, 900))
+        let closed = HomeClearance.closedPanel(on: screen)
+        #expect(closed.x >= home.x - 0.001 && closed.y >= home.y - 0.001)
+        #expect(closed.x + closed.width <= home.x + home.width + 0.001)
+        #expect(closed.y + closed.height <= home.y + home.height + 0.001)
+        let shifted = HomeClearance.openPanel(on: rect(-2000, -400, 1440, 900))
+        #expect(near(shifted.x, -2000 + (1440 - HomeClearance.openWidth) / 2))
+        #expect(near(shifted.y + shifted.height, 500))
+        let blank = HomeClearance.panel(on: screen, width: .nan, height: 40)
+        #expect(blank.width == 0 && near(blank.height, 40))
+
+        let world = ExplanationCardContent(visual: nil, hasWorld: true, captionCharacters: 24)
+        let uncovered = Placement.place(request(screen, anchor: nil, content: world))
+        #expect(Placement.intersects(try #require(uncovered.frame), home))
+        let gap = HomeClearance.keepingClear(home, gap: Placement.edgeInset)
+        let cleared = Placement.place(request(screen, anchor: nil, reserved: [gap], content: world))
+        let frame = try #require(cleared.frame)
+        #expect(!Placement.intersects(frame, home))
+        #expect(!Placement.intersects(frame, gap))
+        #expect(Placement.distance(frame, home) + 0.001 >= Placement.edgeInset)
+        #expect(cleared.showsWorld && cleared.worldHeight > 0 && cleared.worldHeight <= 220)
+
+        let subject = rect(620, 760, 80, 36)
+        let beside = Placement.place(request(screen, anchor: subject, protected: [subject], reserved: [gap], content: world))
+        let moved = try #require(beside.frame)
+        #expect(!Placement.intersects(moved, home))
+        #expect(Placement.distance(moved, home) + 0.001 >= Placement.edgeInset)
+        #expect(isClear(beside, usable: screen, protected: [subject], reserved: [gap]))
+    }
 }
