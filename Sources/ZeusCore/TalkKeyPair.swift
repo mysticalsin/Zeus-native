@@ -64,6 +64,11 @@ public struct TalkKeyPair: Sendable, Equatable {
 
     /// The picture of the keyboard. Both machines hear every key event, so their pictures are the same.
     public var keys: ShortcutState { primary.keys }
+
+    /// The dictation Shift mark on the machine that just sent. Talk sends leave it false.
+    public func dictationReleaseShift(of slot: Slot) -> Bool {
+        machine(slot).dictationReleaseShift
+    }
     /// The open turn is hands-free (the press that will end it included).
     public var isLatched: Bool { owner.map { machine($0).isLatched } ?? false }
 

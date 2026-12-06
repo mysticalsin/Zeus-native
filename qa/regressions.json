@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1418",
+      "failure": "Hold Shift while releasing dictation push-to-talk was read from the live modifiers at paste time, so Return was missed once Shift came up, and a later Shift pressed Return on a turn that was not released that way.",
+      "features": ["F01"],
+      "check": "portable-regressions",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DictationPushToTalkReturnTests.swift",
+        "function": "aShiftedHoldReleasePressesReturn"
+      }
     }
   ]
 }

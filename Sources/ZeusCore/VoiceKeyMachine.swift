@@ -87,6 +87,9 @@ public struct VoiceKeyMachine: Sendable, Equatable {
     /// How many `start` effects the machine has returned. The first is turn 1. An `abandon` names a turn by this number,
     /// so the owner's echo of a turn the machine ended cannot end the turn that the same call went on to open.
     public internal(set) var generation = 0
+    /// True after a dictation `.send` whose hold was marked shifted. A talk send and an unshifted release clear it.
+    /// The paste reads this mark. It does not read the modifiers again after transcription.
+    public internal(set) var dictationReleaseShift = false
 
     public init() {}
 
@@ -244,6 +247,12 @@ public struct VoiceKeyMachine: Sendable, Equatable {
         if !(before.ownDown && !before.foreignModifier && !before.foreignKey) { chordSpoiled = true }
     }
 
+    /// A `.send` records whether this dictation hold release was shifted. Other roles clear the mark.
+    private mutating func appendSend(_ out: inout [Effect], _ config: Config, shiftAtRelease: Bool) {
+        dictationReleaseShift = config.role == .dictation && shiftAtRelease
+        out.append(.send)
+    }
+
     /// The turn ends without being sent, and nothing begins again until every key is up.
     private mutating func cancelTurn(_ out: inout [Effect]) {
         out.append(.cancel)
@@ -270,7 +279,10 @@ public struct VoiceKeyMachine: Sendable, Equatable {
                readLive(joined, joinedOnly: true, key: key, at: t, config, &out) { return }
             delayElapsed(at: t, config, &out)
         case .tapped(let tapAt, true):
-            if t - tapAt >= Self.gap(config) - Self.slack { phase = .idle; out.append(.send) }
+            if t - tapAt >= Self.gap(config) - Self.slack {
+                phase = .idle
+                appendSend(&out, config, shiftAtRelease: false)
+            }
         default:
             break
         }
@@ -282,7 +294,7 @@ public struct VoiceKeyMachine: Sendable, Equatable {
         if press == .ending {
             // On the shared key the press that ended the turn is also the first tap of the next command turn.
             phase = config.mode == .shared ? .armed(since: since, press: .first) : .spent
-            out.append(.send)
+            appendSend(&out, config, shiftAtRelease: false)
         } else {
             phase = .holding(since: since, second: press == .second, check: t + Self.checkEvery, shifted: false)
             out += [.start, .wake(after: Self.checkEvery)]
@@ -300,7 +312,10 @@ public struct VoiceKeyMachine: Sendable, Equatable {
         case .holding(_, _, let check, _):
             guard t >= check - Self.slack else { return }
         case .tapped(let tapAt, true):
-            if t - tapAt >= Self.gap(config) - Self.slack { phase = .idle; out.append(.send) }
+            if t - tapAt >= Self.gap(config) - Self.slack {
+                phase = .idle
+                appendSend(&out, config, shiftAtRelease: false)
+            }
             return
         default:
             return
@@ -364,7 +379,7 @@ public struct VoiceKeyMachine: Sendable, Equatable {
                 } else if press == .ending {
                     // Row 6, the ending press. On the shared key a quick one is also the first tap of the next turn.
                     phase = config.mode == .shared && t - since <= Self.tapMax(config) ? .tapped(at: t, open: false) : .idle
-                    out.append(.send)
+                    appendSend(&out, config, shiftAtRelease: false)
                 } else if t - since <= Self.tapMax(config) {
                     if press == .second { phase = .latched; out.append(.start) }            // row 6, the second quick tap
                     else { phase = .tapped(at: t, open: false) }                            // row 6, the first
@@ -382,7 +397,7 @@ public struct VoiceKeyMachine: Sendable, Equatable {
             case .released:
                 if config.mode == .shared || shifted || t - since > Self.tapMax(config) {
                     phase = .idle                                                           // rows 9 and 10: sent at the release
-                    out.append(.send)
+                    appendSend(&out, config, shiftAtRelease: shifted)
                 } else if second {
                     phase = .latched                                                        // row 9, the second quick tap
                 } else {
@@ -396,7 +411,7 @@ public struct VoiceKeyMachine: Sendable, Equatable {
                     phase = .holding(since: since, second: second, check: check, shifted: true)   // row 12
                 } else {
                     phase = .idle                                                           // row 13
-                    out.append(.send)
+                    appendSend(&out, config, shiftAtRelease: true)
                 }
             }
 
@@ -449,7 +464,7 @@ public struct VoiceKeyMachine: Sendable, Equatable {
         switch config.mode {
         case .hold where config.confirm <= 0:
             phase = .spent
-            out.append(.send)
+            appendSend(&out, config, shiftAtRelease: false)
         case .hold:
             phase = .armed(since: t, press: .ending)
             out.append(.wake(after: config.confirm))
@@ -458,7 +473,7 @@ public struct VoiceKeyMachine: Sendable, Equatable {
             out.append(.wake(after: config.confirm))
         case .shared:
             phase = .armed(since: t, press: .first)
-            out.append(.send)
+            appendSend(&out, config, shiftAtRelease: false)
         case .toggle:
             break
         }
