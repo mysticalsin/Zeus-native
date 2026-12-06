@@ -1042,7 +1042,7 @@ private struct RecordlyStageFrame<Content: View>: View {
 }
 
 /// The connected displays as rectangles to scale, placed like System Settings > Displays.
-/// Click chooses a display (the main one is chosen already); double click opens its setup screen.
+/// One click selects a display and opens its setup screen. The main display is chosen already.
 private struct RecordlyDisplayDiagram: View {
     let recordly: RecordlyController
     let onClick: (RecordlySourceSelection.SelectionIntent, Int) -> Void
@@ -1090,9 +1090,9 @@ private struct RecordlyDisplayTile: View {
         Button { action(RecordlyClick.count()) } label: { tile }
             .buttonStyle(.plain)
             .onHover { hovering = $0 }
-            .help("Click to choose, double-click to set up this display")
+            .help("Click to open this display's setup")
             .accessibilityLabel(RecordlyDisplayChoice.spokenLabel(display, position: position))
-            .accessibilityHint("Double-click to open its recording setup")
+            .accessibilityHint("Opens this display's recording setup")
             .accessibilityAddTraits(selected ? .isSelected : [])
             .accessibilityAction(named: "Open setup") { action(2) }
             .accessibilityIdentifier("record.source.display.\(position + 1)")
