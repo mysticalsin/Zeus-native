@@ -3,7 +3,8 @@ import SwiftUI
 import ZeusCore
 
 /// The Alerts tab's list: one stack per app (newest first), real app icons, relative times in monospaced
-/// digits, hover actions, and a Clear all that collapses the stacks. Notification Center is never modified.
+/// digits, Accept and Dismiss on each card, and a Clear all that collapses the stacks.
+/// Notification Center is never modified.
 struct AlertsGroupedList: View {
     @Bindable var notifications: NotificationsController
     @State private var expandedOverride: [String: Bool] = [:]
@@ -125,23 +126,32 @@ struct AlertRow: View {
     var body: some View {
         let detail = [item.subtitle, item.body].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " \u{00B7} ")
         let title = item.title.isEmpty ? notifications.appName(item.app) : item.title
-        HStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title).font(TopBarStyle.label(11.5, .medium)).foregroundStyle(Theme.cloudPrimary).lineLimit(1)
-                if !detail.isEmpty {
-                    Text(detail).font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudQuiet).lineLimit(1)
+        VStack(alignment: .leading, spacing: CGFloat(AlertDecisionPolish.gap)) {
+            HStack(alignment: .center, spacing: 8) {
+                AlertAppIcon(bundleID: item.app, size: CGFloat(AlertDecisionPolish.pageIcon))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title).font(TopBarStyle.label(11.5, .medium)).foregroundStyle(Theme.cloudPrimary).lineLimit(1)
+                    if !detail.isEmpty {
+                        Text(detail).font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudQuiet).lineLimit(1)
+                    }
                 }
-            }
-            Spacer(minLength: 6)
-            if hovered {
-                AlertActionButton(title: "Open", symbol: "arrow.up.forward.app.fill", tint: nil) { notifications.openApp(item.app) }
-                AlertActionButton(title: "Clear", symbol: "xmark", tint: nil) { withAnimation { notifications.clear(item.id) } }
-            } else {
+                Spacer(minLength: 8)
                 AlertRelativeTimeText(date: item.date)
             }
+            .contentShape(Rectangle())
+            .onTapGesture { notifications.openApp(item.app) }
+            HStack(spacing: CGFloat(AlertDecisionPolish.gap)) {
+                Spacer(minLength: 0)
+                AlertDecisionButton(title: AlertDecisionPolish.acceptTitle) { notifications.openApp(item.app) }
+                AlertDecisionButton(title: AlertDecisionPolish.dismissTitle) {
+                    withAnimation { notifications.clear(item.id) }
+                }
+            }
+            .frame(minHeight: CGFloat(AlertDecisionPolish.buttonHeight))
         }
-        .padding(.leading, 40).padding(.trailing, 8)
-        .frame(minHeight: 32)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, minHeight: CGFloat(AlertDecisionPolish.pageRowHeight), alignment: .topLeading)
         .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.white.opacity(hovered ? 0.08 : 0)))
         .contentShape(Rectangle())
         .offset(x: drag)
@@ -152,12 +162,14 @@ struct AlertRow: View {
                 if value.translation.width < -80 { withAnimation { notifications.clear(item.id) } }
                 withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { drag = 0 }
             })
-        .onTapGesture { notifications.openApp(item.app) }
-        .accessibilityElement(children: .ignore)
+        .contextMenu {
+            Button(AlertDecisionPolish.acceptTitle) { notifications.openApp(item.app) }
+            Button(AlertDecisionPolish.dismissTitle) { notifications.clear(item.id) }
+        }
+        .accessibilityElement(children: .contain)
         .accessibilityLabel("\(title). \(detail). \(AlertRelativeTime.text(from: item.date, now: Date()))")
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction { notifications.openApp(item.app) }
-        .accessibilityAction(named: "Clear") { notifications.clear(item.id) }
+        .accessibilityAction(named: AlertDecisionPolish.acceptTitle) { notifications.openApp(item.app) }
+        .accessibilityAction(named: AlertDecisionPolish.dismissTitle) { notifications.clear(item.id) }
     }
 }
 

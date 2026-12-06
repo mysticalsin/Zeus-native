@@ -52,6 +52,37 @@ class AlertsIdleLint(unittest.TestCase):
         self.assertFalse(offenders("withAnimation(.linear(duration: 1.2)) { sweep = 1 }"))
 
 
+class AlertDecisionPolishLint(unittest.TestCase):
+    def test_accept_is_the_filled_primary_and_dismiss_stays_quiet(self):
+        page = (ALERTS / "AlertsPageViews.swift").read_text(encoding="utf-8")
+        row = page[page.index("struct AlertRow"): page.index("private struct AlertRelativeTimeText")]
+        self.assertLess(row.index("AlertDecisionPolish.acceptTitle"), row.index("AlertDecisionPolish.dismissTitle"))
+        self.assertIn("AlertRelativeTimeText", row)
+        self.assertIn("AlertDecisionPolish.pageRowHeight", row)
+        self.assertIn("AlertDecisionPolish.pageIcon", row)
+        self.assertNotIn(".padding(.leading, 40)", row)
+        self.assertNotIn('title: "Open"', row)
+        self.assertNotIn('title: "Clear"', row)
+
+        views = (ALERTS / "AlertViews.swift").read_text(encoding="utf-8")
+        capsule = views[views.index("struct AlertCapsule"): views.index("private struct Stagger")]
+        self.assertIn("private var decisionRow", capsule)
+        self.assertIn("AlertDecisionPolish.capsuleActionHeight", capsule)
+        self.assertLess(capsule.index("AlertDecisionPolish.acceptTitle"), capsule.index("AlertDecisionPolish.dismissTitle"))
+        self.assertNotIn('title: "Open"', capsule)
+        self.assertNotIn('title: "Clear"', capsule)
+
+        button = views[views.index("struct AlertDecisionButton"): views.index("struct AlertActionButton")]
+        self.assertIn("Theme.accentDeep", button)
+        self.assertIn("Theme.cloudPrimary", button)
+        self.assertIn("Theme.cloudSecondary", button)
+        self.assertIn("PressableStyle()", button)
+        self.assertIn("AlertDecisionPolish.focusRing", button)
+        self.assertIn("AlertDecisionPolish.hint(for: title)", button)
+        self.assertIn("AlertDecisionPolish.role(of: title)", button)
+        self.assertNotIn("scaleEffect", button)
+
+
 class AlertsStyleLint(unittest.TestCase):
     def test_alert_sources_have_no_em_dash_and_use_the_shared_material(self):
         for path in sorted(ALERTS.glob("*.swift")):

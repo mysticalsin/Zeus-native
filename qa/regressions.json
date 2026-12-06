@@ -9575,6 +9575,18 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1522",
+      "failure": "Accept and Dismiss on an alert were the same small chip, so the primary action was not obvious, the words could be squeezed, and pointing at a row hid the time. Accept is now the filled primary and Dismiss the quiet secondary, both tall enough to hit, with the time left in place.",
+      "features": [
+        "F13"
+      ],
+      "check": "portable-alert-decision",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AlertDecisionPolishTests.swift",
+        "function": "acceptIsTheFilledPrimaryAndDismissStaysQuiet"
+      }
     }
   ]
 }

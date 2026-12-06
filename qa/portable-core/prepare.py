@@ -313,6 +313,11 @@ GROUPS = {
         tests("WalkthroughMachineTests", "PolicyEngineTests", "SceneSnapshotStoreTests",
               "AssistantRecordsTests"),
     ),
+    # Accept is the filled primary. Dismiss is the quiet secondary. No window and no notification.
+    "alert-decision": (
+        core("Alerts/AlertDecisionPolish.swift", "TopBar/MotionTokens.swift"),
+        tests("AlertDecisionPolishTests"),
+    ),
     # Optional: the Linux Foundation replaceItemAt limitation affects persistence tests here.
     "wiki": (
         core("MeetingCopilot.swift", "ZeusPaths.swift", "Scribe/ScribeCapture.swift", "Scribe/ScribeNotes.swift", "Scribe/ScribeNotesLineBox.swift",

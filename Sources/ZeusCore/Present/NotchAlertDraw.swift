@@ -2,12 +2,12 @@ import Foundation
 
 /// A spoken check of the alert under the notch, and the cards drawn while Zeus answers it.
 ///
-/// With no alert, the buttons are hidden. Until you point at the front card, Open, Snooze, and Clear
+/// With no alert, the buttons are hidden. Until you point at the front card, Accept, Snooze, and Dismiss
 /// are waiting. Pointing shows those buttons, and Reply when that card can take one. More alerts may
-/// be waiting behind it. Titles stay unspoken. Nothing is opened, replied to, or cleared.
+/// be waiting behind it. Titles stay unspoken. Nothing is opened, replied to, or dismissed.
 public enum NotchAlertAsk {
     public static let unread = "I can't read the alert under the notch."
-    public static let sees = ["Away", "Quiet", "Open", "Reply"]
+    public static let sees = ["Away", "Quiet", "Accept", "Reply"]
     public static let mores = ["Hidden", "Waiting"]
 
     /// True for a direct ask about those buttons. The notifications page is not this ask.
@@ -32,13 +32,13 @@ public enum NotchAlertAsk {
             if more == "Waiting" {
                 return "Alerts are under the notch, more are waiting, and the buttons appear when you point at the front one."
             }
-            return "An alert is under the notch, and Open, Snooze, and Clear appear when you point at it."
+            return "An alert is under the notch, and Accept, Snooze, and Dismiss appear when you point at it."
         case "Reply":
-            if more == "Waiting" { return "The front alert says Reply, Open, Snooze, and Clear, and more alerts are waiting." }
-            return "The front alert says Reply, Open, Snooze, and Clear."
+            if more == "Waiting" { return "The front alert says Reply, Accept, Snooze, and Dismiss, and more alerts are waiting." }
+            return "The front alert says Reply, Accept, Snooze, and Dismiss."
         default:
-            if more == "Waiting" { return "The front alert says Open, Snooze, and Clear, and more alerts are waiting." }
-            return "The front alert says Open, Snooze, and Clear."
+            if more == "Waiting" { return "The front alert says Accept, Snooze, and Dismiss, and more alerts are waiting." }
+            return "The front alert says Accept, Snooze, and Dismiss."
         }
     }
 

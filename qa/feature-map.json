@@ -31,6 +31,13 @@
       "group": "agent-choice-dismiss"
     },
     {
+      "id": "portable-alert-decision",
+      "kind": "portable",
+      "tier": "contract",
+      "scope": "Accept is the filled primary and Dismiss is the quiet secondary on an alert. Both words stay whole, the pair fits the card, and Reduce Motion keeps the press at full size. No window, notification, or capture.",
+      "group": "alert-decision"
+    },
+    {
       "id": "portable-presentation",
       "kind": "portable",
       "tier": "contract",
@@ -8120,6 +8127,17 @@
             {
               "file": "Tests/ZeusCoreTests/ScribeMuteReadSchedulerTests.swift",
               "function": "blockedReadersCannotKeepStaleEvidenceFreshOrLetLateUnmutedReplaceNewerMute"
+            }
+          ]
+        },
+        {
+          "id": "F13.alert-decision-polish",
+          "check": "portable-alert-decision",
+          "acceptance": "Accept is the filled primary and Dismiss is the quiet secondary. The words stay whole, the pair fits the card, and a reduced-motion press stays full size. This is the button contract, not a Mac window or a live notification.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/AlertDecisionPolishTests.swift",
+              "function": "acceptIsTheFilledPrimaryAndDismissStaysQuiet"
             }
           ]
         },

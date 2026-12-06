@@ -2,8 +2,8 @@ import AppKit
 import SwiftUI
 import ZeusCore
 
-/// The alert under the notch speaks Open, Snooze, Clear, and Reply when you point at it.
-/// Titles stay unspoken. Nothing is opened, replied to, or cleared.
+/// The alert under the notch speaks Accept, Dismiss, Snooze, and Reply when you point at it.
+/// Titles stay unspoken. Nothing is opened, replied to, or dismissed.
 enum NotchAlertVoice {
     @MainActor static var speakAlert: () -> Void = {}
 }
@@ -71,9 +71,9 @@ private struct CollapseIntoNotch: ViewModifier {
 /// appears in order (icon, title, body, 60 ms apart) and a luminous edge sweeps around it once.
 /// Everything is a one-shot animation: after `AlertMotion.sweepDuration` the card owns no running animation.
 struct AlertCapsule: View {
-    static let width: CGFloat = 360
-    static let restHeight: CGFloat = 64
-    static let actionHeight: CGFloat = 104
+    static let width: CGFloat = CGFloat(AlertDecisionPolish.cardWidth)
+    static let restHeight: CGFloat = CGFloat(AlertDecisionPolish.capsuleRestHeight)
+    static let actionHeight: CGFloat = CGFloat(AlertDecisionPolish.capsuleActionHeight)
     static let notchWidth: CGFloat = 185
     static let notchHeight: CGFloat = 32
 
@@ -119,7 +119,8 @@ struct AlertCapsule: View {
                 badges.modifier(Stagger(index: 2, on: settledLook, reduceMotion: reduceMotion))
             }
             if showActions {
-                actionRow.transition(.opacity)
+                utilityRow.transition(.opacity)
+                decisionRow.transition(.opacity)
             }
         }
         .padding(.horizontal, 14)
@@ -141,11 +142,11 @@ struct AlertCapsule: View {
         .accessibilityHidden(!isFront)
         .accessibilityLabel(item.spokenText)
         .accessibilityAddTraits(.isButton)
-        .accessibilityHint("Opens the app.")
+        .accessibilityHint("Accept opens the app. Dismiss hides this card here.")
         .accessibilityAction { actions.open(item.id) }
-        .accessibilityAction(named: "Open") { actions.open(item.id) }
+        .accessibilityAction(named: AlertDecisionPolish.acceptTitle) { actions.open(item.id) }
         .accessibilityAction(named: "Snooze for 10 minutes") { actions.snooze(item.id) }
-        .accessibilityAction(named: "Clear") { actions.dismiss(item.id) }
+        .accessibilityAction(named: AlertDecisionPolish.dismissTitle) { actions.dismiss(item.id) }
         .accessibilityAction(.escape) { actions.dismiss(item.id) }
     }
 
@@ -167,17 +168,27 @@ struct AlertCapsule: View {
         }
     }
 
-    private var actionRow: some View {
+    /// Reply and Snooze stay off the decision row so Accept and Dismiss keep their full words.
+    private var utilityRow: some View {
         HStack(spacing: 6) {
             if AlertReply.supportsReply(item) {
                 AlertActionButton(title: "Reply", symbol: "arrowshape.turn.up.left.fill", tint: accent) { actions.reply(item.id) }
             }
-            AlertActionButton(title: "Open", symbol: "arrow.up.forward.app.fill", tint: accent) { actions.open(item.id) }
             AlertActionButton(title: "Snooze", symbol: "moon.zzz.fill", tint: nil) { actions.snooze(item.id) }
-            AlertActionButton(title: "Clear", symbol: "xmark", tint: nil) { actions.dismiss(item.id) }
-                .keyboardShortcut(.cancelAction)
             Spacer(minLength: 0)
         }
+        .frame(minHeight: CGFloat(AlertDecisionPolish.buttonHeight))
+    }
+
+    /// Accept, then Dismiss. Accept is the filled primary. Escape dismisses the front card only.
+    private var decisionRow: some View {
+        HStack(spacing: CGFloat(AlertDecisionPolish.gap)) {
+            Spacer(minLength: 0)
+            AlertDecisionButton(title: AlertDecisionPolish.acceptTitle) { actions.open(item.id) }
+            AlertDecisionButton(title: AlertDecisionPolish.dismissTitle) { actions.dismiss(item.id) }
+                .keyboardShortcut(.cancelAction)
+        }
+        .frame(minHeight: CGFloat(AlertDecisionPolish.buttonHeight))
     }
 
     /// A conic gradient in the app accent rotates once around the card, masked to a 1.5 pt border and fading out.
@@ -224,6 +235,44 @@ struct AlertActions {
     var reply: (String) -> Void = { _ in }
     var dismiss: (String) -> Void = { _ in }
     var snooze: (String) -> Void = { _ in }
+}
+
+/// Accept fills with the deep accent. Dismiss stays quiet. The role comes from the title,
+/// so the pair cannot be swapped by a tint. Press feedback is the shared style, which stays
+/// full size when motion is reduced. A focus ring appears without scaling.
+struct AlertDecisionButton: View {
+    let title: String
+    let action: () -> Void
+    @FocusState private var focused: Bool
+
+    private var primary: Bool { AlertDecisionPolish.role(of: title) == .primary }
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(TopBarStyle.label(12, .semibold))
+                .foregroundStyle(primary ? Theme.cloudPrimary : Theme.cloudSecondary)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+                .padding(.horizontal, 14)
+                .frame(minWidth: CGFloat(AlertDecisionPolish.width(for: title) ?? AlertDecisionPolish.dismissWidth),
+                       minHeight: CGFloat(AlertDecisionPolish.buttonHeight))
+                .background {
+                    Capsule().fill(primary ? Theme.accentDeep : Color.white.opacity(0.12))
+                }
+                .overlay {
+                    Capsule().strokeBorder(
+                        focused ? Theme.cloudPrimary : (primary ? Color.clear : Color.white.opacity(0.2)),
+                        lineWidth: focused ? CGFloat(AlertDecisionPolish.focusRing) : 1)
+                }
+                .shadow(color: primary ? Theme.accentDeep.opacity(0.45) : .clear, radius: 6)
+                .contentShape(Capsule())
+        }
+        .buttonStyle(PressableStyle())
+        .focused($focused)
+        .accessibilityLabel(title)
+        .accessibilityHint(AlertDecisionPolish.hint(for: title) ?? title)
+    }
 }
 
 struct AlertActionButton: View {
