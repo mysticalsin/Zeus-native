@@ -292,7 +292,9 @@ public enum VisualPrimitiveRenderer {
                                   text: shape, accessibleDescription: description,
                                   shade: shape == "callout" ? nil : VisualShade.factor(metalness: metalness))
         }
-        return VisualDrawMark(id: id, kind: .primitive, text: shape, accessibleDescription: description, flatFallback: true)
+        let shaded = shape == "callout" ? nil : VisualShade.factor(metalness: metalness)
+        return VisualDrawMark(id: id, kind: .primitive, text: shape, accessibleDescription: description,
+                              flatFallback: true, shade: shaded)
     }
 
     /// Yaw around Y, then scale, then translate. A zero rotation leaves the local point unchanged.

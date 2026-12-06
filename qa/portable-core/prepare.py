@@ -58,6 +58,7 @@ GROUPS = {
              "Explanation/ExplanationChartMath.swift",
              "Explanation/PlaybackClock.swift", "Explanation/ExplainCueScheduler.swift",
              "Explanation/VisualPrimitiveRenderer.swift", "Explanation/VisualCapabilityKit.swift",
+             "Explanation/SceneKitOverlayFallback.swift",
              "Explanation/VisualCapabilityMatrix.swift",
              "Explanation/RoadsterFixture.swift", "Explanation/ExplainSceneBuilder.swift"),
         tests("RoadsterFixtureTests", "VisualPrimitiveRendererTests", "ExplainSceneBuilderTests"),
