@@ -48,7 +48,7 @@
       "id": "portable-explain-showcase",
       "kind": "portable",
       "tier": "contract",
-      "scope": "An explain request produces spoken sentences and a talk-draw plan on the existing drawing schema. A Tesla-fly explain schedules a ring, an arrow, ink, and cards, and arms those sentences on the voice path in the same turn. No model, no capture, no AppKit renderer.",
+      "scope": "An explain request produces spoken sentences and a talk-draw plan on the existing drawing schema. A Tesla-fly explain schedules a ring, an arrow, ink, and cards, and arms those sentences on the voice path in the same turn. The sentence that is playing is written on a card. No model, no capture, no AppKit renderer.",
       "group": "explain-showcase"
     },
     {
@@ -733,7 +733,7 @@
       "kind": "portable",
       "tier": "contract",
       "group": "voice-visual",
-      "scope": "t89u visual-scene JSON, validator, and reducer, plus a sample fake clock, general explain scheduling, and whiteboard stroke adoption/callout placement with the glass session. No window, no TTS, no capture, no reference-recording parity."
+      "scope": "t89u visual-scene JSON, validator, and reducer, plus a sample fake clock. A caller-supplied single OCR word moves the planned ring. No AppKit overlay, no TTS, no capture, no reference-recording parity."
     },
     {
       "id": "portable-whiteboard-overlay",
@@ -747,7 +747,7 @@
       "kind": "portable",
       "tier": "contract",
       "group": "roadster-visuals",
-      "scope": "Section 13 visual rules, a general ExplainSceneBuilder for arbitrary explanation requests, and Roadster fixture A as the golden regression. The builder and the fixture share ExplainScenePlayer and the same path, arrow, card, and highlight primitives. No new geometry kind, no TalkDraw fork, no URL fetch, no live provider, no capture, and no hardware frame-time claim. The overlay-clock policy admits a bounded snapshot or rejects it, and a host failure is a flat projection. This group does not execute SceneKit, RealityKit, or a shader."
+      "scope": "Section 13 visual rules, a general ExplainSceneBuilder for arbitrary explanation requests, and Roadster fixture A as the golden regression. The builder and the fixture share ExplainScenePlayer and the same path, arrow, card, and highlight primitives. VisualMarkLabel names each drawn mark for VoiceOver: an arrow gets a direction, an accepted chart speaks its bars, a refused chart does not speak the rejected number, a guidance badge does not claim the gesture, and a hidden mark stays out of the on-screen summary. No new geometry kind, no TalkDraw fork, no URL fetch, no live provider, no capture, and no hardware frame-time claim. The overlay-clock policy admits a bounded snapshot or rejects it, and a host failure is a flat projection. This group does not execute SceneKit, RealityKit, or a shader. No VoiceOver device run."
     },
     {
       "id": "portable-composer-outline",
@@ -839,7 +839,7 @@
       "kind": "portable",
       "tier": "contract",
       "group": "pointing",
-      "scope": "Pointing key gesture and spoil rule, session state machine with generation tokens, bounded trace, AX to image coordinate round trips on mixed scales and negative origins, protocol v2 targetID, v3 chart axis wire additions and scene resolver, desktop card anchors, Anthropic stream envelope, ElevenLabs timestamp parsing, provider selection and error classes. Synthetic data; no capture, key tap, provider request or device acceptance."
+      "scope": "Pointing key gesture and spoil rule, session state machine with generation tokens, bounded trace, AX to image coordinate round trips on mixed scales and negative origins, protocol v2 targetID, v3 chart axis wire additions and scene resolver, desktop card anchors, Anthropic stream envelope, ElevenLabs timestamp parsing, provider selection and error classes. A placed mark's VoiceOver label keeps the number and title, drops a blank title's dangling comma, and does not speak the point or the screen id. Synthetic data; no capture, key tap, provider request, VoiceOver device run, or device acceptance."
     },
     {
       "id": "native-PointingHotkeyMonitorTests",
@@ -1154,7 +1154,7 @@
       "tier": "native-integration",
       "suite": "TalkVisualOverlayTests",
       "file": "Tests/ZeusAppTests/TalkVisualOverlayTests.swift",
-      "scope": "Own-process drawing panels with a synthetic or main display and capture geometry: ring, arrow and label are laid out in capture space, the panel ignores input, is excluded from capture and is removed on hide. No capture, key tap or permission."
+      "scope": "Own-process drawing panels with a synthetic or main display and capture geometry: ring, arrow and caption card are laid out in capture space, the panel ignores input, is excluded from capture and is removed on hide. No capture, key tap or permission."
     },
     {
       "id": "native-MotionAppTokensTests",
@@ -3792,7 +3792,7 @@
         {
           "id": "F09.voice-visual-scene",
           "check": "portable-voice-visual",
-          "acceptance": "A t89u visualCue decodes only known fields, kinds, and operations. A sequence gap, a conflicting duplicate, a nonfinite number, an unknown operation, a URL asset, and a chart with no values do not change the scene. An assistant patch of a user-owned object is refused. A wire upsert cannot mint or escalate owner user, so clear and cancel do not keep that mark. An event past the byte limit is refused. Clearing the turn scope keeps a user mark and a persistent mark. Cancellation drops later cues. The fake clock advances only by samples: a phrase starts at its sample boundary, pause holds the playhead, a late cue reports lateness, and a cancelled generation drops the cue. A bare why question is not a local explain, so a speculative brain run can revise it; explain why still draws. An explain that is not the Roadster, composer, or Tesla-fly fixture schedules each cue at the playback-clock millisecond of its phrase, and the overlay marks for that phrase become visible at the same playhead. A ring-only draft still gains an arrow, ink, and a card on those spoken phrases. Placeholder milliseconds are not the clock. This does not play audio, draw a window, or measure HeyClicky.",
+          "acceptance": "A t89u visualCue decodes only known fields, kinds, and operations. A sequence gap, a conflicting duplicate, a nonfinite number, an unknown operation, a URL asset, and a chart with no values do not change the scene. An assistant patch of a user-owned object is refused. A wire upsert cannot mint or escalate owner user, so clear and cancel do not keep that mark. An event past the byte limit is refused. Clearing the turn scope keeps a user mark and a persistent mark. Cancellation drops later cues. The fake clock advances only by samples: a phrase starts at its sample boundary, pause holds the playhead, a late cue reports lateness, and a cancelled generation drops the cue. A bare why question is not a local explain, so a speculative brain run can revise it; explain why still draws. An explain that is not the Roadster, composer, or Tesla-fly fixture schedules each cue at the playback-clock millisecond of its phrase, and the overlay marks for that phrase become visible at the same playhead. A ring-only draft still gains an arrow, ink, and a card on those spoken phrases. Placeholder milliseconds are not the clock. When the caller supplies a display frame and OCR boxes from an already granted read, the explain ring sits on the single matching word. A longer line that only contains that word does not take the ring. The line is used only when no single word box matched. The arrow and the underline follow that word. A secret line, a word outside the display, a non-finite frame, and a read with no boxes leave the ring on the default sketch. A target id still wins when no word box was supplied. This does not play audio, draw a window, capture the screen, or measure HeyClicky.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/VoiceVisualSceneTests.swift",
@@ -3853,6 +3853,10 @@
             {
               "file": "Tests/ZeusCoreTests/VoiceVisualExplainTests.swift",
               "function": "aNonFixtureExplainSchedulesCuesAndMarksOnThePlaybackClock"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceVisualExplainTests.swift",
+              "function": "aGrantedOCRWordSeatsTheExplainRingOnThatWord"
             }
           ]
         },
@@ -6163,6 +6167,60 @@
               "function": "aBlankOrAbsentNotificationIsUnchanged"
             }
           ]
+        },
+        {
+          "id": "F09.mark-pin-labels",
+          "check": "portable-pointing",
+          "acceptance": "A placed mark's VoiceOver label is \"Mark N, title\". A title that is only spaces is omitted, so the label is not \"Mark N, \". A newline inside the title becomes a space. A zero-width space stays. The point and the screen id are not spoken. VoiceOver on a Mac was not run.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/MarkLayoutTests.swift",
+              "function": "eachMarkExposesAnAccessibilityLabel"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MarkLayoutTests.swift",
+              "function": "aBlankMarkTitleDoesNotLeaveADanglingComma"
+            }
+          ]
+        },
+        {
+          "id": "F09.visual-mark-labels",
+          "check": "portable-roadster-visuals",
+          "acceptance": "Each drawn mark has a VoiceOver label, value, and hint. An upward arrow says Up, and a larger arrow says Larger, without speaking coordinates. A hidden mark is omitted from the on-screen summary and named Hidden in the object list. A refused chart speaks the reason and not the rejected number. An accepted chart speaks each bar, its units, and its provenance once. A timeline is not called a truncated axis. A click badge says the gesture was not performed and does not advance a walkthrough. Reduce Motion says shown at once, once, and an empty drawing says nothing. A missing photo says it is unavailable only when the asset record is known. Repeated wording is spoken once. VoiceOver on a Mac was not run.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/VisualMarkLabelTests.swift",
+              "function": "anUpwardArrowSaysUpAndAHiddenMarkStaysOutOfTheSummary"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VisualMarkLabelTests.swift",
+              "function": "aRefusedChartDoesNotSpeakTheRejectedNumber"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VisualMarkLabelTests.swift",
+              "function": "anAcceptedChartSpeaksEachBarOnce"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VisualMarkLabelTests.swift",
+              "function": "guidanceNamesTheGestureAndDoesNotPerformIt"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VisualMarkLabelTests.swift",
+              "function": "reducedMotionPrefixesOnceAndAnEmptySceneStaysQuiet"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VisualMarkLabelTests.swift",
+              "function": "aPhotoFailureIsSpokenOnlyWhenTheAssetIsKnown"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VisualMarkLabelTests.swift",
+              "function": "aScaledArrowSaysLargerWithoutCoordinates"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VisualMarkLabelTests.swift",
+              "function": "repeatedWordingIsSpokenOnce"
+            }
+          ]
         }
       ]
     },
@@ -7294,11 +7352,11 @@
         {
           "id": "F11.talk-draw-overlay",
           "check": "native-TalkVisualOverlayTests",
-          "acceptance": "A ring, an arrow and a label lay out in capture space and show on the display panel, which ignores input and is gone after hide; more marks of one capture reuse the panel. Does not prove pixels on a real screen.",
+          "acceptance": "A ring, an arrow and a caption card lay out in capture space and show on the display panel, which ignores input and is gone after hide; more marks of one capture reuse the panel. Does not prove pixels on a real screen.",
           "cases": [
             {
               "file": "Tests/ZeusAppTests/TalkVisualOverlayTests.swift",
-              "function": "aRingAnArrowAndALabelAreLaidOutInCaptureSpaceAndHideLeavesNoPanel"
+              "function": "aRingAnArrowAndACardAreLaidOutInCaptureSpaceAndHideLeavesNoPanel"
             },
             {
               "file": "Tests/ZeusAppTests/TalkVisualOverlayTests.swift",
@@ -7422,7 +7480,7 @@
         {
           "id": "F11.explain-showcase",
           "check": "portable-explain-showcase",
-          "acceptance": "The sentence explain how the Tesla car can fly keeps sentence index 1 and rejects a JSON boolean. A motion ask grows an open pen one point at a time. With no audio the next point waits 0.7 seconds. With sentence start times the pen stays on the sentence that is playing. The words state the upward-force mechanism, say no source is on file, and say the drawing does not prove the end happens. How can this Tesla fly schedules the same traveling overlay: ring, arrow, ink, and a callout card, and a spoken turn arms those sentences while the opening frame is already scheduled. A point ask, a secret point, and how can I open Safari stay off this plan. Keeping the model race quiet does not build that drawing. Each pen frame still parses back to the same marks. No model call, no screenshot, and no AppKit drawing in this contract. Hearing the voice beside the ink on a Mac is not this contract.",
+          "acceptance": "The sentence explain how the Tesla car can fly keeps sentence index 1 and rejects a JSON boolean. A motion ask grows an open pen one point at a time. With no audio the next point waits 0.7 seconds. With sentence start times the pen stays on the sentence that is playing, and that sentence's caption is written on the card for that beat. The stored plan still names the asked end as fly? and does not copy the Roadster fixture. The words state the upward-force mechanism, say no source is on file, and say the drawing does not prove the end happens. How can this Tesla fly schedules the same traveling overlay: ring, arrow, ink, and a callout card, and a spoken turn arms those sentences while the opening frame is already scheduled. A point ask, a secret point, and how can I open Safari stay off this plan. Keeping the model race quiet does not build that drawing. Each pen frame still parses back to the same marks. No model call, no screenshot, and no AppKit drawing in this contract. Hearing the voice beside the ink on a Mac is not this contract.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/ExplainShowcaseTests.swift",
@@ -7463,6 +7521,10 @@
             {
               "file": "Tests/ZeusCoreTests/ExplainShowcaseTests.swift",
               "function": "teslaFlyExplainSpeaksWhileDrawingTheOverlay"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplainShowcaseTests.swift",
+              "function": "aSpokenCaptionSitsOnACardWhileThatSentencePlays"
             }
           ]
         },

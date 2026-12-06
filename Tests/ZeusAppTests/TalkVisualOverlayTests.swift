@@ -37,15 +37,18 @@ struct TalkVisualOverlayTests {
         .init(shape: .card(origin: .init(x: 640, y: 320), text: "Export as PDF"), at: 0),
     ]
 
-    @Test func aRingAnArrowAndALabelAreLaidOutInCaptureSpaceAndHideLeavesNoPanel() throws {
+    @Test func aRingAnArrowAndACardAreLaidOutInCaptureSpaceAndHideLeavesNoPanel() throws {
         let f = try fixture(Self.marks)
         let mapping = try #require(ExplanationOverlay.panelTransform(f.capture))
         let size = CGSize(width: f.capture.currentDisplay.frame.width, height: f.capture.currentDisplay.frame.height)
         let layout = ExplanationCanvasLayout(scene: f.scene, size: size, captureContext: f.capture, reduceMotion: true,
                                              captureTransform: mapping)
         #expect(layout.isValid)
-        #expect(Set(layout.items.map(\.object.geometry.kind)) == [.ring, .arrow, .label])
-        #expect(layout.hiddenLabelIDs.isEmpty, "the label found room beside its anchor")
+        #expect(Set(layout.items.map(\.object.geometry.kind)) == [.ring, .arrow, .card])
+        let card = try #require(layout.items.first { $0.object.geometry.kind == .card })
+        #expect(TalkDrawScene.isCaptionPlate(card.object.style))
+        #expect((card.object.geometry.size?.x ?? 0) > 20)
+        #expect(layout.hiddenLabelIDs.isEmpty, "the caption is drawn inside the card")
 
         let overlay = ExplanationOverlay()
         defer { overlay.hide() }

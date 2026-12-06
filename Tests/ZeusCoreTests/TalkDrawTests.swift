@@ -79,25 +79,30 @@ import Testing
         }
     }
 
-    @Test func aCardIsClampedInsideTheImage() {
+    @Test func aCardIsClampedInsideTheImage() throws {
         let shot = Self.shot(frame: CGRect(x: 0, y: 0, width: 1280, height: 800), pixels: (1280, 800))
         let draw = Self.draw(#"{"k":"card","x":1275,"y":2,"t":"Export as PDF"},{"k":"card","x":-40,"y":900,"t":"Save"}"#)
         let cards = TalkDrawScene.objects(draw, shot: shot, captureID: UUID())[0] ?? []
         #expect(cards.count == 2)
         for card in cards {
-            #expect(card.geometry.kind == .label)
-            let size = TalkDrawScene.estimatedLabelSize(text: card.text ?? "")
+            #expect(card.geometry.kind == .card)
+            #expect(TalkDrawScene.isCaptionPlate(card.style))
+            #expect(card.accessibleDescription == "A card on the screen")
+            let size = try #require(card.geometry.size)
             let p = card.transform.position
-            #expect(p.x >= 0 && p.x + size.width <= 1280)
-            #expect(p.y - size.height / 2 >= 0 && p.y + size.height / 2 <= 800)
+            #expect(p.x >= 0 && p.x + size.x <= 1280)
+            #expect(p.y >= 0 && p.y + size.y <= 800)
+            #expect(size.x > 0 && size.y > 0)
         }
     }
 
     @Test func aCardInsideTheImageIsLeftWhereItWas() {
         let shot = Self.shot(frame: CGRect(x: 0, y: 0, width: 1280, height: 800), pixels: (1280, 800))
         let card = TalkDrawScene.objects(Self.draw(#"{"k":"card","x":440,"y":120,"t":"Export as PDF"}"#), shot: shot, captureID: UUID())[0]?.first
+        #expect(card?.geometry.kind == .card)
         #expect(card?.transform.position.x == 440 && card?.transform.position.y == 120)
         #expect(card?.text == "Export as PDF")
+        #expect(card?.geometry.size?.x ?? 0 > 0)
     }
 
     // MARK: Mapping

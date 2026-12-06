@@ -63,6 +63,13 @@ public struct ExplainShowcase: Equatable, Sendable {
                                sawSubject: grounded)
     }
 
+    /// The short line for one spoken beat. A beat past the last sentence stays on that sentence.
+    public func caption(forBeat beat: Int) -> String {
+        guard !sentences.isEmpty else { return "Here" }
+        let index = min(max(beat, 0), sentences.count - 1)
+        return Self.shortLine(sentences[index])
+    }
+
     /// The short line beside the bolt for the sentence that is visible at `elapsed`.
     /// A negative or non-finite time stays on the first sentence. The line is at most 40 characters.
     public func boltCaption(at elapsed: TimeInterval) -> String {
@@ -72,9 +79,39 @@ public struct ExplainShowcase: Equatable, Sendable {
         } else {
             beat = max(schedule.revealed(at: elapsed).count - 1, 0)
         }
-        guard !sentences.isEmpty else { return "Here" }
-        let index = min(max(beat, 0), sentences.count - 1)
-        return Self.shortLine(sentences[index])
+        return caption(forBeat: beat)
+    }
+
+    /// The overlay for `elapsed`, with the sentence that is playing written on its newest card.
+    /// `audioStarts` holds the card on the sentence whose audio has started, the same clock the pen uses.
+    /// The stored plan is unchanged. This is not the Roadster fixture.
+    public func spokenCaptionDraw(at elapsed: TimeInterval, audioStarts: [TimeInterval?] = []) -> TalkDraw? {
+        if travels, let frame = penFrame(at: elapsed, audioStarts: audioStarts) {
+            return Self.withSpokenCaption(frame.draw, caption: caption(forBeat: frame.beat))
+        }
+        guard let frame = builtFrame(at: elapsed) else { return nil }
+        return Self.withSpokenCaption(frame, caption: boltCaption(at: elapsed))
+    }
+
+    /// Puts `caption` on the newest card. A drawing with no card gains one when a mark slot remains.
+    /// The heading stays on the first line when both lines fit in the card text limit.
+    public static func withSpokenCaption(_ draw: TalkDraw, caption: String) -> TalkDraw {
+        let spoken = caption.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !spoken.isEmpty else { return draw }
+        var marks = draw.marks
+        if let index = marks.lastIndex(where: { mark in
+            if case .card = mark.shape { return true }
+            return false
+        }) {
+            if case .card(let origin, let heading) = marks[index].shape {
+                let text = TalkDrawCardPlateBuilder.text(heading: heading, caption: spoken)
+                marks[index] = .init(shape: .card(origin: origin, text: text), at: marks[index].at)
+            }
+        } else if marks.count < TalkDraw.maxMarks {
+            let text = String(spoken.prefix(TalkDraw.maxTextCharacters))
+            marks.append(.init(shape: .card(origin: .init(x: 180, y: 80), text: text), at: 0))
+        }
+        return TalkDraw(screen: draw.screen, marks: marks)
     }
 
     /// Where the bolt sits at `elapsed`. A moving ask follows the pen tip. A still ask

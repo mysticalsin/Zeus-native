@@ -2339,7 +2339,7 @@
     },
     {
       "id": "REG-194",
-      "failure": "A rejected Chat switch could leave another conversation\u2019s private history active for submission under the newly selected Chat.",
+      "failure": "A rejected Chat switch could leave another conversation’s private history active for submission under the newly selected Chat.",
       "features": [
         "F09"
       ],
@@ -5817,7 +5817,7 @@
       "check": "native-TalkVisualOverlayTests",
       "guard": {
         "file": "Tests/ZeusAppTests/TalkVisualOverlayTests.swift",
-        "function": "aRingAnArrowAndALabelAreLaidOutInCaptureSpaceAndHideLeavesNoPanel"
+        "function": "aRingAnArrowAndACardAreLaidOutInCaptureSpaceAndHideLeavesNoPanel"
       }
     },
     {
@@ -10255,7 +10255,7 @@
     },
     {
       "id": "REG-1459",
-      "failure": "Automatic fan restore cleared only the mode byte and left the force bit set, a failed force-mask read wrote a zero mask, or a proximity reading at or above 95\u00b0C still accepted a manual RPM.",
+      "failure": "Automatic fan restore cleared only the mode byte and left the force bit set, a failed force-mask read wrote a zero mask, or a proximity reading at or above 95°C still accepted a manual RPM.",
       "features": [
         "F09"
       ],
@@ -10563,6 +10563,54 @@
       "guard": {
         "file": "Tests/ZeusCoreTests/NotificationDecisionTests.swift",
         "function": "acceptRemovesTheNotificationFromBothSurfacesAndOpensTheSource"
+      }
+    },
+    {
+      "id": "REG-1485",
+      "failure": "An explain ring stayed on the default sketch after a granted OCR read had already measured the subject word, and a longer line that merely contained the word could take the ring. A secret line, a word outside the display, and a read with no boxes stay on the sketch.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-voice-visual",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceVisualExplainTests.swift",
+        "function": "aGrantedOCRWordSeatsTheExplainRingOnThatWord"
+      }
+    },
+    {
+      "id": "REG-1486",
+      "failure": "An explain-draw caption was a label beside the bolt. The sentence that is playing now sits on a card for that beat. The Roadster fixture stays the example script and is not this overlay.",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-explain-showcase",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ExplainShowcaseTests.swift",
+        "function": "aSpokenCaptionSitsOnACardWhileThatSentencePlays"
+      }
+    },
+    {
+      "id": "REG-1487",
+      "failure": "VoiceOver was handed the raw number from a chart the chart math had already refused, so a non-finite series could be heard as measured bars.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-roadster-visuals",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VisualMarkLabelTests.swift",
+        "function": "aRefusedChartDoesNotSpeakTheRejectedNumber"
+      }
+    },
+    {
+      "id": "REG-1488",
+      "failure": "A mark title that was only spaces was spoken as \"Mark 1, \" with a dangling comma, and a title with a newline was not collapsed for VoiceOver.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-pointing",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MarkLayoutTests.swift",
+        "function": "aBlankMarkTitleDoesNotLeaveADanglingComma"
       }
     }
   ]
