@@ -649,6 +649,8 @@ struct CardButton: View {
             Text(title)
                 .font(.system(size: 11.5, weight: .semibold, design: .rounded))
                 .foregroundStyle(filled ? Theme.storm : tint)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
                 .padding(.horizontal, 12)
                 .frame(minHeight: 26)
                 .background(Capsule().fill(filled ? tint : Color.white.opacity(0.12)))

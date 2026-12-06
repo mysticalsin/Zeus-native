@@ -41,10 +41,14 @@ import ZeusCore
     @Test func approvalCardSizeMatchesWhatTheViewDraws() {
         let model = approvalModel()
         let size = NotchView.peekSize(model: model, footprint: notch)
-        // Fixture width: the hardware notch is 184 pt.
+        let fit = try #require(NotchView.approvalFit(model: model, footprint: notch))
+        // Fixture width: the hardware notch is 184 pt. The card matches the Accept layout, and a short
+        // command stays under the 300 pt probe that must miss the card.
         #expect(notch.layoutSize.width == 184)
-        #expect(size.width == max(notch.layoutSize.width + 2 * 8 + 240, 440))
-        #expect(size.height == 32 + 98 + (model.approval?.extraHeight ?? 0))
+        #expect(size.width == CGFloat(fit.cardWidth))
+        #expect(size.height == CGFloat(fit.peekHeight))
+        #expect(size.height > 60)
+        #expect(size.height < 300)
     }
 
     // MARK: Controller wiring
