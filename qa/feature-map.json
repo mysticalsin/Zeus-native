@@ -726,7 +726,7 @@
       "kind": "portable",
       "tier": "contract",
       "group": "roadster-visuals",
-      "scope": "Section 13 visual rules, a general ExplainSceneBuilder for arbitrary explanation requests, and Roadster fixture A as the golden regression. The builder and the fixture share ExplainScenePlayer and the same path, arrow, card, and highlight primitives. No new geometry kind, no TalkDraw fork, no URL fetch, no live provider, no SceneKit, no capture, and no hardware frame-time claim."
+      "scope": "Section 13 visual rules, a general ExplainSceneBuilder for arbitrary explanation requests, and Roadster fixture A as the golden regression. The builder and the fixture share ExplainScenePlayer and the same path, arrow, card, and highlight primitives. No new geometry kind, no TalkDraw fork, no URL fetch, no live provider, no capture, and no hardware frame-time claim. The overlay-clock policy admits a bounded snapshot or rejects it, and a host failure is a flat projection. This group does not execute SceneKit, RealityKit, or a shader."
     },
     {
       "id": "native-ExplanationAudioTests",
@@ -5559,7 +5559,7 @@
         {
           "id": "F09.roadster-visuals",
           "check": "portable-roadster-visuals",
-          "acceptance": "ExplainSceneBuilder turns an arbitrary explanation into path, arrow, card, and highlight marks on ExplainScenePlayer. A lever request does not reuse the Roadster script. Golden fixture A still distinguishes a ramp jump from a hypothetical hover. The car, ground, ramp, ballistic arc, ramp-jump label, hover label, downward airflow, and the upward reaction arrow plus its label appear in speech order on the stub playback clock. A follow-up scales only the upward arrow. A user hide blocks a stale model patch. Section 13 covers click-through points and rings, frames that do not cover text, resize-stable paths, curved and straight arrowheads, collision-aware pills, heading cards, charts with units and provenance, licensed photos with a failure label, generated images that require consent, shaded 3D primitives, and guidance marks that do not perform an action. No geometry kind is added. Pause, seek, and buffering hold the stub clock. Interrupt cancels later cues and keeps the ramp. A hover card scales in and the thrust label fades in on the clock. RoadsterAlignmentReport records phrase-plus-fixture-word-marks and that the live provider was not run. SceneKit, URL fetch, and reference-recording parity are not claimed.",
+          "acceptance": "ExplainSceneBuilder turns an arbitrary explanation into path, arrow, card, and highlight marks on ExplainScenePlayer. A lever request does not reuse the Roadster script. Golden fixture A still distinguishes a ramp jump from a hypothetical hover. The car, ground, ramp, ballistic arc, ramp-jump label, hover label, downward airflow, and the upward reaction arrow plus its label appear in speech order on the stub playback clock. A follow-up scales only the upward arrow. A user hide blocks a stale model patch. Section 13 covers click-through points and rings, frames that do not cover text, resize-stable paths, curved and straight arrowheads, collision-aware pills, heading cards, charts with units and provenance, licensed photos with a failure label, generated images that require consent, shaded 3D primitives, and guidance marks that do not perform an action. No geometry kind is added. Pause, seek, and buffering hold the stub clock. Interrupt cancels later cues and keeps the ramp. A hover card scales in and the thrust label fades in on the clock. RoadsterAlignmentReport records phrase-plus-fixture-word-marks and that the live provider was not run. SceneKit, URL fetch, and reference-recording parity are not claimed. Section 13 F21 admits box, sphere, cylinder, cone, and a thin box as a plane on the overlay clock, with a label and the fixed two-light camera window. A script, shader, mesh, or out-of-range camera is rejected. A renderer failure draws the flat marks and does not advance the clock. The portable group does not execute SceneKit or RealityKit.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
@@ -5604,6 +5604,18 @@
             {
               "file": "Tests/ZeusCoreTests/ExplainSceneBuilderTests.swift",
               "function": "anArbitraryRequestBuildsTheSamePrimitivesAsTheRoadsterFixture"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/OverlayClock3DTests.swift",
+              "function": "aSafePrimitiveIsAdmittedOnTheOverlayClock"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/OverlayClock3DTests.swift",
+              "function": "aShaderScriptMeshOrOutOfRangeCameraIsRejected"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/OverlayClock3DTests.swift",
+              "function": "aRendererFailureFallsBackToFlatMarksWithoutAdvancingTheClock"
             }
           ]
         }
