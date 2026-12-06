@@ -115,8 +115,9 @@ are whole words on hover, in the context menu, and for VoiceOver. A swipe left s
 
 The capsule is drawn 6 pt under the closed body (`AlertSurfaceFit.topInset`). On an idle pill that body is
 9 pt tall. The click target used to measure a 30 pt bar, so the pointer missed the top of the card and a
-click did nothing. The hit rect uses the same body height. A click on the front card opens the app. Title
-and body ellipsize inside the card. Reply, Open, Snooze, and Clear stay on one row as whole words.
+click did nothing. The hit rect uses the same body height. A click on the front glass, including the padding
+around the title, opens the app. Reply, Open, Snooze, and Clear keep their own clicks. Title and body
+ellipsize inside the card. The row title lines up with the group name.
 
 ## Not in this change
 Replying inline from the notch (Reply opens a draft or chat in the source app), a notification action API for other apps' own

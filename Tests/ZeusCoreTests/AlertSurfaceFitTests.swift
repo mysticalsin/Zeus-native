@@ -50,6 +50,8 @@ import Testing
         #expect(tight != "Faile")
         #expect(tight != "Failed")
         #expect(AlertSurfaceFit.ellipsized("Hi", width: 80) == "Hi")
+        #expect(AlertSurfaceFit.rowTitleGaps(actionsVisible: false) == 2)
+        #expect(AlertSurfaceFit.rowTitleGaps(actionsVisible: true) == 4)
         #expect(AlertSurfaceFit.rowTitleWidth(rowWidth: 320, actionsVisible: true) > 48)
         #expect(AlertSurfaceFit.rowTitleWidth(rowWidth: 320, actionsVisible: false) > AlertSurfaceFit.rowTitleWidth(rowWidth: 320, actionsVisible: true))
     }

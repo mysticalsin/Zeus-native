@@ -106,7 +106,7 @@ struct AlertGroupStack: View {
                             .transition(.opacity.combined(with: .move(edge: .top)))
                     }
                 }
-                .padding(.horizontal, 4).padding(.bottom, 4)
+                .padding(.bottom, 4)
             }
         }
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.05)))
@@ -169,6 +169,7 @@ struct AlertRow: View {
         .accessibilityLabel("\(title). \(detail). \(AlertRelativeTime.text(from: item.date, now: Date()))")
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { notifications.openApp(item.app) }
+        .accessibilityAction(named: "Open") { notifications.openApp(item.app) }
         .accessibilityAction(named: "Clear") { notifications.clear(item.id) }
     }
 }

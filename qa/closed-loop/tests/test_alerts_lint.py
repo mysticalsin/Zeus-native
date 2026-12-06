@@ -62,10 +62,13 @@ class AlertSurfaceLint(unittest.TestCase):
         self.assertIn(".contextMenu", row)
         self.assertIn('Button("Open")', row)
         self.assertIn('Button("Clear")', row)
+        self.assertIn('.accessibilityAction(named: "Open")', row)
         self.assertNotIn(".padding(.leading, 40)", row)
         header = page[page.index("struct AlertGroupStack"): page.index("struct AlertRow")]
         self.assertIn("AlertSurfaceFit.rowIcon", header)
         self.assertIn("AlertSurfaceFit.rowInset", header)
+        expanded = header[header.index("if expanded"):]
+        self.assertNotIn(".padding(.horizontal, 4)", expanded)
 
         capsule = (ALERTS / "AlertViews.swift").read_text(encoding="utf-8")
         self.assertIn(".frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)", capsule)

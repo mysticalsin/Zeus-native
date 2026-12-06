@@ -120,8 +120,7 @@ struct AlertCapsule: View {
                 .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                 badges.fixedSize().modifier(Stagger(index: 2, on: settledLook, reduceMotion: reduceMotion))
             }
-            .contentShape(Rectangle())
-            .onTapGesture { if AlertSurfaceFit.tapOpens(depth: depth) { actions.open(item.id) } }
+            .allowsHitTesting(false)
             if showActions {
                 actionRow.transition(.opacity)
             }
@@ -133,6 +132,7 @@ struct AlertCapsule: View {
         .alertGlass(accent: accent, radius: radius, lifted: showActions)
         .overlay { sweepLayer.allowsHitTesting(false) }
         .contentShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+        .onTapGesture { if AlertSurfaceFit.tapOpens(depth: depth) { actions.open(item.id) } }
         .offset(y: showActions ? -2 : 0)
         .animation(reduceMotion ? AlertStyle.crossfade(true) : AlertStyle.stretch, value: settledLook)
         .animation(reduceMotion ? AlertStyle.crossfade(true) : AlertStyle.stretch, value: showActions)

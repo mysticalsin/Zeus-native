@@ -54,10 +54,12 @@ public enum AlertSurfaceFit {
         return max(0, capsuleWidth - used)
     }
 
+    /// Gaps in the row: icon, title, time, and when shown Open then Clear.
+    public static func rowTitleGaps(actionsVisible: Bool) -> Int { actionsVisible ? 4 : 2 }
+
     /// Width left for the row title after the icon, the time, and (when shown) Open and Clear.
     public static func rowTitleWidth(rowWidth: CGFloat, actionsVisible: Bool) -> CGFloat {
-        let gaps = actionsVisible ? 3 : 2
-        var used = rowInset * 2 + rowIcon + timeColumn + rowGap * CGFloat(gaps)
+        var used = rowInset * 2 + rowIcon + timeColumn + rowGap * CGFloat(rowTitleGaps(actionsVisible: actionsVisible))
         if actionsVisible { used += pageActionWidth() }
         return max(0, rowWidth - used)
     }
