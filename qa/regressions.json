@@ -9565,6 +9565,16 @@
         "file": "Tests/ZeusCoreTests/SceneSnapshotStoreTests.swift",
         "function": "aModelClearDoesNotRemoveUserOwnedObjects"
       }
+    },
+    {
+      "id": "REG-1104",
+      "failure": "Mouse-down on empty glass while a capturing whiteboard tool was armed entered drawing and stopped ignoring the mouse until the overlay was hidden or disarmed.",
+      "features": ["F09"],
+      "check": "portable-whiteboard-overlay",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WhiteboardOverlayTests.swift",
+        "function": "emptyGlassMouseDownWhileArmedStaysClickThroughUntilTheStrokeMoves"
+      }
     }
   ]
 }

@@ -722,6 +722,13 @@
       "scope": "t89u visual-scene JSON, validator, and reducer, plus a sample fake clock. No overlay, no TTS, no capture, no reference-recording parity."
     },
     {
+      "id": "portable-whiteboard-overlay",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "whiteboard-overlay",
+      "scope": "Glass whiteboard session: clear board fill, click-through except ink and the tool chip, reference tools, arc-length reveal, reduced motion, undo, persistence, and the overlay-local projection handed to the explanation scene. No native window, capture, speech clock, or device acceptance."
+    },
+    {
       "id": "native-ExplanationAudioTests",
       "kind": "native-fixture",
       "tier": "native-integration",
@@ -5546,6 +5553,21 @@
             {
               "file": "Tests/ZeusAppTests/ActCanopyGuardsTests.swift",
               "function": "driveApprovalCardKeepsFullStepsAlongsideChangePreview"
+            }
+          ]
+        },
+        {
+          "id": "F09.whiteboard-overlay",
+          "check": "portable-whiteboard-overlay",
+          "acceptance": "Empty glass stays click-through while a capturing tool is armed. Mouse-down on that glass does not enter drawing or accept clicks until the pointer travels into a stroke. A click that does not move leaves the glass armed and click-through. Text still places on mouse-up.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/WhiteboardOverlayTests.swift",
+              "function": "glassBoardHasNoFillAndEmptySpacePassesClicks"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WhiteboardOverlayTests.swift",
+              "function": "emptyGlassMouseDownWhileArmedStaysClickThroughUntilTheStrokeMoves"
             }
           ]
         }
