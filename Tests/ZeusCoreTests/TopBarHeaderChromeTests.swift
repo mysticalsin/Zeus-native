@@ -48,7 +48,42 @@ struct TopBarHeaderChromeTests {
         let short = CGRect(x: 0, y: 0, width: 1280, height: 500)
         let squeezed = SettingsWindowPlacement.origin(size: size, visible: short, topOffset: 0, notchBand: 6)
         #expect(SettingsWindowPlacement.closeIsBelowNotch(origin: squeezed, height: size.height, visible: short, topOffset: 0, notchBand: 6))
+        #expect(SettingsWindowPlacement.closeIsReachable(origin: squeezed, windowSize: size, visible: short, topOffset: 0, notchBand: 6))
         let safeTop = short.maxY - SettingsWindowPlacement.clearance(topOffset: 0, notchBand: 6)
         #expect(abs(Double(squeezed.y + size.height - safeTop)) < 0.01)
+
+        // Wider than the screen: clamping keeps the left edge and Close button inside the visible frame.
+        let narrow = CGRect(x: 0, y: 0, width: 800, height: 1200)
+        let parked = SettingsWindowPlacement.origin(size: size, visible: narrow, topOffset: 0, notchBand: 6)
+        #expect(parked.x == narrow.minX)
+        #expect(SettingsWindowPlacement.closeIsReachable(origin: parked, windowSize: size, visible: narrow, topOffset: 0, notchBand: 6))
+    }
+
+    @Test func headerGlyphsAndSidebarIdentityClearTheirChromeBounds() {
+        #expect(TopBarHeaderChrome.Control.settings.glyph == TopBarHeaderChrome.Glyph(pointSize: 13, opticalY: 0.5))
+        #expect(TopBarHeaderChrome.Control.close.glyph == TopBarHeaderChrome.Glyph(pointSize: 11, opticalY: 0.25))
+        #expect(TopBarHeaderChrome.Control.more.glyph == TopBarHeaderChrome.Glyph(pointSize: 13, opticalY: -1))
+        for control in TopBarHeaderChrome.Control.allCases {
+            #expect(abs(control.glyph.opticalY) <= 1.5)
+            #expect(TopBarHeaderChrome.glyphFits(control.glyph))
+        }
+        #expect(TopBarHeaderChrome.focusRingFits())
+        #expect(TopBarHeaderChrome.rimWidth == 1)
+        #expect(TopBarHeaderChrome.inkOpacity == 0.85)
+
+        #expect(SettingsWindowPlacement.bandHeight == 40)
+        #expect(SettingsWindowPlacement.identityClearsBand(originY: SettingsWindowPlacement.mascotY))
+        #expect(SettingsWindowPlacement.identityClearsBand(originY: SettingsWindowPlacement.wordmarkY))
+        #expect(SettingsWindowPlacement.intersectsClose(CGRect(x: 0, y: 0, width: 1080, height: 780)))
+
+        let window = CGSize(width: 1080, height: 780)
+        let frames = SettingsWindowPlacement.buttonFrames(in: window)
+        #expect(frames.count == 3)
+        #expect(frames[0] == SettingsWindowPlacement.closeFrame)
+        #expect(SettingsWindowPlacement.yields(point: CGPoint(x: 24, y: 24), frames: frames))
+        #expect(!SettingsWindowPlacement.yields(point: CGPoint(x: 50, y: 72), frames: frames))
+        #expect(SettingsWindowPlacement.yields(viewPoint: CGPoint(x: 24, y: 756), viewSize: window))
+        #expect(!SettingsWindowPlacement.yields(viewPoint: CGPoint(x: 50, y: 708), viewSize: window))
+        #expect(SettingsWindowPlacement.buttonFrames(in: CGSize(width: 40, height: 20)).isEmpty)
     }
 }

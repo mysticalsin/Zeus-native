@@ -158,7 +158,7 @@ final class GlanceSettingsWindowController: NSObject, NSWindowDelegate {
             window.isReleasedWhenClosed = false
             window.title = "Zeus Settings"
             window.delegate = self
-            let hosting = NSHostingView(rootView: GlanceSettingsRoot(navigation: navigation, context: context))
+            let hosting = SettingsChromeHostingView(rootView: GlanceSettingsRoot(navigation: navigation, context: context))
             hosting.sizingOptions = []
             window.contentView = hosting
             window.setFrame(NSRect(origin: .zero, size: GS.size), display: false)
@@ -216,6 +216,25 @@ final class GlanceSettingsWindowController: NSObject, NSWindowDelegate {
     }
 }
 
+/// The glass runs under the traffic lights. Clicks on those lights belong to the window buttons,
+/// not to the SwiftUI fill that covers the band. Live buttons win when AppKit has placed them
+/// a point or two off the measured frames.
+final class SettingsChromeHostingView<Content: View>: NSHostingView<Content> {
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        if SettingsWindowPlacement.yields(viewPoint: point, viewSize: bounds.size) { return nil }
+        if let window {
+            let inWindow = convert(point, to: nil)
+            let slop = SettingsWindowPlacement.liveButtonSlop
+            for kind in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+                guard let button = window.standardWindowButton(kind) else { continue }
+                let frame = button.convert(button.bounds, to: nil).insetBy(dx: -slop, dy: -slop)
+                if frame.contains(inWindow) { return nil }
+            }
+        }
+        return super.hitTest(point)
+    }
+}
+
 struct GlanceSettingsRoot: View {
     let navigation: GSNavigation
     let context: GSContext
@@ -247,8 +266,10 @@ struct GSSidebar: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            MascotTile(pose: .idle, side: 48, animated: false).offset(x: 26, y: 48)
-            Text("Zeus").font(GS.wordmark).tracking(-1.6).foregroundStyle(GS.text).offset(x: 90, y: 51)
+            MascotTile(pose: .idle, side: SettingsWindowPlacement.mascotSide, animated: false)
+                .offset(x: SettingsWindowPlacement.mascotX, y: SettingsWindowPlacement.mascotY)
+            Text("Zeus").font(GS.wordmark).tracking(-1.6).foregroundStyle(GS.text)
+                .offset(x: SettingsWindowPlacement.wordmarkX, y: SettingsWindowPlacement.wordmarkY)
                 .accessibilityAddTraits(.isHeader)
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(GSSection.Group.allCases, id: \.self) { group in

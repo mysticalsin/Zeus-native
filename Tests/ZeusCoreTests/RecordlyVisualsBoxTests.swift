@@ -34,7 +34,7 @@ struct RecordlyVisualsBoxTests {
         #expect(tokens.liveFrameOpacity == 0)
         #expect(tokens.ambientGlow == 0.2)
         #expect(tokens.buttonCorner == 0.5)
-        #expect(!tokens.showsLiveCapsule)
+        #expect(tokens.showsLiveCapsule)
         #expect(!tokens.showsMeters)
         #expect(!tokens.showsCountdownNumeral)
         #expect(!tokens.previewInteractive)

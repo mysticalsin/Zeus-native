@@ -194,8 +194,9 @@ final class ScrubState {
     var fraction: Double?
 }
 
-/// A thin progress bar. Give it `onSeek` and it becomes a scrubber: press or drag anywhere on it
-/// and the bar follows the pointer; the seek is sent when the pointer is released.
+/// A thin progress bar. Give it `onSeek` and it becomes a scrubber: the playhead stays visible
+/// before the drag, press or drag anywhere on it and the bar follows the pointer; the seek is sent
+/// when the pointer is released.
 /// Sixteen-step level bar for volume, brightness and keyboard backlight HUD cues.
 struct HUDSegmentBar: View {
     let fraction: Double
@@ -225,16 +226,18 @@ struct ProgressLine: View {
         let scrub = ScrubState.shared
         let dragging = onSeek != nil ? scrub.fraction : nil
         let shown = min(max(dragging ?? fraction, 0), 1)
+        let seekable = onSeek != nil
         GeometryReader { proxy in
-            let barHeight: CGFloat = dragging == nil ? 3 : 5
+            let barHeight = CGFloat(PlayheadAffordance.barHeight(seekable: seekable))
+            let knob = CGFloat(PlayheadAffordance.knob)
             ZStack(alignment: .leading) {
                 Capsule().fill(Color.white.opacity(0.12)).frame(height: barHeight)
                 Capsule().fill(tint).frame(width: proxy.size.width * shown, height: barHeight)
                     .shadow(color: tint.opacity(0.6), radius: 3)
-                if dragging != nil {
-                    Circle().fill(Color.white).frame(width: 11, height: 11)
+                if PlayheadAffordance.showsKnob(seekable: seekable) {
+                    Circle().fill(Color.white).frame(width: knob, height: knob)
                         .shadow(color: .black.opacity(0.4), radius: 2)
-                        .offset(x: min(max(proxy.size.width * shown - 5.5, 0), proxy.size.width - 11))
+                        .offset(x: CGFloat(PlayheadAffordance.knobOrigin(fraction: shown, width: proxy.size.width)))
                 }
             }
             .frame(maxHeight: .infinity)
@@ -247,12 +250,13 @@ struct ProgressLine: View {
                     onSeek?(end)
                 })
         }
-        .frame(height: onSeek == nil ? 3 : 22)
+        .frame(height: seekable ? 22 : 3)
         .animation(Motion.reduced ? nil : .easeOut(duration: 0.12), value: dragging == nil)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(onSeek == nil ? "Progress" : "Playback position")
+        .accessibilityLabel(seekable ? "Playback position" : "Progress")
         .accessibilityValue("\(Int(shown * 100)) percent")
-        .accessibilityIdentifier(onSeek == nil ? "progress.line" : "music.scrub")
+        .accessibilityHint(seekable ? "Drag to move through the track." : "")
+        .accessibilityIdentifier(seekable ? "music.scrub" : "progress.line")
         .accessibilityAdjustableAction { direction in
             guard let onSeek else { return }
             onSeek(min(max(fraction + (direction == .increment ? 0.05 : -0.05), 0), 1))
@@ -287,6 +291,7 @@ struct TopBarHeader: View {
     let notchWidth: CGFloat
     let height: CGFloat
     @Namespace private var pill
+    @FocusState private var focusedChrome: TopBarHeaderChrome.Control?
     private var reduceMotion: Bool { Motion.reduced }
 
     /// One glass capsule under the notch row. Icons share it (#944) and the spare width is split
@@ -342,7 +347,6 @@ struct TopBarHeader: View {
             }
         }
         .padding(.horizontal, GlanceTopBar.capsuleInset.width)
-        .padding(.vertical, GlanceTopBar.capsuleInset.height)
         .frame(maxWidth: maxWidth, alignment: .leading)
         .frame(height: GlanceTopBar.tabRowHeight)
         .background(Capsule().fill(GlanceTint.capsule))
@@ -359,6 +363,7 @@ struct TopBarHeader: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 content()
             }
+            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
         }
     }
 
@@ -395,15 +400,27 @@ struct TopBarHeader: View {
     }
 
     private func headerCircleButton(_ control: TopBarHeaderChrome.Control, size: CGFloat = GlanceTopBar.moreSize) -> some View {
-        Button { perform(control) } label: {
+        let glyph = control.glyph
+        return Button { perform(control) } label: {
             Image(systemName: control.symbol)
-                .font(.system(size: control == .more ? 12 : 11, weight: .bold))
-                .foregroundStyle(Color.white.opacity(0.85))
+                .font(.system(size: glyph.pointSize, weight: .bold))
+                .foregroundStyle(Color.white.opacity(TopBarHeaderChrome.inkOpacity))
+                .offset(y: glyph.opticalY)
                 .frame(width: size, height: size)
                 .background(Circle().fill(GlanceTint.more))
+                .overlay(Circle().strokeBorder(Color.white.opacity(TopBarHeaderChrome.rimOpacity), lineWidth: TopBarHeaderChrome.rimWidth))
+                .overlay {
+                    if focusedChrome == control {
+                        Circle()
+                            .strokeBorder(Color.white.opacity(TopBarHeaderChrome.focusRingOpacity), lineWidth: TopBarHeaderChrome.focusRingWidth)
+                            .padding(TopBarHeaderChrome.focusRingInset)
+                            .allowsHitTesting(false)
+                    }
+                }
                 .contentShape(Circle())
         }
         .buttonStyle(PressableStyle())
+        .focused($focusedChrome, equals: control)
         .help(control.title)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(control.title)
@@ -578,8 +595,9 @@ private struct StripIconButton: View {
                 }
             }
             // The layout offers the icon plus the gap after it. The pill stays on the ink; the
-            // rest of the slot is the hit target, including for the last icon.
+            // rest of the slot and vertical glass rim are the hit target, including for the last icon.
             .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, GlanceTopBar.capsuleInset.height)
             .contentShape(Rectangle())
         }
         .buttonStyle(PressableStyle())
@@ -817,6 +835,8 @@ struct TopBarPage: View {
     let topBar: TopBarModel
     let agentSummary: String
     let agents: AnyView
+    /// Fitted page height when the open island yields room for a hardware-notch drop and approval.
+    var pageFrameHeight: CGFloat? = nil
     private var reduceMotion: Bool { Motion.reduced }
 
     var body: some View {
@@ -830,7 +850,9 @@ struct TopBarPage: View {
     }
 
     private var page: some View {
-        Group {
+        let naturalHeight = GlanceTopBar.pageHeight(home: topBar.selectedTab == .home)
+            + (topBar.selectedTab == .home ? topBar.homeExtraHeight : 0)
+        return Group {
             switch topBar.selectedTab {
             case .home:
                 VStack(spacing: HomeStrip.gap) {
@@ -866,7 +888,7 @@ struct TopBarPage: View {
             case .notifications: NotificationsPage(topBar: topBar, notifications: .shared)
             }
         }
-        .frame(height: GlanceTopBar.pageHeight(home: topBar.selectedTab == .home) + (topBar.selectedTab == .home ? topBar.homeExtraHeight : 0), alignment: .top)
+        .frame(height: pageFrameHeight ?? naturalHeight, alignment: .top)
     }
 }
 
@@ -939,7 +961,7 @@ struct MusicControls: View {
         let shown = NowPlayingDisplay.visibleControls(for: topBar.nowPlaying)
         // Until the player has answered, a mode control is drawn subdued; it still takes a press.
         let known = Theme.cloudPrimary
-        let unknown = Theme.cloudSecondary.opacity(0.5)
+        let unknown = Theme.cloudSecondary.opacity(ToggleOnLook.grayedOpacity)
         let isPlaying = topBar.nowPlaying?.isPlaying == true
         HStack(spacing: 8) {
             Spacer(minLength: 0)

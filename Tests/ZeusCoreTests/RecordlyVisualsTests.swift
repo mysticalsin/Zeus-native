@@ -5,7 +5,7 @@ import Testing
 @Suite("Recordly visuals")
 struct RecordlyVisualsTests {
     @Test func redFrameOnlyWhileCapturing() {
-        for phase in [RecordlyVisualPhase.idle, .countdown(3), .starting, .saved] {
+        for phase in [RecordlyVisualPhase.idle, .countdown(3), .saved] {
             #expect(RecordlyVisualTokens.tokens(for: phase).liveFrameOpacity == 0)
             #expect(!RecordlyVisualTokens.tokens(for: phase).showsLiveCapsule)
         }
@@ -14,6 +14,16 @@ struct RecordlyVisualsTests {
         #expect(recording.showsLiveCapsule)
         #expect(recording.showsMeters)
         #expect(recording.buttonCorner < RecordlyVisualTokens.tokens(for: .idle).buttonCorner)
+    }
+
+    @Test func startingShowsTheLiveCapsuleWithoutTheRedFrame() {
+        let starting = RecordlyVisualTokens.tokens(for: .starting)
+        #expect(starting.liveFrameOpacity == 0)
+        #expect(starting.showsLiveCapsule)
+        #expect(!starting.showsMeters)
+        let stopping = RecordlyVisualTokens.tokens(for: .stopping)
+        #expect(stopping.showsLiveCapsule)
+        #expect(!stopping.showsMeters)
     }
 
     @Test func countdownDimsPreviewSlightlyAndLocksIt() {

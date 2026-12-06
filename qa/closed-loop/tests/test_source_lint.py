@@ -1907,7 +1907,7 @@ PREFERRED_RECORD_MARKS = (
     "RecordlyCaptureChrome.gridIdentifier",
     "RecordlyCaptureChrome.detailIdentifier",
     "RecordlyCaptureChrome.controlIdentifier",
-    "RecordlyCaptureChrome.column(running:",
+    "RecordlyCaptureChrome.column(for:",
     "RecordlyCaptureChrome.result(editorOpen:",
     "RecordlyCaptureChrome.headline(",
     "RecordlyCaptureChrome.press(",
@@ -1959,8 +1959,28 @@ class HeaderAndMonitorPreviewLint(unittest.TestCase):
         self.assertIn("TopBarHeaderChrome.placement", block)
         self.assertIn("topBar.openSettings()", block)
         self.assertIn("NotchControllerBridge.dismissExplicitly()", block)
+        self.assertIn("MoreMenu.show(topBar: topBar)", block)
+        self.assertIn("control.glyph", block)
+        self.assertIn("glyph.opticalY", block)
+        self.assertIn("TopBarHeaderChrome.rimWidth", block)
+        self.assertIn("TopBarHeaderChrome.focusRingInset", block)
+        self.assertIn("scrollBounceBehavior(.basedOnSize, axes: .horizontal)", block)
         settings = (APP / "Settings/GlanceSettingsWindow.swift").read_text(encoding="utf-8")
         self.assertIn("SettingsWindowPlacement.origin", settings)
+        self.assertIn("SettingsChromeHostingView", settings)
+        self.assertIn("standardWindowButton", settings)
+        self.assertIn("SettingsWindowPlacement.yields", settings)
+        self.assertIn("SettingsWindowPlacement.mascotY", settings)
+        self.assertIn("SettingsWindowPlacement.wordmarkY", settings)
+        host = settings[settings.index("final class SettingsChromeHostingView"): settings.index("struct GlanceSettingsRoot")]
+        self.assertIn("return nil", host)
+        notch = (APP / "Notch/NotchView.swift").read_text(encoding="utf-8")
+        self.assertIn("OpenCapsuleClearance.measure", notch)
+        self.assertIn("fit.drop", notch)
+        self.assertIn("fit.pageFrameHeight", notch)
+        self.assertIn("RecordlyCaptureChrome.column(for:", page)
+        self.assertIn("SurfaceAffordance.spoken", page)
+        self.assertIn("SurfaceAffordance.fill", page)
 
 
 if __name__ == "__main__":

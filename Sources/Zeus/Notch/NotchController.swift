@@ -621,7 +621,8 @@ final class NotchController {
             let size: CGSize
             if topBar != nil {
                 size = NotchView.topBarPanelSize(barHeight: barHeight, hasApproval: model.approval != nil,
-                                                 extra: model.approval?.extraHeight ?? 0, home: topBar?.selectedTab == .home,
+                                                 extra: model.approval?.extraHeight(barHeight: barHeight) ?? 0,
+                                                 home: topBar?.selectedTab == .home,
                                                  homeStrip: topBar?.homeExtraHeight ?? 0,
                                                  footprint: footprint, screenHeight: screen.frame.height)
             } else {

@@ -63,4 +63,34 @@ struct OpenPanelFitTests {
             #expect(!SelectedPanelSurface.usesHomeGray(tab))
         }
     }
+
+    @Test func anApprovalShrinksThePageBeforeYieldingTheNotchDropAndStaysInsideTheWindow() {
+        let macBook: CGFloat = 982
+        let tallWithApproval = OpenCapsuleClearance.measure(
+            screenHeight: macBook, hardwareNotch: true, home: false, hasApproval: true)
+        #expect(tallWithApproval.drop == 20)
+        #expect(tallWithApproval.pageShrink > 0)
+        #expect(tallWithApproval.pageFrameHeight >= OpenCapsuleClearance.minimumPageFrame)
+        #expect(tallWithApproval.panelHeight <= GlanceTopBar.windowHeight)
+        #expect(tallWithApproval.capsuleTop == GlanceTopBar.tabRowTop + tallWithApproval.drop)
+        #expect(tallWithApproval.pageTop == GlanceTopBar.cardTop + tallWithApproval.drop)
+
+        let hugeApproval = OpenCapsuleClearance.measure(
+            screenHeight: macBook, hardwareNotch: true, home: false, hasApproval: true, approvalDetail: 120)
+        #expect(hugeApproval.panelHeight <= GlanceTopBar.windowHeight)
+        #expect(hugeApproval.pageFrameHeight == OpenCapsuleClearance.minimumPageFrame)
+
+        let home = OpenCapsuleClearance.measure(
+            screenHeight: macBook, hardwareNotch: true, home: true, hasApproval: true, homeStrip: 24)
+        #expect(home.drop == 20)
+        #expect(home.pageShrink == 0)
+        #expect(home.pageFrameHeight == GlanceTopBar.pageHeight(home: true) + 24)
+        #expect(home.panelHeight <= GlanceTopBar.windowHeight)
+
+        let plain = OpenCapsuleClearance.measure(
+            screenHeight: macBook, hardwareNotch: false, home: false, hasApproval: true)
+        #expect(plain.drop == 0)
+        #expect(plain.pageShrink == 0)
+        #expect(plain.panelHeight <= GlanceTopBar.windowHeight)
+    }
 }

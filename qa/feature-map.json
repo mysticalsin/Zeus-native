@@ -3731,14 +3731,6 @@
             {
               "file": "Tests/ZeusCoreTests/DriveTypingFlowTests.swift",
               "function": "focusDriftBetweenChunksStopsBeforeWritingIntoTheNewField"
-            },
-            {
-              "file": "Tests/ZeusCoreTests/ExplanationCardPlacementTests.swift",
-              "function": "cardPlacementStaysBelowTheOpenHomePanelAndALoweredNotch"
-            },
-            {
-              "file": "Tests/ZeusCoreTests/ExplanationCardPlacementTests.swift",
-              "function": "overlayRenderBudgetIsCappedAndDoesNotSweepOrMultisample"
             }
           ],
           "id": "F09.2"
@@ -4433,6 +4425,14 @@
             {
               "file": "Tests/ZeusCoreTests/ExplanationCardPlacementTests.swift",
               "function": "cardContentReportsWorldAndCaptionSizeForPlacement"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplanationCardPlacementTests.swift",
+              "function": "cardPlacementStaysBelowTheOpenHomePanelAndALoweredNotch"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplanationCardPlacementTests.swift",
+              "function": "overlayRenderBudgetIsCappedAndDoesNotSweepOrMultisample"
             },
             {
               "file": "Tests/ZeusCoreTests/ExplanationPlaybackTests.swift",
@@ -8697,13 +8697,25 @@
             {
               "file": "Tests/ZeusCoreTests/OpenPanelFitTests.swift",
               "function": "musicAndTheTrailingDailyPagesUseHomesGrayedPanel"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/OpenPanelFitTests.swift",
+              "function": "anApprovalShrinksThePageBeforeYieldingTheNotchDropAndStaysInsideTheWindow"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/RecordButtonAffordanceTests.swift",
+              "function": "aGrayedIdleButtonMatchesMusicSelectionAndDoesNotMove"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/RecordButtonAffordanceTests.swift",
+              "function": "theCaptureControlAndMusicUnknownModeReadTheSameGray"
             }
           ]
         },
         {
           "id": "F12.header-chrome",
           "check": "portable-recordly-geometry",
-          "acceptance": "Settings and Close stay inside the open notch at a full hit size, including beside the widest earbud readout, and the Settings window's close button stays below the notch band.",
+          "acceptance": "Settings and Close stay inside the open notch at a full hit size with optical glyph alignment and focus ring clearance, the Settings window's close button stays below the notch band and yields traffic-light hits, and Music/Record share one neutral surface affordance.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/TopBarHeaderChromeTests.swift",
@@ -8712,6 +8724,22 @@
             {
               "file": "Tests/ZeusCoreTests/TopBarHeaderChromeTests.swift",
               "function": "settingsWindowCloseStaysBelowTheNotch"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TopBarHeaderChromeTests.swift",
+              "function": "headerGlyphsAndSidebarIdentityClearTheirChromeBounds"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SurfaceAffordanceTests.swift",
+              "function": "selectedFillIsTheTopBarCapsule"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SurfaceAffordanceTests.swift",
+              "function": "recordingRedIsOnlyTheLiveStopSquare"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SurfaceAffordanceTests.swift",
+              "function": "aSeekableLineShowsThePlayhead"
             }
           ]
         }

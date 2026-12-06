@@ -207,9 +207,10 @@ GROUPS = {
              "Recordly/RecordlyEditOps.swift", "Recordly/RecordlyMonitorPreview.swift",
              "Present/CoordinateMapper.swift", "Overlay/GuidanceCoordinateContract.swift",
              "TopBar/MotionTokens.swift", "TopBar/GlanceTopBar.swift",
-             "TopBar/TopBarHeaderChrome.swift", "TopBar/SettingsWindowPlacement.swift"),
+             "TopBar/TopBarHeaderChrome.swift", "TopBar/SettingsWindowPlacement.swift",
+             "TopBar/SurfaceAffordance.swift"),
         tests("RecordlyCursorFollowTests", "RecordlyExportPlanTests", "Wave4RecordlyEditTests",
-              "RecordlyMonitorPreviewTests", "TopBarHeaderChromeTests"),
+              "RecordlyMonitorPreviewTests", "TopBarHeaderChromeTests", "SurfaceAffordanceTests"),
     ),
     "pointing": (
         core("Explanation/ExplanationProtocol.swift", "Explanation/ExplanationReducer.swift",

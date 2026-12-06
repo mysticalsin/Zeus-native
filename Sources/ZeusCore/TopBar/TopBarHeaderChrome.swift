@@ -54,6 +54,43 @@ public enum TopBarHeaderChrome {
             case .more: "notch.more"
             }
         }
+
+        /// Point size and a vertical nudge. Positive moves the ink down, onto the circle's centre.
+        public var glyph: Glyph {
+            switch self {
+            case .settings: Glyph(pointSize: 13, opticalY: 0.5)
+            case .close: Glyph(pointSize: 11, opticalY: 0.25)
+            case .more: Glyph(pointSize: 13, opticalY: -1)
+            }
+        }
+    }
+
+    public struct Glyph: Equatable, Sendable {
+        public var pointSize: CGFloat
+        /// Positive moves the ink down.
+        public var opticalY: CGFloat
+
+        public init(pointSize: CGFloat, opticalY: CGFloat) {
+            self.pointSize = pointSize
+            self.opticalY = opticalY
+        }
+    }
+
+    /// Constant visual chrome tokens for the trailing Settings, Close, and More circles.
+    public static let rimWidth: CGFloat = 1
+    public static let rimOpacity: Double = 0.16
+    public static let inkOpacity: Double = 0.85
+    public static let focusRingInset: CGFloat = 3
+    public static let focusRingWidth: CGFloat = 1.5
+    public static let focusRingOpacity: Double = 0.85
+
+    /// The glyph, after its nudge, stays inside the hit with a margin the focus ring can use.
+    public static func glyphFits(_ glyph: Glyph, hit: CGFloat = GlanceTopBar.moreSize) -> Bool {
+        abs(glyph.opticalY) + glyph.pointSize / 2 <= hit / 2 - (focusRingInset + focusRingWidth)
+    }
+
+    public static func focusRingFits(hit: CGFloat = GlanceTopBar.moreSize) -> Bool {
+        focusRingInset >= rimWidth && focusRingInset + focusRingWidth < hit / 2
     }
 
     public struct Placement: Equatable, Sendable {

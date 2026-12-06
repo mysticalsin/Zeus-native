@@ -10456,6 +10456,66 @@
         "file": "Tests/ZeusCoreTests/PostTaskStatusClearTests.swift",
         "function": "stuckChromeWaitsOutAFlightThenClearsPlaying"
       }
+    },
+    {
+      "id": "REG-1476",
+      "failure": "A disabled Record shutter button used an ad-hoc white opacity and still moved on press/hover instead of sharing Music's grayed selection affordance and staying still.",
+      "features": [
+        "F12"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/RecordButtonAffordanceTests.swift",
+        "function": "aGrayedIdleButtonMatchesMusicSelectionAndDoesNotMove"
+      }
+    },
+    {
+      "id": "REG-1477",
+      "failure": "Record chips and source tiles used recording red or mismatched accent glows instead of sharing the neutral SurfaceAffordance capsule, or a seekable Music progress line hid its playhead knob.",
+      "features": [
+        "F12"
+      ],
+      "check": "portable-recordly-geometry",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/SurfaceAffordanceTests.swift",
+        "function": "recordingRedIsOnlyTheLiveStopSquare"
+      }
+    },
+    {
+      "id": "REG-1478",
+      "failure": "Record's Starting and Saving phases stayed on the setup options column instead of transitioning quietly to the live feedback capsule.",
+      "features": [
+        "F12"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/RecordlyRecordNavigationTests.swift",
+        "function": "runningReplacesOptionsWithLiveFeedback"
+      }
+    },
+    {
+      "id": "REG-1479",
+      "failure": "The Settings window's full-size SwiftUI glass swallowed traffic-light clicks, or Settings/Close/More glyphs drifted off optical center in the open notch header.",
+      "features": [
+        "F12"
+      ],
+      "check": "portable-recordly-geometry",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/TopBarHeaderChromeTests.swift",
+        "function": "headerGlyphsAndSidebarIdentityClearTheirChromeBounds"
+      }
+    },
+    {
+      "id": "REG-1480",
+      "failure": "An open approval on a hardware-notched display pushed the tall top bar panel past the 470pt notch window instead of shrinking the page frame first down to 180pt.",
+      "features": [
+        "F12"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/OpenPanelFitTests.swift",
+        "function": "anApprovalShrinksThePageBeforeYieldingTheNotchDropAndStaysInsideTheWindow"
+      }
     }
   ]
 }

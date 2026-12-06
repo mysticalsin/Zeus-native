@@ -29,6 +29,66 @@ public enum OpenCapsuleClearance {
         return drop(screenHeight: screenHeight, hardwareNotch: hardware, reservedHeight: reservedHeight)
     }
 
+    /// The tall page can shrink to this and still show its footer. Home's own page is shorter and is left alone.
+    public static let minimumPageFrame: CGFloat = 180
+
+    public struct Measure: Equatable, Sendable {
+        /// How far the capsule and the page move down from the measured row.
+        public var drop: CGFloat
+        /// The open body, from the top of the screen. Never taller than the notch window.
+        public var panelHeight: CGFloat
+        /// The page frame after it has given up space for the drop.
+        public var pageFrameHeight: CGFloat
+        /// The capsule's top, from the top of the screen.
+        public var capsuleTop: CGFloat
+        /// The page's top. The gap under the capsule is the measured one.
+        public var pageTop: CGFloat
+        /// How much of the page was given up so the capsule could keep its drop.
+        public var pageShrink: CGFloat
+
+        public init(drop: CGFloat, panelHeight: CGFloat, pageFrameHeight: CGFloat,
+                    capsuleTop: CGFloat, pageTop: CGFloat, pageShrink: CGFloat) {
+            self.drop = drop
+            self.panelHeight = panelHeight
+            self.pageFrameHeight = pageFrameHeight
+            self.capsuleTop = capsuleTop
+            self.pageTop = pageTop
+            self.pageShrink = pageShrink
+        }
+    }
+
+    /// Fits the open island inside the 470 pt window on a hardware notch: the page gives up height
+    /// first (down to `minimumPageFrame`) so the capsule keeps its clearance; only then does the drop yield.
+    public static func measure(screenHeight: CGFloat, hardwareNotch: Bool, home: Bool, hasApproval: Bool = false,
+                               approvalDetail: CGFloat = 0, homeStrip: CGFloat = 0) -> Measure {
+        let detail = approvalDetail.isFinite ? max(0, approvalDetail) : 0
+        let strip = home && homeStrip.isFinite ? max(0, homeStrip) : 0
+        let extra = (hasApproval ? 126 + detail + 8 : 0) + strip
+        let base = GlanceTopBar.bodyHeight(home: home, extra: extra)
+        let pageNatural = GlanceTopBar.pageHeight(home: home) + strip
+        let ideal = drop(screenHeight: screenHeight, hardwareNotch: hardwareNotch)
+        let overflow = max(0, base + ideal - GlanceTopBar.windowHeight)
+        let shrinkRoom = max(0, pageNatural - minimumPageFrame)
+        let pageShrink = min(overflow, shrinkRoom)
+        let fittedDrop = max(0, ideal - (overflow - pageShrink))
+        let panel = min(GlanceTopBar.windowHeight, max(0, base - pageShrink + fittedDrop))
+        return Measure(
+            drop: fittedDrop,
+            panelHeight: panel,
+            pageFrameHeight: max(0, pageNatural - pageShrink),
+            capsuleTop: GlanceTopBar.tabRowTop + fittedDrop,
+            pageTop: GlanceTopBar.cardTop + fittedDrop,
+            pageShrink: pageShrink)
+    }
+
+    public static func measure(screenHeight: CGFloat, footprint: NotchFootprint?, home: Bool, hasApproval: Bool = false,
+                               approvalDetail: CGFloat = 0, homeStrip: CGFloat = 0) -> Measure {
+        let hardware: Bool
+        if case .hardware = footprint { hardware = true } else { hardware = false }
+        return measure(screenHeight: screenHeight, hardwareNotch: hardware, home: home,
+                       hasApproval: hasApproval, approvalDetail: approvalDetail, homeStrip: homeStrip)
+    }
+
     /// Where the capsule starts, measured from the top of the screen.
     public static func tabRowTop(screenHeight: CGFloat, hardwareNotch: Bool) -> CGFloat {
         GlanceTopBar.tabRowTop + drop(screenHeight: screenHeight, hardwareNotch: hardwareNotch)
