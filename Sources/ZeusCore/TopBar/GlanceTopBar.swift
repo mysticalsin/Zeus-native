@@ -37,8 +37,31 @@ public enum GlanceTopBar {
     public static let maxTabs = 14
     /// Space after the "more" circle, to the body's right edge.
     public static let rowTrailing: CGFloat = 13
-    /// Width the capsule may take: the body less its left inset, the more circle and the right inset.
+    /// Width the capsule may take beside one trailing circle: the body less its left inset, that circle and the right inset.
     public static var rowRoom: CGFloat { bodyWidth - tabRowInset - rowTrailing - moreSize }
+    /// The open header's content width: the body less the left inset and the trailing inset. Settings, Close and More live here.
+    public static var headerContentWidth: CGFloat { bodyWidth - tabRowInset - rowTrailing }
+
+    /// Settings, Close and More: three circles and the two gaps between them.
+    public static func headerControlClusterWidth(circle: CGFloat, spacing: CGFloat) -> CGFloat {
+        let size = max(0, circle)
+        let gap = max(0, spacing)
+        return size * 3 + gap * 2
+    }
+
+    /// Room left for the tab capsule after Settings, Close and More (and an optional earbuds pill).
+    /// The open Home path uses this so those controls stay inside the body instead of being pushed past the hit shape.
+    public static func capsuleBudget(circle: CGFloat, clusterSpacing: CGFloat, outerSpacing: CGFloat, earbudsWidth: CGFloat = 0) -> CGFloat {
+        let cluster = headerControlClusterWidth(circle: circle, spacing: clusterSpacing)
+        let earbuds = max(0, earbudsWidth)
+        let gaps = max(0, outerSpacing) * (earbuds > 0 ? 2 : 1)
+        return max(0, headerContentWidth - cluster - gaps - earbuds)
+    }
+
+    /// Settings, Close and More fit on the open header, with at least the selected Home pill left for the tabs.
+    public static func homeHeaderControlsFit(circle: CGFloat, clusterSpacing: CGFloat, outerSpacing: CGFloat, earbudsWidth: CGFloat = 0) -> Bool {
+        capsuleBudget(circle: circle, clusterSpacing: clusterSpacing, outerSpacing: outerSpacing, earbudsWidth: earbudsWidth) >= selectedPill.width
+    }
     /// Glance's 12.5 pt tab label, per character (its "Home" is 35 pt): a safe over-estimate.
     public static let labelCharWidth: CGFloat = 8.75
 

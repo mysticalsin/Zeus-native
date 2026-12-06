@@ -1903,5 +1903,42 @@ class SpokenProbeChromeLint(unittest.TestCase):
         self.assertEqual(spoken_probe_offenders(kept), [])
 
 
+def open_home_control_problems(header, panel, record):
+    """The open Home header keeps Settings and Close inside the shared budget, and a monitor click opens the still."""
+    problems = []
+    for needle in (
+        "GlanceTopBar.capsuleBudget(",
+        "GlanceTopBar.headerContentWidth",
+        'identifier: "notch.settings"',
+        'identifier: "notch.close"',
+        "topBar.openSettings()",
+        "NotchControllerBridge.dismissExplicitly()",
+        ".layoutPriority(2)",
+    ):
+        if needle not in header:
+            problems.append(f"header missing {needle}")
+    if "TopBarHeader(" not in panel or ".zIndex(1)" not in panel:
+        problems.append("open panel does not keep the header above the page")
+    for needle in (
+        "navigation.click(",
+        "RecordlyMonitorPreview",
+        'accessibilityIdentifier("record.detail")',
+        'accessibilityIdentifier("record.preview")',
+        'accessibilityIdentifier("record.back")',
+    ):
+        if needle not in record:
+            problems.append(f"record page missing {needle}")
+    return problems
+
+
+class OpenHomeHeaderAndMonitorPreviewLint(unittest.TestCase):
+    def test_open_home_keeps_settings_and_close_and_monitor_preview(self):
+        header = (APP / "TopBar/TopBarViews.swift").read_text(encoding="utf-8")
+        panel = (APP / "Notch/NotchView.swift").read_text(encoding="utf-8")
+        record = (APP / "Recordly/RecordlyPage.swift").read_text(encoding="utf-8")
+        self.assertEqual(open_home_control_problems(header, panel, record), [])
+        self.assertTrue(open_home_control_problems("struct TopBarHeader {}", "struct NotchView {}", "struct RecordlyPage {}"))
+
+
 if __name__ == "__main__":
     unittest.main()

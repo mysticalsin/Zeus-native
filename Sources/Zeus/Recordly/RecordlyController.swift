@@ -593,6 +593,32 @@ final class RecordlyController {
         sourcePicker.selectionIntent == intent && sourcePicker.canStart
     }
 
+    /// Whether a setup preview can still show this source. A catalog that is reloading stays available,
+    /// so a refresh never throws the person back to the grid. A display that was unplugged does not.
+    func sourceIsAvailable(_ intent: RecordlySourceSelection.SelectionIntent) -> Bool {
+        switch intent {
+        case .display(let id):
+            return displays.contains { $0.id == id }
+        case .window(let number, let token):
+            if case .loading(_) = pickerState { return true }
+            return catalogWindows.contains { $0.number == number && $0.identityToken == token && $0.isPresent }
+        case .region:
+            return false
+        }
+    }
+
+    /// Windows from the current or last catalog. Empty while the list has never loaded.
+    var catalogWindows: [RecordlySourceSelection.CatalogSnapshot.Window] {
+        switch pickerState {
+        case .loaded(let snapshot, _): snapshot.windows
+        case .stale(let snapshot, _, _): snapshot?.windows ?? []
+        case .notLoaded: []
+        case .loading(_): []
+        case .denied(_): []
+        case .failed(_): []
+        }
+    }
+
     func exclusions() -> RecordlyCaptureExclusions {
         let store = SettingsStore.shared
         return RecordlyCaptureExclusions.fromScreenSharePolicy(

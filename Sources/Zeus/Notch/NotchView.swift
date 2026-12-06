@@ -900,6 +900,7 @@ private struct TopBarPanelBody: View {
                              notchWidth: notchWidth, height: barHeight)
                     .padding(.leading, GlanceTopBar.tabRowInset)
                     .padding(.trailing, GlanceTopBar.rowTrailing)
+                    .zIndex(1)
                 Color.clear.frame(height: GlanceTopBar.cardTop - GlanceTopBar.tabRowTop - GlanceTopBar.tabRowHeight)
                 VStack(alignment: .leading, spacing: 8) {
                     if let approval = model.approval {
@@ -911,6 +912,8 @@ private struct TopBarPanelBody: View {
                     TopBarPage(topBar: topBar, agentSummary: summary, agents: AnyView(agents))
                 }
                 .padding(.horizontal, GlanceTopBar.cardInset)
+                .clipped()
+                .zIndex(0)
             }
         }
     }
