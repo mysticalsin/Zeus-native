@@ -432,6 +432,13 @@
       "scope": "CPU, memory and battery rows taken from a meter reading. No live sample, graph, GPU, fan or network."
     },
     {
+      "id": "portable-menu-bar-patterns",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "menu-bar-patterns",
+      "scope": "Mixer, monitor, switcher and the one Zeus menu-bar shell. No device write, machine sample, window capture, second status item, or separate program."
+    },
+    {
       "id": "portable-display-desk",
       "kind": "portable",
       "tier": "contract",
@@ -2154,6 +2161,37 @@
             {
               "file": "Tests/ZeusCoreTests/MachineGlanceTests.swift",
               "function": "aMissingSampleStaysUnavailable"
+            }
+          ]
+        },
+        {
+          "id": "F03.menu-bar-patterns",
+          "check": "portable-menu-bar-patterns",
+          "acceptance": "Mixer, monitor and switcher share the one Zeus menu-bar icon. An unconfirmed mute is not called muted, and a level is shown without being written. The monitor is CPU, memory and battery. A hidden app is not a switcher row. A second icon, a digest row and a separate program are refused. A QA startup keeps the bare icon.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/MenuBarPatternsTests.swift",
+              "function": "anUnconfirmedMuteIsNotCalledMuted"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MenuBarPatternsTests.swift",
+              "function": "theMonitorRowsStayCpuMemoryAndBattery"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MenuBarPatternsTests.swift",
+              "function": "aHiddenAppIsNotASwitcherRow"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MenuBarPatternsTests.swift",
+              "function": "aSecondIconIsRefused"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MenuBarPatternsTests.swift",
+              "function": "aQaStartupKeepsTheBareIcon"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MenuBarPatternsTests.swift",
+              "function": "aDigestRowIsNotDrawn"
             }
           ]
         },
