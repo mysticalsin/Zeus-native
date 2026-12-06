@@ -3,7 +3,7 @@ import SwiftUI
 import ZeusCore
 
 /// The Alerts tab's list: one stack per app (newest first), real app icons, relative times in monospaced
-/// digits, hover actions, and a Clear all that collapses the stacks. Notification Center is never modified.
+/// digits, an Accept and Dismiss row, and a Clear all that collapses the stacks. Notification Center is never modified.
 struct AlertsGroupedList: View {
     @Bindable var notifications: NotificationsController
     @State private var expandedOverride: [String: Bool] = [:]
@@ -125,39 +125,55 @@ struct AlertRow: View {
     var body: some View {
         let detail = [item.subtitle, item.body].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " \u{00B7} ")
         let title = item.title.isEmpty ? notifications.appName(item.app) : item.title
-        HStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title).font(TopBarStyle.label(11.5, .medium)).foregroundStyle(Theme.cloudPrimary).lineLimit(1)
-                if !detail.isEmpty {
-                    Text(detail).font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudQuiet).lineLimit(1)
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .top, spacing: 8) {
+                AlertAppIcon(bundleID: item.app, size: 22)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(TopBarStyle.label(11.5, .medium)).foregroundStyle(Theme.cloudPrimary).lineLimit(2)
+                    if !detail.isEmpty {
+                        Text(detail).font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudQuiet).lineLimit(3)
+                    }
                 }
-            }
-            Spacer(minLength: 6)
-            if hovered {
-                AlertActionButton(title: "Open", symbol: "arrow.up.forward.app.fill", tint: nil) { notifications.openApp(item.app) }
-                AlertActionButton(title: "Clear", symbol: "xmark", tint: nil) { withAnimation { notifications.clear(item.id) } }
-            } else {
+                .accessibilityElement(children: .combine)
+                Spacer(minLength: 8)
                 AlertRelativeTimeText(date: item.date)
             }
+            .contentShape(Rectangle())
+            .onTapGesture(perform: accept)
+            HStack(spacing: CGFloat(AlertCardHit.buttonGap)) {
+                AlertActionButton(title: AlertCardHit.acceptWord, symbol: "arrow.up.forward.app.fill",
+                                  filled: true, minWidth: CGFloat(AlertCardHit.acceptMinWidth), action: accept)
+                AlertActionButton(title: AlertCardHit.dismissWord, symbol: "xmark",
+                                  minWidth: CGFloat(AlertCardHit.dismissMinWidth), action: dismiss)
+                Spacer(minLength: 0)
+            }
         }
-        .padding(.leading, 40).padding(.trailing, 8)
-        .frame(minHeight: 32)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
         .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.white.opacity(hovered ? 0.08 : 0)))
         .contentShape(Rectangle())
         .offset(x: drag)
         .onHover { hovered = $0 }
-        .gesture(DragGesture(minimumDistance: 16)
+        .simultaneousGesture(DragGesture(minimumDistance: 16)
             .onChanged { drag = min(0, $0.translation.width) }
             .onEnded { value in
-                if value.translation.width < -80 { withAnimation { notifications.clear(item.id) } }
+                if value.translation.width < -80 { dismiss() }
                 withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { drag = 0 }
             })
-        .onTapGesture { notifications.openApp(item.app) }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(title). \(detail). \(AlertRelativeTime.text(from: item.date, now: Date()))")
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction { notifications.openApp(item.app) }
-        .accessibilityAction(named: "Clear") { notifications.clear(item.id) }
+        .contextMenu {
+            Button(AlertCardHit.acceptWord, action: accept)
+            Button(AlertCardHit.dismissWord, action: dismiss)
+        }
+    }
+
+    /// Accept opens the source app and hides the card here. Notification Center is not changed.
+    private func accept() {
+        notifications.openApp(item.app)
+        withAnimation { notifications.clear(item.id) }
+    }
+
+    private func dismiss() {
+        withAnimation { notifications.clear(item.id) }
     }
 }
 

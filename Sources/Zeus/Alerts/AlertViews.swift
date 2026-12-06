@@ -2,8 +2,8 @@ import AppKit
 import SwiftUI
 import ZeusCore
 
-/// The alert under the notch speaks Open, Snooze, Clear, and Reply when you point at it.
-/// Titles stay unspoken. Nothing is opened, replied to, or cleared.
+/// The alert under the notch speaks Accept, Snooze, Dismiss, and Reply when you point at it.
+/// Titles stay unspoken. Nothing is opened, replied to, or dismissed.
 enum NotchAlertVoice {
     @MainActor static var speakAlert: () -> Void = {}
 }
@@ -71,9 +71,7 @@ private struct CollapseIntoNotch: ViewModifier {
 /// appears in order (icon, title, body, 60 ms apart) and a luminous edge sweeps around it once.
 /// Everything is a one-shot animation: after `AlertMotion.sweepDuration` the card owns no running animation.
 struct AlertCapsule: View {
-    static let width: CGFloat = 360
-    static let restHeight: CGFloat = 64
-    static let actionHeight: CGFloat = 104
+    static let width: CGFloat = CGFloat(AlertCardHit.width)
     static let notchWidth: CGFloat = 185
     static let notchHeight: CGFloat = 32
 
@@ -100,52 +98,65 @@ struct AlertCapsule: View {
     private var showActions: Bool { hovered && isFront }
     private var accent: Color { AppIconCache.shared.entry(for: item.appID).accent }
     private var radius: CGFloat { settledLook ? 22 : 10 }
-    private var height: CGFloat { settledLook ? (showActions ? Self.actionHeight : Self.restHeight) : Self.notchHeight }
+    private var plan: AlertCardHit {
+        AlertCardHit.plan(
+            title: AlertCardHit.displayTitle(item.title, appName: item.appName),
+            body: item.body,
+            showsReply: AlertReply.supportsReply(item),
+            hovered: showActions,
+            decisionRow: isFront,
+            badge: item.count > 1 || hiddenCount > 0)
+    }
+    private var height: CGFloat { settledLook ? CGFloat(plan.cardHeight) : Self.notchHeight }
 
     var body: some View {
-        VStack(spacing: 8) {
-            HStack(spacing: 10) {
-                AlertAppIcon(bundleID: item.appID, size: 30)
+        VStack(alignment: .leading, spacing: CGFloat(AlertCardHit.rowGap)) {
+            HStack(alignment: .top, spacing: CGFloat(AlertCardHit.iconGap)) {
+                AlertAppIcon(bundleID: item.appID, size: CGFloat(AlertCardHit.icon))
                     .modifier(Stagger(index: 0, on: settledLook, reduceMotion: reduceMotion))
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(item.title.isEmpty ? item.appName : item.title)
-                        .font(TopBarStyle.label(12.5, .semibold)).foregroundStyle(Theme.cloudPrimary).lineLimit(1)
-                        .modifier(Stagger(index: 1, on: settledLook, reduceMotion: reduceMotion))
-                    Text(item.body)
-                        .font(TopBarStyle.label(11.5, .regular)).foregroundStyle(Theme.cloudSecondary).lineLimit(1)
-                        .modifier(Stagger(index: 2, on: settledLook, reduceMotion: reduceMotion))
+                VStack(alignment: .leading, spacing: CGFloat(AlertCardHit.textGap)) {
+                    ForEach(Array(shownTitle.enumerated()), id: \.offset) { _, line in
+                        Text(line)
+                            .font(TopBarStyle.label(12.5, .semibold)).foregroundStyle(Theme.cloudPrimary).lineLimit(1)
+                    }
+                    .modifier(Stagger(index: 1, on: settledLook, reduceMotion: reduceMotion))
+                    ForEach(Array(plan.bodyLines.enumerated()), id: \.offset) { _, line in
+                        Text(line)
+                            .font(TopBarStyle.label(11.5, .regular)).foregroundStyle(Theme.cloudSecondary).lineLimit(1)
+                    }
+                    .modifier(Stagger(index: 2, on: settledLook, reduceMotion: reduceMotion))
                 }
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel(item.spokenText)
                 Spacer(minLength: 4)
                 badges.modifier(Stagger(index: 2, on: settledLook, reduceMotion: reduceMotion))
             }
-            if showActions {
-                actionRow.transition(.opacity)
+            if settledLook, isFront {
+                if showActions {
+                    replyRow.transition(.opacity)
+                }
+                decisionRow
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.top, showActions ? 12 : 0)
-        .frame(width: settledLook ? Self.width : Self.notchWidth, height: height, alignment: showActions ? .top : .center)
+        .padding(.horizontal, CGFloat(AlertCardHit.horizontalPadding))
+        .padding(.vertical, settledLook ? CGFloat(AlertCardHit.verticalPadding) : 0)
+        .frame(width: settledLook ? Self.width : Self.notchWidth, height: height, alignment: settledLook ? .top : .center)
         .clipped()
         .alertGlass(accent: accent, radius: radius, lifted: showActions)
         .overlay { sweepLayer.allowsHitTesting(false) }
         .contentShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
-        .offset(y: showActions ? -2 : 0)
+        .offset(y: showActions ? -CGFloat(AlertCardHit.hoverLift) : 0)
         .animation(reduceMotion ? AlertStyle.crossfade(true) : AlertStyle.stretch, value: settledLook)
         .animation(reduceMotion ? AlertStyle.crossfade(true) : AlertStyle.stretch, value: showActions)
-        .gesture(DragGesture(minimumDistance: 12).onEnded { value in
+        .simultaneousGesture(DragGesture(minimumDistance: 12).onEnded { value in
             if isFront, value.translation.height < -24 { actions.dismiss(item.id) }
         })
         .onAppear(perform: land)
         .allowsHitTesting(isFront)
-        .accessibilityElement(children: .ignore)
+        .accessibilityElement(children: .contain)
         .accessibilityHidden(!isFront)
-        .accessibilityLabel(item.spokenText)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityHint("Opens the app.")
-        .accessibilityAction { actions.open(item.id) }
-        .accessibilityAction(named: "Open") { actions.open(item.id) }
         .accessibilityAction(named: "Snooze for 10 minutes") { actions.snooze(item.id) }
-        .accessibilityAction(named: "Clear") { actions.dismiss(item.id) }
+        .modifier(AlertReplyAccess(enabled: AlertReply.supportsReply(item)) { actions.reply(item.id) })
         .accessibilityAction(.escape) { actions.dismiss(item.id) }
     }
 
@@ -167,14 +178,26 @@ struct AlertCapsule: View {
         }
     }
 
-    private var actionRow: some View {
-        HStack(spacing: 6) {
+    private var shownTitle: [String] {
+        plan.titleLines.isEmpty ? [AlertCardHit.displayTitle(item.title, appName: item.appName)] : plan.titleLines
+    }
+
+    private var replyRow: some View {
+        HStack(spacing: CGFloat(AlertCardHit.buttonGap)) {
             if AlertReply.supportsReply(item) {
                 AlertActionButton(title: "Reply", symbol: "arrowshape.turn.up.left.fill", tint: accent) { actions.reply(item.id) }
             }
-            AlertActionButton(title: "Open", symbol: "arrow.up.forward.app.fill", tint: accent) { actions.open(item.id) }
-            AlertActionButton(title: "Snooze", symbol: "moon.zzz.fill", tint: nil) { actions.snooze(item.id) }
-            AlertActionButton(title: "Clear", symbol: "xmark", tint: nil) { actions.dismiss(item.id) }
+            AlertActionButton(title: "Snooze", symbol: "moon.zzz.fill") { actions.snooze(item.id) }
+            Spacer(minLength: 0)
+        }
+    }
+
+    private var decisionRow: some View {
+        HStack(spacing: CGFloat(AlertCardHit.buttonGap)) {
+            AlertActionButton(title: AlertCardHit.acceptWord, symbol: "arrow.up.forward.app.fill",
+                              filled: true, tint: accent, minWidth: CGFloat(AlertCardHit.acceptMinWidth)) { actions.open(item.id) }
+            AlertActionButton(title: AlertCardHit.dismissWord, symbol: "xmark",
+                              minWidth: CGFloat(AlertCardHit.dismissMinWidth)) { actions.dismiss(item.id) }
                 .keyboardShortcut(.cancelAction)
             Spacer(minLength: 0)
         }
@@ -189,8 +212,8 @@ struct AlertCapsule: View {
                 .frame(width: Self.width * 2, height: Self.width * 2)
                 .rotationEffect(.degrees(sweep * 360))
                 .opacity(1 - 0.9 * sweep)
-                .frame(width: Self.width, height: Self.restHeight)
-                .mask { shape.strokeBorder(lineWidth: 1.5).frame(width: Self.width, height: Self.restHeight) }
+                .frame(width: Self.width, height: height)
+                .mask { shape.strokeBorder(lineWidth: 1.5).frame(width: Self.width, height: height) }
         }
     }
 
@@ -229,20 +252,46 @@ struct AlertActions {
 struct AlertActionButton: View {
     let title: String
     let symbol: String
-    let tint: Color?
+    var filled = false
+    var tint: Color? = nil
+    var minWidth: CGFloat = 0
     let action: () -> Void
+    @FocusState private var focused: Bool
 
     var body: some View {
         Button(action: action) {
             Label(title, systemImage: symbol)
                 .labelStyle(.titleAndIcon)
                 .font(TopBarStyle.label(10.5, .semibold))
-                .foregroundStyle(tint == nil ? Theme.cloudSecondary : Theme.cloudPrimary)
-                .padding(.horizontal, 9).frame(height: 24)
-                .background(Capsule().fill((tint ?? Color.white).opacity(tint == nil ? 0.07 : 0.26)))
+                .foregroundStyle(filled || tint != nil ? Theme.cloudPrimary : Theme.cloudSecondary)
+                .lineLimit(1)
+                .padding(.horizontal, 9)
+                .frame(minWidth: minWidth, minHeight: CGFloat(AlertCardHit.buttonHeight))
+                .background(Capsule().fill(fill))
+                .overlay(Capsule().strokeBorder(Color.white.opacity(focused ? 0.9 : 0), lineWidth: focused ? 1.5 : 0))
         }
         .buttonStyle(PressableStyle())
+        .focused($focused)
         .accessibilityLabel(title)
+    }
+
+    private var fill: Color {
+        if filled { return (tint ?? Theme.accent).opacity(0.92) }
+        return (tint ?? Color.white).opacity(tint == nil ? 0.07 : 0.26)
+    }
+}
+
+/// Reply stays a named action when the card can open one, including before the pointer reveals the row.
+private struct AlertReplyAccess: ViewModifier {
+    var enabled: Bool
+    var reply: () -> Void
+
+    func body(content: Content) -> some View {
+        if enabled {
+            content.accessibilityAction(named: "Reply") { reply() }
+        } else {
+            content
+        }
     }
 }
 

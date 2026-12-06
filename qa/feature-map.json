@@ -1391,6 +1391,13 @@
       "suite": "KokoroWhisperOpenAILiveAppTests",
       "file": "Tests/ZeusAppTests/KokoroWhisperOpenAILiveAppTests.swift",
       "scope": "Isolated DictationSettings WhisperKit & engineForVoice defaults, OpenAILiveController synthetic Kokoro sentence-streaming & barge-in flush, stale generation rejection, fail-closed idle sendText, and KokoroWorker modelDir override. No network, Keychain, or audio hardware."
+    },
+    {
+      "id": "portable-alert-card",
+      "kind": "portable",
+      "tier": "contract",
+      "scope": "Pure geometry for a full alert card and the notch capsule hit box. No AppKit window, pointer, or Notification Center.",
+      "group": "alert-card"
     }
   ],
   "features": [
@@ -3214,6 +3221,17 @@
       "id": "F09",
       "title": "Screen Buddy combined behavior",
       "obligations": [
+        {
+          "id": "F09.alert-card-hit",
+          "check": "portable-alert-card",
+          "acceptance": "On a 9 pt pill the capsule hit covers the title band and the bottom of Accept. The old 30 pt bar misses both. The 2 pt hover lift stays inside the 6 pt gap under the closed body. Accept and Dismiss fit on their own row.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/AlertCardHitTests.swift",
+              "function": "aPillCapsuleHitCoversTheTitleAndTheAcceptRow"
+            }
+          ]
+        },
         {
           "id": "F09.walkthrough-verification",
           "check": "portable-assistant-guidance",

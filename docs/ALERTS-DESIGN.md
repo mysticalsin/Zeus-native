@@ -36,23 +36,28 @@ One view modifier used by every alert surface.
 
 ## Incoming alert (the notch capsule)
 1. Start state: the notch shape (width 185, the existing closed notch) with no content.
-2. Land: the shape stretches down into a glass capsule (width 360, height 64) with
+2. Land: the shape stretches down into a glass capsule (width 360) with
    `spring(response: 0.42, dampingFraction: 0.78)`. Corner radius morphs 10 to 22.
+   The landed height is the wrapped title (up to two lines) and body (up to three lines) plus the
+   Accept and Dismiss row. Pointing adds the Reply and Snooze row above that pair.
 3. Content fades in after the shape lands, staggered 60 ms: icon at 0.30 s, title at 0.36 s, body at 0.42 s,
    each `easeOut(0.2)` plus 3 pt rise.
 4. Edge sweep: a 1.5 pt luminous edge in the app accent travels once around the capsule. Implementation: a
    conic gradient layer rotated 0 to 360 degrees over 1.2 s (`linear`), masked by the capsule border, opacity
    fading 1 to 0. One animation, then the layer is removed from the tree. No animation exists after 1.2 s.
-5. Dismiss (timeout, swipe up, Esc, Clear): the capsule collapses back toward the notch silhouette (scale toward
+5. Dismiss (timeout, swipe up, Esc, Dismiss): the capsule collapses back toward the notch silhouette (scale toward
    185 x 32 anchored at the top, rising 6 pt, fading). This approximates matched geometry: the notch is drawn by a
    different view, so a true `matchedGeometryEffect` pair is not possible without restructuring it.
-6. Hover: pauses auto-dismiss, lifts the capsule 2 pt (shadow grows), and reveals the action row
-   Reply / Open / Snooze / Clear (capsule grows to height 100 with the same spring). Leaving restarts the timer
+6. Accept and Dismiss stay on the card. Accept is the filled primary and opens the source app. Dismiss is the quiet
+   secondary and hides the card in Zeus. Hover pauses auto-dismiss, lifts the capsule 2 pt (that lift comes out of the
+   6 pt gap under the closed body), and reveals Reply and Snooze on the row above. Leaving restarts the timer
    with at least 1.5 s left. Reply is shown only when a real reply target exists (`AlertReply.url`): Messages opens
    the chat when the alert title is a phone number or email, Mail opens a draft ("Re:" plus the subject line, to the
    sender when the title is an address), always in the alert's own app and never sent. Slack and Teams hide Reply
-   (their deep links need workspace and channel ids an alert does not carry), so it never duplicates Open.
+   (their deep links need workspace and channel ids an alert does not carry), so it never duplicates Accept.
    Snooze: all, 10 minutes, re-posts the alert.
+   The clickable rect uses the closed body that is drawn (`closedHeight`, so a 9 pt pill is not a 30 pt bar), includes
+   the 2 pt lift, and is as tall as this card plus any stack that hangs below it. Accept stays inside that rect.
 7. Stack: up to three cards fan behind the front one (each 8 pt lower, 0.94 scale step, 0.55 opacity step);
    beyond three a "+2" chip. Newest in front. Duplicates within 5 s coalesce into one card with a "x2" count.
 
@@ -69,20 +74,22 @@ content appears with it. State is identical; only the transition changes.
 
 ### VoiceOver
 Each alert is announced once, polite, as "App, title, body" (`AccessibilityNotification.Announcement`, posted on
-first presentation only; a coalesced duplicate does not re-announce). The card is one element with named actions
-Open, Reply, Snooze, Clear, so the hover-only actions are also reachable without a pointer. Esc dismisses when the alert has keyboard focus (after a click or with VoiceOver);
+first presentation only; a coalesced duplicate does not re-announce). Accept and Dismiss are buttons. Snooze, and
+Reply when a reply exists, are named actions so they are reachable before the pointer reveals that row.
+Esc dismisses when the alert has keyboard focus (after a click or with VoiceOver);
 the panel is non-activating and a global key monitor would need Input Monitoring, so Esc is not captured globally.
 Swipe up is a click-drag gesture; a trackpad two-finger scroll does not dismiss.
 
 ## Alerts page
 - Grouped by app, newest group first (`AlertGrouping`). A group is a stack: header (icon, app name, count, chevron)
   and rows. The newest group opens by default; others collapse to a header with the newest line as subtitle.
-- Rows: 22 pt icon from `AppIconCache` (brand logos via `EngineBrandLogo` for agent engines), title, one-line body,
-  relative time in monospaced digits ("now", "2m", "3h", "2d"; `AlertRelativeTime`).
-- Actions: hover reveals Open and Clear on the trailing edge; swipe left (trackpad) clears; context menu and
-  VoiceOver custom actions mirror them.
+- Rows: a full card. 22 pt icon from `AppIconCache` (brand logos via `EngineBrandLogo` for agent engines), a title of
+  up to two lines, a body of up to three lines, and the relative time stays on that row in monospaced digits
+  ("now", "2m", "3h", "2d"; `AlertRelativeTime`).
+- Actions: Accept, then Dismiss, on their own row. Accept opens the app and hides the card here. Dismiss only hides
+  it. Swipe left (trackpad) dismisses. The context menu uses the same two words.
 - Clear all: header button; rows collapse into their group header with a staggered `spring`, then the page shows
-  the empty state. Clear all remembers the newest id (kept across launches), a single Clear hides one alert until the
+  the empty state. Clear all remembers the newest id (kept across launches), a single Dismiss hides one alert until the
   next launch; Notification Center itself is never modified.
 - Empty state "All clear": idle mascot pose at 56 pt, one line "All clear. New alerts land here." No animation.
 - Permission and disabled states keep their existing copy.

@@ -1064,12 +1064,28 @@ final class NotchController {
         }
     }
 
-    /// Where the line sits, in screen coordinates: centred under the notch.
+    /// Where the capsule sits, in screen coordinates: centred under the closed body that is actually drawn.
+    /// A 9 pt pill is not treated as a 30 pt bar. The rect includes the hover lift and the full Accept row.
     private func notificationLineRect(_ screen: NSScreen) -> CGRect {
-        let top = screen.frame.maxY - topOffset - NotchFootprintRules.closedBarHeight(footprint) - 6
-        // Room for the fanned stack and the hover actions, so the pointer stays on the capsule while it grows.
-        let height = AlertCapsule.actionHeight + 24
-        return CGRect(x: anchorFrame(screen).midX - AlertCapsule.width / 2, y: top - height, width: AlertCapsule.width, height: height)
+        let wings = topBar.map(ClosedWingsFacts.init(of:)) ?? .noWings
+        let body = NotchFootprintRules.closedHeight(footprint, wings: wings)
+        let front = model.alerts.visible.first
+        let title = front.map { AlertCardHit.displayTitle($0.title, appName: $0.appName) } ?? ""
+        let plan = AlertCardHit.plan(
+            title: title,
+            body: front?.body ?? "",
+            showsReply: front.map { AlertReply.supportsReply($0) } ?? false,
+            hovered: model.alerts.isHovered,
+            decisionRow: true,
+            badge: (front?.count ?? 0) > 1 || model.alerts.hiddenCount > 0)
+        let box = AlertCardHit.hitBox(
+            screenMaxY: Double(screen.frame.maxY),
+            anchorMidX: Double(anchorFrame(screen).midX),
+            topOffset: Double(topOffset),
+            bodyHeight: Double(body),
+            plan: plan,
+            behind: max(0, model.alerts.visible.count - 1))
+        return CGRect(x: box.x, y: box.y, width: box.width, height: box.height)
     }
 
     // MARK: Keyboard agent picker

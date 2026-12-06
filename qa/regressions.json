@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1644",
+      "failure": "The notch capsule hit used a 30 pt bar and a 128 pt drop, so on a 9 pt pill the title band was missed and Accept on a full card sat below the rect.",
+      "features": ["F09"],
+      "check": "portable-alert-card",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AlertCardHitTests.swift",
+        "function": "aPillCapsuleHitCoversTheTitleAndTheAcceptRow"
+      }
     }
   ]
 }
