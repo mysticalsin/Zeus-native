@@ -409,6 +409,42 @@ import Testing
         #expect(report.motionCuesHold)
     }
 
+    @Test func aLocalExplainDrawAdoptsOntoTheClearGlass() throws {
+        let turn = try #require(VoiceVisualExplainRouter.plan(utterance: "explain how bread rises"))
+        #expect(turn.speaksWhileDrawing)
+        #expect(turn.overlay.marks.contains { if case .ring = $0.shape { return true }; return false })
+        #expect(turn.overlay.marks.contains { if case .arrow = $0.shape { return true }; return false })
+        #expect(turn.overlay.marks.contains { if case .ink = $0.shape { return true }; return false })
+        #expect(turn.overlay.marks.contains { if case .card = $0.shape { return true }; return false })
+        var scene = VoiceVisualScene(sessionId: "explain", turnId: "turn", generationId: "local")
+        for event in turn.events {
+            scene = try VoiceVisualSceneReducer.apply(event, to: scene)
+        }
+        let note = try WhiteboardStrokes.sticky(id: "keep", owner: .user, scope: .persistent, text: "keep this", anchor: anchor)
+        scene = try VoiceVisualSceneReducer.applyUserStroke(note, to: scene)
+        let display = WhiteboardDisplayFrame(displayID: 1, globalX: 0, globalY: 0, width: 1440, height: 900, backingScale: 2)
+        var session = try #require(WhiteboardOverlaySession.open(on: display))
+        let placed = WhiteboardSceneLink.place(scene, on: display)
+        #expect(placed.skipped.isEmpty)
+        let adopted = session.adopt(projection: placed.projection)
+        #expect(adopted.conflicts.isEmpty)
+        #expect(adopted.applied.sorted() == ["keep", "question-card", "relation-arrow", "relation-ink", "subject-label", "subject-ring"])
+        let glass = session.projection()
+        #expect(glass.objects.first { $0.id == "subject-ring" }?.hostKind == "ring")
+        #expect(glass.objects.first { $0.id == "relation-ink" }?.hostKind == "path")
+        #expect(glass.objects.first { $0.id == "relation-arrow" }?.hostKind == "arrow")
+        #expect(glass.objects.first { $0.id == "question-card" }?.hostKind == "card")
+        #expect(glass.objects.first { $0.id == "keep" }?.userLocked == true)
+        #expect(glass.objects.first { $0.id == "keep" }?.text == "keep this")
+        let panel = WhiteboardSize(width: display.width, height: display.height)
+        let empty = session.policy(at: WhiteboardPoint(x: 1400, y: 40), panelSize: panel, tools: WhiteboardToolRegistry())
+        #expect(empty.ignoresMouseEvents)
+        #expect(empty.boardFillOpacity == 0)
+        let shown = session.presentedMarks(panelSize: panel)
+        #expect(shown.contains { $0.id == "subject-ring" })
+        #expect(shown.contains { $0.id == "keep" })
+    }
+
     private func calloutTools() -> WhiteboardToolRegistry {
         var tools = WhiteboardToolRegistry()
         WhiteboardHostTools.installReference(into: &tools)

@@ -8,11 +8,13 @@ private final class ExplanationOverlayModel {
     var size: CGSize
     var canvasSize: ExplanationSize2
     var clockDecision: OverlayClock3DDecision
-    init(layout: ExplanationCanvasLayout, size: CGSize, canvasSize: ExplanationSize2, clockDecision: OverlayClock3DDecision) {
+    var spoken: String
+    init(layout: ExplanationCanvasLayout, size: CGSize, canvasSize: ExplanationSize2, clockDecision: OverlayClock3DDecision, spoken: String) {
         self.layout = layout
         self.size = size
         self.canvasSize = canvasSize
         self.clockDecision = clockDecision
+        self.spoken = spoken
     }
 }
 
@@ -27,6 +29,9 @@ private struct ExplanationOverlaySurface: View {
         .frame(width: model.size.width, height: model.size.height)
         .clipped()
         .allowsHitTesting(false)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(model.spoken)
+        .accessibilityHidden(model.spoken.isEmpty)
     }
 }
 
@@ -60,6 +65,9 @@ final class ExplanationOverlay {
     private var invalidationObservation: ExplanationScreenObservation?
     private var captureID: UUID?
     private var visibleInShare = false
+    /// Words posted for the marks on screen. Empty when nothing is drawn, so a blank panel is not announced.
+    private var announced = ""
+    private(set) var spokenAnnouncement = ""
     /// While an accessibility probe is in progress, a full-screen panel must not be the element
     /// under the pointer, and a present queued by the run loop inside `orderOut` is dropped.
     private var hitTestDepth = 0
@@ -116,11 +124,14 @@ final class ExplanationOverlay {
         var layoutScene = scene
         layoutScene.objects = scene.objects.filter { $0.value.space == .capture && $0.value.captureID == capture.geometry.captureID }
         layoutScene.model = nil
-        let decision = Self.clockDecision(scene: scene, clockTime: clockTime)
+        let decision = Self.clockDecision(scene: scene, clockTime: clockTime, reduceMotion: reduceMotion)
         guard !layoutScene.objects.isEmpty || decision.draws else { hide(); return false }
         let layout = ExplanationCanvasLayout(scene: layoutScene, size: size, registry: registry,
             captureContext: capture, viewportID: UUID(), reduceMotion: reduceMotion, captureTransform: mapping)
         guard layout.isValid else { hide(); return false }
+        var spokenScene = layoutScene
+        if decision.draws { spokenScene.model = scene.model }
+        let spoken = LiveMarkAccessibility.announcement(scene: spokenScene, reduceMotion: reduceMotion)
 
         let frame = NSRect(x: display.frame.x, y: display.frame.y, width: size.width, height: size.height)
         if captureID == capture.geometry.captureID,
@@ -130,6 +141,8 @@ final class ExplanationOverlay {
             surfaceModel.layout = layout
             surfaceModel.canvasSize = scene.canvasSize
             surfaceModel.clockDecision = decision
+            surfaceModel.spoken = spoken
+            if let host = panel.contentView { publish(spoken, on: host) }
             return true
         }
         hide()
@@ -147,7 +160,7 @@ final class ExplanationOverlay {
         panel.setAccessibilityElement(false)
         panel.setAccessibilityHidden(true)
         ZeusWindowSharing.apply(to: panel, visibleInShare: visibleInShare, surface: .zeusStandard)
-        let surfaceModel = ExplanationOverlayModel(layout: layout, size: size, canvasSize: scene.canvasSize, clockDecision: decision)
+        let surfaceModel = ExplanationOverlayModel(layout: layout, size: size, canvasSize: scene.canvasSize, clockDecision: decision, spoken: spoken)
         let host = NSHostingView(rootView: ExplanationOverlaySurface(model: surfaceModel))
         host.sizingOptions = []
         panel.contentView = host
@@ -157,11 +170,29 @@ final class ExplanationOverlay {
         captureID = capture.geometry.captureID
         invalidationObservation = observe()
         panel.orderFrontRegardless() // Nonactivating panel; never makeKey or activate another app.
+        publish(spoken, on: host)
         return true
+    }
+
+    /// Names the drawn marks for VoiceOver. The panel stays click-through and is not the element
+    /// under the pointer. The same words are not posted again until they change.
+    private func publish(_ spoken: String, on host: NSView) {
+        spokenAnnouncement = spoken
+        host.setAccessibilityElement(!spoken.isEmpty)
+        host.setAccessibilityLabel(spoken.isEmpty ? nil : spoken)
+        guard spoken != announced else { return }
+        announced = spoken
+        guard !spoken.isEmpty else { return }
+        NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [
+            .announcement: spoken,
+            .priority: NSAccessibilityPriorityLevel.high.rawValue,
+        ])
     }
 
     func hide() {
         invalidationObservation?.cancel(); invalidationObservation = nil
+        announced = ""
+        spokenAnnouncement = ""
         // Drop the dictionary before AppKit can spin the run loop. A present during `orderOut`
         // then owns the new panel; clearing afterwards used to forget that panel on screen.
         let retiring = Array(panels.values)
@@ -180,13 +211,13 @@ final class ExplanationOverlay {
 
     /// The overlay clock is the playback sample the caller already applied to `scene`.
     /// This does not advance that clock. A renderer that cannot draw the admitted
-    /// snapshot is asked again so the result is the flat projection.
-    private static func clockDecision(scene: ExplanationScene, clockTime: Double) -> OverlayClock3DDecision {
+    /// snapshot is asked again so the result is the flat projection of that same sample.
+    private static func clockDecision(scene: ExplanationScene, clockTime: Double, reduceMotion: Bool) -> OverlayClock3DDecision {
         let clock = FixturePlaybackClock(presentationTime: clockTime.isFinite && clockTime >= 0 ? clockTime : -1)
         let host = OverlayClock3DNative.probe()
-        let decision = OverlayClock3DPolicy.decide(scene: scene, clock: clock, host: host)
+        let decision = OverlayClock3DPolicy.decide(scene: scene, clock: clock, host: host, reduceMotion: reduceMotion)
         if case .admit(let snapshot) = decision, !OverlayClock3DNative.canRender(snapshot) {
-            return OverlayClock3DPolicy.decide(scene: scene, clock: clock, host: host.failing("renderer"))
+            return OverlayClock3DPolicy.decide(scene: scene, clock: clock, host: host.failing("renderer"), reduceMotion: reduceMotion)
         }
         return decision
     }

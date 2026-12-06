@@ -120,7 +120,9 @@ public enum ComposerOutlineFixture {
             return .keep
         }
         guard latest.confident || latest.labeledMock else { return .clear(.stale) }
-        guard let next = self.plan(grounding: latest, layout: layout, reduceMotion: reduceMotion, timestamp: latest.timestamp) else {
+        guard let next = self.plan(grounding: latest, layout: layout, reduceMotion: reduceMotion,
+                                   timestamp: latest.timestamp, stroke: plan.stroke,
+                                   cue: plan.cue, retention: plan.retention) else {
             return .clear(.stale)
         }
         return .reacquire(next)
@@ -167,7 +169,7 @@ public enum ComposerOutlineFixture {
         let keepOut = target.insetBy(dx: -gap, dy: -gap)
         let ranked = options.enumerated().compactMap { index, option -> (CGRect, Int)? in
             let rect = option.0
-            guard safe.contains(rect), !rect.intersects(keepOut), !rect.intersects(target) else { return nil }
+            guard safe.contains(rect), !GuidanceGeometry.overlaps(rect, keepOut), !GuidanceGeometry.overlaps(rect, target) else { return nil }
             return (rect, option.1 * 10 - index)
         }
         guard let best = ranked.max(by: { $0.1 < $1.1 }) else { return nil }
@@ -263,6 +265,31 @@ public struct ComposerOutlinePlan: Equatable, Sendable {
     public var stroke: GuidanceColor
 
     public var clickThrough: Bool { policy.mode == .passive && policy.fullScreenIgnoresMouse && policy.hitTargets.isEmpty }
+
+    /// The same frame and pill the overlay draws, in a form a scene cue can store.
+    /// Nil when the plan does not draw. `speechSynced` on the mark is always false.
+    public func sceneMark() -> ComposerOutlineSceneMark? {
+        guard draws else { return nil }
+        let displayID = pill.displayID
+        var pillU: Double?
+        var pillV: Double?
+        var covers = false
+        if let display = layout.display(id: displayID), display.frame.width > 0, display.frame.height > 0,
+           let rect = pill.overlayRect {
+            pillU = Double(rect.midX / display.frame.width)
+            pillV = Double(rect.midY / display.frame.height)
+            if let target = GuidanceCoordinates.convert(rect: grounding.desktopRect, from: .desktop, to: .overlay,
+                                                        layout: layout, context: GuidanceMapContext(displayID: displayID)) {
+                covers = target.contains(CGPoint(x: rect.midX, y: rect.midY))
+            }
+        }
+        return ComposerOutlineSceneMark(
+            frameIDs: store.frames.map(\.id), pillID: "composer-pill", pillText: pill.text,
+            strokeHex: stroke.hexRGB, targetID: ComposerOutlineFixture.identifier,
+            captureRevision: grounding.captureRevision, pillU: pillU, pillV: pillV,
+            pillCoversControl: covers, sendsMessage: sendsMessage, clickThrough: clickThrough,
+            timing: cue.source, reduceMotion: reduceMotion)
+    }
 
     public var receipt: String {
         let source = grounding.labeledMock ? "mock" : grounding.source.rawValue
@@ -452,4 +479,40 @@ public enum ComposerOutlineMotion {
         let fade = min(max((time - clearAt) / ComposerOutlineFixture.clearDuration, 0), 1)
         return shown * (1 - fade)
     }
+}
+
+/// One frame of the composer stroke. The live panel applies this sample.
+/// `time` is seconds since the panel appeared, not a speech sample clock.
+public enum ComposerOutlinePlayback {
+    public struct Sample: Equatable, Sendable {
+        public var trim: Double
+        public var opacity: Double
+        /// Always false. Phrase onset is not a playback-sample clock.
+        public var speechSynced: Bool { false }
+    }
+
+    public static func sample(at time: Double, cue: ComposerOutlineCue, reduceMotion: Bool) -> Sample {
+        let trim = ComposerOutlineMotion.trim(at: time, cue: cue, reduceMotion: reduceMotion)
+        return Sample(trim: trim, opacity: trim)
+    }
+}
+
+/// Scene-facing description of the click-through outline. It uses the overlay's ids and stroke.
+public struct ComposerOutlineSceneMark: Equatable, Sendable {
+    public var frameIDs: [String]
+    public var pillID: String
+    public var pillText: String
+    public var strokeHex: String
+    public var targetID: String
+    public var captureRevision: UInt64
+    public var pillU: Double?
+    public var pillV: Double?
+    public var pillCoversControl: Bool
+    public var sendsMessage: Bool
+    public var clickThrough: Bool
+    public var timing: ComposerOutlineTimingSource
+    public var reduceMotion: Bool
+
+    /// Always false. This mark does not claim the stroke matches spoken audio.
+    public var speechSynced: Bool { false }
 }

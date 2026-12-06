@@ -281,4 +281,25 @@ struct ExplanationRendererTests {
         view.apply(input)
         #expect(view.rejectedScene && view.objectIDs.isEmpty)
     }
+
+    @Test func overlayBudgetClearsTheBackgroundAndDropsMultisamplingWithoutAClock() throws {
+        _ = NSApplication.shared
+        let view = ExplanationSCNHostView()
+        defer { view.dispose() }
+        let box = worldObject("box", geometry: .init(kind: .box, size: .one))
+        view.apply(scene([box]), budget: .overlay)
+        #expect(view.antialiasingMode == .none)
+        #expect(view.backgroundColor == .clear)
+        #expect(!view.isPlaying && !view.rendersContinuously && !view.isRunningModelClock)
+        let sphere = worldObject("sphere", geometry: .init(kind: .sphere, radius: 1))
+        view.apply(scene([sphere]), budget: .overlay)
+        let coarse = try #require(view.node(for: sphere.id)?.childNodes.first?.geometry as? SCNSphere)
+        #expect(coarse.segmentCount == ExplanationSceneRenderBudget.overlay.radialSegments)
+        view.apply(scene([sphere]), budget: .interactive)
+        #expect(view.antialiasingMode == .multisampling4X)
+        #expect(view.backgroundColor == .windowBackgroundColor)
+        let fine = try #require(view.node(for: sphere.id)?.childNodes.first?.geometry as? SCNSphere)
+        #expect(fine.segmentCount == ExplanationSceneRenderBudget.interactive.radialSegments)
+        #expect(!view.isPlaying && !view.rendersContinuously)
+    }
 }

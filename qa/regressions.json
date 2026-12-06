@@ -10372,6 +10372,54 @@
         "file": "Tests/ZeusCoreTests/MurmurAmbientAndMusicIconTests.swift",
         "function": "aMutedOrUnselectedMusicIconUsesTheGrayedNote"
       }
+    },
+    {
+      "id": "REG-1469",
+      "failure": "The desktop SceneKit card could cover the open Home panel and a lowered notch. Placement now reserves that Home panel and any closed notch that hangs outside it.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-explanation",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ExplanationCardPlacementTests.swift",
+        "function": "cardPlacementStaysBelowTheOpenHomePanelAndALoweredNotch"
+      }
+    },
+    {
+      "id": "REG-1470",
+      "failure": "The click-through SceneKit card used the chat pane's 4x multisampling, 60 fps display link, physically based lighting and camera sweep. The overlay budget now caps the link at 30 fps, drops multisampling, uses simpler lighting, clears the background, and jumps the camera.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-explanation",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ExplanationCardPlacementTests.swift",
+        "function": "overlayRenderBudgetIsCappedAndDoesNotSweepOrMultisample"
+      }
+    },
+    {
+      "id": "REG-1471",
+      "failure": "The live drawing overlay hid every mark from VoiceOver, and a pointing ring or ink stroke had no name. A hidden mark stays silent, a guidance badge does not claim the gesture was performed, and an empty drawing does not become an accessibility element.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-roadster-visuals",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/LiveMarkAccessibilityTests.swift",
+        "function": "aHiddenMarkAndAnEmptyDrawingSayNothing"
+      }
+    },
+    {
+      "id": "REG-1472",
+      "failure": "The Record monitor preview stage waited for Screen Recording pixels before computing a display-aspect frame, or broke on displays left of main.",
+      "features": [
+        "F13"
+      ],
+      "check": "portable-recordly-geometry",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/RecordlyMonitorPreviewTests.swift",
+        "function": "thePreviewFrameIsReadyBeforeScreenRecording"
+      }
     }
   ]
 }

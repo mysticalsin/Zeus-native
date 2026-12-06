@@ -355,6 +355,18 @@ public enum GuidanceCoordinates {
                       width: abs(end.x - start.x), height: abs(end.y - start.y))
     }
 
+    public static func letterboxedStage(content: CGSize, in stage: CGSize) -> CGRect? {
+        guard content.width.isFinite, content.height.isFinite, stage.width.isFinite, stage.height.isFinite,
+              content.width > 0, content.height > 0, stage.width > 0, stage.height > 0,
+              content.width < 100_000, content.height < 100_000,
+              stage.width < 100_000, stage.height < 100_000 else { return nil }
+        let scale = min(stage.width / content.width, stage.height / content.height)
+        let width = content.width * scale
+        let height = content.height * scale
+        guard width.isFinite, height.isFinite, width > 0, height > 0 else { return nil }
+        return CGRect(x: (stage.width - width) / 2, y: (stage.height - height) / 2, width: width, height: height)
+    }
+
     /// Splits a desktop rect across displays. A mark that crosses a boundary becomes one slice per display.
     /// Mirrored displays that share a frame each receive a slice. An unknown display contributes nothing.
     /// The overlay transform for one display. Nil when that display is not in the layout.
@@ -540,5 +552,14 @@ public enum GuidanceGeometry {
     public static func size(_ size: CGSize) -> Bool {
         size.width.isFinite && size.height.isFinite && size.width >= 1 && size.height >= 1
             && size.width <= 131_072 && size.height <= 131_072
+    }
+
+    public static func overlaps(_ a: CGRect, _ b: CGRect) -> Bool {
+        guard a.width > 0, a.height > 0, b.width > 0, b.height > 0 else { return false }
+        let left = max(a.minX, b.minX)
+        let right = min(a.maxX, b.maxX)
+        let lower = max(a.minY, b.minY)
+        let upper = min(a.maxY, b.maxY)
+        return right - left > 0 && upper - lower > 0
     }
 }

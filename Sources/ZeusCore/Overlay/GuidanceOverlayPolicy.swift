@@ -18,6 +18,12 @@ public struct GuidanceColor: Equatable, Sendable {
 
     /// #E34242. White text on this fill is below the 4.5:1 text threshold, so pills use a light fill.
     public static let composerRed = GuidanceColor(red: 227.0 / 255.0, green: 66.0 / 255.0, blue: 66.0 / 255.0, alpha: 1)!
+
+    /// `#RRGGBB` for the scene mark. Alpha stays on the color and is not part of this string.
+    public var hexRGB: String {
+        func byte(_ channel: Double) -> Int { Int((min(max(channel, 0), 1) * 255).rounded()) }
+        return String(format: "#%02X%02X%02X", byte(red), byte(green), byte(blue))
+    }
 }
 
 public enum GuidanceMarkScope: String, Sendable, Equatable {

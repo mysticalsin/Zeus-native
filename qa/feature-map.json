@@ -3723,6 +3723,14 @@
             {
               "file": "Tests/ZeusCoreTests/DriveTypingFlowTests.swift",
               "function": "focusDriftBetweenChunksStopsBeforeWritingIntoTheNewField"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplanationCardPlacementTests.swift",
+              "function": "cardPlacementStaysBelowTheOpenHomePanelAndALoweredNotch"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplanationCardPlacementTests.swift",
+              "function": "overlayRenderBudgetIsCappedAndDoesNotSweepOrMultisample"
             }
           ],
           "id": "F09.2"
@@ -4803,6 +4811,10 @@
             {
               "file": "Tests/ZeusAppTests/ExplanationRendererTests.swift",
               "function": "nativeSceneRejectsMalformedGeometryAndReadOnlyModeNeverEmitsKeyboardEdits"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ExplanationRendererTests.swift",
+              "function": "overlayBudgetClearsTheBackgroundAndDropsMultisamplingWithoutAClock"
             }
           ]
         },
@@ -6029,6 +6041,45 @@
             {
               "file": "Tests/ZeusCoreTests/ExplainOverlayCaptureTests.swift",
               "function": "aGrantedLineMovesTheSubjectRingOntoThatWord"
+            }
+          ]
+        },
+        {
+          "id": "F09.live-mark-accessibility",
+          "check": "portable-roadster-visuals",
+          "acceptance": "LiveMarkAccessibility names marks the live overlay draws, omits hidden marks and empty drawings, distinguishes guidance from actions, notes reduced motion once, refuses invented charts, and names pointing rings and screen ink strokes.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/LiveMarkAccessibilityTests.swift",
+              "function": "liveMarksNameTheRoadsterLabelsWithoutAdvancing"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/LiveMarkAccessibilityTests.swift",
+              "function": "aHiddenMarkAndAnEmptyDrawingSayNothing"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/LiveMarkAccessibilityTests.swift",
+              "function": "guidanceNamesTheGestureAndDoesNotPerformIt"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/LiveMarkAccessibilityTests.swift",
+              "function": "reducedMotionSaysShownAtOnceOnce"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/LiveMarkAccessibilityTests.swift",
+              "function": "aRefusedChartDoesNotInventValues"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/LiveMarkAccessibilityTests.swift",
+              "function": "aMissingPhotoSaysItIsUnavailable"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/LiveMarkAccessibilityTests.swift",
+              "function": "repeatedDescriptionsAreSpokenOnce"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/LiveMarkAccessibilityTests.swift",
+              "function": "screenPinsKeepTheirLabelsAndARingOrInkIsNamed"
             }
           ]
         }
