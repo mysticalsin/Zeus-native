@@ -390,32 +390,37 @@ struct TopBarHeader: View {
     }
 
     /// Daily-driver tabs kept one click away in the same capsule when omitted from the default row.
-    /// To-do sits here with Music/Calendar/Weather so the checklist is not duplicated in the primary row.
+    /// Today, then Music, Calendar, To-do and Weather. The last four share Home's gray pill when selected.
     private var dailyQuickTabs: [TopBarTab] {
         guard !TopBarStyle.isSnapshot else { return [] }
-        let wanted: [TopBarTab] = [.today, .music, .calendar, .todo, .weather]
-        return wanted.filter { !rowTabs.contains($0) }
+        return HomeGraySelection.cluster.compactMap { TopBarTab(rawValue: $0) }.filter { !rowTabs.contains($0) }
     }
 
+    @ViewBuilder
     private func quickItem(_ tab: TopBarTab, width: CGFloat = 24) -> some View {
-        Button {
-            topBar.selectedTab = tab
-        } label: {
-            Image(systemName: tab.symbol)
-                .font(.system(size: 12, weight: .semibold))
-                .symbolRenderingMode(.monochrome)
-                .foregroundStyle(Color.white.opacity(0.78))
-                .frame(width: width, height: GlanceTopBar.selectedPill.height)
-                .contentShape(Capsule())
+        if HomeGraySelection.sharesSelection(tab.rawValue), topBar.selectedTab == tab {
+            // The same pill, label, and selected trait as Home. The four icons cannot diverge.
+            item(tab)
+        } else {
+            Button {
+                topBar.selectedTab = tab
+            } label: {
+                Image(systemName: tab.symbol)
+                    .font(.system(size: 12, weight: .semibold))
+                    .symbolRenderingMode(.monochrome)
+                    .foregroundStyle(Color.white.opacity(0.78))
+                    .frame(width: width, height: GlanceTopBar.selectedPill.height)
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(PressableStyle())
+            .help(tab.help)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(tab.help)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityHint("Shows \(tab.title).")
+            .accessibilityIdentifier("notch.tab.\(tab.rawValue)")
+            .accessibilityAction { topBar.selectedTab = tab }
         }
-        .buttonStyle(PressableStyle())
-        .help(tab.help)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(tab.help)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityHint("Shows \(tab.title).")
-        .accessibilityIdentifier("notch.tab.\(tab.rawValue)")
-        .accessibilityAction { topBar.selectedTab = tab }
     }
 
     private func item(_ tab: TopBarTab, unselectedPadding: CGFloat = GlanceTopBar.tabPadding) -> some View {
@@ -720,6 +725,22 @@ final class MoreMenuTarget: NSObject {
 
 // MARK: Pages
 
+/// Murmure and Music use Home's gray card. Home's own cards already draw that surface.
+/// The other tabs keep their panels. Nothing is opened or played.
+private struct HomeGrayCardPanel: ViewModifier {
+    var active: Bool
+
+    func body(content: Content) -> some View {
+        if active {
+            content
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .modifier(GlanceCardSurface(tint: GlanceTint.slate))
+        } else {
+            content
+        }
+    }
+}
+
 struct TopBarPage: View {
     let topBar: TopBarModel
     let agentSummary: String
@@ -773,6 +794,7 @@ struct TopBarPage: View {
             case .notifications: NotificationsPage(topBar: topBar, notifications: .shared)
             }
         }
+        .modifier(HomeGrayCardPanel(active: HomeGraySelection.wraps(rawTab: topBar.selectedTab.rawValue)))
         .frame(height: GlanceTopBar.pageHeight(home: topBar.selectedTab == .home) + (topBar.selectedTab == .home ? topBar.homeExtraHeight : 0), alignment: .top)
     }
 }

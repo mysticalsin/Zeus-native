@@ -15,21 +15,31 @@ extension EnvironmentValues {
 
 struct GlanceCard<Content: View>: View {
     var tint: Color
-    @Environment(\.homeBackdropScrim) private var scrim
     @ViewBuilder var content: Content
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: GlanceTopBar.cardRadius, style: .continuous)
-        let home = CardFinish.home
-        let padded = content
+        content
             .padding(.horizontal, 15)
             .padding(.vertical, 13)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .modifier(GlanceCardSurface(tint: tint))
+            .cardHoverLift()
+    }
+}
+
+/// Home's gray card: the same fill, rim, and corner on every widget, and on Murmure and Music.
+struct GlanceCardSurface: ViewModifier {
+    var tint: Color
+    @Environment(\.homeBackdropScrim) private var scrim
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: GlanceTopBar.cardRadius, style: .continuous)
+        let home = CardFinish.home
         // Settings > Appearance: Home style (Device, Borderless, Borderless colour) and Card style.
         Group {
             switch home.finish {
             case nil:
-                padded
+                content
                     .background {
                         ZStack {
                             if scrim > 0 { shape.fill(Color.black.opacity(scrim)) }
@@ -39,18 +49,17 @@ struct GlanceCard<Content: View>: View {
                     .clipShape(shape)
             case .glass?, .liquidGlass?:
                 // Pure pitch-black card interior per owner preference, with a crisp edge rim so quiet cards still frame cleanly.
-                padded
+                content
                     .background(shape.fill(Color.black))
                     .overlay(shape.strokeBorder(LinearGradient(colors: [Color.white.opacity(home.finish == .liquidGlass ? 0.24 : 0.18), Color.white.opacity(0.08)],
                                                                startPoint: .top, endPoint: .bottom), lineWidth: 1))
                     .clipShape(shape)
             case let finish?:
-                padded
+                content
                     .background { if scrim > 0 { shape.fill(Color.black.opacity(scrim)) } }
                     .notchCard(finish, radius: GlanceTopBar.cardRadius)
             }
         }
-        .cardHoverLift()
     }
 }
 
@@ -67,8 +76,11 @@ enum GlanceTint {
     /// Capsule fill (19,19,21) and its 1 pt rim, lit at the top (56) and dim at the bottom (37).
     static let capsule = Color.black
     static let capsuleRim = LinearGradient(colors: [.white.opacity(0.16), .white.opacity(0.075)], startPoint: .top, endPoint: .bottom)
-    /// Selected pill (53,53,55) with a highlight along its top edge (96).
-    static let pill = Color(red: 53 / 255, green: 53 / 255, blue: 55 / 255)
+    /// Selected pill (53, 53, 55) with a highlight along its top edge (96).
+    /// The components live on `HomeGraySelection` so the last four icons cannot pick another gray.
+    static let pill = Color(red: Double(HomeGraySelection.pillRed) / 255,
+                             green: Double(HomeGraySelection.pillGreen) / 255,
+                             blue: Double(HomeGraySelection.pillBlue) / 255)
     static let pillRim = LinearGradient(colors: [.white.opacity(0.21), .clear], startPoint: .top, endPoint: .center)
     /// The 30 pt "more" circle (24).
     static let more = Color.black

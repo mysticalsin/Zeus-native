@@ -1903,5 +1903,67 @@ class SpokenProbeChromeLint(unittest.TestCase):
         self.assertEqual(spoken_probe_offenders(kept), [])
 
 
+def _enum_cases(text, name):
+    start = text.index(f"public enum {name}")
+    end = text.index("public var id", start)
+    cases = []
+    for line in text[start:end].splitlines():
+        stripped = line.strip()
+        if not stripped.startswith("case "):
+            continue
+        payload = stripped[len("case "):].split("//", 1)[0]
+        cases.extend(part.strip() for part in payload.split(",") if part.strip())
+    return cases
+
+
+def _string_list(text, marker):
+    start = text.index(marker)
+    end = text.index("]", start)
+    return re.findall(r'"([^"]+)"', text[start:end])
+
+
+class MusicMurmurGrayLint(unittest.TestCase):
+    """Murmure and Music wear Home's card. The last four icons share one selected pill."""
+
+    def test_music_and_murmur_pages_wear_the_home_card(self):
+        rule = (ROOT / "Sources/ZeusCore/TopBar/HomeGraySelection.swift").read_text(encoding="utf-8")
+        pages = (ROOT / "Sources/Zeus/TopBar/TopBarViews.swift").read_text(encoding="utf-8")
+        cards = (ROOT / "Sources/Zeus/TopBar/GlanceHomeCards.swift").read_text(encoding="utf-8")
+        layout = (ROOT / "Sources/ZeusCore/TopBar/TopBarLayout.swift").read_text(encoding="utf-8")
+
+        self.assertEqual(_string_list(rule, "public static let knownTabs"), _enum_cases(layout, "TopBarTab"))
+        self.assertIn('public static let cardTabs: Set<String> = ["dictation", "music"]', rule)
+        self.assertEqual(_string_list(rule, "public static let cluster"), ["today", "music", "calendar", "todo", "weather"])
+        self.assertIn("Array(cluster.suffix(4))", rule)
+        symbols = _string_list(rule, "public static let lastFourSymbols")
+        last_four = ["music", "calendar", "todo", "weather"]
+        self.assertEqual(symbols, ["music.note", "calendar", "checklist", "cloud.sun.fill"])
+        self.assertEqual(len(set(symbols)), 4)
+        for raw, symbol in zip(last_four, symbols):
+            self.assertIn(f'case .{raw}: "{symbol}"', layout)
+        for reserved in ('case .home: "square.grid.2x2.fill"', 'case .today: "sun.horizon.fill"', 'case .dictation: "water.waves"'):
+            self.assertIn(reserved, layout)
+        self.assertTrue(set(symbols).isdisjoint({"square.grid.2x2.fill", "sun.horizon.fill", "water.waves"}))
+
+        self.assertIn("public static let pillRed = 53", rule)
+        self.assertIn("public static let pillGreen = 53", rule)
+        self.assertIn("public static let pillBlue = 55", rule)
+        self.assertIn("Color(red: Double(HomeGraySelection.pillRed) / 255,", cards)
+        self.assertIn("green: Double(HomeGraySelection.pillGreen) / 255,", cards)
+        self.assertIn("blue: Double(HomeGraySelection.pillBlue) / 255)", cards)
+        self.assertIn(".modifier(GlanceCardSurface(tint: tint))", cards)
+        self.assertIn("struct GlanceCardSurface", cards)
+
+        self.assertIn("HomeGraySelection.cluster.compactMap { TopBarTab(rawValue: $0) }", pages)
+        self.assertIn("HomeGraySelection.wraps(rawTab: topBar.selectedTab.rawValue)", pages)
+        self.assertIn("struct HomeGrayCardPanel", pages)
+        self.assertIn("GlanceCardSurface(tint: GlanceTint.slate)", pages)
+        self.assertNotIn("HomeGraySelection.wraps(rawTab: \"home\")", pages)
+        quick = pages[pages.index("private func quickItem"):pages.index("private func item")]
+        self.assertIn("HomeGraySelection.sharesSelection(tab.rawValue), topBar.selectedTab == tab", quick)
+        self.assertIn("item(tab)", quick)
+        self.assertNotIn("GlanceTint.pill", quick)
+
+
 if __name__ == "__main__":
     unittest.main()

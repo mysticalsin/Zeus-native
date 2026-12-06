@@ -729,6 +729,13 @@
       "scope": "Section 13 visual rules, a general ExplainSceneBuilder for arbitrary explanation requests, and Roadster fixture A as the golden regression. The builder and the fixture share ExplainScenePlayer and the same path, arrow, card, and highlight primitives. No new geometry kind, no TalkDraw fork, no URL fetch, no live provider, no SceneKit, no capture, and no hardware frame-time claim."
     },
     {
+      "id": "portable-music-murmur-gray",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "music-murmur-gray",
+      "scope": "Which open pages wear Home's gray card, and that the last four icons share one selected fill. Murmure is the dictation tab and Music is the music tab. Home is not wrapped again. Today, Calendar, To-do, and Weather stay off the card. The last four are Music, Calendar, To-do, and Weather. No window, playback, dictation, or device proof."
+    },
+    {
       "id": "native-ExplanationAudioTests",
       "kind": "native-fixture",
       "tier": "native-integration",
@@ -7996,6 +8003,17 @@
             }
           ],
           "id": "F13.1"
+        },
+        {
+          "id": "F13.music-murmur-gray",
+          "check": "portable-music-murmur-gray",
+          "acceptance": "Selecting Murmure or Music wears Home's gray card. Home is not wrapped a second time. Today, Calendar, To-do, Weather, and the other tabs stay on their own panels. The last four icons (Music, Calendar, To-do, Weather) share one gray selected fill. Today does not. A display title is not a tab id.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/HomeGraySelectionTests.swift",
+              "function": "musicAndMurmurWearTheHomeCardAndTheLastFourShareSelection"
+            }
+          ]
         },
         {
           "check": "native-OnboardingTests",
