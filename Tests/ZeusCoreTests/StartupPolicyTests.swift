@@ -164,6 +164,7 @@ struct StartupPolicyTests {
             .onboardingWindow, .demoPlayback, .voiceTurn, .talkHotkey, .pointingHotkey, .dictation, .teleprompter,
             .menuBarAppSwitcher,
             .notchUI, .panelUI, .intelligence, .windowSharing, .systemNotifications, .facePresence,
+            .biometricUnlock,
             .menuBarSound,
             .menuBarSnap,
         ]

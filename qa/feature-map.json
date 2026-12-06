@@ -460,6 +460,13 @@
       "scope": "Screenshot walkthrough verification, approval and app-control gates, scene snapshot save/load/conflict, and memory, job, routine, and result-card records. No overlay, capture, microphone, network, or live app control."
     },
     {
+      "id": "portable-biometric-unlock",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "biometric-unlock",
+      "scope": "Zeus biometric approval gate with an injected biometry reading. Face ID, Touch ID, and Optic ID share one policy. No LocalAuthentication dialog, camera, login unlock, password, or network."
+    },
+    {
       "id": "portable-mac-utilities",
       "kind": "portable",
       "tier": "contract",
@@ -977,6 +984,21 @@
       "tier": "device-proof",
       "scope": "On an owner-run Mac: the camera opens only after the switch is on, the system camera indicator shows, the camera stops on lock, sleep and switch off, an absent owner locks the Mac after the chosen time, and a present owner never is locked.",
       "reason": "No Mac executor can enrol a face or sit in front of a camera in CI; only a person at the Mac can check it."
+    },
+    {
+      "id": "missing-biometric-unlock-device",
+      "kind": "unimplemented",
+      "tier": "device-proof",
+      "scope": "On Tony's Mac, with biometric unlock on, a real Touch ID, Face ID, or Optic ID prompt allows one Zeus approval. A cancel or mismatch does not. The Mac login screen stays locked by the system.",
+      "reason": "This checkout cannot present LocalAuthentication or watch a finger or a face. No device pass is claimed."
+    },
+    {
+      "id": "native-BiometricUnlockControllerTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "BiometricUnlockControllerTests",
+      "file": "Tests/ZeusAppTests/BiometricUnlockControllerTests.swift",
+      "scope": "The biometric controller with a scripted evaluator. A success allows one approval. Off and lockout do not prompt. A main-actor call does not present LocalAuthentication. No system dialog."
     },
     {
       "id": "native-NativeHostGateTests",
@@ -10538,6 +10560,74 @@
               "function": "unknownLockAfterFallsBackToTwoMinutes"
             }
           ]
+        },
+        {
+          "id": "F14.9",
+          "check": "portable-biometric-unlock",
+          "acceptance": "Biometric unlock is a Zeus approval gate. Face ID, Touch ID, and Optic ID use deviceOwnerAuthenticationWithBiometrics. Off does not prompt. Five failures lock. A proof clears both approval places once, and a miss clears neither. The Mac login screen is not unlocked. Network and language-model stubs are not entered.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/BiometricUnlockTests.swift",
+              "function": "aMacLoginScreenIsNeverUnlocked"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BiometricUnlockTests.swift",
+              "function": "thePolicyIsBiometricsOnly"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BiometricUnlockTests.swift",
+              "function": "offDoesNotPromptAndDoesNotApprove"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BiometricUnlockTests.swift",
+              "function": "faceIDSuccessAllowsOnlyThatApproval"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BiometricUnlockTests.swift",
+              "function": "lockoutAfterNFailuresCannotApprove"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BiometricUnlockTests.swift",
+              "function": "faceUnlockWithNetworkAndLLMStubbedToThrowDoesNotCallEither"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BiometricUnlockTests.swift",
+              "function": "approvalSyncClearsBothSidesOnlyAfterAMatch"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BiometricUnlockTests.swift",
+              "function": "theAuditLineHasNoSecretAndTheSwitchStopsThePrompt"
+            }
+          ]
+        },
+        {
+          "id": "F14.10",
+          "check": "native-BiometricUnlockControllerTests",
+          "acceptance": "The controller applies a scripted Face ID success to one approval, skips evaluation while off, and stops prompting after five failures. A call on the main thread does not present biometry.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/BiometricUnlockControllerTests.swift",
+              "function": "aSuccessfulFaceIDAttemptAllowsThatApprovalOnce"
+            },
+            {
+              "file": "Tests/ZeusAppTests/BiometricUnlockControllerTests.swift",
+              "function": "offDoesNotEvaluate"
+            },
+            {
+              "file": "Tests/ZeusAppTests/BiometricUnlockControllerTests.swift",
+              "function": "fiveFailuresLockAndALaterAskDoesNotPrompt"
+            },
+            {
+              "file": "Tests/ZeusAppTests/BiometricUnlockControllerTests.swift",
+              "function": "aMainActorCallDoesNotPresentBiometry"
+            }
+          ]
+        },
+        {
+          "id": "F14.11",
+          "check": "missing-biometric-unlock-device",
+          "acceptance": "Tony confirms a real biometric prompt on his Mac. This run does not claim that proof.",
+          "cases": []
         }
       ]
     },

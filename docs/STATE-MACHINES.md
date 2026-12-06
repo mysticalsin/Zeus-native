@@ -14,6 +14,10 @@ reviewed and left, Pointing is explicit (22). Nothing could be compiled in the a
 
 ## Added after the audit
 
+### 33. Biometric unlock. EXPLICIT from the start
+
+`ZeusCore/Biometric/BiometricUnlock.swift` (`BiometricUnlockMachine`): one value holds off, ready, prompting, proved, locked, or unavailable. The switch, an ask, and a LocalAuthentication result are events. The only effect is `evaluate` for `deviceOwnerAuthenticationWithBiometrics`. Five failed matches, or a system lockout, lock the gate for 60 seconds. Turning the switch off does not clear that lock and does not approve. A proof allows one approval id, and both the card and the terminal clear together only after it is taken. The Mac login screen is not an effect. `Zeus/Biometric/LocalAuthenticationUnlock.swift` is the only `LAContext` site. `Zeus/Biometric/BiometricUnlockController.swift` drops an answer whose prompt id is no longer current.
+
 ### 29. Sound desk. EXPLICIT from the start
 
 `TopBar/SoundDesk.swift`: one value holds the lanes, the routes and the microphone word. Volume, pin, route and mute requests are events. Device writes are effects, and only while the Music section is open, except the microphone shortcut, which may ask while the section is closed. A mute is confirmed only by a later switch reading. A missing route clears that lane's choice and, while open, asks for the system default.

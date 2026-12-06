@@ -23,6 +23,8 @@ public enum StartupService: String, CaseIterable, Sendable {
     case cliInstall, assistantKeyImport, talkHotkey, polyglotHotkey, wakeWord, pointingHotkey
     case connectionsRefresh, autoOnboarding, demoArg, motionOpenArg, deepLinks
     case settingsWindow, onboardingWindow, chatWindow, demoPlayback, facePresence
+    // Biometric unlock prompts through LocalAuthentication. A QA startup never prompts.
+    case biometricUnlock
     // Arranging other apps' windows from the keyboard. Off until the owner turns it on; a QA startup denies it.
     case tiling
     // Recent text copies on the Zeus icon. QA keeps only the bare icon.

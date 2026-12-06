@@ -9575,6 +9575,46 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1417",
+      "failure": "A biometric failure still approved, or the fifth failure prompted again.",
+      "features": ["F14"],
+      "check": "portable-biometric-unlock",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/BiometricUnlockTests.swift",
+        "function": "lockoutAfterNFailuresCannotApprove"
+      }
+    },
+    {
+      "id": "REG-1418",
+      "failure": "Biometric unlock treated a cancel as success or wrote a secret into the audit line.",
+      "features": ["F14"],
+      "check": "portable-biometric-unlock",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/BiometricUnlockTests.swift",
+        "function": "theAuditLineHasNoSecretAndTheSwitchStopsThePrompt"
+      }
+    },
+    {
+      "id": "REG-1419",
+      "failure": "The biometric path called a network or language-model stub.",
+      "features": ["F14"],
+      "check": "portable-biometric-unlock",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/BiometricUnlockTests.swift",
+        "function": "faceUnlockWithNetworkAndLLMStubbedToThrowDoesNotCallEither"
+      }
+    },
+    {
+      "id": "REG-1420",
+      "failure": "LocalAuthentication was called outside the biometric adapter, or the adapter offered the Mac password policy.",
+      "features": ["F14"],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_source_lint.py",
+        "function": "test_lacontext_lives_only_in_the_local_authentication_adapter"
+      }
     }
   ]
 }
