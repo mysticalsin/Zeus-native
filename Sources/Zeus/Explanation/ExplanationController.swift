@@ -108,6 +108,7 @@ final class ExplanationController {
     private var capacity: CheckedContinuation<Void, Error>?
     private var replayEvents: [ExplanationEvent] = []
     private var completedBeatIDs = Set<String>()
+    private var unsentPrompt: String?
     private var saveWork: Task<Void, Never>?
     private var pendingSaves: [UUID: ExplanationHistory] = [:]
     private var failedSaves: [UUID: ExplanationHistory] = [:]
@@ -261,7 +262,7 @@ final class ExplanationController {
         if let resolve = pointing?.resolveDeixis { pointing?.context.deixis = resolve(text) }
         if pointing == nil { onSubmission?(text) }
         linkedHistoryIDs.insert(history!.id)
-        stop(); draft = ""; problem = nil; isReplaying = false
+        stop(); unsentPrompt = text; draft = ""; problem = nil; isReplaying = false
         activePointing = pointing; pointingFirstBeatSeen = false; pointingFirstValidBeatSeen = false
         beatObjectIDs = []; cardAnchors = nil
         // The card is bound to this turn's generation token (stop() above issued a new one).
@@ -527,7 +528,7 @@ final class ExplanationController {
             }
         } else { sampled = nil }
         generation = UUID(); turnID = nil
-        inputAttemptID = nil
+        inputAttemptID = nil; unsentPrompt = nil
         work?.cancel(); work = nil; inputWork?.cancel(); inputWork = nil
         if screenContext.isCapturing { screenContext.cancel() }
         microphone.cancel(); speech.cancelAll(); player.stopAll(); prepared.removeAll()
@@ -819,6 +820,8 @@ final class ExplanationController {
     }
     private func fail(_ error: Error) {
         var rejectedEdit = false
+        let restorePrompt = completedBeatIDs.isEmpty ? unsentPrompt : nil
+        unsentPrompt = nil
         if let failure = error as? ExplanationFailure, case .editRejected = failure { rejectedEdit = true; rejectedModelEdits += 1 }
         if let diagnosticTurn {
             let category: ExplanationDiagnostics.Failure = error is ExplanationProviderError ? .provider
@@ -826,6 +829,9 @@ final class ExplanationController {
             diagnostics.recordFailure(category, for: diagnosticTurn)
         }
         stop()
+        if draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, let restorePrompt {
+            draft = restorePrompt
+        }
         if rejectedEdit { problem = "The explanation stopped: a change to the 3D scene named a part that is missing, or the scene had changed. Your last valid scene is retained." }
         else if let provider = error as? ExplanationProviderError { problem = provider.localizedDescription }
         else if error is ExplanationAudioError { problem = "Narration is unavailable. Switch to Captions and try again." }
