@@ -9200,6 +9200,40 @@
           ]
         },
         {
+          "id": "F13.home-bar-clearance",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "On every listed point size the open Home bar starts at or below the housing, about 2% of that screen lower than the Glance row (or below a taller housing by that same fraction). A display with no housing keeps the Glance row. The tallest page still fits the notch window. Arithmetic on the placement rule; not a laid-out window and not device proof.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/HomeBarPlacementTests.swift",
+              "function": "theHomeBarClearsTheHousingByAboutTwoPercentOnEveryScreen"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/HomeBarPlacementTests.swift",
+              "function": "theMeasuredMenuBarDoesNotCoverTheHomeBar"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/HomeBarPlacementTests.swift",
+              "function": "aMissingOrBrokenScreenDoesNotMoveTheBar"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/HomeBarPlacementTests.swift",
+              "function": "anEnormousScreenStaysInsideTheWindowAndStillClearsTheHousing"
+            }
+          ]
+        },
+        {
+          "id": "F13.home-bar-hosted",
+          "check": "native-ClosedWingsNotchTests",
+          "acceptance": "In an owned window the open Home bar's laid-out top matches the placement rule at 2056 x 1329 with a 38 pt housing, at 1512 x 982 with a 32 pt housing, and at 1920 x 1080 with no housing, and the panel grows by that drop. Layout evidence; not device proof.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/ClosedWingsNotchTests.swift",
+              "function": "theHomeBarSitsAboutTwoPercentBelowTheNotch"
+            }
+          ]
+        },
+        {
           "id": "F13.drawn-notch-model",
           "check": "native-DrawnNotchModelTests",
           "acceptance": "The drawn notch model saves only on Done, follows the draft on a display without a notch, leaves a notched display alone, ends calibration when no display is left, and a pinned view never reads the store.",
