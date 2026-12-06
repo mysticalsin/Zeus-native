@@ -12,7 +12,7 @@ Each tip:
 
 That is the portable development gate. Native fixtures stay not-run. macOS `swift test` / `xcodebuild` / UI are unmeasured.
 
-Soft Digests are void and are not evidence. **#754 is HOLD.** It was not tested for merge and was not merged. Hydra is the merger. This run does not merge. Nothing here is READY_TO_MERGE.
+Soft Digests are void and are not evidence. **#754 is HOLD and is never merged.** Tony authorized a merge only after `./tools/check.sh development` exits 0 on that exact tip. Every finished tip has exited 1, so nothing has been merged.
 
 GitHub `app` and `feature-map` run on `macos-15`. Both were **QUEUED** on every tip checked. They were not started or cancelled from this VM.
 
@@ -76,28 +76,37 @@ https://github.com/mysticalsin/Zeus-native/pull/949
 
 **portable-assistant-guidance passed, 58 tests.** explain-showcase 1226 passed. Pointing still fails to compile (no #947 ring-file fix on this branch). Shared Linux/Darwin failures and the selftest parser miss match #947. Mac jobs were not touched.
 
-## #950 — running
+## #950 — not merged
 
 https://github.com/mysticalsin/Zeus-native/pull/950
 
 - Branch: `cursor/roadster-visual-fixture-ff7e`
-- Tip under test: `24b05886b8e030ef778ca078690c8e2fca624c03` (`feat(explanation): reveal each step on its own word`)
-- Started: 2026-12-06T00:56:55Z
-- Follow-ups since `0722d096`: keep general scenes from stacking cards; each question its own step cards; reveal each step on its own word
-- The serialized queue then runs #951, #952, #953, #954, #955, **#956**, #957, #959. #956 will be fetched again at start so the finished glass tip is the one measured.
+- Tip tested: `24b05886b8e030ef778ca078690c8e2fca624c03`
+- Gate: **failed**, exit 1, ended 2026-12-06T01:04:31Z
+- Evidence: `/tmp/zeus-development-950-24b05886b8e0`
 
-## #951–#957 and #959
+**portable-roadster-visuals passed, 11 tests.** explanation 183 passed. explain-showcase 1226 passed. The same Linux/Darwin failures and the pointing compile gap block the gate. Not merged.
 
-Not started. Each tip is fetched immediately before its suite.
+## #951 — running
+
+https://github.com/mysticalsin/Zeus-native/pull/951
+
+- Branch: `cursor/composer-outline-fixture-84b8`
+- Tip under test: `7dd55690906da484efd1accdab603a3661c6e125` (`fix(guidance): keep the clear overlay host on the main actor`)
+- Started: 2026-12-06T01:04:31Z
+- The queue then runs #952, #953, #954, #955, **#956**, #957, #959, fetching each tip at start.
+
+## #952–#957 and #959
+
+Not started yet.
 
 | PR | Branch | Last seen tip |
 | --- | --- | --- |
-| #951 | `cursor/composer-outline-fixture-84b8` | `7cbecce597c1` |
 | #952 | `cursor/claude-code-full-card-86a7` | `49d312003373` |
 | #953 | `cursor/heyclicky-delivery-matrix-04bd` | `db22ec350b93` |
 | #954 | `cursor/whiteboard-tools-ink-dc51` | `3737a119740d` |
 | #955 | `cursor/assistant-surfaces-state-4af3` | `8aed32383be2` |
-| #956 | `cursor/transparent-whiteboard-overlay-cc77` | `0fdc55441647` (fetched; suite not started) |
+| #956 | `cursor/transparent-whiteboard-overlay-cc77` | `0fdc55441647` (included; refetched at start) |
 | #957 | `cursor/whiteboard-scene-protocol-226a` | `9c6d6e7c0f13` |
 | #959 | `cursor/topbar-icon-spacing-8bd7` | `c55316ea3539` |
 
