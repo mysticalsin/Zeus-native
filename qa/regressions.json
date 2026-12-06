@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1421",
+      "failure": "A whiteboard had no scene wire for sticky notes and ink, so a note could carry a URL, a zero-length stroke could be stored, and cancelling the turn could drop marks that were meant to stick.",
+      "features": ["F09"],
+      "check": "portable-sticky-ink-wire",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/StickyInkSceneWireTests.swift",
+        "function": "stickyInkStaysAfterCancelAndAUrlOrADotIsRefused"
+      }
     }
   ]
 }
