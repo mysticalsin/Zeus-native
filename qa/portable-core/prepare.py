@@ -313,6 +313,11 @@ GROUPS = {
         tests("WalkthroughMachineTests", "PolicyEngineTests", "SceneSnapshotStoreTests",
               "AssistantRecordsTests"),
     ),
+    # Foundation only. Injected biometry readings. No LocalAuthentication dialog, camera, or network.
+    "biometric-unlock": (
+        core("Biometric/BiometricUnlock.swift"),
+        tests("BiometricUnlockTests"),
+    ),
     # Optional: the Linux Foundation replaceItemAt limitation affects persistence tests here.
     "wiki": (
         core("MeetingCopilot.swift", "ZeusPaths.swift", "Scribe/ScribeCapture.swift", "Scribe/ScribeNotes.swift", "Scribe/ScribeNotesLineBox.swift",

@@ -1264,6 +1264,57 @@ class FacePresenceLint(unittest.TestCase):
         self.assertEqual(face_presence_offenders("_ = ScreenLock.lockWithoutEventsAnyway()", pattern=FACE_LOCK_CALL), ["sample:1"])
 
 
+# --- Biometric unlock: LocalAuthentication only in one adapter. Never the Mac login or a password store. ----
+BIOMETRIC_ADAPTER = APP / "Biometric/LocalAuthenticationUnlock.swift"
+BIOMETRIC_DIR = APP / "Biometric"
+BIOMETRIC_CARD = APP / "Settings/GSBiometricUnlockCard.swift"
+BIOMETRIC_CORE = ROOT / "Sources/ZeusCore/Biometric"
+BIOMETRIC_FORBIDDEN = re.compile(
+    r"CGEvent|post\(tap|IOHIDPost|AXUIElementPostKeyboardEvent|SACLockScreenImmediate|URLSession|kSecClassInternetPassword|deviceOwnerAuthentication(?!WithBiometrics)")
+PASSWORD_WORD = re.compile(r"password", re.IGNORECASE)
+PASSWORD_SENTENCE = "Zeus does not take the Mac password."
+
+
+def biometric_sources():
+    files = list(BIOMETRIC_DIR.glob("*.swift")) + list(BIOMETRIC_CORE.glob("*.swift"))
+    if BIOMETRIC_CARD.exists():
+        files.append(BIOMETRIC_CARD)
+    return files
+
+
+class BiometricUnlockLint(unittest.TestCase):
+    def test_lacontext_lives_only_in_the_local_authentication_adapter(self):
+        offenders = []
+        for path in _repo_swift_files(SOURCES):
+            text = _read_text(path)
+            if "LAContext" not in text and "import LocalAuthentication" not in text:
+                continue
+            if path != BIOMETRIC_ADAPTER:
+                offenders.append(str(path.relative_to(ROOT)))
+        self.assertEqual(offenders, [])
+        adapter = BIOMETRIC_ADAPTER.read_text()
+        self.assertIn("import LocalAuthentication", adapter)
+        self.assertIn(".deviceOwnerAuthenticationWithBiometrics", adapter)
+        self.assertIn("localizedFallbackTitle = \"\"", adapter)
+        self.assertNotRegex(adapter, r"deviceOwnerAuthentication(?!WithBiometrics)")
+
+    def test_biometric_sources_do_not_unlock_the_login_or_store_a_secret(self):
+        offenders = []
+        for path in biometric_sources():
+            for number, code in face_code(path.read_text()):
+                if BIOMETRIC_FORBIDDEN.search(code):
+                    offenders.append(f"{path.relative_to(ROOT)}:{number}")
+                if PASSWORD_WORD.search(code) and PASSWORD_SENTENCE not in code:
+                    offenders.append(f"{path.relative_to(ROOT)}:{number}:password")
+        self.assertEqual(offenders, [])
+
+    def test_qa_startup_does_not_allow_the_biometric_prompt(self):
+        text = (ROOT / "Sources/ZeusCore/StartupPolicy.swift").read_text()
+        self.assertIn("case biometricUnlock", text)
+        self.assertIn("public static let qaAllowed: Set<StartupService> = [.statusItem]", text)
+        self.assertNotIn("qaAllowed: Set<StartupService> = [.statusItem, .biometricUnlock]", text)
+
+
 # --- Per-app equaliser (docs/NOTCH-EQUALISER-PLAN.md, ticket B2b) --------------------------------------------
 # The render callback runs on a realtime thread; the lints below keep it free of allocation and main-actor hops,
 # keep IOProc blocks in audited files, keep every Core Audio listener block in a nonisolated function, and keep

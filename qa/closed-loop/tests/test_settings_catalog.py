@@ -42,6 +42,19 @@ class SettingsGenerationTests(unittest.TestCase):
                         writer(output)
                     self.assertFalse(output.exists())
 
+    def test_biometric_unlock_is_an_opt_in_and_cannot_unlock_the_mac_login(self):
+        module = generator()
+        row = next(row for row in module.R if row[7] == 'biometric.unlock')
+        self.assertEqual((row[0], row[8], row[10], row[11]), ('privacy', 'toggle', 'false', 'live'))
+        self.assertIn('Zeus cannot unlock the Mac login screen.', row[5])
+        module.validate_table()
+        index = next(i for i, item in enumerate(module.R) if item[7] == 'biometric.unlock')
+        changed = list(module.R[index])
+        changed[10] = 'true'
+        module.R[index] = tuple(changed)
+        with self.assertRaisesRegex(ValueError, 'explicit opt-in'):
+            module.validate_table()
+
     def test_see_screen_row_is_live_on_by_default_and_drawing_stays_an_opt_in(self):
         module = generator()
         rows = {row[7]: row for row in module.R}

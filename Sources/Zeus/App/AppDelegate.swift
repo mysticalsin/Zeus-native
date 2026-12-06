@@ -136,6 +136,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menuBarClipboard?.stop()
         topBarServices?.stop()
         if on(.facePresence) { FacePresenceController.shared.stop() }
+        if on(.biometricUnlock) { BiometricUnlockService.shared.stop() }
         if on(.notchUI) { notch.stop() }
         if on(.buddy) { buddy.stop() }
         if on(.lockChimes) { LockChimeController.shared.stop() }
@@ -1141,6 +1142,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             FacePresenceController.shared.speakFace = { [weak self] in self?.voice.sayFace() }
             FacePresenceController.shared.start(permissions: .live(permissions))
         }
+        if on(.biometricUnlock) {
+            BiometricUnlockService.shared.launch(storedOn: SettingsStore.shared.bool(BiometricUnlockMachine.settingID))
+        }
 
         if on(.panelUI), let preferences {
             panel = MenuBarPanel(
@@ -2013,6 +2017,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 ZeusWindowSharing.refreshFromAppState(teleprompterSessionHidden: self?.teleprompterPrivate ?? false)
             case FacePresenceController.switchID, FacePresenceController.lockAfterID:
                 FacePresenceController.shared.settingChanged(id)
+            case BiometricUnlockMachine.settingID:
+                if self?.on(.biometricUnlock) == true {
+                    BiometricUnlockService.shared.setEnabled(store.bool(id))
+                }
             case "about.autoUpdate", "about.updateFeedURL":
                 UpdateCoordinator.shared.refreshBadge()
             case AudioSpectrumService.liveKey: AudioSpectrumService.shared.liveSpectrumChanged(on: store.bool(id))
