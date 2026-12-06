@@ -102,7 +102,9 @@ public enum AssistantAssetPolicy {
     public static func isPrivate(_ host: String) -> Bool {
         let value = host.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
         if value == "localhost" || value.hasSuffix(".local") || value.hasSuffix(".localhost") { return true }
-        if value == "::1" || value.hasPrefix("fe80:") || value.hasPrefix("fc") || value.hasPrefix("fd") { return true }
+        if value == "::1" || value.hasPrefix("fe80:") { return true }
+        // fc00::/7 and fe80::/10 are addresses. A name such as "fdroid.org" is not one.
+        if value.contains(":"), value.hasPrefix("fc") || value.hasPrefix("fd") { return true }
         let parts = value.split(separator: ".").compactMap { Int($0) }
         guard parts.count == 4, parts.allSatisfy({ (0...255).contains($0) }) else { return false }
         if parts[0] == 0 || parts[0] == 10 || parts[0] == 127 { return true }
