@@ -182,6 +182,7 @@ class RequiredGateTests(unittest.TestCase):
         (root / "source-manifest.json").write_text(json.dumps(source_manifest))
         return {"schema_version": 1, "status": "passed", "mode": "development", "tested_sha": cls.sha,
                 "head_sha": cls.head, "source_snapshot_sha256": source_manifest["sha256"], "release_ready": False,
+                "errors": [],
                 "platform": "linux" if sys.platform.startswith("linux") else "darwin",
                 "source_manifest": {"path": "source-manifest.json", "sha256": gate.digest(root / "source-manifest.json")},
                 "map_sha256": gate.digest(repo / "qa/feature-map.json"), "registry_sha256": gate.digest(repo / "qa/regressions.json"),
@@ -485,6 +486,44 @@ class RequiredGateTests(unittest.TestCase):
     def test_feature_map_evidence_must_exist_and_match(self):
         (self.root("feature-map") / "closed-loop-selftests/test.log").write_text("changed")
         self.assert_blocked()
+
+    def test_incomplete_portable_log_is_not_a_pass(self):
+        root = self.root("feature-map")
+        result = json.loads((root / "result.json").read_text())
+        row = next(item for item in result["checks"] if item["kind"] == "portable")
+        log = root / row["id"] / "test.log"
+        text = log.read_text()
+        newline = text.find("\n")
+        self.assertGreater(newline, 0)
+        log.write_text(text[newline + 1:])
+        digest = gate.digest(log)
+        for entry in row["artifacts"]:
+            if entry["path"].endswith("/test.log") or entry["path"] == "test.log":
+                entry["sha256"] = digest
+        self.write(root / "result.json", result)
+        self.refresh_file("feature-map", "result.json")
+        blocked = self.evaluate()
+        self.assertEqual(blocked["status"], "failed", blocked)
+        self.assertTrue(any("incomplete" in error for error in blocked["errors"]), blocked)
+
+    def test_a_failed_attempt_log_cannot_be_hidden_by_a_later_pass(self):
+        root = self.root("feature-map")
+        result = json.loads((root / "result.json").read_text())
+        row = next(item for item in result["checks"] if item["kind"] == "portable")
+        prior = root / row["id"] / "test.attempt-1.log"
+        prior.write_text("✘ Test hidden() recorded an issue: flake\n✘ Test run with 1 test failed after 0.1 seconds.\n")
+        row["artifacts"].append({"path": str(prior.relative_to(root)), "sha256": gate.digest(prior)})
+        self.write(root / "result.json", result)
+        self.refresh_file("feature-map", "result.json")
+        blocked = self.evaluate()
+        self.assertEqual(blocked["status"], "failed", blocked)
+        self.assertTrue(any("failed attempt" in error for error in blocked["errors"]), blocked)
+
+    def test_pass_receipt_cannot_carry_errors(self):
+        self.update_map(lambda value: value.update(errors=["flake accepted as pass"]))
+        blocked = self.evaluate()
+        self.assertEqual(blocked["status"], "failed", blocked)
+        self.assertTrue(any("recording errors" in error for error in blocked["errors"]), blocked)
 
     def test_missing_native_guard_blocks_despite_other_passing_tests(self):
         _, _, _, feature_map, definitions, _ = gate.load_policy()
@@ -817,6 +856,9 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertIn("gate.py evaluate", aggregate)
         self.assertIn("cancel-in-progress: false", workflow)
         self.assertIn("${{ github.event_name }}-${{ github.ref }}-${{ github.sha }}", workflow)
+        feature = workflow.split("  feature-map:\n", 1)[1].split("\n  required-checks:", 1)[0]
+        self.assertIn('ZEUS_STEP_RESULTS: \'{"map":"${{ steps.map.outcome }}"}\'', feature)
+        self.assertNotIn("continue-on-error", feature)
         self.assertEqual(workflow.count("ref: ${{ github.sha }}"), len(gate.REQUIRED) + 1)
         self.assertIn("github.ref == 'refs/heads/main'", workflow)
         self.assertIn("github.event_name == 'schedule'", workflow)

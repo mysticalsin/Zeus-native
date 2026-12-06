@@ -643,12 +643,70 @@ class PortableRetryTests(unittest.TestCase):
         row, calls, kept = self.run_portable([swift_log(["one", "two"])])
         self.assertEqual((row["status"], calls, kept), ("passed", 1, ["test.log"]))
 
-    def test_a_log_that_stays_incomplete_stops_at_the_attempt_limit(self):
+    def test_a_log_that_stays_incomplete_stops_at_the_attempt_limit_and_is_not_a_pass(self):
         lossy = swift_log(["one", "two"], lost=("two",))
         row, calls, _ = self.run_portable([lossy])
         self.assertEqual(calls, self.ATTEMPT_LIMIT)
-        # The structured results (PR #7) are the evidence: they keep the case the console log kept dropping.
-        self.assertEqual(row["passed_functions"], ["one", "two"])
+        self.assertEqual(row["status"], "failed")
+        self.assertIn("incomplete", row.get("reason", ""))
+        self.assertNotEqual(row.get("passed_functions"), ["one", "two"])
+
+    def test_a_recorded_failure_is_not_replaced_by_a_later_pass(self):
+        failed = "✘ Test one() recorded an issue: expected value\n✘ Test run with 1 test in 1 suite failed after 0.1 seconds.\n"
+        passed = swift_log(["one"])
+        calls = []
+        def execute(command, log, timeout, environment=None):
+            log.write_text(failed if not calls else passed)
+            calls.append(command)
+            return 0, 0.1
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+            def prepare(folder, group, **keywords):
+                package = Path(folder) / "package"
+                package.mkdir(exist_ok=True)
+                return package
+            portable = SimpleNamespace(prepare=prepare)
+            definition = {"id": "portable-synthetic", "kind": "portable", "scope": "Synthetic.", "group": "synthetic"}
+            with patch.object(runner, "execute", side_effect=execute), patch("builtins.print"):
+                row = runner.run_check(definition, SimpleNamespace(mode="development", jobs=1, timeout=5), output, portable)
+        self.assertEqual((row["status"], len(calls)), ("failed", 1))
+        self.assertNotIn("passed", row["status"])
+
+    def test_a_structured_failure_is_not_retried_into_a_later_pass(self):
+        lossy = swift_log(["one", "two"], lost=("two",))
+        calls = []
+
+        def execute(command, log, timeout, environment=None):
+            failed = not calls
+            log.write_text(lossy if failed else swift_log(["one", "two"]))
+            xunit = c.swift_testing_xunit_path(log.parent / "results.xml")
+            if failed:
+                xunit.write_text(
+                    '<?xml version="1.0"?><testsuites><testsuite name="T" tests="1" failures="1" errors="0" skipped="0">'
+                    '<testcase classname="S" name="one()" time="0.1"><failure message="flake">no</failure></testcase>'
+                    "</testsuite></testsuites>")
+            else:
+                xunit.write_text(
+                    '<?xml version="1.0"?><testsuites><testsuite name="T" tests="2" failures="0" errors="0" skipped="0">'
+                    '<testcase classname="S" name="one()" time="0.1"/>'
+                    '<testcase classname="S" name="two()" time="0.1"/>'
+                    "</testsuite></testsuites>")
+            calls.append(command)
+            return 0, 0.1
+
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+
+            def prepare(folder, group, **keywords):
+                package = Path(folder) / "package"
+                package.mkdir(exist_ok=True)
+                return package
+
+            portable = SimpleNamespace(prepare=prepare)
+            definition = {"id": "portable-synthetic", "kind": "portable", "scope": "Synthetic.", "group": "synthetic"}
+            with patch.object(runner, "execute", side_effect=execute), patch("builtins.print"):
+                row = runner.run_check(definition, SimpleNamespace(mode="development", jobs=1, timeout=5), output, portable)
+        self.assertEqual((row["status"], len(calls)), ("failed", 1))
 
     def test_a_failing_run_is_never_retried(self):
         failed = "✘ Test one() recorded an issue: expected value\n✘ Test run with 1 test in 1 suite failed after 0.1 seconds.\n"
