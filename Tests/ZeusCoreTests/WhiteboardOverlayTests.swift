@@ -532,4 +532,63 @@ import Testing
         session.advanceClock(byMs: 50)
         #expect(abs(session.playheadMs - 50) < 0.001)
     }
+
+    @Test func emptyGlassMouseDownWhileArmedStaysClickThroughUntilTheStrokeMoves() {
+        let display = WhiteboardDisplayFrame(displayID: 1, globalX: 0, globalY: 0, width: 800, height: 600, backingScale: 2)
+        guard var session = WhiteboardOverlaySession.open(on: display) else {
+            Issue.record("display was rejected")
+            return
+        }
+        var tools = WhiteboardToolRegistry()
+        WhiteboardHostTools.installReference(into: &tools)
+        let panel = WhiteboardSize(width: 800, height: 600)
+        func arm(_ id: String) {
+            let button = session.chipLayout(panelSize: panel, tools: tools).buttons.first { $0.id == id }
+            let hit = WhiteboardPoint(x: button?.frame.midX ?? 0, y: button?.frame.midY ?? 0)
+            session.pointerDown(at: hit, panelSize: panel, tools: tools)
+            session.pointerUp(at: hit, tools: tools)
+        }
+        arm("tool:rectangle")
+        #expect(session.interaction == .armed)
+        let empty = WhiteboardPoint(x: 40, y: 40)
+        let before = session.marks.count
+        session.pointerDown(at: empty, panelSize: panel, tools: tools)
+        #expect(session.interaction == .armed)
+        #expect(session.hasLatentEmptyPress)
+        #expect(session.draft == nil)
+        #expect(session.canUndo == false)
+        #expect(session.policy(at: empty, panelSize: panel, tools: tools).ignoresMouseEvents)
+        session.pointerUp(at: empty, tools: tools)
+        #expect(session.interaction == .armed)
+        #expect(session.hasLatentEmptyPress == false)
+        #expect(session.marks.count == before)
+        #expect(session.canUndo == false)
+        #expect(session.policy(at: empty, panelSize: panel, tools: tools).ignoresMouseEvents)
+
+        session.pointerDown(at: empty, panelSize: panel, tools: tools)
+        let nudge = WhiteboardPoint(x: empty.x + 2, y: empty.y)
+        session.pointerMove(to: nudge, tools: tools)
+        #expect(session.interaction == .armed)
+        #expect(session.hasLatentEmptyPress)
+        #expect(session.policy(at: nudge, panelSize: panel, tools: tools).ignoresMouseEvents)
+        let drawn = WhiteboardPoint(x: empty.x + 80, y: empty.y + 50)
+        session.pointerMove(to: drawn, tools: tools)
+        #expect(session.interaction == .drawing)
+        #expect(session.hasLatentEmptyPress == false)
+        #expect(session.policy(at: drawn, panelSize: panel, tools: tools).ignoresMouseEvents == false)
+        session.pointerUp(at: drawn, tools: tools)
+        let clear = WhiteboardPoint(x: 220, y: 80)
+        #expect(session.interaction == .armed)
+        #expect(session.policy(at: clear, panelSize: panel, tools: tools).ignoresMouseEvents)
+        #expect(session.marks.contains { $0.kind == .rectangle })
+
+        arm("tool:text")
+        let textAt = WhiteboardPoint(x: 400, y: 400)
+        session.pointerDown(at: textAt, panelSize: panel, tools: tools)
+        #expect(session.interaction == .armed)
+        #expect(session.policy(at: textAt, panelSize: panel, tools: tools).ignoresMouseEvents)
+        session.pointerUp(at: textAt, tools: tools)
+        #expect(session.interaction == .editingText)
+        #expect(session.policy(at: clear, panelSize: panel, tools: tools).ignoresMouseEvents)
+    }
 }

@@ -279,6 +279,9 @@ public struct WhiteboardChromePolicy: Equatable, Sendable {
     public static let labelWashOpacity = 0.42
     public static let panelIsOpaque = false
     public static let canBecomeMain = false
+    /// Panel points a press must travel before empty glass leaves click-through.
+    /// A click shorter than this is not a stroke.
+    public static let emptyGlassDrawDistance = 4.0
 
     public var ignoresMouseEvents: Bool
     public var canBecomeKey: Bool
@@ -301,6 +304,8 @@ public struct WhiteboardChromePolicy: Equatable, Sendable {
             let live = hit != .none
             return WhiteboardChromePolicy(ignoresMouseEvents: !live, canBecomeKey: live)
         case .drawing:
+            // A stroke is already traveling. Mouse-down on empty glass stays `.armed`
+            // and click-through until the pointer moves `emptyGlassDrawDistance`.
             return WhiteboardChromePolicy(ignoresMouseEvents: false, canBecomeKey: false)
         case .armed, .passive:
             return WhiteboardChromePolicy(ignoresMouseEvents: hit == .none, canBecomeKey: false)

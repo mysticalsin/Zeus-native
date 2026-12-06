@@ -5407,6 +5407,21 @@
               "function": "driveApprovalCardKeepsFullStepsAlongsideChangePreview"
             }
           ]
+        },
+        {
+          "id": "F09.whiteboard-overlay",
+          "check": "portable-whiteboard-overlay",
+          "acceptance": "Empty glass stays click-through while a capturing tool is armed. Mouse-down on that glass does not enter drawing or accept clicks until the pointer travels into a stroke. A click that does not move leaves the glass armed and click-through. Text still places on mouse-up.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/WhiteboardOverlayTests.swift",
+              "function": "glassBoardHasNoFillAndEmptySpacePassesClicks"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WhiteboardOverlayTests.swift",
+              "function": "emptyGlassMouseDownWhileArmedStaysClickThroughUntilTheStrokeMoves"
+            }
+          ]
         }
       ]
     },

@@ -90,7 +90,7 @@ public enum WhiteboardHostTools {
             mark.accessibleDescription = "Text"
             return WhiteboardToolEffect(commit: mark, editTextID: mark.id)
         }
-        return WhiteboardToolSlot(id: "text", title: "Text", capturesEmptyGlass: true, begin: empty, move: empty, end: finish)
+        return WhiteboardToolSlot(id: "text", title: "Text", capturesEmptyGlass: true, placesOnClick: true, begin: empty, move: empty, end: finish)
     }
 
     private static func note() -> WhiteboardToolSlot {

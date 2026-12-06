@@ -71,17 +71,21 @@ public struct WhiteboardToolSlot: Sendable {
     public var id: String
     public var title: String
     public var capturesEmptyGlass: Bool
+    /// A stationary click places the mark. Rect, ink, and the other drag tools do not.
+    public var placesOnClick: Bool
     public var begin: @Sendable (WhiteboardToolContext) -> WhiteboardToolEffect
     public var move: @Sendable (WhiteboardToolContext) -> WhiteboardToolEffect
     public var end: @Sendable (WhiteboardToolContext) -> WhiteboardToolEffect
 
     public init(id: String, title: String, capturesEmptyGlass: Bool,
+                placesOnClick: Bool = false,
                 begin: @escaping @Sendable (WhiteboardToolContext) -> WhiteboardToolEffect,
                 move: @escaping @Sendable (WhiteboardToolContext) -> WhiteboardToolEffect,
                 end: @escaping @Sendable (WhiteboardToolContext) -> WhiteboardToolEffect) {
         self.id = id
         self.title = title
         self.capturesEmptyGlass = capturesEmptyGlass
+        self.placesOnClick = placesOnClick
         self.begin = begin
         self.move = move
         self.end = end
@@ -149,6 +153,15 @@ public struct WhiteboardOverlaySession: Equatable, Sendable {
     private var gestureUndo = false
     /// One undo entry covers a run of scroll-wheel zooms. The next real edit starts a new entry.
     private var cameraUndoOpen = false
+    /// Mouse-down on empty glass while a capturing tool is armed. Not a stroke yet.
+    private var latentPress: WhiteboardPoint?
+
+    /// True after mouse-down on empty glass and before the pointer travels or the button lifts.
+    public var hasLatentEmptyPress: Bool { latentPress != nil }
+
+    public mutating func cancelLatentEmptyPress() {
+        latentPress = nil
+    }
 
     public init(display: WhiteboardDisplayFrame) {
         self.phase = "closed"
@@ -223,6 +236,7 @@ public struct WhiteboardOverlaySession: Equatable, Sendable {
         movingSelection = false
         gestureUndo = false
         undoArmed = false
+        latentPress = nil
         interaction = .passive
     }
 
@@ -285,8 +299,10 @@ public struct WhiteboardOverlaySession: Equatable, Sendable {
         guard isOpen else { return }
         switch hit(panel: point, panelSize: panelSize, tools: tools, editorBounds: editorBounds, visible: visible) {
         case .chip(let id):
+            latentPress = nil
             performChip(id, tools: tools)
         case .mark(let id):
+            latentPress = nil
             beginMark(id, at: point, tools: tools)
         case .none:
             beginEmpty(at: point, tools: tools)
@@ -295,6 +311,12 @@ public struct WhiteboardOverlaySession: Equatable, Sendable {
 
     public mutating func pointerMove(to point: WhiteboardPoint, tools: WhiteboardToolRegistry) {
         guard isOpen else { return }
+        if let start = latentPress {
+            guard whiteboardDistance(start, point) >= WhiteboardChromePolicy.emptyGlassDrawDistance else { return }
+            latentPress = nil
+            guard let toolID = armedToolID, let slot = tools.slot(toolID), slot.capturesEmptyGlass else { return }
+            beginGesture(at: start, tool: slot, hits: [])
+        }
         let board = camera.boardPoint(fromPanel: point)
         if movingSelection {
             let delta = WhiteboardPoint(x: board.x - moveAnchor.x, y: board.y - moveAnchor.y)
@@ -316,6 +338,14 @@ public struct WhiteboardOverlaySession: Equatable, Sendable {
 
     public mutating func pointerUp(at point: WhiteboardPoint, tools: WhiteboardToolRegistry) {
         guard isOpen else { return }
+        if let start = latentPress {
+            latentPress = nil
+            if let toolID = armedToolID, let slot = tools.slot(toolID), slot.placesOnClick, slot.capturesEmptyGlass {
+                beginGesture(at: start, tool: slot, hits: [])
+            } else {
+                return
+            }
+        }
         let board = camera.boardPoint(fromPanel: point)
         if movingSelection {
             movingSelection = false
@@ -573,9 +603,14 @@ public struct WhiteboardOverlaySession: Equatable, Sendable {
         interaction = .drawing
     }
 
+    /// Remember the press. The glass stays `.armed` and click-through until the pointer travels
+    /// or a tool that places on a stationary click receives mouse-up.
     private mutating func beginEmpty(at point: WhiteboardPoint, tools: WhiteboardToolRegistry) {
-        guard let toolID = armedToolID, let slot = tools.slot(toolID), slot.capturesEmptyGlass else { return }
-        beginGesture(at: point, tool: slot, hits: [])
+        guard interaction == .armed, let toolID = armedToolID, let slot = tools.slot(toolID), slot.capturesEmptyGlass else {
+            latentPress = nil
+            return
+        }
+        latentPress = point
     }
 
     private mutating func beginGesture(at point: WhiteboardPoint, tool: WhiteboardToolSlot, hits: [String]) {

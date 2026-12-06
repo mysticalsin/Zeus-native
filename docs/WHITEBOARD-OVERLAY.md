@@ -85,15 +85,16 @@ Motion snaps to that final frame.
   `owner` is `assistant` or `user`, `scope` is `turn` or `persistent`. Clearing a
   turn removes turn marks and keeps persistent user marks.
 - **Passive explain-draw** stays click-through. Arming Rect, Ellipse, Diamond,
-  Arrow, Line, Ink, Text, Note, Eraser, or Hand is the explicit drawing mode and
-  captures the glass until **Done**. Select does not capture empty glass.
+  Arrow, Line, Ink, Text, Note, Eraser, or Hand keeps empty glass click-through
+  until the pointer travels into a stroke. A click that does not move does not
+  capture. Select does not capture empty glass. **Done** disarms.
 
 ## Traceability
 
 | ID | Capability | Evidence | Status |
 | --- | --- | --- | --- |
 | W01 | Clear board, no paper fill | `WhiteboardChromePolicy.boardFillOpacity == 0`, every presented `fillOpacity` at most `WhiteboardLimits.maxFillOpacity` (0.4), chip frame under a quarter of the panel | Tested in `WhiteboardOverlayTests` on the portable host. Native window not executed here. |
-| W02 | Click-through except ink, chip, and armed drawing | `policy(at:)` | Tested. 30 Hz pointer sample can miss a click in the same frame the cursor enters a stroke. |
+| W02 | Click-through except ink, chip, and a stroke that has started to travel | `policy(at:)` | Tested. Mouse-down on empty glass while a tool is armed stays click-through. A click that does not move does not capture. |
 | W03 | Select, rect, diamond, ellipse, arrow, line, ink, text, note, eraser, hand | Reference slots, harness | Tested as a session script. A sibling may replace any slot id. |
 | W04 | Pan, zoom, undo, redo | Camera and undo stack | Zoom anchor and undo/redo tested. Pan is the Hand slot. |
 | W05 | Stroke weight, color, dash, sketch | Style chip and `WhiteboardSketch` | Sketch determinism tested. Roughness 0 is the clean polyline. Chip actions are session methods. |

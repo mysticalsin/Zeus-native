@@ -5,8 +5,9 @@ import ZeusCore
 /// Transparent click-through glass for the whiteboard session.
 ///
 /// The panel is nonactivating and non-opaque. Nothing fills the board: the desktop shows through.
-/// `ignoresMouseEvents` stays on except over a stroke, a note, or the tool chip, and while a tool
-/// that asked to draw on empty glass is armed. This host does not wrap the explanation overlay
+/// `ignoresMouseEvents` stays on over empty glass, including while a capturing tool is armed.
+/// A stroke that has started to travel, a hit on ink or a note, and the tool chip accept the pointer.
+/// This host does not wrap the explanation overlay
 /// or the composer outline. Sibling tools register slots. Sibling scene wiring reads `projection()`
 /// and pushes marks back with `adopt(projection:)`.
 @MainActor
@@ -218,14 +219,38 @@ final class WhiteboardGlassOverlay {
         guard var session, let panel else { return }
         let size = panelSize(panel)
         let editor = editorBounds(session)
-        let wasIgnoring = panel.ignoresMouseEvents
-        if global, event?.type == .leftMouseDown, wasIgnoring, session.interaction == .armed,
-           session.capturesEmptyGlass(tools: tools),
-           session.hit(panel: point, panelSize: size, tools: tools, editorBounds: editor, visible: visible) == .none {
-            session.pointerDown(at: point, panelSize: size, tools: tools, editorBounds: editor, visible: visible)
+        if global, let event {
+            switch event.type {
+            case .leftMouseDown:
+                // Click-through glass does not own this mouse-down. Remember the press.
+                // Entering `.drawing` here would accept later clicks until hide or disarm.
+                if panel.ignoresMouseEvents, session.interaction == .armed,
+                   session.capturesEmptyGlass(tools: tools),
+                   session.hit(panel: point, panelSize: size, tools: tools, editorBounds: editor, visible: visible) == .none {
+                    session.pointerDown(at: point, panelSize: size, tools: tools, editorBounds: editor, visible: visible)
+                }
+            case .leftMouseDragged:
+                if session.hasLatentEmptyPress || session.interaction == .drawing {
+                    session.pointerMove(to: point, tools: tools)
+                }
+            case .leftMouseUp:
+                if session.hasLatentEmptyPress || session.interaction == .drawing {
+                    session.pointerUp(at: point, tools: tools)
+                    presentEditorIfNeeded(session, on: panel)
+                }
+            case .mouseMoved:
+                // A move with the button up is not the stroke. A move with the button down
+                // arrives as a drag, so this does not drop a press that is about to travel.
+                if session.hasLatentEmptyPress, NSEvent.pressedMouseButtons & 1 == 0 {
+                    session.cancelLatentEmptyPress()
+                }
+            default:
+                break
+            }
         }
         self.session = session
-        applyPolicy(session.policy(at: point, panelSize: size, tools: tools, editorBounds: editor, visible: visible), on: panel)
+        let liveEditor = editorBounds(session)
+        applyPolicy(session.policy(at: point, panelSize: size, tools: tools, editorBounds: liveEditor, visible: visible), on: panel)
         refresh(pointer: point)
         updateAccessibility(pointer: point)
     }
