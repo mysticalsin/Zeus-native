@@ -9717,6 +9717,16 @@
         "file": "Tests/ZeusCoreTests/ComposerOutlineFixtureTests.swift",
         "function": "outlineHugsTheComposerInsideTheBudgetAndDoesNotSend"
       }
+    },
+    {
+      "id": "REG-1300",
+      "failure": "A Roadster fixture measurement could be reported from PlaybackClockStub.source stub-pending-voice-clock, which is not a playback timeline.",
+      "features": ["F11"],
+      "check": "portable-assistant-delivery",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
+        "function": "aStubClockCannotBecomeTheDeliveryClock"
+      }
     }
   ]
 }
