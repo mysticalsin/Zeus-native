@@ -56,6 +56,66 @@ import Testing
         #expect(fallback.phrases[0].text.contains("magnets"))
     }
 
+    @Test func generalExplainCuesStayOnThePlayingSentenceWhileThePenGrows() throws {
+        let bread = try #require(VoiceVisualExplainRouter.plan(utterance: "explain how bread rises"))
+        #expect(bread.speaksWhileDrawing)
+        let clock = try VoiceVisualFakeClock(sampleRate: VoiceVisualExplainClock.sampleRate, generationId: "explain")
+        let spans = try VoiceVisualExplainClock.spans(for: bread.phrases)
+        #expect(VoiceVisualExplainClock.phraseSeconds == 0.5)
+        for event in bread.events {
+            let cue = try #require(event.cue)
+            let span = try #require(spans.first { $0.id == cue.phraseId })
+            #expect(cue.atMs == clock.milliseconds(for: span.startSample))
+        }
+        #expect(bread.events.compactMap { $0.cue?.atMs } == [0, 0, 500, 500, 1000])
+
+        let opening = bread.playbackFrame(at: 0)
+        #expect(opening.finished == false)
+        #expect(opening.pointCount == 2)
+        #expect(opening.sentence == 0)
+        #expect(opening.draw.marks.allSatisfy { $0.at <= 0 })
+        #expect(bread.playbackFrame(at: .nan).sentence == 0)
+        #expect(bread.playbackFrame(at: -1).pointCount == opening.pointCount)
+
+        let quiet = bread.playbackFrame(at: 0.8)
+        let voiced = bread.playbackFrame(at: 0.8, audioStarts: [0, 2, 4])
+        #expect(voiced.sentence == 0)
+        #expect(voiced.pointCount < quiet.pointCount)
+        #expect(voiced.draw.marks.allSatisfy { $0.at <= voiced.sentence })
+        #expect(quiet.draw.marks.contains { $0.at == 1 })
+        #expect(quiet.draw.marks.contains { $0.at == 2 } == false)
+        let held = bread.playbackFrame(at: 0.8, holdForSpeech: true)
+        #expect(held.sentence == 0)
+        #expect(held.draw.marks.allSatisfy { $0.at <= 0 })
+        #expect(held.pointCount < quiet.pointCount)
+        let done = bread.playbackFrame(at: 3, audioStarts: [0, 1, 2])
+        #expect(done.finished)
+        #expect(done.sentence == 2)
+        #expect(done.pointCount == VoiceVisualExplainClock.pen.count)
+        guard case .ink(let grown) = done.draw.marks.first?.shape else {
+            Issue.record("the pen did not grow an ink stroke")
+            return
+        }
+        #expect(grown.count == VoiceVisualExplainClock.pen.count)
+
+        let draft = """
+        [{"v":1,"sessionId":"s1","turnId":"t1","generationId":"g1","seq":0,"type":"textSegment","payload":{"text":"First sentence.","phraseId":"one"}},{"v":1,"sessionId":"s1","turnId":"t1","generationId":"g1","seq":1,"type":"textSegment","payload":{"text":"Second sentence.","phraseId":"two"}},{"v":1,"sessionId":"s1","turnId":"t1","generationId":"g1","seq":2,"type":"visualCue","payload":{"cueId":"early","phraseId":"one","clock":"turnAudioMs","atMs":9000,"durationMs":300,"ops":[{"op":"upsert","object":{"id":"early-ring","revision":1,"owner":"assistant","scope":"turn","kind":"ring","anchor":{"kind":"normalized","u":0.2,"v":0.2}}}]}},{"v":1,"sessionId":"s1","turnId":"t1","generationId":"g1","seq":3,"type":"visualCue","payload":{"cueId":"later","phraseId":"two","clock":"turnAudioMs","atMs":0,"durationMs":300,"ops":[{"op":"upsert","object":{"id":"later-ring","revision":1,"owner":"assistant","scope":"turn","kind":"ring","anchor":{"kind":"normalized","u":0.8,"v":0.2}}}]}}]
+        """
+        let turned = try #require(VoiceVisualExplainRouter.plan(utterance: "explain sentences", modelJSON: draft))
+        #expect(turned.speaksWhileDrawing)
+        #expect(turned.usedModelDraft)
+        #expect(turned.phrases.map(\.id) == ["one", "two"])
+        let early = try #require(turned.events.compactMap(\.cue).first { $0.cueId == "early" })
+        let later = try #require(turned.events.compactMap(\.cue).first { $0.cueId == "later" })
+        #expect(early.atMs == 0)
+        #expect(later.atMs == clock.milliseconds(for: 8_000))
+        let before = turned.playbackFrame(at: 0)
+        #expect(before.draw.marks.allSatisfy { $0.at <= 0 })
+        let during = turned.playbackFrame(at: 0.5)
+        #expect(during.sentence == 1)
+        #expect(during.draw.marks.contains { $0.at == 1 })
+    }
+
     private func kinds(in turn: VoiceVisualExplainTurn) -> Set<VoiceVisualKind> {
         Set(turn.events.flatMap { event in
             event.cue?.ops.compactMap { op -> VoiceVisualKind? in

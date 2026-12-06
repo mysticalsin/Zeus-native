@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1417",
+      "failure": "A general explain placed cues on guessed millisecond offsets and revealed later marks on a wall gap before that sentence was playing, so the pen could finish ahead of the words.",
+      "features": ["F09"],
+      "check": "portable-voice-visual",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceVisualExplainTests.swift",
+        "function": "generalExplainCuesStayOnThePlayingSentenceWhileThePenGrows"
+      }
     }
   ]
 }

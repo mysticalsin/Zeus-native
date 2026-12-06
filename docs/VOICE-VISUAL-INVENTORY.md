@@ -26,8 +26,8 @@ Linux ran the portable voice-visual tests. It did not play audio, draw an AppKit
 | Scene protocol, validator, reducer | `Sources/ZeusCore/VoiceVisual/VoiceVisualScene.swift` | Codable version-1 events. Every event type has a typed payload. Kinds and operations are the spec list. Unknown fields, nonfinite numbers, URL assets, sequence gaps, and assistant edits of user-owned objects do not change the previous scene. Audio on the wire is `pcm-s16le-mono` behind an asset id. Unknown schema versions fail closed. Credentials are not in the event. |
 | Fake clock foundation | `Sources/ZeusCore/VoiceVisual/VoiceVisualFakeClock.swift` | Implemented and tested. Playhead moves only by samples. Phrase spans are cumulative sample counts. Pause, seek, lateness, and a cancelled generation are pure functions. No wall clock and no TTS. |
 | Overlay, composer fixture B | Sibling slice | Not started here. |
-| PlaybackClock, CueScheduler, live TTS sync | Sibling slice. It should call `VoiceVisualFakeClock` for tests and a real player clock for device runs. | Not started here. |
-| General explain path | `Sources/ZeusCore/VoiceVisual/VoiceVisualExplain.swift` | Any explain-shaped ask becomes rings, an arrow, ink, a label, and a card, plus spoken lines in the same turn. A valid model JSON array is the scene. Its target id and capture revision are replaced by Zeus's grounding. The Roadster and composer fixtures stay regression hooks, not the only content. Live model calls are not made here. |
+| PlaybackClock, CueScheduler, live TTS sync | General explain cues use `VoiceVisualFakeClock` phrase spans. A live player clock and device TTS sync are not measured here. | Fake clock only. |
+| General explain path | `Sources/ZeusCore/VoiceVisual/VoiceVisualExplain.swift` | Any explain-shaped ask becomes rings, an arrow, ink, a label, and a card. Each cue starts at its phrase on the fake playback clock. Later marks stay on the sentence that is playing, and the turn is marked to speak while the pen grows. A valid model JSON array is the scene. Its target id and capture revision are replaced by Zeus's grounding. The Roadster and composer fixtures stay regression hooks, not the only content. Live model calls and live audio were not run. |
 | Walkthrough, policy, persistence | Sibling slice. Cancellation already drops turn-scoped assistant objects and keeps persistent ones and user-owned objects. | Not started here. |
 
 ## Matrix
@@ -43,6 +43,6 @@ Zeus status is `not started`, `tested` (portable contract only), or `blocked`. `
 | F12–F21 | Point through 3D | User-described | Kinds validate. No new renderer in this slice. |
 | F22 | Roadster | User-described | Protocol hook tested: seven phrase cues, ramp jump kept separate from hypothetical hover, follow-up scales only the thrust arrow. No renderer and no recording. |
 | F23 | Composer outline | User-described. The example event decodes. A screenshot is not geometry. | Hook tested from caller-supplied bounds. Live edge error unmeasured. |
-| F24 | Speech/visual sync | Proposed budgets | Fake clock tested. Live sync unmeasured. |
+| F24 | Speech/visual sync | Proposed budgets | General explain cues follow fake-clock phrase starts. Live sync unmeasured. |
 | F25–F37 | Walkthrough through performance | User-described or proposed | Not started here, except user-edit rejection and scoped clear in the reducer. |
 | F38 | Reference parity | Unmeasured | No recording in this checkout. |

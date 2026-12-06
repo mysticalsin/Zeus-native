@@ -1627,7 +1627,8 @@ final class VoiceTurnController {
         return TurnResult(spoken: question)
     }
 
-    /// Any explain request: the scene protocol is already built, then speech is queued in the same turn.
+    /// Any explain request: cues are already on the playback clock, then speech is queued
+    /// while the pen grows. Later marks stay on the sentence whose audio has started.
     private func presentProtocolExplain(_ turn: VoiceVisualExplainTurn, transcript: String, speak: Bool) -> TurnResult {
         VoiceLog.log("route", "explain-protocol")
         VoiceLog.log("brain", "engine=\(turn.usedModelDraft ? "draft" : "local") model=none first_token_ms=0 done_ms=0")
@@ -1640,13 +1641,24 @@ final class VoiceTurnController {
         drawActive = ready
         explainBegan = Date()
         if ready {
-            presenter.reveal(sentence: 0, token: token)
-            let indexes = Array(Set(draw.marks.map(\.at))).sorted()
+            let opening = turn.playbackFrame(at: 0)
+            showProtocolPen(opening, shot: shot, token: token, label: Self.explainBeatLine(turn.phrases.first?.text))
             explainReveal = Task { @MainActor [weak self] in
-                for beat in indexes.dropFirst() {
-                    try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
-                    guard !Task.isCancelled else { return }
-                    self?.presenter.reveal(sentence: beat, token: token)
+                var shown = opening.pointCount
+                var shownSentence = opening.sentence
+                let ceiling = Double(max(turn.phrases.count, 1)) * 30
+                while !Task.isCancelled {
+                    guard let self else { return }
+                    let elapsed = Date().timeIntervalSince(self.explainBegan)
+                    let frame = turn.playbackFrame(at: elapsed, audioStarts: self.explainAudioStarts, holdForSpeech: speak)
+                    if frame.pointCount != shown || frame.sentence != shownSentence {
+                        shown = frame.pointCount
+                        shownSentence = frame.sentence
+                        let line = frame.sentence < turn.phrases.count ? turn.phrases[frame.sentence].text : nil
+                        self.showProtocolPen(frame, shot: shot, token: token, label: Self.explainBeatLine(line))
+                    }
+                    if frame.finished || elapsed >= ceiling { break }
+                    try? await Task.sleep(for: .milliseconds(40))
                 }
                 guard let self, !Task.isCancelled else { return }
                 await self.finishExplainDrawing(token: token, speak: speak)
@@ -1806,6 +1818,32 @@ final class VoiceTurnController {
             }
             return
         }
+    }
+
+    private func showProtocolPen(_ frame: VoiceVisualExplainFrame, shot: ScreenShot, token: UUID, label: String) {
+        let scaled = ExplainShowcase.scaled(frame.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        guard presenter.showFrame(scaled, token: token) else {
+            if presenter.penShouldStop(token) {
+                buddy.idle()
+                explainReveal?.cancel()
+            }
+            return
+        }
+        buddy.flight(to: boltScreen(frame.bolt, shot: shot), label: label)
+    }
+
+    /// One short line for the sentence that is playing. The bolt keeps at most 40 characters.
+    private static func explainBeatLine(_ text: String?) -> String {
+        guard let text else { return "Here" }
+        var current = ""
+        for word in text.split(whereSeparator: \.isWhitespace) {
+            let piece = String(word)
+            let next = current.isEmpty ? piece : current + " " + piece
+            if next.count > 40 { break }
+            current = next
+        }
+        let line = current.trimmingCharacters(in: .whitespacesAndNewlines)
+        return line.isEmpty ? "Here" : line
     }
 
     private func showPen(_ frame: ExplainPenFrame?, shot: ScreenShot, token: UUID, label: String) {

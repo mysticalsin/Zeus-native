@@ -37,9 +37,17 @@ public struct VoiceVisualExplainTurn: Equatable, Sendable {
         self.usedModelDraft = usedModelDraft
         self.overlay = overlay
     }
+
+    /// Marks and pen ink admitted at `elapsed`. Cue milliseconds come from the fake playback clock.
+    /// Once a sentence's audio has started, later marks stay on that sentence instead of a wall gap.
+    /// `holdForSpeech` keeps the pen on the first sentence until some sentence audio actually starts.
+    public func playbackFrame(at elapsed: TimeInterval, audioStarts: [TimeInterval?] = [], holdForSpeech: Bool = false) -> VoiceVisualExplainFrame {
+        VoiceVisualExplainClock.frame(phrases: phrases, overlay: overlay, at: elapsed, audioStarts: audioStarts, holdForSpeech: holdForSpeech)
+    }
 }
 
-/// Any explain request becomes a scene protocol turn. A model draft is accepted only when it validates.
+/// Any explain request becomes a scene protocol turn. Cues are placed on the fake playback
+/// clock, and the pen grows while those lines are spoken. A model draft is accepted only when it validates.
 public enum VoiceVisualExplainRouter {
     public static func handles(_ utterance: String) -> Bool {
         let key = normalize(utterance)
@@ -80,16 +88,16 @@ public enum VoiceVisualExplainRouter {
         } else {
             ringAnchor = VoiceVisualAnchor(kind: .normalized, u: 0.34, v: 0.46)
         }
-        let objects: [(String, Int, VoiceVisualObject)] = [
-            ("subject", 0, VoiceVisualObject(id: "subject-ring", revision: 1, owner: .assistant, scope: .turn, kind: .ring, anchor: ringAnchor, accessibleDescription: "Ring on the subject")),
-            ("subject", 0, VoiceVisualObject(id: "subject-label", revision: 1, owner: .assistant, scope: .turn, kind: .label, anchor: VoiceVisualAnchor(kind: .normalized, u: 0.34, v: 0.34), text: shown, accessibleDescription: shown)),
-            ("relation", 500, VoiceVisualObject(id: "relation-ink", revision: 1, owner: .assistant, scope: .turn, kind: .path, points: [VoiceVisualPoint(u: 0.28, v: 0.62), VoiceVisualPoint(u: 0.62, v: 0.48)], accessibleDescription: "Outline")),
-            ("relation", 500, VoiceVisualObject(id: "relation-arrow", revision: 1, owner: .assistant, scope: .turn, kind: .arrow, points: [VoiceVisualPoint(u: 0.28, v: 0.62), VoiceVisualPoint(u: 0.62, v: 0.48)], accessibleDescription: "Arrow")),
-            ("question", 1000, VoiceVisualObject(id: "question-card", revision: 1, owner: .assistant, scope: .turn, kind: .card, text: shown, accessibleDescription: "Question")),
+        let objects: [(String, VoiceVisualObject)] = [
+            ("subject", VoiceVisualObject(id: "subject-ring", revision: 1, owner: .assistant, scope: .turn, kind: .ring, anchor: ringAnchor, accessibleDescription: "Ring on the subject")),
+            ("subject", VoiceVisualObject(id: "subject-label", revision: 1, owner: .assistant, scope: .turn, kind: .label, anchor: VoiceVisualAnchor(kind: .normalized, u: 0.34, v: 0.34), text: shown, accessibleDescription: shown)),
+            ("relation", VoiceVisualObject(id: "relation-ink", revision: 1, owner: .assistant, scope: .turn, kind: .path, points: [VoiceVisualPoint(u: 0.28, v: 0.62), VoiceVisualPoint(u: 0.62, v: 0.48)], accessibleDescription: "Outline")),
+            ("relation", VoiceVisualObject(id: "relation-arrow", revision: 1, owner: .assistant, scope: .turn, kind: .arrow, points: [VoiceVisualPoint(u: 0.28, v: 0.62), VoiceVisualPoint(u: 0.62, v: 0.48)], accessibleDescription: "Arrow")),
+            ("question", VoiceVisualObject(id: "question-card", revision: 1, owner: .assistant, scope: .turn, kind: .card, text: shown, accessibleDescription: "Question")),
         ]
         let events = objects.enumerated().map { index, item in
             VoiceVisualEvent(sessionId: "explain", turnId: "turn", generationId: "local", sequence: index, type: .visualCue,
-                              payload: .cue(VoiceVisualCue(cueId: item.0, phraseId: item.0, atMs: item.1, durationMs: 400, ops: [.upsert(item.2), .reveal(objectId: item.2.id, durationMs: 300)])))
+                              payload: .cue(VoiceVisualCue(cueId: item.0, phraseId: item.0, atMs: 0, durationMs: 400, ops: [.upsert(item.1), .reveal(objectId: item.1.id, durationMs: 300)])))
         }
         return finish(phrases: phrases, events: events, usedModelDraft: false)
     }
@@ -106,8 +114,12 @@ public enum VoiceVisualExplainRouter {
                   let event = try? VoiceVisualDecoder.event(from: text) else { return nil }
             let grounded = rebind(event, grounding: grounding)
             events.append(grounded)
-            if case .text(let line, _) = grounded.payload {
-                spoken.append(VoiceVisualSpokenPhrase(id: "model-\(spoken.count)", text: line))
+            if case .text(let line, let phraseId) = grounded.payload {
+                let fallback = "model-\(spoken.count)"
+                let id = phraseId.flatMap { candidate in
+                    candidate.isEmpty || spoken.contains { $0.id == candidate } ? nil : candidate
+                } ?? fallback
+                spoken.append(VoiceVisualSpokenPhrase(id: id, text: line))
             }
         }
         guard events.contains(where: { $0.cue != nil }) else { return nil }
@@ -137,13 +149,37 @@ public enum VoiceVisualExplainRouter {
     }
 
     private static func finish(phrases: [VoiceVisualSpokenPhrase], events: [VoiceVisualEvent], usedModelDraft: Bool) -> VoiceVisualExplainTurn {
-        let overlay = talkDraw(events: events, phrases: phrases)
-        let kinds = Set(events.compactMap { event -> [VoiceVisualKind]? in
-            guard let cue = event.cue else { return nil }
-            return cue.ops.compactMap { if case .upsert(let object) = $0 { return object.kind }; return nil }
-        }.flatMap { $0 })
-        let draws = kinds.contains(.ring) || kinds.contains(.arrow) || kinds.contains(.path) || kinds.contains(.card) || kinds.contains(.label)
-        return VoiceVisualExplainTurn(phrases: phrases, events: events, speaksWhileDrawing: draws && !phrases.isEmpty, usedModelDraft: usedModelDraft, overlay: overlay)
+        let scheduled = onClock(events, phrases: phrases)
+        let overlay = talkDraw(events: scheduled, phrases: phrases)
+        return VoiceVisualExplainTurn(phrases: phrases, events: scheduled, speaksWhileDrawing: !phrases.isEmpty, usedModelDraft: usedModelDraft, overlay: overlay)
+    }
+
+    /// Each cue starts when its phrase starts on the fake playback clock.
+    /// A model millisecond before that phrase, or past it, is moved onto the phrase
+    /// so a later mark cannot play during an earlier sentence.
+    private static func onClock(_ events: [VoiceVisualEvent], phrases: [VoiceVisualSpokenPhrase]) -> [VoiceVisualEvent] {
+        guard let spans = try? VoiceVisualExplainClock.spans(for: phrases), !spans.isEmpty,
+              let clock = try? VoiceVisualFakeClock(sampleRate: VoiceVisualExplainClock.sampleRate, generationId: "explain") else {
+            return events
+        }
+        let startByID = Dictionary(uniqueKeysWithValues: spans.map { ($0.id, clock.milliseconds(for: $0.startSample)) })
+        var cueOrdinal = 0
+        return events.map { event in
+            guard var cue = event.cue else { return event }
+            let onset: Int
+            if let phraseId = cue.phraseId, let start = startByID[phraseId] {
+                onset = start
+            } else {
+                let index = min(cueOrdinal, spans.count - 1)
+                onset = clock.milliseconds(for: spans[index].startSample)
+                cue.phraseId = spans[index].id
+            }
+            cueOrdinal += 1
+            cue.atMs = onset
+            var copy = event
+            copy.payload = .cue(cue)
+            return copy
+        }
     }
 
     private static func talkDraw(events: [VoiceVisualEvent], phrases: [VoiceVisualSpokenPhrase]) -> TalkDraw {
@@ -216,5 +252,127 @@ public enum VoiceVisualExplainRouter {
             CharacterSet.alphanumerics.contains(scalar) ? Character(scalar) : " "
         }
         return String(spaced).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+}
+
+/// One moment of a general explain: the pen grown so far, and the marks for the sentence that is playing.
+public struct VoiceVisualExplainFrame: Equatable, Sendable {
+    public var draw: TalkDraw
+    public var bolt: TalkDraw.Point
+    public var pointCount: Int
+    public var sentence: Int
+    public var finished: Bool
+
+    public init(draw: TalkDraw, bolt: TalkDraw.Point, pointCount: Int, sentence: Int, finished: Bool) {
+        self.draw = draw
+        self.bolt = bolt
+        self.pointCount = pointCount
+        self.sentence = sentence
+        self.finished = finished
+    }
+}
+
+/// Fixture playback clock for a general explain.
+///
+/// Each phrase is `samplesPerPhrase` samples on `VoiceVisualFakeClock`. That span is not a
+/// words-per-minute estimate and not a live provider measurement. Cue onsets are the phrase
+/// starts. The pen grows inside the sentence that is playing; a later sentence's marks stay
+/// off until that sentence has started.
+public enum VoiceVisualExplainClock {
+    public static let sampleRate = VoiceVisualFakeClock.defaultSampleRate
+    /// Half a second at 16 kHz. Every general-explain phrase uses this span.
+    public static let samplesPerPhrase = 8_000
+    public static let phraseSeconds = Double(samplesPerPhrase) / Double(sampleRate)
+
+    /// Open stroke the pen grows while any explain is spoken. This is not the Tesla showcase stroke.
+    public static let pen: [TalkDraw.Point] = [
+        .init(x: 240, y: 480),
+        .init(x: 400, y: 440),
+        .init(x: 560, y: 400),
+        .init(x: 720, y: 340),
+        .init(x: 880, y: 280),
+        .init(x: 1040, y: 220),
+    ]
+
+    public static func spans(for phrases: [VoiceVisualSpokenPhrase]) throws -> [VoiceVisualPhraseSpan] {
+        let rows = phrases.enumerated().map { index, phrase -> (id: String, sampleCount: Int) in
+            let id = phrase.id.isEmpty ? "phrase-\(index)" : phrase.id
+            return (id, samplesPerPhrase)
+        }
+        return try VoiceVisualFakeClock.spans(rows)
+    }
+
+    public static func frame(phrases: [VoiceVisualSpokenPhrase], overlay: TalkDraw, at elapsed: TimeInterval,
+                             audioStarts: [TimeInterval?] = [], holdForSpeech: Bool = false) -> VoiceVisualExplainFrame {
+        let time = elapsed.isFinite && elapsed >= 0 ? elapsed : 0
+        let stroke = pen
+        let steps = max(stroke.count - 1, 1)
+        let sentences = max(phrases.count, 1)
+        var starts = audioStarts
+        if holdForSpeech && !starts.contains(where: { $0?.isFinite == true }) {
+            if starts.isEmpty {
+                starts = [0 as TimeInterval?]
+            } else {
+                starts[0] = 0
+            }
+        }
+        let sentence = playingSentence(sentences: sentences, at: time, audioStarts: starts)
+        let window = sentenceWindow(sentence, sentences: sentences, audioStarts: starts)
+        var due = 0
+        for step in 0..<steps {
+            let stepSentence = sentenceBeat(of: step, steps: steps, sentences: sentences)
+            if stepSentence < sentence {
+                due = step
+                continue
+            }
+            if stepSentence > sentence { break }
+            let inBeat = (0..<steps).filter { sentenceBeat(of: $0, steps: steps, sentences: sentences) == stepSentence }
+            let local = inBeat.firstIndex(of: step) ?? 0
+            let atStep = window.start + window.duration * Double(local) / Double(max(inBeat.count, 1))
+            if atStep <= time { due = step }
+        }
+        let count = min(stroke.count, due + 2)
+        let shown = Array(stroke.prefix(max(count, 2)))
+        var marks: [TalkDraw.Mark] = [
+            .init(shape: .ink(shown), at: 0),
+        ]
+        for mark in overlay.marks {
+            if case .ink = mark.shape { continue }
+            guard mark.at <= sentence, marks.count < TalkDraw.maxMarks else { continue }
+            marks.append(mark)
+        }
+        let bolt = shown[shown.count - 1]
+        return VoiceVisualExplainFrame(draw: TalkDraw(screen: overlay.screen, marks: marks), bolt: bolt,
+                                       pointCount: shown.count, sentence: sentence, finished: shown.count == stroke.count)
+    }
+
+    private static func sentenceBeat(of step: Int, steps: Int, sentences: Int) -> Int {
+        min(max(sentences - 1, 0), step * sentences / max(steps, 1))
+    }
+
+    private static func playingSentence(sentences: Int, at time: TimeInterval, audioStarts: [TimeInterval?]) -> Int {
+        if audioStarts.contains(where: { $0?.isFinite == true }) {
+            var playing = 0
+            for index in 0..<sentences {
+                guard index < audioStarts.count, let start = audioStarts[index], start.isFinite, start <= time else { continue }
+                playing = index
+            }
+            return playing
+        }
+        guard phraseSeconds > 0, time > 0 else { return 0 }
+        let index = Int((time / phraseSeconds).rounded(.down))
+        return min(sentences - 1, max(0, index))
+    }
+
+    private static func sentenceWindow(_ sentence: Int, sentences: Int, audioStarts: [TimeInterval?]) -> (start: TimeInterval, duration: TimeInterval) {
+        if sentence < audioStarts.count, let start = audioStarts[sentence], start.isFinite {
+            let next = ((sentence + 1)..<sentences).compactMap { index -> TimeInterval? in
+                guard index < audioStarts.count, let value = audioStarts[index], value.isFinite, value > start else { return nil }
+                return value
+            }.first
+            let duration = next.map { max($0 - start, 0.05) } ?? phraseSeconds
+            return (start, duration)
+        }
+        return (Double(sentence) * phraseSeconds, phraseSeconds)
     }
 }
