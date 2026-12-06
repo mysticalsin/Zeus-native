@@ -1037,8 +1037,9 @@ final class DictationController {
         return .init(text: text, engine: kind, samples: samples, note: note)
     }
 
-    /// Runs the chosen engine (or finishes its live stream), then applies the fallback decision.
+    /// Runs the chosen engine (or finishes its live stream), then applies the voice backend path.
     /// Returns the text, the engine that produced it and the note to show when Apple took over.
+    /// A cancellation or a replaced turn does not start another backend. Recovery asks Apple only.
     /// `isCurrent` is false once a dictation turn was cancelled or replaced: no stale toast then.
     private func resolve(engine: any TranscriptionEngine, stream: (any TranscriptionStream)?, samples: [Float],
                          live: String, isCurrent: () -> Bool = { true }) async -> (String, TranscriptionEngineKind, String?) {
@@ -1049,20 +1050,30 @@ final class DictationController {
             if let stream { text = try await stream.finish() } else { text = try await engine.transcribe(samples: samples, hints: hints, language: language) }
             outcome = .text(text)
         } catch {
+            if ASRVoiceBackendPath.stops(error) {
+                return ("", engine.kind, nil)
+            }
             outcome = .failed(error.localizedDescription)
             if isCurrent() { SpeechEngineBoard.shared.message = "\(engine.kind.title): \(error.localizedDescription)" }
         }
-        switch DictationFallback.decide(chosen: engine.kind, outcome: outcome, live: live) {
-        case .keep(let text):
+        let next = ASRVoiceBackendPath.afterChosen(
+            chosen: engine.kind,
+            outcome: outcome,
+            live: live,
+            cancelled: !isCurrent() || Task.isCancelled,
+            samplesUsable: ASRVoiceBackendPath.samplesUsable(samples)
+        )
+        switch next {
+        case .chosen(let text):
             return (text, engine.kind, nil)
-        case .useLive(let text, let toast):
+        case .live(let text, let toast):
             if let toast, isCurrent() { topBar.show(.dictation(toast)) }
             return (text, .apple, toast.map { _ in "\(engine.kind.title) failed, Apple took over." })
-        case .retranscribe(let toast):
+        case .apple(let toast):
             if isCurrent() { topBar.show(.dictation(toast)) }
-            let fallback = try? await router.transcribe(samples: samples, preferred: .apple, hints: hints, language: language)
-            return (fallback?.text ?? "", fallback?.engine ?? .apple, "\(engine.kind.title) failed, Apple took over.")
-        case .nothing:
+            let fallback = try? await router.transcribeVoiceRecovery(samples: samples, hints: hints, language: language)
+            return (fallback?.text ?? "", .apple, "\(engine.kind.title) failed, Apple took over.")
+        case .silent:
             return ("", engine.kind, nil)
         }
     }

@@ -9557,6 +9557,16 @@
       }
     },
     {
+      "id": "REG-1802",
+      "failure": "A voice turn whose chosen speech engine failed with no live words started every other ready local model, including the one that just failed, and a cancellation kept walking that chain.",
+      "features": ["F11"],
+      "check": "portable-regressions",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ASRVoiceBackendPathTests.swift",
+        "function": "aFailedEngineWithNoLiveWordsAsksAppleOnly"
+      }
+    },
+    {
       "id": "REG-1416",
       "failure": "A model clear or remove deleted objects the person owned when the event claimed a user origin.",
       "features": ["F09"],

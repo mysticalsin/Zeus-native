@@ -360,6 +360,7 @@ public enum TranscriptPolish {
 
 /// What to write when the chosen engine falls over mid-dictation. Apple on-device recognition
 /// runs alongside every turn, so its words are usually already there to fall back on.
+/// `.retranscribe` is Apple's file decode only. `ASRVoiceBackendPath` does not walk the other models.
 public enum DictationFallback {
     public enum Outcome: Equatable, Sendable {
         case text(String)
