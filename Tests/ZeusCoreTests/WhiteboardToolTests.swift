@@ -231,6 +231,27 @@ struct WhiteboardToolTests {
         #expect(session.marks[0].style.weight == 2)
     }
 
+    @Test func heavyDottedInkKeepsAGapOnAClearBoard() {
+        var session = WhiteboardToolSession(tool: .line, style: InkToolStyle(weight: 8, color: .ink, dash: .dotted))
+        session.reduceMotion = true
+        draw(&session, from: .init(x: 16, y: 40), to: .init(x: 160, y: 40))
+        session.clearSelection()
+        let frame = harness.render(session, width: 180, height: 80)
+        var sawInk = false
+        var sawGap = false
+        for x in 24..<150 {
+            if frame.alpha(x: x, y: 40) > 0 {
+                sawInk = true
+            } else if sawInk {
+                sawGap = true
+            }
+        }
+        #expect(sawInk)
+        #expect(sawGap)
+        #expect(frame.alpha(x: 2, y: 2) == 0)
+        #expect(frame.paperFillsDropped == 0)
+    }
+
     @Test func diamondStrokeOutsideTheFillStillHits() {
         var session = WhiteboardToolSession(tool: .diamond)
         session.reduceMotion = true

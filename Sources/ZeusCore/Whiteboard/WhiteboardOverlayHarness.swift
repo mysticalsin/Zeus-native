@@ -45,20 +45,20 @@ public struct WhiteboardOverlayHarness: Sendable {
         width: Int,
         height: Int
     ) {
-        let samples = samples(points, closed: closed, dash: style.dash)
+        let samples = samples(points, closed: closed, dash: style.dash, weight: style.weight)
         let radius = style.weight / 2
         for sample in samples {
             disk(sample, radius: radius, color: style.color, alpha: 1, bytes: &bytes, width: width, height: height)
         }
     }
 
-    private func samples(_ points: [InkToolPoint], closed: Bool, dash: InkToolDash) -> [InkToolPoint] {
+    private func samples(_ points: [InkToolPoint], closed: Bool, dash: InkToolDash, weight: Double) -> [InkToolPoint] {
         let finite = points.filter(\.isFinite)
         guard let first = finite.first else { return [] }
         if finite.count == 1 { return [first] }
         var path = finite
         if closed { path.append(first) }
-        let intervals = dash.intervals
+        let intervals = dash.intervals(weight: weight)
         let cycle = intervals.reduce(0, +)
         var emitted: [InkToolPoint] = []
         var travelled = 0.0

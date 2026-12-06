@@ -23,12 +23,19 @@ public enum InkToolDash: String, CaseIterable, Codable, Sendable, Equatable {
     case dashed
     case dotted
 
-    /// On and off lengths in overlay points. Empty means a continuous stroke.
-    public var intervals: [Double] {
+    /// On and off lengths in overlay points at the default weight. Empty means a continuous stroke.
+    public var intervals: [Double] { intervals(weight: 2.5) }
+
+    /// Gaps stay wider than the stroke, so a heavy dotted line does not close into a solid bar.
+    public func intervals(weight: Double) -> [Double] {
+        let weight = min(max(weight.isFinite ? weight : 2.5, 1), 24)
         switch self {
-        case .solid: []
-        case .dashed: [10, 8]
-        case .dotted: [1.5, 6]
+        case .solid:
+            return []
+        case .dashed:
+            return [max(10, weight * 2), max(8, weight + 3)]
+        case .dotted:
+            return [max(1.5, weight * 0.45), max(6, weight + 4)]
         }
     }
 

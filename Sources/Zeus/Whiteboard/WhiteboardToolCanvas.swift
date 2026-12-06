@@ -88,7 +88,7 @@ struct WhiteboardToolPalette: View {
                     .help("\(tool.title) (\(tool.shortcut))")
                     .accessibilityLabel(tool.title)
                     .accessibilityHint(tool.shortcut)
-                    .accessibilityAddTraits(session.tool == tool ? .isSelected : [])
+                    .accessibilityAddTraits(session.tool == tool ? AccessibilityTraits.isSelected : AccessibilityTraits())
                 }
             }
             HStack(spacing: 6) {
@@ -160,7 +160,7 @@ enum InkToolPainter {
                         lineWidth: CGFloat(style.weight),
                         lineCap: .round,
                         lineJoin: .round,
-                        dash: style.dash.intervals.map { CGFloat($0) }
+                        dash: style.dash.intervals(weight: style.weight).map { CGFloat($0) }
                     )
                 )
             case .fill(let points, let fill, let alpha):
