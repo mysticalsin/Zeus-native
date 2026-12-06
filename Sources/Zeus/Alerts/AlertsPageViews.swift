@@ -107,6 +107,8 @@ struct AlertGroupStack: View {
         }
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.05)))
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.white.opacity(0.06), lineWidth: 1))
+        // One point so the group stroke is inside the scroll view instead of cut by it.
+        .padding(1)
         .animation(spring, value: group.items.map(\.id))
     }
 
@@ -121,29 +123,40 @@ struct AlertRow: View {
     let notifications: NotificationsController
     @State private var hovered = false
     @State private var drag: CGFloat = 0
+    /// Wide until the card reports its own width, so the first frame does not wrap Accept by mistake.
+    @State private var contentWidth: CGFloat = GlanceTopBar.bodyWidth
 
     var body: some View {
         let detail = [item.subtitle, item.body].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " \u{00B7} ")
         let title = item.title.isEmpty ? notifications.appName(item.app) : item.title
-        HStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: 1) {
+        let width = contentWidth > 1 ? contentWidth : GlanceTopBar.bodyWidth
+        let lines = NotificationCardLayout.bodyLineCount(detail, contentWidth: width)
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
                 Text(title).font(TopBarStyle.label(11.5, .medium)).foregroundStyle(Theme.cloudPrimary).lineLimit(1)
-                if !detail.isEmpty {
-                    Text(detail).font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudQuiet).lineLimit(1)
-                }
-            }
-            Spacer(minLength: 6)
-            if hovered {
-                AlertActionButton(title: "Open", symbol: "arrow.up.forward.app.fill", tint: nil) { notifications.openApp(item.app) }
-                AlertActionButton(title: "Clear", symbol: "xmark", tint: nil) { withAnimation { notifications.clear(item.id) } }
-            } else {
+                Spacer(minLength: 6)
                 AlertRelativeTimeText(date: item.date)
             }
+            if !detail.isEmpty {
+                Text(detail).font(TopBarStyle.label(11)).foregroundStyle(Theme.cloudSecondary)
+                    .lineLimit(max(lines, 1))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            NotificationCardActions(showsReply: false, showsSnooze: false, contentWidth: width,
+                                    dismiss: { withAnimation { notifications.clear(item.id) } },
+                                    accept: { notifications.openApp(item.app) })
         }
-        .padding(.leading, 40).padding(.trailing, 8)
-        .frame(minHeight: 32)
-        .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.white.opacity(hovered ? 0.08 : 0)))
-        .contentShape(Rectangle())
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(hovered ? 0.08 : 0.04)))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
+        .background {
+            GeometryReader { proxy in
+                Color.clear.preference(key: AlertRowWidthKey.self, value: max(0, proxy.size.width - 20))
+            }
+        }
+        .onPreferenceChange(AlertRowWidthKey.self) { contentWidth = $0 }
+        .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         .offset(x: drag)
         .onHover { hovered = $0 }
         .gesture(DragGesture(minimumDistance: 16)
@@ -153,12 +166,16 @@ struct AlertRow: View {
                 withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { drag = 0 }
             })
         .onTapGesture { notifications.openApp(item.app) }
-        .accessibilityElement(children: .ignore)
+        .accessibilityElement(children: .contain)
         .accessibilityLabel("\(title). \(detail). \(AlertRelativeTime.text(from: item.date, now: Date()))")
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction { notifications.openApp(item.app) }
-        .accessibilityAction(named: "Clear") { notifications.clear(item.id) }
+        .accessibilityAction(named: Text(NotificationCardLayout.acceptTitle)) { notifications.openApp(item.app) }
+        .accessibilityAction(named: Text(NotificationCardLayout.dismissTitle)) { notifications.clear(item.id) }
     }
+}
+
+private struct AlertRowWidthKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
 }
 
 /// The relative time as static text in a fixed-width monospaced-digit column. It re-renders when the page

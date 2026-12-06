@@ -1064,12 +1064,20 @@ final class NotchController {
         }
     }
 
-    /// Where the line sits, in screen coordinates: centred under the notch.
+    /// Where the card sits, in screen coordinates: centred under the notch.
     private func notificationLineRect(_ screen: NSScreen) -> CGRect {
+        let front = model.alerts.visible.first
+        let plan = NotificationCardLayout.plan(
+            body: front?.body ?? "",
+            showsReply: front.map { AlertReply.supportsReply($0) } ?? false,
+            showsSnooze: true,
+            actionsVisible: true)
+        let bleed = plan.chromeBleed
+        let width = AlertCapsule.width + bleed * 2
+        // The grown card, the glow under it, and the cards fanned behind. The pointer can reach Accept.
+        let height = plan.cardHeight + bleed + NotificationCardLayout.stackFan
         let top = screen.frame.maxY - topOffset - NotchFootprintRules.closedBarHeight(footprint) - 6
-        // Room for the fanned stack and the hover actions, so the pointer stays on the capsule while it grows.
-        let height = AlertCapsule.actionHeight + 24
-        return CGRect(x: anchorFrame(screen).midX - AlertCapsule.width / 2, y: top - height, width: AlertCapsule.width, height: height)
+        return CGRect(x: anchorFrame(screen).midX - width / 2, y: top - height, width: width, height: height)
     }
 
     // MARK: Keyboard agent picker

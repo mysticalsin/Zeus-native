@@ -8120,6 +8120,14 @@
             {
               "file": "Tests/ZeusCoreTests/ScribeMuteReadSchedulerTests.swift",
               "function": "blockedReadersCannotKeepStaleEvidenceFreshOrLetLateUnmutedReplaceNewerMute"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/NotificationCardLayoutTests.swift",
+              "function": "acceptTakesItsOwnRowWhenReplyMakesTheRowTooTight"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/NotificationCardLayoutTests.swift",
+              "function": "aNarrowNotificationCardPutsAcceptOnItsOwnRow"
             }
           ]
         },
