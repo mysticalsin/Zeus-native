@@ -9575,6 +9575,26 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-4310",
+      "failure": "Three seconds after a task finished, Playing stayed beside Zeus, and a second turn that started inside that window was cleared by the first dismiss.",
+      "features": ["F09"],
+      "check": "portable-buddy",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/PostTaskStatusClearTests.swift",
+        "function": "playingClearsAtThreeSecondsUnlessASecondTurnOwnsIt"
+      }
+    },
+    {
+      "id": "REG-4311",
+      "failure": "Finishing an explain idled a guide that was still flying or already on the way home, so the flight was wiped before the three-second dismiss.",
+      "features": ["F09"],
+      "check": "portable-buddy",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/PostTaskStatusClearTests.swift",
+        "function": "aFlyingOrReturningGuideIsNotIdledWhenExplainFinishes"
+      }
     }
   ]
 }
