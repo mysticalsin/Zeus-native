@@ -701,6 +701,61 @@ class NativeBuildBarrierTests(unittest.TestCase):
             runner.run_checks(self.definitions(), SimpleNamespace(mode="full", jobs=2, timeout=10), output, None, result)
         return result, commands
 
+    def test_native_budget_stays_above_the_hosted_core_module(self):
+        self.assertEqual(runner.command_timeout(SimpleNamespace(timeout=1800)), 1800)
+        self.assertEqual(runner.command_timeout(SimpleNamespace(timeout=10), native=True), 10)
+        self.assertEqual(runner.command_timeout(SimpleNamespace(timeout=10, native_timeout=3600), native=True), 3600)
+        workflow = (c.ROOT / ".github/workflows/build.yml").read_text()
+        feature = workflow.split("\n  feature-map:\n", 1)[1].split("\n  required-checks:\n", 1)[0]
+        self.assertIn("\n    timeout-minutes: 180\n", feature)
+        self.assertIn(
+            'python3 qa/closed-loop/run.py --mode "$ZEUS_FEATURE_MODE" --jobs 4 --native-timeout 3600 '
+            '--output "$RUNNER_TEMP/zeus-results/feature-map"',
+            feature,
+        )
+        self.assertLess(feature.index("path: .build"), feature.index("qa/closed-loop/run.py"))
+        self.assertIn("~/Library/Caches/org.swift.swiftpm", feature)
+        seen = []
+
+        def execute(command, log, timeout, environment=None):
+            seen.append((command[1], timeout))
+            if command[1] == "build":
+                log.write_text("Build complete! (0.1s)\n")
+                return 0, 0.1
+            log.write_text("not a suite\n")
+            return 1, 0.1
+
+        args = SimpleNamespace(mode="full", jobs=2, timeout=10, native_timeout=3600)
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+            result = {"checks": [], "source_snapshot_sha256": "a" * 64}
+            with patch.object(runner.platform, "system", return_value="Darwin"), \
+                 patch.object(runner, "snapshot", return_value={"sha256": "a" * 64}), \
+                 patch.object(runner, "execute", side_effect=execute), patch("builtins.print"), \
+                 patch.object(runner.native, "validate_discovery_receipt", return_value={}):
+                runner.run_checks(self.definitions()[:1], args, output, None, result)
+            self.assertEqual(seen[0], ("build", 3600))
+            self.assertGreaterEqual(len(seen), 3)
+            self.assertTrue(all(timeout == 3600 for _, timeout in seen))
+
+            def prepare(folder, group, **keywords):
+                package = Path(folder) / "package"
+                package.mkdir(exist_ok=True)
+                return package
+
+            portable_seen = []
+
+            def portable_execute(command, log, timeout, environment=None):
+                portable_seen.append(timeout)
+                log.write_text("not a suite\n")
+                return 1, 0.1
+
+            with patch.object(runner, "execute", side_effect=portable_execute), patch("builtins.print"):
+                runner.run_check(
+                    {"id": "portable-synthetic", "kind": "portable", "scope": "Synthetic.", "group": "synthetic"},
+                    args, output, SimpleNamespace(prepare=prepare))
+            self.assertEqual(portable_seen, [10])
+
     def test_failed_common_build_blocks_every_native_suite_without_executing_tests(self):
         with tempfile.TemporaryDirectory() as directory:
             result, commands = self.run_matrix(Path(directory), build_code=1)

@@ -9567,6 +9567,16 @@
       }
     },
     {
+      "id": "REG-1418",
+      "failure": "Full-mode feature-map on f808aa66 stopped at the missing visual archive. Once that link succeeds, the same job still cannot finish the native suites: ZeusCoreTests took 2159.899s on hosted fb698abf, past the 1800s default, and the 90 minute job cannot hold the portable checks plus the native suites measured on 634a75d1. Feature-map now allows 3600s for each native check, 180 minutes for the job, and restores the SwiftPM caches. Portable checks keep 1800s.",
+      "features": ["F13"],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_contracts.py",
+        "function": "test_native_budget_stays_above_the_hosted_core_module"
+      }
+    },
+    {
       "id": "REG-1150",
       "failure": "A Roadster explanation could not show a ramp jump as a ballistic arc distinct from a hypothetical hover, or a follow-up could rebuild the scene instead of scaling the upward arrow. The fixture clock now admits those marks in speech order and the patch keeps every other object.",
       "features": ["F09"],
