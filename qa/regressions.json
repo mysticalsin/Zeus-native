@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1422",
+      "failure": "A failed Claude Code peek drew a red outline around the whole island, clipped the status word, and replaced the message with a one-line privacy stub, so the card looked broken and the body and Accept or Approve row were not fully shown.",
+      "features": ["F13"],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AgentPeekCardLayoutTests.swift",
+        "function": "aLongFailureReservesTheBodyAndTheActionRowInsideTheWindow"
+      }
     }
   ]
 }
