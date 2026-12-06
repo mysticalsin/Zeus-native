@@ -9575,6 +9575,26 @@
         "file": "Tests/ZeusCoreTests/WhiteboardOverlayTests.swift",
         "function": "emptyGlassMouseDownWhileArmedStaysClickThroughUntilTheStrokeMoves"
       }
+    },
+    {
+      "id": "REG-1200",
+      "failure": "Whiteboard ink was not a scene-protocol kind, so a user stroke could be overwritten by an assistant patch and a spoken phrase could reveal a later stroke early.",
+      "features": ["F09"],
+      "check": "portable-voice-visual",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WhiteboardSceneTests.swift",
+        "function": "aUserStrokeSurvivesAnAssistantPatch"
+      }
+    },
+    {
+      "id": "REG-1201",
+      "failure": "A wire visualCue upsert trusted owner, so freehand, sticky, and shape could be minted as user and then survive clear and cancel.",
+      "features": ["F09"],
+      "check": "portable-voice-visual",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WhiteboardSceneTests.swift",
+        "function": "aWireUpsertCannotMintAUserOwnedFreehandStickyOrShape"
+      }
     }
   ]
 }

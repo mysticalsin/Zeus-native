@@ -143,6 +143,7 @@ public enum VoiceVisualExplainRouter {
             return cue.ops.compactMap { if case .upsert(let object) = $0 { return object.kind }; return nil }
         }.flatMap { $0 })
         let draws = kinds.contains(.ring) || kinds.contains(.arrow) || kinds.contains(.path) || kinds.contains(.card) || kinds.contains(.label)
+            || kinds.contains(.freehand) || kinds.contains(.sticky) || kinds.contains(.shape)
         return VoiceVisualExplainTurn(phrases: phrases, events: events, speaksWhileDrawing: draws && !phrases.isEmpty, usedModelDraft: usedModelDraft, overlay: overlay)
     }
 
@@ -187,6 +188,33 @@ public enum VoiceVisualExplainRouter {
             let text = String((object.text ?? object.accessibleDescription).prefix(TalkDraw.maxTextCharacters))
             guard !text.isEmpty else { return nil }
             return TalkDraw.Mark(shape: .card(origin: point(0.18, beat == 0 ? 0.22 : 0.12), text: text), at: beat)
+        case .freehand:
+            guard let points = object.points, points.count >= 2 else { return nil }
+            return TalkDraw.Mark(shape: .ink(points.map { point($0.u, $0.v) }), at: beat)
+        case .sticky:
+            let note = String((object.text ?? object.accessibleDescription).prefix(TalkDraw.maxTextCharacters))
+            guard !note.isEmpty else { return nil }
+            let origin: TalkDraw.Point
+            if let anchor = object.anchor, anchor.kind == .normalized, let u = anchor.u, let v = anchor.v {
+                origin = point(u, v)
+            } else {
+                origin = point(0.18, 0.22)
+            }
+            return TalkDraw.Mark(shape: .card(origin: origin, text: note), at: beat)
+        case .shape:
+            switch object.shape {
+            case .line, .triangle:
+                guard let points = object.points, points.count >= 2 else { return nil }
+                return TalkDraw.Mark(shape: .ink(points.map { point($0.u, $0.v) }), at: beat)
+            case .rectangle, .ellipse, .none:
+                let center: TalkDraw.Point
+                if let anchor = object.anchor, anchor.kind == .normalized, let u = anchor.u, let v = anchor.v {
+                    center = point(u, v)
+                } else {
+                    center = point(0.5, 0.5)
+                }
+                return TalkDraw.Mark(shape: .ring(center: center, radius: 24), at: beat)
+            }
         case .chart, .image, .box, .sphere, .cylinder, .cone, .plane:
             return nil
         }

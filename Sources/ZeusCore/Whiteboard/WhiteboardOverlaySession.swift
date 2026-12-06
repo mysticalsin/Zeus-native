@@ -706,7 +706,8 @@ public struct WhiteboardOverlaySession: Equatable, Sendable {
     private func resolve(_ mark: WhiteboardMark, revealOverride: Double?, opacityOverride: Double?) -> ResolvedMark? {
         guard mark.displayID == display.displayID else { return nil }
         let cue = WhiteboardMotion.activeCue(for: mark.id, cues: cues, nowMs: playheadMs)
-        var reveal = revealOverride ?? 1.0
+        let waiting = cue == nil && cues.contains { $0.markID == mark.id && playheadMs < $0.atMs }
+        var reveal = revealOverride ?? (waiting ? 0.0 : 1.0)
         var opacity = opacityOverride ?? mark.style.opacity
         var drawn = mark
         if let cue, revealOverride == nil {
