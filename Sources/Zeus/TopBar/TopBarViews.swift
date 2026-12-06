@@ -420,6 +420,7 @@ struct TopBarHeader: View {
 
     private func item(_ tab: TopBarTab, unselectedPadding: CGFloat = GlanceTopBar.tabPadding) -> some View {
         let selected = topBar.selectedTab == tab
+        let grayNote = SurfaceTone.grayMusicNoteSelection(symbol: tab.symbol, selected: selected)
         return Button {
             topBar.selectedTab = tab
         } label: {
@@ -427,7 +428,7 @@ struct TopBarHeader: View {
                 Image(systemName: tab.symbol)
                     .font(.system(size: 12.5, weight: .semibold))
                     .symbolRenderingMode(.monochrome)
-                    .foregroundStyle(Color.white.opacity(selected ? 1 : 0.78))
+                    .foregroundStyle(grayNote ? Color(hex: SurfaceTone.musicNoteGlyph) : Color.white.opacity(selected ? 1 : 0.78))
                     // A fixed 13 pt slot: symbol boxes are wider than their ink, which spread the row.
                     .frame(width: GlanceTopBar.tabIcon)
                 if selected {
@@ -459,7 +460,7 @@ struct TopBarHeader: View {
             .frame(height: GlanceTopBar.selectedPill.height)
             .background {
                 if selected {
-                    Capsule().fill(GlanceTint.pill)
+                    Capsule().fill(grayNote ? Color(hex: SurfaceTone.musicNoteSelection) : GlanceTint.pill)
                         .overlay(Capsule().strokeBorder(GlanceTint.pillRim, lineWidth: 1))
                         .matchedGeometryEffect(id: "pill", in: pill, properties: reduceMotion ? [] : .frame)
                         // Pill lags the label by about 3 frames at 60 fps, then springs (~420 ms).
@@ -2384,9 +2385,15 @@ struct DictationPage: View {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 8) {
                         ZStack {
-                            Circle().fill(topBar.isDictating ? TopBarStyle.rec : Color.white.opacity(0.1)).frame(width: 30, height: 30)
+                            Circle().fill(Color(hex: SurfaceTone.quietMurmurWash)).frame(width: 30, height: 30)
                             Image(systemName: topBar.isDictating ? "waveform" : "mic.fill")
                                 .font(.system(size: 13, weight: .bold)).foregroundStyle(.white)
+                            if topBar.isDictating {
+                                Circle().fill(Color(hex: SurfaceTone.recordingMark))
+                                    .frame(width: 7, height: 7)
+                                    .offset(x: 11, y: -11)
+                                    .accessibilityHidden(true)
+                            }
                         }
                         VStack(alignment: .leading, spacing: 1) {
                             Text(status).font(TopBarStyle.label(12, .semibold)).foregroundStyle(Theme.cloudPrimary).lineLimit(1)
@@ -2618,7 +2625,10 @@ struct ClosedWings: View {
         case .dictation:
             wings {
                 HStack(spacing: 5) {
-                    Circle().fill(TopBarStyle.rec).frame(width: 7, height: 7).shadow(color: TopBarStyle.rec, radius: 4)
+                    ZStack {
+                        Circle().fill(Color(hex: SurfaceTone.quietMurmurWash)).frame(width: 16, height: 16)
+                        Circle().fill(Color(hex: SurfaceTone.recordingMark)).frame(width: 7, height: 7)
+                    }
                     Image(systemName: topBar.dictationModeSymbol).font(.system(size: 10, weight: .bold)).foregroundStyle(Theme.cloudPrimary)
                 }
             } right: {
@@ -3077,8 +3087,8 @@ struct DictateButton: View {
         .foregroundStyle(listening ? Color.white : Color.black)
         .padding(.horizontal, 12)
         .frame(height: 30)
-        .background(Capsule().fill(listening ? TopBarStyle.rec : Color.white))
-        .shadow(color: (listening ? TopBarStyle.rec : Color.white).opacity(0.3), radius: 6)
+        .background(Capsule().fill(listening ? Color(hex: SurfaceTone.recordingMark) : Color.white))
+        .shadow(color: Color(hex: SurfaceTone.quietMurmurWash).opacity(listening ? 0.95 : 0.35), radius: 6)
         .scaleEffect((!Motion.reduced && pressed) ? Motion.pressedScale : 1)
         .animation(Motion.feedback(reduceMotion: Motion.reduced), value: pressed)
         .contentShape(Capsule())

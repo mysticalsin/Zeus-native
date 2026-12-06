@@ -259,11 +259,12 @@ struct HomeCustomizeBar: View {
             HStack(spacing: 6) {
                 Text("Slot \(slot)").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.white.opacity(0.7)).frame(width: 44, alignment: .leading)
                 ForEach(HomeWidgetKind.allCases) { option in
+                    let grayNote = SurfaceTone.grayMusicNoteSelection(symbol: option.symbol, selected: option == kind)
                     Button { topBar.setHomeWidget(slot: slot, to: option) } label: {
                         Image(systemName: option.symbol).font(.system(size: 11.5, weight: .semibold))
-                            .foregroundStyle(option == kind ? Color.black : Color.white.opacity(0.85))
+                            .foregroundStyle(grayNote ? Color(hex: SurfaceTone.musicNoteGlyph) : (option == kind ? Color.black : Color.white.opacity(0.85)))
                             .frame(width: 26, height: 24)
-                            .background(Capsule().fill(option == kind ? Color.white : Color.white.opacity(0.08)))
+                            .background(Capsule().fill(grayNote ? Color(hex: SurfaceTone.musicNoteSelection) : (option == kind ? Color.white : Color.white.opacity(0.08))))
                     }
                     .buttonStyle(PressableStyle())
                     .help(option.title)

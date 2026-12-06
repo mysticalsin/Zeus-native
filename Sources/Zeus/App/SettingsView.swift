@@ -511,7 +511,7 @@ struct SettingsView: View {
         case .screen: ("rectangle.dashed.badge.record", Color(hex: 0x8B5CF6))
         case .calendar: ("calendar", Color(hex: 0xF97316))
         case .reminders: ("checklist", Color(hex: 0x10B981))
-        case .automation: ("music.note", Color(hex: 0xEC4899))
+        case .automation: ("music.note", Color(hex: SurfaceTone.musicNoteSelection))
         }
     }
 

@@ -729,6 +729,13 @@
       "scope": "Section 13 visual rules, a general ExplainSceneBuilder for arbitrary explanation requests, and Roadster fixture A as the golden regression. The builder and the fixture share ExplainScenePlayer and the same path, arrow, card, and highlight primitives. No new geometry kind, no TalkDraw fork, no URL fetch, no live provider, no SceneKit, no capture, and no hardware frame-time claim."
     },
     {
+      "id": "portable-surface-tone",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "surface-tone",
+      "scope": "Quiet Murmur wash and gray Music note selection as pure color rules. The wash stays behind Murmur while capture is off and while the recording mark is on. A selected music.note uses the gray pair. Contrast is computed from the channels. No window, no capture, and no tip-exact claim for an older commit."
+    },
+    {
       "id": "native-ExplanationAudioTests",
       "kind": "native-fixture",
       "tier": "native-integration",
@@ -5604,6 +5611,25 @@
             {
               "file": "Tests/ZeusCoreTests/ExplainSceneBuilderTests.swift",
               "function": "anArbitraryRequestBuildsTheSamePrimitivesAsTheRoadsterFixture"
+            }
+          ]
+        },
+        {
+          "id": "F09.surface-tone",
+          "check": "portable-surface-tone",
+          "acceptance": "The Murmur wash is the quiet gray and is not the recording red or the pink accent. Capture adds the recording mark without changing the wash. The gray Music note selection applies only when music.note is selected. The light gray glyph clears 4.5:1 on the gray fill, and the recording mark clears 4.5:1 on the wash. This is a channel contract, not a Mac window review.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/SurfaceToneTests.swift",
+              "function": "quietMurmurWashStaysBehindTheRecordingMark"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SurfaceToneTests.swift",
+              "function": "grayMusicNoteSelectionIsTheSelectedNoteOnly"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SurfaceToneTests.swift",
+              "function": "theWashAndTheNoteClearContrast"
             }
           ]
         }

@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1417",
+      "failure": "The Murmur wash used the recording red, so a quiet Murmur surface looked like capture was already on.",
+      "features": ["F09"],
+      "check": "portable-surface-tone",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/SurfaceToneTests.swift",
+        "function": "quietMurmurWashStaysBehindTheRecordingMark"
+      }
     }
   ]
 }

@@ -360,7 +360,13 @@ struct GSPageHeading: View {
             }
             Spacer()
             Image(systemName: section.symbol).font(.system(size: 24, weight: .regular)).foregroundStyle(GS.text)
-                .padding(.top, 8).accessibilityHidden(true)
+                .padding(.top, 8)
+                .background {
+                    if section == .murmure {
+                        Circle().fill(Color(hex: SurfaceTone.quietMurmurWash)).frame(width: 40, height: 40).offset(y: 4)
+                    }
+                }
+                .accessibilityHidden(true)
         }
         .padding(.trailing, 3)
         .padding(.bottom, 31)
