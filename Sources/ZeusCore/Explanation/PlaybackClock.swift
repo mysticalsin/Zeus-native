@@ -6,8 +6,10 @@ import Foundation
 ///
 /// PR #947 schedules TalkDraw with `ExplainBeatSchedule` and sentence-start wall
 /// timestamps. PR #948 owns Speech `PlaybackClock` and `CueScheduler`; those names stay
-/// there. This scene uses `FixturePlaybackClock` and `ExplainCueScheduler`. Neither is
-/// an AVAudioEngine timeline, and a measurement on this clock is not a hardware percentile.
+/// there. The golden fixture still uses `FixturePlaybackClock` and `ExplainCueScheduler`.
+/// Live provider samples use `OverlaySampleClock`: a word or phrase boundary moves that
+/// clock, and `ExplainScenePlayer` admits any explanation from it. Neither clock is an
+/// AVAudioEngine timeline, and a measurement here is not a hardware percentile.
 public enum PlaybackClockStub {
     public static let source = "stub-pending-voice-clock"
     public static let note = """
@@ -64,5 +66,13 @@ public struct FixturePlaybackClock: Equatable, Sendable {
         let next = sample.presentationTime + wallSeconds * sample.rate
         guard next.isFinite else { return }
         sample.presentationTime = next
+    }
+
+    /// Replaces the sample outright. `OverlaySampleClock` uses this so the player
+    /// admits drawings at a provider sample time. Pause and buffering are kept.
+    public mutating func install(_ sample: PlaybackClockSample) {
+        guard sample.presentationTime.isFinite, sample.presentationTime >= 0,
+              sample.rate.isFinite, sample.rate > 0, sample.rate <= 4 else { return }
+        self.sample = sample
     }
 }

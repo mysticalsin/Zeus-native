@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1152",
+      "failure": "An explanation drawing could appear from a fixture word estimate or from heard samples running ahead of the provider, so the overlay and the voice were not on the same sample.",
+      "features": ["F09"],
+      "check": "portable-overlay-sample-clock",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/OverlaySampleClockTests.swift",
+        "function": "providerWordMarksAdmitEachStepOnThatSample"
+      }
     }
   ]
 }

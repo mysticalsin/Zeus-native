@@ -729,6 +729,13 @@
       "scope": "Section 13 visual rules, a general ExplainSceneBuilder for arbitrary explanation requests, and Roadster fixture A as the golden regression. The builder and the fixture share ExplainScenePlayer and the same path, arrow, card, and highlight primitives. No new geometry kind, no TalkDraw fork, no URL fetch, no live provider, no SceneKit, no capture, and no hardware frame-time claim."
     },
     {
+      "id": "portable-overlay-sample-clock",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "overlay-sample-clock",
+      "scope": "Provider word and phrase boundaries move the overlay playback clock by sample index. ExplainScenePlayer admits any explanation from that clock. The Roadster fixture is one example. No synthesizer is started, no wall clock is read, and no heard-speech or hardware percentile is claimed."
+    },
+    {
       "id": "native-ExplanationAudioTests",
       "kind": "native-fixture",
       "tier": "native-integration",
@@ -5604,6 +5611,69 @@
             {
               "file": "Tests/ZeusCoreTests/ExplainSceneBuilderTests.swift",
               "function": "anArbitraryRequestBuildsTheSamePrimitivesAsTheRoadsterFixture"
+            }
+          ]
+        },
+        {
+          "id": "F09.overlay-sample-clock",
+          "check": "portable-overlay-sample-clock",
+          "acceptance": "Provider word and phrase boundary samples drive the overlay playback clock for any explanation. A seed explanation shows each step card when that word's sample is reached, and a later step waits for its own boundary even if heard samples run ahead. A tide explanation replaces the seed explanation on the same clock. A lever explanation does not reuse the ramp. The Roadster upward arrow is only an example: the fixture's 1.20 s estimate does not reveal it, and the provider sample does. Heard samples reveal a staged mark only before a provider boundary has been accepted. A provider boundary beats an earlier sample count. A best-effort boundary is labeled best-effort-boundary and is not alignment. A static fallback shows the drawing without moving the playhead. A missing word index is not given an invented sample. Pause and a stale epoch keep the playhead. A boundary past audible samples buffers and does not reveal the drawing. Rate does not move the playhead or the cue onset. Reduced motion still waits for the word sample. System markers keep sentence indexes and convert to exact samples. This is not a heard TTS measurement.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/OverlaySampleClockTests.swift",
+              "function": "providerWordMarksAdmitEachStepOnThatSample"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/OverlaySampleClockTests.swift",
+              "function": "aTideScriptReplacesTheSeedScriptOnTheSameClock"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/OverlaySampleClockTests.swift",
+              "function": "theRoadsterArrowIsOnlyAnExampleOnThatClock"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/OverlaySampleClockTests.swift",
+              "function": "sampleCountsRevealAStagedMarkWhenNoBoundaryHasFired"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/OverlaySampleClockTests.swift",
+              "function": "aProviderBoundaryBeatsAnEarlierSampleCount"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/OverlaySampleClockTests.swift",
+              "function": "aBestEffortBoundaryIsLabeledAndDoesNotClaimAlignment"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/OverlaySampleClockTests.swift",
+              "function": "staticFallbackShowsTheDrawingWithoutMovingThePlayhead"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/OverlaySampleClockTests.swift",
+              "function": "aMissingWordMarkDoesNotInventASample"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/OverlaySampleClockTests.swift",
+              "function": "pauseRejectsAStaleBoundaryAndKeepsThePlayhead"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/OverlaySampleClockTests.swift",
+              "function": "aBoundaryPastAudibleSamplesDoesNotRevealTheDrawing"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/OverlaySampleClockTests.swift",
+              "function": "rateChangeDoesNotMoveThePlayheadOrCueOnset"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/OverlaySampleClockTests.swift",
+              "function": "aLeverExplanationDoesNotReuseTheRamp"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/OverlaySampleClockTests.swift",
+              "function": "reducedMotionStillWaitsForTheWordSample"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/OverlaySampleClockTests.swift",
+              "function": "systemMarkersUseSentenceIndexesAndExactSamples"
             }
           ]
         }
