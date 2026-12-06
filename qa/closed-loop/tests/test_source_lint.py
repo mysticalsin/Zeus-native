@@ -1903,5 +1903,20 @@ class SpokenProbeChromeLint(unittest.TestCase):
         self.assertEqual(spoken_probe_offenders(kept), [])
 
 
+class MonitorScreenPreviewRestoreLint(unittest.TestCase):
+    def test_monitor_screen_preview_frame_is_wired(self):
+        page = (APP / "Recordly/RecordlyPage.swift").read_text(encoding="utf-8")
+        capture = page[page.index("private struct RecordlyCapture"): page.index("private struct RecordlyScroll")]
+        self.assertIn("localScreenPreviewID", capture)
+        self.assertIn("RecordlyMonitorPreview.stagePresentation", page)
+        self.assertIn("record.screenPreview", page)
+        self.assertIn("record.monitor", page)
+        preview = (ROOT / "Sources/ZeusCore/Recordly/RecordlyMonitorPreview.swift").read_text(encoding="utf-8")
+        self.assertIn("letterboxedStage", preview)
+        self.assertNotIn("screenRecordingReady", preview)
+        navigation = (ROOT / "Sources/ZeusCore/Recordly/RecordlyRecordNavigation.swift").read_text(encoding="utf-8")
+        self.assertIn("RecordlyMonitorPreview.decide", navigation)
+
+
 if __name__ == "__main__":
     unittest.main()

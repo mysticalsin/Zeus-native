@@ -3207,6 +3207,25 @@
               "function": "aChannelOutsideZeroTo255IsRefused"
             }
           ]
+        },
+        {
+          "id": "F08.monitor-stage-frame",
+          "check": "portable-recordly-geometry",
+          "acceptance": "One click on a monitor selects that display. The preview frame is the display's screen rect, letterboxed into the stage, including a display whose origin is left of the main display. The frame is ready when the rect is finite. Screen Recording is not required for the frame. Pixels are shown only when a still already exists and recording is already granted. A double click is not this rule. This rule does not capture.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/RecordlyMonitorPreviewTests.swift",
+              "function": "monitorClickShowsThatDisplaysLocalStill"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/RecordlyMonitorPreviewTests.swift",
+              "function": "thePreviewFrameIsReadyBeforeScreenRecording"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/RecordlyMonitorPreviewTests.swift",
+              "function": "aDisplayLeftOfMainStillFramesWithoutACapture"
+            }
+          ]
         }
       ]
     },
