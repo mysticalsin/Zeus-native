@@ -9575,6 +9575,36 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1608",
+      "failure": "The glass board tool chip row sat in the Dock band, so Done could be covered on a bottom Dock.",
+      "features": ["F09"],
+      "check": "portable-glass-board-chips",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/GlassBoardChipRowTests.swift",
+        "function": "theChipRowSitsAboveABottomDock"
+      }
+    },
+    {
+      "id": "REG-1609",
+      "failure": "The Glass pill or the empty board took the click, so a press on the label or the padding could choose a tool.",
+      "features": ["F09"],
+      "check": "portable-glass-board-chips",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/GlassBoardChipRowTests.swift",
+        "function": "aPassivePillAndEmptyGlassDoNotTakeTheClick"
+      }
+    },
+    {
+      "id": "REG-1610",
+      "failure": "Screenshot whiteboard tools sat in a solid bar, and a white swatch was selected with a white ring, so the active tool and color were not readable on the clear overlay.",
+      "features": ["F09"],
+      "check": "portable-mac-utilities",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/Wave4CaptureMediaTests.swift",
+        "function": "whiteboardToolsFloatOnAClearOverlayWithAContrastingSelection"
+      }
     }
   ]
 }

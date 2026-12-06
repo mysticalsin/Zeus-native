@@ -1559,22 +1559,12 @@ private struct ScreenshotEditorWindowView: View {
     @State private var freehandViewPoints: [CGPoint] = []
     @State private var watermarkDraft: String = ""
     @FocusState private var focusedField: EditorTextField?
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @State private var paletteHeight: CGFloat = 0
     private var editingText: Bool { focusedField != nil }
-
-    private static let swatches: [(hex: String, name: String)] = [
-        ("#F59E0B", "Amber"),
-        ("#EF4444", "Coral"),
-        ("#3B82F6", "Sky"),
-        ("#10B981", "Mint"),
-        ("#FFFFFF", "White"),
-        ("#111827", "Charcoal"),
-    ]
-    private static let strokeWidths: [Double] = [2.0, 3.0, 5.0]
 
     var body: some View {
         VStack(spacing: 0) {
-            toolbar
-            Divider()
             canvas
             Divider()
             footer
@@ -1596,67 +1586,155 @@ private struct ScreenshotEditorWindowView: View {
         }
     }
 
-    private var toolbar: some View {
-        HStack(spacing: 8) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 5) {
-                    ForEach(ScreenshotTool.allCases) { tool in
-                        let selected = controller.selectedTool == tool
-                        Button { controller.selectedTool = tool } label: {
-                            VStack(spacing: 2) {
-                                Image(systemName: tool.symbol)
-                                    .font(.system(size: 12, weight: .semibold))
-                                Text(tool.title)
-                                    .font(TopBarStyle.label(8.5, .medium))
-                            }
-                            .foregroundStyle(selected ? Theme.accent : Theme.cloudSecondary)
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 5)
-                            .background(RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                .fill(selected ? Theme.accent.opacity(0.18) : Color.white.opacity(0.05)))
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(tool.title)
-                        .accessibilityAddTraits(selected ? [.isSelected] : [])
-                    }
-                }
+    /// Glass card on the picture. The screenshot shows through unless Reduce Transparency is on.
+    private var whiteboardPalette: some View {
+        let opacity = WhiteboardToolOverlay.fillOpacity(reduceTransparency: reduceTransparency)
+        return VStack(alignment: .leading, spacing: 8) {
+            ViewThatFits(in: .horizontal) {
+                toolBands
+                ScrollView(.horizontal, showsIndicators: false) { toolBands }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 10) {
+                swatchRow
+                strokeRow
+                historyCluster
+            }
+            Text(WhiteboardToolOverlay.announces(controller.selectedTool))
+                .font(TopBarStyle.label(11, .medium))
+                .foregroundStyle(Theme.cloudSecondary)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityLabel(WhiteboardToolOverlay.announces(controller.selectedTool))
+        }
+        .padding(10)
+        .background {
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(Color(hex: 0x14171F).opacity(opacity))
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(Color.white.opacity(reduceTransparency ? 0.28 : 0.16), lineWidth: 1)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Whiteboard tools")
+    }
 
+    private var toolBands: some View {
+        HStack(alignment: .top, spacing: 12) {
+            toolBand(.mark, title: "Mark")
+            toolBand(.cover, title: "Cover")
+        }
+    }
+
+    private func toolBand(_ band: WhiteboardToolOverlay.Band, title: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(TopBarStyle.label(10, .semibold))
+                .foregroundStyle(Theme.cloudQuiet)
+                .accessibilityAddTraits(.isHeader)
             HStack(spacing: 4) {
-                ForEach(Self.swatches, id: \.hex) { swatch in
-                    let selected = controller.selectedColorHex == swatch.hex
-                    Button { controller.selectedColorHex = swatch.hex } label: {
-                        Circle()
-                            .fill(color(for: swatch.hex))
-                            .frame(width: 14, height: 14)
-                            .overlay(Circle().strokeBorder(Color.white, lineWidth: selected ? 2 : 0.5))
-                            .frame(width: 20, height: 20)
-                            .contentShape(Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Color \(swatch.name)")
-                    .accessibilityAddTraits(selected ? [.isSelected] : [])
+                ForEach(WhiteboardToolOverlay.chips(in: band)) { chip in
+                    toolChip(chip)
                 }
             }
+        }
+    }
 
-            HStack(spacing: 3) {
-                ForEach(Self.strokeWidths, id: \.self) { width in
-                    let selected = controller.strokeWidth == width
-                    Button { controller.strokeWidth = width } label: {
-                        Circle()
+    private func toolChip(_ chip: WhiteboardToolOverlay.Chip) -> some View {
+        let selected = controller.selectedTool == chip.tool
+        let key = chip.key.first.map { KeyEquivalent($0) } ?? KeyEquivalent("1")
+        return Button { controller.selectedTool = chip.tool } label: {
+            VStack(spacing: 2) {
+                Image(systemName: chip.symbol)
+                    .font(.system(size: 13, weight: .semibold))
+                Text(chip.title)
+                    .font(TopBarStyle.label(10, .medium))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(selected ? Theme.accent : Theme.cloudSecondary)
+            .frame(minWidth: WhiteboardToolOverlay.minimumHit, minHeight: 36)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 4)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(selected ? Theme.accent.opacity(0.20) : Color.white.opacity(0.06))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(selected ? Theme.accent : Color.white.opacity(0.08), lineWidth: selected ? 1.5 : 1)
+            )
+        }
+        .buttonStyle(PressableStyle())
+        .modifier(EditorCanvasShortcutModifier(active: !editingText, key: key, modifiers: []))
+        .accessibilityLabel("\(chip.title), shortcut \(chip.key)")
+        .accessibilityHint(chip.gesture)
+        .accessibilityValue(selected ? "Selected" : "Not selected")
+        .accessibilityAddTraits(selected ? [.isSelected] : [])
+    }
+
+    private var swatchRow: some View {
+        HStack(spacing: 2) {
+            ForEach(WhiteboardToolOverlay.palette.swatches) { swatch in
+                let selected = controller.selectedColorHex == swatch.hex
+                Button { controller.selectedColorHex = swatch.hex } label: {
+                    Circle()
+                        .fill(color(for: swatch.hex))
+                        .frame(width: 14, height: 14)
+                        .overlay(
+                            Circle().strokeBorder(
+                                color(for: swatch.ring.hex),
+                                lineWidth: selected ? 2.5 : 1
+                            )
+                        )
+                        .frame(width: WhiteboardToolOverlay.minimumHit, height: WhiteboardToolOverlay.minimumHit)
+                        .background(
+                            Circle().fill(selected ? Theme.accent.opacity(0.22) : Color.clear)
+                        )
+                        .contentShape(Circle())
+                }
+                .buttonStyle(PressableStyle())
+                .accessibilityLabel("Color \(swatch.name)")
+                .accessibilityValue(selected ? "Selected" : "Not selected")
+                .accessibilityAddTraits(selected ? [.isSelected] : [])
+            }
+        }
+    }
+
+    private var strokeRow: some View {
+        HStack(spacing: 2) {
+            ForEach(WhiteboardToolOverlay.palette.strokes) { stroke in
+                let selected = controller.strokeWidth == stroke.points
+                Button { controller.strokeWidth = stroke.points } label: {
+                    VStack(spacing: 3) {
+                        Capsule()
                             .fill(selected ? Theme.accent : Theme.cloudSecondary)
-                            .frame(width: CGFloat(width) + 3, height: CGFloat(width) + 3)
-                            .frame(width: 20, height: 20)
-                            .background(RoundedRectangle(cornerRadius: 5, style: .continuous)
-                                .fill(selected ? Theme.accent.opacity(0.2) : Color.white.opacity(0.05)))
+                            .frame(width: 16, height: max(2, CGFloat(stroke.points)))
+                        Text(stroke.title)
+                            .font(TopBarStyle.label(9, .medium))
+                            .lineLimit(1)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Stroke width \(Int(width)) points")
-                    .accessibilityAddTraits(selected ? [.isSelected] : [])
+                    .foregroundStyle(selected ? Theme.accent : Theme.cloudSecondary)
+                    .frame(minWidth: WhiteboardToolOverlay.minimumHit, minHeight: 36)
+                    .padding(.horizontal, 4)
+                    .background(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(selected ? Theme.accent.opacity(0.20) : Color.white.opacity(0.06))
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .strokeBorder(selected ? Theme.accent : Color.white.opacity(0.08), lineWidth: selected ? 1.5 : 1)
+                    )
                 }
+                .buttonStyle(PressableStyle())
+                .accessibilityLabel("\(stroke.title) stroke, \(Int(stroke.points)) points")
+                .accessibilityValue(selected ? "Selected" : "Not selected")
+                .accessibilityAddTraits(selected ? [.isSelected] : [])
             }
+        }
+    }
 
+    private var historyCluster: some View {
+        HStack(spacing: 4) {
             Button { controller.state.undo() } label: { Image(systemName: "arrow.uturn.backward") }
                 .buttonStyle(GSButtonStyle())
                 .disabled(!controller.state.canUndo)
@@ -1672,17 +1750,37 @@ private struct ScreenshotEditorWindowView: View {
                 controller.state.setCrop(nil)
             }
             .buttonStyle(GSButtonStyle())
+            .accessibilityLabel("Clear annotations")
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
     }
 
     private var canvas: some View {
         GeometryReader { geo in
-            ZStack {
+            let pictureHeight = max(80, geo.size.height - paletteHeight)
+            VStack(spacing: 0) {
+                Color.clear.frame(height: paletteHeight)
+                picture(in: CGSize(width: geo.size.width, height: pictureHeight))
+                    .frame(width: geo.size.width, height: pictureHeight)
+            }
+            .overlay(alignment: .top) {
+                whiteboardPalette
+                    .frame(maxWidth: max(0, geo.size.width - 24))
+                    .padding(.top, 8)
+                    .background {
+                        GeometryReader { proxy in
+                            Color.clear.preference(key: WhiteboardPaletteHeightKey.self, value: proxy.size.height)
+                        }
+                    }
+            }
+        }
+        .onPreferenceChange(WhiteboardPaletteHeightKey.self) { paletteHeight = $0 }
+    }
+
+    private func picture(in size: CGSize) -> some View {
+        ZStack {
                 if let img = controller.renderedPreview {
                     let renderedSize = CGSize(width: img.width, height: img.height)
-                    let displaySize = aspectFitSize(imageWidth: renderedSize.width, imageHeight: renderedSize.height, in: geo.size)
+                    let displaySize = aspectFitSize(imageWidth: renderedSize.width, imageHeight: renderedSize.height, in: size)
                     Image(decorative: img, scale: 1.0)
                         .resizable()
                         .frame(width: displaySize.width, height: displaySize.height)
@@ -1738,7 +1836,6 @@ private struct ScreenshotEditorWindowView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .padding(16)
-        }
     }
 
     @ViewBuilder
@@ -1947,6 +2044,13 @@ private struct ScreenshotEditorWindowView: View {
         var value: UInt64 = 0xF59E0B
         Scanner(string: raw).scanHexInt64(&value)
         return Color(hex: UInt32(value))
+    }
+}
+
+private struct WhiteboardPaletteHeightKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
     }
 }
 

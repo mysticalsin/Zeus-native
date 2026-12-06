@@ -284,7 +284,7 @@ GROUPS = {
              "TopBar/KeyboardUtilityPolicies.swift", "TopBar/WindowUtilitiesPolicies.swift",
              "TopBar/FinderUtility.swift", "TopBar/MaintenanceModels.swift",
              "TopBar/Wave3UtilitiesPolicies.swift", "UsageLimits.swift",
-             "TopBar/ColorWords.swift", "TopBar/CaptureEditorPolicy.swift", "TopBar/MediaToolsPolicy.swift"),
+             "TopBar/ColorWords.swift", "TopBar/CaptureEditorPolicy.swift", "TopBar/WhiteboardToolOverlay.swift", "TopBar/MediaToolsPolicy.swift"),
         tests("Wave4UtilitiesTests", "Wave5UtilitiesTests", "Wave1RustUtilitiesTests", "Wave2UtilitiesTests", "Wave3UtilitiesTests", "Wave4CaptureMediaTests", "Wave5AppManagementTests"),
     ),
     # Foundation + POSIX socket/MCP framing. Pure CLI parsing, CLIGate rules, MCP JSON-RPC 2.0 server,
@@ -312,6 +312,11 @@ GROUPS = {
              "UserMemory.swift", "Intent/Utterance.swift", "Intent/WakePhrase.swift", "ZeusPaths.swift"),
         tests("WalkthroughMachineTests", "PolicyEngineTests", "SceneSnapshotStoreTests",
               "AssistantRecordsTests"),
+    ),
+    # Foundation only. The glass board's tool chips sit above the Dock. No window and no strokes.
+    "glass-board-chips": (
+        core("Present/GlassBoardChipRow.swift"),
+        tests("GlassBoardChipRowTests"),
     ),
     # Optional: the Linux Foundation replaceItemAt limitation affects persistence tests here.
     "wiki": (
