@@ -87,6 +87,9 @@ public enum VoiceVisualExplainRouter {
             ("relation", 500, VoiceVisualObject(id: "relation-arrow", revision: 1, owner: .assistant, scope: .turn, kind: .arrow, points: [VoiceVisualPoint(u: 0.28, v: 0.62), VoiceVisualPoint(u: 0.62, v: 0.48)], accessibleDescription: "Arrow")),
             ("question", 1000, VoiceVisualObject(id: "question-card", revision: 1, owner: .assistant, scope: .turn, kind: .card, text: shown, accessibleDescription: "Question")),
         ]
+        // `atMs` is an untrusted draft. `CueScheduler` replaces it from `PlaybackClock`
+        // phrase spans. These gaps are not measured audio, and a later mark stays on
+        // the sentence that is playing.
         let events = objects.enumerated().map { index, item in
             VoiceVisualEvent(sessionId: "explain", turnId: "turn", generationId: "local", sequence: index, type: .visualCue,
                               payload: .cue(VoiceVisualCue(cueId: item.0, phraseId: item.0, atMs: item.1, durationMs: 400, ops: [.upsert(item.2), .reveal(objectId: item.2.id, durationMs: 300)])))
@@ -116,6 +119,19 @@ public enum VoiceVisualExplainRouter {
         }
         guard !spoken.isEmpty else { return nil }
         return finish(phrases: spoken, events: events, usedModelDraft: true)
+    }
+
+    /// Schedules one explain on the sample clock. Nil when the words are not an explain.
+    /// Phrase audio has to match the spoken lines. The Roadster fixture is not consulted.
+    public static func scheduleOnClock(utterance: String, audio: [PlaybackPhraseAudio],
+                                       grounding: VoiceVisualScreenHint = VoiceVisualScreenHint(),
+                                       modelJSON: String? = nil, wordMarks: [Int: Int] = [:],
+                                       staticFallback: Bool = false,
+                                       sampleRate: Int = VoiceVisualFakeClock.defaultSampleRate) throws -> ExplainClockSchedule? {
+        guard let turn = plan(utterance: utterance, grounding: grounding, modelJSON: modelJSON) else { return nil }
+        let generationId = turn.events.first?.generationId ?? "local"
+        return try CueScheduler.schedule(turn: turn, audio: audio, wordMarks: wordMarks, staticFallback: staticFallback,
+                                         sampleRate: sampleRate, generationId: generationId)
     }
 
     private static func rebind(_ event: VoiceVisualEvent, grounding: VoiceVisualScreenHint) -> VoiceVisualEvent {

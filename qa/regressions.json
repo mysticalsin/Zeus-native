@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1420",
+      "failure": "A general explain showed the next sentence's marks while an earlier sentence was still playing. Cue times were invented gaps, and the overlay advanced on a beat timer. CueScheduler now schedules any explain on PlaybackClock, and a mark for a later sentence stays hidden until that sentence is the one playing.",
+      "features": ["F09"],
+      "check": "portable-voice-visual",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ExplainClockScheduleTests.swift",
+        "function": "laterMarksStayOnThePlayingSentence"
+      }
     }
   ]
 }

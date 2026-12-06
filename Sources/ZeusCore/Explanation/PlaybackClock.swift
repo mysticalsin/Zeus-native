@@ -5,9 +5,10 @@ import Foundation
 /// Scene clock for speech-synced drawings.
 ///
 /// PR #947 schedules TalkDraw with `ExplainBeatSchedule` and sentence-start wall
-/// timestamps. PR #948 owns Speech `PlaybackClock` and `CueScheduler`; those names stay
-/// there. This scene uses `FixturePlaybackClock` and `ExplainCueScheduler`. Neither is
-/// an AVAudioEngine timeline, and a measurement on this clock is not a hardware percentile.
+/// timestamps. VoiceVisual `PlaybackClock` and `CueScheduler` time t89u cues from sample
+/// spans and keep a later mark on the sentence that is playing. This scene uses
+/// `FixturePlaybackClock` and `ExplainCueScheduler`. Neither explanation type is an
+/// AVAudioEngine timeline, and a measurement on this clock is not a hardware percentile.
 public enum PlaybackClockStub {
     public static let source = "stub-pending-voice-clock"
     public static let note = """

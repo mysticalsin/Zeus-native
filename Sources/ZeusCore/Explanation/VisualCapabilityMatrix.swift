@@ -46,7 +46,7 @@ public enum VisualCapabilityMatrix {
         "No geometry kind was added. path, arrow, card, chart, highlight, badge, underline, roundedRectangle, box, sphere, cylinder, and cone already exist on ExplanationGeometry.Kind.",
         "A pill is a badge. A plane is a thin box, which is the Roadster ground. A callout is ExplanationModelOperation.callout, not a geometry kind.",
         "PR #947 (bc-4fb967bf) draws the short Tesla-fly overlay with TalkDraw kinds ring, arrow, ink, and card, capped at six marks. Fixture A does not fit that cap. Ink corresponds to path. This slice does not fork a second scene protocol and does not retarget TalkDraw.",
-        "FixturePlaybackClock and ExplainCueScheduler are stubs. #947 schedules marks with ExplainBeatSchedule and sentence-start wall time. Speech CueScheduler from #948 is a different type and is not renamed here.",
+        "FixturePlaybackClock and ExplainCueScheduler stay the explanation-scene stub. #947 schedules TalkDraw with ExplainBeatSchedule. VoiceVisual CueScheduler times t89u marks from sample spans and keeps a later mark on the playing sentence. The two schedulers are different types.",
         "Photos and generated images use in-memory approved records. A missing record or missing bytes draws a labeled fallback. Generated images also require consent and spending approval, and the caption says they are not documentary photos. No URL is fetched and no provider is called.",
         "Scroll, hover, and click guidance are visual badges only. VisualMarkPolicy.performsUserAction is false. Walkthrough advancement stays with the sibling that owns that policy.",
         "Composer Fixture B, the live overlay, and the base protocol belong to other slices.",

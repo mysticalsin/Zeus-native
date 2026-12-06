@@ -1639,7 +1639,11 @@ final class VoiceTurnController {
         let ready = presenter.begin(draw, shot: shot, token: token)
         drawActive = ready
         explainBegan = Date()
-        if ready {
+        // Speech reveals each sentence when that sentence's audio starts. A beat gap would
+        // show the next sentence's marks while this one is still playing. With speech off
+        // there is no playhead, so the gap remains the stand-in clock.
+        let followsSpeech = speak && turn.speaksWhileDrawing
+        if ready, !followsSpeech {
             presenter.reveal(sentence: 0, token: token)
             let indexes = Array(Set(draw.marks.map(\.at))).sorted()
             explainReveal = Task { @MainActor [weak self] in
@@ -1652,12 +1656,22 @@ final class VoiceTurnController {
                 await self.finishExplainDrawing(token: token, speak: speak)
             }
         }
-        if speak, turn.speaksWhileDrawing {
+        if followsSpeech {
             for (index, phrase) in turn.phrases.enumerated() {
                 speaker.speak(Self.voiced(phrase.text), onStart: { [weak self] in
                     guard let self, index < self.explainAudioStarts.count else { return }
                     self.explainAudioStarts[index] = Date().timeIntervalSince(self.explainBegan)
+                    guard ready else { return }
+                    for sentence in 0...index {
+                        self.presenter.reveal(sentence: sentence, token: token)
+                    }
                 })
+            }
+            if ready {
+                explainReveal = Task { @MainActor [weak self] in
+                    guard let self, !Task.isCancelled else { return }
+                    await self.finishExplainDrawing(token: token, speak: true)
+                }
             }
         }
         let spoken = turn.phrases.map(\.text).joined(separator: " ")
