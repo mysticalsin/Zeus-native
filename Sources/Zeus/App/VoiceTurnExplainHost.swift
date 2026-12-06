@@ -8,6 +8,18 @@ protocol ExplainDrawPlan: Sendable {
     var schedule: ExplainBeatSchedule { get }
     func guideBolt(at elapsed: TimeInterval) -> TalkDraw.Point?
     func boltCaption(at elapsed: TimeInterval) -> String
+    /// Capture-space solids for one overlay-clock beat. Empty for a plan that has none.
+    func overlayPrimitiveObjects(forBeat beat: Int, pixelWidth: Int, pixelHeight: Int) -> [ExplanationObject]
+}
+
+extension ExplainDrawPlan {
+    func overlayPrimitiveObjects(forBeat beat: Int, pixelWidth: Int, pixelHeight: Int) -> [ExplanationObject] { [] }
+}
+
+extension ClockDraw {
+    func overlayPrimitiveObjects(forBeat beat: Int, pixelWidth: Int, pixelHeight: Int) -> [ExplanationObject] {
+        OverlayClockPrimitiveObjects.make(drawnPrimitives(forBeat: beat, pixelWidth: pixelWidth, pixelHeight: pixelHeight))
+    }
 }
 
 struct ExplainAskRoute {
@@ -35,7 +47,10 @@ extension VoiceTurnController {
         drawActive = true
         explainBegan = Date()
         let beats = plan.schedule.indexes
-        if let first = beats.first { presenter.reveal(sentence: first, token: token) }
+        if let first = beats.first {
+            presenter.reveal(sentence: first, token: token, extra: plan.overlayPrimitiveObjects(
+                forBeat: first, pixelWidth: shot.pixelWidth, pixelHeight: shot.pixelHeight))
+        }
         flyExplainPlan(plan, at: 0, shot: shot)
         if let afterFirstBeat {
             afterFirstBeat()
@@ -45,7 +60,8 @@ extension VoiceTurnController {
             for (offset, beat) in beats.dropFirst().enumerated() {
                 try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
                 guard let self, !Task.isCancelled else { return }
-                self.presenter.reveal(sentence: beat, token: token)
+                self.presenter.reveal(sentence: beat, token: token, extra: plan.overlayPrimitiveObjects(
+                    forBeat: beat, pixelWidth: shot.pixelWidth, pixelHeight: shot.pixelHeight))
                 let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
                 self.flyExplainPlan(plan, at: elapsed, shot: shot)
                 if showStepCaptions {

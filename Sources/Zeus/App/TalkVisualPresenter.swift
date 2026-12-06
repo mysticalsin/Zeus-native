@@ -11,6 +11,9 @@ protocol TalkVisualPresenting: AnyObject {
     func begin(_ draw: TalkDraw, shot: ScreenShot, token: UUID) -> Bool
     /// The line for this sentence index has started to play: show its marks.
     func reveal(sentence: Int, token: UUID)
+    /// Same reveal, plus solids the overlay clock admits for this beat. Conformers that
+    /// ignore `extra` still show the sentence marks.
+    func reveal(sentence: Int, token: UUID, extra: [ExplanationObject])
     /// The last sentence has finished playing: hide the marks soon.
     func answerFinished(token: UUID)
     /// Hide everything now.
@@ -26,6 +29,9 @@ protocol TalkVisualPresenting: AnyObject {
 extension TalkVisualPresenting {
     func showFrame(_ draw: TalkDraw, token: UUID) -> Bool { false }
     func penShouldStop(_ token: UUID) -> Bool { false }
+    func reveal(sentence: Int, token: UUID, extra: [ExplanationObject]) {
+        reveal(sentence: sentence, token: token)
+    }
 }
 
 /// Draws the marks of one talk answer on the display it was captured from. The marks of a sentence appear
@@ -125,10 +131,20 @@ final class TalkVisualPresenter: TalkVisualPresenting {
     }
 
     func reveal(sentence: Int, token: UUID) {
+        reveal(sentence: sentence, token: token, extra: [])
+    }
+
+    func reveal(sentence: Int, token: UUID, extra: [ExplanationObject]) {
         guard token == self.token, let capture, var identity, let marks = pending.removeValue(forKey: sentence) else { return }
         hideTask?.cancel()
         hideTask = nil
-        shown += marks
+        let stamped = extra.map { object -> ExplanationObject in
+            var copy = object
+            copy.space = .capture
+            copy.captureID = capture.geometry.captureID
+            return copy
+        }
+        shown += marks + stamped
         identity.revision += 1
         self.identity = identity
         let scene = ExplanationScene(sessionID: identity.session, sceneID: identity.scene, revision: identity.revision,

@@ -79,12 +79,16 @@ public struct ClockDraw: Equatable, Sendable {
     public var schedule: ExplainBeatSchedule
     public var time: String
     public var period: String
+    /// Box, cylinder, sphere, and cone on the same beats as the cards. At most four.
+    public var primitives: [OverlayClockPrimitive]
 
-    public init(draw: TalkDraw, schedule: ExplainBeatSchedule, time: String, period: String) {
+    public init(draw: TalkDraw, schedule: ExplainBeatSchedule, time: String, period: String,
+                primitives: [OverlayClockPrimitive] = []) {
         self.draw = draw
         self.schedule = schedule
         self.time = time
         self.period = period
+        self.primitives = primitives
     }
 
     /// Nil when the time is not a wall-clock reading, or the period is not AM or PM.
@@ -99,6 +103,23 @@ public struct ClockDraw: Equatable, Sendable {
         guard let last = shown.last, last >= 1 else { return "Clock" }
         if last >= 2 { return period }
         return time
+    }
+
+    /// F21 solids whose beat the overlay clock has already revealed.
+    public func primitiveMarks(at elapsed: TimeInterval) -> [OverlayClockPrimitiveMark] {
+        OverlayClockPrimitives.draw(primitives, revealedBeats: Set(schedule.revealed(at: elapsed)),
+                                    anchor: .init(x: 320, y: 320))
+    }
+
+    /// Solids for one beat. The presenter adds these when that sentence starts, and does not repeat earlier beats.
+    public func primitiveMarks(forBeat beat: Int) -> [OverlayClockPrimitiveMark] {
+        OverlayClockPrimitives.draw(primitives, revealedBeats: [beat], anchor: .init(x: 320, y: 320))
+    }
+
+    /// Scaled into the shot, the same way `ExplainShowcase.scaled` scales the cards.
+    public func drawnPrimitives(forBeat beat: Int, pixelWidth: Int, pixelHeight: Int) -> [OverlayClockDrawnObject] {
+        OverlayClockPrimitives.drawn(primitiveMarks(forBeat: beat), pixelWidth: pixelWidth, pixelHeight: pixelHeight,
+                                     canvasWidth: ExplainShowcase.canvasWidth, canvasHeight: ExplainShowcase.canvasHeight)
     }
 
     /// Where the bolt sits: the ring first, then the newest card.
@@ -123,7 +144,27 @@ public struct ClockDraw: Equatable, Sendable {
         let draw = TalkDrawParser.parse(TalkDraw(screen: 1, marks: marks).json)
             ?? TalkDraw(screen: 1, marks: marks)
         let indexes = Array(Set(draw.marks.map(\.at))).sorted()
-        return ClockDraw(draw: draw, schedule: ExplainBeatSchedule(indexes: indexes), time: time, period: period)
+        return ClockDraw(draw: draw, schedule: ExplainBeatSchedule(indexes: indexes), time: time, period: period,
+                         primitives: clockPrimitives(time: time))
+    }
+
+    /// A thin box is the face, a cylinder the rim, a sphere the hub, a cone the minute hand.
+    /// The hand yaw is the minute. Nothing here spins on its own clock.
+    private static func clockPrimitives(time: String) -> [OverlayClockPrimitive] {
+        let pieces = time.split(separator: ":")
+        let minute = pieces.count == 2 ? Int(pieces[1]) ?? 0 : 0
+        let hand = Double(minute) / 60 * 2 * Double.pi
+        let origin = OverlayClockVector.zero
+        return [
+            .init(id: "clock-face", shape: .box, beat: 0, yaw: 0.22, metalness: 0.1,
+                  position: origin, width: 0.5, height: 0.5, depth: 0.08),
+            .init(id: "clock-rim", shape: .cylinder, beat: 0, yaw: 0, metalness: 0.6,
+                  position: origin, width: 0.62, height: 0.08, depth: 0.62),
+            .init(id: "clock-hub", shape: .sphere, beat: 1, yaw: 0, metalness: 0.35,
+                  position: .init(x: 0, y: 0, z: 0.06), width: 0.16, height: 0.16, depth: 0.16),
+            .init(id: "clock-hand", shape: .cone, beat: 2, yaw: hand, metalness: 0.2,
+                  position: .init(x: 0.04, y: 0, z: 0.08), width: 0.08, height: 0.32, depth: 0.08),
+        ]
     }
 
     private static func preference(_ mark: TalkDraw.Mark) -> Int {

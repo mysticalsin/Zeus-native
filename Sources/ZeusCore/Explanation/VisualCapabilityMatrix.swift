@@ -50,6 +50,7 @@ public enum VisualCapabilityMatrix {
         "Photos and generated images use in-memory approved records. A missing record or missing bytes draws a labeled fallback. Generated images also require consent and spending approval, and the caption says they are not documentary photos. No URL is fetched and no provider is called.",
         "Scroll, hover, and click guidance are visual badges only. VisualMarkPolicy.performsUserAction is false. Walkthrough advancement stays with the sibling that owns that policy.",
         "Composer Fixture B, the live overlay, and the base protocol belong to other slices.",
+        "OverlayClockPrimitives draws at most four box, sphere, cylinder, and cone outlines on the overlay beat clock. It adds no geometry kind and does not spin on its own clock. A failed projection is a flat fallback.",
     ]
 
     public static let rows: [VisualCapabilityRow] = [
@@ -99,7 +100,7 @@ public enum VisualCapabilityMatrix {
             "blocked without consent or spending approval", "caption says not a documentary photo",
             "no provider call and no spend", "tested"),
         row("spec-F21", "3D primitives with rotation, material shade, and a flat fallback",
-            "VisualShade, yaw on recipe parts, ExplanationProjection",
+            "VisualShade, yaw on recipe parts, ExplanationProjection, OverlayClockPrimitives",
             "box, sphere, cylinder, cone; plane is a thin box",
             "section13CapabilitiesAreGeneralSceneRules",
             "gallery back-cone projection failure", "illustrative car callout",
