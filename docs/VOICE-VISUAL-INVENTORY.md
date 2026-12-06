@@ -11,7 +11,7 @@ Checked against this branch on 2026-12-05. Evidence labels follow the spec: **Ob
 | TTS | `Sources/Zeus/Voice/Speaker.swift` queues lines and can use the system `AVSpeechSynthesizer` plus configured cloud engines. `onStart` fires when a line’s audio starts. That is not a sample playhead. | Observed |
 | Older scene wire | `Sources/ZeusCore/Explanation/ExplanationProtocol.swift`, `ExplanationReducer.swift`, `ExplanationPlayback.swift`. Beat cues follow real playback observations. Different JSON from the t89u `generationId` / `visualCue` event. Left in place. | Observed |
 | Overlay | `Sources/Zeus/Explanation/ExplanationOverlay.swift` is click-through (`ignoresMouseEvents = true`). | Observed |
-| Screen read | `Sources/Zeus/Pointing/ScreenTextFinder.swift` returns nothing unless Screen Recording is already granted. It does not prompt. | Observed |
+| Screen read | `Sources/Zeus/Pointing/ScreenTextFinder.swift` returns nothing unless Screen Recording is already granted. It does not prompt. Explain hints take those lines through `ExplainOCRCaptureShare`: a secret, hidden Zeus chrome, a stale revision, a missing grant, or a soft digest stays out of the hint. The gate does not capture or store pixels. | Observed |
 | Point ring and 3s dismiss | `#946` point path and `TalkVisualPresenter.autoHideSeconds` (3). Not changed in the protocol slice. | Observed |
 | Local Tesla sketch | `ExplainShowcase` on this branch speaks a short lift explanation and draws a pen, rings, an arrow, and cards. It is not the t89u scene protocol and it is not a measured HeyClicky match. | Observed |
 | Microphone copy | `Resources/Info.plist` has `NSMicrophoneUsageDescription`. | Observed |

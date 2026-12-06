@@ -1075,15 +1075,14 @@ final class VoiceTurnController {
             }
             return speakInstant(local, transcript: transcript, speak: speak)
         }
-        if VoiceVisualExplainRouter.handles(transcript) {
-            let words = await ScreenTextFinder.frontDisplay().map(\.text)
-            if let turn = VoiceVisualExplainRouter.plan(utterance: transcript, grounding: VoiceVisualScreenHint(words: words)) {
+        if VoiceVisualExplainRouter.handles(transcript) || ExplainShowcase.plan(for: transcript) != nil {
+            // Already-granted capture only. The share gate keeps secrets, hidden Zeus chrome,
+            // and a soft digest out of the hint. This look is a fresh live reading and does not attach pixels.
+            let words = await explainHintWords(for: transcript)
+            if VoiceVisualExplainRouter.handles(transcript),
+               let turn = VoiceVisualExplainRouter.plan(utterance: transcript, grounding: VoiceVisualScreenHint(words: words)) {
                 return presentProtocolExplain(turn, transcript: transcript, speak: speak)
             }
-        }
-        if ExplainShowcase.plan(for: transcript) != nil {
-            // Already-granted capture only. `frontDisplay` returns nothing and does not prompt otherwise.
-            let words = await ScreenTextFinder.frontDisplay().map(\.text)
             if let showcase = ExplainShowcase.plan(for: transcript, screenWords: words) {
                 return presentExplain(showcase, transcript: transcript, speak: speak)
             }
@@ -1666,6 +1665,42 @@ final class VoiceTurnController {
         remember(transcript, spoken)
         scheduleFinishChime(for: currentTurn, speak: speak)
         return TurnResult(spoken: spoken)
+    }
+
+    /// Words an explain hint may use from a capture that already happened.
+    /// `frontDisplay` returns nothing and does not prompt when Screen Recording is off.
+    /// Pixel attachment stays off on this path.
+    private func explainHintWords(for transcript: String) async -> [String] {
+        let granted = screenPermission()
+        let found = granted ? await ScreenTextFinder.frontDisplay() : []
+        let mouse = NSEvent.mouseLocation
+        let screen = NSScreen.screens.first { $0.frame.contains(mouse) } ?? NSScreen.main
+        let frame = screen?.frame ?? .zero
+        let displayID = screen?.displayID.map { String($0) } ?? ""
+        let looked = granted && screen != nil && !displayID.isEmpty
+        let lines = found.map { box in
+            ExplainOCRCaptureShare.Line(
+                id: box.id, text: box.text,
+                minX: Double(box.frame.minX), minY: Double(box.frame.minY),
+                width: Double(box.frame.width), height: Double(box.frame.height),
+                fromZeusSurface: false)
+        }
+        let packet = ExplainOCRCaptureShare.admit(ExplainOCRCaptureShare.Offer(
+            utterance: transcript,
+            screenRecordingGranted: granted,
+            drawOnScreen: drawConsent(),
+            showZeusInShare: ZeusScreenSharePolicy.showInScreenSharing(from: .standard),
+            pixelsAuthorized: false,
+            captureRevision: looked ? 0 : -1,
+            heldRevision: nil,
+            displayID: displayID,
+            displayMinX: Double(frame.minX),
+            displayMinY: Double(frame.minY),
+            displayWidth: Double(frame.width),
+            displayHeight: Double(frame.height),
+            lines: lines,
+            receipt: .live))
+        return packet.hintWords
     }
 
     /// Speaks the explanation and draws it on the display under the pointer, in one turn.
