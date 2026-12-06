@@ -9575,6 +9575,46 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1284",
+      "failure": "The glass board painted a full-canvas sheet, or erasing a mark left a white fill.",
+      "features": ["F09"],
+      "check": "portable-glass-board-polish",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/GlassBoardPolishTests.swift",
+        "function": "aFullCanvasShapeIsRefusedAndErasingLeavesTheGlassClear"
+      }
+    },
+    {
+      "id": "REG-1285",
+      "failure": "A diamond or a rounded box treated its square corner as part of the stroke.",
+      "features": ["F09"],
+      "check": "portable-glass-board-polish",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/GlassBoardPolishTests.swift",
+        "function": "aDiamondAndARoundedBoxMissTheSquareCorner"
+      }
+    },
+    {
+      "id": "REG-1286",
+      "failure": "A click that did not travel started a freehand stroke.",
+      "features": ["F09"],
+      "check": "portable-glass-board-polish",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/GlassBoardPolishTests.swift",
+        "function": "aClickThatDoesNotTravelStaysArmed"
+      }
+    },
+    {
+      "id": "REG-1287",
+      "failure": "A sticky became an opaque card, or its text ran into the folded corner.",
+      "features": ["F09"],
+      "check": "portable-glass-board-polish",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/GlassBoardPolishTests.swift",
+        "function": "aStickyWashesTheGlassAndFitsTheFold"
+      }
     }
   ]
 }

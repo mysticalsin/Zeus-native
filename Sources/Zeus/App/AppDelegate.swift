@@ -169,6 +169,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         AppWindowSwitcherController.shared.close()
         FinderUtilityController.shared.stop()
         CameraPreviewController.shared.close()
+        GlassBoardHost.shared.hide()
         QuickUtilitiesController.shared.stopCleaningLock()
         QuickUtilitiesController.shared.closeRadialMenu()
         QuickUtilitiesController.shared.closeScratchpad()
@@ -1750,6 +1751,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(withTitle: "Play Demo", action: #selector(playDemoFromMenu), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Chat with ZEUS…", action: #selector(openChatFromMenu), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Teleprompter Window", action: #selector(openPrompterFromMenu), keyEquivalent: "").target = self
+        let glassTitle = GlassBoardHost.shared.isShown ? "Hide the Glass" : "Draw on the Glass"
+        menu.addItem(withTitle: glassTitle, action: #selector(toggleGlassFromMenu), keyEquivalent: "").target = self
         // menuBarAppSwitcher: visible apps the user can bring forward. Left click stays the Zeus panel.
         if let menuBarAppSwitcher {
             menu.addItem(.separator())
@@ -1814,6 +1817,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard on(.chatWindow) else { return }
         chatWindow?.show()
     }
+    @objc private func toggleGlassFromMenu() { GlassBoardHost.shared.toggle() }
     @objc private func openPrompterFromMenu() {
         guard on(.teleprompter) else { return }
         PrompterHub.shared.toggle()

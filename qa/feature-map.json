@@ -729,6 +729,13 @@
       "scope": "Section 13 visual rules, a general ExplainSceneBuilder for arbitrary explanation requests, and Roadster fixture A as the golden regression. The builder and the fixture share ExplainScenePlayer and the same path, arrow, card, and highlight primitives. No new geometry kind, no TalkDraw fork, no URL fetch, no live provider, no SceneKit, no capture, and no hardware frame-time claim."
     },
     {
+      "id": "portable-glass-board-polish",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "glass-board-polish",
+      "scope": "Hollow shapes, arrows, freehand ink, and stickies on a clear sheet. A full-canvas fill is refused, empty glass outside a mark stays click-through, and Reduce Transparency does not paint a sheet. No window, no capture, and no reference-recording parity."
+    },
+    {
       "id": "native-ExplanationAudioTests",
       "kind": "native-fixture",
       "tier": "native-integration",
@@ -5604,6 +5611,69 @@
             {
               "file": "Tests/ZeusCoreTests/ExplainSceneBuilderTests.swift",
               "function": "anArbitraryRequestBuildsTheSamePrimitivesAsTheRoadsterFixture"
+            }
+          ]
+        },
+        {
+          "id": "F09.glass-board-polish",
+          "check": "portable-glass-board-polish",
+          "acceptance": "Shapes, arrows, freehand ink, and stickies sit on a sheet whose opacity stays 0, including when Reduce Transparency is on. A diamond and a rounded box miss the square corner. An arrow head sits past the end of the shaft, and Reduce Motion keeps that shaft straight. Freehand ink bows unless Reduce Motion is on. A click that does not travel 4 points does not start a stroke. A point list past 64 is refused. A heavier dot keeps a wider gap. A sticky is a 140/255 wash, its text misses the folded corner, and a line that does not fit ends in an ellipsis. A URL is not a sticky. Adopting g1 mints g2. An assistant patch cannot replace user ink. The menu bar and the Dock stay outside the visible frame. Finishing a stroke returns empty glass to click-through. Erasing removes marks and does not paint white. This is not a Mac panel run and not a reference-recording comparison.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/GlassBoardPolishTests.swift",
+              "function": "sheetStaysClearWhenTransparencyIsReduced"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GlassBoardPolishTests.swift",
+              "function": "aFullCanvasShapeIsRefusedAndErasingLeavesTheGlassClear"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GlassBoardPolishTests.swift",
+              "function": "aDiamondAndARoundedBoxMissTheSquareCorner"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GlassBoardPolishTests.swift",
+              "function": "anArrowHeadSitsOffTheShaft"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GlassBoardPolishTests.swift",
+              "function": "freehandBowsUnlessMotionIsReduced"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GlassBoardPolishTests.swift",
+              "function": "aClickThatDoesNotTravelStaysArmed"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GlassBoardPolishTests.swift",
+              "function": "aPointListPastSixtyFourIsRefused"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GlassBoardPolishTests.swift",
+              "function": "aHeavierDotKeepsAWiderGap"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GlassBoardPolishTests.swift",
+              "function": "aStickyWashesTheGlassAndFitsTheFold"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GlassBoardPolishTests.swift",
+              "function": "aURLDoesNotBecomeASticky"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GlassBoardPolishTests.swift",
+              "function": "adoptingG1MintsG2"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GlassBoardPolishTests.swift",
+              "function": "anAssistantPatchCannotReplaceUserInk"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GlassBoardPolishTests.swift",
+              "function": "theMenuBarAndDockStayOutsideTheGlass"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GlassBoardPolishTests.swift",
+              "function": "finishingAStrokeReturnsEmptyGlassToClickThrough"
             }
           ]
         }

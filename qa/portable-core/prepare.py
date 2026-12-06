@@ -256,6 +256,12 @@ GROUPS = {
         core("TopBar/ColorWords.swift"),
         tests("ColorWordsTests"),
     ),
+    # Foundation only. Hollow shapes, arrows, freehand ink, and stickies on a clear sheet.
+    # No window, no capture, and no reference-recording parity.
+    "glass-board-polish": (
+        core("GlassBoard/GlassBoardPolish.swift"),
+        tests("GlassBoardPolishTests"),
+    ),
     "chimes": (
         core("Chime/ChimeSession.swift", "Chime/ChimeSettings.swift", "Chime/ChimeFilePathBox.swift",
              "Chime/ChimeSoundResolver.swift", "Chime/ChimeTone.swift", "Chime/ChimeFileAccess.swift", "Chime/FinishChimeGate.swift"),

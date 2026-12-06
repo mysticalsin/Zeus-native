@@ -79,6 +79,7 @@ enum ZeusWindowSharing {
         NotchControllerBridge.controller?.applyScreenSharePolicy(visibleInShare: visible)
         BuddyControllerBridge.shared?.applyScreenSharePolicy(visibleInShare: visible)
         MarkOverlay.shared.applyScreenSharePolicy(visibleInShare: visible)
+        GlassBoardHost.shared.applyScreenSharePolicy(visibleInShare: visible)
         ScreenEdgeGlowController.shared.applyScreenSharePolicy(visibleInShare: visible)
         EdgeWaveController.shared.applyScreenSharePolicy(visibleInShare: visible)
         ScreenCornerOverlay.shared.applyScreenSharePolicy(visibleInShare: visible)
