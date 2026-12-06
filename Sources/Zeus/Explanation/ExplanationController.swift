@@ -679,6 +679,9 @@ final class ExplanationController {
                     selection = .installedLocal(engine)
                 } else { selection = .appleOnDevice }
                 try await self.microphone.start(selection: selection, deviceUID: self.deviceUID)
+                if self.generation == token, self.microphone.state == .listening {
+                    self.activationAcknowledged = false
+                }
             } catch {
                 if self.generation == token, !Task.isCancelled {
                     self.inputAttemptID = nil
@@ -697,6 +700,7 @@ final class ExplanationController {
     func finishListening(attemptID: UUID) {
         guard inputAttemptID == attemptID else { return }
         if microphone.state == .idle || microphone.state == .requestingPermission { stop(); return }
+        activationAcknowledged = false
         guard microphone.state == .listening else { return }
         let token = generation
         inputWork = Task { [weak self] in
@@ -764,12 +768,16 @@ final class ExplanationController {
                 var lease = AssistantContextMachine.reduce(.init(), .request).0
                 if let failure = error as? ExplanationScreenContextFailure, failure == .permissionRequired {
                     lease = AssistantContextMachine.reduce(lease, .permissionDenied).0
-                } else {
+                    self.problem = lease.reason
+                } else if let failure = error as? ExplanationScreenContextFailure, failure == .stale || failure == .cancelled {
                     lease = AssistantContextMachine.reduce(lease, .permissionGranted).0
                     lease = AssistantContextMachine.reduce(lease, .invalidate("The snapshot is stale.")).0
+                    self.problem = lease.reason
+                } else {
+                    lease = AssistantContextMachine.reduce(lease, .clear).0
+                    self.problem = "Snapshot unavailable. Select a connected display and grant Screen Recording in macOS Settings yourself."
                 }
                 self.screenLease = lease
-                self.problem = lease.reason ?? "Snapshot unavailable. Select a connected display and grant Screen Recording in macOS Settings yourself."
             }
         }
     }

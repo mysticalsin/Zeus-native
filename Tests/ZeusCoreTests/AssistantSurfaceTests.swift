@@ -438,5 +438,39 @@ struct AssistantSurfaceTests {
         #expect(camera?.why == "Screen assistance does not use the camera.")
         let audio = rows.first { $0.kind == .systemAudio }
         #expect(audio?.why.contains("separate opt-in") == true)
+        #expect(AssistantAssetPolicy.isPrivate("fdroid.org") == false)
+        #expect(AssistantAssetPolicy.isPrivate("fd00::1"))
+        #expect(AssistantAssetPolicy.isPrivate("fe80::1"))
+    }
+
+    @Test func aHeldShortcutDoesNotStartASecondCaptureUntilItIsReleased() {
+        let key = AssistantHotkey(chord: "Command-Shift-Space", scope: .appLocal)
+        let (first, _) = AssistantSession.reduce(.init(), .hotkey(key, down: true))
+        #expect(first.turn.phase == .activating)
+        #expect(first.shortcutLatched)
+        #expect(first.input.showsListening == false)
+        let (again, effects) = AssistantSession.reduce(first, .hotkey(key, down: true))
+        #expect(again.turn.generation == first.turn.generation)
+        #expect(effects == [.blocked("This shortcut already activated. Release it before pressing again.")])
+        let (up, _) = AssistantSession.reduce(again, .hotkey(key, down: false))
+        #expect(up.shortcutLatched == false)
+        #expect(up.turn.generation == first.turn.generation)
+        let (canceled, _) = AssistantSession.reduce(up, .cancel)
+        let (next, _) = AssistantSession.reduce(canceled, .hotkey(key, down: true))
+        #expect(next.turn.phase == .activating)
+        #expect(next.turn.generation == canceled.turn.generation &+ 1)
+    }
+
+    @Test func recognitionLossAndAMissingDeviceLeaveTypingInsteadOfListening() {
+        var state = AssistantSession.reduce(.init(), .pressTalk).0
+        state = AssistantSession.reduce(state, .permissionGranted).0
+        #expect(state.turn.phase == .listening)
+        let (silent, _) = AssistantSession.reduce(state, .recognitionUnavailable)
+        #expect(silent.turn.phase == .failed)
+        #expect(silent.input.showsListening == false)
+        #expect(silent.turn.reason == "Speech recognition is unavailable. You can type instead.")
+        let (missing, _) = AssistantSession.reduce(state, .deviceUnavailable)
+        #expect(missing.turn.phase == .failed)
+        #expect(missing.input.showsListening == false)
     }
 }

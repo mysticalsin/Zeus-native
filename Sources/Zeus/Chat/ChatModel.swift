@@ -217,18 +217,17 @@ final class ChatModel {
         let answering = fellBack ? RouterEngine.claude : picked
         let reply = ChatMessage(role: .assistant, text: "", engine: answering?.rawValue,
                                 engineReason: fellBack ? "\(picked!.title) isn't installed, so Claude answered." : decision.reason)
-        conversation.append(reply)
-        upsert(conversation)
-
         guard let brain = routed else {
             let message = answering == nil ? decision.reason : "Zeus isn't connected to \(answering!.title) yet. Open Setup to connect it."
-            conversation.messages.removeAll { $0.id == userMessage.id || $0.id == reply.id }
+            conversation.messages.removeAll { $0.id == userMessage.id }
             conversation.append(ChatMessage(role: .assistant, text: message, failed: true))
             draft = AssistantTypedComposer.restore(current: draft, submitted: text, providerAccepted: false)
             upsert(conversation)
             onExchangeFinished()
             return
         }
+        conversation.append(reply)
+        upsert(conversation)
         draft = ""
         activeBrain = brain
         sendJob = AssistantJobMachine.reduce(.init(), .queue).0
@@ -259,7 +258,7 @@ final class ChatModel {
                 if Task.isCancelled {
                     // Stop ends the stream quietly; before the first word that is "Stopped.", not a missing answer.
                     self?.mutate(id) { $0.update(reply.id, text: final.isEmpty ? "Stopped." : final) }
-                    self?.closeSendJob(delivered: false)
+                    self?.closeSendJob(delivered: false, canceled: true)
                 } else {
                     self?.mutate(id) { $0.update(reply.id, text: final.isEmpty ? "No answer came back." : final, failed: final.isEmpty) }
                     self?.closeSendJob(delivered: !final.isEmpty)
@@ -268,7 +267,7 @@ final class ChatModel {
                 let partial = written.trimmingCharacters(in: .whitespacesAndNewlines)
                 if Task.isCancelled {
                     self?.mutate(id) { $0.update(reply.id, text: partial.isEmpty ? "Stopped." : partial) }
-                    self?.closeSendJob(delivered: false)
+                    self?.closeSendJob(delivered: false, canceled: true)
                 } else if partial.isEmpty {
                     self?.mutate(id) { conversation in
                         conversation.messages.removeAll { $0.id == userMessage.id || $0.id == reply.id }
@@ -291,9 +290,11 @@ final class ChatModel {
         }
     }
 
-    private func closeSendJob(delivered: Bool) {
-        guard sendJob.phase == .running else { return }
-        if delivered {
+    private func closeSendJob(delivered: Bool, canceled: Bool = false) {
+        guard sendJob.phase == .queued || sendJob.phase == .running else { return }
+        if canceled {
+            sendJob = AssistantJobMachine.reduce(sendJob, .cancel).0
+        } else if delivered {
             sendJob = AssistantJobMachine.reduce(sendJob, .complete).0
         } else {
             sendJob = AssistantJobMachine.reduce(sendJob, .fail("The reply did not finish.")).0

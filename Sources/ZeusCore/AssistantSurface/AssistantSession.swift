@@ -14,6 +14,8 @@ public enum AssistantSession {
         public var dictation: AssistantDictation.Decision?
         public var draft: String
         public var submitted: String
+        public var shortcutChord: String
+        public var shortcutLatched: Bool
         public var telemetry: AssistantTelemetry
 
         public init() {
@@ -27,6 +29,8 @@ public enum AssistantSession {
             dictation = nil
             draft = ""
             submitted = ""
+            shortcutChord = ""
+            shortcutLatched = false
             telemetry = AssistantTelemetry()
         }
     }
@@ -79,7 +83,13 @@ public enum AssistantSession {
         var effects: [Effect] = []
         switch event {
         case .hotkey(let hotkey, let down):
-            let (_, result) = hotkey.press(down: down)
+            var current = hotkey
+            if hotkey.chord == state.shortcutChord {
+                current.latched = state.shortcutLatched
+            }
+            let (next, result) = current.press(down: down)
+            state.shortcutChord = next.chord
+            state.shortcutLatched = next.latched
             switch result {
             case .once:
                 return reduce(state, .pressTalk)
@@ -123,6 +133,10 @@ public enum AssistantSession {
             let (input, inputEffects) = AssistantInputMachine.reduce(state.input, .deviceUnavailable)
             state.input = input
             effects += inputEffects.map(Effect.input)
+            if state.turn.phase == .listening || state.turn.phase == .activating || state.turn.phase == .transcribing {
+                let reason = state.input.reason ?? "The selected input device is unavailable."
+                effects += applyTurn(&state, .fail(reason))
+            }
         case .captureDidStart:
             let (input, inputEffects) = AssistantInputMachine.reduce(state.input, .beginCapture)
             state.input = input
@@ -149,6 +163,9 @@ public enum AssistantSession {
             let (input, inputEffects) = AssistantInputMachine.reduce(state.input, .recognitionUnavailable)
             state.input = input
             effects += inputEffects.map(Effect.input)
+            if state.turn.phase == .listening || state.turn.phase == .activating || state.turn.phase == .transcribing {
+                effects += applyTurn(&state, .fail("Speech recognition is unavailable. You can type instead."))
+            }
         case .submitTyped(let text, let connected):
             let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else { return (state, [.blocked("The composer is empty.")]) }
