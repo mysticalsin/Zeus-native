@@ -693,12 +693,14 @@ class NativeBuildBarrierTests(unittest.TestCase):
         result = {"checks": [], "source_snapshot_sha256": "a" * 64}
         with patch.object(runner.platform, "system", return_value="Darwin"), \
              patch.object(runner, "snapshot", return_value={"sha256": "a" * 64}), \
+             patch.object(runner, "prepare_visual_library") as visual, \
              patch.object(runner, "execute", side_effect=execute), patch("builtins.print"), \
              patch.object(runner, "discover_native", return_value={"status": "passed"}), \
              patch.object(runner.native, "validate_discovery_receipt", return_value={}), \
              patch.object(runner.native, "execution", return_value={"tests": 1, "suites": 1, "parameter_cases": 0,
                           "passed_cases": [{"file": "synthetic", "function": "syntheticCase"}]}):
             runner.run_checks(self.definitions(), SimpleNamespace(mode="full", jobs=2, timeout=10), output, None, result)
+        self.assertEqual(visual.call_count, 1)
         return result, commands
 
     def test_failed_common_build_blocks_every_native_suite_without_executing_tests(self):
@@ -753,11 +755,112 @@ class NativeBuildBarrierTests(unittest.TestCase):
         for mode, host in [("development", "Darwin"), ("full", "Linux")]:
             with self.subTest(mode=mode, host=host), tempfile.TemporaryDirectory() as directory:
                 result = {"checks": [], "source_snapshot_sha256": "a" * 64}
-                with patch.object(runner.platform, "system", return_value=host), patch.object(runner, "execute") as execute:
+                with patch.object(runner.platform, "system", return_value=host), \
+                     patch.object(runner, "prepare_visual_library") as visual, \
+                     patch.object(runner, "execute") as execute:
                     runner.run_checks(self.definitions(), SimpleNamespace(mode=mode, jobs=2, timeout=10), Path(directory), None, result)
                 execute.assert_not_called()
+                visual.assert_not_called()
                 self.assertNotIn("native_build", result)
                 self.assertEqual({r["status"] for r in result["checks"]}, {"not-run" if mode == "development" else "blocked"})
+
+    def test_visual_library_build_precedes_the_native_compiler_barrier(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+            archive = output / "libzeus_visual.a"
+            commands, snapshots = [], []
+
+            def execute(command, log, timeout, environment=None):
+                commands.append(list(command))
+                if list(command) == ["bash", "scripts/build-visual-lib.sh"]:
+                    archive.write_bytes(b"synthetic")
+                    log.write_text("build-visual-lib: synthetic\n")
+                    return 0, 0.01
+                log.write_text("Build complete! (0.1s)\n")
+                return 0, 0.2
+
+            def snap(_output):
+                snapshots.append([list(command) for command in commands])
+                return {"sha256": "a" * 64}
+
+            with patch.object(runner, "execute", side_effect=execute), \
+                 patch.object(runner, "snapshot", side_effect=snap), \
+                 patch.object(runner, "visual_archive", return_value=archive), \
+                 patch("builtins.print"):
+                row = runner.compile_native(SimpleNamespace(jobs=2, timeout=10), output, "a" * 64)
+            self.assertTrue((output / "native-build/visual-lib.log").is_file())
+        self.assertEqual(row["status"], "passed")
+        self.assertEqual(row["command"], ["swift", "build", "--build-tests", "--jobs", "2"])
+        self.assertEqual(commands, [
+            ["bash", "scripts/build-visual-lib.sh"],
+            ["swift", "build", "--build-tests", "--jobs", "2"],
+        ])
+        self.assertEqual(snapshots[0], [["bash", "scripts/build-visual-lib.sh"]])
+        self.assertEqual(snapshots[1][0], ["bash", "scripts/build-visual-lib.sh"])
+        self.assertEqual(snapshots[1][1], ["swift", "build", "--build-tests", "--jobs", "2"])
+
+    def test_visual_library_failure_blocks_every_native_suite_before_swift(self):
+        commands = []
+
+        def execute(command, log, timeout, environment=None):
+            commands.append(list(command))
+            log.write_text("build-visual-lib: cargo failed\n")
+            return 1, 0.01
+
+        with tempfile.TemporaryDirectory() as directory:
+            result = {"checks": [], "source_snapshot_sha256": "a" * 64}
+            with patch.object(runner.platform, "system", return_value="Darwin"), \
+                 patch.object(runner, "snapshot", return_value={"sha256": "a" * 64}), \
+                 patch.object(runner, "execute", side_effect=execute), patch("builtins.print"):
+                runner.run_checks(self.definitions(), SimpleNamespace(mode="full", jobs=2, timeout=10),
+                                   Path(directory), None, result)
+        self.assertEqual(commands, [["bash", "scripts/build-visual-lib.sh"]])
+        self.assertEqual(result["native_build"]["status"], "failed")
+        self.assertIn("visual library build exited 1", result["native_build"]["reason"])
+        self.assertEqual(result["native_build"]["command"], [])
+        self.assertEqual({row["status"] for row in result["checks"]}, {"blocked"})
+
+    def test_visual_library_exit_without_an_archive_blocks_swift(self):
+        commands = []
+
+        def execute(command, log, timeout, environment=None):
+            commands.append(list(command))
+            log.write_text("build-visual-lib: synthetic\n")
+            return 0, 0.01
+
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+            with patch.object(runner, "execute", side_effect=execute), \
+                 patch.object(runner, "snapshot", return_value={"sha256": "a" * 64}), \
+                 patch.object(runner, "visual_archive", return_value=output / "missing.a"), \
+                 patch("builtins.print"):
+                row = runner.compile_native(SimpleNamespace(jobs=2, timeout=10), output, "a" * 64)
+            self.assertTrue((output / "native-build/build.log").read_text().startswith("NATIVE BUILD NOT EXECUTED"))
+        self.assertEqual(commands, [["bash", "scripts/build-visual-lib.sh"]])
+        self.assertEqual(row["status"], "failed")
+        self.assertIn("libzeus_visual.a is missing", row["reason"])
+
+    def test_tracked_edit_after_the_visual_build_does_not_authorize_swift(self):
+        commands = []
+
+        def execute(command, log, timeout, environment=None):
+            commands.append(list(command))
+            log.write_text("build-visual-lib: synthetic\n")
+            return 0, 0.01
+
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+            archive = output / "libzeus_visual.a"
+            archive.write_bytes(b"synthetic")
+            with patch.object(runner, "execute", side_effect=execute), \
+                 patch.object(runner, "snapshot", return_value={"sha256": "b" * 64}), \
+                 patch.object(runner, "visual_archive", return_value=archive), \
+                 patch("builtins.print"):
+                row = runner.compile_native(SimpleNamespace(jobs=2, timeout=10), output, "a" * 64)
+        self.assertEqual(commands, [["bash", "scripts/build-visual-lib.sh"]])
+        self.assertEqual(row["status"], "failed")
+        self.assertEqual(row["reason"], "Source changed before the native compiler barrier")
+        self.assertEqual(row["command"], [])
 
 
 class DeclaredTestCacheTests(unittest.TestCase):

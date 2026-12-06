@@ -822,6 +822,9 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertIn("github.event_name == 'schedule'", workflow)
         self.assertIn('python3 qa/closed-loop/ci_motion_profile.py --output "$RUNNER_TEMP/zeus-results/app/native-evidence"', workflow)
         self.assertIn("native-evidence/result.json", gate.job_artifacts("app"))
+        feature = workflow.split("\n  feature-map:\n", 1)[1].split("\n  required-checks:\n", 1)[0]
+        self.assertLess(feature.index("bash scripts/build-visual-lib.sh"), feature.index("qa/closed-loop/run.py"))
+        self.assertIn("Sources/CZeusVisual/lib", feature)
         self.assertGreaterEqual(workflow.count("if-no-files-found: error"), len(gate.REQUIRED) + 1)
 
     def test_every_ci_app_compilation_has_a_diagnostic_barrier_before_upload(self):

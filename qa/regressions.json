@@ -9575,6 +9575,30 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1418",
+      "failure": "On tip f808aa660e778c5aecc8c0e64328ca9e9a8651ea, feature-map full mode compiled Zeus and the native compiler barrier exited 1 with ld: library 'zeus_visual' not found. Sources/CZeusVisual/lib is gitignored, and swift build --build-tests ran before scripts/build-visual-lib.sh. Every native obligation stayed blocked on that barrier.",
+      "features": [
+        "F13"
+      ],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_contracts.py",
+        "function": "test_visual_library_build_precedes_the_native_compiler_barrier"
+      }
+    },
+    {
+      "id": "REG-1419",
+      "failure": "The feature-map job reached its closed loop with no libzeus_visual.a. That job has to build the same visual static library, with the app job's Rust cache key, before qa/closed-loop/run.py.",
+      "features": [
+        "S06"
+      ],
+      "check": "release-mocks",
+      "guard": {
+        "file": "qa/release-scripts/test_release_scripts.py",
+        "function": "test_feature_map_job_builds_the_visual_staticlib_before_the_closed_loop"
+      }
     }
   ]
 }

@@ -143,6 +143,24 @@ class ReleaseScripts(unittest.TestCase):
         swift_at = next(i for i, command in enumerate(commands) if command[0] == "swift")
         self.assertLess(visual_at, swift_at)
 
+    def test_feature_map_job_builds_the_visual_staticlib_before_the_closed_loop(self):
+        workflow = (REPO / ".github/workflows/build.yml").read_text()
+        feature = workflow.split("\n  feature-map:\n", 1)[1].split("\n  required-checks:\n", 1)[0]
+        app = workflow.split("\n  app:\n", 1)[1].split("\n  extension:\n", 1)[0]
+        key = (
+            "key: zeus-visual-${{ runner.os }}-${{ runner.arch }}-"
+            "${{ hashFiles('crates/zeus-visual/Cargo.lock') }}-"
+            "${{ hashFiles('crates/zeus-visual/Cargo.toml', 'crates/zeus-visual/src/**', "
+            "'crates/zeus-utils/Cargo.toml', 'crates/zeus-utils/src/**', "
+            "'tools/hide-visual-personality.sh', 'tools/rename-personality-object.py', "
+            "'scripts/build-visual-lib.sh') }}"
+        )
+        self.assertLess(feature.index("bash scripts/build-visual-lib.sh"), feature.index("qa/closed-loop/run.py"))
+        self.assertIn("Sources/CZeusVisual/lib", feature)
+        self.assertIn(key, feature)
+        self.assertIn(key, app)
+        self.assertEqual(workflow.count(key), 2)
+
     def test_developer_id_bundle_uses_secure_timestamps(self):
         self.bundle_fixture()
         result = self.run_script("bundle.sh", RELEASE="1", SIGN_IDENTITY="Developer ID Application: Test")

@@ -179,6 +179,26 @@ def python_summary(log, code):
     return int(summaries[0]), 1, functions
 
 
+def visual_archive():
+    return ROOT / "Sources/CZeusVisual/lib/libzeus_visual.a"
+
+
+def prepare_visual_library(log, timeout):
+    """Build gitignored libzeus_visual.a before swift links Zeus.
+
+    The recorded compiler command stays swift build --build-tests. A fresh
+    checkout has no archive, and the link stops with library 'zeus_visual'
+    not found. The script's own stamp decides whether cargo runs again.
+    """
+    script = ROOT / "scripts/build-visual-lib.sh"
+    require(script.is_file(), "visual library build script is missing")
+    code, _seconds = execute(["bash", "scripts/build-visual-lib.sh"], log, timeout)
+    require(code == 0, f"visual library build exited {code}")
+    archive = visual_archive()
+    require(not archive.is_symlink() and archive.is_file(),
+            "libzeus_visual.a is missing after the visual library build")
+
+
 def compile_native(args, output, source_hash):
     folder = output / "native-build"
     folder.mkdir()
@@ -186,6 +206,9 @@ def compile_native(args, output, source_hash):
     row = {"status": "failed", "command": [], "exit_code": None,
            "source_snapshot_sha256": source_hash, "artifacts": [], "duration_seconds": 0}
     try:
+        prepare_visual_library(folder / "visual-lib.log", args.timeout)
+        # Exact snapshot only. The archive is gitignored; a tracked edit during
+        # the visual build is a different tree and cannot authorize swift.
         require(snapshot(output)["sha256"] == source_hash, "Source changed before the native compiler barrier")
         row["command"] = ["swift", "build", "--build-tests", "--jobs", str(args.jobs)]
         code, seconds = execute(row["command"], log, args.timeout)
@@ -199,6 +222,7 @@ def compile_native(args, output, source_hash):
         if not log.exists():
             log.write_text(f"NATIVE BUILD NOT EXECUTED: {error}\n")
         row["artifacts"] = [artifact(log, output)]
+    print(f"native-build: {row['status']}" + (f" ({row['reason']})" if row.get("reason") else ""), flush=True)
     return row
 
 
