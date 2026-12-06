@@ -302,6 +302,14 @@ GROUPS = {
              "Connections/AIProviders.swift", "Connections/AIConnectFlow.swift"),
         tests("CLIGateTests", "GeminiPocketJarvisTests"),
     ),
+    # Command-hold Murmur cue: trim, level, and the start/stop pair. No playback device.
+    "murmur-hold": (
+        core("DictationBehavior.swift", "Dictation/DictationFlow.swift", "Dictation/MurmurHoldCue.swift",
+             "Dictation/MurmurHoldPolish.swift", "Sound/DictationCue.swift", "Sound/SoundCatalog.swift",
+             "Voice/TalkHold.swift"),
+        tests("MurmurHoldPolishTests"),
+        ["Sources/Zeus/Sounds/StartClassic.m4a", "Sources/Zeus/Sounds/StopClassic.m4a"],
+    ),
     # Foundation only. Screenshot walkthrough verification, approval gates, scene snapshots,
     # and the memory, job, and routine records. No overlay, capture, microphone, or network.
     "assistant-guidance": (

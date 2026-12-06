@@ -131,7 +131,21 @@ public enum TalkCueFiles {
         }
     }
 
-    /// Candidate absolute paths: Zeus Sounds bundle layouts first, then Superwhisper.app.
+    /// The file shipped in this repo (`Sources/Zeus/Sounds/StartClassic.m4a` and `StopClassic.m4a`).
+    /// Present in a checkout. An installed app uses the copied resource bundle instead.
+    public static func productSoundsFile(_ kind: TalkCueKind) -> String {
+        // TalkHold.swift lives in Sources/ZeusCore/Voice. The file name, Voice, and ZeusCore
+        // come off, which leaves Sources, then Zeus/Sounds.
+        URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Zeus/Sounds")
+            .appendingPathComponent(fileName(kind))
+            .path
+    }
+
+    /// Candidate absolute paths: Zeus Sounds bundle layouts, then the checkout file, then Superwhisper.app.
     public static func candidates(_ kind: TalkCueKind) -> [String] {
         let file = fileName(kind)
         var out: [String] = []
@@ -141,6 +155,7 @@ public enum TalkCueFiles {
         }
         out.append(Bundle.main.bundleURL
             .appendingPathComponent("Contents/Resources/Zeus_Zeus.bundle/Contents/Resources/Sounds/\(file)").path)
+        out.append(productSoundsFile(kind))
         out.append(kind == .start ? startPath : endPath)
         var seen = Set<String>()
         return out.filter { seen.insert($0).inserted }
