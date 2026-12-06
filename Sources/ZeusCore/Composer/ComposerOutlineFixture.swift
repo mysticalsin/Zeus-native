@@ -489,6 +489,11 @@ public enum ComposerOutlinePlayback {
         public var opacity: Double
         /// Always false. Phrase onset is not a playback-sample clock.
         public var speechSynced: Bool { false }
+
+        public init(trim: Double, opacity: Double) {
+            self.trim = trim
+            self.opacity = opacity
+        }
     }
 
     public static func sample(at time: Double, cue: ComposerOutlineCue, reduceMotion: Bool) -> Sample {
@@ -512,6 +517,26 @@ public struct ComposerOutlineSceneMark: Equatable, Sendable {
     public var clickThrough: Bool
     public var timing: ComposerOutlineTimingSource
     public var reduceMotion: Bool
+
+    public init(
+        frameIDs: [String], pillID: String, pillText: String, strokeHex: String, targetID: String,
+        captureRevision: UInt64, pillU: Double?, pillV: Double?, pillCoversControl: Bool,
+        sendsMessage: Bool, clickThrough: Bool, timing: ComposerOutlineTimingSource, reduceMotion: Bool
+    ) {
+        self.frameIDs = frameIDs
+        self.pillID = pillID
+        self.pillText = pillText
+        self.strokeHex = strokeHex
+        self.targetID = targetID
+        self.captureRevision = captureRevision
+        self.pillU = pillU
+        self.pillV = pillV
+        self.pillCoversControl = pillCoversControl
+        self.sendsMessage = sendsMessage
+        self.clickThrough = clickThrough
+        self.timing = timing
+        self.reduceMotion = reduceMotion
+    }
 
     /// Always false. This mark does not claim the stroke matches spoken audio.
     public var speechSynced: Bool { false }

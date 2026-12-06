@@ -188,15 +188,16 @@ struct CaptureEngineLifecycleRaceTests {
         let input = SpeechInput()
         let old = FakeEngine(running: true)
         let session = input.beginSessionForTesting(requestFormat: nil, engine: old)
-        var replacement = 0
+        final class Box: @unchecked Sendable { var session = 0 }
+        let replacement = Box()
         input.beforeStopAudioForTesting = {
             input.beforeStopAudioForTesting = nil
-            replacement = input.beginSessionForTesting(requestFormat: nil, engine: FakeEngine(running: true))
+            replacement.session = input.beginSessionForTesting(requestFormat: nil, engine: FakeEngine(running: true))
             input.replaceSamplesForTesting([0.25, -0.5])
         }
         let heard = await input.stop(waitForFinal: false)
         #expect(heard == "")
         #expect(input.takeSamples(owning: session).isEmpty)
-        #expect(input.takeSamples(owning: replacement) == [0.25, -0.5])
+        #expect(input.takeSamples(owning: replacement.session) == [0.25, -0.5])
     }
 }

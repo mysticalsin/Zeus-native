@@ -710,6 +710,7 @@ final class DictationController {
         topBar.dictationModeSymbol = mode.symbol
         topBar.dictationPartial = ""
         apply(.micOpened(turn: turnGeneration))
+        if classicHoldCue && classicStartPlayed { beginMurmurBed() }
         if let pause = seams.pauseMedia { pausedMedia = pause(topBar) }
         else if settings.pauseMedia { pausedMedia = topBar.pauseForDictation() }
         removeEscape()
@@ -1296,10 +1297,7 @@ final class DictationController {
         switch decision {
         case .classic(let kind, let volume):
             let played = MurmurHoldPlayer.shared.play(kind, volumePercent: volume)
-            if kind == .start, played {
-                classicStartPlayed = true
-                beginMurmurBed()
-            }
+            if kind == .start, played { classicStartPlayed = true }
             if kind == .end { classicStartPlayed = false }
         case .page:
             DictationCuePlayer.play(phase)

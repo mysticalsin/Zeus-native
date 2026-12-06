@@ -237,7 +237,7 @@ struct ProgressLine: View {
                 if PlayheadAffordance.showsKnob(seekable: seekable) {
                     Circle().fill(Color.white).frame(width: knob, height: knob)
                         .shadow(color: .black.opacity(0.4), radius: 2)
-                        .offset(x: CGFloat(PlayheadAffordance.knobOrigin(fraction: shown, width: proxy.size.width)))
+                        .offset(x: CGFloat(PlayheadAffordance.knobOrigin(fraction: shown, width: Double(proxy.size.width))))
                 }
             }
             .frame(maxHeight: .infinity)

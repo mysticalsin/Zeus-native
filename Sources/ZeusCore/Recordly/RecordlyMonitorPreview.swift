@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// What one click on a monitor does in the Record top bar.

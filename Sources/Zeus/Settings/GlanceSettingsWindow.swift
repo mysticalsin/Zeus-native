@@ -221,9 +221,9 @@ final class GlanceSettingsWindowController: NSObject, NSWindowDelegate {
 /// a point or two off the measured frames.
 final class SettingsChromeHostingView<Content: View>: NSHostingView<Content> {
     override func hitTest(_ point: NSPoint) -> NSView? {
-        if SettingsWindowPlacement.yields(viewPoint: point, viewSize: bounds.size) { return nil }
+        let inWindow = superview?.convert(point, to: nil) ?? point
+        if SettingsWindowPlacement.yields(viewPoint: inWindow, viewSize: bounds.size) { return nil }
         if let window {
-            let inWindow = convert(point, to: nil)
             let slop = SettingsWindowPlacement.liveButtonSlop
             for kind in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
                 guard let button = window.standardWindowButton(kind) else { continue }

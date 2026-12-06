@@ -1821,7 +1821,7 @@ final class VoiceTurnController {
                         } else if sawSpeech {
                             if quietSince == nil { quietSince = Date() }
                             if let quietSince, Date().timeIntervalSince(quietSince) >= 0.2 { break }
-                        } else if Date().timeIntervalSince(self.explainBegan) >= VoiceVisualExplainPlayback.silentGap {
+                        } else if Date().timeIntervalSince(self.explainBegan) >= max(VoiceVisualExplainPlayback.silentGap, 3.0) {
                             break
                         }
                     }
