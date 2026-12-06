@@ -9,7 +9,7 @@
 | 3 Screen guidance | siblingReported | PR #951 composer outline. Those tests were not executed |
 | 4 Voice and timing | siblingReported | PR #948 speech clock. Live playback not run |
 | 5 Rich visuals | siblingReported | PR #950 Roadster fixture. Its clock stub is not authoritative |
-| 6 Interaction and persistence | siblingReported | PR #949 walkthrough, approvals, snapshots |
+| 6 Interaction and persistence | siblingReported | Landed on main at c5f5263e (PR #949). Walkthrough, approvals, and snapshots. Those tests were not re-run here |
 | 7 Product surfaces | blocked | Onboarding, notch, dictation, and settings exist on main and were not re-proven as one journey |
 | 8 Hardening | blocked | Reference parity is unmeasured. A proposed pass is rejected while that stays true |
 
@@ -21,7 +21,7 @@
 python3 qa/portable-core/prepare.py --group assistant-delivery --output /tmp/zeus-assistant-delivery-NEW --run --jobs 4
 ```
 
-Observed: 43 tests in 1 suite passed on Swift 6.2.1, Linux, output `/tmp/zeus-assistant-delivery-8`. Totos and Mac were not used.
+An earlier tip recorded 43 tests in 1 suite passed on Swift 6.2.1, Linux, output `/tmp/zeus-assistant-delivery-8`. That count is not this commit. Swift is not on this host, so this commit was not executed as a suite. Totos and Mac were not used.
 
 ## Not run
 

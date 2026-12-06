@@ -36,6 +36,37 @@ struct AssistantDeliveryHarnessTests {
         #expect(checkout.source == AssistantFixtureClock.source)
     }
 
+    @Test func guidanceLandedOnMainAndWasNotRerun() throws {
+        let document = try matrix()
+        let seam = try #require(document.rows.first { $0.id == "SEAM-949" })
+        #expect(seam.status == "implemented")
+        #expect(seam.execution == "main-module-present-not-rerun")
+        #expect(seam.referenceParity == "unmeasured")
+        #expect(seam.blocker.contains("c5f5263e"))
+        #expect(!seam.blocker.contains("Not linked"))
+        #expect(document.note.contains("c5f5263e"))
+        #expect(document.productRule.softDigests == "void")
+        #expect(document.productRule.zeusDesk == "hold")
+        #expect(document.productRule.zeusDeskPull == 754)
+        #expect(document.holds.contains { $0.pull == 754 && $0.state == "hold" && $0.note.contains("forever") })
+        let desk = try #require(document.rows.first { $0.id == "SEAM-754" })
+        #expect(desk.requirement == "hold")
+        #expect(desk.status == "unsupported")
+        #expect(desk.blocker.contains("forever"))
+        let digest = try #require(document.rows.first { $0.id == "SEAM-SOFT-DIGEST" })
+        #expect(digest.requirement == "void")
+        #expect(digest.status == "unsupported")
+        let phase = AssistantPhasePlan.snapshot(parityUnmeasured: true).first { $0.id == 6 }
+        #expect(phase?.state == AssistantPhasePlan.siblingReported)
+        #expect(phase?.note.contains("c5f5263e") == true)
+        for id in ["F25", "F26", "F27", "F28", "F29", "F30", "F31", "F32", "F33", "F36"] {
+            let row = try #require(document.rows.first { $0.id == id })
+            #expect(row.execution == "main-module-present-not-rerun")
+            #expect(row.status == "implemented")
+            #expect(row.referenceParity == "unmeasured")
+        }
+    }
+
     @Test func noRowClaimsParityOrAMatch() throws {
         let document = try matrix()
         #expect(document.rows.allSatisfy { $0.referenceParity == "unmeasured" && $0.status != "matched" && $0.evidence != "observed" })
