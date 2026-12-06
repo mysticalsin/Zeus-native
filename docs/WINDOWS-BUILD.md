@@ -6,7 +6,7 @@ The macOS app stays the macOS app. The Windows build is a second package that co
 
 ## What runs on Mac and on Windows
 
-`qa/windows-build/run.py` prepares the portable group `windows-path` and runs `swift test` in that package. `.github/workflows/windows-path.yml` runs that command on `macos-15` and on `windows-latest`.
+`qa/windows-build/run.py` prepares the portable group `windows-path` and runs `swift test` in that package. `.github/workflows/windows-path.yml` runs that command on `windows-latest`. It installs Swift 6.2.4 from swift.org. `swift-actions/setup-swift@v2` rejected the version string `6.2` on that runner. The Mac run of the same group is the existing feature-map check `portable-windows-path`, which uses the Mac's Xcode. This workflow does not add another `macos-15` job.
 
 The same tests are also a closed-loop portable check, `portable-windows-path`, so the Mac feature map runs them inside the existing development and full gates. That Mac run is the contract on the Mac toolchain. The Windows job is the contract on the Windows toolchain. A green result on one host is not a result for the other, and neither result is a tip-exact PASS of `f808aa66`.
 
