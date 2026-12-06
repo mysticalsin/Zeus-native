@@ -3125,13 +3125,13 @@ extension VoiceTurnController {
         deliverExplainPlan(plan, line: line, speak: speak)
     }
 
-    /// The same buttons the front alert draws. Titles stay unspoken, and nothing is opened or cleared.
+    /// The same buttons the front alert draws. Titles stay unspoken, and nothing is opened or dismissed.
     private func notchAlertParts() -> (see: String, more: String) {
         let stack = notch.model.alerts
         guard let front = stack.visible.first else { return ("Away", "Hidden") }
         let more = stack.hiddenCount > 0 ? "Waiting" : "Hidden"
         guard stack.isHovered else { return ("Quiet", more) }
-        let see = AlertReply.supportsReply(front) ? "Reply" : "Open"
+        let see = AlertReply.supportsReply(front) ? "Reply" : "Accept"
         return (see, more)
     }
 
