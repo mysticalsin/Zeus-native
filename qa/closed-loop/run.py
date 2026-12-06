@@ -179,6 +179,14 @@ def python_summary(log, code):
     return int(summaries[0]), 1, functions
 
 
+def prepare_visual_library(log, timeout):
+    """Linking Zeus needs gitignored libzeus_visual.a. Build it before swift."""
+    script = ROOT / "scripts/build-visual-lib.sh"
+    require(script.is_file(), "visual library build script is missing")
+    code, _seconds = execute(["bash", str(script)], log, timeout)
+    require(code == 0, f"visual library build exited {code}; see native-build/visual-lib.log")
+
+
 def compile_native(args, output, source_hash):
     folder = output / "native-build"
     folder.mkdir()
@@ -187,6 +195,7 @@ def compile_native(args, output, source_hash):
            "source_snapshot_sha256": source_hash, "artifacts": [], "duration_seconds": 0}
     try:
         require(snapshot(output)["sha256"] == source_hash, "Source changed before the native compiler barrier")
+        prepare_visual_library(folder / "visual-lib.log", args.timeout)
         row["command"] = ["swift", "build", "--build-tests", "--jobs", str(args.jobs)]
         code, seconds = execute(row["command"], log, args.timeout)
         row.update(exit_code=code, duration_seconds=seconds, artifacts=[artifact(log, output)])
@@ -199,6 +208,7 @@ def compile_native(args, output, source_hash):
         if not log.exists():
             log.write_text(f"NATIVE BUILD NOT EXECUTED: {error}\n")
         row["artifacts"] = [artifact(log, output)]
+    print(f"native-build: {row['status']}" + (f" ({row['reason']})" if row.get("reason") else ""), flush=True)
     return row
 
 

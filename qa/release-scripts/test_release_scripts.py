@@ -143,6 +143,12 @@ class ReleaseScripts(unittest.TestCase):
         swift_at = next(i for i, command in enumerate(commands) if command[0] == "swift")
         self.assertLess(visual_at, swift_at)
 
+    def test_feature_map_job_builds_the_visual_staticlib_before_the_closed_loop(self):
+        workflow = (REPO / ".github/workflows/build.yml").read_text()
+        feature = workflow.split("\n  feature-map:\n", 1)[1].split("\n  required-checks:\n", 1)[0]
+        self.assertLess(feature.index("bash scripts/build-visual-lib.sh"), feature.index("qa/closed-loop/run.py"))
+        self.assertIn("Sources/CZeusVisual/lib", feature)
+
     def test_developer_id_bundle_uses_secure_timestamps(self):
         self.bundle_fixture()
         result = self.run_script("bundle.sh", RELEASE="1", SIGN_IDENTITY="Developer ID Application: Test")

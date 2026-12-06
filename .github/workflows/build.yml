@@ -286,6 +286,22 @@ jobs:
             zeus-portable-xcode26.3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('qa/portable-core/prepare.py') }}-
             zeus-portable-xcode26.3-${{ runner.os }}-${{ runner.arch }}-
           save-always: true
+      - name: Cache Rust visual staticlib layer
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            crates/zeus-visual/target
+            Sources/CZeusVisual/lib
+          key: zeus-visual-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('crates/zeus-visual/Cargo.lock') }}-${{ hashFiles('crates/zeus-visual/Cargo.toml', 'crates/zeus-visual/src/**', 'crates/zeus-utils/Cargo.toml', 'crates/zeus-utils/src/**', 'tools/hide-visual-personality.sh', 'tools/rename-personality-object.py', 'scripts/build-visual-lib.sh') }}
+          restore-keys: |
+            zeus-visual-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('crates/zeus-visual/Cargo.lock') }}-
+            zeus-visual-${{ runner.os }}-${{ runner.arch }}-
+          save-always: true
+      - name: Visual math library
+        run: bash scripts/build-visual-lib.sh
       - name: Run current-source feature map
         id: map
         env:
