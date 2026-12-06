@@ -577,7 +577,8 @@ final class NotchController {
         switch model.presentation {
         case .closed, .peek:
             if PointerZone.shared.overNotchPanel { PointerZone.shared.overNotchPanel = false }
-            // Closed, the window takes the mouse over a drawn notch's body and nowhere else.
+            // Closed, the window takes the mouse over a drawn notch's body, and over a hardware notch
+            // or the pill only while the music bar is asking for the pointer.
             if model.presentation == .closed { setIgnoresMouse(ignoresMouseWhileClosed()) }
             // The slim notification line takes the mouse only while the pointer is on it.
             if model.notificationLine != nil, model.presentation == .closed {

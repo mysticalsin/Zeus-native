@@ -65,8 +65,9 @@ extension Theme {
 extension ClosedWingsFacts {
     /// What the closed wings show right now. The extra width is read only while the body grows wings.
     @MainActor init(of topBar: TopBarModel) {
-        self.init(kindIsNone: ClosedWings.kind(of: topBar) == .none, hasLights: !topBar.lights.isEmpty,
-                  hasLiveActivity: topBar.hasLiveActivity, extraWidth: 0)
+        let kind = ClosedWings.kind(of: topBar)
+        self.init(kindIsNone: kind == .none, hasLights: !topBar.lights.isEmpty,
+                  hasLiveActivity: topBar.hasLiveActivity, extraWidth: 0, acceptsPointer: kind == .music)
         if showsWings { extraWidth = ClosedWings.extraWidth(for: topBar) }
     }
 }
@@ -468,9 +469,11 @@ struct NotchView: View {
         switch model.presentation {
         case .closed:
             if let topBar {
-                // Nothing drawn in the closed wings is pressed: a click on the notch only opens it.
+                // The music bar's play control is the one closed-wing press. Everything else stays
+                // click-through so a click on the notch still opens it.
+                let musicBar = ClosedWings.kind(of: topBar) == .music
                 ClosedWings(topBar: topBar, notchGap: footprint.wingBase).frame(height: barHeight)
-                    .allowsHitTesting(false)
+                    .allowsHitTesting(musicBar)
                     // Transparent: no body behind the white wing text, so a soft shadow keeps it readable.
                     .shadow(color: .black.opacity(layers.fill ? 0 : 0.7), radius: 2, y: 0.5)
             }

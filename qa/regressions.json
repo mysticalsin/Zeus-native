@@ -9565,6 +9565,26 @@
         "file": "Tests/ZeusCoreTests/SceneSnapshotStoreTests.swift",
         "function": "aModelClearDoesNotRemoveUserOwnedObjects"
       }
+    },
+    {
+      "id": "REG-1417",
+      "failure": "The closed music bar hid while a track was paused and had no play control the pointer could press on a hardware notch.",
+      "features": ["F13"],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MusicBarTransportTests.swift",
+        "function": "musicBarStaysWhileATrackIsPaused"
+      }
+    },
+    {
+      "id": "REG-1418",
+      "failure": "A volume change still opened the notch volume HUD when the stored switch was on.",
+      "features": ["F13"],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/SystemHUDTests.swift",
+        "function": "notchVolumeHUDStaysOffEvenWhenTheSwitchReadsOn"
+      }
     }
   ]
 }
