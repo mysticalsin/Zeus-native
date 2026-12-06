@@ -179,6 +179,32 @@ public enum AssistantProofHost {
 }
 
 /// General explain is the required product. Roadster and Message Zeus prompts stay fixtures.
+/// A CI row. A pass on Ubuntu is a Linux check. A Mac or Totos row is not delivery proof.
+public struct AssistantCICheck: Equatable, Sendable {
+    public var name: String
+    public var state: String
+    public var host: String
+
+    public init(name: String, state: String, host: String) {
+        self.name = name
+        self.state = state
+        self.host = host
+    }
+}
+
+public enum AssistantCIRecord {
+    public static let selfMerge = false
+
+    public static func isLinuxPass(_ check: AssistantCICheck) -> Bool {
+        check.state == "passed" && !AssistantProofHost.isForbidden(hardware: check.host, operatingSystem: "")
+    }
+
+    public static func isDeliveryProof(_ check: AssistantCICheck) -> Bool {
+        _ = check
+        return false
+    }
+}
+
 public enum AssistantExplainScope {
     public static func satisfiesRequiredExplain(_ request: String) -> Bool {
         let key = request.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)

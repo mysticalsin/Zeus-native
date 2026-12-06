@@ -41,7 +41,7 @@ Portable contract:
 python3 qa/portable-core/prepare.py --group assistant-delivery --output /tmp/zeus-assistant-delivery-NEW --run --jobs 4
 ```
 
-Observed on this Linux host with Swift 6.2.1: `Test run with 41 tests in 1 suite passed` (`/tmp/zeus-assistant-delivery-6`). This host is not Totos and not a Mac. `contracts.validate_map` and `contracts.validate_registry` accepted the feature map and `REG-1300`.
+Observed on this Linux host with Swift 6.2.1: `Test run with 42 tests in 1 suite passed` (`/tmp/zeus-assistant-delivery-7`). This host is not Totos and not a Mac. This agent does not merge the pull request. `contracts.validate_map` and `contracts.validate_registry` accepted the feature map and `REG-1300`.
 
 The Zeus app target does not build on Linux. A passing portable suite does not prove a permission prompt, a live provider, or reference parity.
 
