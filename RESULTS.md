@@ -144,9 +144,32 @@ https://github.com/mysticalsin/Zeus-native/pull/954
 
 `portable-wiki-export` is **not** a Darwin-only limit and is **not** a pass. The process exited with signal 11 while `MCPPipeIO.writeNow` was on a stack. Several export tests had already passed; the suite did not finish. Pointing failed to compile. Darwin-only suites remain Linux-host limitations. Not merged.
 
-## Still running, one at a time
+## #955 — measured at `8caec916`, not merged
 
-#955 started at `8caec916bdf91a46b09e23fca6c1edb3fc971654` on 2026-12-06T01:34:43Z. The same queue then fetches #956, #957, and #959. #947 `37ed29bb` and #948 `f1f9c5fd` are remeasured after that queue. If #956 or #957 is not exactly `36d407da` / `55d77ae2`, those SHAs are run again. Nothing is merged.
+https://github.com/mysticalsin/Zeus-native/pull/955
+
+- Tip: `8caec916bdf91a46b09e23fca6c1edb3fc971654`
+- Gate: **exit 1**, ended 2026-12-06T01:42:21Z
+- Evidence: `/tmp/zeus-development-955-8caec916bdf9`
+
+**portable-assistant-surface passed, 35 tests.** `portable-pointing` passed, 285 tests. `portable-wiki-export` passed, 35 tests. The gate still exits 1 because closed-loop selftests hit the strict log parser and the five Darwin-only suites are Linux-host limitations. Those Darwin results are not passes. Not merged.
+
+## #956 — tip `36d407da` did not run suites
+
+https://github.com/mysticalsin/Zeus-native/pull/956
+
+- Tip: `36d407daed0b9b3c7ace151e269d0eb504537a28`
+- Gate: **exit 1** in about one second, 2026-12-06T01:42:22Z, **0 tests**
+- Evidence: `/tmp/zeus-development-956-36d407daed0b`
+- Error: `orphan checker not used by feature map`
+
+`portable-whiteboard-overlay` is declared as a check and is not referenced by any feature obligation, so the runner stops before any portable suite. This is not a Darwin-only limitation and it is not a pass. Not merged.
+
+## Still running
+
+#957 is in progress on `0530bdb3ec6b6aee8c451e566d5fce5868d65592` (`fix(voice-visual): refuse a wire user owner on whiteboard strokes`), which is the tip origin had when the queue fetched. It is not `55d77ae2`. After this queue, `55d77ae2`, #947 `37ed29bb`, and #948 `f1f9c5fd` are still scheduled, one suite at a time. Nothing is merged.
+
+Report-branch CI on `252e56ea`: `extension` and `release-scripts` succeeded. `app` and `feature-map` were cancelled on the macOS runner. `required-checks` then failed. That aggregate was not rerun from this VM and is not a portable-suite pass.
 
 ## #754
 
