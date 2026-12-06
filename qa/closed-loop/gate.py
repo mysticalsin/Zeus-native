@@ -27,6 +27,17 @@ HEX_SHA = re.compile(r"[0-9a-f]{40}\Z")
 HEX_HASH = re.compile(r"[0-9a-f]{64}\Z")
 
 
+def _load_ci_green():
+    path = Path(__file__).resolve().parent / "ci_green.py"
+    spec = importlib.util.spec_from_file_location("zeus_ci_green", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+ci_green = _load_ci_green()
+
+
 def load_json(text: str):
     def unique(pairs):
         result = {}
@@ -458,6 +469,8 @@ def evaluate(needs, inputs: Path, expected_sha: str, head_sha: str, run_id: str,
                 raise ValueError("unsupported receipt schema")
             identity = {"job": job, "tested_sha": expected_sha, "expected_sha": expected_sha,
                         "head_sha": head_sha, "run_id": run_id, "run_attempt": attempt}
+            if not ci_green.tip_exact(receipt.get("tested_sha"), receipt.get("head_sha"), expected_sha, head_sha):
+                raise ValueError("receipt belongs to another job, revision, head or run attempt")
             if any(receipt.get(key) != value for key, value in identity.items()):
                 raise ValueError("receipt belongs to another job, revision, head or run attempt")
             checks = receipt.get("checks")
@@ -471,7 +484,10 @@ def evaluate(needs, inputs: Path, expected_sha: str, head_sha: str, run_id: str,
                 raise ValueError("check logs/results are missing or unexpected")
             for relative, info in files.items():
                 path = artifact(root, relative)
-                if not isinstance(info, dict) or info.get("sha256") != digest(path) or type(info.get("bytes")) is not int or info["bytes"] != path.stat().st_size:
+                recorded = info.get("sha256") if isinstance(info, dict) else None
+                if not ci_green.full_digest(recorded):
+                    raise ValueError(f"soft digest is void: {relative}")
+                if not isinstance(info, dict) or recorded != digest(path) or type(info.get("bytes")) is not int or info["bytes"] != path.stat().st_size:
                     raise ValueError(f"artifact changed after its receipt: {relative}")
             if job in {"app", "feature-map"} and shared_policy is None:
                 shared_policy = load_policy()
@@ -528,7 +544,7 @@ def main() -> int:
     result = evaluate(needs, args.inputs, os.environ.get("ZEUS_TESTED_SHA", ""), os.environ.get("ZEUS_HEAD_SHA", ""),
                       os.environ.get("GITHUB_RUN_ID", ""), os.environ.get("GITHUB_RUN_ATTEMPT", ""), args.mode)
     actual_sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
-    if actual_sha != result["tested_sha"]:
+    if not ci_green.checkout_matches(actual_sha, result["tested_sha"]):
         result["errors"].append("Gate checkout does not match the tested SHA.")
         result["status"] = "failed"
     args.output.mkdir(parents=True, exist_ok=True)
