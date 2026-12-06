@@ -298,6 +298,40 @@ import Testing
         #expect(bumperX(scaled) != bumperX(straightPart))
     }
 
+    @Test func overlayClockProjectionAndShadeMatchTheSceneProjector() {
+        let clock = OverlayClockPrimitives.clockCamera
+        let sceneCamera = ExplanationCamera(
+            position: .init(x: clock.position.x, y: clock.position.y, z: clock.position.z),
+            target: .init(x: clock.target.x, y: clock.target.y, z: clock.target.z),
+            fieldOfView: clock.fieldOfView)
+        let samples = [
+            OverlayClockVector(x: 0.2, y: 0.1, z: 0),
+            OverlayClockVector(x: -0.4, y: 0.3, z: 0.15),
+            OverlayClockVector(x: 0, y: 0, z: 30),
+        ]
+        for sample in samples {
+            let scene = ExplanationProjection.project(
+                .init(x: sample.x, y: sample.y, z: sample.z),
+                camera: sceneCamera,
+                viewport: .init(width: OverlayClockPrimitives.clockViewportWidth,
+                                height: OverlayClockPrimitives.clockViewportHeight))
+            let overlay = OverlayClockPrimitives.project(
+                sample, camera: clock,
+                viewportWidth: OverlayClockPrimitives.clockViewportWidth,
+                viewportHeight: OverlayClockPrimitives.clockViewportHeight)
+            if let scene, let overlay {
+                #expect(abs(scene.x - overlay.x) < 0.000001)
+                #expect(abs(scene.y - overlay.y) < 0.000001)
+                #expect(abs(scene.depth - overlay.depth) < 0.000001)
+            } else {
+                #expect(scene == nil && overlay == nil)
+            }
+        }
+        #expect(OverlayClockPrimitives.shade(metalness: nil) == VisualShade.factor(metalness: nil))
+        #expect(OverlayClockPrimitives.shade(metalness: 0.4) == VisualShade.factor(metalness: 0.4))
+        #expect(OverlayClockPrimitives.shade(metalness: 4) == VisualShade.factor(metalness: 4))
+    }
+
     @Test func theCapabilityMatrixMatchesTheProtocolKinds() {
         #expect(Set(ExplanationGeometry.Kind.allCases.map(\.rawValue)) == Set(VisualCapabilityMatrix.geometryKindsOnMain))
         #expect(!VisualCapabilityMatrix.geometryKindsOnMain.contains("pill"))
