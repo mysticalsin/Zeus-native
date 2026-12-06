@@ -27,6 +27,11 @@ import Testing
         #expect(!bread.events.contains { $0.cue?.ops.contains { if case .upsert(let object) = $0 { return object.id == VoiceVisualRoadsterFixture.thrustId }; return false } ?? false })
         #expect(VoiceVisualExplainRouter.plan(utterance: "how can I open Safari") == nil)
         #expect(VoiceVisualExplainRouter.plan(utterance: "point at the password") == nil)
+        #expect(VoiceVisualExplainRouter.handles("why is the sky") == false)
+        #expect(VoiceVisualExplainRouter.plan(utterance: "why is the sky blue today") == nil)
+        let why = try #require(VoiceVisualExplainRouter.plan(utterance: "explain why the sky is blue"))
+        #expect(why.speaksWhileDrawing)
+        #expect(why.phrases[0].text.contains("sky is blue"))
         #expect(VoiceVisualRoadsterFixture.thrustId == "up-thrust")
     }
 

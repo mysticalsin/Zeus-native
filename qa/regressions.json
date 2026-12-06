@@ -9355,6 +9355,16 @@
         "file": "Tests/ZeusCoreTests/VoiceVisualSceneTests.swift",
         "function": "aWireUpsertCannotMintAUserOwnerAndAnOversizedEventIsRefused"
       }
+    },
+    {
+      "id": "REG-1066",
+      "failure": "VoiceVisualExplainRouter treated every why question as a local explain, so AheadBrain.canStart refused it and a revised speculative run never armed.",
+      "features": ["F09", "F11"],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/InstantTableTests.swift",
+        "function": "aRevisedSpeculativeRunHasNoSideEffects"
+      }
     }
   ]
 }

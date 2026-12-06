@@ -46,6 +46,9 @@ public enum VoiceVisualExplainRouter {
         if key.hasPrefix("point ") || key.hasPrefix("highlight ") || key.hasPrefix("where is ") { return false }
         if key.hasPrefix("how can i ") || key.hasPrefix("how do i ") || key.hasPrefix("how could i ") { return false }
         if key == "what time is it" || key.hasPrefix("what time ") { return false }
+        // A bare "why …" question is a brain ask. AheadBrain revises it while the person is still talking.
+        // "explain why …" stays here because it matches the explain lead, not this prefix.
+        if key == "why" || key.hasPrefix("why ") { return false }
         guard let rest = subject(in: key), !rest.isEmpty else { return false }
         return rest.split(separator: " ").count >= 1 && key.split(separator: " ").count >= 2
     }
@@ -198,7 +201,7 @@ public enum VoiceVisualExplainRouter {
     }
 
     private static func subject(in key: String) -> String? {
-        let leads = ["walk me through ", "show me how ", "how could ", "how would ", "how does ", "how do ", "how can ", "what is ", "what are ", "explain ", "why "]
+        let leads = ["walk me through ", "show me how ", "how could ", "how would ", "how does ", "how do ", "how can ", "what is ", "what are ", "explain "]
         guard let lead = leads.first(where: { key.hasPrefix($0) }) else { return nil }
         var words = key.dropFirst(lead.count).split(separator: " ").map(String.init)
         while let first = words.first, ["the", "a", "an", "this"].contains(first) { words.removeFirst() }
