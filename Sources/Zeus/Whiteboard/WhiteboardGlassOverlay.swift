@@ -133,7 +133,6 @@ final class WhiteboardGlassOverlay {
         } else {
             glass = WhiteboardGlassPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel],
                                          backing: .buffered, defer: false)
-            glass.isOpaque = false
             glass.backgroundColor = .clear
             glass.hasShadow = false
             glass.animationBehavior = .none
@@ -145,6 +144,8 @@ final class WhiteboardGlassOverlay {
             glass.becomesKeyOnlyIfNeeded = true
             panel = glass
         }
+        // NSWindow.isOpaque is mutable. Assign it; a read-only override does not compile.
+        glass.isOpaque = false
         ZeusWindowSharing.apply(to: glass, visibleInShare: visibleInShare, surface: .zeusStandard)
         let root: WhiteboardEventView
         if let existing = glass.contentView as? WhiteboardEventView {
@@ -404,9 +405,9 @@ private final class WhiteboardGlassPanel: NSPanel {
     var allowsKey = false
     override var canBecomeKey: Bool { allowsKey }
     override var canBecomeMain: Bool { false }
-    override var isOpaque: Bool { false }
     override func accessibilityHitTest(_ point: NSPoint) -> Any? {
-        ignoresMouseEvents ? nil : super.accessibilityHitTest(point)
+        let passesThrough = MainActor.assumeIsolated { ignoresMouseEvents }
+        return passesThrough ? nil : super.accessibilityHitTest(point)
     }
 }
 
