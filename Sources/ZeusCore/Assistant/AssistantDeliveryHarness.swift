@@ -109,7 +109,7 @@ public enum AssistantDeliveryHarness {
         let phaseLine = phases.map { "\($0.id):\($0.state)" }.joined(separator: " ")
         return [
             DeliverySection(index: 1, title: "Architecture reused", state: "recorded",
-                            detail: "General explain anything is required and lives on ExplainShowcase. Roadster and Message Zeus are golden fixtures only. Soft Digests are void. Pull 754 is hold. Main already has onboarding, notch, chat, dictation, pointing, explanation playback, routines, and memory. Pull 947 landed on main at 634a75d1 with the scene protocol. Sibling pulls 948-952 add the speech clock, walkthrough policy, Roadster fixture, composer outline, and Claude card."),
+                            detail: "General explain anything is required and lives on ExplainShowcase. Roadster and Message Zeus are golden fixtures only. Soft Digests are void. Pull 754 is hold forever. Main already has onboarding, notch, chat, dictation, pointing, explanation playback, routines, and memory. Pull 947 landed on main at 634a75d1 with the scene protocol. Pull 949 landed on main at c5f5263e with walkthrough, approval, and snapshot records. Sibling pulls 948 and 950-952 add the speech clock, Roadster fixture, composer outline, and Claude card."),
             DeliverySection(index: 2, title: "Files changed", state: "recorded",
                             detail: "Sources/ZeusCore/Assistant, Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift, qa/heyclicky-product-matrix.json, docs/HEYCLICKY-PRODUCT-DELIVERY.md, docs/HEYCLICKY-PARITY-STUDY.md, docs/HEYCLICKY-BUILDING-BLOCKS.md, docs/HEYCLICKY-PHASED-TESTS.md. No sibling core file is rewritten."),
             DeliverySection(index: 3, title: "Selected paths", state: "recorded",
@@ -129,7 +129,7 @@ public enum AssistantDeliveryHarness {
                                 && parity.deltas.contains { $0.deltaSeconds != nil } ? "measured" : "unmeasured",
                             detail: "Verdict \(parity.verdict). exactClone is false. \(parity.uncertainty)"),
             DeliverySection(index: 10, title: "Limitations", state: "recorded",
-                            detail: "Phases \(phaseLine). Pull 947 is on main. Next work is to link PRs 948-951, replace the Roadster stub through AssistantClockBridge, and run the Mac permission and recording checks. PR 952 is a separate card fix. PR 754 stays held."),
+                            detail: "Phases \(phaseLine). Pull 947 is on main at 634a75d1. Pull 949 is on main at c5f5263e. Next work is to link PRs 948, 950, and 951, replace the Roadster stub through AssistantClockBridge, and run the Mac permission and recording checks. PR 952 is a separate card fix. PR 754 stays held forever."),
         ]
     }
 

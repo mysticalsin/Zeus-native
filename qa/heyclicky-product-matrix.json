@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "note": "Master traceability matrix for the HeyClicky-like product spec. General explain anything is required. Roadster and Message Zeus are golden fixtures only. tested means a deterministic test on this branch executed that behavior. Sibling results are cited and were not re-run. Pull 947 landed on main at 634a75d1 and was not re-run here. No row is matched. referenceParity is unmeasured on every row. Soft Digests are void. Pull 754 is hold.",
+  "note": "Master traceability matrix for the HeyClicky-like product spec. General explain anything is required. Roadster and Message Zeus are golden fixtures only. tested means a deterministic test on this branch executed that behavior. Sibling results are cited and were not re-run. Pull 947 landed on main at 634a75d1 and was not re-run here. Pull 949 landed on main at c5f5263e and was not re-run here. No row is matched. referenceParity is unmeasured on every row. Soft Digests are void. Pull 754 is hold forever.",
   "whiteboard": {
     "present": false,
     "lookedFor": "Open pull requests and branch names containing whiteboard.",
@@ -10,7 +10,7 @@
     {
       "pull": 754,
       "state": "hold",
-      "note": "HOLD. Zeus Desk stays held. This delivery does not add it."
+      "note": "HOLD forever. Zeus Desk stays held. This delivery does not add it."
     },
     {
       "pull": 944,
@@ -436,8 +436,8 @@
       "status": "implemented",
       "evidenceLink": "https://github.com/mysticalsin/Zeus-native/pull/949",
       "referenceParity": "unmeasured",
-      "execution": "sibling-reported-not-rerun",
-      "blocker": "PR 949 was not re-run here.",
+      "execution": "main-module-present-not-rerun",
+      "blocker": "Landed on main at c5f5263e. This harness did not re-run those tests.",
       "requirement": "row"
     },
     {
@@ -452,8 +452,8 @@
       "status": "implemented",
       "evidenceLink": "https://github.com/mysticalsin/Zeus-native/pull/949",
       "referenceParity": "unmeasured",
-      "execution": "sibling-reported-not-rerun",
-      "blocker": "PR 949 was not re-run here.",
+      "execution": "main-module-present-not-rerun",
+      "blocker": "Landed on main at c5f5263e. This harness did not re-run those tests.",
       "requirement": "row"
     },
     {
@@ -468,8 +468,8 @@
       "status": "implemented",
       "evidenceLink": "https://github.com/mysticalsin/Zeus-native/pull/949",
       "referenceParity": "unmeasured",
-      "execution": "sibling-reported-not-rerun",
-      "blocker": "PR 949 was not re-run here.",
+      "execution": "main-module-present-not-rerun",
+      "blocker": "Landed on main at c5f5263e. This harness did not re-run those tests.",
       "requirement": "row"
     },
     {
@@ -484,8 +484,8 @@
       "status": "implemented",
       "evidenceLink": "https://github.com/mysticalsin/Zeus-native/pull/949",
       "referenceParity": "unmeasured",
-      "execution": "sibling-reported-not-rerun",
-      "blocker": "No live action was executed.",
+      "execution": "main-module-present-not-rerun",
+      "blocker": "Landed on main at c5f5263e. This harness did not re-run those tests. No live action was executed.",
       "requirement": "row"
     },
     {
@@ -500,8 +500,8 @@
       "status": "implemented",
       "evidenceLink": "https://github.com/mysticalsin/Zeus-native/pull/949",
       "referenceParity": "unmeasured",
-      "execution": "sibling-reported-not-rerun",
-      "blocker": "No live app was controlled.",
+      "execution": "main-module-present-not-rerun",
+      "blocker": "Landed on main at c5f5263e. This harness did not re-run those tests. No live app was controlled.",
       "requirement": "row"
     },
     {
@@ -516,8 +516,8 @@
       "status": "implemented",
       "evidenceLink": "https://github.com/mysticalsin/Zeus-native/pull/949",
       "referenceParity": "unmeasured",
-      "execution": "sibling-reported-not-rerun",
-      "blocker": "UserMemory.swift is on main. The gate tests on PR 949 were not re-run.",
+      "execution": "main-module-present-not-rerun",
+      "blocker": "Landed on main at c5f5263e. This harness did not re-run those tests. UserMemory.swift is on main. The gate tests on PR 949 were not re-run.",
       "requirement": "row"
     },
     {
@@ -532,8 +532,8 @@
       "status": "implemented",
       "evidenceLink": "https://github.com/mysticalsin/Zeus-native/pull/949",
       "referenceParity": "unmeasured",
-      "execution": "sibling-reported-not-rerun",
-      "blocker": "PR 949 was not re-run here.",
+      "execution": "main-module-present-not-rerun",
+      "blocker": "Landed on main at c5f5263e. This harness did not re-run those tests.",
       "requirement": "row"
     },
     {
@@ -548,8 +548,8 @@
       "status": "implemented",
       "evidenceLink": "https://github.com/mysticalsin/Zeus-native/pull/949",
       "referenceParity": "unmeasured",
-      "execution": "sibling-reported-not-rerun",
-      "blocker": "No destination link was opened.",
+      "execution": "main-module-present-not-rerun",
+      "blocker": "Landed on main at c5f5263e. This harness did not re-run those tests. No destination link was opened.",
       "requirement": "row"
     },
     {
@@ -564,8 +564,8 @@
       "status": "implemented",
       "evidenceLink": "https://github.com/mysticalsin/Zeus-native/pull/949",
       "referenceParity": "unmeasured",
-      "execution": "sibling-reported-not-rerun",
-      "blocker": "A sleeping Mac was not tested.",
+      "execution": "main-module-present-not-rerun",
+      "blocker": "Landed on main at c5f5263e. This harness did not re-run those tests. A sleeping Mac was not tested.",
       "requirement": "row"
     },
     {
@@ -612,8 +612,8 @@
       "status": "implemented",
       "evidenceLink": "https://github.com/mysticalsin/Zeus-native/pull/949",
       "referenceParity": "unmeasured",
-      "execution": "sibling-reported-not-rerun",
-      "blocker": "PR 949 was not re-run here.",
+      "execution": "main-module-present-not-rerun",
+      "blocker": "Landed on main at c5f5263e. This harness did not re-run those tests.",
       "requirement": "row"
     },
     {
@@ -692,8 +692,8 @@
       "status": "implemented",
       "evidenceLink": "https://github.com/mysticalsin/Zeus-native/pull/949",
       "referenceParity": "unmeasured",
-      "execution": "sibling-reported-not-rerun",
-      "blocker": "Head 59dcd4ed39ce. Not linked.",
+      "execution": "main-module-present-not-rerun",
+      "blocker": "Landed on main at c5f5263e. This harness did not re-run those tests.",
       "requirement": "row"
     },
     {
@@ -821,7 +821,7 @@
       "evidenceLink": "https://github.com/mysticalsin/Zeus-native/pull/754",
       "referenceParity": "unmeasured",
       "execution": "absent",
-      "blocker": "HOLD. This delivery does not build Zeus Desk.",
+      "blocker": "HOLD forever. This delivery does not build Zeus Desk.",
       "requirement": "hold"
     }
   ],
@@ -837,6 +837,6 @@
     "softDigestId": "SEAM-SOFT-DIGEST",
     "zeusDesk": "hold",
     "zeusDeskPull": 754,
-    "note": "Explain anything is the required product. A passing Roadster or Message Zeus fixture does not replace it. Soft Digests are void. Pull 754 is hold."
+    "note": "Explain anything is the required product. A passing Roadster or Message Zeus fixture does not replace it. Soft Digests are void. Pull 754 is hold forever."
   }
 }
