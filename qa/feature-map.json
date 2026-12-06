@@ -729,6 +729,13 @@
       "scope": "Section 13 visual rules, a general ExplainSceneBuilder for arbitrary explanation requests, and Roadster fixture A as the golden regression. The builder and the fixture share ExplainScenePlayer and the same path, arrow, card, and highlight primitives. No new geometry kind, no TalkDraw fork, no URL fetch, no live provider, no SceneKit, no capture, and no hardware frame-time claim."
     },
     {
+      "id": "portable-guidance-overlay",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "guidance-overlay",
+      "scope": "Click-through composer outline, the screen coordinate contract, and the overlay clock that keeps Reduce Motion. No AppKit window, no capture, no live speech."
+    },
+    {
       "id": "native-ExplanationAudioTests",
       "kind": "native-fixture",
       "tier": "native-integration",
@@ -3207,6 +3214,25 @@
               "function": "aChannelOutsideZeroTo255IsRefused"
             }
           ]
+        },
+        {
+          "id": "F08.monitor-stage-frame",
+          "check": "portable-recordly-geometry",
+          "acceptance": "One click on a monitor selects that display. The preview frame is the display's screen rect, letterboxed into the stage, including a display whose origin is left of the main display. The frame is ready when the rect is finite. Screen Recording is not required for the frame. Pixels are shown only when a still already exists and recording is already granted. A double click is not this rule.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/RecordlyMonitorPreviewTests.swift",
+              "function": "monitorClickShowsThatDisplaysLocalStill"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/RecordlyMonitorPreviewTests.swift",
+              "function": "thePreviewFrameIsReadyBeforeScreenRecording"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/RecordlyMonitorPreviewTests.swift",
+              "function": "aDisplayLeftOfMainStillFramesWithoutACapture"
+            }
+          ]
         }
       ]
     },
@@ -5604,6 +5630,33 @@
             {
               "file": "Tests/ZeusCoreTests/ExplainSceneBuilderTests.swift",
               "function": "anArbitraryRequestBuildsTheSamePrimitivesAsTheRoadsterFixture"
+            }
+          ]
+        },
+        {
+          "id": "F09.guidance-click-through",
+          "check": "portable-guidance-overlay",
+          "acceptance": "The Message Zeus outline is click-through and does not authorize a click. The coordinate contract rejects a non-finite point and keeps letterbox bars out of the model crop. A phrase onset with Reduce Motion shows the finished stroke at the onset and does not smoothstep the 400 ms reveal. The overlay clock passes that flag through.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/GuidanceOverlayPolicyTests.swift",
+              "function": "passiveModeDoesNotHitTheComposer"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GuidanceCoordinateContractTests.swift",
+              "function": "letterboxBarsAreOutsideTheModelCrop"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GuidanceCoordinateContractTests.swift",
+              "function": "cursorHintIsNotProofAndNonfiniteValuesFail"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ComposerOutlineFixtureTests.swift",
+              "function": "theOverlayClockKeepsReducedMotionThroughAPhraseOnset"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GuidanceCoordinateContractTests.swift",
+              "function": "aStageLetterboxUsesTheDisplayAspectAndRejectsABrokenFrame"
             }
           ]
         }

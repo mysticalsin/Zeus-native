@@ -1903,5 +1903,18 @@ class SpokenProbeChromeLint(unittest.TestCase):
         self.assertEqual(spoken_probe_offenders(kept), [])
 
 
+class OverlayClockAndMonitorFrameLint(unittest.TestCase):
+    def test_overlay_clock_and_monitor_frame_are_wired(self):
+        controller = (APP / "Overlay/GuidanceOverlayController.swift").read_text(encoding="utf-8")
+        self.assertIn("ComposerOutlinePlayback.reduceMotionClock(reduceMotion)", controller)
+        self.assertNotIn("startAnimation(reduceMotion: false", controller)
+        page = (APP / "Recordly/RecordlyPage.swift").read_text(encoding="utf-8")
+        self.assertIn("RecordlyMonitorPreview.stagePresentation", page)
+        self.assertIn("record.screenPreview", page)
+        preview = (ROOT / "Sources/ZeusCore/Recordly/RecordlyMonitorPreview.swift").read_text(encoding="utf-8")
+        self.assertIn("GuidanceCoordinates.letterboxedStage", preview)
+        self.assertNotIn("screenRecordingReady", preview)
+
+
 if __name__ == "__main__":
     unittest.main()

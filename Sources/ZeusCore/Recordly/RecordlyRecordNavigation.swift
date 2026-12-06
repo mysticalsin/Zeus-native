@@ -32,7 +32,13 @@ public struct RecordlyRecordNavigation: Equatable, Sendable {
         return nil
     }
 
-    /// Displays: one click selects and opens the setup preview with a live still.
+    /// The display whose local still fills the preview stage. Nil on the diagram and for any other detail.
+    public var localScreenPreviewID: UInt32? {
+        guard case .detail(.display(let id)) = screen else { return nil }
+        return id
+    }
+
+    /// Displays: one click selects and opens the local screen still (`RecordlyMonitorPreview`).
     /// Windows: one click selects on the grid; a double click opens the detail screen.
     /// While capturing nothing can be selected, so only the source already selected opens.
     @discardableResult
@@ -40,11 +46,16 @@ public struct RecordlyRecordNavigation: Equatable, Sendable {
         _ intent: RecordlySourceSelection.SelectionIntent, count: Int, canChoose: Bool, isSelected: Bool
     ) -> ClickEffect {
         guard count >= 1, intent.kind != .region else { return .none }
-        // Monitor tiles: a single click must show the live still, not wait for a double click.
-        if case .display = intent, count == 1 {
-            guard canChoose || isSelected else { return .none }
-            open(intent)
-            return canChoose ? .selectAndOpen : .open
+        if case .display(let id) = intent {
+            switch RecordlyMonitorPreview.decide(displayID: id, count: count, canChoose: canChoose, isSelected: isSelected) {
+            case .pass:
+                break
+            case .blocked:
+                return .none
+            case .show(let show):
+                open(intent)
+                return show.refreshStill ? .selectAndOpen : .open
+            }
         }
         if count == 1 { return canChoose ? .select : .none }
         guard canChoose || isSelected else { return .none }
