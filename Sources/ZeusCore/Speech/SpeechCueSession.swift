@@ -241,6 +241,28 @@ public enum SpeechEchoGate {
         if !outputActive || outputLevel <= 0.000_1 { return inputLevel > 0 }
         return inputLevel > outputLevel + margin
     }
+
+    /// Live listen and barge-in. A measured speaker level must be cleared. No measurement does not drop the words.
+    public static func acceptsListen(outputActive: Bool, inputLevel: Double, outputLevel: Double) -> Bool {
+        guard outputActive, outputLevel > 0.000_1 else { return true }
+        return acceptsUserSpeech(inputLevel: inputLevel, outputLevel: outputLevel, outputActive: true)
+    }
+}
+
+/// Old player callbacks must not move a cue generation that started after them.
+public enum MediaClockGate {
+    public static func playhead(scheduledEpoch: UInt64, liveEpoch: UInt64, renderPlayhead: Double?) -> Double? {
+        guard scheduledEpoch == liveEpoch else { return nil }
+        guard let renderPlayhead, renderPlayhead.isFinite, renderPlayhead >= 0 else { return nil }
+        return renderPlayhead
+    }
+}
+
+/// Duck ends when the next buffer is scheduled or the player drains. `stop()` is not the only release.
+public enum SpeechDuckRelease {
+    public static func stillDucked(newSchedule: Bool, drained: Bool) -> Bool {
+        !(newSchedule || drained)
+    }
 }
 
 /// One phrase's samples on the turn timeline. Times come from the sample count, not from text length.

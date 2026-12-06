@@ -219,6 +219,7 @@ final class VoiceTurnController {
     /// One live partial, after a burst has collapsed to the newest text.
     private func consumePartial(_ text: String) {
         guard listening else { return }
+        guard SpeechEchoGate.acceptsListen(outputActive: speaker.isSpeaking, inputLevel: buddy.model.audioLevel ?? 0, outputLevel: speaker.outputLevel) else { return }
         lastPartialAt = .now
         heardSomething = !text.trimmingCharacters(in: .whitespaces).isEmpty
         if liveWords.applyPartial(text), !liveWords.visible.isEmpty {

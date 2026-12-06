@@ -516,6 +516,18 @@ import Testing
         #expect(!bad.available)
     }
 
+    @Test func bargeInClockAndEchoStayOnTheLiveListenPath() {
+        #expect(!SpeechEchoGate.acceptsListen(outputActive: true, inputLevel: 0.2, outputLevel: 0.2))
+        #expect(SpeechEchoGate.acceptsListen(outputActive: true, inputLevel: 0.5, outputLevel: 0.2))
+        #expect(SpeechEchoGate.acceptsListen(outputActive: true, inputLevel: 0, outputLevel: 0))
+        #expect(SpeechEchoGate.acceptsListen(outputActive: false, inputLevel: 0, outputLevel: 0.4))
+        #expect(MediaClockGate.playhead(scheduledEpoch: 1, liveEpoch: 2, renderPlayhead: 3) == nil)
+        #expect(MediaClockGate.playhead(scheduledEpoch: 4, liveEpoch: 4, renderPlayhead: 1.25) == 1.25)
+        #expect(SpeechDuckRelease.stillDucked(newSchedule: true, drained: false) == false)
+        #expect(SpeechDuckRelease.stillDucked(newSchedule: false, drained: true) == false)
+        #expect(SpeechDuckRelease.stillDucked(newSchedule: false, drained: false))
+    }
+
     @Test func anyExplainScriptUsesTheSamePhraseClock() {
         let tides = [
             ExplainLine(text: "The moon pulls the ocean.", cueID: "moon", anchor: "when the tide is named"),

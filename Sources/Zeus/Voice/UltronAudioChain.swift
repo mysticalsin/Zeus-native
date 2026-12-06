@@ -178,6 +178,10 @@ final class UltronAudioChain {
     private(set) var scheduledFrames: Int = 0
     /// Recent output level on the microphone's 0...1 scale. Zero when nothing is queued.
     private(set) var outputLevel: Double = 0
+    /// Bumped on barge-in and stop so a late render cannot enter the next cue generation.
+    private var mediaClockEpoch: UInt64 = 1
+    private var mediaClockValid = true
+    private var ducked = false
     var outputSampleRate: Double { Self.format.sampleRate }
     /// PCM still held for a seek, capped at 90 seconds. Not a recording of the user.
     private var retained: [AVAudioPCMBuffer] = []
@@ -214,6 +218,9 @@ final class UltronAudioChain {
     /// next spoken line connects again. The restart happens in `prepare()`, not in this callback.
     private func noteConfigurationChange() {
         guard VoiceOutputRestore.rewiresAfterConfigurationChange else { return }
+        invalidateMediaClock()
+        ducked = false
+        player.volume = muted ? 0 : 1
         player.stop()
         pending.reset()
         ledger.reset()
@@ -265,6 +272,8 @@ final class UltronAudioChain {
         guard buffer.frameLength > 0, let converted = Self.convert(buffer), prepare() else { return false }
         Self.publishOrbBands(from: converted)
         if firstScheduledAt == nil { firstScheduledAt = Date() }
+        releaseDuck(newSchedule: true, drained: false)
+        mediaClockValid = true
         if retainScheduledAudio { remember(converted) }
         outputLevel = SpeechLevelScale.unit(rms: Self.rms(converted))
         scheduledSeconds += Double(converted.frameLength) / converted.format.sampleRate
@@ -273,14 +282,17 @@ final class UltronAudioChain {
         let counter = pending
         ledger.noteScheduled()
         let ledger = ledger, ledgerGeneration = ledger.generation
+        let clockEpoch = mediaClockEpoch
         player.scheduleBuffer(converted) { [weak self] in
             counter.decrement(generation: generation)
             Task { @MainActor in
                 guard let self else { return }
-                let epoch = self.ledger.generation
+                let ledgerEpoch = self.ledger.generation
                 ledger.noteCompleted(generation: ledgerGeneration)
-                guard self.ledger.generation == epoch, ledgerGeneration == epoch else { return }
-                self.onMediaClock?(self.mediaPlayheadSeconds(), self.scheduledSeconds)
+                guard self.ledger.generation == ledgerEpoch, ledgerGeneration == ledgerEpoch else { return }
+                if self.pending.value == 0 { self.releaseDuck(newSchedule: false, drained: true) }
+                guard let playhead = MediaClockGate.playhead(scheduledEpoch: clockEpoch, liveEpoch: self.mediaClockEpoch, renderPlayhead: self.rawMediaPlayhead()) else { return }
+                self.onMediaClock?(playhead, self.scheduledSeconds)
             }
         }
         if !player.isPlaying { player.play() }
@@ -334,9 +346,11 @@ final class UltronAudioChain {
     }
 
     func stop() {
+        invalidateMediaClock()
         player.stop()
         pending.reset()
         ledger.reset()
+        ducked = false
         scheduledSeconds = 0
         scheduledFrames = 0
         outputLevel = 0
@@ -419,10 +433,24 @@ final class UltronAudioChain {
         return out
     }
 
+    /// Drops in-flight render samples. The node may keep playing; its old time cannot enter the next cue generation.
+    func invalidateMediaClock() {
+        mediaClockEpoch &+= 1
+        if mediaClockEpoch == 0 { mediaClockEpoch = 1 }
+        mediaClockValid = false
+    }
+
     /// Lowers Zeus's own speech. The fraction is `SpeechBargeInDecision.duckFraction`. Mute stays mute.
     func duckPlayback(fraction: Float) {
         guard !muted else { return }
         player.volume = max(0, min(1, fraction))
+        ducked = true
+    }
+
+    private func releaseDuck(newSchedule: Bool, drained: Bool) {
+        guard ducked, !SpeechDuckRelease.stillDucked(newSchedule: newSchedule, drained: drained) else { return }
+        ducked = false
+        if !muted { player.volume = 1 }
     }
 
     /// Output latency in seconds. Non-finite or absurd values stay at zero so cues are not shifted by a bad node.
@@ -445,6 +473,11 @@ final class UltronAudioChain {
 
     /// Player timeline in seconds. Nil when the node has not rendered or the time is not a sample time.
     func mediaPlayheadSeconds() -> Double? {
+        guard mediaClockValid else { return nil }
+        return rawMediaPlayhead()
+    }
+
+    private func rawMediaPlayhead() -> Double? {
         guard let nodeTime = player.lastRenderTime, let playerTime = player.playerTime(forNodeTime: nodeTime),
               playerTime.isSampleTimeValid else { return nil }
         let rate = playerTime.sampleRate
