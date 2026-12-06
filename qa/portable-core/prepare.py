@@ -62,6 +62,10 @@ GROUPS = {
              "Explanation/RoadsterFixture.swift", "Explanation/ExplainSceneBuilder.swift"),
         tests("RoadsterFixtureTests", "VisualPrimitiveRendererTests", "ExplainSceneBuilderTests"),
     ),
+    "glass-board-segment": (
+        core("GlassBoard/GlassBoardSegment.swift"),
+        tests("GlassBoardSegmentTests"),
+    ),
     "socket-safety": (
         core("UnixSocket.swift", "PeerCredentials.swift", "PeerSigning.swift", "PeerBinaryRule.swift", "ZeusPaths.swift"),
         tests("UnixSocketSafetyTests", "PeerCredentialsTests", "PeerBinaryRuleTests", "PollingWait"),
