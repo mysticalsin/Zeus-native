@@ -175,7 +175,10 @@ enum TextInserter {
         let ours = board.changeCount
         pendingOriginal = PendingOriginal(changeCount: ours, saved: saved)
 
-        guard AXIsProcessTrusted() else { return .copiedOnly }
+        // ⌘V once Accessibility is on. The focused-field choice is `insertFocusedField`.
+        let deliver = VoiceInputSeam.press(.type, VoiceInputPicture(
+            canType: AXIsProcessTrusted(), turnCurrent: true, fieldWritable: true))
+        guard deliver == .start else { return .copiedOnly }
         let steps = SinkSteps(
             sleep: { try? await Task.sleep(for: .milliseconds($0)) },
             pasteKey: { press(key: 9, flags: .maskCommand); onPasteKey?() }, // V

@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1417",
+      "failure": "Talk, type, and dictate each decided the keyboard grant and the microphone prompt on their own. A missing Accessibility or Input Monitoring grant could arm one lane and leave another dark, a prompt that became ready while the key was held did not start dictate, and type could mark a clipboard fallback as an insertion.",
+      "features": ["F01"],
+      "check": "portable-regressions",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceInputSeamTests.swift",
+        "function": "talkTypeAndDictateArmTheHotkeyTheSameWay"
+      }
     }
   ]
 }

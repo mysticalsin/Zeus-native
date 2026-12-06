@@ -71,23 +71,23 @@ public struct KeyListenRecovery: Equatable, Sendable {
         case clearStuckPress
     }
 
+    /// Talk, type, and dictate share `VoiceInputSeam.hotkey`. This only remembers
+    /// whether the announcement was made and whether the monitors are armed.
     public mutating func send(_ event: Event) -> [Effect] {
+        let opening: Bool
+        let granted: Bool
         switch event {
-        case .start(let granted):
-            if granted { return arm() }
-            guard !announcedMissing else { return [] }
-            announcedMissing = true
-            return [.announceMissing]
+        case .start(let isGranted):
+            opening = true
+            granted = isGranted
         case .granted:
-            return arm(clearingStuckPress: true)
+            opening = false
+            granted = true
         }
-    }
-
-    private mutating func arm(clearingStuckPress: Bool = false) -> [Effect] {
-        guard !armed else { return [] }
-        armed = true
-        var effects: [Effect] = [.armMonitors]
-        if clearingStuckPress { effects.append(.clearStuckPress) }
+        let effects = VoiceInputSeam.hotkey(
+            .talk, opening: opening, announcedMissing: announcedMissing, armed: armed, keysGranted: granted)
+        if effects.contains(.announceMissing) { announcedMissing = true }
+        if effects.contains(.armMonitors) { armed = true }
         return effects
     }
 }

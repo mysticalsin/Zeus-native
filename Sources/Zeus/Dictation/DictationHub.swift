@@ -20,7 +20,9 @@ extension TextInserter {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(text, forType: .string)
         }
-        guard AXIsProcessTrusted() else {
+        let deliver = VoiceInputSeam.press(.type, VoiceInputPicture(
+            canType: AXIsProcessTrusted(), turnCurrent: true, fieldWritable: true))
+        guard deliver == .start else {
             copy()
             return .copiedOnly
         }

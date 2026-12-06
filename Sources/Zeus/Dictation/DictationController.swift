@@ -432,14 +432,10 @@ final class DictationController {
     private func handleDictationKeyPress() -> Bool {
         switch effectiveBehavior.actionOnPress(isDictating: topBar.isDictating) {
         case .begin:
-            let classic = MurmurHoldCue.playsClassicFiles(effectiveBehavior)
-            if classic { InstalledTalkCuePlayer.shared.playStart() }
-            begin(pageCue: MurmurHoldCue.playsPageCue(effectiveBehavior))
-            if classic, !flow.isListening {
-                InstalledTalkCuePlayer.shared.playEnd()
-                pageCueEnabled = true
+            if VoiceInputSeam.press(.dictate, dictatePicture(keyStillDown: true)) == .ask {
+                return askThenBeginDictation()
             }
-            return flow.isListening
+            return beginDictationHold()
         case .finish:
             if MurmurHoldCue.playsClassicFiles(effectiveBehavior) {
                 InstalledTalkCuePlayer.shared.playEnd()
@@ -457,6 +453,68 @@ final class DictationController {
             }
             finish()
             pageCueEnabled = true
+        }
+    }
+
+    /// The listening turn for a press the seam already allowed, or a denial the seam will not ask again.
+    private func beginDictationHold() -> Bool {
+        let classic = MurmurHoldCue.playsClassicFiles(effectiveBehavior)
+        if classic { InstalledTalkCuePlayer.shared.playStart() }
+        begin(pageCue: MurmurHoldCue.playsPageCue(effectiveBehavior))
+        if classic, !flow.isListening {
+            InstalledTalkCuePlayer.shared.playEnd()
+            pageCueEnabled = true
+        }
+        return flow.isListening
+    }
+
+    /// The microphone or speech grant is still unasked. Ask once, then start only if the key is still down.
+    private func askThenBeginDictation() -> Bool {
+        Task { @MainActor in
+            let access = await VoicePermissions.ensure(explicit: true)
+            let next = self.dictatePicture(keyStillDown: self.hotkey.shortcutIsDown())
+            switch VoiceInputSeam.recover(.dictate, next) {
+            case .start:
+                self.hotkey.noteRecoveredHold()
+                if !self.beginDictationHold() { self.hotkey.cancelRecoveredHold() }
+            case .degradeVoice:
+                _ = self.beginDictationHold()
+            case .wait, .ask, .announceKeys, .clipboard:
+                let local = self.readyEngine != nil && VoicePermissions.mic == .authorized
+                if access == .ready || local {
+                    self.topBar.show(.hint("Zeus can hear you now: hold the dictation key again"))
+                }
+            }
+        }
+        return false
+    }
+
+    /// Dictate's picture. An injected access is ready or denied, never an unasked prompt.
+    /// Production reads the live microphone and speech grants. A ready local engine is `localSpeech`.
+    private func dictatePicture(keyStillDown: Bool) -> VoiceInputPicture {
+        if let access = seams.access?(speech, settings) {
+            return VoiceInputPicture(
+                microphone: access.microphone ? .ready : .denied,
+                speech: access.speech ? .ready : .denied,
+                localSpeech: readyEngine != nil,
+                keysGranted: true,
+                canType: true,
+                keyStillDown: keyStillDown)
+        }
+        return VoiceInputPicture(
+            microphone: Self.voiceGrant(VoicePermissions.mic),
+            speech: Self.voiceGrant(VoicePermissions.speech),
+            localSpeech: readyEngine != nil,
+            keysGranted: KeyListenAccess.granted,
+            canType: AccessibilityGate.trusted,
+            keyStillDown: keyStillDown)
+    }
+
+    private static func voiceGrant(_ state: PermissionState) -> CommandHotkeyAccess.Voice {
+        switch state {
+        case .authorized: .ready
+        case .notDetermined: .needsPrompt
+        case .denied: .denied
         }
     }
 
@@ -1199,9 +1257,11 @@ final class DictationController {
     /// Writes into the focused field when it can take text. Does not touch the clipboard.
     private func insertFocusedField(_ text: String, context: DictationTurnContext,
                                     onTextReady: (@MainActor (String) -> Void)?) -> Bool {
-        let choice = FocusedFieldWrite.choose(turnCurrent: ownership.owns(generation: context.generation),
-                                              fieldWritable: TextInserter.focusedFieldCanTakeText())
-        guard choice == .writeField, TextInserter.writeFocusedField(text) else { return false }
+        let choice = VoiceInputSeam.press(.type, VoiceInputPicture(
+            canType: AccessibilityGate.trusted,
+            turnCurrent: ownership.owns(generation: context.generation),
+            fieldWritable: TextInserter.focusedFieldCanTakeText()))
+        guard choice == .start, TextInserter.writeFocusedField(text) else { return false }
         onTextReady?("field")
         return true
     }

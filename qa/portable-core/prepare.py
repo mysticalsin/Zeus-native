@@ -107,6 +107,7 @@ GROUPS = {
              "Dictation/SpokenDictationMarkup.swift", "Dictation/TranscriptionEngine.swift", "Dictation/WhisperPromptRecovery.swift",
              "Dictation/ThinkingOrbMath.swift", "Dictation/FocusedFieldWrite.swift",
              "Voice/UltronVoiceSignal.swift", "Voice/STTLatency.swift", "Voice/STTFlushLines.swift", "Voice/CommandHotkeyAccess.swift",
+             "Voice/VoiceInputSeam.swift",
              "Voice/PartialPause.swift", "Voice/LatestValueSlot.swift",
              "Voice/UltronEngineRouter.swift", "Voice/OpenAISpeechRetirement.swift", "Voice/VoiceCatalog.swift",
              "Voice/GeminiTTSRequest.swift", "Voice/GeminiAudioStudio.swift", "Voice/OpenAILiveProtocol.swift",
@@ -116,6 +117,7 @@ GROUPS = {
               "PartialActionQualityTests", "ListeningModeTests", "EarbudsCuePolicyTests", "EarbudsCuePolicyBoxTests",
               "UltronVoiceSignalTests", "RecordlyCaptureTimelineTests", "DriveTypingFlowTests", "WhisperPromptRecoveryTests",
               "ThinkingOrbMathTests", "STTLatencyTests", "STTFlushLinesTests", "CommandDictatePathTests",
+              "VoiceInputSeamTests",
               "LatencyLeanTests", "Gemini38AudioTests", "OpenAILiveProtocolTests"),
     ),
     "scribe": (

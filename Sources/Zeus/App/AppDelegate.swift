@@ -1445,7 +1445,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Whether a turn opened: false tells the key machine nothing is listening, so no release or cancel is owed.
     private func talkKeyPressed(builtinCue: Bool = true) -> Bool {
         guard on(.talkHotkey), voice != nil else { return false }
-        switch CommandHotkeyAccess.press(voice: hotkeyVoice(VoicePermissions.access)) {
+        switch VoiceInputSeam.press(.talk, talkPicture()) {
         case .start:
             return beginTalkHold(builtinCue: builtinCue)
         case .ask:
@@ -1456,19 +1456,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             NotificationCenter.default.post(name: Speaker.talkKeyPressed, object: nil)
             Task { @MainActor in
                 let access = await VoicePermissions.ensure(explicit: true)
-                switch CommandHotkeyAccess.recover(voice: self.hotkeyVoice(access), keyStillDown: self.hotkey.shortcutIsDown()) {
+                switch VoiceInputSeam.recover(.talk, self.talkPicture(access, keyStillDown: self.hotkey.shortcutIsDown())) {
                 case .start:
                     self.hotkey.noteRecoveredHold()
                     if !self.beginTalkHold(builtinCue: builtinCue) { self.hotkey.cancelRecoveredHold() }
                 case .degradeVoice:
                     WakeWordController.shared.talkKeyHeld = false
-                case .wait:
+                case .wait, .ask, .announceKeys, .clipboard:
                     WakeWordController.shared.talkKeyHeld = false
                     if access == .ready {
                         self.topBar.show(.hint("Zeus can hear you now: hold Control + Option again"))
                     }
-                case .ask:
-                    WakeWordController.shared.talkKeyHeld = false
                 }
             }
             return false
@@ -1476,10 +1474,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             WakeWordController.shared.talkKeyHeld = false
             Task { @MainActor in _ = await VoicePermissions.ensure(explicit: true) }
             return false
-        case .wait:
+        case .wait, .announceKeys, .clipboard:
             WakeWordController.shared.talkKeyHeld = false
             return false
         }
+    }
+
+    /// Talk's picture of the voice grant. Both halves are the combined access the
+    /// seam folds again, so a ready, unasked, or denied answer stays that answer.
+    private func talkPicture(_ access: VoiceAccess = VoicePermissions.access, keyStillDown: Bool = false) -> VoiceInputPicture {
+        let voice = hotkeyVoice(access)
+        return VoiceInputPicture(
+            microphone: voice, speech: voice, keysGranted: KeyListenAccess.granted, keyStillDown: keyStillDown)
     }
 
     private func hotkeyVoice(_ access: VoiceAccess) -> CommandHotkeyAccess.Voice {
