@@ -9567,6 +9567,16 @@
       }
     },
     {
+      "id": "REG-17542",
+      "failure": "A second talk press while the microphone prompt was up started a second hold, and a later answer from the first press could start again over a press that was already allowed. Returning from a key-listen grant also released the hold the voice answer had just opened.",
+      "features": ["F11"],
+      "check": "portable-regressions",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/CommandDictatePathTests.swift",
+        "function": "aSecondPressWhileThePromptIsUpAsksOnceAndStartsOnce"
+      }
+    },
+    {
       "id": "REG-1150",
       "failure": "A Roadster explanation could not show a ramp jump as a ballistic arc distinct from a hypothetical hover, or a follow-up could rebuild the scene instead of scaling the upward arrow. The fixture clock now admits those marks in speech order and the patch keeps every other object.",
       "features": ["F09"],
