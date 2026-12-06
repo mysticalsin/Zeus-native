@@ -38,6 +38,14 @@ public struct ExplainShowcase: Equatable, Sendable {
 
     public var explanation: String { sentences.joined(separator: " ") }
 
+    /// The voice turn asks this before the general protocol plan.
+    /// True when this request already has the traveling or still overlay, including
+    /// "how can this Tesla fly". A what-is question, a non-motion how, and a point ask
+    /// stay false so they do not take this script.
+    public static func claimsVoiceTurn(_ request: String) -> Bool {
+        plan(for: request) != nil
+    }
+
     /// Nil for a command, or for "explain" with no subject.
     /// A spoken "draw on my screen" or "annotate" uses this same plan, so the overlay
     /// is the one "explain how a car can fly" already draws. "how can this Tesla fly"
@@ -658,7 +666,7 @@ public struct ExplainPenFrame: Equatable, Sendable {
 
 /// When each explain beat becomes visible. Time zero shows only the first beat.
 public struct ExplainBeatSchedule: Equatable, Sendable {
-    public static let gap: TimeInterval = 0.7
+    public static let gap: TimeInterval = TalkDrawTiming.beatGap
 
     public var indexes: [Int]
 
