@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1168",
+      "failure": "A spoken explain drew later marks on the 0.7 second wall gap while the voice was still on an earlier sentence. The speech clock now keeps those marks on the phrase that has started, and heard frames move the ink. A faster rate, a pause, and a retired generation do not finish the drawing ahead of the frames that played.",
+      "features": ["F11"],
+      "check": "portable-explain-showcase",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/SpeechSampleDrawClockTests.swift",
+        "function": "wallTimeCannotOpenTheNextSentenceWhileSpeechIsEngaged"
+      }
     }
   ]
 }

@@ -175,6 +175,10 @@ final class UltronAudioChain {
     private var carry: UInt8?
     private var wired = false
     private var configObserver: NSObjectProtocol?
+    /// Frame counts in schedule order, one entry per `ledger.noteScheduled` call.
+    private var scheduledFrameCounts: [Int] = []
+    /// Heard frames of a buffer that finished playing, at the chain sample rate.
+    var onFramesPlayed: (@MainActor (Int, Int) -> Void)?
 
     /// Silent runs (the owner's quiet mode, tests) go through the whole chain with the volume at zero.
     var muted = false { didSet { player.volume = muted ? 0 : 1 } }
@@ -201,6 +205,7 @@ final class UltronAudioChain {
         player.stop()
         pending.reset()
         ledger.reset()
+        scheduledFrameCounts = []
         carry = nil
         if engine.isRunning { engine.stop() }
         wired = false
@@ -246,10 +251,16 @@ final class UltronAudioChain {
         let generation = pending.increment()
         let counter = pending
         ledger.noteScheduled()
+        let playedFrames = Int(converted.frameLength)
+        scheduledFrameCounts.append(playedFrames)
+        let playedRate = Int(Self.format.sampleRate)
         let ledger = ledger, ledgerGeneration = ledger.generation
-        player.scheduleBuffer(converted) {
+        player.scheduleBuffer(converted) { [weak self] in
             counter.decrement(generation: generation)
-            Task { @MainActor in ledger.noteCompleted(generation: ledgerGeneration) }
+            Task { @MainActor in
+                ledger.noteCompleted(generation: ledgerGeneration)
+                self?.onFramesPlayed?(playedFrames, playedRate)
+            }
         }
         if !player.isPlaying { player.play() }
         return true
@@ -280,6 +291,12 @@ final class UltronAudioChain {
         return schedule(buffer)
     }
 
+    /// Frames queued after `base` scheduled buffers. `base` is the ledger count before this line's buffers.
+    func framesScheduled(after base: Int) -> Int {
+        guard base >= 0, base < scheduledFrameCounts.count else { return 0 }
+        return scheduledFrameCounts[base...].reduce(0, +)
+    }
+
     /// A few milliseconds of fade at a sentence's first or last buffer, only where that edge is not already
     /// near zero (`AudioEdge`), so consecutive sentences join without a click.
     nonisolated static func fadeEdges(_ buffer: AVAudioPCMBuffer, head: Bool, tail: Bool) {
@@ -305,6 +322,7 @@ final class UltronAudioChain {
         player.stop()
         pending.reset()
         ledger.reset()
+        scheduledFrameCounts = []
         carry = nil
         firstScheduledAt = nil
     }

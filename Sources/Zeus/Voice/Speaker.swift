@@ -44,6 +44,8 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
     private var queue: [(text: String, onStart: (@MainActor () -> Void)?)] = []
     /// Fires when the line now being spoken starts to play; cleared after it fires, so it runs once per line.
     private var lineOnStart: (@MainActor () -> Void)?
+    /// Queued frames of the line whose start callback is about to run. Zero when the length is unknown.
+    private(set) var lineFrameBudget = 0
     /// How many buffers the chain had been given when the line now being spoken began: its own audio plays after them.
     private var lineBase = 0
     /// Test seam: stands in for every voice engine, so no audio is made. Nil in the app.
@@ -402,7 +404,16 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
     private func armLineStart() {
         guard let start = lineOnStart else { return }
         lineOnStart = nil
-        chain.ledger.whenPlayed(upTo: lineBase, run: start)
+        let frames = chain.framesScheduled(after: lineBase)
+        chain.ledger.whenPlayed(upTo: lineBase) { [weak self] in
+            self?.lineFrameBudget = frames
+            start()
+        }
+    }
+
+    /// Played frames of whatever buffer just finished, at the chain rate. Nil clears the hook.
+    func observePlayedFrames(_ handler: (@MainActor (Int, Int) -> Void)?) {
+        chain.onFramesPlayed = handler
     }
 
     func markAudioReady() {

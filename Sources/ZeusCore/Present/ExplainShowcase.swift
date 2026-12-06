@@ -156,6 +156,125 @@ public struct ExplainShowcase: Equatable, Sendable {
         return false
     }
 
+    /// The ink that follows heard speech. Nil when this turn has no speech clock.
+    /// The opening point stays up before the first phrase. Later points wait for that
+    /// phrase's frames, and the next sentence's marks wait for its boundary.
+    /// Wall `elapsed` is not an argument: a long wait cannot skip ahead of the playhead.
+    public func speechPenFrame(_ speech: SpeechSampleDrawClock) -> ExplainPenFrame? {
+        guard speech.engaged, travels, stroke.count >= 2 else { return nil }
+        let steps = stroke.count - 1
+        let last = lastSpeechStep(steps: steps, speech: speech)
+        let count = min(stroke.count, last + 2)
+        let shown = Array(stroke.prefix(count))
+        let beat = min(2, last * 3 / steps)
+        let marks = Self.motionOverlay(shown: shown, full: stroke, askedText: askedEndText, beat: beat)
+        let draw = TalkDraw(screen: 1, marks: marks)
+        return ExplainPenFrame(draw: draw, bolt: shown[shown.count - 1], pointCount: count, beat: beat,
+                               finished: count == stroke.count)
+    }
+
+    /// Beats whose phrase has started. The first beat is the opening frame.
+    /// Nil when speech was not armed, so the caller keeps the silent gap.
+    public func speechRevealedIndexes(_ speech: SpeechSampleDrawClock) -> [Int]? {
+        guard speech.engaged else { return nil }
+        let started = speech.highestStartedPhrase
+        return schedule.indexes.filter { index in
+            if index == schedule.indexes.min() { return true }
+            guard let started else { return false }
+            return index <= started
+        }
+    }
+
+    /// Box corners that the heard frames of the first sentence have reached.
+    /// The closed box waits until that sentence's frames are done or the next phrase starts.
+    public func speechBuiltInkCount(_ speech: SpeechSampleDrawClock) -> Int? {
+        guard speech.engaged, !travels, stroke.count >= 2 else { return nil }
+        if speech.phraseIsComplete(0) || (speech.highestStartedPhrase ?? -1) >= 1 {
+            return stroke.count
+        }
+        let steps = stroke.count - 1
+        let fraction = speech.highestStartedPhrase == nil ? 0 : speech.fraction(for: 0)
+        let done = Int((fraction * Double(steps)).rounded(.down))
+        return min(stroke.count, max(2, done + 2))
+    }
+
+    /// The still box and the beats the speech clock has opened. Nil when speech is not armed.
+    public func speechBuiltFrame(_ speech: SpeechSampleDrawClock) -> TalkDraw? {
+        guard speech.engaged, !travels, stroke.count >= 2 else { return nil }
+        guard let shownIndexes = speechRevealedIndexes(speech) else { return nil }
+        let shown = Set(shownIndexes)
+        var marks = draw.marks.filter { shown.contains($0.at) && !Self.isInk($0) }
+        let count = speechBuiltInkCount(speech) ?? 2
+        marks.insert(.init(shape: .ink(Array(stroke.prefix(count))), at: 0), at: 0)
+        return TalkDrawParser.parse(TalkDraw(screen: draw.screen, marks: marks).json)
+    }
+
+    /// Where the bolt sits for the phrase the speech clock has opened. Nil when speech is not armed.
+    public func speechGuideBolt(_ speech: SpeechSampleDrawClock) -> TalkDraw.Point? {
+        guard speech.engaged else { return nil }
+        if travels {
+            guard let bolt = speechPenFrame(speech)?.bolt, Self.finite(bolt) else { return nil }
+            return bolt
+        }
+        guard let shownIndexes = speechRevealedIndexes(speech) else { return nil }
+        let shown = Set(shownIndexes)
+        let marks = draw.marks.filter { shown.contains($0.at) }
+        guard let beat = marks.map(\.at).max() else { return nil }
+        let placed = marks.filter { $0.at == beat }.compactMap { mark -> (Int, TalkDraw.Point)? in
+            guard let point = Self.anchor(of: mark) else { return nil }
+            return (Self.preference(mark), point)
+        }
+        return placed.min { $0.0 < $1.0 }?.1
+    }
+
+    /// The caption for the phrase the speech clock has reached. Nil when speech is not armed.
+    public func speechBoltCaption(_ speech: SpeechSampleDrawClock) -> String? {
+        guard speech.engaged else { return nil }
+        let beat: Int
+        if travels {
+            beat = speechPenFrame(speech)?.beat ?? 0
+        } else {
+            beat = max((speechRevealedIndexes(speech)?.count ?? 1) - 1, 0)
+        }
+        guard !sentences.isEmpty else { return "Here" }
+        let index = min(max(beat, 0), sentences.count - 1)
+        return Self.shortLine(sentences[index])
+    }
+
+    private func lastSpeechStep(steps: Int, speech: SpeechSampleDrawClock) -> Int {
+        var last = 0
+        for step in 0..<steps where speechStepIsDue(step, steps: steps, speech: speech) {
+            last = step
+        }
+        return last
+    }
+
+    private func speechStepIsDue(_ step: Int, steps: Int, speech: SpeechSampleDrawClock) -> Bool {
+        let beat = min(2, step * 3 / steps)
+        let inBeat = (0..<steps).filter { min(2, $0 * 3 / steps) == beat }
+        let local = inBeat.firstIndex(of: step) ?? 0
+        return local < allowance(for: beat, count: inBeat.count, speech: speech)
+    }
+
+    private func allowance(for beat: Int, count: Int, speech: SpeechSampleDrawClock) -> Int {
+        guard count > 0 else { return 0 }
+        if let started = speech.highestStartedPhrase, beat > started { return 0 }
+        if speech.phraseIsComplete(beat) { return count }
+        guard let started = speech.highestStartedPhrase else { return beat == 0 ? 1 : 0 }
+        if beat < started { return count }
+        if beat == started { return partialAllowance(count, fraction: speech.fraction(for: beat)) }
+        return 0
+    }
+
+    /// The opening step, then more of the phrase as heard frames accumulate.
+    /// A fraction below 1 does not include the last step. That step waits until the phrase is complete.
+    private func partialAllowance(_ count: Int, fraction: Double) -> Int {
+        guard count > 0, fraction.isFinite, fraction > 0 else { return count > 0 ? 1 : 0 }
+        if fraction >= 1 { return count }
+        let extra = Int((fraction * Double(max(count - 1, 0))).rounded(.down))
+        return min(count, max(1, 1 + extra))
+    }
+
     /// The ink visible at `elapsed`. Without audio, one new point every `ExplainBeatSchedule.gap`.
     /// With sentence start times, points stay inside the sentence that is actually playing.
     public func penFrame(at elapsed: TimeInterval, audioStarts: [TimeInterval?] = []) -> ExplainPenFrame? {
