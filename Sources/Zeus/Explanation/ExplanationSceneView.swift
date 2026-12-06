@@ -49,7 +49,7 @@ struct ExplanationSceneView: View {
     @State private var resetCamera = ExplanationCamera()
 
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: compact ? 0 : 8) {
             if (try? ExplanationSceneReducer.validate(scene, registry: registry)) == nil {
                 ContentUnavailableView("Scene unavailable", systemImage: "exclamationmark.triangle",
                     description: Text("The scene did not pass geometry validation."))
@@ -59,12 +59,16 @@ struct ExplanationSceneView: View {
             } else {
                 ExplanationSceneSurface(scene: pauseMotion ? frozenScene ?? scene : scene,
                     selection: $selection, isActive: isActive, isInteractive: isInteractive,
-                    reduceMotion: reduceMotion, motionPaused: pauseMotion, registry: registry, onEdit: onEdit)
-                    .frame(minHeight: compact ? 0 : 260).clipShape(RoundedRectangle(cornerRadius: 12))
-                    .accessibilityLabel("Interactive procedural 3D illustration")
+                    reduceMotion: reduceMotion, motionPaused: pauseMotion, registry: registry, onEdit: onEdit,
+                    budget: compact ? .overlay : .interactive)
+                    .frame(maxWidth: .infinity, maxHeight: compact ? .infinity : nil)
+                    .frame(minHeight: compact ? 0 : 260)
+                    .clipShape(RoundedRectangle(cornerRadius: compact ? 10 : 12, style: .continuous))
+                    .accessibilityLabel(compact ? "Procedural 3D illustration" : "Interactive procedural 3D illustration")
             }
             if !compact { details }
         }
+        .frame(maxWidth: .infinity, maxHeight: compact ? .infinity : nil, alignment: .top)
         .onAppear { resetCamera = scene.camera; publishOrbitButtons() }
         .onDisappear { if !compact { OrbitButtonVoice.close() } }
         .onChange(of: scene.sceneID) { _, _ in resetCamera = scene.camera; frozenScene = nil; pauseMotion = false }
@@ -143,12 +147,14 @@ private struct ExplanationSceneSurface: NSViewRepresentable {
     var motionPaused = false
     let registry: ExplanationRegistry
     let onEdit: (ExplanationOperation) -> Void
+    var budget: ExplanationSceneRenderBudget = .interactive
     func makeNSView(context: Context) -> ExplanationSCNHostView { ExplanationSCNHostView() }
     func updateNSView(_ view: ExplanationSCNHostView, context: Context) {
         view.onSelection = { selection = $0 }
         view.onEdit = onEdit
         view.apply(scene, registry: registry, selectedID: selection, active: isActive,
-                   interactive: isInteractive, reduceMotion: reduceMotion, motionPaused: motionPaused)
+                   interactive: isInteractive, reduceMotion: reduceMotion, motionPaused: motionPaused,
+                   budget: budget)
     }
     static func dismantleNSView(_ view: ExplanationSCNHostView, coordinator: ()) { view.dispose() }
 }
@@ -183,6 +189,8 @@ final class ExplanationSCNHostView: SCNView {
     private var sceneID: UUID?
     private var selectedID: String?
     private var interactive = true
+    private var budget: ExplanationSceneRenderBudget = .interactive
+    private var linkBudget: ExplanationSceneRenderBudget?
     private(set) var disposed = false
     private(set) var rejectedScene = false
     var onSelection: ((String?) -> Void)?
@@ -222,13 +230,24 @@ final class ExplanationSCNHostView: SCNView {
     required init?(coder: NSCoder) { nil }
 
     func apply(_ value: ExplanationScene, registry: ExplanationRegistry = .empty, selectedID: String? = nil,
-               active: Bool = true, interactive: Bool = true, reduceMotion: Bool = false, motionPaused: Bool = false) {
+               active: Bool = true, interactive: Bool = true, reduceMotion: Bool = false, motionPaused: Bool = false,
+               budget: ExplanationSceneRenderBudget = .interactive) {
         guard !disposed else { return }
+        let budgetChanged = self.budget != budget
+        self.budget = budget
         self.reduceMotion = reduceMotion; self.motionPaused = motionPaused; isActiveSurface = active
         self.interactive = interactive && active
         if !self.interactive { userInteracting = false }
         allowsCameraControl = self.interactive
         rendersContinuously = false; isPlaying = false; scene?.isPaused = true
+        antialiasingMode = budget.antialiasingSamples >= 4 ? SCNAntialiasingMode.multisampling4X : SCNAntialiasingMode.none
+        if budget.clearsBackground {
+            backgroundColor = .clear
+            scene?.background.contents = NSColor.clear
+        } else {
+            backgroundColor = .windowBackgroundColor
+            scene?.background.contents = NSColor.windowBackgroundColor
+        }
         guard (try? ExplanationSceneReducer.validate(value, registry: registry)) != nil else {
             rejectedScene = true; removeObjects(); modelRenderer.apply(nil); model = nil
             cameraTween = nil; refreshCallouts(); updateRunState(); return
@@ -254,21 +273,21 @@ final class ExplanationSCNHostView: SCNView {
                 ancestor = parent.parentID
             }
             let previous = entries[object.id]
-            let contentChanged = previous?.object.geometry != object.geometry || previous?.object.text != object.text
+            let contentChanged = budgetChanged || previous?.object.geometry != object.geometry || previous?.object.text != object.text
                 || (object.geometry.kind == .tube && previous?.reveal != reveal)
             let materialChanged = contentChanged || previous?.object.style != object.style
                 || previous?.highlighted != highlighted
             if var entry = entries[object.id] {
                 if contentChanged {
                     Self.release(entry.content)
-                    entry.content = ExplanationSceneGeometry.content(for: object, reveal: reveal)
+                    entry.content = ExplanationSceneGeometry.content(for: object, reveal: reveal, segments: budget.radialSegments)
                     entry.node.addChildNode(entry.content)
                 }
                 entry.object = object; entry.reveal = reveal; entry.highlighted = highlighted
                 entries[object.id] = entry
             } else {
                 let node = SCNNode(); node.name = object.id
-                let content = ExplanationSceneGeometry.content(for: object, reveal: reveal)
+                let content = ExplanationSceneGeometry.content(for: object, reveal: reveal, segments: budget.radialSegments)
                 node.addChildNode(content)
                 entries[object.id] = .init(node: node, content: content, object: object, reveal: reveal, highlighted: highlighted)
             }
@@ -278,7 +297,8 @@ final class ExplanationSCNHostView: SCNView {
             node.opacity = CGFloat(object.style.opacity * reveal)
             node.isHidden = reveal <= 0
             if materialChanged {
-                let material = ExplanationSceneGeometry.material(object.style, highlighted: highlighted)
+                let material = ExplanationSceneGeometry.material(object.style, highlighted: highlighted,
+                                                                 simpleLighting: budget.simpleLighting)
                 entry.content.enumerateChildNodes { child, _ in child.geometry?.materials = [material] }
                 entry.content.geometry?.materials = [material]
             }
@@ -297,7 +317,7 @@ final class ExplanationSCNHostView: SCNView {
             // A model scene turns the camera over a short, timestamped sweep; every other scene,
             // and Reduce Motion, jumps as before. The sweep starts from the pose on screen, so a
             // camera the user just dragged to is not swept back and forth.
-            if value.hasModel3D, !reduceMotion, active, lastCamera != nil, let from = currentCameraPose(),
+            if value.hasModel3D, budget.sweepsCamera, !reduceMotion, active, lastCamera != nil, let from = currentCameraPose(),
                Self.pose(from, differsFrom: value.camera) {
                 cameraTween = (from, value.camera, nil)
             } else { cameraTween = nil; setCamera(value.camera) }
@@ -342,13 +362,17 @@ final class ExplanationSCNHostView: SCNView {
     private func updateRunState() {
         let wanted = !disposed && isActiveSurface && onScreen && (cameraTween != nil || userInteracting || motionActive)
         if wanted {
-            guard modelLink == nil else { return }
+            if modelLink != nil, linkBudget == budget { return }
+            modelLink?.invalidate()
             let link = displayLink(target: self, selector: #selector(modelTick(_:)))
-            link.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
+            link.preferredFrameRateRange = CAFrameRateRange(minimum: Float(budget.minimumFrameRate),
+                                                            maximum: Float(budget.maximumFrameRate),
+                                                            preferred: Float(budget.preferredFrameRate))
             link.add(to: .main, forMode: .common)
             modelLink = link
+            linkBudget = budget
         } else if let link = modelLink {
-            link.invalidate(); modelLink = nil; clock.suspend()
+            link.invalidate(); modelLink = nil; linkBudget = nil; clock.suspend()
         }
     }
 
@@ -512,7 +536,7 @@ final class ExplanationSCNHostView: SCNView {
         guard !disposed else { return }
         disposed = true; isPlaying = false; rendersContinuously = false; allowsCameraControl = false
         onSelection = nil; onEdit = nil
-        modelLink?.invalidate(); modelLink = nil; removeWindowObservers(); cameraTween = nil
+        modelLink?.invalidate(); modelLink = nil; linkBudget = nil; removeWindowObservers(); cameraTween = nil
         modelRenderer.dispose(); model = nil
         for view in calloutLabels.values { view.removeFromSuperview() }
         for view in calloutDots.values { view.removeFromSuperview() }
@@ -533,12 +557,20 @@ final class ExplanationSCNHostView: SCNView {
 
 @MainActor
 enum ExplanationSceneGeometry {
-    static func material(_ style: ExplanationStyle, highlighted: Bool) -> SCNMaterial {
+    static func material(_ style: ExplanationStyle, highlighted: Bool, simpleLighting: Bool = false) -> SCNMaterial {
         let result = SCNMaterial()
         result.diffuse.contents = ExplanationRenderPalette.native(style.fill)
-        result.lightingModel = style.material == .emissive ? .constant : .physicallyBased
-        result.roughness.contents = style.material == .metal ? 0.25 : 0.7
-        result.metalness.contents = style.material == .metal ? 0.85 : 0.0
+        if style.material == .emissive {
+            result.lightingModel = .constant
+        } else if simpleLighting {
+            result.lightingModel = .lambert
+        } else {
+            result.lightingModel = .physicallyBased
+        }
+        if !simpleLighting {
+            result.roughness.contents = style.material == .metal ? 0.25 : 0.7
+            result.metalness.contents = style.material == .metal ? 0.85 : 0.0
+        }
         if style.material == .glass { result.transparency = 0.45; result.roughness.contents = 0.1; result.isDoubleSided = true }
         if highlighted || style.material == .emissive {
             result.emission.contents = highlighted ? NSColor.systemYellow : ExplanationRenderPalette.native(style.fill)
@@ -547,7 +579,7 @@ enum ExplanationSceneGeometry {
         return result
     }
 
-    static func content(for object: ExplanationObject, reveal: Double) -> SCNNode {
+    static func content(for object: ExplanationObject, reveal: Double, segments: Int = 24) -> SCNNode {
         let g = object.geometry
         let geometry: SCNGeometry?
         switch g.kind {
@@ -555,13 +587,13 @@ enum ExplanationSceneGeometry {
             guard let size = g.size else { return SCNNode() }
             geometry = SCNBox(width: size.x, height: size.y, length: size.z, chamferRadius: 0)
         case .sphere:
-            let sphere = SCNSphere(radius: g.radius ?? 1); sphere.segmentCount = 24; geometry = sphere
+            let sphere = SCNSphere(radius: g.radius ?? 1); sphere.segmentCount = segments; geometry = sphere
         case .cylinder:
             let cylinder = SCNCylinder(radius: g.radius ?? 1, height: g.depth ?? 1)
-            cylinder.radialSegmentCount = 24; geometry = cylinder
+            cylinder.radialSegmentCount = segments; geometry = cylinder
         case .cone:
             let cone = SCNCone(topRadius: g.secondaryRadius ?? 0, bottomRadius: g.radius ?? 1, height: g.depth ?? 1)
-            cone.radialSegmentCount = 24; geometry = cone
+            cone.radialSegmentCount = segments; geometry = cone
         case .tube:
             geometry = tube(points: revealed(g.points ?? [], fraction: reveal), radius: g.radius ?? 0.1)
         case .extrusion:

@@ -9575,6 +9575,26 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1417",
+      "failure": "The desktop SceneKit card could cover the open Home panel and a lowered notch. Placement reserved a menu-bar strip and an auto-hidden Dock, while Home hangs into the usable area from the top of the screen. The card now reserves that Home panel and any closed notch that hangs outside it.",
+      "features": ["F09"],
+      "check": "portable-explanation",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ExplanationCardPlacementTests.swift",
+        "function": "cardPlacementStaysBelowTheOpenHomePanelAndALoweredNotch"
+      }
+    },
+    {
+      "id": "REG-1418",
+      "failure": "The click-through SceneKit card used the chat pane's 4x multisampling, 60 fps display link, physically based lighting and camera sweep. The overlay budget caps the link at 30 fps, drops multisampling, uses simpler lighting, clears the background, and jumps the camera. The budget is not a measured frame time.",
+      "features": ["F09"],
+      "check": "portable-explanation",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ExplanationCardPlacementTests.swift",
+        "function": "overlayRenderBudgetIsCappedAndDoesNotSweepOrMultisample"
+      }
     }
   ]
 }
