@@ -7,6 +7,7 @@
     "Invent remasure was not performed.",
     "Metis was not changed.",
     "Menu-bar toolkit item 754 was not implemented.",
+    "Surface walkthroughs are a portable contract. They are not a tip-exact pass.",
     "REG-944 and REG-946 were not modified."
   ],
   "rows": [
@@ -141,6 +142,18 @@
       "measurement": "A tool payload with approved=true still needs approval. A missing target or a mixed data list is rejected. A rebuilt ledger does not execute a spent idempotency key. Instruction text is black on white at 21:1. The red mark alone is below the 4.5 body-text ratio.",
       "status": "tested",
       "evidence_link": "qa/feature-map.json F09.policy-approval and F09.scene-snapshot"
+    },
+    {
+      "id": "F37",
+      "capability": "Top bar, Music, whiteboard, Today, stickies, and Clipboard walkthroughs only guide",
+      "evidence": "proposed",
+      "implementation": "Sources/ZeusCore/Walkthrough/SurfaceWalkthroughs.swift",
+      "normal_test": "Tests/ZeusCoreTests/SurfaceWalkthroughsTests.swift aVerifiedJourneyFinishesOnce",
+      "failure_test": "Tests/ZeusCoreTests/SurfaceWalkthroughsTests.swift aClickDoesNotPlaySkipEraseOrCapture",
+      "accessibility_test": "Tests/ZeusCoreTests/SurfaceWalkthroughsTests.swift reducedMotionShowsTheTopBarAtOnce",
+      "measurement": "Six guides finish once when each step is done the way it asks. Play, skip, seek, capture, and erase do not complete a step. Automation does not press a control. VoiceOver on a Mac was not run. This is not tip-exact acceptance.",
+      "status": "tested",
+      "evidence_link": "qa/feature-map.json F09.surface-walkthroughs"
     },
     {
       "id": "F38",
