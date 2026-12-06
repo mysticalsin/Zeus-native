@@ -56,7 +56,7 @@ GROUPS = {
              "Explanation/ExplanationModelMotion.swift", "Explanation/ExplanationStream.swift",
              "Explanation/ExplanationPlayback.swift", "Explanation/ExplanationPresentationRules.swift",
              "Explanation/ExplanationChartMath.swift",
-             "Explanation/PlaybackClock.swift", "Explanation/CueScheduler.swift",
+             "Explanation/PlaybackClock.swift", "Explanation/ExplainCueScheduler.swift",
              "Explanation/VisualPrimitiveRenderer.swift", "Explanation/VisualCapabilityKit.swift",
              "Explanation/VisualCapabilityMatrix.swift",
              "Explanation/RoadsterFixture.swift", "Explanation/ExplainSceneBuilder.swift"),

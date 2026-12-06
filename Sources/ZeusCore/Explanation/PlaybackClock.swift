@@ -2,12 +2,12 @@ import Foundation
 
 /// Playback clock for speech-synced visuals.
 ///
-/// Main does not define this type. PR #947 (`bc-4fb967bf`, branch
-/// `cursor/tesla-fly-explain-draw-2564`) schedules TalkDraw with `ExplainBeatSchedule`
-/// and sentence-start wall timestamps in `VoiceTurnController`. It does not define
-/// `PlaybackClock` or `CueScheduler`. `FixturePlaybackClock` is the stub the voice-clock
-/// sibling can replace. It is not an AVAudioEngine timeline, and a measurement on it is
-/// not a hardware percentile.
+/// Scene clock for speech-synced drawings.
+///
+/// PR #947 schedules TalkDraw with `ExplainBeatSchedule` and sentence-start wall
+/// timestamps. PR #948 owns Speech `PlaybackClock` and `CueScheduler`; those names stay
+/// there. This scene uses `FixturePlaybackClock` and `ExplainCueScheduler`. Neither is
+/// an AVAudioEngine timeline, and a measurement on this clock is not a hardware percentile.
 public enum PlaybackClockStub {
     public static let source = "stub-pending-voice-clock"
     public static let note = """

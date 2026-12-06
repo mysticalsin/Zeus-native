@@ -373,13 +373,13 @@ public struct ExplainScenePlayer: Equatable, Sendable {
     }
 
     public func schedule() throws -> [CueScheduleEntry] {
-        try CueScheduler.schedule(events: plan.events, phrases: plan.phrases, alignment: plan.alignment,
+        try ExplainCueScheduler.schedule(events: plan.events, phrases: plan.phrases, alignment: plan.alignment,
                                  staticFallback: staticFallback)
     }
 
     public func admittedScene() throws -> ExplanationScene {
         let sample = audibleSample()
-        let admitted = CueScheduler.admitted(try schedule(), at: sample)
+        let admitted = ExplainCueScheduler.admitted(try schedule(), at: sample)
         let admittedIDs = Set(admitted.map(\.cueID))
         var scene = ExplanationScene(sessionID: plan.sessionID, sceneID: plan.sceneID, canvasSize: plan.canvas)
         var blends: [Blend] = []
@@ -424,7 +424,7 @@ public struct ExplainScenePlayer: Equatable, Sendable {
     public func frame() throws -> VisualDrawFrame {
         let scene = try admittedScene()
         return VisualDrawFrame(marks: VisualPrimitiveRenderer.render(scene, reduceMotion: reduceMotion).marks,
-                               admitted: CueScheduler.admitted(try schedule(), at: audibleSample()),
+                               admitted: ExplainCueScheduler.admitted(try schedule(), at: audibleSample()),
                                heldForBuffering: clock.sample.buffering)
     }
 

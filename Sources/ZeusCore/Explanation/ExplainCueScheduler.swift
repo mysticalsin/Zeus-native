@@ -32,13 +32,13 @@ public struct CueScheduleEntry: Equatable, Sendable {
     }
 }
 
-/// Maps phrase chunks and alignment marks onto cue onsets.
+/// Maps phrase chunks and alignment marks onto cue onsets for an explanation scene.
 ///
-/// Stubbed for the same reason as `FixturePlaybackClock`: the voice-clock sibling owns the
-/// real scheduler. Word anchors use a matching mark when one was supplied. A word anchor
-/// without a mark falls back to the phrase start and is labeled `.phrase`, never a guessed
-/// words-per-minute time. `staticFallback` places every cue at zero.
-public enum CueScheduler {
+/// Named `ExplainCueScheduler` so it does not redeclare Speech `CueScheduler` from #948.
+/// That speech scheduler stays unchanged. Word anchors use a matching mark when one was
+/// supplied. A word anchor without a mark falls back to the phrase start and is labeled
+/// `.phrase`, never a guessed words-per-minute time. `staticFallback` places every cue at zero.
+public enum ExplainCueScheduler {
     public static let stubNote = PlaybackClockStub.note
 
     public static func schedule(events: [ExplanationEvent], phrases: [PhraseSpan],
