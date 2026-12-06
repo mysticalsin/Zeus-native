@@ -8352,6 +8352,14 @@
             {
               "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
               "function": "guidanceLandedOnMainAndWasNotRerun"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
+              "function": "aPreliminaryStudyDoesNotFinishSectionNineOrPhaseEight"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
+              "function": "aStudyWithoutSystemAudioConsentStaysUnmeasured"
             }
           ]
         }

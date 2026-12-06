@@ -32,7 +32,7 @@ Linux ran the portable voice-visual tests. It did not play audio, draw an AppKit
 
 ## Matrix
 
-Zeus status is `not started`, `tested` (portable contract only), or `blocked`. `matched` is not used. F38 stays unmeasured until Tony supplies authorized Zeus and reference recordings to `qa/beat-compare`. This checkout has none, and the report does not invent a matched score.
+Zeus status is `not started`, `tested` (portable contract only), or `blocked`. `matched` is not used. F38 stays unmeasured. `qa/parity-capture` does not capture the screen, the microphone, or system audio. Consent is not a recording. Named beats reach `qa/beat-compare` only after Tony supplies files. This checkout has no authorized recording, and the evidence does not invent a matched score.
 
 | ID | Capability | Reference evidence | Zeus status |
 | --- | --- | --- | --- |
@@ -45,4 +45,4 @@ Zeus status is `not started`, `tested` (portable contract only), or `blocked`. `
 | F23 | Composer outline | User-described. The example event decodes. A screenshot is not geometry. | Hook tested from caller-supplied bounds. Live edge error unmeasured. |
 | F24 | Speech/visual sync | Proposed budgets | A non-fixture explain schedules cues and overlay marks on the fake clock. Live sync unmeasured. |
 | F25–F37 | Walkthrough through performance | User-described or proposed | Not started here, except user-edit rejection and scoped clear in the reducer. |
-| F38 | Reference parity | Unmeasured | No authorized recording in this checkout. Posture: `qa/beat-compare/f38-posture.json`. |
+| F38 | Reference parity | Unmeasured | No capture and no authorized recording in this checkout. Evidence: `qa/parity-capture/f38-capture-posture.json`. |

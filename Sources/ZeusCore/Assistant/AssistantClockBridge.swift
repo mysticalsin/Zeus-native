@@ -37,7 +37,7 @@ public struct AssistantClockSelection: Equatable, Sendable {
 /// PR #947's sample clock landed on main at 634a75d1. This harness does not
 /// call `VoiceVisualFakeClock`, so the fixture clock stays the linked delivery clock.
 public enum AssistantClockBridge {
-    public static let stubSource = "stub-pending-voice-clock"
+    public static let stubSource = PlaybackClockStub.source
     public static let speechSource = "speech-manual-playback-clock"
     public static let voiceVisualSource = "voice-visual-fake-clock"
     public static let adapterSource = AssistantFixtureClock.source

@@ -19,8 +19,8 @@ import shutil
 
 from contracts import (ROOT, Invalid, case_passed, digest, evaluate_features, load,
                        manifest_matches, read_swift_testing_xunit, require, source_snapshot, swift_log_complete,
-                       swift_structured_results, swift_summary, swift_testing_xunit_path, validate_map, validate_registry,
-                       validate_native_build)
+                       swift_log_has_failure, swift_structured_results, swift_summary, swift_testing_xunit_path,
+                       swift_xunit_records_failure, validate_map, validate_registry, validate_native_build)
 
 
 TRUSTED_COMMAND = "scripts/trusted-ax-journey.sh"
@@ -179,6 +179,38 @@ def python_summary(log, code):
     return int(summaries[0]), 1, functions
 
 
+VISUAL_LIBRARY_COMMAND = ["bash", "scripts/build-visual-lib.sh"]
+
+
+def prepare_visual_library(log, timeout):
+    """Produce the gitignored static library before the Zeus link.
+
+    bundle.sh and the macOS app job already run this. The full-mode compiler
+    barrier links the same package, and a fresh checkout has no
+    libzeus_visual.a. The archive stays under Sources/CZeusVisual/lib, which
+    git excludes, so the source snapshot does not move.
+    """
+    script = ROOT / "scripts/build-visual-lib.sh"
+    require(script.is_file() and not script.is_symlink(), "visual library script is missing")
+    code, seconds = execute(VISUAL_LIBRARY_COMMAND, log, timeout)
+    require(code == 0, f"visual library command exited {code}")
+    return seconds
+
+
+def command_timeout(args, native=False):
+    """Portable checks keep --timeout. Native compile, discovery and suites use --native-timeout when set.
+
+    Hosted ZeusCoreTests, which contains VoiceKeyWalkTests, ran for 2159.899s.
+    The 1800s default records CHECK TIMEOUT for that suite. Callers that omit
+    --native-timeout keep one budget for every check.
+    """
+    if native:
+        override = getattr(args, "native_timeout", None)
+        if override is not None:
+            return override
+    return args.timeout
+
+
 def compile_native(args, output, source_hash):
     folder = output / "native-build"
     folder.mkdir()
@@ -187,9 +219,10 @@ def compile_native(args, output, source_hash):
            "source_snapshot_sha256": source_hash, "artifacts": [], "duration_seconds": 0}
     try:
         require(snapshot(output)["sha256"] == source_hash, "Source changed before the native compiler barrier")
+        visual_seconds = prepare_visual_library(log, command_timeout(args, native=True))
         row["command"] = ["swift", "build", "--build-tests", "--jobs", str(args.jobs)]
-        code, seconds = execute(row["command"], log, args.timeout)
-        row.update(exit_code=code, duration_seconds=seconds, artifacts=[artifact(log, output)])
+        code, seconds = execute(row["command"], log, command_timeout(args, native=True))
+        row.update(exit_code=code, duration_seconds=round(visual_seconds + seconds, 3), artifacts=[artifact(log, output)])
         require(code == 0, f"native compiler command exited {code}")
         require(snapshot(output)["sha256"] == source_hash, "Source changed during the native compiler barrier")
         row["status"] = "passed"
@@ -222,7 +255,7 @@ def discover_native(args, output, source_hash, definitions):
     try:
         require(snapshot(output)["sha256"] == source_hash, "Source changed before native discovery")
         row["command"] = native.discovery_command(str(output))
-        code, seconds = execute(row["command"], log, args.timeout)
+        code, seconds = execute(row["command"], log, command_timeout(args, native=True))
         row.update(exit_code=code, duration_seconds=seconds)
         row["artifacts"] = [artifact(path, output) for path in (log, folder / "events.jsonl") if path.is_file()]
         row["status"] = "passed"
@@ -269,7 +302,7 @@ def run_native_check(definition, args, output, native_build, discovery_receipt, 
         environment = {"ZEUS_QA_ARTIFACT_DIR": str(folder / "native-artifacts")}
         if native.native_app_host.selected(selection):
             environment.update(native.native_app_host.prepare(output, definition["id"]))
-        code, seconds = execute(row["command"], log, args.timeout, environment)
+        code, seconds = execute(row["command"], log, command_timeout(args, native=True), environment)
         row.update(exit_code=code, duration_seconds=seconds)
         count, suites, _ = swift_summary(log.read_text(), code)
         metrics = native.execution(events, compiled, selection)
@@ -358,16 +391,28 @@ def run_check(definition, args, output, portable, native_build=None, discovery_r
         while True:
             code, seconds = execute(command, log, args.timeout,
                                     {"ZEUS_QA_ARTIFACT_DIR": str(folder / "native-artifacts")})
-            # A passing run whose console log lost lines is rerun, not trusted or failed: the runner
-            # drops lines under machine load. Failing runs and complete logs are never rerun.
-            if kind != "portable" or code != 0 or attempt == PORTABLE_LOG_ATTEMPTS or swift_log_complete(log.read_text()):
+            if kind != "portable":
+                break
+            log_text = log.read_text()
+            structured = swift_testing_xunit_path(xunit)
+            # A recorded failure is never rerun into a later pass. Only an exit-0 log that
+            # lost lines and records no failure may be rerun. That rerun's log still has to
+            # be complete before anything is called a pass.
+            recorded_failure = code != 0 or swift_log_has_failure(log_text) or swift_xunit_records_failure(structured)
+            if recorded_failure or attempt == PORTABLE_LOG_ATTEMPTS or swift_log_complete(log_text):
                 break
             shutil.copyfile(log, folder / f"test.attempt-{attempt}.log")
+            if structured.is_file() and not structured.is_symlink():
+                shutil.copyfile(structured, folder / f"results.attempt-{attempt}.xml")
             attempt += 1
         row.update(exit_code=code, duration_seconds=seconds)
         if kind == "portable":
             structured = swift_testing_xunit_path(xunit)
-            count, suites, functions = swift_structured_results(read_swift_testing_xunit(structured), code, log.read_text())
+            log_text = log.read_text()
+            if code == 0 and not swift_log_has_failure(log_text):
+                require(swift_log_complete(log_text),
+                        "portable console log is incomplete; an incomplete log is not a pass")
+            count, suites, functions = swift_structured_results(read_swift_testing_xunit(structured), code, log_text)
         else:
             count, suites, functions = (python_summary if kind in {"selftests", "release-mocks"} else swift_summary)(log.read_text(), code)
         row.update(tests=count, suites=suites, passed_functions=functions)
@@ -383,6 +428,9 @@ def run_check(definition, args, output, portable, native_build=None, discovery_r
         row.update(status="failed", reason=str(error))
     if log.is_file():
         row["artifacts"].append(artifact(log, output))
+    for prior in sorted(folder.glob("test.attempt-*.log")):
+        if prior.is_file() and not prior.is_symlink():
+            row["artifacts"].append(artifact(prior, output))
     if kind == "portable":
         structured = swift_testing_xunit_path(folder / "results.xml")
         if structured.is_file():
@@ -436,6 +484,12 @@ def finish(args, output, result):
     if result.get("errors"):
         lines.extend(["", *result["errors"]])
     (output / "summary.md").write_text("\n".join(lines) + "\n")
+    build = result.get("native_build")
+    if isinstance(build, dict) and build.get("status") not in (None, "passed"):
+        print(f"native-build: {build.get('status')} ({build.get('reason', 'unknown')})", flush=True)
+    for error in result.get("errors") or []:
+        text = error if len(error) <= 1500 else error[:1500] + "…"
+        print(f"CLOSED_LOOP error: {text}", flush=True)
     print(f"CLOSED_LOOP status={result['status']} mode={args.mode} tests={result.get('totals', {}).get('tests', 0)}", flush=True)
     return 0 if result["status"] == "passed" else 1
 
@@ -446,10 +500,12 @@ def main(argv=None):
     parser.add_argument("--output", required=True, type=Path, help="New directory; never overwrite old evidence")
     parser.add_argument("--jobs", type=int, default=4)
     parser.add_argument("--timeout", type=int, default=1800, help="Per-check seconds; timeout is failure")
+    parser.add_argument("--native-timeout", type=int, default=None,
+                        help="Seconds for the native compiler, discovery and each native suite. Defaults to --timeout. Timeout is failure.")
     parser.add_argument("--trusted-receipt", type=Path,
                         help="Full mode only: receipt.json from scripts/trusted-ax-journey.sh for this exact clean HEAD")
     args = parser.parse_args(argv)
-    if args.jobs < 1 or args.timeout < 1:
+    if args.jobs < 1 or args.timeout < 1 or (args.native_timeout is not None and args.native_timeout < 1):
         parser.error("jobs and timeout must be positive")
     output = args.output.expanduser().resolve()
     output.mkdir(parents=True, exist_ok=False)
@@ -487,6 +543,13 @@ def main(argv=None):
         require(snapshot(output) == before, "Repository input changed while checks ran; rerun on a stable snapshot")
         require(git("rev-parse", "HEAD") == tested_sha, "Checkout changed while checks ran")
         result["release_ready"] = args.mode == "full" and all(f["status"] == "passed" for f in result["features"])
+        # A failed compiler or discovery barrier is a failure even when no check row is named "failed".
+        # Blocked native rows already fail full mode; this keeps the barrier itself from being dropped.
+        if result.get("native_build", {}).get("status") == "failed":
+            bad.insert(0, "native-build")
+        discovery = result.get("native_discovery")
+        if isinstance(discovery, dict) and discovery.get("status") != "passed":
+            bad.insert(0, "native-discovery")
         if bad:
             result["errors"].append("Unmet required checks/cases: " + ", ".join(bad))
         result["status"] = "passed" if not bad else "failed"

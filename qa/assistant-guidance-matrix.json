@@ -8,6 +8,7 @@
     "Invent remasure was not performed.",
     "Metis was not changed.",
     "Menu-bar toolkit item 754 was not implemented.",
+    "This checkout did not capture the screen, microphone, or system audio.",
     "REG-944 and REG-946 were not modified."
   ],
   "rows": [
@@ -171,13 +172,13 @@
       "id": "F38",
       "capability": "Reference parity for this slice",
       "evidence": "unmeasured",
-      "implementation": "qa/beat-compare/report.py",
-      "normal_test": "qa/closed-loop/tests/test_beat_compare.py test_absent_manifest_stays_unmeasured",
-      "failure_test": "qa/closed-loop/tests/test_beat_compare.py test_path_without_a_file_is_not_a_recording",
+      "implementation": "qa/parity-capture/evidence.py",
+      "normal_test": "qa/closed-loop/tests/test_parity_capture.py test_absent_request_stays_unmeasured",
+      "failure_test": "qa/closed-loop/tests/test_parity_capture.py test_a_capture_request_does_not_read_a_file",
       "accessibility_test": "unmeasured",
-      "measurement": "No authorized reference recording was compared. qa/beat-compare/f38-posture.json keeps F38 unmeasured. The tool does not invent a matched score.",
+      "measurement": "No capture was performed. Consent is not a recording. qa/parity-capture/f38-capture-posture.json keeps F38 unmeasured. Named beats go to qa/beat-compare/report.py only after Tony supplies files. The evidence does not invent a matched score.",
       "status": "unmeasured",
-      "evidence_link": "qa/beat-compare/f38-posture.json"
+      "evidence_link": "qa/parity-capture/f38-capture-posture.json"
     }
   ]
 }

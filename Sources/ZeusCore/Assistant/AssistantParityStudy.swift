@@ -73,6 +73,12 @@ public struct ParityStudyReport: Equatable, Sendable {
     public var uncertainty: String
     public var missingBeats: Int
 
+    /// Section 9 and phase 8 share this predicate. A measured verdict that is still
+    /// preliminary has not finished the comparison.
+    public var comparisonRecorded: Bool {
+        verdict == AssistantParityStudy.measured && !preliminary && deltas.contains { $0.deltaSeconds != nil }
+    }
+
     public init(verdict: String, exactClone: Bool, claimParity: Bool, preliminary: Bool,
                 deltas: [ParityBeatDelta], uncertainty: String, missingBeats: Int) {
         self.verdict = verdict
@@ -98,10 +104,19 @@ public enum AssistantParityStudy {
                 deltas: [], uncertainty: "Totos and Mac hosts are not proof for this record.",
                 missingBeats: 0)
         }
+        let pathsPresent = input.referenceRecordingPath?.isEmpty == false
+            && input.zeusRecordingPath?.isEmpty == false
+        if !input.systemAudioConsent && input.authorized && input.recordingsAttested
+            && pathsPresent && !input.takes.isEmpty {
+            return ParityStudyReport(
+                verdict: unmeasured, exactClone: false, claimParity: false, preliminary: true,
+                deltas: [], uncertainty: "System audio consent was not set. This harness does not capture audio and does not score a comparison without that consent.",
+                missingBeats: 0)
+        }
         let blocked = !input.authorized || !input.recordingsAttested
-            || input.referenceRecordingPath?.isEmpty != false
-            || input.zeusRecordingPath?.isEmpty != false
+            || !pathsPresent
             || input.takes.isEmpty
+            || !input.systemAudioConsent
         if blocked {
             return ParityStudyReport(
                 verdict: unmeasured, exactClone: false, claimParity: false, preliminary: true,

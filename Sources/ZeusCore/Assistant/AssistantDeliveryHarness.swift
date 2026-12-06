@@ -76,7 +76,7 @@ public enum AssistantDeliveryHarness {
         }
         let clock = AssistantClockBridge.select(AssistantClockBridge.thisCheckout())
         let parityReport = AssistantParityStudy.study(parity)
-        let phases = AssistantPhasePlan.snapshot(parityUnmeasured: parityReport.verdict != AssistantParityStudy.measured)
+        let phases = AssistantPhasePlan.snapshot(parityUnmeasured: !parityReport.comparisonRecorded)
         let blocked = loaded.rows.filter { $0.status == "blocked" || $0.status == "unsupported" }.map(\.id)
         let sections = makeSections(clock: clock, parity: parityReport, phases: phases, blocked: blocked,
                                     observedTestResult: observedTestResult, rowCount: loaded.rows.count)
@@ -88,7 +88,7 @@ public enum AssistantDeliveryHarness {
             && feature38?.referenceParity == "unmeasured"
         let section9 = sections.first { $0.index == 9 }?.state
         let pairedBeat = parityReport.deltas.contains { $0.deltaSeconds != nil }
-        let section9Honest = parityReport.verdict == AssistantParityStudy.measured && pairedBeat && !parityReport.preliminary
+        let section9Honest = parityReport.comparisonRecorded
             ? section9 == "measured" : section9 == "unmeasured"
         let attestedWithoutBeats = parity.recordingsAttested && !pairedBeat
         let recorded = indexed && problems.isEmpty && !secrets && feature38Honest && section9Honest
@@ -125,8 +125,7 @@ public enum AssistantDeliveryHarness {
             DeliverySection(index: 8, title: "Measured timing", state: "recorded",
                             detail: "Proposed budgets are in AssistantTimingBudget. Observed results in this suite are synthetic fixture distributions with hardware marked not a device. They are not a device p95."),
             DeliverySection(index: 9, title: "Comparison recordings",
-                            state: parity.verdict == AssistantParityStudy.measured && !parity.preliminary
-                                && parity.deltas.contains { $0.deltaSeconds != nil } ? "measured" : "unmeasured",
+                            state: parity.comparisonRecorded ? "measured" : "unmeasured",
                             detail: "Verdict \(parity.verdict). exactClone is false. \(parity.uncertainty)"),
             DeliverySection(index: 10, title: "Limitations", state: "recorded",
                             detail: "Phases \(phaseLine). Pull 947 is on main at 634a75d1. Pull 949 is on main at c5f5263e. Next work is to link PRs 948, 950, and 951, replace the Roadster stub through AssistantClockBridge, and run the Mac permission and recording checks. PR 952 is a separate card fix. PR 754 stays held forever."),

@@ -10120,6 +10120,66 @@
         "file": "Tests/ZeusCoreTests/OverlayClock3DTests.swift",
         "function": "aRendererFailureFallsBackToFlatMarksWithoutAdvancingTheClock"
       }
+    },
+    {
+      "id": "REG-1448",
+      "failure": "Full-mode feature-map linked Zeus without libzeus_visual.a. The archive is gitignored, and only the app job and bundle.sh built it, so the native compiler barrier stopped with library 'zeus_visual' not found and every native fixture stayed blocked. The barrier and the feature-map job now run scripts/build-visual-lib.sh before swift build.",
+      "features": [
+        "F09"
+      ],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_contracts.py",
+        "function": "test_visual_library_failure_blocks_the_compiler_before_swift"
+      }
+    },
+    {
+      "id": "REG-1449",
+      "failure": "Parity-capture evidence treated consent or a capture request as a recording, forwarded an unnamed beat, or wrote a measured parity result.",
+      "features": [
+        "F13"
+      ],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_parity_capture.py",
+        "function": "test_absent_request_stays_unmeasured"
+      }
+    },
+    {
+      "id": "REG-1450",
+      "failure": "A preliminary measured parity study marked phase 8 contractTested while section 9 stayed unmeasured.",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-assistant-delivery",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
+        "function": "aPreliminaryStudyDoesNotFinishSectionNineOrPhaseEight"
+      }
+    },
+    {
+      "id": "REG-1451",
+      "failure": "A parity study without system audio consent was scored as measured. The harness does not capture audio.",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-assistant-delivery",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
+        "function": "aStudyWithoutSystemAudioConsentStaysUnmeasured"
+      }
+    },
+    {
+      "id": "REG-1452",
+      "failure": "Full-mode feature-map needed the hosted core-module budget: ZeusCoreTests exceeded the 1800s default and the 90 minute job could not hold portable checks plus native suites. Feature-map now allows 3600s for each native check, 180 minutes for the job, and restores the SwiftPM caches while portable checks keep 1800s.",
+      "features": [
+        "F13"
+      ],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_contracts.py",
+        "function": "test_native_budget_stays_above_the_hosted_core_module"
+      }
     }
   ]
 }

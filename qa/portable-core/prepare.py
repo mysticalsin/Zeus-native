@@ -349,7 +349,8 @@ GROUPS = {
     # Pull 947's voice-visual package and pull 949's guidance package landed on main.
     # Each stays in its own group. This package does not copy them. The other sibling protocol files stay out.
     "assistant-delivery": (
-        core("Assistant/AssistantProductFlags.swift", "Assistant/AssistantClockBridge.swift",
+        core("Explanation/FixturePlaybackClock.swift",
+             "Assistant/AssistantProductFlags.swift", "Assistant/AssistantClockBridge.swift",
              "Assistant/AssistantTimingBudget.swift", "Assistant/AssistantParityStudy.swift",
              "Assistant/AssistantBuildingBlocks.swift", "Assistant/AssistantPhasePlan.swift",
              "Assistant/AssistantProductMatrix.swift", "Assistant/AssistantProductMatrixDocument.swift",
