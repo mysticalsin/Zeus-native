@@ -59,7 +59,7 @@ final class EdgeWaveController {
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false
-        panel.ignoresMouseEvents = true
+        panel.ignoresMouseEvents = OverlayClickThrough.ignoresMouseEvents(capturingMouse: false)
         panel.level = NSWindow.Level(rawValue: GlanceTopBar.windowLayer + 2)
         // No system window animation: a stuck zoom left a ghost island 4 pt below the screen edge.
         panel.animationBehavior = .none

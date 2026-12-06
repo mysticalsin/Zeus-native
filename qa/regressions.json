@@ -9575,6 +9575,26 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1417",
+      "failure": "The pointing ink view claimed every point in its full-screen panel, so a click-through overlay could swallow the desktop whenever the window still accepted the mouse.",
+      "features": ["F09"],
+      "check": "portable-pointing",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/PointingOverlayGeometryTests.swift",
+        "function": "passiveOverlayDoesNotClaimAHitUntilShowMeCaptures"
+      }
+    },
+    {
+      "id": "REG-1418",
+      "failure": "A non-finite gap or an oversized preview produced coordinates that were not finite or that left the monitor, so the preview could cover the wrong display.",
+      "features": ["F09"],
+      "check": "portable-mac-utilities",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/Wave5UtilitiesTests.swift",
+        "function": "aNonFiniteOrOversizedPreviewStaysInsideTheMonitor"
+      }
     }
   ]
 }

@@ -81,7 +81,7 @@ final class TilingFocusBorder {
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false
-        panel.ignoresMouseEvents = true
+        panel.ignoresMouseEvents = OverlayClickThrough.ignoresMouseEvents(capturingMouse: false)
         panel.level = Self.level
         panel.isReleasedWhenClosed = false
         panel.hidesOnDeactivate = false

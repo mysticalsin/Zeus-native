@@ -88,7 +88,7 @@ final class ScreenEdgeGlowController {
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false
-        panel.ignoresMouseEvents = true
+        panel.ignoresMouseEvents = OverlayClickThrough.ignoresMouseEvents(capturingMouse: false)
         panel.level = .statusBar
         // No system window animation: a stuck zoom left a ghost island 4 pt below the screen edge.
         panel.animationBehavior = .none

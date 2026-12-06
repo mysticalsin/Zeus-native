@@ -59,4 +59,13 @@ struct PointingOverlayGeometryTests {
         try check(Self.above, full: .init(width: 2880, height: 1800), delivered: .init(width: 1440, height: 900),
                   ax: CGRect(x: 10, y: -860, width: 100, height: 60), expectedCenter: CGPoint(x: 60, y: 1730))
     }
+
+    @Test func passiveOverlayDoesNotClaimAHitUntilShowMeCaptures() {
+        #expect(OverlayClickThrough.ignoresMouseEvents(capturingMouse: false))
+        #expect(OverlayClickThrough.ignoresMouseEvents(capturingMouse: true) == false)
+        #expect(OverlayClickThrough.claimsHit(capturingMouse: false, pointInside: true) == false)
+        #expect(OverlayClickThrough.claimsHit(capturingMouse: false, pointInside: false) == false)
+        #expect(OverlayClickThrough.claimsHit(capturingMouse: true, pointInside: true))
+        #expect(OverlayClickThrough.claimsHit(capturingMouse: true, pointInside: false) == false)
+    }
 }

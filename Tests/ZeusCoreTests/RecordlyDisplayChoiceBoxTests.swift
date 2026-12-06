@@ -240,5 +240,75 @@ struct RecordlyDisplayChoiceBoxTests {
             displays: [],
             boundsWidth: 64,
             boundsHeight: 64).isEmpty)
+        #expect(RecordlyDisplayChoiceBox.arrangement(
+            displays: [frame(5, 0, 0, 64, 64)],
+            boundsWidth: .infinity,
+            boundsHeight: 64).isEmpty)
+        #expect(RecordlyDisplayChoiceBox.arrangement(
+            displays: [frame(5, 0, 0, 1e308, 1e308), frame(6, -1e308, -1e308, 1e308, 1e308)],
+            boundsWidth: 100,
+            boundsHeight: 100).isEmpty)
+    }
+
+    @Test func aMonitorTileMapsBackOntoItsDisplayFrame() throws {
+        let builtIn = frame(1, 0, 0, 1512, 982)
+        let external = frame(7, 1512, -400, 2560, 1440)
+        let tiles = RecordlyDisplayChoiceBox.arrangement(
+            displays: [builtIn, external],
+            boundsWidth: 400,
+            boundsHeight: 120,
+            gap: 0)
+        #expect(tiles.count == 2)
+        guard tiles.count == 2 else { return }
+        let builtInCorner = RecordlyDisplayChoiceBox.displayPoint(
+            previewX: tiles[0].rect.x, previewY: tiles[0].rect.y, tile: tiles[0].rect, display: builtIn)
+        #expect(builtInCorner == .init(x: 0, y: 0))
+        let externalCorner = RecordlyDisplayChoiceBox.displayPoint(
+            previewX: tiles[1].rect.x, previewY: tiles[1].rect.y, tile: tiles[1].rect, display: external)
+        #expect(externalCorner == .init(x: 1512, y: -400))
+        let inside = RecordlyDisplayChoiceBox.displayPoint(
+            previewX: tiles[0].rect.x + tiles[0].rect.width / 2,
+            previewY: tiles[0].rect.y + tiles[0].rect.height / 2,
+            tile: tiles[0].rect, display: builtIn)
+        let centre = try #require(inside)
+        #expect(abs(centre.x - 756) < 0.001)
+        #expect(abs(centre.y - 491) < 0.001)
+        let back = RecordlyDisplayChoiceBox.previewPoint(
+            displayX: centre.x, displayY: centre.y, tile: tiles[0].rect, display: builtIn)
+        let preview = try #require(back)
+        #expect(abs(preview.x - (tiles[0].rect.x + tiles[0].rect.width / 2)) < 0.001)
+        #expect(abs(preview.y - (tiles[0].rect.y + tiles[0].rect.height / 2)) < 0.001)
+        #expect(RecordlyDisplayChoiceBox.displayPoint(
+            previewX: tiles[0].rect.x + tiles[0].rect.width,
+            previewY: tiles[0].rect.y,
+            tile: tiles[0].rect, display: builtIn) == nil)
+        #expect(RecordlyDisplayChoiceBox.displayPoint(
+            previewX: tiles[1].rect.x, previewY: tiles[1].rect.y,
+            tile: tiles[0].rect, display: builtIn) == nil)
+        #expect(RecordlyDisplayChoiceBox.displayPoint(
+            previewX: .nan, previewY: 0, tile: tiles[0].rect, display: builtIn) == nil)
+
+        let poisoned = RecordlyDisplayChoiceBox.arrangement(
+            displays: [frame(5, 0, 0, 128, 64)],
+            boundsWidth: 256, boundsHeight: 64, gap: .nan)
+        let clear = RecordlyDisplayChoiceBox.arrangement(
+            displays: [frame(5, 0, 0, 128, 64)],
+            boundsWidth: 256, boundsHeight: 64, gap: 0)
+        #expect(poisoned == clear)
+        let duplicates = RecordlyDisplayChoiceBox.arrangement(
+            displays: [frame(5, 0, 0, 64, 64), frame(5, 80, 0, 64, 64)],
+            boundsWidth: 64, boundsHeight: 64, gap: 0)
+        #expect(duplicates.count == 1)
+        #expect(duplicates.first?.id == 5)
+
+        let landscape = RecordlyDisplayChoiceBox.thumbnailPixels(width: 1512, height: 982, maxEdge: 640)
+        #expect(landscape?.width == 640)
+        #expect(landscape?.height == 416)
+        let portrait = RecordlyDisplayChoiceBox.thumbnailPixels(width: 982, height: 1512, maxEdge: 640)
+        #expect(portrait?.width == 416)
+        #expect(portrait?.height == 640)
+        #expect(RecordlyDisplayChoiceBox.thumbnailPixels(width: 0, height: 982) == nil)
+        #expect(RecordlyDisplayChoiceBox.thumbnailPixels(width: .nan, height: 982) == nil)
+        #expect(RecordlyDisplayChoiceBox.thumbnailPixels(width: 100, height: 50, maxEdge: 0) == nil)
     }
 }

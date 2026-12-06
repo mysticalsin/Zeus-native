@@ -107,7 +107,7 @@ final class ExplanationOverlay {
         panel.hasShadow = false
         panel.animationBehavior = .none
         panel.isReleasedWhenClosed = false
-        panel.ignoresMouseEvents = true
+        panel.ignoresMouseEvents = OverlayClickThrough.ignoresMouseEvents(capturingMouse: false)
         panel.hidesOnDeactivate = false
         panel.level = windowLevel
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]

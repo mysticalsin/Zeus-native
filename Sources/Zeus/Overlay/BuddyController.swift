@@ -642,7 +642,7 @@ final class BuddyController: NSObject {
             window.level = .screenSaver
             // No system window animation: a stuck zoom leaves a ghost overlay on screen.
             window.animationBehavior = .none
-            window.ignoresMouseEvents = true
+            window.ignoresMouseEvents = OverlayClickThrough.ignoresMouseEvents(capturingMouse: false)
             window.isOpaque = false
             window.backgroundColor = .clear
             window.hasShadow = false

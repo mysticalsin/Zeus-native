@@ -192,7 +192,7 @@ final class MarkOverlay {
     private func bringFront() {
         let shown = Array(panels)
         for panel in shown {
-            panel.ignoresMouseEvents = !capturesMouse
+            panel.ignoresMouseEvents = OverlayClickThrough.ignoresMouseEvents(capturingMouse: capturesMouse)
             panel.orderFrontRegardless()
         }
     }
@@ -250,6 +250,7 @@ final class MarkOverlay {
         panel.isReleasedWhenClosed = false
         panel.level = .screenSaver
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+        panel.ignoresMouseEvents = OverlayClickThrough.ignoresMouseEvents(capturingMouse: capturesMouse)
         panel.setAccessibilityElement(false)
         panel.setAccessibilityHidden(true)
         ZeusWindowSharing.apply(to: panel, visibleInShare: lastVisibleInShare, surface: .zeusStandard)
@@ -308,7 +309,11 @@ private final class MarkPanel: NSPanel {
 private final class MarkCaptureView: NSView {
     weak var owner: MarkOverlay?
     override func hitTest(_ point: NSPoint) -> NSView? {
-        bounds.contains(convert(point, from: superview)) ? self : nil
+        let inside = bounds.contains(convert(point, from: superview))
+        guard OverlayClickThrough.claimsHit(capturingMouse: owner?.capturesMouse == true, pointInside: inside) else {
+            return nil
+        }
+        return self
     }
     override func mouseDown(with event: NSEvent) { owner?.mouse(.leftMouseDown) }
     override func mouseDragged(with event: NSEvent) { owner?.mouse(.leftMouseDragged) }

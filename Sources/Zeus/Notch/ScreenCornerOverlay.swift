@@ -124,7 +124,9 @@ struct ScreenCornerPanelFlags: Equatable {
     static let standard = ScreenCornerPanelFlags(
         styleMask: [.borderless, .nonactivatingPanel],
         collectionBehavior: [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle],
-        level: .statusBar, ignoresMouseEvents: true, isOpaque: false, hasShadow: false, hidesOnDeactivate: false)
+        level: .statusBar,
+        ignoresMouseEvents: OverlayClickThrough.ignoresMouseEvents(capturingMouse: false),
+        isOpaque: false, hasShadow: false, hidesOnDeactivate: false)
 
     func apply(to panel: NSPanel) {
         panel.isOpaque = isOpaque

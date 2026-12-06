@@ -54,9 +54,11 @@ enum RecordlyDisplays {
             let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
             guard let display = content.displays.first(where: { $0.displayID == displayID }),
                   display.width > 0, display.height > 0 else { return nil }
+            guard let pixels = RecordlyDisplayChoiceBox.thumbnailPixels(
+                width: Double(display.width), height: Double(display.height), maxEdge: 640) else { return nil }
             let configuration = SCStreamConfiguration()
-            configuration.width = 640
-            configuration.height = max(1, 640 * display.height / display.width)
+            configuration.width = pixels.width
+            configuration.height = pixels.height
             configuration.showsCursor = false
             let filter = SCContentFilter(display: display, excludingWindows: [])
             return try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration)
