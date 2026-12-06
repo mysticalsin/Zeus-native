@@ -9565,6 +9565,16 @@
         "file": "Tests/ZeusCoreTests/SceneSnapshotStoreTests.swift",
         "function": "aModelClearDoesNotRemoveUserOwnedObjects"
       }
+    },
+    {
+      "id": "REG-1150",
+      "failure": "A Roadster explanation could not show a ramp jump as a ballistic arc distinct from a hypothetical hover, or a follow-up could rebuild the scene instead of scaling the upward arrow. The fixture clock now admits those marks in speech order and the patch keeps every other object.",
+      "features": ["F09"],
+      "check": "portable-roadster-visuals",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
+        "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
+      }
     }
   ]
 }
