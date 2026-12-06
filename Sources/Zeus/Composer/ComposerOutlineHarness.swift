@@ -76,7 +76,7 @@ final class ComposerOutlineHarness {
         if probe != nil || accessibility != nil { sawLiveBounds = true }
         let anchor = probe ?? accessibility
         guard allowMock || anchor != nil else { return }
-        let display = anchor.flatMap { display(containing: $0, layout: layout) } ?? layout.displays.first
+        let display = anchor.flatMap { self.display(containing: $0, layout: layout) } ?? layout.displays.first
         guard let display else { return }
         if let anchor, let lastRect, Self.movement(lastRect, anchor) >= 0.5 {
             captureRevision += 1

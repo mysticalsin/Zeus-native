@@ -87,10 +87,11 @@ enum ComposerAXGrounding {
     private static func search(_ element: NSObject, seen: inout Set<ObjectIdentifier>, depth: Int) -> CGRect? {
         guard depth < 16, seen.insert(ObjectIdentifier(element)).inserted else { return nil }
         guard let ax = element as? any NSAccessibilityProtocol else { return nil }
-        if ax.accessibilityIdentifier?() == ComposerOutlineFixture.identifier {
-            if let frame = ax.accessibilityFrame?(), GuidanceGeometry.rect(frame) { return frame }
+        if ax.accessibilityIdentifier() == ComposerOutlineFixture.identifier {
+            let frame = ax.accessibilityFrame()
+            if GuidanceGeometry.rect(frame) { return frame }
         }
-        for child in (ax.accessibilityChildren?() ?? []) {
+        for child in (ax.accessibilityChildren() ?? []) {
             guard let object = child as? NSObject else { continue }
             if let found = search(object, seen: &seen, depth: depth + 1) { return found }
         }

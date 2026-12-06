@@ -242,8 +242,8 @@ private final class OverlaySceneKitClockView: NSView {
         geometry.materials = [material]
         let content = SCNNode(geometry: geometry)
         switch primitive.axis {
-        case "x": content.eulerAngles = SCNVector3(Float(0), Float(0), Float(-.pi / 2))
-        case "z": content.eulerAngles = SCNVector3(Float(.pi / 2), Float(0), Float(0))
+        case "x": content.eulerAngles = SCNVector3(Float(0), Float(0), -Float.pi / 2)
+        case "z": content.eulerAngles = SCNVector3(Float.pi / 2, Float(0), Float(0))
         default: break
         }
         let node = SCNNode()
