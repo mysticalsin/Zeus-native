@@ -162,6 +162,35 @@ public enum AssistantProductMatrix {
         for pull in 947...952 where !links.contains("/pull/\(pull)") && !links.contains("PR \(pull)") {
             problems.append("missing sibling \(pull)")
         }
+        if !document.note.contains("f808aa66") { problems.append("950 tip") }
+        let boardNote = document.whiteboard.note
+        if document.whiteboard.present
+            || !boardNote.contains("954") || !boardNote.contains("956") || !boardNote.contains("957") {
+            problems.append("whiteboard pulls")
+        }
+        for row in document.rows where row.evidenceLink.contains("/pull/950") {
+            if row.execution != "main-module-present-not-rerun" {
+                problems.append("\(row.id) 950 landing")
+            }
+            if row.status == "tested" || row.referenceParity != "unmeasured" {
+                problems.append("\(row.id) 950 not re-run")
+            }
+        }
+        if let roadster = document.rows.first(where: { $0.id == "SEAM-950" }) {
+            if !roadster.blocker.contains("f808aa66") || !roadster.blocker.contains("stub-pending-voice-clock") {
+                problems.append("SEAM-950 landing")
+            }
+        } else {
+            problems.append("SEAM-950 landing")
+        }
+        if let board = document.rows.first(where: { $0.id == "SEAM-whiteboard" }) {
+            if board.status != "not started" || board.execution != "absent"
+                || !board.blocker.contains("954") || !board.blocker.contains("956") || !board.blocker.contains("957") {
+                problems.append("whiteboard row")
+            }
+        } else {
+            problems.append("whiteboard row")
+        }
         return problems
     }
 }

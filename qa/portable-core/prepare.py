@@ -315,9 +315,12 @@ GROUPS = {
     ),
     # HeyClicky-like delivery record: matrix, budgets, parity refusal, and the clock seam.
     # Pull 947's voice-visual package and pull 949's guidance package landed on main.
-    # Each stays in its own group. This package does not copy them. The other sibling protocol files stay out.
+    # Pull 950's Roadster modules landed on main. This group compiles PlaybackClock.swift
+    # only so the stub source cannot drift. It does not re-run the Roadster suite.
+    # Each other suite stays in its own group.
     "assistant-delivery": (
-        core("Assistant/AssistantProductFlags.swift", "Assistant/AssistantClockBridge.swift",
+        core("Explanation/PlaybackClock.swift",
+             "Assistant/AssistantProductFlags.swift", "Assistant/AssistantClockBridge.swift",
              "Assistant/AssistantTimingBudget.swift", "Assistant/AssistantParityStudy.swift",
              "Assistant/AssistantBuildingBlocks.swift", "Assistant/AssistantPhasePlan.swift",
              "Assistant/AssistantProductMatrix.swift", "Assistant/AssistantProductMatrixDocument.swift",

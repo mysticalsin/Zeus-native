@@ -48,7 +48,7 @@ Use `--output /path/to/new-directory` to retain artifacts at a chosen location. 
 | `color-words` | Hex, rgb, hsl and SwiftUI words for a supplied color | A screen sample, the magnifier, and the Recordly view |
 | `wiki` (optional) | Complete Wiki files/tests and the exact `ScribeMeetingRecord` declaration | Native filesystem semantics and the app's learning integration |
 | `keychain` | KeychainStore, the AI connection registry and its tests, with an in-memory backend | macOS Keychain API, the Settings card, and any live provider call |
-| `assistant-delivery` | Master product matrix, proposed timing budgets, parity refusal, clock seam, and the ten-section delivery record | PR #947's landed voice-visual suite, PR #949's landed guidance suite, the other sibling protocol and overlay suites, live providers, permissions, device percentiles, and reference recordings |
+| `assistant-delivery` | Master product matrix, proposed timing budgets, parity refusal, clock seam, and the ten-section delivery record. PlaybackClock.swift is included so the landed Roadster stub source cannot drift | PR #947's landed voice-visual suite, PR #949's landed guidance suite, PR #950's landed Roadster suite, the other sibling protocol and overlay suites, live providers, permissions, device percentiles, and reference recordings |
 
 The `face-presence` group needs CoreGraphics transforms and CryptoKit, so it runs on macOS only (`python3 qa/portable-core/prepare.py --group face-presence --run`), is left out of the default run, and is not one of the feature map's portable checks. The same cases run in `native-ZeusCoreTests`.
 

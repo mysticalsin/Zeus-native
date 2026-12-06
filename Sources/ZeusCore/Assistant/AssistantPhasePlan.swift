@@ -38,7 +38,7 @@ public enum AssistantPhasePlan {
             AssistantPhaseSnapshot(id: 4, name: "Voice and timing", state: siblingReported,
                                    note: "PR 948 owns the speech clock. Live playback was not run."),
             AssistantPhaseSnapshot(id: 5, name: "Rich visuals", state: siblingReported,
-                                   note: "PR 950 owns fixture A. Its playback clock stub is not the delivery clock."),
+                                   note: "PR 950 landed on main at f808aa66. Its playback clock stub is not the delivery clock. Those tests were not re-run here."),
             AssistantPhaseSnapshot(id: 6, name: "Interaction and persistence", state: siblingReported,
                                    note: "PR 949 landed on main at c5f5263e. This harness did not re-run the walkthrough, approval, and snapshot tests."),
             AssistantPhaseSnapshot(id: 7, name: "Product surfaces", state: blocked,

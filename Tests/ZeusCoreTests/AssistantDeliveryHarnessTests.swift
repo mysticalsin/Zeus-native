@@ -83,12 +83,57 @@ struct AssistantDeliveryHarnessTests {
         #expect(document.holds.contains { $0.pull == 946 && $0.state == "preserve" })
     }
 
+    @Test func roadsterFixtureLandedOnMainAndWasNotRerun() throws {
+        let document = try matrix()
+        let seam = try #require(document.rows.first { $0.id == "SEAM-950" })
+        #expect(seam.status == "implemented")
+        #expect(seam.execution == "main-module-present-not-rerun")
+        #expect(seam.referenceParity == "unmeasured")
+        #expect(seam.blocker.contains("f808aa66"))
+        #expect(seam.blocker.contains("stub-pending-voice-clock"))
+        #expect(document.note.contains("f808aa66"))
+        #expect(PlaybackClockStub.source == "stub-pending-voice-clock")
+        #expect(AssistantClockBridge.stubSource == PlaybackClockStub.source)
+        let onlyStub = AssistantClockBridge.select([
+            AssistantClockCandidate(source: PlaybackClockStub.source, linked: true)
+        ])
+        #expect(!onlyStub.authoritative)
+        #expect(onlyStub.source == PlaybackClockStub.source)
+        let phase = AssistantPhasePlan.snapshot(parityUnmeasured: true).first { $0.id == 5 }
+        #expect(phase?.state == AssistantPhasePlan.siblingReported)
+        #expect(phase?.note.contains("f808aa66") == true)
+        #expect(phase?.note.contains("not re-run") == true)
+        for id in ["F12", "F14", "F15", "F19", "F21", "F22"] {
+            let row = try #require(document.rows.first { $0.id == id })
+            #expect(row.execution == "main-module-present-not-rerun")
+            #expect(row.status != "tested")
+            #expect(row.referenceParity == "unmeasured")
+        }
+    }
+
+    @Test func whiteboardPullsStayOffThisCheckout() throws {
+        let document = try matrix()
+        #expect(!document.whiteboard.present)
+        #expect(document.whiteboard.note.contains("954"))
+        #expect(document.whiteboard.note.contains("956"))
+        #expect(document.whiteboard.note.contains("957"))
+        #expect(!document.whiteboard.note.contains("None found"))
+        let row = try #require(document.rows.first { $0.id == "SEAM-whiteboard" })
+        #expect(row.status == "not started")
+        #expect(row.execution == "absent")
+        #expect(row.blocker.contains("954"))
+        #expect(row.blocker.contains("956"))
+        #expect(row.blocker.contains("957"))
+        #expect(row.referenceParity == "unmeasured")
+    }
+
     @Test func aStubClockCannotBecomeTheDeliveryClock() {
         let onlyStub = AssistantClockBridge.select([
             AssistantClockCandidate(source: AssistantClockBridge.stubSource, linked: true)
         ])
         #expect(!onlyStub.authoritative)
         #expect(onlyStub.source == AssistantClockBridge.stubSource)
+        #expect(onlyStub.source == PlaybackClockStub.source)
         let checkout = AssistantClockBridge.select(AssistantClockBridge.thisCheckout())
         #expect(checkout.source == AssistantFixtureClock.source)
         #expect(checkout.authoritative)
@@ -553,6 +598,42 @@ struct AssistantDeliveryHarnessTests {
         let sections = AssistantSpecChecklist.evaluate(report: report, matrix: document, hook: AssistantMeasurementHook())
         #expect(AssistantSpecChecklist.sectionsAddressed(sections))
         #expect(sections.allSatisfy { !$0.deviceProven })
+    }
+
+    @Test func aPreliminaryStudyDoesNotFinishSectionNineOrPhaseEight() {
+        let takes = (1...2).map { take($0, reference: 1.0, zeus: 1.04) }
+        let input = ParityStudyInput(
+            authorized: true, referenceRecordingPath: "/tmp/reference.mov", zeusRecordingPath: "/tmp/zeus.mov",
+            systemAudioConsent: true, takes: takes, conditions: .notADevice, recordingsAttested: true)
+        let study = AssistantParityStudy.study(input)
+        #expect(study.verdict == AssistantParityStudy.measured)
+        #expect(study.preliminary)
+        #expect(!study.comparisonRecorded)
+        #expect(!study.claimParity)
+        #expect(!study.exactClone)
+        let report = AssistantDeliveryHarness.report(parity: input)
+        #expect(report.sections.first { $0.index == 9 }?.state == "unmeasured")
+        #expect(report.sections.first { $0.index == 10 }?.detail.contains("8:blocked") == true)
+        #expect(report.truthfulDeliveryRecorded)
+        #expect(!report.productDeviceAcceptance)
+    }
+
+    @Test func aStudyWithoutSystemAudioConsentStaysUnmeasured() {
+        let takes = (1...10).map { take($0, reference: 1.0, zeus: 1.04) }
+        let input = ParityStudyInput(
+            authorized: true, referenceRecordingPath: "/tmp/reference.mov", zeusRecordingPath: "/tmp/zeus.mov",
+            systemAudioConsent: false, takes: takes, conditions: .notADevice, recordingsAttested: true)
+        let study = AssistantParityStudy.study(input)
+        #expect(study.verdict == AssistantParityStudy.unmeasured)
+        #expect(study.preliminary)
+        #expect(study.deltas.isEmpty)
+        #expect(!study.comparisonRecorded)
+        #expect(!study.claimParity)
+        #expect(study.uncertainty.contains("consent"))
+        let report = AssistantDeliveryHarness.report(parity: input)
+        #expect(report.sections.first { $0.index == 9 }?.state == "unmeasured")
+        #expect(report.sections.first { $0.index == 10 }?.detail.contains("8:blocked") == true)
+        #expect(!report.devicePercentile)
     }
 
     @Test func aMeasuredStudyStillRefusesACloneClaim() {

@@ -8,7 +8,7 @@
 | 2 Contracts | siblingReported | Landed on main at 634a75d1 (PR #947). Scene protocol and fake clock. Those tests were not re-run here |
 | 3 Screen guidance | siblingReported | PR #951 composer outline. Those tests were not executed |
 | 4 Voice and timing | siblingReported | PR #948 speech clock. Live playback not run |
-| 5 Rich visuals | siblingReported | PR #950 Roadster fixture. Its clock stub is not authoritative |
+| 5 Rich visuals | siblingReported | Landed on main at f808aa66 (PR #950). Roadster fixture. Its clock stub is not authoritative. Those tests were not re-run here |
 | 6 Interaction and persistence | siblingReported | Landed on main at c5f5263e (PR #949). Walkthrough, approvals, and snapshots. Those tests were not re-run here |
 | 7 Product surfaces | blocked | Onboarding, notch, dictation, and settings exist on main and were not re-proven as one journey |
 | 8 Hardening | blocked | Reference parity is unmeasured. A proposed pass is rejected while that stays true |
@@ -21,7 +21,7 @@
 python3 qa/portable-core/prepare.py --group assistant-delivery --output /tmp/zeus-assistant-delivery-NEW --run --jobs 4
 ```
 
-An earlier tip recorded 43 tests in 1 suite passed on Swift 6.2.1, Linux, output `/tmp/zeus-assistant-delivery-8`. That count is not this commit. Swift is not on this host, so this commit was not executed as a suite. Totos and Mac were not used.
+This commit ran `python3 qa/portable-core/prepare.py --group assistant-delivery --output /tmp/zeus-assistant-delivery-f808aa66 --run --jobs 4`. The log ends with `Test run with 49 tests in 1 suite passed after 0.007 seconds.` Swift 6.2.1 (swift-6.2.1-RELEASE), target x86_64-unknown-linux-gnu. An earlier tip recorded 43 tests in `/tmp/zeus-assistant-delivery-8`. That count is not this commit. The Roadster suite was not re-run. Totos and Mac were not used.
 
 ## Not run
 
@@ -29,7 +29,10 @@ Live provider, microphone and screen-recording permission, VoiceOver on a Mac, s
 
 ## Failure paths the suite locks
 
-- A Roadster stub source cannot become the delivery clock.
+- A Roadster stub source cannot become the delivery clock. Pull #950 landed at f808aa66 and that stub stays non-authoritative.
+- A preliminary study does not finish section 9 or phase 8.
+- A study without system audio consent stays unmeasured.
+- Open whiteboard pulls #954, #956, and #957 stay off this checkout.
 - A 51 ms fake-clock series fails the 50 ms proposal.
 - Fewer than 10 samples stay preliminary.
 - Unauthorized or missing recordings stay unmeasured.

@@ -48,7 +48,7 @@
       "id": "portable-assistant-delivery",
       "kind": "portable",
       "tier": "contract",
-      "scope": "Master HeyClicky-like matrix, proposed timing budgets, parity refusal, and the clock seam. PR 947 landed on main and its voice-visual suite is not re-run here. PR 949 landed on main and its guidance suite is not re-run here. Other sibling suites are not re-run. No device, recording, or permission proof.",
+      "scope": "Master HeyClicky-like matrix, proposed timing budgets, parity refusal, and the clock seam. PR 947 landed on main and its voice-visual suite is not re-run here. PR 949 landed on main and its guidance suite is not re-run here. PR 950 landed on main at f808aa66 and its Roadster suite is not re-run here. The stub clock stays non-authoritative. Other sibling suites are not re-run. No device, recording, or permission proof.",
       "group": "assistant-delivery"
     },
     {
@@ -7859,7 +7859,7 @@
         {
           "id": "F11.heyclicky-product-delivery",
           "check": "portable-assistant-delivery",
-          "acceptance": "The master matrix lists F01 through F38, refuses a matched or observed-reference row, and keeps F38 blocked. The Roadster stub clock cannot become the delivery clock. Proposed fake-clock, acknowledgement, and frame budgets fail closed, and a sample under ten stays preliminary. An unauthorized parity study stays unmeasured, and ten annotated repetitions still do not claim a clone. Generated images, camera-for-screen, and Zeus Desk stay off. Hardening cannot pass while reference parity is unmeasured. The delivery record has ten sections and an observed pass string does not clear blocked rows.",
+          "acceptance": "The master matrix lists F01 through F38, refuses a matched or observed-reference row, and keeps F38 blocked. Pull 950 is recorded as landed at f808aa66 and its rows are not marked tested. The Roadster stub clock cannot become the delivery clock. Proposed fake-clock, acknowledgement, and frame budgets fail closed, and a sample under ten stays preliminary. An unauthorized parity study stays unmeasured, and ten annotated repetitions still do not claim a clone. A preliminary study keeps section 9 unmeasured and phase 8 blocked. A study without system audio consent stays unmeasured. Open whiteboard pulls 954, 956, and 957 stay off this checkout. Generated images, camera-for-screen, and Zeus Desk stay off. Hardening cannot pass while reference parity is unmeasured. The delivery record has ten sections and an observed pass string does not clear blocked rows.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
@@ -7956,6 +7956,22 @@
             {
               "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
               "function": "guidanceLandedOnMainAndWasNotRerun"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
+              "function": "roadsterFixtureLandedOnMainAndWasNotRerun"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
+              "function": "whiteboardPullsStayOffThisCheckout"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
+              "function": "aPreliminaryStudyDoesNotFinishSectionNineOrPhaseEight"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
+              "function": "aStudyWithoutSystemAudioConsentStaysUnmeasured"
             }
           ]
         }

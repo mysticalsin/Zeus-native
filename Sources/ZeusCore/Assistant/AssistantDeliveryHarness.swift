@@ -76,7 +76,7 @@ public enum AssistantDeliveryHarness {
         }
         let clock = AssistantClockBridge.select(AssistantClockBridge.thisCheckout())
         let parityReport = AssistantParityStudy.study(parity)
-        let phases = AssistantPhasePlan.snapshot(parityUnmeasured: parityReport.verdict != AssistantParityStudy.measured)
+        let phases = AssistantPhasePlan.snapshot(parityUnmeasured: !parityReport.comparisonRecorded)
         let blocked = loaded.rows.filter { $0.status == "blocked" || $0.status == "unsupported" }.map(\.id)
         let sections = makeSections(clock: clock, parity: parityReport, phases: phases, blocked: blocked,
                                     observedTestResult: observedTestResult, rowCount: loaded.rows.count)
@@ -88,7 +88,7 @@ public enum AssistantDeliveryHarness {
             && feature38?.referenceParity == "unmeasured"
         let section9 = sections.first { $0.index == 9 }?.state
         let pairedBeat = parityReport.deltas.contains { $0.deltaSeconds != nil }
-        let section9Honest = parityReport.verdict == AssistantParityStudy.measured && pairedBeat && !parityReport.preliminary
+        let section9Honest = parityReport.comparisonRecorded
             ? section9 == "measured" : section9 == "unmeasured"
         let attestedWithoutBeats = parity.recordingsAttested && !pairedBeat
         let recorded = indexed && problems.isEmpty && !secrets && feature38Honest && section9Honest
@@ -109,7 +109,7 @@ public enum AssistantDeliveryHarness {
         let phaseLine = phases.map { "\($0.id):\($0.state)" }.joined(separator: " ")
         return [
             DeliverySection(index: 1, title: "Architecture reused", state: "recorded",
-                            detail: "General explain anything is required and lives on ExplainShowcase. Roadster and Message Zeus are golden fixtures only. Soft Digests are void. Pull 754 is hold forever. Main already has onboarding, notch, chat, dictation, pointing, explanation playback, routines, and memory. Pull 947 landed on main at 634a75d1 with the scene protocol. Pull 949 landed on main at c5f5263e with walkthrough, approval, and snapshot records. Sibling pulls 948 and 950-952 add the speech clock, Roadster fixture, composer outline, and Claude card."),
+                            detail: "General explain anything is required and lives on ExplainShowcase. Roadster and Message Zeus are golden fixtures only. Soft Digests are void. Pull 754 is hold forever. Main already has onboarding, notch, chat, dictation, pointing, explanation playback, routines, and memory. Pull 947 landed on main at 634a75d1 with the scene protocol. Pull 949 landed on main at c5f5263e with walkthrough, approval, and snapshot records. Pull 950 landed on main at f808aa66 with the Roadster fixture and a stub playback clock. That stub is not the delivery clock. Sibling pulls 948, 951, and 952 add the speech clock, composer outline, and Claude card. Whiteboard pulls 954, 956, and 957 are open and are not on this checkout."),
             DeliverySection(index: 2, title: "Files changed", state: "recorded",
                             detail: "Sources/ZeusCore/Assistant, Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift, qa/heyclicky-product-matrix.json, docs/HEYCLICKY-PRODUCT-DELIVERY.md, docs/HEYCLICKY-PARITY-STUDY.md, docs/HEYCLICKY-BUILDING-BLOCKS.md, docs/HEYCLICKY-PHASED-TESTS.md. No sibling core file is rewritten."),
             DeliverySection(index: 3, title: "Selected paths", state: "recorded",
@@ -125,11 +125,10 @@ public enum AssistantDeliveryHarness {
             DeliverySection(index: 8, title: "Measured timing", state: "recorded",
                             detail: "Proposed budgets are in AssistantTimingBudget. Observed results in this suite are synthetic fixture distributions with hardware marked not a device. They are not a device p95."),
             DeliverySection(index: 9, title: "Comparison recordings",
-                            state: parity.verdict == AssistantParityStudy.measured && !parity.preliminary
-                                && parity.deltas.contains { $0.deltaSeconds != nil } ? "measured" : "unmeasured",
+                            state: parity.comparisonRecorded ? "measured" : "unmeasured",
                             detail: "Verdict \(parity.verdict). exactClone is false. \(parity.uncertainty)"),
             DeliverySection(index: 10, title: "Limitations", state: "recorded",
-                            detail: "Phases \(phaseLine). Pull 947 is on main at 634a75d1. Pull 949 is on main at c5f5263e. Next work is to link PRs 948, 950, and 951, replace the Roadster stub through AssistantClockBridge, and run the Mac permission and recording checks. PR 952 is a separate card fix. PR 754 stays held forever."),
+                            detail: "Phases \(phaseLine). Pull 947 is on main at 634a75d1. Pull 949 is on main at c5f5263e. Pull 950 is on main at f808aa66 and its stub clock is not a result. Next work is to link PRs 948 and 951. Whiteboard pulls 954, 956, and 957 are not on this checkout. PR 952 is a separate card fix. PR 754 stays held forever. A preliminary study does not finish phase 8."),
         ]
     }
 

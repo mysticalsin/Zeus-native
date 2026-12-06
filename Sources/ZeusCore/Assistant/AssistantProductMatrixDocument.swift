@@ -5,11 +5,11 @@ extension AssistantProductMatrix {
     public static let document = #"""
 {
   "schema": 1,
-  "note": "Master traceability matrix for the HeyClicky-like product spec. General explain anything is required. Roadster and Message Zeus are golden fixtures only. tested means a deterministic test on this branch executed that behavior. Sibling results are cited and were not re-run. Pull 947 landed on main at 634a75d1 and was not re-run here. Pull 949 landed on main at c5f5263e and was not re-run here. No row is matched. referenceParity is unmeasured on every row. Soft Digests are void. Pull 754 is hold forever.",
+  "note": "Master traceability matrix for the HeyClicky-like product spec. General explain anything is required. Roadster and Message Zeus are golden fixtures only. tested means a deterministic test on this branch executed that behavior. Sibling results are cited and were not re-run. Pull 947 landed on main at 634a75d1 and was not re-run here. Pull 949 landed on main at c5f5263e and was not re-run here. Pull 950 landed on main at f808aa66 and was not re-run here. No row is matched. referenceParity is unmeasured on every row. Soft Digests are void. Pull 754 is hold forever.",
   "whiteboard": {
     "present": false,
-    "lookedFor": "Open pull requests and branch names containing whiteboard.",
-    "note": "None found. docs/BOARD-HANDOFF.md is a November board note, not a whiteboard surface."
+    "lookedFor": "Open pull requests 954, 956, and 957, and whiteboard modules on this checkout.",
+    "note": "Pulls 954, 956, and 957 are open and are not on this checkout. docs/BOARD-HANDOFF.md is a November board note, not a whiteboard surface."
   },
   "holds": [
     {
@@ -217,8 +217,8 @@ extension AssistantProductMatrix {
       "status": "implemented",
       "evidenceLink": "https://github.com/mysticalsin/Zeus-native/pull/950",
       "referenceParity": "unmeasured",
-      "execution": "sibling-reported-not-rerun",
-      "blocker": "PR 950 tests were not re-run here.",
+      "execution": "main-module-present-not-rerun",
+      "blocker": "Landed on main at f808aa66. Visual primitive tests were not re-run here.",
       "requirement": "row"
     },
     {
@@ -249,8 +249,8 @@ extension AssistantProductMatrix {
       "status": "implemented",
       "evidenceLink": "https://github.com/mysticalsin/Zeus-native/pull/950",
       "referenceParity": "unmeasured",
-      "execution": "sibling-reported-not-rerun",
-      "blocker": "PR 950 was not re-run here.",
+      "execution": "main-module-present-not-rerun",
+      "blocker": "Landed on main at f808aa66. This harness did not re-run those tests.",
       "requirement": "row"
     },
     {
@@ -265,8 +265,8 @@ extension AssistantProductMatrix {
       "status": "implemented",
       "evidenceLink": "https://github.com/mysticalsin/Zeus-native/pull/950",
       "referenceParity": "unmeasured",
-      "execution": "sibling-reported-not-rerun",
-      "blocker": "PR 950 was not re-run here.",
+      "execution": "main-module-present-not-rerun",
+      "blocker": "Landed on main at f808aa66. This harness did not re-run those tests.",
       "requirement": "row"
     },
     {
@@ -329,8 +329,8 @@ extension AssistantProductMatrix {
       "status": "unsupported",
       "evidenceLink": "https://github.com/mysticalsin/Zeus-native/pull/950",
       "referenceParity": "unmeasured",
-      "execution": "sibling-reported-not-rerun",
-      "blocker": "PR 950 left the image registry empty.",
+      "execution": "main-module-present-not-rerun",
+      "blocker": "Landed on main at f808aa66. No photo bytes were loaded here. This harness did not re-run the visual tests.",
       "requirement": "row"
     },
     {
@@ -361,8 +361,8 @@ extension AssistantProductMatrix {
       "status": "implemented",
       "evidenceLink": "https://github.com/mysticalsin/Zeus-native/pull/950",
       "referenceParity": "unmeasured",
-      "execution": "sibling-reported-not-rerun",
-      "blocker": "PR 950 projection was not re-run here.",
+      "execution": "main-module-present-not-rerun",
+      "blocker": "Landed on main at f808aa66. The projection tests were not re-run here. SceneKit was not run.",
       "requirement": "row"
     },
     {
@@ -393,8 +393,8 @@ extension AssistantProductMatrix {
       "status": "implemented",
       "evidenceLink": "https://github.com/mysticalsin/Zeus-native/pull/950",
       "referenceParity": "unmeasured",
-      "execution": "sibling-reported-not-rerun",
-      "blocker": "Golden fixture only. It does not define explain anything. RoadsterFixtureTests were not re-run here.",
+      "execution": "main-module-present-not-rerun",
+      "blocker": "Golden fixture only. It does not define explain anything. Landed on main at f808aa66. RoadsterFixtureTests were not re-run here.",
       "requirement": "golden-fixture"
     },
     {
@@ -706,15 +706,15 @@ extension AssistantProductMatrix {
       "capability": "Roadster visuals and stub clock",
       "evidence": "proposed",
       "implementationPath": "Sources/ZeusCore/Explanation/PlaybackClock.swift",
-      "normalTest": "PR 950 RoadsterFixtureTests and VisualPrimitiveRendererTests, reported on that branch.",
+      "normalTest": "RoadsterFixtureTests and VisualPrimitiveRendererTests landed with PR 950 and were not re-run here.",
       "failureTest": "PlaybackClockStub.source stays stub-pending-voice-clock and is not authoritative.",
       "accessibilityTest": "VoiceOver on a Mac was not run. Reduced Motion is covered where this branch owns the motion function.",
       "measurement": "Fixture cue error against phrase starts. Not a hardware p95.",
       "status": "implemented",
       "evidenceLink": "https://github.com/mysticalsin/Zeus-native/pull/950",
       "referenceParity": "unmeasured",
-      "execution": "sibling-reported-not-rerun",
-      "blocker": "Head c64eeb3ee839. Stub clock is not the delivery clock.",
+      "execution": "main-module-present-not-rerun",
+      "blocker": "Landed on main at f808aa66. This harness did not re-run those tests. PlaybackClockStub.source stays stub-pending-voice-clock and is not the delivery clock.",
       "requirement": "row"
     },
     {
@@ -762,7 +762,7 @@ extension AssistantProductMatrix {
       "evidenceLink": "Sources/ZeusCore/Assistant/AssistantClockBridge.swift",
       "referenceParity": "unmeasured",
       "execution": "this-branch-clock-bridge",
-      "blocker": "PR 947's fake clock landed on main and is not this delivery clock. PR 948 and the Roadster stub are not linked.",
+      "blocker": "PR 947's fake clock landed on main and is not this delivery clock. PR 948 is not linked. PR 950's stub landed at f808aa66 and is not the delivery clock.",
       "requirement": "row"
     },
     {
@@ -794,7 +794,7 @@ extension AssistantProductMatrix {
       "evidenceLink": "docs/BOARD-HANDOFF.md",
       "referenceParity": "unmeasured",
       "execution": "absent",
-      "blocker": "No whiteboard pull request or module was found. The board handoff note is not a product surface.",
+      "blocker": "Pulls 954, 956, and 957 are open and are not on this checkout. No whiteboard module was merged. The board handoff note is not a product surface.",
       "requirement": "row"
     },
     {
