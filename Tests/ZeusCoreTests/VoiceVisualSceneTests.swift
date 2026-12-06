@@ -152,6 +152,50 @@ import Testing
         #expect(running.playhead == 32_000)
     }
 
+    @Test func aTTSMarkCannotBecomeDueBeforeItsSample() throws {
+        let clock = try VoiceVisualFakeClock(generationId: "g1")
+        let span = try VoiceVisualFakeClock.spans([("phrase", 16_000)])[0]
+        let seconds = 17.0 / 16_000.0
+        let marks = clock.align([
+            VoiceVisualTTSMark(wordIndex: 0, start: 0, end: 0.0005),
+            VoiceVisualTTSMark(wordIndex: 2, start: seconds, end: seconds + 0.05),
+        ], in: span)
+        #expect(marks.map(\.wordIndex) == [0, 2])
+        let spoken = try #require(marks.last)
+        #expect(spoken.startSample == 17)
+        #expect(spoken.atMs == clock.milliseconds(for: 17))
+        var early = clock
+        try early.seek(to: spoken.startSample - 1)
+        #expect(early.playheadMs == spoken.atMs)
+        #expect(early.timing(atMs: spoken.atMs, durationMs: 400) == .due(onsetErrorMs: 0))
+        #expect(early.timing(of: spoken, durationMs: 400) == .waiting)
+        try early.seek(to: spoken.startSample)
+        #expect(early.timing(of: spoken, durationMs: 400) == .due(onsetErrorMs: 0))
+        #expect(early.resolvedAtMs(declared: 0, mark: spoken) == spoken.atMs)
+        #expect(early.resolvedAtMs(declared: spoken.atMs + 40, mark: spoken) == spoken.atMs + 40)
+        early.pause()
+        early.advance(samples: 8_000)
+        #expect(early.timing(of: spoken, durationMs: 400) == .waiting)
+        early.cancelGeneration()
+        #expect(early.timing(of: spoken, durationMs: 400) == .dropped)
+    }
+
+    @Test func aMarkPastThePhraseOrARepeatedWordIsLeftOut() throws {
+        let clock = try VoiceVisualFakeClock(generationId: "g1")
+        let span = try VoiceVisualFakeClock.spans([("phrase", 8_000)])[0]
+        let marks = clock.align([
+            VoiceVisualTTSMark(wordIndex: 1, start: 0.1, end: 0.2),
+            VoiceVisualTTSMark(wordIndex: 1, start: 0.15, end: 0.25),
+            VoiceVisualTTSMark(wordIndex: 0, start: 0.05, end: 0.1),
+            VoiceVisualTTSMark(wordIndex: 4, start: 0.6, end: 0.9),
+            VoiceVisualTTSMark(wordIndex: 3, start: .nan, end: 0.2),
+        ], in: span)
+        #expect(marks.map(\.wordIndex) == [1])
+        #expect(marks[0].startSample >= span.startSample)
+        #expect(marks[0].endSample <= span.endSample)
+        #expect(clock.resolvedAtMs(declared: -5, mark: nil) == 0)
+    }
+
     @Test func aZeroSamplePhraseAndABadRateAreRefused() throws {
         #expect(throws: VoiceVisualFailure.outOfRange("sampleCount")) {
             try VoiceVisualFakeClock.spans([("a", 0)])
