@@ -814,6 +814,13 @@
       "scope": "Pointing key gesture and spoil rule, session state machine with generation tokens, bounded trace, AX to image coordinate round trips on mixed scales and negative origins, protocol v2 targetID, v3 chart axis wire additions and scene resolver, desktop card anchors, Anthropic stream envelope, ElevenLabs timestamp parsing, provider selection and error classes. Synthetic data; no capture, key tap, provider request or device acceptance."
     },
     {
+      "id": "portable-glass-board",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "glass-board",
+      "scope": "Clear glass board geometry for rectangles, ovals, arrows, freehand ink, text and stickies. Empty glass does not take the pointer. No AppKit window, no posted event, and no claim that a click reached another application."
+    },
+    {
       "id": "native-PointingHotkeyMonitorTests",
       "kind": "native-fixture",
       "tier": "native-integration",
@@ -5604,6 +5611,37 @@
             {
               "file": "Tests/ZeusCoreTests/ExplainSceneBuilderTests.swift",
               "function": "anArbitraryRequestBuildsTheSamePrimitivesAsTheRoadsterFixture"
+            }
+          ]
+        },
+        {
+          "id": "F09.glass-board",
+          "check": "portable-glass-board",
+          "acceptance": "The clear glass board holds rectangles, ovals, arrows, freehand ink, text and stickies, and its fill opacity stays 0 with Reduce Transparency on or off. With no tool armed, empty glass does not take the pointer, including an arrow or ink stroke's empty bounding-box corner and an oval's bounding-box corner. A point on a shape, along a stroke, on text, on a sticky, or on the tool strip does. An armed tool holds the pointer on the screen so the stroke can start, and finishing it returns empty glass to click-through. The front mark wins an overlap. A non-finite point never captures. This is the geometry contract. It does not prove an AppKit click reached another application.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/GlassBoardTests.swift",
+              "function": "emptyGlassIsClickThrough"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GlassBoardTests.swift",
+              "function": "shapesArrowsInkTextAndStickiesTakeThePointer"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GlassBoardTests.swift",
+              "function": "anArrowAndInkLeaveTheirEmptyCornersClickThrough"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GlassBoardTests.swift",
+              "function": "anOvalCornerStaysClickThrough"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GlassBoardTests.swift",
+              "function": "anArmedToolHoldsTheScreenUntilTheStrokeEnds"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GlassBoardTests.swift",
+              "function": "theBoardFillStaysClear"
             }
           ]
         }

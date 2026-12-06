@@ -6,6 +6,10 @@ import ZeusCore
 enum DeepLinks {
     static func handle(_ urls: [URL]) {
         for url in urls {
+            if GlassBoardLink.requestsShow(url) {
+                GlassBoardController.shared.show()
+                continue
+            }
             guard let link = ZeusDeepLink.parse(url) else { continue }
             perform(link)
         }
