@@ -158,7 +158,7 @@ final class GlanceSettingsWindowController: NSObject, NSWindowDelegate {
             window.isReleasedWhenClosed = false
             window.title = "Zeus Settings"
             window.delegate = self
-            let hosting = NSHostingView(rootView: GlanceSettingsRoot(navigation: navigation, context: context))
+            let hosting = SettingsChromeHostingView(rootView: GlanceSettingsRoot(navigation: navigation, context: context))
             hosting.sizingOptions = []
             window.contentView = hosting
             window.setFrame(NSRect(origin: .zero, size: GS.size), display: false)
@@ -173,16 +173,13 @@ final class GlanceSettingsWindowController: NSObject, NSWindowDelegate {
         MarkButtonVoice.settingsUp = true
     }
 
-    /// Places Settings centered horizontally and below the closed notch band + user offset so the
-    /// status-layer notch never overlaps the window header (traffic-light Close / titlebar hits).
+    /// Places Settings so the close button is on the visible frame and below the notch band.
+    /// `SettingsWindowChrome` is the formula. A short display keeps that button clear even when
+    /// the bottom of the window passes the visible frame.
     static func frameOriginBelowNotch(size: CGSize, visible: CGRect, topOffset: CGFloat) -> NSPoint {
-        let notchClearance: CGFloat = max(18, topOffset + NotchClosedBodyLayout.belowNotch + 12)
-        let safeTop = visible.maxY - notchClearance
-        let x = (visible.minX + (visible.width - size.width) / 2).rounded()
-        let centeredY = (visible.minY + (max(0, safeTop - visible.minY) - size.height) / 2).rounded()
-        let maxYOrigin = safeTop - size.height
-        let y = max(visible.minY, min(centeredY, maxYOrigin))
-        return NSPoint(x: x, y: y)
+        let point = SettingsWindowChrome.origin(
+            size: size, visible: visible, topOffset: topOffset, notchBand: NotchClosedBodyLayout.belowNotch)
+        return NSPoint(x: point.x, y: point.y)
     }
 
     private static func positionBelowNotch(_ window: NSWindow) {
@@ -220,6 +217,25 @@ final class GlanceSettingsWindowController: NSObject, NSWindowDelegate {
     }
 }
 
+/// The glass runs under the traffic lights. Clicks on those lights belong to the window buttons,
+/// not to the SwiftUI fill that covers the band. Live buttons win when AppKit has placed them
+/// a point or two off the measured frames.
+final class SettingsChromeHostingView<Content: View>: NSHostingView<Content> {
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        if SettingsWindowChrome.yields(viewPoint: point, viewSize: bounds.size) { return nil }
+        if let window {
+            let inWindow = convert(point, to: nil)
+            let slop = SettingsWindowChrome.liveButtonSlop
+            for kind in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+                guard let button = window.standardWindowButton(kind) else { continue }
+                let frame = button.convert(button.bounds, to: nil).insetBy(dx: -slop, dy: -slop)
+                if frame.contains(inWindow) { return nil }
+            }
+        }
+        return super.hitTest(point)
+    }
+}
+
 struct GlanceSettingsRoot: View {
     let navigation: GSNavigation
     let context: GSContext
@@ -251,8 +267,10 @@ struct GSSidebar: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            MascotTile(pose: .idle, side: 48, animated: false).offset(x: 26, y: 48)
-            Text("Zeus").font(GS.wordmark).tracking(-1.6).foregroundStyle(GS.text).offset(x: 90, y: 51)
+            MascotTile(pose: .idle, side: SettingsWindowChrome.mascotSide, animated: false)
+                .offset(x: SettingsWindowChrome.mascotX, y: SettingsWindowChrome.mascotY)
+            Text("Zeus").font(GS.wordmark).tracking(-1.6).foregroundStyle(GS.text)
+                .offset(x: SettingsWindowChrome.wordmarkX, y: SettingsWindowChrome.wordmarkY)
                 .accessibilityAddTraits(.isHeader)
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(GSSection.Group.allCases, id: \.self) { group in

@@ -1903,5 +1903,30 @@ class SpokenProbeChromeLint(unittest.TestCase):
         self.assertEqual(spoken_probe_offenders(kept), [])
 
 
+class SettingsChromeLint(unittest.TestCase):
+    def test_settings_chrome_is_wired(self):
+        header = (APP / "TopBar/TopBarViews.swift").read_text(encoding="utf-8")
+        block = header[header.index("struct TopBarHeader"): header.index("private struct TabLabelBlur")]
+        self.assertIn("SettingsChrome.cluster", block)
+        self.assertIn("SettingsChrome.openContentWidth", block)
+        self.assertIn("topBar.openSettings()", block)
+        self.assertIn("NotchControllerBridge.dismissExplicitly()", block)
+        self.assertIn("MoreMenu.show(topBar: topBar)", block)
+        self.assertIn("glyph.opticalY", block)
+        self.assertIn("control.glyph", block)
+        self.assertIn("SettingsChrome.rimWidth", block)
+        self.assertIn("SettingsChrome.focusRingInset", block)
+        window = (APP / "Settings/GlanceSettingsWindow.swift").read_text(encoding="utf-8")
+        self.assertIn("SettingsWindowChrome.origin", window)
+        self.assertIn("NotchClosedBodyLayout.belowNotch", window)
+        self.assertIn("SettingsChromeHostingView", window)
+        self.assertIn("standardWindowButton", window)
+        self.assertIn("SettingsWindowChrome.yields", window)
+        self.assertIn("SettingsWindowChrome.mascotY", window)
+        self.assertIn("SettingsWindowChrome.wordmarkY", window)
+        host = window[window.index("final class SettingsChromeHostingView"): window.index("struct GlanceSettingsRoot")]
+        self.assertIn("return nil", host)
+
+
 if __name__ == "__main__":
     unittest.main()

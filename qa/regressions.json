@@ -9575,6 +9575,46 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1504",
+      "failure": "Settings and Close shrank or slid outside the open notch, or their glyphs left the shared optical row.",
+      "features": ["F12"],
+      "check": "portable-settings-chrome",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/SettingsChromeTests.swift",
+        "function": "settingsAndCloseKeepAFullHitAndOneOpticalRow"
+      }
+    },
+    {
+      "id": "REG-1505",
+      "failure": "The Settings window close button sat under the notch or outside the visible frame.",
+      "features": ["F12"],
+      "check": "portable-settings-chrome",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/SettingsChromeTests.swift",
+        "function": "theWindowCloseStaysReachableBelowTheNotch"
+      }
+    },
+    {
+      "id": "REG-1506",
+      "failure": "The Settings sidebar identity overlapped the traffic-light band, so Close and the wordmark fought for the same corner.",
+      "features": ["F12"],
+      "check": "portable-settings-chrome",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/SettingsChromeTests.swift",
+        "function": "theSidebarIdentityClearsTheTrafficLightBand"
+      }
+    },
+    {
+      "id": "REG-1507",
+      "failure": "The Settings and Close chrome rules were not wired to the open notch or the Settings window.",
+      "features": ["F12"],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_source_lint.py",
+        "function": "test_settings_chrome_is_wired"
+      }
     }
   ]
 }
