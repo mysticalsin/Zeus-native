@@ -46,8 +46,21 @@ GROUPS = {
               "ExplanationChartMathTests", "ExplanationCardPlacementTests"),
     ),
     "voice-visual": (
-        core("JSONValue.swift", "Present/TalkDraw.swift", "VoiceVisual/VoiceVisualScene.swift", "VoiceVisual/VoiceVisualFakeClock.swift", "VoiceVisual/VoiceVisualFixtures.swift", "VoiceVisual/VoiceVisualExplain.swift"),
-        tests("VoiceVisualSceneTests", "VoiceVisualFixtureTests", "VoiceVisualExplainTests"),
+        core("JSONValue.swift", "Present/TalkDraw.swift", "VoiceVisual/VoiceVisualScene.swift", "VoiceVisual/VoiceVisualFakeClock.swift",
+             "VoiceVisual/VoiceVisualFixtures.swift", "VoiceVisual/VoiceVisualExplain.swift",
+             "VoiceVisual/WhiteboardStrokes.swift", "VoiceVisual/WhiteboardCueBridge.swift",
+             "VoiceVisual/WhiteboardSceneStore.swift", "VoiceVisual/WhiteboardSceneLink.swift",
+             "Whiteboard/WhiteboardExplanationDraft.swift", "Whiteboard/WhiteboardHostTools.swift",
+             "Whiteboard/WhiteboardOverlayGeometry.swift",
+             "Whiteboard/WhiteboardOverlayModel.swift", "Whiteboard/WhiteboardOverlayMotion.swift",
+             "Whiteboard/WhiteboardOverlaySession.swift"),
+        tests("VoiceVisualSceneTests", "VoiceVisualFixtureTests", "VoiceVisualExplainTests", "WhiteboardSceneTests"),
+    ),
+    "whiteboard-overlay": (
+        core("Whiteboard/WhiteboardOverlayGeometry.swift", "Whiteboard/WhiteboardOverlayMotion.swift",
+             "Whiteboard/WhiteboardOverlayModel.swift", "Whiteboard/WhiteboardOverlaySession.swift",
+             "Whiteboard/WhiteboardHostTools.swift", "Whiteboard/WhiteboardExplanationDraft.swift"),
+        tests("WhiteboardOverlayTests"),
     ),
     "roadster-visuals": (
         core("Explanation/ExplanationProtocol.swift", "Explanation/ExplanationReducer.swift",
