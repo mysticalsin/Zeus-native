@@ -9575,6 +9575,26 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1608",
+      "failure": "The glass board tool chip row sat in the Dock band, so Done could be covered on a bottom Dock.",
+      "features": ["F09"],
+      "check": "portable-glass-board-chips",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/GlassBoardChipRowTests.swift",
+        "function": "theChipRowSitsAboveABottomDock"
+      }
+    },
+    {
+      "id": "REG-1609",
+      "failure": "The Glass pill or the empty board took the click, or a press stayed down after Escape.",
+      "features": ["F09"],
+      "check": "portable-glass-board-chips",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/GlassBoardChipRowTests.swift",
+        "function": "aPassivePillAndEmptyGlassDoNotTakeTheClick"
+      }
     }
   ]
 }
