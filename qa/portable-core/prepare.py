@@ -202,8 +202,9 @@ GROUPS = {
         tests("RightOptionHoldTests"),
     ),
     "buddy": (
-        core("BuddyVisibility.swift", "Present/CompanionPointing.swift", "Present/CompanionMotion.swift", "Present/CompanionMotionBox.swift", "Present/CoordinateMapper.swift"),
-        tests("CompanionPointingTests", "CompanionMotionTests"),
+        core("BuddyVisibility.swift", "Present/CompanionPointing.swift", "Present/CompanionMotion.swift", "Present/CompanionMotionBox.swift", "Present/CoordinateMapper.swift",
+             "Companion/TaskChromeClear.swift", "Companion/TaskSurfaceDismiss.swift", "Companion/PostTaskStatusClear.swift", "Chat/ChatDismiss.swift"),
+        tests("CompanionPointingTests", "CompanionMotionTests", "TaskChromeClearTests"),
     ),
     "agent-choice-dismiss": (
         core("AgentChoiceDismiss.swift", "PeerQuestionAnswerBox.swift", "JSONValue.swift", "FacePresence/FaceTemplateProof.swift",

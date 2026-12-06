@@ -406,6 +406,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if on(.voiceTurn) {
             voice = VoiceTurnController(buddy: buddy, notch: notch, brain: ClaudeCLIProvider())
             voice.onTurnFinished = { [weak self] in self?.dismissAfterFinishedTask() }
+            voice.onTurnBegan = { [weak self] in self?.cancelFinishedTaskDismiss() }
             commands = CommandCenter(voice: voice)
         }
         // The fast path: instant app, media, volume, to-do, timer, link and lock commands.
@@ -1419,14 +1420,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return false
     }
 
+    /// A new turn started before the previous answer's three seconds ran out.
+    private func cancelFinishedTaskDismiss() {
+        taskDismiss?.cancel()
+        taskDismiss = nil
+        chatWindow?.cancelIdleDismiss()
+    }
+
     /// Floating chat leaves after three seconds. When the bolt is not always in the notch,
-    /// the open notch and the caption leave on that same clock.
+    /// the open notch, the caption, and any leftover task pointing chrome leave on that same clock.
     private func dismissAfterFinishedTask() {
         chatWindow?.armIdleDismiss()
         taskDismiss?.cancel()
         guard TaskSurfaceDismiss.shouldAutoDismiss(boltInNotch: AvatarStatus.shared.alwaysInNotch) else { return }
         taskDismiss = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(TaskSurfaceDismiss.seconds))
+            try? await Task.sleep(for: .seconds(TaskChromeClear.seconds))
             guard let self, !Task.isCancelled else { return }
             guard TaskSurfaceDismiss.shouldAutoDismiss(boltInNotch: AvatarStatus.shared.alwaysInNotch) else { return }
             guard self.notch.model.approval == nil,
@@ -1434,7 +1442,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                   self.topBar.tabEditing != true,
                   self.topBar.homeCustomizing != true,
                   self.topBar.prompterActive != true else { return }
-            self.buddy.hideCaptionNow()
+            let listening = self.voice?.isListening == true
+            let step = TaskChromeClear.atDismiss(
+                TaskChromeClear.afterFinish(mode: .pointing, alwaysOn: false, listening: listening, conversationActive: false),
+                listening: listening)
+            self.buddy.applyTaskChrome(step)
             let presentation = self.notch.model.presentation
             if presentation == .panel || presentation == .peek {
                 self.notch.dismissAutomatically()
