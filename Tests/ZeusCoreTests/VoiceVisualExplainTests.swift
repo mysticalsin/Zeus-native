@@ -56,6 +56,66 @@ import Testing
         #expect(fallback.phrases[0].text.contains("magnets"))
     }
 
+    @Test func anyExplainGrowsTheInkWhileTheLinesAreArmed() throws {
+        let bread = try #require(VoiceVisualExplainRouter.plan(utterance: "explain how bread rises"))
+        let mutex = try #require(VoiceVisualExplainRouter.plan(utterance: "what is a mutex"))
+        let lever = try #require(VoiceVisualExplainRouter.plan(utterance: "explain how a lever lifts a load"))
+        let roadster = try #require(VoiceVisualExplainRouter.plan(utterance: "How could a Tesla Roadster appear to fly?"))
+        for turn in [bread, mutex, lever, roadster] {
+            #expect(turn.speaksWhileDrawing)
+            #expect(turn.phrases.count == 3)
+            let opening = try #require(turn.flyFrame(at: 0))
+            let next = try #require(turn.flyFrame(at: VoiceVisualExplainRouter.flyGap))
+            let done = try #require(turn.flyFrame(at: VoiceVisualExplainRouter.flyGap * 8))
+            #expect(opening.finished == false)
+            #expect(opening.inkCount == 2)
+            #expect(next.inkCount == opening.inkCount + 1)
+            #expect(inkPoints(next.draw).starts(with: inkPoints(opening.draw)))
+            #expect(done.finished)
+            #expect(done.inkCount > opening.inkCount)
+            #expect(opening.draw.marks.count > 1)
+            #expect(!hasArrow(opening.draw))
+            #expect(hasArrow(done.draw))
+            #expect(TalkDrawParser.parse(opening.draw.json) == opening.draw)
+            #expect(opening.bolt == inkPoints(opening.draw).last)
+            let spoken = turn.phrases.map(\.text).joined(separator: " ")
+            #expect(!spoken.contains("ramp jump"))
+            #expect(!spoken.contains("hypothetical hover"))
+            #expect(!spoken.contains("ballistic"))
+            #expect(!spoken.lowercased().contains("it flies"))
+        }
+        #expect(bread.phrases[0].text.contains("bread rises"))
+        #expect(bread.phrases[1].text.contains("upward force"))
+        #expect(mutex.phrases[0].text.contains("mutex"))
+        #expect(!mutex.phrases.map(\.text).joined(separator: " ").contains("upward force"))
+        #expect(bread.phrases[0].text != mutex.phrases[0].text)
+        #expect(lever.phrases[0].text.contains("lever lifts"))
+        #expect(roadster.phrases[0].text.contains("tesla roadster"))
+        let quiet = try #require(bread.flyFrame(at: 0.8))
+        let voiced = try #require(bread.flyFrame(at: 0.8, audioStarts: [0, 2, 4]))
+        #expect(voiced.inkCount < quiet.inkCount)
+        #expect(!roadster.events.contains { event in
+            event.cue?.ops.contains { op in
+                if case .upsert(let object) = op { return object.id == "thrust" || object.id == VoiceVisualRoadsterFixture.thrustId }
+                return false
+            } ?? false
+        })
+    }
+
+    private func hasArrow(_ draw: TalkDraw) -> Bool {
+        draw.marks.contains { mark in
+            if case .arrow = mark.shape { return true }
+            return false
+        }
+    }
+
+    private func inkPoints(_ draw: TalkDraw) -> [TalkDraw.Point] {
+        for mark in draw.marks {
+            if case .ink(let points) = mark.shape { return points }
+        }
+        return []
+    }
+
     private func kinds(in turn: VoiceVisualExplainTurn) -> Set<VoiceVisualKind> {
         Set(turn.events.flatMap { event in
             event.cue?.ops.compactMap { op -> VoiceVisualKind? in
