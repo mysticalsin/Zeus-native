@@ -180,6 +180,14 @@ public enum AssistantSession {
                 effects.append(.preserveDraft(state.draft))
                 return (state, effects)
             }
+            // A second send while planning (or any open turn) must not clear the
+            // composer or replace the line already accepted.
+            guard state.turn.acceptsNewTurn else {
+                state.draft = AssistantTypedComposer.restore(current: state.draft, submitted: trimmed, providerAccepted: false)
+                effects.append(.preserveDraft(state.draft))
+                effects.append(.blocked("A turn is already in progress."))
+                return (state, effects)
+            }
             if state.turn.acceptsNewTurn {
                 effects += applyTurn(&state, .activate(speechEnabled: state.turn.speechEnabled))
             }

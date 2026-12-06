@@ -12,9 +12,11 @@ public enum FocusedFieldWrite {
     }
 
     /// `focusChanged` is the field this turn started in no longer being the focused field.
-    /// A writable field that is a different field does not receive the words.
-    public static func choose(turnCurrent: Bool, fieldWritable: Bool, focusChanged: Bool = false) -> Choice {
-        guard turnCurrent, fieldWritable, !focusChanged else { return .clipboard }
+    /// `fieldCaptured` is false when this turn never captured a field. That is not a change,
+    /// and the words still stay out of whatever is focused now.
+    public static func choose(turnCurrent: Bool, fieldWritable: Bool, focusChanged: Bool = false,
+                              fieldCaptured: Bool = true) -> Choice {
+        guard turnCurrent, fieldWritable, !focusChanged, fieldCaptured else { return .clipboard }
         return .writeField
     }
 

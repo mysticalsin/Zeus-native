@@ -515,4 +515,78 @@ struct AssistantSurfaceTests {
         #expect(heldEffects == [.blocked("A turn is already in progress.")])
         #expect(!heldEffects.contains(.input(.startCapture)))
     }
+
+    @Test func aSecondConnectedSubmitWhilePlanningKeepsTheDraft() {
+        let (sent, _) = AssistantSession.reduce(.init(), .submitTyped(text: "Message Zeus", connected: true))
+        #expect(sent.turn.phase == .planning)
+        #expect(sent.draft.isEmpty)
+        #expect(sent.submitted == "Message Zeus")
+        let (again, effects) = AssistantSession.reduce(sent, .submitTyped(text: "Still typing", connected: true))
+        #expect(again.turn.phase == .planning)
+        #expect(again.turn.generation == sent.turn.generation)
+        #expect(again.submitted == "Message Zeus")
+        #expect(again.draft == "Still typing")
+        #expect(effects.contains(.preserveDraft("Still typing")))
+        #expect(effects.contains(.blocked("A turn is already in progress.")))
+    }
+
+    @Test func aMissingCapturedFieldIsNotAChangedField() {
+        let missing = AssistantDictation.classify(captured: false, focused: true, sameElement: false, secure: false, editable: true)
+        #expect(missing.changed == false)
+        #expect(missing.absence == .missingCapture)
+        let decision = AssistantDictation.decide(destination: missing, method: .accessibility)
+        #expect(decision.inserts == false)
+        #expect(decision.retainText && decision.offerCopy)
+        #expect(!decision.reason.contains("changed"))
+        #expect(decision.reason.contains("not captured"))
+        let gone = AssistantDictation.classify(captured: true, focused: false, sameElement: false, secure: false, editable: true)
+        #expect(gone.changed == false)
+        #expect(gone.absence == .missingFocus)
+        let goneDecision = AssistantDictation.decide(destination: gone, method: .clipboard)
+        #expect(goneDecision.inserts == false)
+        #expect(goneDecision.reason.contains("gone"))
+        #expect(FocusedFieldWrite.choose(turnCurrent: true, fieldWritable: true, focusChanged: false, fieldCaptured: false) == .clipboard)
+        #expect(FocusedFieldWrite.choose(turnCurrent: true, fieldWritable: true, focusChanged: true, fieldCaptured: true) == .clipboard)
+        let same = AssistantDictation.classify(captured: true, focused: true, sameElement: true, secure: false, editable: true)
+        #expect(same.changed == false && same.absence == .none)
+        #expect(AssistantDictation.decide(destination: same, method: .accessibility).inserts)
+    }
+
+    @Test func anUnroutedSendDoesNotStoreAFailedNotice() {
+        let refused = AssistantUnroutedSend.record(routed: false, reason: "Zeus isn't connected to Claude yet. Open Setup to connect it.")
+        #expect(refused.storeUserLine == false)
+        #expect(refused.storeAssistantNotice == false)
+        #expect(refused.restoreDraft)
+        #expect(refused.notice.contains("isn't connected"))
+        let routed = AssistantUnroutedSend.record(routed: true, reason: "ignored")
+        #expect(routed.storeUserLine)
+        #expect(routed.storeAssistantNotice == false)
+        #expect(routed.restoreDraft == false)
+        #expect(routed.notice.isEmpty)
+    }
+
+    @Test func spacedSvgHandlersObfuscatedHostsAndUnresolvedNamesStayRefused() {
+        #expect(AssistantAssetPolicy.resolvesNames == false)
+        #expect(AssistantAssetPolicy.isPrivate("127.1"))
+        #expect(AssistantAssetPolicy.isPrivate("10.1"))
+        #expect(AssistantAssetPolicy.isPrivate("2130706433"))
+        #expect(AssistantAssetPolicy.isPrivate("0x7f000001"))
+        #expect(AssistantAssetPolicy.isPrivate("::ffff:7f00:1"))
+        #expect(AssistantAssetPolicy.isPrivate("::ffff:1.2.3.4") == false)
+        #expect(AssistantAssetPolicy.isPrivate("8.8.8.8") == false)
+        #expect(AssistantAssetPolicy.isPrivate("224.0.0.1"))
+        #expect(AssistantAssetPolicy.isPrivate("::"))
+        let spaced = "<svg on error = \"alert(1)\"></svg>"
+        #expect(AssistantAssetPolicy.unsafeSVG(spaced) != nil)
+        #expect(AssistantAssetPolicy.unsafeSVG("<svg o&#110;load=\"alert(1)\"></svg>") != nil)
+        #expect(AssistantAssetPolicy.unsafeSVG("<svg><scr&#105;pt>alert(1)</script></svg>") != nil)
+        #expect(AssistantAssetPolicy.unsafeSVG("<svg><scr<!--x-->ipt>alert(1)</script></svg>") != nil)
+        #expect(AssistantAssetPolicy.unsafeSVG("<svg><image href=\"https://evil.test/a.png\"/></svg>") != nil)
+        #expect(AssistantAssetPolicy.unsafeSVG("<svg><use href=\"#glyph\"/></svg>") == nil)
+        let allowed: Set<String> = ["cdn.example.com"]
+        let good = URL(string: "https://cdn.example.com/mark.svg")!
+        #expect(AssistantAssetPolicy.admit(url: good, redirects: [], mime: "image/svg+xml", decodedBytes: spaced.utf8.count, elapsed: 0.1, allowedHosts: allowed, svg: spaced) == .refused("That SVG contains a script or an external reference."))
+        let dword = URL(string: "https://2130706433/car.png")!
+        #expect(AssistantAssetPolicy.admit(url: dword, redirects: [], mime: "image/png", decodedBytes: 10, elapsed: 0.1, allowedHosts: ["2130706433"]) == .refused("That host is on a private network."))
+    }
 }

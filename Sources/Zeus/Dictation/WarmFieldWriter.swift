@@ -6,17 +6,17 @@ import ZeusCore
 /// Does not touch the clipboard. A secure field is left alone.
 @MainActor
 enum WarmFieldWriter {
-    /// `captured` is the field this turn started in. The live focus is tried first.
-    /// When that element cannot take another insert, the captured field is tried.
+    /// `captured` is the field this turn started in. A missing capture is not a changed field,
+    /// and the live focus is not written in either case.
     static func write(_ text: String, captured: AXUIElement?) -> Bool {
         guard AXIsProcessTrusted() else { return false }
         guard let focused = AXFinder.focusedElement() else { return false }
-        let changed = captured.map { !CFEqual($0, focused) } ?? false
         let decision = AssistantDictation.decide(
-            destination: .init(
-                verified: true,
+            destination: AssistantDictation.classify(
+                captured: captured != nil,
+                focused: true,
+                sameElement: captured.map { CFEqual($0, focused) } ?? false,
                 secure: AXFinder.isSecure(focused),
-                changed: changed,
                 editable: AXFinder.isSettable(focused, kAXValueAttribute) || AXFinder.isSettable(focused, kAXSelectedTextAttribute)),
             method: .accessibility)
         guard decision.inserts else { return false }

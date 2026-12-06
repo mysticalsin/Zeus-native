@@ -163,24 +163,38 @@ enum TextInserter {
     /// How long to wait before ⌘V: nothing when no modifier key is down, else the usual 60 ms.
     static func pasteSettleMs(modifiersDown: Bool) -> Int { modifiersDown ? 60 : 0 }
 
-    /// Facts about the focused field. A missing, secure, or changed field is not a place to type.
-    static func liveDestination(captured: AXUIElement? = nil) -> AssistantDictation.Destination {
-        guard let focused = focusedElement() else {
-            return .init(verified: false, secure: false, changed: captured != nil, editable: false)
+    /// Facts about the focused field.
+    /// `comparesCapture` is the dictation turn: a missing captured field is not a changed field, and it is not written.
+    /// An explicit insert that never had a turn field leaves `comparesCapture` false and uses the live field.
+    static func liveDestination(captured: AXUIElement? = nil, comparesCapture: Bool = false) -> AssistantDictation.Destination {
+        let focused = focusedElement()
+        let same: Bool
+        if let focused, let captured {
+            same = CFEqual(captured, focused)
+        } else {
+            same = false
         }
-        let changed = captured.map { !CFEqual($0, focused) } ?? false
-        return .init(
-            verified: true,
-            secure: AXFinder.isSecure(focused),
-            changed: changed,
-            editable: AXFinder.isSettable(focused, kAXValueAttribute) || AXFinder.isSettable(focused, kAXSelectedTextAttribute))
+        let secure = focused.map { AXFinder.isSecure($0) } ?? false
+        let editable = focused.map {
+            AXFinder.isSettable($0, kAXValueAttribute) || AXFinder.isSettable($0, kAXSelectedTextAttribute)
+        } ?? false
+        if comparesCapture || captured != nil {
+            return AssistantDictation.classify(
+                captured: captured != nil, focused: focused != nil, sameElement: same,
+                secure: secure, editable: editable)
+        }
+        guard focused != nil else {
+            return .init(verified: false, secure: false, changed: false, editable: false)
+        }
+        return .init(verified: true, secure: secure, changed: false, editable: editable)
     }
 
     /// `onPasteKey` runs the moment ⌘V is posted: the text is on its way into the app.
     static func insert(_ text: String, pressReturn: Bool = false, restoreClipboard: Bool = true,
                        deliveryCheck: DeliveryCheck? = nil, onPasteKey: (@MainActor () -> Void)? = nil,
-                       captured: AXUIElement? = nil) async -> Outcome {
-        let decision = AssistantDictation.decide(destination: liveDestination(captured: captured), method: .clipboard)
+                       captured: AXUIElement? = nil, comparesCapture: Bool = false) async -> Outcome {
+        let decision = AssistantDictation.decide(
+            destination: liveDestination(captured: captured, comparesCapture: comparesCapture), method: .clipboard)
         let board = NSPasteboard.general
         let saved = resolveSnapshot(boardChangeCount: board.changeCount, pending: pendingOriginal,
                                     read: { snapshot(board) })

@@ -24,6 +24,8 @@ final class ChatModel {
     var onComposerActivity: @MainActor () -> Void = {}
     var search = ""
     private(set) var isSending = false
+    /// Shown beside the composer when a send was not stored. Not a chat message.
+    var sendNotice: String?
     /// The Chat page speaks how many chats are saved, or that Zeus is writing. Titles stay off.
     var speakChats: () -> Void = {}
     /// The conversation the in-flight answer belongs to.
@@ -83,6 +85,7 @@ final class ChatModel {
         scratch = ChatConversation()
         currentID = nil
         draft = ""
+        sendNotice = nil
     }
 
     func select(_ id: UUID) {
@@ -183,6 +186,7 @@ final class ChatModel {
         let userMessage = ChatMessage(role: .user, text: text)
         conversation.append(userMessage)
         if let spoken = InstantTable.spokenAnswer(for: text) {
+            sendNotice = nil
             draft = ""
             conversation.append(ChatMessage(role: .assistant, text: spoken, engine: "local", engineReason: "Instant"))
             upsert(conversation)
@@ -192,6 +196,7 @@ final class ChatModel {
         if case .fastCommand = InstantTable.route(text), let intent = FastIntent.parse(text) {
             switch FastActions.shared.resolve(intent) {
             case .plan(let plan):
+                sendNotice = nil
                 draft = ""
                 let ack = plan.ack ?? plan.summary
                 conversation.append(ChatMessage(role: .assistant, text: ack, engine: "local", engineReason: "Instant"))
@@ -200,6 +205,7 @@ final class ChatModel {
                 Task { _ = await plan.run { } }
                 return
             case .ask(let question):
+                sendNotice = nil
                 draft = ""
                 conversation.append(ChatMessage(role: .assistant, text: question, engine: "local", engineReason: "Instant"))
                 upsert(conversation)
@@ -219,15 +225,14 @@ final class ChatModel {
                                 engineReason: fellBack ? "\(picked!.title) isn't installed, so Claude answered." : decision.reason)
         guard let brain = routed else {
             let message = answering == nil ? decision.reason : "Zeus isn't connected to \(answering!.title) yet. Open Setup to connect it."
-            conversation.messages.removeAll { $0.id == userMessage.id }
-            conversation.append(ChatMessage(role: .assistant, text: message, failed: true))
-            draft = AssistantTypedComposer.restore(current: draft, submitted: text, providerAccepted: false)
-            upsert(conversation)
-            onExchangeFinished()
+            let record = AssistantUnroutedSend.record(routed: false, reason: message)
+            draft = AssistantTypedComposer.restore(current: draft, submitted: text, providerAccepted: !record.restoreDraft)
+            sendNotice = record.notice
             return
         }
         conversation.append(reply)
         upsert(conversation)
+        sendNotice = nil
         draft = ""
         activeBrain = brain
         sendJob = AssistantJobMachine.reduce(.init(), .queue).0

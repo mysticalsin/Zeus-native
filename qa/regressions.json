@@ -9615,6 +9615,46 @@
         "file": "Tests/ZeusCoreTests/AssistantSurfaceTests.swift",
         "function": "aStaleOrUncertainTargetIsNotActionableAndNeverClicks"
       }
+    },
+    {
+      "id": "REG-1481",
+      "failure": "A second connected submit while the turn was planning cleared the composer and replaced the line already accepted.",
+      "features": ["F11"],
+      "check": "portable-assistant-surface",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantSurfaceTests.swift",
+        "function": "aSecondConnectedSubmitWhilePlanningKeepsTheDraft"
+      }
+    },
+    {
+      "id": "REG-1482",
+      "failure": "A dictation turn that never captured a field was treated as an unchanged focus and could be written into whatever was focused.",
+      "features": ["F11"],
+      "check": "portable-assistant-surface",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantSurfaceTests.swift",
+        "function": "aMissingCapturedFieldIsNotAChangedField"
+      }
+    },
+    {
+      "id": "REG-1483",
+      "failure": "An unrouted chat send stored a failed assistant notice after removing the unsent user line.",
+      "features": ["F11"],
+      "check": "portable-assistant-surface",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantSurfaceTests.swift",
+        "function": "anUnroutedSendDoesNotStoreAFailedNotice"
+      }
+    },
+    {
+      "id": "REG-1484",
+      "failure": "An SVG handler split by spaces, a comment, or a character reference, or a private address written as a short form, a dword, or a hex-mapped IPv6 address, could pass the asset string scan.",
+      "features": ["F11"],
+      "check": "portable-assistant-surface",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantSurfaceTests.swift",
+        "function": "spacedSvgHandlersObfuscatedHostsAndUnresolvedNamesStayRefused"
+      }
     }
   ]
 }
