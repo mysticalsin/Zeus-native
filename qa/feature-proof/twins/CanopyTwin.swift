@@ -74,10 +74,15 @@ func runCanopy() -> [CaseReport] {
 
     var blankGate = CanopyNotchOffer()
     let blank = blankGate.offer(show(.connected, id: " \n"), visible: .none)
+    let connectedBlank = EarbudsCueOccupant.earbuds(id: "bud-1", name: "Quiet", connected: true)
+    let blankLevels = blankGate.offer(show(.levels, id: " \n\u{3000}"), visible: connectedBlank)
+    let directBlankLevels = CanopySlot.offer(show(.levels, id: " \n\u{3000}"), over: connectedBlank)
     record(
         &cases, "canopy.blank-id-refused",
-        blank.shown == false && blank.occupant == .none && blankGate.occupant == .none,
-        "blank dropped"
+        blank.shown == false && blank.queued == 0 && blank.occupant == .none && blankGate.occupant == .none
+            && blankLevels == directBlankLevels && blankLevels.shown == false && blankLevels.queued == 0
+            && blankLevels.occupant == connectedBlank && blankGate.occupant == .none,
+        "blank connect and levels dropped"
     )
 
     var keptGate = CanopyNotchOffer()

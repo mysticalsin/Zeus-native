@@ -72,6 +72,57 @@ struct ActCanopyGuardsTests {
         #expect(events.count == 2 && !events[1].connected && events[1].id == "output-42")
     }
 
+    @Test func aBlankIdDoesNotPublishLevelsOrReplaceTheNotch() {
+        let topBar = makeTopBar(cuesEnabled: true)
+        let presenter = EarbudsNotchPresenter()
+        presenter.topBar = topBar
+        var spoken: [String] = []
+        presenter.say = { spoken.append($0) }
+
+        let connected = EarbudsCueFacts(
+            name: "AirPods Pro",
+            connected: true,
+            parts: [EarbudsPartReading(part: .left, level: .fresh(80))]
+        )
+        presenter.present(connected, id: "output-42", speak: true)
+        #expect(spoken.count == 1)
+        #expect(topBar.earbudsStatus?.compactLevels == "L 80%")
+        #expect(topBar.cue == .earbuds(text: "L 80%", connected: true))
+
+        let updated = EarbudsCueFacts(
+            name: "AirPods Pro",
+            connected: true,
+            parts: [EarbudsPartReading(part: .left, level: .fresh(40))]
+        )
+        let blanks = ["", " ", "\n", "\t", "\u{00A0}", "\u{3000}", "\u{000B}", " \n\t\u{3000}"]
+        for id in blanks {
+            presenter.present(updated, id: id, speak: true, kind: .levels)
+            presenter.present(EarbudsCueFacts(name: "AirPods Pro", connected: false), id: id, speak: true)
+        }
+        #expect(spoken.count == 1)
+        #expect(topBar.earbudsStatus?.compactLevels == "L 80%")
+        #expect(topBar.cue == .earbuds(text: "L 80%", connected: true))
+
+        // A zero-width space is still an id, so it does not paint over the connected device.
+        presenter.present(updated, id: "\u{200B}output-42", speak: true, kind: .levels)
+        #expect(spoken.count == 1)
+        #expect(topBar.earbudsStatus?.compactLevels == "L 80%")
+
+        presenter.present(updated, id: " output-99 ", speak: true, kind: .levels)
+        #expect(spoken.count == 1)
+        #expect(topBar.earbudsStatus?.compactLevels == "L 80%")
+        #expect(topBar.cue == .earbuds(text: "L 80%", connected: true))
+
+        presenter.present(updated, id: " output-42 ", speak: true, kind: .levels)
+        #expect(spoken.count == 1)
+        #expect(topBar.earbudsStatus?.compactLevels == "L 40%")
+        #expect(topBar.cue == .earbuds(text: "L 40%", connected: true))
+
+        presenter.present(EarbudsCueFacts(name: "AirPods Pro", connected: false), id: "output-42", speak: false)
+        #expect(topBar.earbudsStatus == nil)
+        #expect(topBar.cue == .earbuds(text: "Disconnected", connected: false))
+    }
+
     // MARK: Act (HandsHUD and DriveController)
 
     @Test func handsHUDKeyActionOnlyMatchesBareReturnAndEscape() {

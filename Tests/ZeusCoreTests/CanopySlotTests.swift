@@ -50,6 +50,27 @@ struct CanopySlotTests {
         #expect(decision.occupant == other)
     }
 
+    @Test func aBlankIdLevelsUpdateLeavesTheConnectedCue() {
+        let connected = CanopySlot.offer(show(.connected), over: .none)
+        let blanks = ["", " ", "\n", "\t", "\u{00A0}", "\u{3000}", "\u{000B}", " \n\t\u{3000}"]
+        for id in blanks {
+            let decision = CanopySlot.offer(show(.levels, id: id), over: connected.occupant)
+            #expect(decision.shown == false)
+            #expect(decision.queued == 0)
+            #expect(decision.duration == 0)
+            #expect(decision.occupant == connected.occupant)
+        }
+        let zero = EarbudsCueOccupant.earbuds(id: "\u{200B}bud-1", name: "Quiet", connected: true)
+        let kept = CanopySlot.offer(show(.levels, id: " \u{200B}bud-1 "), over: zero)
+        #expect(kept.shown == true)
+        #expect(kept.duration == 4)
+        #expect(kept.queued == 0)
+        #expect(kept.occupant == .earbuds(id: "\u{200B}bud-1", name: "Quiet", connected: true))
+        let other = CanopySlot.offer(show(.levels, id: "\u{200B}bud-1"), over: connected.occupant)
+        #expect(other.shown == false)
+        #expect(other.occupant == connected.occupant)
+    }
+
     @Test func aBlankIdIsDroppedAndAZeroWidthIdIsKept() {
         let blank = CanopySlot.offer(show(.connected, id: " \n"), over: .none)
         #expect(blank.shown == false)

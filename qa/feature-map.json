@@ -1350,7 +1350,7 @@
       "tier": "native-integration",
       "suite": "ActCanopyGuardsTests",
       "file": "Tests/ZeusAppTests/ActCanopyGuardsTests.swift",
-      "scope": "Own-process Canopy earbuds presenter/output watch guards, HandsHUD key and empty-peek lifecycle, and DriveController multi-step approval card previews. No CoreAudio hardware mutation or TCC prompts."
+      "scope": "Own-process Canopy earbuds presenter/output watch guards, including a blank device id that must not publish battery levels or replace the notch, HandsHUD key and empty-peek lifecycle, and DriveController multi-step approval card previews. No CoreAudio hardware mutation or TCC prompts."
     },
     {
       "id": "native-NotchDebugAnimatorTests",
@@ -4159,7 +4159,7 @@
         {
           "id": "F09.quality-lane",
           "check": "portable-regressions",
-          "acceptance": "A revised spoken partial does not commit an action. Canopy refuses a blank id and a protected notch cue. The listening-mode row keeps one choice list.",
+          "acceptance": "A revised spoken partial does not commit an action. Canopy refuses a blank id, including a levels update over the connected cue, and a protected notch cue. The listening-mode row keeps one choice list.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/PartialActionQualityTests.swift",
@@ -4172,6 +4172,10 @@
             {
               "file": "Tests/ZeusCoreTests/EarbudsCuePolicyTests.swift",
               "function": "aBlankIdIsRefusedEvenWhenTheNotchIsClear"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/EarbudsCuePolicyTests.swift",
+              "function": "aBlankLevelsIdDoesNotMatchTheConnectedCue"
             },
             {
               "file": "Tests/ZeusCoreTests/ListeningModeTests.swift",
@@ -5520,7 +5524,7 @@
         {
           "id": "F09.act-canopy-guards",
           "check": "native-ActCanopyGuardsTests",
-          "acceptance": "Canopy earbuds presenter respects closed-notch cue settings and protected cues, ignores transient device id 0, HandsHUD matches bare Return/Escape and closes empty peeks, and DriveController preserves full multi-step plans alongside change previews.",
+          "acceptance": "Canopy earbuds presenter respects closed-notch cue settings and protected cues, ignores transient device id 0, drops a blank device id before publishing battery levels or replacing the notch, refreshes a levels readout only for the connected id, HandsHUD matches bare Return/Escape and closes empty peeks, and DriveController preserves full multi-step plans alongside change previews.",
           "cases": [
             {
               "file": "Tests/ZeusAppTests/ActCanopyGuardsTests.swift",
@@ -5533,6 +5537,10 @@
             {
               "file": "Tests/ZeusAppTests/ActCanopyGuardsTests.swift",
               "function": "earbudsOutputWatchIgnoresTransientZeroDeviceID"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ActCanopyGuardsTests.swift",
+              "function": "aBlankIdDoesNotPublishLevelsOrReplaceTheNotch"
             },
             {
               "file": "Tests/ZeusAppTests/ActCanopyGuardsTests.swift",
@@ -5553,6 +5561,17 @@
             {
               "file": "Tests/ZeusAppTests/ActCanopyGuardsTests.swift",
               "function": "driveApprovalCardKeepsFullStepsAlongsideChangePreview"
+            }
+          ]
+        },
+        {
+          "id": "F09.canopy-blank-id-levels",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "A blank device id on a levels update is dropped. The connected cue stays, nothing is queued, and a zero-width id still matches that same device.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/CanopySlotTests.swift",
+              "function": "aBlankIdLevelsUpdateLeavesTheConnectedCue"
             }
           ]
         },
