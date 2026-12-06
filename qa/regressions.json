@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1422",
+      "failure": "One hot sample after a monitor alert raised another alert, because samples during the quiet period kept counting.",
+      "features": ["F09"],
+      "check": "portable-menu-bar-patterns",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MenuBarPatternsTests.swift",
+        "function": "monitorAlertNeedsThreeFreshSamplesAfterCooldown"
+      }
     }
   ]
 }

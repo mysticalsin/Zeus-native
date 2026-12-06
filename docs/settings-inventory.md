@@ -4,9 +4,9 @@ Source: a reference app (build 26) from app-71mb.dmg, studied on the box: the fr
 
 Sidebar (the reference app order): General, Appearance, Notifications, Sounds, Voice, Dictation, Shortcut, Integrations, Permissions, Privacy, Interview, iPhone, Diagnostics, License. The Assistant (ChatGPT sign-in) strings exist but have no sidebar icon in 0.3.1.
 
-**Coverage:** 327 of 327 the reference app options are in Zeus Settings with a matching control (100% of all, 100% of the 327 in scope). 318 are wired to real behaviour (97%). 9 are labelled stubs with a TODO. 0 are excluded.
+**Coverage:** 333 of 333 the reference app options are in Zeus Settings with a matching control (100% of all, 100% of the 333 in scope). 324 are wired to real behaviour (97%). 9 are labelled stubs with a TODO. 0 are excluded.
 
-**Before this round:** has 19, partial 27, missing 276.
+**Before this round:** has 19, partial 27, missing 282.
 
 Status key: **live** wired this round, **custom** an existing hand-built Zeus row, **stub** stored, exported and labelled "Coming" with a TODO, **excluded** not built on purpose.
 
@@ -432,6 +432,12 @@ Status key: **live** wired this round, **custom** an existing hand-built Zeus ro
 | Utilities | Expiring-link upload endpoint (HTTPS) | text | - | Your own HTTPS presigned S3/R2 or custom upload endpoint URL. Never imported from settings files. | missing | live | `capture.expiringLink.endpointURL` | Zeus addition. Never imported. |
 | Utilities | Expiring-link upload HTTP method | menu | - | HTTP method used when uploading to your configured endpoint. | missing | live | `capture.expiringLink.method` | Zeus addition. |
 | Utilities | Expiring-link public base URL (optional HTTPS) | text | - | Optional HTTPS public base URL joined with the uploaded filename when your endpoint returns no JSON url field. | missing | live | `capture.expiringLink.publicBaseURL` | Zeus addition. Never imported. |
+| Utilities | Mixer pattern | toggle | - | Stores per-app volume in the Music notch, up to twice unity. Off keeps the stored lanes. | missing | live | `menuPattern.mixer` | Zeus addition. Off by default and never enabled by import. No second menu-bar icon. Does not open a device. |
+| Utilities | Monitor pattern | toggle | - | Shows CPU, memory and battery in the Machine tab until extras are on. | missing | live | `menuPattern.monitor` | Zeus addition. Off by default and never enabled by import. |
+| Utilities | Switcher pattern | toggle | - | Lists apps and windows. Previews wait for screen recording. | missing | live | `menuPattern.switcher` | Zeus addition. Off by default and never enabled by import. |
+| Utilities | Shelf pattern | toggle | - | Parks files, text and links on the Shelf tab. | missing | live | `menuPattern.shelf` | Zeus addition. Off by default and never enabled by import. |
+| Utilities | Island pattern | toggle | - | Chooses notch sections. It does not add a menu bar icon. | missing | live | `menuPattern.island` | Zeus addition. Off by default and never enabled by import. |
+| Utilities | Capture pattern | toggle | - | Arms a capture mode. Text and recording wait for screen recording. Color does not. | missing | live | `menuPattern.capture` | Zeus addition. Off by default and never enabled by import. |
 | Utilities | Cleaner reminder | toggle | - | Shows an occasional local reminder to review old caches, logs, and orphaned containers in App Management. Off by default; never runs cleanup automatically. | missing | live | `utils.cleaner.reminder` | Zeus addition. Off by default; never enabled by import. |
 | Utilities | Cleaner reminder schedule | menu | - | How often to show the local Cleaner reminder when turned on. | missing | live | `utils.cleaner.reminderInterval` | Zeus addition. |
 

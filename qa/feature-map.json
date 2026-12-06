@@ -467,6 +467,13 @@
       "scope": "Pure policies for telemetry alerts, unified command search, Quit All, radial geometry, cleaning lock, Dock preview/click, mouse wheel/side-buttons/debounce, Finder cut/paste and DMG rollback plan, and Maintenance parsers. No AppKit, network, or subprocess."
     },
     {
+      "id": "portable-menu-bar-patterns",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "menu-bar-patterns",
+      "scope": "Mixer, monitor, switcher, shelf, island and capture as Zeus notch patterns. No device write, machine sample, screen sample, second menu-bar icon, or soft digest."
+    },
+    {
       "id": "portable-pocket-jarvis",
       "kind": "portable",
       "tier": "contract",
@@ -3465,6 +3472,65 @@
             {
               "file": "Tests/ZeusCoreTests/Wave5UtilitiesTests.swift",
               "function": "maintenanceModelsParsePortsBrewLeftoversAndSparkleAppcast"
+            }
+          ]
+        },
+        {
+          "id": "F09.menu-bar-patterns",
+          "check": "portable-menu-bar-patterns",
+          "acceptance": "The six patterns live in the Music notch, Machine tab, app list, Shelf, notch sections and Record. Removing one hides it and keeps its stored level. A closed mixer stores a level and does not emit a gain until it is opened. Mixer volume can pass unity, a mute remembers that level, and the microphone is muted only when the switch reads muted. Headphones leaving lower the speakers once, and only while that choice is on. A pinned lane stays when its app stops. The monitor is CPU, memory and battery until extras are on, and an alert waits for three hot samples, then a cooldown, then three fresh samples. Switcher previews stay off without screen recording. The shelf keeps a link, drops the oldest unpinned item, and refuses another item when every parked item is pinned. The island refuses the camera without consent and adds no menu-bar icon. Capture can arm color without screen recording, keeps that color when text is refused, and refuses text until screen recording is allowed. Soft digests are not a pattern.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/MenuBarPatternsTests.swift",
+              "function": "theDeskAddsNoMenuBarIcon"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MenuBarPatternsTests.swift",
+              "function": "softDigestsStayVoid"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MenuBarPatternsTests.swift",
+              "function": "removingAPatternHidesItAndKeepsTheLevel"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MenuBarPatternsTests.swift",
+              "function": "aClosedMixerStoresTheLevelWithoutWriting"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MenuBarPatternsTests.swift",
+              "function": "aMutedSwitchConfirmsOnlyWhenTheReadSaysMuted"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MenuBarPatternsTests.swift",
+              "function": "headphonesLeavingLowersSpeakersOnce"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MenuBarPatternsTests.swift",
+              "function": "monitorStaysThreeRowsUntilExtrasAreOn"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MenuBarPatternsTests.swift",
+              "function": "monitorAlertNeedsThreeFreshSamplesAfterCooldown"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MenuBarPatternsTests.swift",
+              "function": "switcherPreviewsStayOffWithoutScreenConsent"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MenuBarPatternsTests.swift",
+              "function": "shelfKeepsALinkAndDropsTheOldestUnpinned"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MenuBarPatternsTests.swift",
+              "function": "aFullPinnedShelfRefusesAnotherItem"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MenuBarPatternsTests.swift",
+              "function": "islandRefusesTheCameraWithoutConsent"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MenuBarPatternsTests.swift",
+              "function": "captureArmsColorWithoutScreenRecordingAndRefusesText"
             }
           ]
         },

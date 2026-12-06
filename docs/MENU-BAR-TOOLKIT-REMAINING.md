@@ -2,6 +2,14 @@
 
 Study only. The public feature list at `https://github.com/vorssaint/vorssaint-utils` (GPL-3.0-or-later) is a checklist. No source from that repository is copied. #754 stays on hold.
 
+## Pattern desk
+
+The same public list was read again as a checklist. No source was copied. Soft digests are void and are not in this pack. #754 stays on hold and is not merged.
+
+`MenuBarPatterns` is Zeus's own model for six patterns: mixer, monitor, switcher, shelf, island and capture. They are drawn in the Music notch, the Machine tab, the existing app list, the Shelf tab, the notch sections and Record. Settings can show or hide each one. Hiding keeps what was stored. There is no second menu-bar icon. The model emits effects and does not open a device, sample the machine, or read the screen. A mute is confirmed only when the switch reads muted. A level past unity is stored and is not applied here, because that needs a process tap. Previews and text capture wait for screen recording. The camera mirror waits for camera consent. After a monitor alert, samples during the quiet period do not count, and the next alert waits for three new hot samples.
+
+The portable tests cover that reducer on the commit that contains them. They are not a pass of tip `f808aa66`, and they are not device proof.
+
 This note is the gap list after the text-tools pack. It does not replace the sound-desk map on #750 and #815.
 
 ## In draft, not on main

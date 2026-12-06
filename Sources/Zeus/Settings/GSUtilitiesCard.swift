@@ -14,6 +14,50 @@ struct GSUtilitiesCards: View {
     private var maintenance: MaintenanceController { .shared }
 
     var body: some View {
+        GSCard("Menu bar patterns") {
+            GSToggleRow(
+                symbol: "slider.horizontal.3",
+                title: "Mixer",
+                text: "Stores per-app volume in the Music notch, up to twice unity. Off keeps the stored lanes.",
+                isOn: store.boolBinding(MenuBarPatterns.Kind.mixer.settingID)
+            )
+            GSDivider()
+            GSToggleRow(
+                symbol: "gauge.with.dots.needle.67percent",
+                title: "Monitor",
+                text: "Shows CPU, memory and battery in the Machine tab until extras are on.",
+                isOn: store.boolBinding(MenuBarPatterns.Kind.monitor.settingID)
+            )
+            GSDivider()
+            GSToggleRow(
+                symbol: "rectangle.on.rectangle",
+                title: "Switcher",
+                text: "Lists apps and windows. Previews wait for screen recording.",
+                isOn: store.boolBinding(MenuBarPatterns.Kind.switcher.settingID)
+            )
+            GSDivider()
+            GSToggleRow(
+                symbol: "tray.full",
+                title: "Shelf",
+                text: "Parks files, text and links on the Shelf tab.",
+                isOn: store.boolBinding(MenuBarPatterns.Kind.shelf.settingID)
+            )
+            GSDivider()
+            GSToggleRow(
+                symbol: "rectangle.topthird.inset.filled",
+                title: "Island",
+                text: "Chooses notch sections. It does not add a menu bar icon.",
+                isOn: store.boolBinding(MenuBarPatterns.Kind.island.settingID)
+            )
+            GSDivider()
+            GSToggleRow(
+                symbol: "viewfinder",
+                title: "Capture",
+                text: "Arms a capture mode. Text and recording wait for screen recording. Color does not.",
+                isOn: store.boolBinding(MenuBarPatterns.Kind.capture.settingID)
+            )
+        }
+
         GSCard("Clipboard & Sound") {
             GSToggleRow(
                 symbol: "clock.arrow.circlepath",
