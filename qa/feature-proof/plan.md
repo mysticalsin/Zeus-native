@@ -6,6 +6,7 @@ earbud sources compile together.
 
 `CanopySlot` is the missing seam. Presence cues become overlay requests, and
 `offer` applies `EarbudsCuePolicy`. A refusal changes nothing and queues nothing.
+A blank id or a dropped levels update names the reason. The device name is not in it.
 `Sources/Zeus/TopBar/CanopyNotchOffer.swift` calls `CanopySlot.offer`. The earbud
 presenter uses that decision before it shows the cue. `scripts/canopy-notch-proof.sh`
 then exits 2. That exit is still pending: the script accepts no pixel receipt.

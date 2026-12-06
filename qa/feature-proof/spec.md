@@ -9,9 +9,11 @@ HeyClicky name, mark, or layout.
 
 - A connect over an empty slot is shown for 4 seconds and queues nothing.
 - A connect over each protected cue is dropped. The occupant stays.
-- Levels stay on the connected id. After a disconnect, the next levels update is dropped.
-- A levels update for a different id is dropped.
-- A blank id is dropped. An id that is only a zero-width space plus text is kept.
+- Levels stay on the connected id. After a disconnect, the next levels update is dropped and the decision says Disconnected. An empty slot and any other cue use that same word.
+- A levels update for a different id is dropped and the decision says Different.
+- A levels update over a protected cue is dropped and the decision names that cue. A blank id still says Blank.
+- A blank id is dropped, including a levels update over the connected cue, and the decision says Blank. An id that is only a zero-width space, or a zero-width space plus text, is kept, and the decision stays quiet.
+- A connect or a disconnect refused over a protected cue stays quiet on this line. The hold readout names the cue.
 - A presence cue that carries levels becomes a levels update. The cue's description does not include the device name.
 
 The TopBar path calls `CanopySlot.offer` before an earbud cue is shown. Pixel proof is pending on a Mac.
