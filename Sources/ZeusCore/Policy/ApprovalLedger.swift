@@ -58,8 +58,13 @@ public struct ApprovalLedger: Equatable, Sendable {
     }
 
     public private(set) var record: Record?
+    /// Idempotency keys that have already started. A rebuilt ledger still refuses them.
+    public private(set) var spentKeys: [String]
 
-    public init(record: Record? = nil) { self.record = record }
+    public init(record: Record? = nil, spentKeys: [String] = []) {
+        self.record = record
+        self.spentKeys = spentKeys
+    }
 
     public static func reduce(_ ledger: ApprovalLedger, _ event: Event) -> (ledger: ApprovalLedger, effects: [Effect]) {
         var ledger = ledger
@@ -108,11 +113,15 @@ public struct ApprovalLedger: Equatable, Sendable {
             return [.checkDestination, .report(.outcomeUnknown)]
         case .execute:
             guard var record = ledger.record else { return [.blocked("Nothing is approved.")] }
+            guard !ledger.spentKeys.contains(record.binding.idempotencyKey) else {
+                return [.blocked("This action already ran.")]
+            }
             guard record.phase == .approved, !record.executed else {
                 return [.blocked(record.executed ? "This action already ran." : "Approval is required again.")]
             }
             record.phase = .executing
             record.executed = true
+            ledger.spentKeys.append(record.binding.idempotencyKey)
             ledger.record = record
             return [.executeOnce, .report(.executing)]
         case .succeed(let receipt):

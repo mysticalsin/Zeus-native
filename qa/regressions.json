@@ -9467,6 +9467,16 @@
       }
     },
     {
+      "id": "REG-1061",
+      "failure": "Rebuilding the approval ledger let the same idempotency key execute again.",
+      "features": ["F09"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/PolicyEngineTests.swift",
+        "function": "aRebuiltLedgerDoesNotExecuteASpentKey"
+      }
+    },
+    {
       "id": "REG-1060",
       "failure": "A transcript was stored as a preference, or evicted conversation text came back from a cache.",
       "features": ["F10"],

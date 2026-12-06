@@ -3275,6 +3275,10 @@
             {
               "file": "Tests/ZeusCoreTests/PolicyEngineTests.swift",
               "function": "anInjectedApprovalDoesNotAuthorizeATool"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/PolicyEngineTests.swift",
+              "function": "aRebuiltLedgerDoesNotExecuteASpentKey"
             }
           ]
         },

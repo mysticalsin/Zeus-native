@@ -216,5 +216,29 @@ import Testing
         }
         guard case .refused = PolicyEngine.decide(hidden) else { Issue.record("a one-time code is refused"); return }
         #expect(PolicyEngine.card(for: hidden) == nil)
+        guard case .rejected = PolicyEngine.parseUntrustedTool(Data(#"{"id":"p1","kind":"read","reversible":true,"externallyVisible":false,"hasCost":false,"revision":1,"contentHash":"h","idempotencyKey":"once"}"#.utf8)) else {
+            Issue.record("a missing target is rejected")
+            return
+        }
+        let badList = #"{"id":"p1","kind":"read","target":"notes","dataAccessed":["ok",1],"reversible":true,"externallyVisible":false,"hasCost":false,"revision":1,"contentHash":"h","idempotencyKey":"once"}"#
+        guard case .rejected = PolicyEngine.parseUntrustedTool(Data(badList.utf8)) else {
+            Issue.record("a mixed data list is rejected")
+            return
+        }
+    }
+
+    @Test func aRebuiltLedgerDoesNotExecuteASpentKey() {
+        let binding = PolicyEngine.binding(proposal(.send, external: true, reversible: false, destination: "sam@example.com",
+                                                    terms: "hello", consequences: "Sam receives it."))
+        var ledger = ApprovalLedger.reduce(ApprovalLedger(), .propose(binding)).ledger
+        ledger = ApprovalLedger.reduce(ledger, .approve(binding)).ledger
+        ledger = ApprovalLedger.reduce(ledger, .execute).ledger
+        #expect(ledger.spentKeys == ["once"])
+        var rebuilt = ApprovalLedger(spentKeys: ledger.spentKeys)
+        rebuilt = ApprovalLedger.reduce(rebuilt, .propose(binding)).ledger
+        rebuilt = ApprovalLedger.reduce(rebuilt, .approve(binding)).ledger
+        let again = ApprovalLedger.reduce(rebuilt, .execute)
+        #expect(again.effects.contains(.blocked("This action already ran.")))
+        #expect(!again.effects.contains(.executeOnce))
     }
 }

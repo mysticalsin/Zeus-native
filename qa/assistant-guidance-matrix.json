@@ -138,7 +138,7 @@
       "normal_test": "Tests/ZeusCoreTests/PolicyEngineTests.swift untrustedTextCannotGrantPermission",
       "failure_test": "Tests/ZeusCoreTests/PolicyEngineTests.swift secretsAreRefusedAndOmittedFromTheLog",
       "accessibility_test": "unmeasured",
-      "measurement": "A tool payload with approved=true still needs approval. Unknown tool kinds are rejected. One-time codes are refused and omitted from the card. Instruction text is black on white at 21:1. The red mark alone is below the 4.5 body-text ratio, so the text path is required.",
+      "measurement": "A tool payload with approved=true still needs approval. A missing target or a mixed data list is rejected. A rebuilt ledger does not execute a spent idempotency key. Instruction text is black on white at 21:1. The red mark alone is below the 4.5 body-text ratio.",
       "status": "tested",
       "evidence_link": "qa/feature-map.json F09.policy-approval and F09.scene-snapshot"
     },

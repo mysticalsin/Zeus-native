@@ -216,7 +216,9 @@ public enum PolicyEngine {
         guard let kindName = string(object["kind"], max: 40), let kind = Kind(rawValue: kindName) else {
             return .rejected("That tool kind is not supported.")
         }
-        guard let target = string(object["target"], max: 200) else { return .rejected("The tool payload needs a target.") }
+        guard let target = string(object["target"], max: 200), !target.isEmpty else {
+            return .rejected("The tool payload needs a target.")
+        }
         guard let hash = string(object["contentHash"], max: 128), !hash.isEmpty else { return .rejected("The tool payload needs a content hash.") }
         guard let key = string(object["idempotencyKey"], max: 128), !key.isEmpty else { return .rejected("The tool payload needs an idempotency key.") }
         guard let revision = object["revision"] as? Int, revision >= 0 else { return .rejected("The tool revision is not usable.") }
@@ -225,7 +227,9 @@ public enum PolicyEngine {
               let cost = object["hasCost"] as? Bool else {
             return .rejected("The tool payload needs reversible, externallyVisible, and hasCost flags.")
         }
-        let accessed = strings(object["dataAccessed"], limit: 32, max: 200)
+        guard let accessed = strings(object["dataAccessed"], limit: 32, max: 200) else {
+            return .rejected("The data list is not usable.")
+        }
         let proposal = Proposal(id: id, kind: kind, target: target, dataAccessed: accessed, reversible: reversible,
                                 externallyVisible: external, hasCost: cost, revision: revision, contentHash: hash,
                                 idempotencyKey: key, destination: string(object["destination"], max: 300) ?? "",
@@ -255,11 +259,14 @@ public enum PolicyEngine {
         return text
     }
 
-    private static func strings(_ value: Any?, limit: Int, max: Int) -> [String] {
-        guard let values = value as? [Any] else { return [] }
-        return values.prefix(limit).compactMap { item in
-            guard let text = item as? String, text.count <= max else { return nil }
-            return text
+    private static func strings(_ value: Any?, limit: Int, max: Int) -> [String]? {
+        guard let value else { return [] }
+        guard let values = value as? [Any], values.count <= limit else { return nil }
+        var result: [String] = []
+        for item in values {
+            guard let text = item as? String, (1...max).contains(text.count) else { return nil }
+            result.append(text)
         }
+        return result
     }
 }
