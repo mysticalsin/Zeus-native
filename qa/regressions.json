@@ -9575,6 +9575,36 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1151",
+      "failure": "The open notch icons sat in a tight cluster, Calendar, Music, To-do and Weather were a second set of fixed icons, and a click shrank instead of growing. The capsule now fills the bar with equal gaps, those four trail the strip, and every icon grows by the same amount.",
+      "features": ["F12"],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/TopBarIconStripTests.swift",
+        "function": "everyIconGrowsOnClickByTheSameAmount"
+      }
+    },
+    {
+      "id": "REG-1152",
+      "failure": "Home sat on the measured 38 pt row and ran under a hardware notch. Dropping the capsule by 2% of the display then pushed a taller page with an approval past the 470 pt window. The drop stays, and the page gives up the overflow so the panel still ends at the window.",
+      "features": ["F12"],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/OpenPanelFitTests.swift",
+        "function": "anApprovalStillFitsTheNotchWindow"
+      }
+    },
+    {
+      "id": "REG-1153",
+      "failure": "Music and the last four daily pages (Today, Calendar, To-do and Weather, with Music) opened on the plain panel, while Home's cards use the gray selected surface. Those pages now use that surface. Home is not wrapped again, and the daily page is not clipped.",
+      "features": ["F12"],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/OpenPanelFitTests.swift",
+        "function": "musicAndTheLastFourUseHomesGrayedSelection"
+      }
     }
   ]
 }
