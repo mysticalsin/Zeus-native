@@ -6576,6 +6576,29 @@
           ]
         },
         {
+          "id": "F11.asr-voice-backend-path",
+          "check": "portable-regressions",
+          "acceptance": "After the chosen voice engine answers, its words stay and Apple's live words do not start a second decode. A failure with no live words asks Apple only: not the engine that just failed, not another local model, and not a cloud engine. A cancellation, an empty or non-finite sample buffer, or a repeat of Apple starts nothing else. A cancellation while walking the ordinary fallback chain stops before the next backend. No network, Keychain, or audio hardware.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/ASRVoiceBackendPathTests.swift",
+              "function": "chosenWordsStayAndLiveWordsDoNotStartAnotherBackend"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ASRVoiceBackendPathTests.swift",
+              "function": "aFailedEngineWithNoLiveWordsAsksAppleOnly"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ASRVoiceBackendPathTests.swift",
+              "function": "aCancellationOrUnusableSamplesOrARepeatOfAppleStartsNothing"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ASRVoiceBackendPathTests.swift",
+              "function": "voiceRecoveryAsksAppleOnlyAndACancellationDoesNotWalkTheChain"
+            }
+          ]
+        },
+        {
           "id": "F11.kokoro-whisper-openai-live-app",
           "check": "native-KokoroWhisperOpenAILiveAppTests",
           "acceptance": "App-layer dictation defaults to WhisperKit with engineForVoice enabled while preserving explicit user overrides; OpenAI Live Kokoro mode sentence-streams output text, flushes cleanly on barge-in, rejects stale generation events after stop, fails closed when idle, and KokoroWorker respects explicit model directories. No network, Keychain, or audio hardware.",

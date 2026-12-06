@@ -185,8 +185,9 @@ public enum EngineSelection {
     }
 }
 
-/// Runs the chosen engine and drops to the next ready one if it throws, so a broken model
-/// never eats a dictation.
+/// Runs the chosen engine and drops to the next ready local one if it throws, so a broken model
+/// never eats a dictation. A cancellation stops that chain. Voice recovery after the chosen
+/// engine failed is `transcribeVoiceRecovery`: Apple only.
 public struct TranscriptionRouter: Sendable {
     public let engines: [TranscriptionEngineKind: any TranscriptionEngine]
     private let clock: @Sendable () -> Date
@@ -204,22 +205,43 @@ public struct TranscriptionRouter: Sendable {
 
     public func transcribe(samples: [Float], preferred: TranscriptionEngineKind,
                            hints: [String] = [], language: String? = nil) async throws -> Transcript {
+        if Task.isCancelled { throw CancellationError() }
         let states = await availability()
+        if Task.isCancelled { throw CancellationError() }
         let first = EngineSelection.resolve(preferred: preferred, availability: states)
         let order = [first] + EngineSelection.fallbackOrder.filter { $0 != first && states[$0]?.isReady == true }
         var lastError: Error = TranscriptionError.noEngine
+        var attempted = false
         for kind in order {
+            if Task.isCancelled { throw CancellationError() }
             guard let engine = engines[kind] else { continue }
+            attempted = true
             let started = clock()
             do {
                 let text = try await engine.transcribe(samples: samples, hints: hints, language: language)
                 let ms = Int(clock().timeIntervalSince(started) * 1000)
                 return Transcript(text: TranscriptTextBox.trimmedText(text), engine: kind, latencyMs: ms)
             } catch {
+                if ASRVoiceBackendPath.stops(error) { throw error }
                 lastError = error
             }
         }
-        throw lastError
+        throw attempted ? lastError : TranscriptionError.noEngine
+    }
+
+    /// Apple on this Mac, and only Apple. Used when the chosen voice engine failed and the live
+    /// words were empty. A cloud engine is not consulted. Unusable samples are refused.
+    public func transcribeVoiceRecovery(samples: [Float], hints: [String] = [], language: String? = nil) async throws -> Transcript {
+        guard ASRVoiceBackendPath.samplesUsable(samples) else { throw TranscriptionError.noSpeech }
+        if Task.isCancelled { throw CancellationError() }
+        guard let engine = engines[.apple] else { throw TranscriptionError.noEngine }
+        let state = await engine.availability()
+        guard state.isReady else { throw TranscriptionError.notReady(.apple) }
+        if Task.isCancelled { throw CancellationError() }
+        let started = clock()
+        let text = try await engine.transcribe(samples: samples, hints: hints, language: language)
+        let ms = Int(clock().timeIntervalSince(started) * 1000)
+        return Transcript(text: TranscriptTextBox.trimmedText(text), engine: .apple, latencyMs: ms)
     }
 }
 
