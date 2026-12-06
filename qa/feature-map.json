@@ -1361,6 +1361,14 @@
       "scope": "Own-process NotchDebugAnimator effect dispatch, mascot states, cues, and wings spring timing against isolated TopBarModel and AvatarStatus instances."
     },
     {
+      "id": "native-SystemHUDLiveTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "SystemHUDLiveTests",
+      "file": "Tests/ZeusAppTests/SystemHUDLiveTests.swift",
+      "scope": "Own-process TopBarModel system HUD presentation. A volume change, including a forced debug volume, leaves the notch dark. No CoreAudio device is changed."
+    },
+    {
       "id": "native-HomeAppTests",
       "kind": "native-fixture",
       "tier": "native-integration",
@@ -3186,6 +3194,29 @@
             {
               "file": "Tests/ZeusAppTests/RecordlyDefaultSourceTests.swift",
               "function": "ensureDefaultDisplaySourceRestoresAClearedPick"
+            }
+          ]
+        },
+        {
+          "id": "F08.capture-chrome",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "Record start, stop and saving stay distinct. Starting, recording and saving replace the options with the live capsule. Starting shows that capsule without the red frame or the meters. A saved clip opens the editor and returns source navigation to the grid. The control stays in the side column. No capture, microphone or window.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/RecordlyRecordNavigationTests.swift",
+              "function": "startStopAndSavingStayDistinct"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/RecordlyRecordNavigationTests.swift",
+              "function": "runningReplacesOptionsWithLiveFeedback"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/RecordlyRecordNavigationTests.swift",
+              "function": "aSavedClipOpensTheEditorAndReturnsToTheGrid"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/RecordlyVisualsTests.swift",
+              "function": "startingShowsTheLiveCapsuleWithoutTheRedFrame"
             }
           ]
         },
@@ -9046,6 +9077,68 @@
           ]
         },
         {
+          "id": "F13.music-bar-and-volume-hud",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "The closed music bar stays up while a shown track is paused, its control is play/pause, and a hardware notch or pill takes the pointer on that bar's body and nowhere outside it. A posted media key stays in flight through its key-up so the launch blocker does not swallow that key-up. A volume change does not open a notch HUD even when the stored switch reads on or a debug force is set, and retiring that switch turns a stored on value off once. Brightness and keyboard backlight still follow their switches.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/MusicBarTransportTests.swift",
+              "function": "musicBarStaysWhileATrackIsPaused"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MusicBarTransportTests.swift",
+              "function": "musicBarHidesWithoutATrackOrWhenWingsAreOff"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MusicBarTransportTests.swift",
+              "function": "musicBarCommandIsPlayPause"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MusicBarTransportTests.swift",
+              "function": "aClosedScriptStillSendsPlayPauseAsAMediaKey"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MusicBarTransportTests.swift",
+              "function": "mediaKeyPressUsesThePlayNextAndPreviousCodes"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MusicBarTransportTests.swift",
+              "function": "thePressStaysInFlightPastTheKeyUp"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/NotchFootprintTests.swift",
+              "function": "theMusicBarTakesThePointerOnAHardwareNotchAndThePill"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/NotchFootprintTests.swift",
+              "function": "theMusicBarDoesNotTakeThePointerOutsideItsBody"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SystemHUDTests.swift",
+              "function": "notchVolumeHUDStaysOffEvenWhenTheSwitchReadsOn"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SystemHUDTests.swift",
+              "function": "brightnessHUDStillFollowsItsSwitch"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SystemHUDTests.swift",
+              "function": "retiringTheNotchVolumeHUDTurnsAStoredOnSwitchOff"
+            }
+          ]
+        },
+        {
+          "id": "F13.volume-hud-stays-dark",
+          "check": "native-SystemHUDLiveTests",
+          "acceptance": "Presenting a volume change on the live top bar, including a forced debug volume or mute, leaves the notch dark: no light, no cue, and no steady volume mark.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/SystemHUDLiveTests.swift",
+              "function": "aVolumeChangeDoesNotOpenTheNotchHUD"
+            }
+          ]
+        },
+        {
           "id": "F13.closed-wings-notch",
           "check": "native-ClosedWingsNotchTests",
           "acceptance": "At a 220 x 38 notch the laid-out left and right wing frames and their content never intersect the centred notch rectangle for long hint, copied, track, permission, volume, mascot, music and Scribe ticker cues. Layout evidence in an owned window; not device proof.",
@@ -9844,6 +9937,10 @@
             {
               "file": "Tests/ZeusAppTests/NotchDebugAnimatorTests.swift",
               "function": "volumeHudUsesWingsSpringTiming"
+            },
+            {
+              "file": "Tests/ZeusAppTests/NotchDebugAnimatorTests.swift",
+              "function": "volumeAndMuteLeaveTheNotchDark"
             }
           ]
         },

@@ -354,6 +354,30 @@ import Testing
         #expect(!takes(960, 1000))
     }
 
+    @Test func theMusicBarTakesThePointerOnAHardwareNotchAndThePill() {
+        let music = ClosedWingsFacts(kindIsNone: false, hasLights: false, hasLiveActivity: true, extraWidth: 0, acceptsPointer: true)
+        let hardwareBody = NotchFootprintRules.bodyRect(.hardware(hardware), screenFrame: laptop, topOffset: 0, wings: music)
+        let onHardware = CGPoint(x: hardwareBody.midX, y: hardwareBody.midY)
+        #expect(NotchFootprintRules.takesMouse(.hardware(hardware), closed: true, point: onHardware, screenFrame: laptop, topOffset: 0, wings: music))
+        let pillBody = NotchFootprintRules.bodyRect(.pill, screenFrame: external, topOffset: 0, wings: music)
+        let onPill = CGPoint(x: pillBody.midX, y: pillBody.midY)
+        #expect(NotchFootprintRules.takesMouse(.pill, closed: true, point: onPill, screenFrame: external, topOffset: 0, wings: music))
+        let quiet = ClosedWingsFacts(kindIsNone: false, hasLights: false, hasLiveActivity: true, extraWidth: 0)
+        #expect(!NotchFootprintRules.takesMouse(.hardware(hardware), closed: true, point: onHardware, screenFrame: laptop, topOffset: 0, wings: quiet))
+        #expect(!NotchFootprintRules.takesMouse(.pill, closed: true, point: onPill, screenFrame: external, topOffset: 0, wings: quiet))
+    }
+
+    @Test func theMusicBarDoesNotTakeThePointerOutsideItsBody() {
+        let music = ClosedWingsFacts(kindIsNone: false, hasLights: false, hasLiveActivity: true, extraWidth: 0, acceptsPointer: true)
+        let body = NotchFootprintRules.bodyRect(.hardware(hardware), screenFrame: laptop, topOffset: 0, wings: music)
+        #expect(!NotchFootprintRules.takesMouse(.hardware(hardware), closed: true, point: CGPoint(x: body.midX, y: body.minY),
+                                                screenFrame: laptop, topOffset: 0, wings: music))
+        #expect(!NotchFootprintRules.takesMouse(.hardware(hardware), closed: true, point: CGPoint(x: body.maxX + 8, y: body.midY),
+                                                screenFrame: laptop, topOffset: 0, wings: music))
+        #expect(!NotchFootprintRules.takesMouse(.hardware(hardware), closed: false, point: CGPoint(x: body.midX, y: body.midY),
+                                                screenFrame: laptop, topOffset: 0, wings: music))
+    }
+
     @Test func theMouseIsNeverTakenForAnyOtherStateOrFootprint() {
         let inside = CGPoint(x: 960, y: 1060)
         #expect(!NotchFootprintRules.takesMouse(drawn, closed: false, point: inside, screenFrame: external, topOffset: 0, wings: nil))
