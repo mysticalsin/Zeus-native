@@ -421,6 +421,12 @@ class RequiredGateTests(unittest.TestCase):
         (self.root("release-scripts") / "test.log").write_text("Ran 100 tests in 1s\nOK\n")
         self.assert_blocked()
 
+    def test_a_short_receipt_digest_is_void(self):
+        self.update_receipt("release-scripts", lambda receipt: receipt["files"]["test.log"].update(sha256="ab" * 8))
+        result = self.evaluate()
+        self.assertEqual(result["status"], "failed", result)
+        self.assertTrue(any("soft digest is void: test.log" in error for error in result["errors"]), result)
+
     def test_zero_tests_is_not_green(self):
         native_path = self.root("app") / "native-evidence/result.json"
         original_native = native_path.read_text()
