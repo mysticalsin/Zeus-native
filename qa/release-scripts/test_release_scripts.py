@@ -39,7 +39,8 @@ elif name == "plutil":
     print(json.loads(pathlib.Path(args[-1]).read_text())["status"])
 elif name == "pgrep": sys.exit(0 if os.environ.get("APP_RUNNING") == "1" else 1)
 elif name == "mv":
-    if os.environ.get("FAIL_INSTALL") == "1" and ".zeus-install." in args[-2] and args[-2].endswith("/Zeus.app"):
+    staged = args[-2].replace("\\", "/")
+    if os.environ.get("FAIL_INSTALL") == "1" and ".zeus-install." in staged and staged.endswith("/Zeus.app"):
         sys.exit(1)
     os.execv("/bin/mv", ["mv"] + args)
 elif name == "rm":

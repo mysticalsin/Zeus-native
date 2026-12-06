@@ -22,7 +22,10 @@ REQUIRED = {
     "extension": ("install", "typecheck", "test", "build"),
     "release-scripts": ("test",),
     "feature-map": ("map",),
+    # Windows packaging path smoke. It is required evidence, not a Mac-job stand-in.
+    "windows-path-smoke": ("test",),
 }
+UNITTEST_JOBS = ("release-scripts", "windows-path-smoke")
 HEX_SHA = re.compile(r"[0-9a-f]{40}\Z")
 HEX_HASH = re.compile(r"[0-9a-f]{64}\Z")
 
@@ -50,9 +53,19 @@ def digest(path: Path) -> str:
     return value.hexdigest()
 
 
+def packaging_paths_module():
+    sibling = Path(__file__).resolve().parent
+    if str(sibling) not in sys.path:
+        sys.path.insert(0, str(sibling))
+    module = importlib.import_module("packaging_paths")
+    if Path(module.__file__).resolve() != sibling / "packaging_paths.py":
+        raise ValueError("packaging path rules are not from the current checkout")
+    return module
+
+
 def artifact(root: Path, relative: str) -> Path:
-    if not isinstance(relative, str) or not relative:
-        raise ValueError("artifact path is missing")
+    # Reject drive, UNC, and backslash names before Path: on Linux those are not absolute.
+    packaging_paths_module().receipt_relative(relative)
     path = Path(relative)
     if path.is_absolute() or any(part in (".", "..") for part in path.parts):
         raise ValueError("artifact path escapes its receipt")
@@ -80,6 +93,7 @@ def positive_test_count(job: str, path: Path) -> int:
         "app": (r"Test run with (\d+) tests?(?: in \d+ suites?)? passed", r"Executed (\d+) tests?, with 0 failures"),
         "extension": (r"^[#ℹ] tests (\d+)\s*$",),
         "release-scripts": (r"^Ran (\d+) tests? in ",),
+        "windows-path-smoke": (r"^Ran (\d+) tests? in ",),
     }
     maximum = 0
     node_summary = {}
@@ -92,9 +106,9 @@ def positive_test_count(job: str, path: Path) -> int:
                 value = re.match(r"^[#ℹ] (tests|pass|fail|cancelled|skipped|todo) (\d+)\s*$", line)
                 if value:
                     node_summary[value[1]] = int(value[2])
-            if job == "release-scripts":
+            if job in UNITTEST_JOBS:
                 if re.match(r"^FAILED\b|^OK \(skipped=", line):
-                    raise ValueError("release-script tests failed or were skipped")
+                    raise ValueError(f"{job} tests failed or were skipped")
                 unittest_ok = unittest_ok or line.strip() == "OK"
             for pattern in patterns[job]:
                 match = re.search(pattern, line)
@@ -103,8 +117,8 @@ def positive_test_count(job: str, path: Path) -> int:
     if job == "extension":
         if set(node_summary) != {"tests", "pass", "fail", "cancelled", "skipped", "todo"} or node_summary["pass"] != node_summary["tests"] or any(node_summary[key] != 0 for key in ("fail", "cancelled", "skipped", "todo")):
             raise ValueError("extension test summary is missing, failed, cancelled or skipped")
-    if job == "release-scripts" and not unittest_ok:
-        raise ValueError("release-script tests have no successful terminal summary")
+    if job in UNITTEST_JOBS and not unittest_ok:
+        raise ValueError(f"{job} tests have no successful terminal summary")
     return maximum
 
 
