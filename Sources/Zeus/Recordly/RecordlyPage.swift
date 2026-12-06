@@ -238,12 +238,14 @@ private struct RecordlyCapture: View {
         RecordlyFitOrScroll(minimumHeight: RecordlyRecordLayout.minimumHeight, resetToken: navigation.openCount) {
             ZStack(alignment: .topLeading) {
                 if let intent = navigation.detailSource {
-                    RecordlyDetail(recordly: recordly, topBar: topBar, intent: intent) { navigation.back() }
+                    RecordlyDetail(recordly: recordly, topBar: topBar, intent: intent,
+                                   localScreenPreviewID: navigation.localScreenPreviewID) { navigation.back() }
                         // A new identity per open: the setup screen always starts at its top.
                         .id(navigation.openCount)
                         .transition(RecordlyPush.detail(reduceMotion: reduceMotion))
                 } else {
-                    RecordlyGrid(recordly: recordly, topBar: topBar, entrance: !entranceDone) { intent, count in
+                    RecordlyGrid(recordly: recordly, topBar: topBar, entrance: !entranceDone,
+                                 onMonitor: showSelectedMonitor) { intent, count in
                         click(intent, count: count)
                     }
                     .transition(RecordlyPush.grid(reduceMotion: reduceMotion))
@@ -265,6 +267,15 @@ private struct RecordlyCapture: View {
 
     private func reconcile() {
         navigation.reconcile(sourceAvailable: detailSourceAvailable, capturing: !recordly.canChooseSource, editor: false)
+    }
+
+    private func showSelectedMonitor() {
+        let displayID: UInt32? = switch recordly.selectionIntent {
+        case .display(let id): id
+        default: recordly.displays.first(where: \.isMain)?.id ?? recordly.displays.first?.id
+        }
+        guard let displayID else { return }
+        click(.display(id: displayID), count: 1)
     }
 
     private func click(_ intent: RecordlySourceSelection.SelectionIntent, count: Int) {
@@ -402,12 +413,13 @@ private struct RecordlyGrid: View {
     let recordly: RecordlyController
     let topBar: TopBarModel
     let entrance: Bool
+    let onMonitor: () -> Void
     let onClick: (RecordlySourceSelection.SelectionIntent, Int) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: RecordlyRecordLayout.sectionGap) {
             HStack(spacing: 10) {
-                RecordlySourceSwitcher(recordly: recordly)
+                RecordlySourceSwitcher(recordly: recordly, onMonitor: onMonitor)
                 Spacer(minLength: 8)
                 if !recordly.screenRecordingGranted {
                     RecordlyPermissionPill(recordly: recordly, compact: false).transition(.opacity)
@@ -490,6 +502,7 @@ private struct RecordlySideColumn: View {
 
 private struct RecordlySourceSwitcher: View {
     let recordly: RecordlyController
+    let onMonitor: () -> Void
     @Namespace private var selection
     private var reduceMotion: Bool { Motion.reduced }
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -529,6 +542,7 @@ private struct RecordlySourceSwitcher: View {
         return Button {
             recordly.selectSourceKind(kind)
             Task { await recordly.loadSourceCatalog() }
+            if kind == .display { onMonitor() }
         } label: {
             HStack(spacing: 5) {
                 Image(systemName: Self.symbol(kind)).font(.system(size: 11, weight: .semibold))
@@ -548,10 +562,11 @@ private struct RecordlySourceSwitcher: View {
         .buttonStyle(.plain)
         .disabled(!enabled)
         .opacity(available ? (enabled || selected ? 1 : 0.6) : 0.4)
-        .help(available ? "" : "Area recording isn't available yet.")
+        .help(kind == .display ? "Show a preview of this Mac's screen" : (available ? "" : "Area recording isn't available yet."))
         .accessibilityLabel(Self.title(kind))
-        .accessibilityHint(available ? "" : "Not available yet")
+        .accessibilityHint(kind == .display ? "Shows a local preview of this Mac's screen" : (available ? "" : "Not available yet"))
         .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier(kind == .display ? "record.monitor" : "record.source.\(kind.rawValue)")
     }
 }
 
@@ -773,6 +788,7 @@ private struct RecordlyDetail: View {
     let recordly: RecordlyController
     let topBar: TopBarModel
     let intent: RecordlySourceSelection.SelectionIntent
+    let localScreenPreviewID: UInt32?
     let onBack: () -> Void
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
@@ -859,14 +875,22 @@ private struct RecordlyDetail: View {
     private var preview: some View {
         switch intent {
         case .display:
+            let displayName = display.map { RecordlyDisplayChoice.title($0.0, position: $0.1) } ?? "Display"
             if recordly.isSelected(intent), let thumbnail = recordly.thumbnail {
                 Color.clear
                     .overlay { Image(decorative: thumbnail, scale: 1).resizable().scaledToFill() }
                     .clipped()
-                    .accessibilityHidden(true)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Screen preview, \(displayName)")
+                    .accessibilityIdentifier("record.screenPreview")
             } else {
-                placeholder(symbol: "display", title: display.map { RecordlyDisplayChoice.title($0.0, position: $0.1) } ?? "Display",
-                            detail: display.map { RecordlyDisplayChoice.size($0.0) })
+                let status = localScreenPreviewID != nil
+                    ? (recordly.screenRecordingGranted ? "Refreshing this display." : "No still until Screen Recording is on.")
+                    : display.map { RecordlyDisplayChoice.size($0.0) }
+                placeholder(symbol: "display", title: displayName, detail: status)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel("Screen preview, \(displayName)")
+                    .accessibilityIdentifier("record.screenPreview")
             }
         case .window:
             placeholder(symbol: "macwindow", title: windowTitle, detail: windowOwner)
@@ -1053,11 +1077,12 @@ private struct RecordlyDisplayDiagram: View {
             let bounds = CGSize(width: max(1, proxy.size.width - inset * 2), height: max(1, proxy.size.height - inset * 2))
             let displays = recordly.displays
             let tiles = RecordlyDisplayChoice.arrangement(displays, in: bounds, gap: displays.count > 1 ? 6 : 0)
-            if displays.isEmpty {
-                Text("No displays found.").font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudSecondary)
-                    .frame(width: proxy.size.width, height: proxy.size.height)
-            }
             ZStack(alignment: .topLeading) {
+                Color.clear
+                if displays.isEmpty {
+                    Text("No displays found.").font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudSecondary)
+                        .frame(width: proxy.size.width, height: proxy.size.height)
+                }
                 ForEach(Array(displays.enumerated()), id: \.element.id) { index, display in
                     if let tile = tiles.first(where: { $0.id == display.id }) {
                         let intent = RecordlySourceSelection.SelectionIntent.display(id: display.id)
@@ -1071,6 +1096,7 @@ private struct RecordlyDisplayDiagram: View {
                     }
                 }
             }
+            .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
         }
     }
 }
@@ -1090,11 +1116,11 @@ private struct RecordlyDisplayTile: View {
         Button { action(RecordlyClick.count()) } label: { tile }
             .buttonStyle(.plain)
             .onHover { hovering = $0 }
-            .help("Click to choose, double-click to set up this display")
+            .help("Click to preview this display")
             .accessibilityLabel(RecordlyDisplayChoice.spokenLabel(display, position: position))
-            .accessibilityHint("Double-click to open its recording setup")
+            .accessibilityHint("Shows a preview of this display")
             .accessibilityAddTraits(selected ? .isSelected : [])
-            .accessibilityAction(named: "Open setup") { action(2) }
+            .accessibilityAction(named: "Show preview") { action(1) }
             .accessibilityIdentifier("record.source.display.\(position + 1)")
     }
 

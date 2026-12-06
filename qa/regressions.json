@@ -9867,6 +9867,55 @@
         "file": "Tests/ZeusCoreTests/SystemHUDTests.swift",
         "function": "notchVolumeHUDStaysOffEvenWhenTheSwitchReadsOn"
       }
+    },
+    {
+      "id": "REG-1427",
+      "failure": "Clicking a monitor in the Record top bar no longer showed a local still of that screen.",
+      "features": [
+        "F08"
+      ],
+      "check": "portable-recordly-geometry",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/RecordlyMonitorPreviewTests.swift",
+        "function": "monitorClickShowsThatDisplaysLocalStill"
+      }
+    },
+    {
+      "id": "REG-1428",
+      "failure": "The Settings gear and Close button were pushed outside the open notch, so they did not appear or receive a click.",
+      "features": [
+        "F12"
+      ],
+      "check": "portable-recordly-geometry",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/TopBarHeaderChromeTests.swift",
+        "function": "settingsAndCloseStayInsideTheOpenNotch"
+      }
+    },
+    {
+      "id": "REG-1429",
+      "failure": "The monitor preview and the Settings and Close controls were present as rules but not wired to the top bar.",
+      "features": [
+        "F08",
+        "F12"
+      ],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_source_lint.py",
+        "function": "test_monitor_preview_and_header_chrome_are_wired"
+      }
+    },
+    {
+      "id": "REG-1430",
+      "failure": "On a short display the Settings window's close button sat under the notch.",
+      "features": [
+        "F12"
+      ],
+      "check": "portable-recordly-geometry",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/TopBarHeaderChromeTests.swift",
+        "function": "settingsWindowCloseStaysBelowTheNotch"
+      }
     }
   ]
 }

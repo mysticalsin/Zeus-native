@@ -3273,6 +3273,25 @@
               "function": "aChannelOutsideZeroTo255IsRefused"
             }
           ]
+        },
+        {
+          "id": "F08.monitor-preview",
+          "check": "portable-recordly-geometry",
+          "acceptance": "One click on a monitor selects that display and asks for its local screen still. A locked capture opens only the display already selected. A double click is not this rule.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/RecordlyMonitorPreviewTests.swift",
+              "function": "monitorClickShowsThatDisplaysLocalStill"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/RecordlyMonitorPreviewTests.swift",
+              "function": "monitorClickWhileChoosingIsLockedShowsOnlyTheSelectedDisplay"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/RecordlyMonitorPreviewTests.swift",
+              "function": "aDoubleClickIsNotTheMonitorPreviewRule"
+            }
+          ]
         }
       ]
     },
@@ -8392,6 +8411,21 @@
             {
               "file": "Tests/ZeusCoreTests/OpenPanelFitTests.swift",
               "function": "musicAndTheTrailingDailyPagesUseHomesGrayedPanel"
+            }
+          ]
+        },
+        {
+          "id": "F12.header-chrome",
+          "check": "portable-recordly-geometry",
+          "acceptance": "Settings and Close stay inside the open notch at a full hit size, including beside the widest earbud readout, and the Settings window's close button stays below the notch band.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/TopBarHeaderChromeTests.swift",
+              "function": "settingsAndCloseStayInsideTheOpenNotch"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TopBarHeaderChromeTests.swift",
+              "function": "settingsWindowCloseStaysBelowTheNotch"
             }
           ]
         }

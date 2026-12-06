@@ -1945,5 +1945,23 @@ class RecordPageGridLint(unittest.TestCase):
         self.assertTrue(record_page_left_the_preferred_grid(scrolling))
 
 
+class HeaderAndMonitorPreviewLint(unittest.TestCase):
+    def test_monitor_preview_and_header_chrome_are_wired(self):
+        page = (APP / "Recordly/RecordlyPage.swift").read_text(encoding="utf-8")
+        capture = page[page.index("private struct RecordlyCapture"): page.index("private struct RecordlyScroll")]
+        self.assertIn("localScreenPreviewID", capture)
+        self.assertIn("record.screenPreview", page)
+        self.assertIn("record.monitor", page)
+        navigation = (ROOT / "Sources/ZeusCore/Recordly/RecordlyRecordNavigation.swift").read_text(encoding="utf-8")
+        self.assertIn("RecordlyMonitorPreview.decide", navigation)
+        header = (APP / "TopBar/TopBarViews.swift").read_text(encoding="utf-8")
+        block = header[header.index("struct TopBarHeader"): header.index("private struct TabLabelBlur")]
+        self.assertIn("TopBarHeaderChrome.placement", block)
+        self.assertIn("topBar.openSettings()", block)
+        self.assertIn("NotchControllerBridge.dismissExplicitly()", block)
+        settings = (APP / "Settings/GlanceSettingsWindow.swift").read_text(encoding="utf-8")
+        self.assertIn("SettingsWindowPlacement.origin", settings)
+
+
 if __name__ == "__main__":
     unittest.main()

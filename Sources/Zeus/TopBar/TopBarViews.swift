@@ -288,43 +288,67 @@ struct TopBarHeader: View {
             let tabs = stripTabs
             let hasEarbuds = topBar.earbudsStatus != nil
             let metrics = TopBarHeaderChromeMetrics.resolve(hasDailyTabs: !dailyQuickTabs.isEmpty, hasEarbuds: hasEarbuds)
+            let earbudsWidth: CGFloat = hasEarbuds
+                ? (dailyQuickTabs.isEmpty ? TopBarHeaderChromeMetrics.earbudsCapWide : TopBarHeaderChromeMetrics.earbudsCap)
+                : 0
+            let placement = TopBarHeaderChrome.placement(
+                contentWidth: TopBarHeaderChromeMetrics.openContentWidth,
+                button: metrics.circle,
+                buttonSpacing: metrics.circleGap,
+                clusterGap: metrics.outerGap,
+                accessoryWidth: earbudsWidth)
             HStack(spacing: metrics.outerGap) {
-                iconStrip(tabs)
+                iconStrip(tabs, maxWidth: placement.capsuleMaxWidth)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 if let earbuds = topBar.earbudsStatus {
-                    earbudsChip(earbuds, maxWidth: dailyQuickTabs.isEmpty ? TopBarHeaderChromeMetrics.earbudsCapWide : TopBarHeaderChromeMetrics.earbudsCap)
+                    earbudsChip(earbuds, maxWidth: earbudsWidth)
                 }
                 controlCluster(metrics)
             }
-            .frame(height: GlanceTopBar.tabRowHeight)
+            .frame(width: placement.contentWidth, height: GlanceTopBar.tabRowHeight, alignment: .leading)
             // N9 (parity/N9-glance-switch): new label appears at once; pill slides about 3 frames later
             // (~50 ms) and settles by about 420 ms. Labels use a blur-out removal, not a shared spring.
             .animation(nil, value: topBar.selectedTab)
         }
     }
 
-    /// The capsule fills whatever width the header leaves after the trailing controls. Icons keep
-    /// their own width; `DistributedIconStrip` puts the leftover into equal gaps. Nothing clips the
-    /// strip, so the last icon's pill and emphasis scale are not cut off.
-    private func iconStrip(_ tabs: [TopBarTab]) -> some View {
-        DistributedIconStrip {
-            ForEach(Array(tabs.enumerated()), id: \.element.id) { index, tab in
-                StripIconButton(
-                    topBar: topBar,
-                    tab: tab,
-                    index: index,
-                    count: tabs.count,
-                    countValue: count(for: tab),
-                    pill: pill)
+    /// The capsule fills the room `TopBarHeaderChrome` leaves before the trailing controls.
+    /// Icons share `DistributedIconStrip` with equal gaps when they fit, and scroll horizontally
+    /// if crowded, so Settings, Close, and More are never pushed past the open notch edge.
+    private func iconStrip(_ tabs: [TopBarTab], maxWidth: CGFloat) -> some View {
+        let innerTarget = max(0, maxWidth - 2 * GlanceTopBar.capsuleInset.width)
+        return tabScroller {
+            DistributedIconStrip(targetWidth: innerTarget) {
+                ForEach(Array(tabs.enumerated()), id: \.element.id) { index, tab in
+                    StripIconButton(
+                        topBar: topBar,
+                        tab: tab,
+                        index: index,
+                        count: tabs.count,
+                        countValue: count(for: tab),
+                        pill: pill)
+                }
             }
         }
         .padding(.horizontal, GlanceTopBar.capsuleInset.width)
         .padding(.vertical, GlanceTopBar.capsuleInset.height)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: maxWidth, alignment: .leading)
         .frame(height: GlanceTopBar.tabRowHeight)
         .background(Capsule().fill(GlanceTint.capsule))
         .overlay(Capsule().strokeBorder(GlanceTint.capsuleRim, lineWidth: 1))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Top bar tabs")
+    }
+
+    @ViewBuilder
+    private func tabScroller<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        if TopBarStyle.isSnapshot {
+            content()
+        } else {
+            ScrollView(.horizontal, showsIndicators: false) {
+                content()
+            }
+        }
     }
 
     private func earbudsChip(_ earbuds: TopBarEarbudsStatus, maxWidth: CGFloat) -> some View {
@@ -350,53 +374,43 @@ struct TopBarHeader: View {
 
     private func controlCluster(_ metrics: TopBarHeaderChromeMetrics) -> some View {
         HStack(spacing: metrics.circleGap) {
-            headerCircleButton(symbol: "gearshape", label: "Settings", hint: "Opens Zeus Settings.",
-                               identifier: "notch.settings", size: metrics.circle) {
-                topBar.openSettings()
+            ForEach(TopBarHeaderChrome.Control.allCases, id: \.rawValue) { control in
+                headerCircleButton(control, size: metrics.circle)
             }
-            headerCircleButton(symbol: "xmark", label: "Close", hint: "Closes the notch panel.",
-                               identifier: "notch.close", size: metrics.circle) {
-                NotchControllerBridge.dismissExplicitly()
-            }
-            Button { MoreMenu.show(topBar: topBar) } label: {
-                Image(systemName: "ellipsis")
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(Color.white.opacity(0.85))
-                    .frame(width: metrics.circle, height: metrics.circle)
-                    .background(Circle().fill(GlanceTint.more))
-                    .contentShape(Circle())
-            }
-            .buttonStyle(PressableStyle())
-            .help("More")
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("More")
-            .accessibilityHint("Opens a menu with settings and the Zeus pointer toggle.")
-            .accessibilityAddTraits(.isButton)
-            .accessibilityIdentifier("notch.more")
-            .accessibilityAction { MoreMenu.show(topBar: topBar) }
         }
-        .layoutPriority(1)
+        .fixedSize(horizontal: true, vertical: false)
+        .layoutPriority(2)
+        .zIndex(1)
     }
 
-    private func headerCircleButton(symbol: String, label: String, hint: String, identifier: String,
-                                    size: CGFloat = GlanceTopBar.moreSize,
-                                    action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 11, weight: .bold))
+    private func headerCircleButton(_ control: TopBarHeaderChrome.Control, size: CGFloat = GlanceTopBar.moreSize) -> some View {
+        Button { perform(control) } label: {
+            Image(systemName: control.symbol)
+                .font(.system(size: control == .more ? 12 : 11, weight: .bold))
                 .foregroundStyle(Color.white.opacity(0.85))
                 .frame(width: size, height: size)
                 .background(Circle().fill(GlanceTint.more))
                 .contentShape(Circle())
         }
         .buttonStyle(PressableStyle())
-        .help(label)
+        .help(control.title)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(label)
-        .accessibilityHint(hint)
+        .accessibilityLabel(control.title)
+        .accessibilityHint(control.hint)
         .accessibilityAddTraits(.isButton)
-        .accessibilityIdentifier(identifier)
-        .accessibilityAction { action() }
+        .accessibilityIdentifier(control.identifier)
+        .accessibilityAction { perform(control) }
+    }
+
+    private func perform(_ control: TopBarHeaderChrome.Control) {
+        switch control.command {
+        case .openSettings:
+            topBar.openSettings()
+        case .closePanel:
+            NotchControllerBridge.dismissExplicitly()
+        case .showMore:
+            MoreMenu.show(topBar: topBar)
+        }
     }
 
     /// At most fourteen tabs, in your order; the selected one always shows.
@@ -430,13 +444,25 @@ struct TopBarHeader: View {
 
 }
 
-/// Equal gaps across the capsule. An unspecified measurement stays compact (so the header still fits
-/// beside Settings, Close and More). A finite bar width spreads the icons across that width.
+/// Equal gaps across the capsule. When icons fit inside `targetWidth`, spare width is split into
+/// equal gaps even inside a horizontal `ScrollView` (which proposes `nil`). If icons overflow
+/// `targetWidth`, the strip returns its natural compact width so the scroll view can pan cleanly.
 private struct DistributedIconStrip: Layout {
+    var targetWidth: CGFloat? = nil
+
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let widths = subviews.map { $0.sizeThatFits(.unspecified).width }
         let height = subviews.map { $0.sizeThatFits(.unspecified).height }.max() ?? 0
-        let placed = TopBarIconStripLayout.distribute(slotWidths: widths, proposed: proposal.width)
+        let compact = TopBarIconStripLayout.distribute(slotWidths: widths, proposed: nil)
+        let effectiveWidth: CGFloat?
+        if let offered = proposal.width, offered.isFinite {
+            effectiveWidth = offered
+        } else if let targetWidth, targetWidth.isFinite, compact.width <= targetWidth {
+            effectiveWidth = targetWidth
+        } else {
+            effectiveWidth = nil
+        }
+        let placed = TopBarIconStripLayout.distribute(slotWidths: widths, proposed: effectiveWidth)
         return CGSize(width: placed.width, height: height)
     }
 
