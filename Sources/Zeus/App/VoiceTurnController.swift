@@ -1076,15 +1076,16 @@ final class VoiceTurnController {
             return speakInstant(local, transcript: transcript, speak: speak)
         }
         if VoiceVisualExplainRouter.handles(transcript) {
-            let words = await ScreenTextFinder.frontDisplay().map(\.text)
-            if let turn = VoiceVisualExplainRouter.plan(utterance: transcript, grounding: VoiceVisualScreenHint(words: words)) {
+            let read = await ScreenTextFinder.frontRead()
+            let hint = VoiceVisualScreenHint(words: read.boxes.map(\.text), grantedWords: read.boxes.map(\.word))
+            if let turn = VoiceVisualExplainRouter.plan(utterance: transcript, grounding: hint) {
                 return presentProtocolExplain(turn, transcript: transcript, speak: speak)
             }
         }
         if ExplainShowcase.plan(for: transcript) != nil {
-            // Already-granted capture only. `frontDisplay` returns nothing and does not prompt otherwise.
-            let words = await ScreenTextFinder.frontDisplay().map(\.text)
-            if let showcase = ExplainShowcase.plan(for: transcript, screenWords: words) {
+            // Already-granted capture only. `frontRead` returns nothing and does not prompt otherwise.
+            let read = await ScreenTextFinder.frontRead()
+            if let showcase = ExplainShowcase.plan(for: transcript, screenWords: read.boxes.map(\.text)) {
                 return presentExplain(showcase, transcript: transcript, speak: speak)
             }
         }
@@ -1629,6 +1630,7 @@ final class VoiceTurnController {
 
     /// Any explain request: the scene protocol is already built, then speech is queued in the same turn.
     private func presentProtocolExplain(_ turn: VoiceVisualExplainTurn, transcript: String, speak: Bool) -> TurnResult {
+        ZeusWindowSharing.refreshFromAppState()
         VoiceLog.log("route", "explain-protocol")
         VoiceLog.log("brain", "engine=\(turn.usedModelDraft ? "draft" : "local") model=none first_token_ms=0 done_ms=0")
         clearDrawingForNewTurn()
@@ -1677,6 +1679,7 @@ final class VoiceTurnController {
     /// spoken-only and not painted all at once. No new capture and no model request.
     /// `talk.drawOnScreen` still gates a screenshot sent to an engine. This path does not send one.
     private func presentExplain(_ plan: ExplainShowcase, transcript: String, speak: Bool) -> TurnResult {
+        ZeusWindowSharing.refreshFromAppState()
         VoiceLog.log("route", "explain-showcase")
         VoiceLog.log("brain", "engine=local model=none first_token_ms=0 done_ms=0")
         clearDrawingForNewTurn()
@@ -2215,7 +2218,9 @@ final class VoiceTurnController {
                     let tour = Walkthrough.parse(action.payload)
                     task = Task { @MainActor in
                         guard let tour else { return "I couldn't put that tour together." }
-                        WalkthroughController.shared.start(tour, screenshots: shots)
+                        let read = await ScreenTextFinder.frontRead()
+                        WalkthroughController.shared.start(tour, screenshots: shots, words: read.boxes.map(\.word),
+                                                           wordDisplay: read.display)
                         return nil
                     }
                 case .presentCard:

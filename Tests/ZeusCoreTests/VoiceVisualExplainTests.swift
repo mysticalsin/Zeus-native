@@ -56,6 +56,33 @@ import Testing
         #expect(fallback.phrases[0].text.contains("magnets"))
     }
 
+    @Test func aGrantedOCRWordMovesTheExplainRingOntoThatWord() throws {
+        let word = OCRWordBox(text: "Share", normalizedX: 0.50, normalizedY: 0.94,
+                              normalizedWidth: 0.04, normalizedHeight: 0.02, granted: true)
+        let hint = VoiceVisualScreenHint(words: ["Share"], grantedWords: [word])
+        let turned = try #require(VoiceVisualExplainRouter.plan(utterance: "explain share", grounding: hint))
+        let center = try #require(ringCenter(turned))
+        let unit = try #require(OCRWordPlacement.topLeftCenter(for: "share", words: [word]))
+        #expect(abs(center.x - unit.u * 1280) < 0.01)
+        #expect(abs(center.y - unit.v * 720) < 0.01)
+        #expect(abs(center.x - 0.34 * 1280) > 1)
+        var hidden = word
+        hidden.granted = false
+        let refused = try #require(VoiceVisualExplainRouter.plan(
+            utterance: "explain share",
+            grounding: VoiceVisualScreenHint(words: ["Share"], grantedWords: [hidden])))
+        let stayed = try #require(ringCenter(refused))
+        #expect(abs(stayed.x - 0.34 * 1280) < 0.01)
+        #expect(abs(stayed.y - 0.46 * 720) < 0.01)
+    }
+
+    private func ringCenter(_ turn: VoiceVisualExplainTurn) -> TalkDraw.Point? {
+        for mark in turn.overlay.marks {
+            if case .ring(let center, _) = mark.shape { return center }
+        }
+        return nil
+    }
+
     private func kinds(in turn: VoiceVisualExplainTurn) -> Set<VoiceVisualKind> {
         Set(turn.events.flatMap { event in
             event.cue?.ops.compactMap { op -> VoiceVisualKind? in

@@ -15,10 +15,14 @@ public struct VoiceVisualScreenHint: Equatable, Sendable {
     public var targetId: String?
     public var captureRevision: Int?
     public var words: [String]
-    public init(targetId: String? = nil, captureRevision: Int? = nil, words: [String] = []) {
+    /// OCR boxes from a capture the owner already allowed. Strings in `words` can mention a match.
+    /// Only these granted boxes move the overlay.
+    public var grantedWords: [OCRWordBox]
+    public init(targetId: String? = nil, captureRevision: Int? = nil, words: [String] = [], grantedWords: [OCRWordBox] = []) {
         self.targetId = targetId
         self.captureRevision = captureRevision
         self.words = words
+        self.grantedWords = grantedWords
     }
 }
 
@@ -64,6 +68,12 @@ public enum VoiceVisualExplainRouter {
         return drafted
     }
 
+    private static func wordCenter(utterance: String, grounding: VoiceVisualScreenHint) -> OCRUnitPoint? {
+        let key = normalize(utterance)
+        guard let topic = subject(in: key) else { return nil }
+        return OCRWordPlacement.topLeftCenter(for: topic, words: grounding.grantedWords)
+    }
+
     private static func localPlan(_ utterance: String, grounding: VoiceVisualScreenHint) -> VoiceVisualExplainTurn? {
         let key = normalize(utterance)
         guard let topic = subject(in: key) else { return nil }
@@ -75,14 +85,19 @@ public enum VoiceVisualExplainRouter {
             VoiceVisualSpokenPhrase(id: "question", text: "The card holds the question. This drawing does not prove an outcome that was not supplied."),
         ]
         let ringAnchor: VoiceVisualAnchor
+        let landed = OCRWordPlacement.topLeftCenter(for: topic, words: grounding.grantedWords)
         if let targetId = grounding.targetId, let revision = grounding.captureRevision, !targetId.isEmpty, revision >= 0 {
             ringAnchor = VoiceVisualAnchor(kind: .target, targetId: targetId, captureRevision: revision)
+        } else if let landed {
+            ringAnchor = VoiceVisualAnchor(kind: .normalized, u: landed.u, v: landed.v)
         } else {
             ringAnchor = VoiceVisualAnchor(kind: .normalized, u: 0.34, v: 0.46)
         }
+        let labelV = max(0.02, (landed?.v ?? 0.46) - 0.08)
+        let labelU = landed?.u ?? 0.34
         let objects: [(String, Int, VoiceVisualObject)] = [
             ("subject", 0, VoiceVisualObject(id: "subject-ring", revision: 1, owner: .assistant, scope: .turn, kind: .ring, anchor: ringAnchor, accessibleDescription: "Ring on the subject")),
-            ("subject", 0, VoiceVisualObject(id: "subject-label", revision: 1, owner: .assistant, scope: .turn, kind: .label, anchor: VoiceVisualAnchor(kind: .normalized, u: 0.34, v: 0.34), text: shown, accessibleDescription: shown)),
+            ("subject", 0, VoiceVisualObject(id: "subject-label", revision: 1, owner: .assistant, scope: .turn, kind: .label, anchor: VoiceVisualAnchor(kind: .normalized, u: labelU, v: labelV), text: shown, accessibleDescription: shown)),
             ("relation", 500, VoiceVisualObject(id: "relation-ink", revision: 1, owner: .assistant, scope: .turn, kind: .path, points: [VoiceVisualPoint(u: 0.28, v: 0.62), VoiceVisualPoint(u: 0.62, v: 0.48)], accessibleDescription: "Outline")),
             ("relation", 500, VoiceVisualObject(id: "relation-arrow", revision: 1, owner: .assistant, scope: .turn, kind: .arrow, points: [VoiceVisualPoint(u: 0.28, v: 0.62), VoiceVisualPoint(u: 0.62, v: 0.48)], accessibleDescription: "Arrow")),
             ("question", 1000, VoiceVisualObject(id: "question-card", revision: 1, owner: .assistant, scope: .turn, kind: .card, text: shown, accessibleDescription: "Question")),
@@ -91,7 +106,7 @@ public enum VoiceVisualExplainRouter {
             VoiceVisualEvent(sessionId: "explain", turnId: "turn", generationId: "local", sequence: index, type: .visualCue,
                               payload: .cue(VoiceVisualCue(cueId: item.0, phraseId: item.0, atMs: item.1, durationMs: 400, ops: [.upsert(item.2), .reveal(objectId: item.2.id, durationMs: 300)])))
         }
-        return finish(phrases: phrases, events: events, usedModelDraft: false)
+        return finish(phrases: phrases, events: events, usedModelDraft: false, wordCenter: landed)
     }
 
     private static func modelPlan(_ json: String, utterance: String, grounding: VoiceVisualScreenHint) -> VoiceVisualExplainTurn? {
@@ -115,7 +130,8 @@ public enum VoiceVisualExplainRouter {
             spoken = local.phrases
         }
         guard !spoken.isEmpty else { return nil }
-        return finish(phrases: spoken, events: events, usedModelDraft: true)
+        return finish(phrases: spoken, events: events, usedModelDraft: true,
+                      wordCenter: wordCenter(utterance: utterance, grounding: grounding))
     }
 
     private static func rebind(_ event: VoiceVisualEvent, grounding: VoiceVisualScreenHint) -> VoiceVisualEvent {
@@ -136,8 +152,9 @@ public enum VoiceVisualExplainRouter {
         return copy
     }
 
-    private static func finish(phrases: [VoiceVisualSpokenPhrase], events: [VoiceVisualEvent], usedModelDraft: Bool) -> VoiceVisualExplainTurn {
-        let overlay = talkDraw(events: events, phrases: phrases)
+    private static func finish(phrases: [VoiceVisualSpokenPhrase], events: [VoiceVisualEvent], usedModelDraft: Bool,
+                               wordCenter: OCRUnitPoint?) -> VoiceVisualExplainTurn {
+        let overlay = talkDraw(events: events, phrases: phrases, wordCenter: wordCenter)
         let kinds = Set(events.compactMap { event -> [VoiceVisualKind]? in
             guard let cue = event.cue else { return nil }
             return cue.ops.compactMap { if case .upsert(let object) = $0 { return object.kind }; return nil }
@@ -146,14 +163,14 @@ public enum VoiceVisualExplainRouter {
         return VoiceVisualExplainTurn(phrases: phrases, events: events, speaksWhileDrawing: draws && !phrases.isEmpty, usedModelDraft: usedModelDraft, overlay: overlay)
     }
 
-    private static func talkDraw(events: [VoiceVisualEvent], phrases: [VoiceVisualSpokenPhrase]) -> TalkDraw {
+    private static func talkDraw(events: [VoiceVisualEvent], phrases: [VoiceVisualSpokenPhrase], wordCenter: OCRUnitPoint?) -> TalkDraw {
         var marks: [TalkDraw.Mark] = []
         for event in events {
             guard let cue = event.cue else { continue }
             let beat = min(max(phrases.firstIndex { $0.id == cue.phraseId } ?? marks.count, 0), TalkDraw.maxSentenceIndex)
             for op in cue.ops {
                 guard case .upsert(let object) = op, marks.count < TalkDraw.maxMarks else { continue }
-                if let mark = mark(object, at: beat) { marks.append(mark) }
+                if let mark = mark(object, at: beat, wordCenter: wordCenter) { marks.append(mark) }
             }
         }
         if marks.isEmpty {
@@ -162,7 +179,7 @@ public enum VoiceVisualExplainRouter {
         return TalkDraw(screen: 1, marks: marks)
     }
 
-    private static func mark(_ object: VoiceVisualObject, at beat: Int) -> TalkDraw.Mark? {
+    private static func mark(_ object: VoiceVisualObject, at beat: Int, wordCenter: OCRUnitPoint?) -> TalkDraw.Mark? {
         let width = 1280.0
         let height = 720.0
         func point(_ u: Double, _ v: Double) -> TalkDraw.Point {
@@ -171,7 +188,9 @@ public enum VoiceVisualExplainRouter {
         switch object.kind {
         case .ring, .point, .frame, .highlight:
             let center: TalkDraw.Point
-            if let anchor = object.anchor, anchor.kind == .normalized, let u = anchor.u, let v = anchor.v {
+            if let wordCenter {
+                center = point(wordCenter.u, wordCenter.v)
+            } else if let anchor = object.anchor, anchor.kind == .normalized, let u = anchor.u, let v = anchor.v {
                 center = point(u, v)
             } else {
                 center = point(0.34, 0.46)

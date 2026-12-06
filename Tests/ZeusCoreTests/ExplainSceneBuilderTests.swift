@@ -124,6 +124,31 @@ import Testing
         #expect(afterColor.objects["step-2"]?.style.fill == .blue)
     }
 
+    @Test func aGrantedShareWordMovesTheSubjectHighlight() throws {
+        let word = OCRWordBox(text: "Share", normalizedX: 0.50, normalizedY: 0.94,
+                              normalizedWidth: 0.04, normalizedHeight: 0.02, granted: true)
+        let plan = try #require(ExplainSceneBuilder.plan(for: "Explain share", words: [word]))
+        let scene = try placedScene(plan)
+        let body = try #require(rect(scene, "subject-body"))
+        let card = try #require(rect(scene, "subject-card"))
+        let landing = try #require(OCRWordPlacement.explainLanding(
+            query: "share", words: [word], canvasWidth: ExplainSceneBuilder.canvas.width, canvasHeight: ExplainSceneBuilder.canvas.height))
+        #expect(abs(body.x - landing.highlight.x) < 0.01)
+        #expect(abs(body.y - landing.highlight.y) < 0.01)
+        #expect(abs(card.x - landing.card.x) < 0.01)
+        #expect(body.overlaps(card) == false)
+        #expect(plan.events[0].speech.text.contains("word read from the screen"))
+        let plain = try #require(ExplainSceneBuilder.plan(for: "Explain share"))
+        let plainBody = try #require(rect(try placedScene(plain), "subject-body"))
+        #expect(plainBody.x == 80)
+        #expect(plainBody.y == 140)
+        var hidden = word
+        hidden.granted = false
+        let stayed = try #require(ExplainSceneBuilder.plan(for: "Explain share", words: [hidden]))
+        let stayedBody = try #require(rect(try placedScene(stayed), "subject-body"))
+        #expect(stayedBody.x == 80)
+    }
+
     private func stepTexts(_ plan: ExplainScenePlan) -> [String] {
         var texts: [String] = []
         for event in plan.events {
