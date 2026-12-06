@@ -348,10 +348,34 @@ final class UltronAudioChain {
     }
 
     /// Rewinds to audio this turn still holds. False when that audio was not retained.
+    /// The player is left running only after every slice exists, so a failed cut does not stop speech.
     func seekPlayback(to seconds: Double) -> Bool {
         let point = PlaybackSeek.frame(at: seconds, sampleRate: outputSampleRate, availableFrames: retainedFrames)
         guard point.available, !retained.isEmpty else { return false }
-        let buffers = retained
+        var pieces: [AVAudioPCMBuffer] = []
+        var cursor = 0
+        for buffer in retained {
+            let frames = Int(buffer.frameLength)
+            if cursor + frames <= point.frame {
+                cursor += frames
+                continue
+            }
+            if cursor < point.frame {
+                guard let slice = Self.slice(buffer, fromFrame: point.frame - cursor) else { return false }
+                pieces.append(slice)
+            } else {
+                pieces.append(buffer)
+            }
+            cursor += frames
+        }
+        guard !pieces.isEmpty else {
+            if point.frame == retainedFrames {
+                player.stop()
+                pending.reset()
+                ledger.reset()
+            }
+            return point.frame == retainedFrames
+        }
         player.stop()
         pending.reset()
         ledger.reset()
@@ -359,22 +383,8 @@ final class UltronAudioChain {
         scheduledFrames = 0
         retainScheduledAudio = false
         defer { retainScheduledAudio = true }
-        var cursor = 0
-        for buffer in buffers {
-            let frames = Int(buffer.frameLength)
-            if cursor + frames <= point.frame {
-                cursor += frames
-                continue
-            }
-            let piece: AVAudioPCMBuffer
-            if cursor < point.frame {
-                guard let slice = Self.slice(buffer, fromFrame: point.frame - cursor) else { return false }
-                piece = slice
-            } else {
-                piece = buffer
-            }
+        for piece in pieces {
             guard schedule(piece) else { return false }
-            cursor += frames
         }
         return true
     }

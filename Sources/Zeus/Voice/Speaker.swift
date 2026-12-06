@@ -331,6 +331,7 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
 
     @discardableResult
     func seekSpeechCues(to mediaTime: Double) -> CueFrame {
+        speechCues.clock.setAudibleThrough(chain.scheduledSeconds)
         let frame = speechCues.seek(to: mediaTime)
         if chain.seekPlayback(to: mediaTime) {
             _ = speechCues.noteDeviceChange()
