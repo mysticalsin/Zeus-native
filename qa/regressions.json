@@ -9577,7 +9577,7 @@
       }
     },
     {
-      "id": "REG-1417",
+      "id": "REG-2117",
       "failure": "A phrase-timed Message Zeus outline smoothstepped for 400 ms while Reduce Motion was on, because the panel asked for the moving trim.",
       "features": ["F09"],
       "check": "portable-composer-outline",
@@ -9587,7 +9587,7 @@
       }
     },
     {
-      "id": "REG-1418",
+      "id": "REG-2118",
       "failure": "Moving the composer dropped the phrase cue, the pointer color, and follow-up retention, so the outline came back as a static red fallback.",
       "features": ["F09"],
       "check": "portable-composer-outline",
@@ -9597,7 +9597,7 @@
       }
     },
     {
-      "id": "REG-1419",
+      "id": "REG-2119",
       "failure": "The composer scene mark could cover the field, claim a send, or claim the stroke matched spoken audio.",
       "features": ["F09"],
       "check": "portable-composer-outline",
