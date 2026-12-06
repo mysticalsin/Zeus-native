@@ -9575,6 +9575,26 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1602",
+      "failure": "The open Home tab row started on the 38 pt notch, so the housing covered its top edge.",
+      "features": ["F13"],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/GlanceTopBarTests.swift",
+        "function": "theOpenHomeBarDropsAboutTwoPercentBelowTheNotch"
+      }
+    },
+    {
+      "id": "REG-1603",
+      "failure": "A selected Music or daily logo stayed a bare icon instead of Home's grey pill.",
+      "features": ["F13"],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/GlanceTopBarTests.swift",
+        "function": "musicAndDailySelectionUseTheHomePill"
+      }
     }
   ]
 }

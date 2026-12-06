@@ -145,6 +145,15 @@ public struct TopBarLayout: Codable, Equatable, Sendable {
         TopBarLayout(tabs: tabs + [.tiling].filter { !tabs.contains($0) }).defaultRowOrdered()
     }
 
+    /// Today, Music, Calendar, To-do and Weather, kept as logos in the same capsule.
+    /// A selected one uses Home's grey pill (`GlanceTint.pill`), not a bare icon.
+    public static let dailyQuick: [TopBarTab] = [.today, .music, .calendar, .todo, .weather]
+
+    /// Music and the daily logos select with the same grey pill as Home.
+    public static func dailySelectionUsesHomePill(_ tab: TopBarTab) -> Bool {
+        dailyQuick.contains(tab)
+    }
+
     /// One-time upgrade: drop To-do and the other daily-quick tabs from the saved primary row.
     /// The same top-bar capsule still surfaces Today/Music/Calendar/To-do/Weather via
     /// `dailyQuickTabs` even when they are off in Settings › Top Bar, without a duplicate checklist.

@@ -42,6 +42,33 @@ struct GlanceTopBarTests {
         #expect(Double(GlanceTopBar.cardTop) == 82)
     }
 
+    /// The open tab capsule drops about 2% of the 210 pt Home body so a 38 pt notch does not cover it.
+    /// The island stays 210 pt and flush; the cards stay at y 82.
+    @Test func theOpenHomeBarDropsAboutTwoPercentBelowTheNotch() {
+        let homeBody = GlanceTopBar.bodyHeight(home: true)
+        #expect(Double(homeBody) == 210)
+        #expect(Double(GlanceTopBar.panelSize(home: true).height) == 210)
+        #expect(GlanceTopBar.openBarDrop == 4)
+        #expect(abs(Double(GlanceTopBar.openBarDrop) / Double(homeBody) - 0.02) < 0.005)
+        #expect(GlanceTopBar.openTabRowTop == 42)
+        #expect(GlanceTopBar.openTabRowTop > 38)
+        #expect(GlanceTopBar.openTabToCardGap == 6)
+        #expect(GlanceTopBar.openTabToCardGap > 0)
+        #expect(GlanceTopBar.cardTop == 82)
+    }
+
+    /// Music and the daily logos select with Home's grey pill. A primary tab is not in that set.
+    @Test func musicAndDailySelectionUseTheHomePill() {
+        #expect(TopBarLayout.dailyQuick == [.today, .music, .calendar, .todo, .weather])
+        for tab in TopBarLayout.dailyQuick {
+            #expect(TopBarLayout.dailySelectionUsesHomePill(tab))
+        }
+        #expect(TopBarLayout.dailySelectionUsesHomePill(.music))
+        #expect(!TopBarLayout.dailySelectionUsesHomePill(.home))
+        #expect(!TopBarLayout.dailySelectionUsesHomePill(.chat))
+        #expect(!TopBarLayout.dailySelectionUsesHomePill(.reminders))
+    }
+
     @Test func rowKeepsFourteenAndTheSelectedTab() {
         let tabs = Array(1...15)
         #expect(GlanceTopBar.maxTabs == 14)

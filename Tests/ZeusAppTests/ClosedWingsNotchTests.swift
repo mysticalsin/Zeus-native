@@ -226,6 +226,7 @@ struct ClosedWingsNotchTests {
         let expected = NotchView.topBarPanelSize(barHeight: Self.notch.height, hasApproval: false, home: true,
                                                  homeStrip: TopBarModel(defaults: UserDefaults(suiteName: NSTemporaryDirectory() + "closed-wings-\(UUID().uuidString)")!).homeExtraHeight)
         #expect(abs(rect.height - expected.height) < 0.5, "the open panel kept its own height")
-        #expect(GlanceTopBar.tabRowTop >= Self.notch.height, "the tab row starts below the 38 pt bar")
+        #expect(GlanceTopBar.openTabRowTop > Self.notch.height,
+                "the open Home bar sits about 2% of the Home body below the 38 pt notch")
     }
 }

@@ -299,7 +299,14 @@ struct TopBarHeader: View {
             // One continuous capsule: primary tabs + daily logos (Today/Music/Calendar/To-do/Weather).
             HStack(spacing: mainSpacing) {
                 ForEach(rowTabs) { tab in item(tab, unselectedPadding: compactPadding) }
-                ForEach(quickTabs) { tab in quickItem(tab, width: quickWidth) }
+                ForEach(quickTabs) { tab in
+                    // Music and the daily logos take Home's grey pill (name included) when selected.
+                    if topBar.selectedTab == tab, TopBarLayout.dailySelectionUsesHomePill(tab) {
+                        item(tab, unselectedPadding: compactPadding)
+                    } else {
+                        quickItem(tab, width: quickWidth)
+                    }
+                }
             }
             .padding(.horizontal, GlanceTopBar.capsuleInset.width)
             .padding(.vertical, GlanceTopBar.capsuleInset.height)
@@ -393,8 +400,7 @@ struct TopBarHeader: View {
     /// To-do sits here with Music/Calendar/Weather so the checklist is not duplicated in the primary row.
     private var dailyQuickTabs: [TopBarTab] {
         guard !TopBarStyle.isSnapshot else { return [] }
-        let wanted: [TopBarTab] = [.today, .music, .calendar, .todo, .weather]
-        return wanted.filter { !rowTabs.contains($0) }
+        return TopBarLayout.dailyQuick.filter { !rowTabs.contains($0) }
     }
 
     private func quickItem(_ tab: TopBarTab, width: CGFloat = 24) -> some View {
