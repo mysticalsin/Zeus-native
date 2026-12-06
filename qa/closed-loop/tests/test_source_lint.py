@@ -1903,5 +1903,23 @@ class SpokenProbeChromeLint(unittest.TestCase):
         self.assertEqual(spoken_probe_offenders(kept), [])
 
 
+class MurmurMusicGrayLint(unittest.TestCase):
+    """Murmure and Music wear Home's gray card. The rule lives in ZeusCore; this sees the page call."""
+
+    def test_murmur_and_music_pages_wear_the_gray_card(self):
+        rule = (ROOT / "Sources/ZeusCore/TopBar/SelectedPanelSurface.swift").read_text(encoding="utf-8")
+        pages = (ROOT / "Sources/Zeus/TopBar/TopBarViews.swift").read_text(encoding="utf-8")
+        cards = (ROOT / "Sources/Zeus/TopBar/GlanceHomeCards.swift").read_text(encoding="utf-8")
+        self.assertIn('public static let murmur = "dictation"', rule)
+        self.assertIn('public static let music = "music"', rule)
+        self.assertIn("SelectedPanelSurface.wraps(rawTab: topBar.selectedTab.rawValue)", pages)
+        self.assertIn("struct MurmurMusicGrayPanel", pages)
+        self.assertIn("GlanceCardSurface(tint: GlanceTint.slate)", pages)
+        self.assertIn(".modifier(GlanceCardSurface(tint: tint))", cards)
+        self.assertIn("struct GlanceCardSurface", cards)
+        # Home is not wrapped a second time. The page uses wraps, not the broader gray set.
+        self.assertNotIn("SelectedPanelSurface.usesHomeGray", pages)
+
+
 if __name__ == "__main__":
     unittest.main()

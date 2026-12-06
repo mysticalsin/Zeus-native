@@ -729,6 +729,13 @@
       "scope": "Section 13 visual rules, a general ExplainSceneBuilder for arbitrary explanation requests, and Roadster fixture A as the golden regression. The builder and the fixture share ExplainScenePlayer and the same path, arrow, card, and highlight primitives. No new geometry kind, no TalkDraw fork, no URL fetch, no live provider, no SceneKit, no capture, and no hardware frame-time claim."
     },
     {
+      "id": "portable-murmur-music-gray",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "murmur-music-gray",
+      "scope": "Which open pages wear Home's gray selected card. Murmure is the dictation tab and Music is the music tab. Home is not wrapped again. Other tabs stay off. No window, playback, dictation, or device proof."
+    },
+    {
       "id": "native-ExplanationAudioTests",
       "kind": "native-fixture",
       "tier": "native-integration",
@@ -7996,6 +8003,17 @@
             }
           ],
           "id": "F13.1"
+        },
+        {
+          "id": "F13.murmur-music-gray",
+          "check": "portable-murmur-music-gray",
+          "acceptance": "Selecting Murmure or Music wears Home's gray card. Home is not wrapped a second time. Today, Calendar, To-do, Weather, and the other tabs stay on their own panels. A display title is not a tab id.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/SelectedPanelSurfaceTests.swift",
+              "function": "murmurAndMusicUseTheGraySelection"
+            }
+          ]
         },
         {
           "check": "native-OnboardingTests",

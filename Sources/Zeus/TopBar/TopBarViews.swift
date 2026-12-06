@@ -720,6 +720,22 @@ final class MoreMenuTarget: NSObject {
 
 // MARK: Pages
 
+/// Murmure and Music use Home's gray selected card. Home's own cards already draw that surface.
+/// The other tabs keep their panels. Nothing is opened or played.
+private struct MurmurMusicGrayPanel: ViewModifier {
+    var active: Bool
+
+    func body(content: Content) -> some View {
+        if active {
+            content
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .modifier(GlanceCardSurface(tint: GlanceTint.slate))
+        } else {
+            content
+        }
+    }
+}
+
 struct TopBarPage: View {
     let topBar: TopBarModel
     let agentSummary: String
@@ -773,6 +789,7 @@ struct TopBarPage: View {
             case .notifications: NotificationsPage(topBar: topBar, notifications: .shared)
             }
         }
+        .modifier(MurmurMusicGrayPanel(active: SelectedPanelSurface.wraps(rawTab: topBar.selectedTab.rawValue)))
         .frame(height: GlanceTopBar.pageHeight(home: topBar.selectedTab == .home) + (topBar.selectedTab == .home ? topBar.homeExtraHeight : 0), alignment: .top)
     }
 }
