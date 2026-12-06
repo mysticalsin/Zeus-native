@@ -243,6 +243,13 @@ GROUPS = {
         core("TopBar/ColorWords.swift"),
         tests("ColorWordsTests"),
     ),
+    # Foundation only. Whiteboard tools stamp ink on a clear buffer. No window and no paper fill.
+    "whiteboard-tools": (
+        core("Whiteboard/WhiteboardTool.swift", "Whiteboard/InkToolStyle.swift",
+             "Whiteboard/InkToolSketch.swift", "Whiteboard/WhiteboardToolRender.swift",
+             "Whiteboard/WhiteboardOverlayHarness.swift"),
+        tests("WhiteboardToolTests"),
+    ),
     "chimes": (
         core("Chime/ChimeSession.swift", "Chime/ChimeSettings.swift", "Chime/ChimeFilePathBox.swift",
              "Chime/ChimeSoundResolver.swift", "Chime/ChimeTone.swift", "Chime/ChimeFileAccess.swift", "Chime/FinishChimeGate.swift"),
