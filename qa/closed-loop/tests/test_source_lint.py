@@ -1903,5 +1903,91 @@ class SpokenProbeChromeLint(unittest.TestCase):
         self.assertEqual(spoken_probe_offenders(kept), [])
 
 
+def brace_body(text, start):
+    """The `{...}` that begins at or after `start`, including nested braces."""
+    open_at = text.index("{", start)
+    depth = 0
+    for index, char in enumerate(text[open_at:], open_at):
+        if char == "{":
+            depth += 1
+        elif char == "}":
+            depth -= 1
+            if depth == 0:
+                return text[open_at:index + 1]
+    raise ValueError("unbalanced braces")
+
+
+def property_body(text, name):
+    marker = f"var {name}"
+    return brace_body(text, text.index(marker))
+
+
+def hstack_containing(text, needle):
+    """The first HStack whose body contains `needle`."""
+    cursor = 0
+    while True:
+        at = text.index("HStack", cursor)
+        body = brace_body(text, at)
+        if needle in body:
+            return body
+        cursor = at + len("HStack")
+
+
+def accept_is_alone(row):
+    blocked = ("Deny", "Cancel", "Open", "Snooze", "Clear", "Reply", "Keep Planning", "Edit in Terminal")
+    return "Accept" in row and not any(word in row for word in blocked)
+
+
+class AlertAcceptRowLint(unittest.TestCase):
+    def test_full_alert_cards_put_accept_on_its_own_row(self):
+        capsule = (ROOT / "Sources/Zeus/Alerts/AlertViews.swift").read_text(encoding="utf-8")
+        actions = property_body(capsule, "actionRow")
+        accept = property_body(capsule, "acceptRow")
+        self.assertNotIn("Accept", actions)
+        self.assertTrue(accept_is_alone(accept))
+        self.assertIn("actionHeight: CGFloat = 140", capsule)
+        shown = capsule[capsule.index("if showActions"):capsule.index("if showActions") + 180]
+        self.assertIn("acceptRow", shown)
+
+        page = (ROOT / "Sources/Zeus/Alerts/AlertsPageViews.swift").read_text(encoding="utf-8")
+        row = page[page.index("struct AlertRow"):page.index("private struct AlertRelativeTimeText")]
+        title = hstack_containing(row, "Open")
+        self.assertNotIn("Accept", title)
+        self.assertTrue(accept_is_alone(property_body(row, "acceptRow")))
+
+        notch = (ROOT / "Sources/Zeus/Notch/NotchView.swift").read_text(encoding="utf-8")
+        edit = notch[notch.index("struct SelectionEditBody"):notch.index("private struct WorkBehindBody")]
+        self.assertNotIn("Accept", hstack_containing(edit, "Cancel"))
+        self.assertIn('OwnAcceptRow(title: "Accept"', edit)
+
+        hidden = notch[notch.index("showsAcceptWithDeny"):notch.index("else if let detail")]
+        self.assertNotIn("Accept", hstack_containing(hidden, "secondaryTitle"))
+        self.assertIn("OwnAcceptRow(title: ApprovalHiddenDetailCard.primaryTitle", hidden)
+
+        approve = hstack_containing(notch[notch.index("hasOwnActions != true"):], "Deny")
+        self.assertNotIn("Approve", approve)
+        self.assertIn('OwnAcceptRow(title: "Approve"', notch)
+
+        plan = (ROOT / "Sources/Zeus/Agents/AgentCardsUI.swift").read_text(encoding="utf-8")
+        plan_row = hstack_containing(plan, "Keep Planning")
+        self.assertNotIn("Approve Plan", plan_row)
+        self.assertLess(plan.index("Keep Planning"), plan.index("Approve Plan"))
+
+        fling = (ROOT / "Sources/Zeus/Fling/FlingPromptPanel.swift").read_text(encoding="utf-8")
+        decline = hstack_containing(fling, "canDecline: true")
+        self.assertNotIn("canDecline: false", decline)
+        self.assertNotIn("fling.prompt.save", decline)
+
+        core = (ROOT / "Sources/ZeusCore/Hub/ApprovalHiddenDetailCard.swift").read_text(encoding="utf-8")
+        self.assertIn("sharesAcceptWithSecondary = false", core)
+
+    def test_a_shared_accept_row_fails_the_check(self):
+        shared = 'HStack { NotchButton(title: "Deny") NotchButton(title: "Accept") }'
+        self.assertFalse(accept_is_alone(shared))
+        self.assertIn("Accept", hstack_containing(shared, "Deny"))
+        alone = 'HStack(spacing: 0) { AlertActionButton(title: "Accept", symbol: "checkmark", tint: accent) { } }'
+        self.assertTrue(accept_is_alone(alone))
+
+
 if __name__ == "__main__":
     unittest.main()

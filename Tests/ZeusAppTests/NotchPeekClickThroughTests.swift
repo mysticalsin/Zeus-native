@@ -216,7 +216,7 @@ import ZeusCore
         #expect(layout.hidden == 0)
         #expect(layout.moreText == nil)
         #expect(layout.rows.count == edit.diff.count)
-        #expect(layout.height == 28 + CGFloat(edit.diff.count) * (15 + 4))
+        #expect(layout.height == NotchView.selectionEditActionsHeight + CGFloat(edit.diff.count) * (15 + 4))
         #expect(NotchView.peekSize(model: editPeek(edit), footprint: notch).height == 32 + 10 + layout.height)
     }
 

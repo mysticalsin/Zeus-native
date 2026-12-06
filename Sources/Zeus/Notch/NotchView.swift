@@ -165,20 +165,23 @@ struct NotchView: View {
         var moreText: String? { hidden > 0 ? "+\(hidden) more lines" : nil }
     }
 
-    /// Room for the edit card body (rows, the more-lines line and the Accept row): the notch window below the lowest
-    /// bar position, the bar and the 10 pt gap. The card never grows past it, so Accept stays drawn and clickable.
+    /// Room for the edit card body (rows, the more-lines line, Cancel, and Accept on its own row): the notch window
+    /// below the lowest bar position, the bar and the 10 pt gap. The card never grows past it, so Accept stays drawn.
     static func selectionEditBudget(barHeight: CGFloat) -> CGFloat {
         GlanceTopBar.windowHeight - CGFloat(TopBarPosition.maximum) - barHeight - 10
     }
 
-    /// The edit card: each diff line takes up to two 15 pt lines (about 54 characters each), 4 pt apart, then the 28 pt
-    /// Accept row. Rows that would not fit the budget are left out and counted in `hidden`, with a 15 pt line saying so.
-    /// The view pins every row to `SelectionEditRow.height`, so what is drawn is what is measured here.
+    /// Cancel on one row, Accept alone on the next. The view uses the same 4 pt gap.
+    static var selectionEditActionsHeight: CGFloat { 28 + 4 + ApprovalHiddenDetailCard.acceptRowHeight }
+
+    /// The edit card: each diff line takes up to two 15 pt lines (about 54 characters each), 4 pt apart, then Cancel,
+    /// then Accept on its own row. Rows that would not fit the budget are left out and counted in `hidden`, with a
+    /// 15 pt line saying so. The view pins every row to `SelectionEditRow.height`, so what is drawn is what is measured here.
     static func selectionEditLayout(_ edit: SelectionEdit, barHeight: CGFloat) -> SelectionEditLayout {
         let budget = selectionEditBudget(barHeight: barHeight)
         let moreLine: CGFloat = 15 + 4
         var rows: [SelectionEditRow] = []
-        var height: CGFloat = 28
+        var height: CGFloat = selectionEditActionsHeight
         for (index, line) in edit.diff.enumerated() {
             let row = SelectionEditRow(line: line, textLines: min(2, max(1, (line.text.count + 2 + 53) / 54)))
             let reserve = index < edit.diff.count - 1 ? moreLine : 0
@@ -601,9 +604,9 @@ private struct SelectionEditBody: View {
             HStack(spacing: 8) {
                 Spacer()
                 NotchButton(title: "Cancel", tint: Theme.cloudSecondary, filled: false) { HandsHUD.shared.dismiss() }
-                NotchButton(title: "Accept", tint: Theme.leaf, filled: true) { HandsHUD.shared.accept() }
             }
             .frame(height: 28)
+            OwnAcceptRow(title: "Accept", tint: Theme.leaf, hint: "Applies this edit.") { HandsHUD.shared.accept() }
         }
     }
 
@@ -718,7 +721,7 @@ private struct ApprovalBody: View {
                                                            hasOwnActions: approval.detail?.hasOwnActions == true) {
                 // Rich question/plan text stays private; Accept and Deny still resolve in-app.
                 let hiddenBody = ApprovalHiddenDetailCard.body(inMeeting: MeetingState.active)
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: ApprovalHiddenDetailCard.acceptRowSpacing) {
                     Text(hiddenBody)
                         .font(.system(size: 12, weight: .medium, design: .rounded))
                         .foregroundStyle(Theme.cloudSecondary)
@@ -734,10 +737,10 @@ private struct ApprovalBody: View {
                             approval.resolve(.deny)
                         }
                         .accessibilityHint("Stops \(approval.agent) from running this.")
-                        NotchButton(title: ApprovalHiddenDetailCard.primaryTitle, tint: Theme.leaf, filled: true) {
-                            approval.resolve(.allow)
-                        }
-                        .accessibilityHint("Lets \(approval.agent) continue.")
+                    }
+                    OwnAcceptRow(title: ApprovalHiddenDetailCard.primaryTitle, tint: Theme.leaf,
+                                 hint: "Lets \(approval.agent) continue.") {
+                        approval.resolve(.allow)
                     }
                 }
             } else if let detail = approval.detail, !MeetingState.hideDetails {
@@ -771,8 +774,9 @@ private struct ApprovalBody: View {
                     // Neither button is the default: approving shouldn't be one reflexive keypress.
                     NotchButton(title: "Deny", tint: Theme.cloudSecondary, filled: false) { approval.resolve(.deny) }
                         .accessibilityHint("Stops \(approval.agent) from running this.")
-                    NotchButton(title: "Approve", tint: Theme.ember, filled: true) { approval.resolve(.allow) }
-                        .accessibilityHint("Lets \(approval.agent) run this once.")
+                }
+                OwnAcceptRow(title: "Approve", tint: Theme.ember, hint: "Lets \(approval.agent) run this once.") {
+                    approval.resolve(.allow)
                 }
             }
             HStack(spacing: 6) {
@@ -811,6 +815,23 @@ private struct StopAllButton: View {
             NotchControllerBridge.stopAll()
         }
         .accessibilityHint("Halts runs Zeus started or hooked. A pending approval stays up.")
+    }
+}
+
+/// The primary Accept or Approve control. It is the only button on its row.
+private struct OwnAcceptRow: View {
+    let title: String
+    let tint: Color
+    let hint: String
+    let action: () -> Void
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Spacer(minLength: 0)
+            NotchButton(title: title, tint: tint, filled: true, action: action)
+                .accessibilityHint(hint)
+        }
+        .frame(height: ApprovalHiddenDetailCard.acceptRowHeight)
     }
 }
 

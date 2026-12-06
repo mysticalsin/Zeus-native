@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-6951",
+      "failure": "Full alert cards put Accept on the same row as Deny, Cancel, or Reply, Open, Snooze, and Clear, so the primary action was squeezed off the card. Accept now has the row under those actions.",
+      "features": ["F08", "F13"],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_source_lint.py",
+        "function": "test_full_alert_cards_put_accept_on_its_own_row"
+      }
     }
   ]
 }

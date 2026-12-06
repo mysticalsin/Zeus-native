@@ -84,7 +84,11 @@ struct FlingPromptCard: View {
             HStack(spacing: 8) {
                 Spacer(minLength: 8)
                 button(canDecline: true)
-                if canAccept {
+            }
+            if canAccept {
+                // Accept, Codes match, Save, and Copy sit on their own row under Decline or Cancel.
+                HStack(spacing: 8) {
+                    Spacer(minLength: 8)
                     if model.askWhere, case .offer = model.kind {
                         choice("Save", .downloads, id: "fling.prompt.save")
                         choice("Copy", .clipboard, id: "fling.prompt.copy")

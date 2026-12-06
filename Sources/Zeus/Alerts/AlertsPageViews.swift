@@ -125,22 +125,26 @@ struct AlertRow: View {
     var body: some View {
         let detail = [item.subtitle, item.body].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " \u{00B7} ")
         let title = item.title.isEmpty ? notifications.appName(item.app) : item.title
-        HStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title).font(TopBarStyle.label(11.5, .medium)).foregroundStyle(Theme.cloudPrimary).lineLimit(1)
-                if !detail.isEmpty {
-                    Text(detail).font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudQuiet).lineLimit(1)
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title).font(TopBarStyle.label(11.5, .medium)).foregroundStyle(Theme.cloudPrimary).lineLimit(1)
+                    if !detail.isEmpty {
+                        Text(detail).font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudQuiet).lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 6)
+                if hovered {
+                    AlertActionButton(title: "Open", symbol: "arrow.up.forward.app.fill", tint: nil) { notifications.openApp(item.app) }
+                    AlertActionButton(title: "Clear", symbol: "xmark", tint: nil) { withAnimation { notifications.clear(item.id) } }
+                } else {
+                    AlertRelativeTimeText(date: item.date)
                 }
             }
-            Spacer(minLength: 6)
-            if hovered {
-                AlertActionButton(title: "Open", symbol: "arrow.up.forward.app.fill", tint: nil) { notifications.openApp(item.app) }
-                AlertActionButton(title: "Clear", symbol: "xmark", tint: nil) { withAnimation { notifications.clear(item.id) } }
-            } else {
-                AlertRelativeTimeText(date: item.date)
-            }
+            acceptRow
         }
         .padding(.leading, 40).padding(.trailing, 8)
+        .padding(.vertical, 4)
         .frame(minHeight: 32)
         .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.white.opacity(hovered ? 0.08 : 0)))
         .contentShape(Rectangle())
@@ -157,7 +161,19 @@ struct AlertRow: View {
         .accessibilityLabel("\(title). \(detail). \(AlertRelativeTime.text(from: item.date, now: Date()))")
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { notifications.openApp(item.app) }
+        .accessibilityAction(named: "Accept") { notifications.clear(item.id) }
         .accessibilityAction(named: "Clear") { notifications.clear(item.id) }
+    }
+
+    /// Full card: Accept is the only control on this row. It hides the alert here and leaves Notification Center alone.
+    private var acceptRow: some View {
+        HStack(spacing: 0) {
+            Spacer(minLength: 0)
+            AlertActionButton(title: "Accept", symbol: "checkmark", tint: Theme.leaf) {
+                withAnimation { notifications.clear(item.id) }
+            }
+        }
+        .frame(height: ApprovalHiddenDetailCard.acceptRowHeight)
     }
 }
 

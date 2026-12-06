@@ -806,7 +806,10 @@ final class NotchController {
         let detailHeight = hiddenOwn ? ApprovalHiddenDetailCard.compactExtraHeight : (model.approval?.detail?.height ?? 0)
         let wide = (model.approval?.detail?.height ?? 0) > 0
         let peekWidth = max(footprint.layoutSize.width + 16 + 240, wide ? 520 : 440)
-        let rowOffset: CGFloat = 55 + (hiddenOwn ? 24 : (detailHeight > 0 ? detailHeight + 8 : 0)) + (hiddenOwn ? 0 : (model.approval?.previewHeight ?? 0))
+        // Accept sits on the row under Deny. Plan and question cards already include that row in their height.
+        let acceptShift: CGFloat = (hiddenOwn || model.approval?.detail?.hasOwnActions != true)
+            ? ApprovalHiddenDetailCard.acceptOwnRowExtra : 0
+        let rowOffset: CGFloat = 55 + (hiddenOwn ? 24 : (detailHeight > 0 ? detailHeight + 8 : 0)) + (hiddenOwn ? 0 : (model.approval?.previewHeight ?? 0)) + acceptShift
         return CGPoint(x: anchorFrame(screen).midX + peekWidth / 2 - 60, y: screen.frame.maxY - topOffset - max(footprint.layoutSize.height, 30) - rowOffset)
     }
 
