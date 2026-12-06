@@ -54,6 +54,121 @@ import Testing
         let fallback = try #require(VoiceVisualExplainRouter.plan(utterance: "explain magnets", modelJSON: broken))
         #expect(fallback.usedModelDraft == false)
         #expect(fallback.phrases[0].text.contains("magnets"))
+        #expect(kinds(in: turned).isSuperset(of: [.ring, .arrow, .path, .card]))
+    }
+
+    @Test func aNonFixtureExplainSchedulesCuesAndMarksOnThePlaybackClock() throws {
+        let bread = try #require(VoiceVisualExplainRouter.plan(utterance: "explain how bread rises"))
+        let tides = try #require(VoiceVisualExplainRouter.plan(utterance: "what are ocean tides"))
+        let spoken = (bread.phrases + tides.phrases).map(\.text).joined(separator: " ")
+        #expect(!spoken.lowercased().contains("roadster"))
+        #expect(!spoken.lowercased().contains("tesla"))
+        #expect(!spoken.contains("Message Zeus"))
+        #expect(bread.speaksWhileDrawing)
+        #expect(tides.speaksWhileDrawing)
+        #expect(bread.phrases[0].text.contains("bread rises"))
+        #expect(tides.phrases[0].text.contains("ocean tides"))
+        #expect(bread.phrases[0].text != tides.phrases[0].text)
+        #expect(bread.events.compactMap(\.cue).allSatisfy { $0.atMs == 0 })
+        #expect(kinds(in: bread).isSuperset(of: [.ring, .arrow, .path, .card, .label]))
+        #expect(Set(bread.overlay.marks.map(shapeName)).isSuperset(of: ["ring", "arrow", "ink", "card"]))
+        #expect(bread.overlay.marks.count > 1)
+        #expect(!bread.events.contains { event in
+            event.cue?.ops.contains { op in
+                if case .upsert(let object) = op {
+                    return object.id == VoiceVisualRoadsterFixture.thrustId || object.id == "composer-pill"
+                }
+                return false
+            } ?? false
+        })
+
+        var clocked = try VoiceVisualExplainScheduler.schedule(bread, sampleCounts: [9_600, 4_800, 12_800], generationId: "bread-clock")
+        let other = try VoiceVisualExplainScheduler.schedule(bread, sampleCounts: [3_200, 3_200, 3_200], generationId: "bread-other")
+        for cue in clocked.events.compactMap(\.cue) {
+            let span = try #require(clocked.spans.first { $0.id == cue.phraseId })
+            #expect(cue.atMs == clocked.clock.milliseconds(for: span.startSample))
+        }
+        let relationAt = try #require(clocked.cues(for: "relation").first?.atMs)
+        let otherRelation = try #require(other.cues(for: "relation").first?.atMs)
+        #expect(relationAt == clocked.clock.milliseconds(for: 9_600))
+        #expect(relationAt != 500)
+        #expect(relationAt != otherRelation)
+        #expect(clocked.timing(for: "subject") == .due(onsetErrorMs: 0))
+        #expect(clocked.timing(for: "relation") == .waiting)
+        #expect(Set(clocked.visibleMarks().map(\.at)) == [0])
+        #expect(Set(clocked.visibleMarks().map(shapeName)).isSuperset(of: ["ring"]))
+        #expect(!clocked.visibleMarks().map(shapeName).contains("arrow"))
+        #expect(!clocked.visibleMarks().map(shapeName).contains("ink"))
+
+        clocked.clock.advance(samples: 9_600)
+        #expect(clocked.timing(for: "relation") == .due(onsetErrorMs: 0))
+        #expect(clocked.timing(for: "subject") == .late(latenessMs: 200))
+        #expect(Set(clocked.visibleMarks().map(\.at)) == [0, 1])
+        #expect(Set(clocked.marks(for: "relation").map(shapeName)).isSuperset(of: ["arrow", "ink"]))
+        #expect(!clocked.visibleMarks().contains { $0.at == 2 })
+
+        clocked.clock.pause()
+        let held = clocked.visibleMarks()
+        clocked.clock.advance(samples: 4_800)
+        #expect(clocked.visibleMarks() == held)
+        #expect(clocked.timing(for: "question") == .waiting)
+        clocked.clock.resume()
+        clocked.clock.advance(samples: 4_800)
+        #expect(clocked.timing(for: "question") == .due(onsetErrorMs: 0))
+        #expect(Set(clocked.visibleMarks().map(shapeName)).isSuperset(of: ["ring", "arrow", "ink", "card"]))
+        #expect(clocked.visibleMarks().contains { $0.at == 2 })
+
+        var early = try VoiceVisualExplainScheduler.schedule(bread, sampleCounts: [9_600, 4_800, 12_800], generationId: "bread-cancel")
+        early.clock.advance(samples: 9_600)
+        early.clock.cancelGeneration()
+        #expect(early.timing(for: "question") == .dropped)
+        #expect(early.visibleMarks().contains { $0.at == 1 })
+        #expect(!early.visibleMarks().contains { $0.at == 2 })
+        early.clock.advance(samples: 12_800)
+        #expect(!early.visibleMarks().contains { $0.at == 2 })
+
+        var tideClock = try VoiceVisualExplainScheduler.schedule(tides, sampleCounts: [4_000, 4_000, 4_000], generationId: "tide-clock")
+        #expect(tideClock.phrases[0].text.contains("ocean tides"))
+        #expect(tideClock.cues(for: "relation").first?.atMs == tideClock.clock.milliseconds(for: 4_000))
+        tideClock.clock.advance(samples: 4_000)
+        #expect(tideClock.timing(for: "relation") == .due(onsetErrorMs: 0))
+        #expect(Set(tideClock.marks(for: "relation").map(shapeName)).isSuperset(of: ["arrow", "ink"]))
+
+        let ringOnly = """
+        [{"v":1,"sessionId":"s1","turnId":"t1","generationId":"g1","seq":0,"type":"textSegment","payload":{"text":"Yeast lifts dough.","phraseId":"subject"}},{"v":1,"sessionId":"s1","turnId":"t1","generationId":"g1","seq":1,"type":"textSegment","payload":{"text":"Gas stays in the crumb.","phraseId":"later"}},{"v":1,"sessionId":"s1","turnId":"t1","generationId":"g1","seq":2,"type":"visualCue","payload":{"cueId":"subject","phraseId":"subject","clock":"turnAudioMs","atMs":20,"durationMs":300,"ops":[{"op":"upsert","object":{"id":"yeast-ring","revision":1,"owner":"assistant","scope":"turn","kind":"ring","anchor":{"kind":"normalized","u":0.4,"v":0.4}}}]}}]
+        """
+        let thin = try #require(VoiceVisualExplainRouter.plan(utterance: "explain how dough rises", modelJSON: ringOnly))
+        #expect(thin.usedModelDraft)
+        #expect(thin.speaksWhileDrawing)
+        #expect(kinds(in: thin).isSuperset(of: [.ring, .arrow, .path, .card]))
+        #expect(!thin.phrases.map(\.text).joined(separator: " ").lowercased().contains("roadster"))
+        var thinClock = try VoiceVisualExplainScheduler.schedule(thin, sampleCounts: [9_600, 6_400], generationId: "dough-clock")
+        let yeast = try #require(thinClock.cues(for: "subject").first { cue in
+            cue.ops.contains { if case .upsert(let object) = $0 { return object.id == "yeast-ring" }; return false }
+        })
+        #expect(yeast.atMs == thinClock.clock.milliseconds(for: 0))
+        #expect(yeast.atMs != 20)
+        #expect(Set(thinClock.visibleMarks().map(shapeName)) == ["ring"])
+        thinClock.clock.advance(samples: 9_600)
+        #expect(thinClock.timing(for: "later") == .due(onsetErrorMs: 0))
+        #expect(Set(thinClock.marks(for: "later").map(shapeName)).isSuperset(of: ["arrow", "ink", "card"]))
+        #expect(Set(thinClock.visibleMarks().map(shapeName)).isSuperset(of: ["ring", "arrow", "ink", "card"]))
+
+        #expect(throws: VoiceVisualFailure.outOfRange("sampleCount")) {
+            try VoiceVisualExplainScheduler.schedule(bread, sampleCounts: [9_600, 0, 12_800], generationId: "zero")
+        }
+        #expect(throws: VoiceVisualFailure.missingField("sampleCount")) {
+            try VoiceVisualExplainScheduler.schedule(bread, sampleCounts: [9_600], generationId: "short")
+        }
+    }
+
+    private func shapeName(_ mark: TalkDraw.Mark) -> String {
+        switch mark.shape {
+        case .ring: return "ring"
+        case .arrow: return "arrow"
+        case .ink: return "ink"
+        case .card: return "card"
+        }
     }
 
     private func kinds(in turn: VoiceVisualExplainTurn) -> Set<VoiceVisualKind> {

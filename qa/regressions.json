@@ -9607,7 +9607,6 @@
       }
     },
     {
-<<<<<<< HEAD
       "id": "REG-1101",
       "failure": "A failed Claude Code peek drew a red outline around the whole island, clipped the status word, and replaced the message with a one-line privacy stub, so the card looked broken and the body and actions were not fully shown.",
       "features": ["F13"],
@@ -9657,6 +9656,16 @@
       "guard": {
         "file": "Tests/ZeusCoreTests/SpeechCueSchedulerTests.swift",
         "function": "fixtureScriptSpeaksPhraseMarksAndFiresCuesTogether"
+      }
+    },
+    {
+      "id": "REG-1418",
+      "failure": "An arbitrary explain kept guessed cue times and could finish as voice only or a single ring. The Roadster, Message Zeus, and Tesla-fly fixtures were the paths that lined speech up with several marks. The general path now stamps cue times from the sample clock and shows the ring, arrow, ink, and card with those phrases.",
+      "features": ["F09"],
+      "check": "portable-voice-visual",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceVisualExplainTests.swift",
+        "function": "aNonFixtureExplainSchedulesCuesAndMarksOnThePlaybackClock"
       }
     }
   ]
