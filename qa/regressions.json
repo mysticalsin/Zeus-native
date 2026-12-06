@@ -9575,6 +9575,106 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1300",
+      "failure": "A Roadster fixture measurement could be reported from PlaybackClockStub.source stub-pending-voice-clock, which is not a playback timeline.",
+      "features": ["F11"],
+      "check": "portable-assistant-delivery",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
+        "function": "aStubClockCannotBecomeTheDeliveryClock"
+      }
+    },
+    {
+      "id": "REG-1301",
+      "failure": "After pull 950 landed on main, the matrix still reported the Roadster seam as an unlinked sibling and could mark those rows tested without re-running them.",
+      "features": ["F11"],
+      "check": "portable-assistant-delivery",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
+        "function": "roadsterFixtureLandedOnMainAndWasNotRerun"
+      }
+    },
+    {
+      "id": "REG-1302",
+      "failure": "The whiteboard row said no whiteboard pull existed while pulls 954, 956, and 957 were open and not on this checkout.",
+      "features": ["F11"],
+      "check": "portable-assistant-delivery",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
+        "function": "whiteboardPullsStayOffThisCheckout"
+      }
+    },
+    {
+      "id": "REG-1303",
+      "failure": "A preliminary measured parity study marked phase 8 contractTested while section 9 stayed unmeasured.",
+      "features": ["F11"],
+      "check": "portable-assistant-delivery",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
+        "function": "aPreliminaryStudyDoesNotFinishSectionNineOrPhaseEight"
+      }
+    },
+    {
+      "id": "REG-1304",
+      "failure": "A parity study without system audio consent was scored as measured. The harness does not capture audio.",
+      "features": ["F11"],
+      "check": "portable-assistant-delivery",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
+        "function": "aStudyWithoutSystemAudioConsentStaysUnmeasured"
+      }
+    },
+    {
+      "id": "REG-1305",
+      "failure": "A negative cue error passed the fake-clock budget because the p95 of the signed samples was below the limit. Early marks are absolute error. A negative acknowledgement or frame time is not a duration.",
+      "features": ["F11"],
+      "check": "portable-assistant-delivery",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
+        "function": "signedCueErrorsUseAbsoluteError"
+      }
+    },
+    {
+      "id": "REG-1306",
+      "failure": "A path of only space, or the same path on both sides, was treated as two recordings and could be scored.",
+      "features": ["F11"],
+      "check": "portable-assistant-delivery",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
+        "function": "aBlankOrIdenticalRecordingPathStaysUnmeasured"
+      }
+    },
+    {
+      "id": "REG-1307",
+      "failure": "Annotation math marked phase 8 contractTested even though the harness never opened a recording.",
+      "features": ["F11"],
+      "check": "portable-assistant-delivery",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
+        "function": "annotationMathDoesNotFinishPhaseEight"
+      }
+    },
+    {
+      "id": "REG-1308",
+      "failure": "A passed check whose host named both Ubuntu and Mac, or Linux and Totos, was reported as a Linux pass.",
+      "features": ["F11"],
+      "check": "portable-assistant-delivery",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
+        "function": "aLinuxPassDoesNotNameMacOrTotos"
+      }
+    },
+    {
+      "id": "REG-1309",
+      "failure": "A blank beat id or a negative onset became a paired measurement.",
+      "features": ["F11"],
+      "check": "portable-assistant-delivery",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
+        "function": "aBlankBeatIdIsNotAPairedMeasurement"
+      }
     }
   ]
 }
