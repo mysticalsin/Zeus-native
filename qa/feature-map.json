@@ -453,6 +453,13 @@
       "scope": "Hex, rgb, hsl and SwiftUI words for a supplied color. No screen sample."
     },
     {
+      "id": "portable-assistant-guidance",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "assistant-guidance",
+      "scope": "Screenshot walkthrough verification, approval and app-control gates, scene snapshot save/load/conflict, and memory, job, routine, and result-card records. No overlay, capture, microphone, network, or live app control."
+    },
+    {
       "id": "portable-mac-utilities",
       "kind": "portable",
       "tier": "contract",
@@ -3208,6 +3215,147 @@
       "title": "Screen Buddy combined behavior",
       "obligations": [
         {
+          "id": "F09.walkthrough-verification",
+          "check": "portable-assistant-guidance",
+          "acceptance": "A screenshot walkthrough advances once after a verified action. A wrong click, scroll, window change, ambiguous control, permission denial, timeout, or disappearance does not advance. Unavailable observation asks for confirmation and does not invent a click receipt. Automation runs only after the current capture is revalidated. Each step has a text alternative, and reduced motion is immediate.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
+              "function": "verifiedActionAdvancesExactlyOnce"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
+              "function": "unavailableObservationDoesNotInventAClick"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
+              "function": "wrongScrollWindowAmbiguousPermissionTimeoutAndDisappearanceDoNotAdvance"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
+              "function": "automationRunsOnlyAfterRevalidation"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
+              "function": "aStepWithoutATextAlternativeDoesNotStart"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
+              "function": "reducedMotionAnnouncesImmediately"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
+              "function": "aPointerGuessDoesNotAdvance"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
+              "function": "unscopedAccessibilityDoesNotRun"
+            }
+          ]
+        },
+        {
+          "id": "F09.policy-approval",
+          "check": "portable-assistant-guidance",
+          "acceptance": "A quiet read does not authorize a send. Approval is bound to the revision, target, and content hash. A change requires approval again. An unknown outcome is checked before retry, and a second execution is refused. Secrets and untrusted text cannot grant permission. App and media control report absence, denial, an unsupported command, a changed state, and a playback conflict.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/PolicyEngineTests.swift",
+              "function": "aReadDoesNotAuthorizeASend"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/PolicyEngineTests.swift",
+              "function": "changedApprovalCannotExecute"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/PolicyEngineTests.swift",
+              "function": "unknownOutcomeIsCheckedBeforeRetry"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/PolicyEngineTests.swift",
+              "function": "secretsAreRefusedAndOmittedFromTheLog"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/PolicyEngineTests.swift",
+              "function": "untrustedTextCannotGrantPermission"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/PolicyEngineTests.swift",
+              "function": "appControlReportsAbsenceDenialAndConflict"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/PolicyEngineTests.swift",
+              "function": "approvalCardNamesDestinationTermsAndConsequences"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/PolicyEngineTests.swift",
+              "function": "aTimeoutOrCancelIsNotAConfirmedReceipt"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/PolicyEngineTests.swift",
+              "function": "anOversizedProposalIsRefused"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/PolicyEngineTests.swift",
+              "function": "anInjectedApprovalDoesNotAuthorizeATool"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/PolicyEngineTests.swift",
+              "function": "aRebuiltLedgerDoesNotExecuteASpentKey"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/PolicyEngineTests.swift",
+              "function": "cancelDuringExecutionChecksTheDestination"
+            }
+          ]
+        },
+        {
+          "id": "F09.scene-snapshot",
+          "check": "portable-assistant-guidance",
+          "acceptance": "A scene snapshot saves and loads by generation. A stale generation conflicts and leaves the file. A model patch keeps user-edited fields. Replay, scoped clear, and undo restore the recorded objects. An unknown schema is rejected, schema 0 migrates, and raw audio or a screenshot is stored only when retention is explicit.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/SceneSnapshotStoreTests.swift",
+              "function": "userEditWinsAModelPatch"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SceneSnapshotStoreTests.swift",
+              "function": "nonconflictingFieldsStillApply"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SceneSnapshotStoreTests.swift",
+              "function": "replayReloadsAndClearsAScope"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SceneSnapshotStoreTests.swift",
+              "function": "anUnknownSchemaIsRejected"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SceneSnapshotStoreTests.swift",
+              "function": "aStaleSaveConflicts"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SceneSnapshotStoreTests.swift",
+              "function": "rawMediaIsRefusedUnlessThePolicyAllowsIt"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SceneSnapshotStoreTests.swift",
+              "function": "aPersonCanKeepOrTakeAConflictingEdit"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SceneSnapshotStoreTests.swift",
+              "function": "aMalformedOperationIsRejected"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SceneSnapshotStoreTests.swift",
+              "function": "aSelfAssertedUserOriginDoesNotEscalateOwnerOrUserEdited"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SceneSnapshotStoreTests.swift",
+              "function": "aModelClearDoesNotRemoveUserOwnedObjects"
+            }
+          ]
+        },
+        {
           "id": "F09.buddy",
           "check": "portable-buddy",
           "acceptance": "Display moves rebase in-flight and arrived targets consistently; reduced motion reveals the full label immediately.",
@@ -5429,6 +5577,96 @@
       "id": "F10",
       "title": "Embedded memory, sources, connections and selected MCP export",
       "obligations": [
+        {
+          "id": "F10.assistant-records",
+          "check": "portable-assistant-guidance",
+          "acceptance": "Preferences go through the existing memory store. Screen text and an unapproved transcript do not become preferences. A deleted preference does not return from an older cache, and disabled memory stays out of the prompt. A job waiting on the user is not completed, and an irreversible effect is not repeated after recovery. A suggestion does nothing until it is selected. A routine schedule is not a run now, a missed slot is admitted once, and pause, change, and stop need the person to ask.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/AssistantRecordsTests.swift",
+              "function": "deletedMemoryDoesNotReturnFromCache"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantRecordsTests.swift",
+              "function": "screenTextDoesNotBecomeAPreference"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantRecordsTests.swift",
+              "function": "disabledMemoryStaysOutOfThePrompt"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantRecordsTests.swift",
+              "function": "waitingForUserIsNotCompleted"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantRecordsTests.swift",
+              "function": "aCrashDoesNotRepeatAnIrreversibleJob"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantRecordsTests.swift",
+              "function": "aSuggestionDoesNothingUntilSelected"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantRecordsTests.swift",
+              "function": "aScheduledRoutineDoesNotRunNow"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantRecordsTests.swift",
+              "function": "aMissedRoutineCatchesUpOnce"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantRecordsTests.swift",
+              "function": "aPrivacyLogDropsSecretsAndTranscripts"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantRecordsTests.swift",
+              "function": "aPreferenceCanBeInspectedEditedAndExplained"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantRecordsTests.swift",
+              "function": "aBackgroundJobCannotRestoreDeletedMemory"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantRecordsTests.swift",
+              "function": "aJobSurvivesRestartWithoutRepeatingTheSideEffect"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantRecordsTests.swift",
+              "function": "theSummaryNamesTimezoneNextRunAndMissedPolicy"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantRecordsTests.swift",
+              "function": "pauseAffectsOnlyTheNamedRoutine"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantRecordsTests.swift",
+              "function": "captureStateSaysWhetherTheMicAndScreenAreOn"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantRecordsTests.swift",
+              "function": "aTranscriptDoesNotBecomeMemory"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantRecordsTests.swift",
+              "function": "aWaitingJobStaysWaitingAfterReload"
+            }
+          ]
+        },
+        {
+          "id": "F10.routine-schedule-bridge",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "The routine bridge reads the existing RoutineSchedule for the next run and the single missed slot, including 09:00 local on both sides of the March 2026 US daylight-saving change. A disabled routine does not catch up.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/RoutineControlBridgeTests.swift",
+              "function": "routineBridgeUsesTheExistingSchedule"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/RoutineControlBridgeTests.swift",
+              "function": "aDisabledRoutineDoesNotCatchUp"
+            }
+          ]
+        },
         {
           "id": "F10.graph-controller",
           "check": "native-WikiGraphNavigationTests",

@@ -295,6 +295,17 @@ GROUPS = {
              "Connections/AIProviders.swift", "Connections/AIConnectFlow.swift"),
         tests("CLIGateTests", "GeminiPocketJarvisTests"),
     ),
+    # Foundation only. Screenshot walkthrough verification, approval gates, scene snapshots,
+    # and the memory, job, and routine records. No overlay, capture, microphone, or network.
+    "assistant-guidance": (
+        core("Walkthrough/WalkthroughMachine.swift", "Policy/PolicyEngine.swift", "Policy/ApprovalLedger.swift",
+             "Persistence/SceneSnapshotStore.swift", "Persistence/AssistantMemoryGate.swift",
+             "Persistence/AssistantJobLedger.swift", "Persistence/AssistantRoutineGate.swift",
+             "Persistence/GuidancePrivacyLog.swift",
+             "UserMemory.swift", "Intent/Utterance.swift", "Intent/WakePhrase.swift", "ZeusPaths.swift"),
+        tests("WalkthroughMachineTests", "PolicyEngineTests", "SceneSnapshotStoreTests",
+              "AssistantRecordsTests"),
+    ),
     # Optional: the Linux Foundation replaceItemAt limitation affects persistence tests here.
     "wiki": (
         core("MeetingCopilot.swift", "ZeusPaths.swift", "Scribe/ScribeCapture.swift", "Scribe/ScribeNotes.swift", "Scribe/ScribeNotesLineBox.swift",
@@ -395,6 +406,12 @@ def write_excerpts(root, group, manifest):
         text, evidence = section(CORE + "Present/CompanionMotion.swift", "private extension CGPoint {",
                                  "private extension CompanionFlight {")
         pieces.append(text)
+        manifest["excerpts"].append(evidence)
+    elif group == "assistant-guidance":
+        # WakePhrase calls ScribeCallDetection.appBundleID. The rest of that file is the scribe session.
+        text, evidence = section(CORE + "Scribe/ScribeLiveLogic.swift", "public enum ScribeCallDetection {",
+                                 "    public static func isBrowser(_ bundleID: String) -> Bool {")
+        pieces.append(text + "}\n")
         manifest["excerpts"].append(evidence)
     if pieces:
         imports = ["Foundation"]

@@ -9367,6 +9367,206 @@
       }
     },
     {
+      "id": "REG-1062",
+      "failure": "A verified walkthrough click advanced the same step twice, or a late click advanced the next step.",
+      "features": ["F09"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
+        "function": "verifiedActionAdvancesExactlyOnce"
+      }
+    },
+    {
+      "id": "REG-1063",
+      "failure": "A walkthrough with no observation invented a click receipt and advanced.",
+      "features": ["F09"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
+        "function": "unavailableObservationDoesNotInventAClick"
+      }
+    },
+    {
+      "id": "REG-1064",
+      "failure": "An approval stayed valid after the target, revision, or content changed, and the old approval could still execute.",
+      "features": ["F09"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/PolicyEngineTests.swift",
+        "function": "changedApprovalCannotExecute"
+      }
+    },
+    {
+      "id": "REG-1048",
+      "failure": "An unknown tool outcome was retried without checking a receipt, or a second execution was issued.",
+      "features": ["F09"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/PolicyEngineTests.swift",
+        "function": "unknownOutcomeIsCheckedBeforeRetry"
+      }
+    },
+    {
+      "id": "REG-1049",
+      "failure": "A model scene patch overwrote a field the user had edited.",
+      "features": ["F09"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/SceneSnapshotStoreTests.swift",
+        "function": "userEditWinsAModelPatch"
+      }
+    },
+    {
+      "id": "REG-1050",
+      "failure": "A scene snapshot save replaced a newer generation, or a load could not read the saved session.",
+      "features": ["F09"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/SceneSnapshotStoreTests.swift",
+        "function": "aStaleSaveConflicts"
+      }
+    },
+    {
+      "id": "REG-1051",
+      "failure": "A deleted preference came back from an older memory cache.",
+      "features": ["F10"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantRecordsTests.swift",
+        "function": "deletedMemoryDoesNotReturnFromCache"
+      }
+    },
+    {
+      "id": "REG-1052",
+      "failure": "A job waiting on the user was marked completed.",
+      "features": ["F10"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantRecordsTests.swift",
+        "function": "waitingForUserIsNotCompleted"
+      }
+    },
+    {
+      "id": "REG-1053",
+      "failure": "Scheduling a routine ran it immediately, or a missed slot was admitted more than once.",
+      "features": ["F10"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantRecordsTests.swift",
+        "function": "aScheduledRoutineDoesNotRunNow"
+      }
+    },
+    {
+      "id": "REG-1054",
+      "failure": "The routine bridge ignored RoutineSchedule, so the next run or the missed slot disagreed with the existing calendar, including across the daylight-saving change.",
+      "features": ["F10"],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/RoutineControlBridgeTests.swift",
+        "function": "routineBridgeUsesTheExistingSchedule"
+      }
+    },
+    {
+      "id": "REG-1055",
+      "failure": "A walkthrough treated a pointer position as a completed click.",
+      "features": ["F09"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
+        "function": "aPointerGuessDoesNotAdvance"
+      }
+    },
+    {
+      "id": "REG-1056",
+      "failure": "An approval card hid the destination, terms, or consequences, or a timeout was reported as confirmed.",
+      "features": ["F09"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/PolicyEngineTests.swift",
+        "function": "aTimeoutOrCancelIsNotAConfirmedReceipt"
+      }
+    },
+    {
+      "id": "REG-1057",
+      "failure": "A restarted job repeated an irreversible effect that had already been committed.",
+      "features": ["F10"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantRecordsTests.swift",
+        "function": "aJobSurvivesRestartWithoutRepeatingTheSideEffect"
+      }
+    },
+    {
+      "id": "REG-1058",
+      "failure": "A background job wrote a deleted preference back into memory.",
+      "features": ["F10"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantRecordsTests.swift",
+        "function": "aBackgroundJobCannotRestoreDeletedMemory"
+      }
+    },
+    {
+      "id": "REG-1059",
+      "failure": "A model tool payload that said it was already approved skipped the approval gate.",
+      "features": ["F09"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/PolicyEngineTests.swift",
+        "function": "anInjectedApprovalDoesNotAuthorizeATool"
+      }
+    },
+    {
+      "id": "REG-1061",
+      "failure": "Rebuilding the approval ledger let the same idempotency key execute again.",
+      "features": ["F09"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/PolicyEngineTests.swift",
+        "function": "aRebuiltLedgerDoesNotExecuteASpentKey"
+      }
+    },
+    {
+      "id": "REG-1060",
+      "failure": "A transcript was stored as a preference, or evicted conversation text came back from a cache.",
+      "features": ["F10"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantRecordsTests.swift",
+        "function": "aTranscriptDoesNotBecomeMemory"
+      }
+    },
+    {
+      "id": "REG-1410",
+      "failure": "A scene event that named its own origin as user became the owner and locked those fields as user-edited, and a model clear removed user-owned objects.",
+      "features": ["F09"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/SceneSnapshotStoreTests.swift",
+        "function": "aSelfAssertedUserOriginDoesNotEscalateOwnerOrUserEdited"
+      }
+    },
+    {
+      "id": "REG-1411",
+      "failure": "Cancel during an execution that had already spent its idempotency key skipped the destination check.",
+      "features": ["F09"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/PolicyEngineTests.swift",
+        "function": "cancelDuringExecutionChecksTheDestination"
+      }
+    },
+    {
+      "id": "REG-1416",
+      "failure": "A model clear or remove deleted objects the person owned when the event claimed a user origin.",
+      "features": ["F09"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/SceneSnapshotStoreTests.swift",
+        "function": "aModelClearDoesNotRemoveUserOwnedObjects"
+      }
+    },
+    {
       "id": "REG-1104",
       "failure": "Mouse-down on empty glass while a capturing whiteboard tool was armed entered drawing and stopped ignoring the mouse until the overlay was hidden or disarmed.",
       "features": ["F09"],
