@@ -198,4 +198,13 @@ import Testing
         #expect(ToggleOnLook.spoken(true) == "on")
         #expect(ToggleOnLook.spoken(false) == "off")
     }
+
+    @Test func recordGrayUsesTheMusicSelectionCapsule() {
+        // Record's selected segment uses these two. The old faint 0.16 fill is not the Music selection.
+        #expect(ToggleOnLook.fill(active: true) == 0.30)
+        #expect(ToggleOnLook.stroke(active: true) == 0.50)
+        #expect(ToggleOnLook.fill(active: true) > 0.16)
+        // Record's grayed choices and an unanswered Music mode share this weight.
+        #expect(ToggleOnLook.subduedOpacity == 0.50)
+    }
 }

@@ -50,7 +50,7 @@ public enum RecordlyVisualsBox {
                    previewInteractive: false)
         case .starting:
             Tokens(previewDim: 0.18, liveFrameOpacity: 0, ambientGlow: 0.2, buttonCorner: 0.5,
-                   showsLiveCapsule: false, showsMeters: false, showsCountdownNumeral: false,
+                   showsLiveCapsule: true, showsMeters: false, showsCountdownNumeral: false,
                    previewInteractive: false)
         case .recording:
             Tokens(previewDim: 0, liveFrameOpacity: 1, ambientGlow: 0, buttonCorner: 0.3,

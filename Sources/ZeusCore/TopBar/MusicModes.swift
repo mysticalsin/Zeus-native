@@ -209,6 +209,9 @@ public enum ToggleOnLook {
     public static let fillOpacity = 0.30
     /// The border, strong enough to separate the capsule from the dark panel.
     public static let strokeOpacity = 0.50
+    /// A Music mode the player has not answered, and a Record choice that cannot be used.
+    /// The selected Record segment uses `fill` and `stroke` instead, the same capsule as a selected Music control.
+    public static let subduedOpacity = 0.50
 
     public static func fill(active: Bool) -> Double { active ? fillOpacity : 0 }
     public static func stroke(active: Bool) -> Double { active ? strokeOpacity : 0 }

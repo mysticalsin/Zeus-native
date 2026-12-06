@@ -121,7 +121,7 @@ public enum RecordlyRecordLayout {
     public static let optionsHeight: CGFloat = 58
     public static let noticeHeight: CGFloat = 28
     public static let controlHeight: CGFloat = 58
-    /// The live capsule that replaces options and notices while capturing.
+    /// The live capsule that replaces options and notices while starting, recording, or saving.
     public static let liveCapsuleHeight: CGFloat = 100
     public static let stagePadding: CGFloat = 10
     public static let windowTileMinWidth: CGFloat = 150
@@ -153,5 +153,124 @@ public enum RecordlyRecordLayout {
 public enum RecordlyPageFit {
     public static func scrolls(offeredHeight: CGFloat, minimumHeight: CGFloat) -> Bool {
         offeredHeight > 0 && offeredHeight < minimumHeight
+    }
+}
+
+/// Words and placement for the preferred Record flow.
+///
+/// The control stays in the side column in every capture state. While a capture is running, the live
+/// capsule replaces the options and the notice slot. A saved clip opens the editor and the source
+/// navigation returns to the grid. Nothing here starts a recording or writes a file.
+public enum RecordlyCaptureChrome {
+    public enum Phase: Equatable, Sendable {
+        case idle
+        case countdown(Int)
+        case starting
+        case recording
+        case stopping
+    }
+
+    /// What the side column shows above the control.
+    public enum Column: Equatable, Sendable {
+        /// Options and the notice slot.
+        case setup
+        /// Live capsule. Starting and Saving stay quiet. Recording adds the red dot, timer, and meters.
+        case feedback
+    }
+
+    /// Where a finished capture goes.
+    public enum Result: Equatable, Sendable {
+        case capture
+        case savedEditor
+    }
+
+    public enum Press: Equatable, Sendable {
+        case start
+        case cancelCountdown
+        case cancelStart
+        case stop
+        case ignore
+    }
+
+    public static let gridIdentifier = "record.grid"
+    public static let detailIdentifier = "record.detail"
+    public static let controlIdentifier = "record.capture"
+
+    /// Starting, recording, and saving show the live capsule. Idle and the countdown keep the options.
+    public static func column(for phase: Phase) -> Column {
+        switch phase {
+        case .starting, .recording, .stopping: .feedback
+        case .idle, .countdown: .setup
+        }
+    }
+
+    public static func result(editorOpen: Bool) -> Result {
+        editorOpen ? .savedEditor : .capture
+    }
+
+    public static func headline(_ phase: Phase) -> String {
+        switch phase {
+        case .idle: "Record"
+        case .countdown(let remaining): "Starting in \(remaining)"
+        case .starting: "Starting"
+        case .recording: "Stop"
+        case .stopping: "Saving"
+        }
+    }
+
+    public static func caption(_ phase: Phase, sourceName: String?, blockedReason: String?) -> String {
+        switch phase {
+        case .idle:
+            if let blockedReason { return blockedReason }
+            return "Records \(sourceName ?? "the selected source")"
+        case .countdown: return "Press Esc or the button to cancel"
+        case .starting: return "Checking the source"
+        case .recording: return "Saves when you stop"
+        case .stopping: return "Finishing the file"
+        }
+    }
+
+    public static func spokenLabel(_ phase: Phase, idle: String = "Record", stop: String = "Stop recording") -> String {
+        switch phase {
+        case .idle: idle
+        case .countdown(let remaining): "Cancel countdown, \(remaining)"
+        case .starting: "Cancel starting the recording"
+        case .recording: stop
+        case .stopping: "Stopping, unavailable"
+        }
+    }
+
+    public static func controlEnabled(_ phase: Phase, canRecord: Bool) -> Bool {
+        switch phase {
+        case .idle: canRecord
+        case .countdown, .starting, .recording: true
+        case .stopping: false
+        }
+    }
+
+    public static func press(_ phase: Phase) -> Press {
+        switch phase {
+        case .idle: .start
+        case .countdown: .cancelCountdown
+        case .starting: .cancelStart
+        case .recording: .stop
+        case .stopping: .ignore
+        }
+    }
+}
+
+/// Red recording treatment versus the live capsule.
+///
+/// Starting shows the capsule and stays quiet: no red frame, no red dot, no meters.
+/// The red treatment is a recording that is running, or a save that follows one that started.
+/// A save that never started stays quiet, the same as Starting.
+public enum RecordlyRunningTreatment {
+    public static func showsRunning(recording: Bool, stoppingAfterStart: Bool) -> Bool {
+        recording || stoppingAfterStart
+    }
+
+    /// Starting, recording, and saving. The countdown and idle keep the options.
+    public static func showsFeedback(starting: Bool, recording: Bool, stopping: Bool) -> Bool {
+        starting || recording || stopping
     }
 }

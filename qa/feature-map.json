@@ -3190,6 +3190,37 @@
           ]
         },
         {
+          "id": "F08.capture-chrome",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "Record start, stop and saving stay distinct. Starting shows the live capsule without the red frame or meters. While a capture is running the live capsule replaces the options, and a saved clip opens the editor and returns source navigation to the grid even while the capture screen is still in the fade. The control stays in the side column. The selected Record header uses the Music selection capsule, and a grayed choice uses that same subdued weight. No capture, microphone or window.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/RecordlyRecordNavigationTests.swift",
+              "function": "startStopAndSavingStayDistinct"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/RecordlyRecordNavigationTests.swift",
+              "function": "runningReplacesOptionsWithLiveFeedback"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/RecordlyRecordNavigationTests.swift",
+              "function": "aSavedClipOpensTheEditorAndReturnsToTheGrid"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/RecordlyRecordNavigationTests.swift",
+              "function": "theEditorClosesDetailEvenWhileCaptureLooksInFlight"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/RecordlyVisualsTests.swift",
+              "function": "startingShowsTheCapsuleWithoutTheRedTreatment"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MusicModePressTests.swift",
+              "function": "recordGrayUsesTheMusicSelectionCapsule"
+            }
+          ]
+        },
+        {
           "id": "F08.color-words",
           "check": "portable-color-words",
           "acceptance": "A supplied red is hex, rgb, hsl and SwiftUI words. White and black stay neutral. A channel outside 0 to 255 is refused. No screen is read.",

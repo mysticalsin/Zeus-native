@@ -846,7 +846,7 @@ struct MusicControls: View {
         let shown = NowPlayingDisplay.visibleControls(for: topBar.nowPlaying)
         // Until the player has answered, a mode control is drawn subdued; it still takes a press.
         let known = Theme.cloudPrimary
-        let unknown = Theme.cloudSecondary.opacity(0.5)
+        let unknown = Theme.cloudSecondary.opacity(ToggleOnLook.subduedOpacity)
         let isPlaying = topBar.nowPlaying?.isPlaying == true
         HStack(spacing: 8) {
             Spacer(minLength: 0)
