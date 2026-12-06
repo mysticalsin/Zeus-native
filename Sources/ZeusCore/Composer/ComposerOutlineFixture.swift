@@ -192,6 +192,8 @@ public struct GuidancePillPlacement: Equatable, Sendable {
     public var text: String
     public var compact: Bool
     public var accessibleFallback: String
+    /// Spoken name for the pill mark. Same string as `accessibleFallback`.
+    public var accessibilityLabel: String { accessibleFallback }
     public var coversTarget: Bool
 
     public static func unplaced(displayID: Int, mock: Bool) -> GuidancePillPlacement {
