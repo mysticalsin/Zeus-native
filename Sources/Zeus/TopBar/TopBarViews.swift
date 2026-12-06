@@ -267,8 +267,67 @@ enum NotchShapeVoice {
     @MainActor static var speakShape: () -> Void = {}
 }
 
-/// Tab icons along the top of the open notch, split around the camera housing like the
-/// menu bar itself. The selected tab sits on a sliding pill.
+/// Equal gaps across one capsule. An unsettled width keeps the compact gap so the header's
+/// ideal size still fits the open body; a real width fills the capsule and still places the last icon.
+private struct TopBarEqualGapRow: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let natural = subviews.map { $0.sizeThatFits(.unspecified) }
+        let placed = TopBarOneSection.distribute(slotWidths: natural.map(\.width), proposed: proposal.width)
+        let height = natural.map(\.height).max() ?? 0
+        return CGSize(width: placed.width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let natural = subviews.map { $0.sizeThatFits(.unspecified) }
+        let placed = TopBarOneSection.distribute(slotWidths: natural.map(\.width), proposed: bounds.width)
+        for index in subviews.indices {
+            let height = natural[index].height
+            subviews[index].place(
+                at: CGPoint(x: bounds.minX + placed.origins[index], y: bounds.midY - height / 2),
+                proposal: ProposedViewSize(width: placed.slotWidths[index], height: height))
+        }
+    }
+}
+
+/// A click on a section icon grows to 1.08. Reduce Motion keeps the opacity press and does not scale.
+/// `makeBody` does not read `Motion.reduced`; the modifier does, so the setting can change live.
+private struct TopBarIconPressStyle: ButtonStyle {
+    var anchor: UnitPoint
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(configuration.isPressed ? 0.7 : 1)
+            .modifier(TopBarIconGrowEffect(pressed: configuration.isPressed, anchor: anchor))
+    }
+}
+
+private struct TopBarIconGrowEffect: ViewModifier {
+    var pressed: Bool
+    var anchor: UnitPoint
+
+    func body(content: Content) -> some View {
+        let reduced = Motion.reduced
+        content
+            .scaleEffect(TopBarClickGrow.scale(pressed: pressed, reduceMotion: reduced), anchor: anchor)
+            .animation(Motion.feedback(reduceMotion: reduced), value: pressed)
+    }
+}
+
+/// The gray selected page behind Music and the daily pages. It does not clip, and it does not wrap Home.
+private struct GraySelectionWash: ViewModifier {
+    var shown: Bool
+
+    func body(content: Content) -> some View {
+        content.background {
+            if shown {
+                RoundedRectangle(cornerRadius: GlanceTopBar.cardRadius, style: .continuous)
+                    .fill(Color(red: TopBarGraySelection.red, green: TopBarGraySelection.green, blue: TopBarGraySelection.blue))
+            }
+        }
+    }
+}
+
+/// Tab icons along the top of the open notch, in one capsule. The selected tab sits on the gray pill.
 struct TopBarHeader: View {
     let topBar: TopBarModel
     let agentCount: Int
@@ -278,29 +337,26 @@ struct TopBarHeader: View {
     @Namespace private var pill
     private var reduceMotion: Bool { Motion.reduced }
 
-    /// Glance's layout: the menu-bar row stays clear around the notch (Mini ZEUS sits left of it),
-    /// and the tabs live in one glass capsule just under it, the selected one showing its name.
-    /// Glance's tab row (TOPBAR-SPEC §3): one 34 pt capsule of mono icons on white 10 %, the
-    /// selected tab on an 80 x 28 pill with its name, plain grey counts, and only a 30 pt
-    /// "more" circle on the right. The notch row above stays empty.
+    /// One glass capsule of mono icons. Spare width is equal gaps, so the icons fill the section
+    /// instead of clustering on the left. The selected tab, including Music and the daily logos,
+    /// sits on the gray pill and shows its name. Settings, Close and More stay at the trailing edge.
     var body: some View {
         if topBar.tabEditing {
             TabEditorRow(topBar: topBar)
         } else {
+        let tabs = stripTabs
         let quickTabs = dailyQuickTabs
         let hasEarbuds = topBar.earbudsStatus != nil
         let tight = !quickTabs.isEmpty || hasEarbuds
         let crowded = !quickTabs.isEmpty && hasEarbuds
-        let mainSpacing: CGFloat = crowded ? 2 : (tight ? 3 : 5)
-        let compactPadding: CGFloat = crowded ? 3 : (tight ? 4 : 6)
-        let quickWidth: CGFloat = crowded ? 20 : 22
         let circleSize: CGFloat = crowded ? 28 : GlanceTopBar.moreSize
         HStack(spacing: crowded ? 4 : (tight ? 5 : 6)) {
-            // One continuous capsule: primary tabs + daily logos (Today/Music/Calendar/To-do/Weather).
-            HStack(spacing: mainSpacing) {
-                ForEach(rowTabs) { tab in item(tab, unselectedPadding: compactPadding) }
-                ForEach(quickTabs) { tab in quickItem(tab, width: quickWidth) }
+            TopBarEqualGapRow {
+                ForEach(Array(tabs.enumerated()), id: \.element.id) { index, tab in
+                    item(tab, index: index, count: tabs.count)
+                }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             .padding(.horizontal, GlanceTopBar.capsuleInset.width)
             .padding(.vertical, GlanceTopBar.capsuleInset.height)
             .frame(height: GlanceTopBar.tabRowHeight)
@@ -308,7 +364,6 @@ struct TopBarHeader: View {
             .overlay(Capsule().strokeBorder(GlanceTint.capsuleRim, lineWidth: 1))
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Top bar tabs")
-            Spacer(minLength: 0)
             if let earbuds = topBar.earbudsStatus {
                 HStack(spacing: 4) {
                     Image(systemName: "headphones")
@@ -357,6 +412,7 @@ struct TopBarHeader: View {
             }
         }
         .frame(height: GlanceTopBar.tabRowHeight)
+        .ownedJourneyControl("notch.tabrow")
         // N9 (parity/N9-glance-switch): new label appears at once; pill slides about 3 frames later
         // (~50 ms) and settles by about 420 ms. Labels use a blur-out removal, not a shared spring.
         .animation(nil, value: topBar.selectedTab)
@@ -393,33 +449,15 @@ struct TopBarHeader: View {
     /// To-do sits here with Music/Calendar/Weather so the checklist is not duplicated in the primary row.
     private var dailyQuickTabs: [TopBarTab] {
         guard !TopBarStyle.isSnapshot else { return [] }
-        let wanted: [TopBarTab] = [.today, .music, .calendar, .todo, .weather]
-        return wanted.filter { !rowTabs.contains($0) }
+        return TopBarGraySelection.dailyPages.filter { !rowTabs.contains($0) }
     }
 
-    private func quickItem(_ tab: TopBarTab, width: CGFloat = 24) -> some View {
-        Button {
-            topBar.selectedTab = tab
-        } label: {
-            Image(systemName: tab.symbol)
-                .font(.system(size: 12, weight: .semibold))
-                .symbolRenderingMode(.monochrome)
-                .foregroundStyle(Color.white.opacity(0.78))
-                .frame(width: width, height: GlanceTopBar.selectedPill.height)
-                .contentShape(Capsule())
-        }
-        .buttonStyle(PressableStyle())
-        .help(tab.help)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(tab.help)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityHint("Shows \(tab.title).")
-        .accessibilityIdentifier("notch.tab.\(tab.rawValue)")
-        .accessibilityAction { topBar.selectedTab = tab }
-    }
+    /// Primary tabs, then the daily logos that are not already in that row. One section, one order.
+    private var stripTabs: [TopBarTab] { rowTabs + dailyQuickTabs }
 
-    private func item(_ tab: TopBarTab, unselectedPadding: CGFloat = GlanceTopBar.tabPadding) -> some View {
+    private func item(_ tab: TopBarTab, index: Int, count: Int) -> some View {
         let selected = topBar.selectedTab == tab
+        let anchor = UnitPoint(x: TopBarGrowAnchor.forIndex(index, count: count).unitX, y: 0.5)
         return Button {
             topBar.selectedTab = tab
         } label: {
@@ -454,11 +492,11 @@ struct TopBarHeader: View {
                         .accessibilityHidden(true)
                 }
             }
-            .padding(.horizontal, selected ? 12 : unselectedPadding)
+            .padding(.horizontal, selected ? 12 : 3)
             .frame(minWidth: selected ? GlanceTopBar.selectedPill.width : nil)
             .frame(height: GlanceTopBar.selectedPill.height)
             .background {
-                if selected {
+                if selected && TopBarGraySelection.usesGrayPill(tab) {
                     Capsule().fill(GlanceTint.pill)
                         .overlay(Capsule().strokeBorder(GlanceTint.pillRim, lineWidth: 1))
                         .matchedGeometryEffect(id: "pill", in: pill, properties: reduceMotion ? [] : .frame)
@@ -468,7 +506,7 @@ struct TopBarHeader: View {
             }
             .contentShape(Capsule())
         }
-        .buttonStyle(PressableStyle())
+        .buttonStyle(TopBarIconPressStyle(anchor: anchor))
         .help(tab.help)
         // One element per tab: its name (and count), whether it is the open one, and what it does.
         // Unselected tabs draw only an icon, so the name must not come from the visible text.
@@ -724,6 +762,8 @@ struct TopBarPage: View {
     let topBar: TopBarModel
     let agentSummary: String
     let agents: AnyView
+    /// Room the page gives up so a notch drop still ends at the notch window.
+    var pageShrink: CGFloat = 0
     private var reduceMotion: Bool { Motion.reduced }
 
     var body: some View {
@@ -773,7 +813,8 @@ struct TopBarPage: View {
             case .notifications: NotificationsPage(topBar: topBar, notifications: .shared)
             }
         }
-        .frame(height: GlanceTopBar.pageHeight(home: topBar.selectedTab == .home) + (topBar.selectedTab == .home ? topBar.homeExtraHeight : 0), alignment: .top)
+        .modifier(GraySelectionWash(shown: TopBarGraySelection.showsPageWash(topBar.selectedTab)))
+        .frame(height: max(0, GlanceTopBar.pageHeight(home: topBar.selectedTab == .home) + (topBar.selectedTab == .home ? topBar.homeExtraHeight : 0) - pageShrink), alignment: .top)
     }
 }
 

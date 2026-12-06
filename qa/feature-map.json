@@ -7975,6 +7975,41 @@
               "function": "anotherSessionsChoiceLeavesThisPopupUp"
             }
           ]
+        },
+        {
+          "id": "F12.one-section-polish",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "The open top bar is one section: equal gaps fill a real width and a non-finite width still places every icon, a click grows to 1.08 while Reduce Motion stays at 1, Music and the daily pages use the gray (53, 53, 55) selection, and a hardware notch drops Home by about 2% of the display height without passing the notch window. A pill or a missing height stays on the measured row. This obligation is layout math. It is not on-screen acceptance and it is not a tip-exact pass.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/TopBarOneSectionTests.swift",
+              "function": "equalGapsFillARealBarAndTheLastIconEndsOnTheTrailingEdge"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TopBarOneSectionTests.swift",
+              "function": "anUnconstrainedOrNonFiniteWidthStaysCompactAndStillPlacesEveryIcon"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TopBarOneSectionTests.swift",
+              "function": "aClickGrowsToOnePointZeroEightAndReduceMotionStaysAtOne"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TopBarOneSectionTests.swift",
+              "function": "theFirstIconGrowsInwardAndTheLastGrowsBackIntoTheCapsule"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TopBarOneSectionTests.swift",
+              "function": "musicAndTheDailyPagesUseTheGraySelection"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TopBarOneSectionTests.swift",
+              "function": "aHardwareNotchDropsHomeByAboutTwoPercentAndThePanelStaysInTheWindow"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TopBarOneSectionTests.swift",
+              "function": "aMissingHeightOrAPillStaysFlushWithTheMeasuredRow"
+            }
+          ]
         }
       ]
     },

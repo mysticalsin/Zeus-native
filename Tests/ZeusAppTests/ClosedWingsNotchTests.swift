@@ -180,8 +180,10 @@ struct ClosedWingsNotchTests {
 
     /// The real `NotchView` in a 700 x 120 window at the 220 x 38 notch, read back: the body must hang from the top
     /// of the screen and end `belowNotch` under the hardware notch, so the bottom outline is not covered by it.
-    private func bodyFrame(presentation: NotchModel.Presentation, background: NotchBackground, cue: NotchCue?) async throws -> (CGRect, CGFloat) {
-        var result: (CGRect, CGFloat)?
+    /// The body frame, the window height, and, when the tab row was laid out, how far its top sits below the window top.
+    private func bodyFrame(presentation: NotchModel.Presentation, background: NotchBackground, cue: NotchCue?,
+                           screenHeight: CGFloat? = nil) async throws -> (CGRect, CGFloat, CGFloat?) {
+        var result: (CGRect, CGFloat, CGFloat?)?
         try await OwnedWindowJourneyLease.perform {
             let original = try OwnedWindowFixtureApplication.prepare()
             defer { OwnedWindowFixtureApplication.restore(original) }
@@ -189,7 +191,11 @@ struct ClosedWingsNotchTests {
             model.presentation = presentation
             let bar = topBar { if let cue { $0.setCueForSnapshot(cue) } }
             let registry = OwnedWindowControlRegistry()
-            let root = NotchView(model: model, topBar: bar, footprintOverride: .hardware(Self.notch),
+            let facts = screenHeight.map {
+                NotchDisplayFacts(frame: CGRect(x: 0, y: 0, width: 1512, height: $0),
+                                  safeAreaTop: Self.notch.height, leftAreaWidth: 0, rightAreaWidth: 0)
+            }
+            let root = NotchView(model: model, topBar: bar, facts: facts, footprintOverride: .hardware(Self.notch),
                                  topOffsetOverride: 0, backgroundOverride: background)
                 .environment(\.ownedWindowControlRegistry, registry)
                 .frame(width: 960, height: 400)
@@ -201,7 +207,8 @@ struct ClosedWingsNotchTests {
             defer { OwnedWindowFixtureApplication.close(window) }
             if let rect = await frame("notch.body", registry, window) {
                 let height = window.contentView?.bounds.height ?? 0
-                result = (rect, height)
+                let fromTop = await frame("notch.tabrow", registry, window).map { height - $0.maxY }
+                result = (rect, height, fromTop)
             }
         }
         return try #require(result, "no notch body frame was laid out")
@@ -211,7 +218,7 @@ struct ClosedWingsNotchTests {
     func theClosedBodyHangsFromTheTopAndEndsBelowTheHardwareNotch(background: NotchBackground) async throws {
         let cue = NotchCue.hint("Allow")
         for (name, shown) in [("idle", nil), ("wings", cue)] as [(String, NotchCue?)] {
-            let (rect, height) = try await bodyFrame(presentation: .closed, background: background, cue: shown)
+            let (rect, height, _) = try await bodyFrame(presentation: .closed, background: background, cue: shown)
             #expect(abs(height - rect.maxY) < 0.5, "\(name) \(background): the body leaves a gap at the top of the screen")
             let bottom = height - rect.minY
             #expect(bottom >= Self.notch.height + NotchClosedBodyLayout.belowNotch - 0.5,
@@ -221,11 +228,18 @@ struct ClosedWingsNotchTests {
     }
 
     @Test func theOpenPanelStaysFlushWithTheTopAndItsTabRowIsBelowTheBar() async throws {
-        let (rect, height) = try await bodyFrame(presentation: .panel, background: .transparent, cue: nil)
+        let screenHeight: CGFloat = 982
+        let (rect, height, fromTop) = try await bodyFrame(presentation: .panel, background: .transparent, cue: nil,
+                                                          screenHeight: screenHeight)
         #expect(abs(height - rect.maxY) < 0.5)
+        let strip = TopBarModel(defaults: UserDefaults(suiteName: NSTemporaryDirectory() + "closed-wings-\(UUID().uuidString)")!).homeExtraHeight
         let expected = NotchView.topBarPanelSize(barHeight: Self.notch.height, hasApproval: false, home: true,
-                                                 homeStrip: TopBarModel(defaults: UserDefaults(suiteName: NSTemporaryDirectory() + "closed-wings-\(UUID().uuidString)")!).homeExtraHeight)
-        #expect(abs(rect.height - expected.height) < 0.5, "the open panel kept its own height")
-        #expect(GlanceTopBar.tabRowTop >= Self.notch.height, "the tab row starts below the 38 pt bar")
+                                                 homeStrip: strip, screenHeight: screenHeight, notchCoversTop: true)
+        #expect(abs(rect.height - expected.height) < 0.5, "the open panel kept the dropped Home height")
+        let fit = NotchView.openFit(home: true, homeStrip: strip, hasApproval: false, approvalExtra: 0,
+                                    screenHeight: screenHeight, notchCoversTop: true)
+        #expect(fit.tabRowTop > Self.notch.height, "Home's section sits strictly under the 38 pt notch")
+        let rowTop = try #require(fromTop, "the tab row was not laid out")
+        #expect(abs(rowTop - fit.tabRowTop) < 1.5, "the tab row starts at \(rowTop), not \(fit.tabRowTop)")
     }
 }

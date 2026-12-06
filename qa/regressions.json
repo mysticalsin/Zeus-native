@@ -9575,6 +9575,56 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1164",
+      "failure": "Open top-bar icons clustered on the left and a flexible gap left the last icon short of the capsule's trailing edge.",
+      "features": ["F12"],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/TopBarOneSectionTests.swift",
+        "function": "equalGapsFillARealBarAndTheLastIconEndsOnTheTrailingEdge"
+      }
+    },
+    {
+      "id": "REG-1165",
+      "failure": "An unsettled header width stacked the top-bar icons instead of keeping a compact gap with an origin for every icon.",
+      "features": ["F12"],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/TopBarOneSectionTests.swift",
+        "function": "anUnconstrainedOrNonFiniteWidthStaysCompactAndStillPlacesEveryIcon"
+      }
+    },
+    {
+      "id": "REG-1166",
+      "failure": "A click on a top-bar icon used the shared 2% shrink, and Reduce Motion still scaled it.",
+      "features": ["F12"],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/TopBarOneSectionTests.swift",
+        "function": "aClickGrowsToOnePointZeroEightAndReduceMotionStaysAtOne"
+      }
+    },
+    {
+      "id": "REG-1167",
+      "failure": "Music and the daily pages did not use the gray selection pill, or Home was washed a second time.",
+      "features": ["F12"],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/TopBarOneSectionTests.swift",
+        "function": "musicAndTheDailyPagesUseTheGraySelection"
+      }
+    },
+    {
+      "id": "REG-1168",
+      "failure": "The open Home section started on the 38 pt housing, so the notch covered it, or the drop pushed the panel past the notch window.",
+      "features": ["F12"],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/TopBarOneSectionTests.swift",
+        "function": "aHardwareNotchDropsHomeByAboutTwoPercentAndThePanelStaysInTheWindow"
+      }
     }
   ]
 }
