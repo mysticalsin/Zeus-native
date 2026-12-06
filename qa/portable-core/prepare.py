@@ -62,6 +62,10 @@ GROUPS = {
              "Explanation/RoadsterFixture.swift", "Explanation/ExplainSceneBuilder.swift"),
         tests("RoadsterFixtureTests", "VisualPrimitiveRendererTests", "ExplainSceneBuilderTests"),
     ),
+    "tab-logo-spacing": (
+        core("TopBar/TabLogoSpacing.swift"),
+        tests("TabLogoSpacingTests"),
+    ),
     "socket-safety": (
         core("UnixSocket.swift", "PeerCredentials.swift", "PeerSigning.swift", "PeerBinaryRule.swift", "ZeusPaths.swift"),
         tests("UnixSocketSafetyTests", "PeerCredentialsTests", "PeerBinaryRuleTests", "PollingWait"),

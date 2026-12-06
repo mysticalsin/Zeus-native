@@ -267,6 +267,63 @@ enum NotchShapeVoice {
     @MainActor static var speakShape: () -> Void = {}
 }
 
+/// The selected logo, so the row can keep it when the tail does not fit.
+private struct TabLogoSelected: LayoutValueKey {
+    static let defaultValue = false
+}
+
+/// Spreads the tab logos across the capsule. The first pair keeps a wider gap than the rest.
+/// An unspecified width reports the packed row, so an unconstrained header stays within the body.
+private struct SpacedTabLogos: Layout {
+    func makeCache(subviews: Subviews) {}
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let widths = subviews.map { Double($0.sizeThatFits(.unspecified).width) }
+        let packed = TabLogoSpacing.packedWidth(widths)
+        let height = max(subviews.map { $0.sizeThatFits(.unspecified).height }.max() ?? 0, GlanceTopBar.selectedPill.height)
+        // A concrete width inside the body is the bar to fill. An unspecified or oversized
+        // probe is the packed row, so an unconstrained header does not claim the whole screen.
+        let width: CGFloat
+        if let offered = proposal.width, offered.isFinite, offered > 0, offered <= GlanceTopBar.bodyWidth {
+            width = offered
+        } else {
+            width = CGFloat(packed)
+        }
+        return CGSize(width: width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        _ = proposal
+        let widths = subviews.map { Double($0.sizeThatFits(.unspecified).width) }
+        var selected: Int?
+        for offset in subviews.indices {
+            let index = subviews.distance(from: subviews.startIndex, to: offset)
+            if subviews[offset][TabLogoSelected.self] {
+                selected = index
+                break
+            }
+        }
+        let slots = TabLogoSpacing.place(widths: widths, bar: Double(bounds.width), selected: selected)
+        var placed = Set<Int>()
+        for slot in slots {
+            let view = subviews[subviews.index(subviews.startIndex, offsetBy: slot.index)]
+            view.place(at: CGPoint(x: bounds.minX + CGFloat(slot.x), y: bounds.midY),
+                       anchor: .leading,
+                       proposal: ProposedViewSize(width: CGFloat(slot.width), height: bounds.height))
+            placed.insert(slot.index)
+        }
+        // A logo that does not fit is given no size inside the capsule. It is not parked
+        // outside the window. The clip on the row keeps a zero-size mark from painting.
+        for offset in subviews.indices {
+            let index = subviews.distance(from: subviews.startIndex, to: offset)
+            guard !placed.contains(index) else { continue }
+            subviews[offset].place(at: CGPoint(x: bounds.minX, y: bounds.midY),
+                                   anchor: .leading,
+                                   proposal: ProposedViewSize(width: 0, height: 0))
+        }
+    }
+}
+
 /// Tab icons along the top of the open notch, split around the camera housing like the
 /// menu bar itself. The selected tab sits on a sliding pill.
 struct TopBarHeader: View {
@@ -291,24 +348,34 @@ struct TopBarHeader: View {
         let hasEarbuds = topBar.earbudsStatus != nil
         let tight = !quickTabs.isEmpty || hasEarbuds
         let crowded = !quickTabs.isEmpty && hasEarbuds
-        let mainSpacing: CGFloat = crowded ? 2 : (tight ? 3 : 5)
         let compactPadding: CGFloat = crowded ? 3 : (tight ? 4 : 6)
         let quickWidth: CGFloat = crowded ? 20 : 22
         let circleSize: CGFloat = crowded ? 28 : GlanceTopBar.moreSize
         HStack(spacing: crowded ? 4 : (tight ? 5 : 6)) {
-            // One continuous capsule: primary tabs + daily logos (Today/Music/Calendar/To-do/Weather).
-            HStack(spacing: mainSpacing) {
-                ForEach(rowTabs) { tab in item(tab, unselectedPadding: compactPadding) }
-                ForEach(quickTabs) { tab in quickItem(tab, width: quickWidth) }
+            // Primary tabs, then the daily logos. The first two kept marks sit further
+            // apart than the rest, and the row runs to the trailing edge of this capsule.
+            SpacedTabLogos {
+                ForEach(Array(rowTabs.enumerated()), id: \.element.id) { pair in
+                    item(pair.element, unselectedPadding: compactPadding, position: pair.offset)
+                }
+                ForEach(Array(quickTabs.enumerated()), id: \.element.id) { pair in
+                    let position = rowTabs.count + pair.offset
+                    if topBar.selectedTab == pair.element {
+                        item(pair.element, unselectedPadding: compactPadding, position: position)
+                    } else {
+                        quickItem(pair.element, width: quickWidth, position: position)
+                    }
+                }
             }
+            .clipped()
             .padding(.horizontal, GlanceTopBar.capsuleInset.width)
             .padding(.vertical, GlanceTopBar.capsuleInset.height)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .frame(height: GlanceTopBar.tabRowHeight)
             .background(Capsule().fill(GlanceTint.capsule))
             .overlay(Capsule().strokeBorder(GlanceTint.capsuleRim, lineWidth: 1))
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Top bar tabs")
-            Spacer(minLength: 0)
             if let earbuds = topBar.earbudsStatus {
                 HStack(spacing: 4) {
                     Image(systemName: "headphones")
@@ -397,12 +464,16 @@ struct TopBarHeader: View {
         return wanted.filter { !rowTabs.contains($0) }
     }
 
-    private func quickItem(_ tab: TopBarTab, width: CGFloat = 24) -> some View {
+    private func logoWeight(symbol: String, position: Int) -> Font.Weight {
+        FirstTabMarks.ink(symbol: symbol, position: position) == .linear ? .regular : .semibold
+    }
+
+    private func quickItem(_ tab: TopBarTab, width: CGFloat = 24, position: Int) -> some View {
         Button {
             topBar.selectedTab = tab
         } label: {
             Image(systemName: tab.symbol)
-                .font(.system(size: 12, weight: .semibold))
+                .font(.system(size: 12, weight: logoWeight(symbol: tab.symbol, position: position)))
                 .symbolRenderingMode(.monochrome)
                 .foregroundStyle(Color.white.opacity(0.78))
                 .frame(width: width, height: GlanceTopBar.selectedPill.height)
@@ -416,16 +487,17 @@ struct TopBarHeader: View {
         .accessibilityHint("Shows \(tab.title).")
         .accessibilityIdentifier("notch.tab.\(tab.rawValue)")
         .accessibilityAction { topBar.selectedTab = tab }
+        .layoutValue(key: TabLogoSelected.self, value: false)
     }
 
-    private func item(_ tab: TopBarTab, unselectedPadding: CGFloat = GlanceTopBar.tabPadding) -> some View {
+    private func item(_ tab: TopBarTab, unselectedPadding: CGFloat = GlanceTopBar.tabPadding, position: Int) -> some View {
         let selected = topBar.selectedTab == tab
         return Button {
             topBar.selectedTab = tab
         } label: {
             HStack(spacing: selected ? 7 : 4) {
                 Image(systemName: tab.symbol)
-                    .font(.system(size: 12.5, weight: .semibold))
+                    .font(.system(size: 12.5, weight: logoWeight(symbol: tab.symbol, position: position)))
                     .symbolRenderingMode(.monochrome)
                     .foregroundStyle(Color.white.opacity(selected ? 1 : 0.78))
                     // A fixed 13 pt slot: symbol boxes are wider than their ink, which spread the row.
@@ -480,6 +552,7 @@ struct TopBarHeader: View {
         // `.ignore` replaces the Button with a new element that has no default action of its own, so AXPress
         // from outside (VoiceOver, Switch Control) did nothing. Say what pressing it does.
         .accessibilityAction { topBar.selectedTab = tab }
+        .layoutValue(key: TabLogoSelected.self, value: selected)
     }
 
     /// Counts shown as numbers (Glance): alerts from the last day, files in the Inbox, clipboard items.

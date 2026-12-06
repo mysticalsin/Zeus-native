@@ -729,6 +729,13 @@
       "scope": "Section 13 visual rules, a general ExplainSceneBuilder for arbitrary explanation requests, and Roadster fixture A as the golden regression. The builder and the fixture share ExplainScenePlayer and the same path, arrow, card, and highlight primitives. No new geometry kind, no TalkDraw fork, no URL fetch, no live provider, no SceneKit, no capture, and no hardware frame-time claim."
     },
     {
+      "id": "portable-tab-logo-spacing",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "tab-logo-spacing",
+      "scope": "Pure placement of open-notch tab logos: the first pair keeps a wider floor gap than the rest, the kept marks run from the leading edge to the trailing edge, and the selected index stays when it fits beside Home. Home's grid and Tiling's window are different marks with different ink. No SwiftUI, no menu-bar drawing, no capture, and no claim that a Linux run shows the open notch."
+    },
+    {
       "id": "native-ExplanationAudioTests",
       "kind": "native-fixture",
       "tier": "native-integration",
@@ -7973,6 +7980,33 @@
             {
               "file": "Tests/ZeusCoreTests/AgentChoiceDismissTests.swift",
               "function": "anotherSessionsChoiceLeavesThisPopupUp"
+            }
+          ]
+        },
+        {
+          "id": "F12.tab-logo-spacing-2",
+          "check": "portable-tab-logo-spacing",
+          "acceptance": "The first two kept logos sit further apart than the logos after them, and the kept row runs from the leading edge of the bar to the trailing edge. Home's grid and Tiling's window are different marks, and only the window in the second slot uses the lighter ink. The selected page stays when it fits beside the logos in front of it. A bar that cannot hold Home places nothing, and a non-finite width does not pull a later logo forward.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/TabLogoSpacingTests.swift",
+              "function": "theFirstTwoLogosStayFurtherApartThanTheRest"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TabLogoSpacingTests.swift",
+              "function": "homeGridAndTilingWindowStayDistinctMarks"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TabLogoSpacingTests.swift",
+              "function": "theSelectedPageStaysOnTheBar"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TabLogoSpacingTests.swift",
+              "function": "aBarThatCannotHoldHomePlacesNothing"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TabLogoSpacingTests.swift",
+              "function": "aBrokenWidthDoesNotPullALaterLogoForward"
             }
           ]
         }

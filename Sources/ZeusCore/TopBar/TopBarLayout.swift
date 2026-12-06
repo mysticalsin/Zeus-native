@@ -59,7 +59,7 @@ public enum TopBarTab: String, Codable, CaseIterable, Identifiable, Sendable {
     /// SF Symbol name. Filled / rounder marks match Glance 0.3.1 live tab glyphs (parity/tabs).
     public var symbol: String {
         switch self {
-        case .home: "square.grid.2x2.fill"
+        case .home: FirstTabMarks.homeSymbol
         case .agents: "bolt.fill"
         case .music: "music.note"
         case .calendar: "calendar"
@@ -81,7 +81,7 @@ public enum TopBarTab: String, Codable, CaseIterable, Identifiable, Sendable {
         case .continuity: "rectangle.connected.to.line.below"
         case .waves: "waveform"
         // Window stack — deliberately not another 2x2 grid beside Home's launcher.
-        case .tiling: "macwindow.on.rectangle"
+        case .tiling: FirstTabMarks.tilingSymbol
         case .polyglot: "globe"
         case .recordly: "record.circle"
         case .scribe: "waveform.and.mic"

@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-2114",
+      "failure": "The open notch packed its tab logos on a two-point gap, so Home's grid and Tiling's window sat in one silhouette and the rest of the bar stayed empty. A page past that packed prefix, including the selected page, was dropped instead of keeping its place.",
+      "features": ["F12"],
+      "check": "portable-tab-logo-spacing",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/TabLogoSpacingTests.swift",
+        "function": "theFirstTwoLogosStayFurtherApartThanTheRest"
+      }
     }
   ]
 }
