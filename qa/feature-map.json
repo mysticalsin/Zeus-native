@@ -404,6 +404,13 @@
       "scope": "Actual companion pointing, flight and coordinate math; Linux Foundation geometry shim, no native display or renderer proof."
     },
     {
+      "id": "portable-failed-notice-card",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "failed-notice-card",
+      "scope": "The Claude Code Failed card keeps every word of the reason, and Open stays on its own row inside the notch window. No screen, pointer, or notification."
+    },
+    {
       "id": "portable-right-option-hold",
       "kind": "portable",
       "tier": "contract",
@@ -5604,6 +5611,29 @@
             {
               "file": "Tests/ZeusCoreTests/ExplainSceneBuilderTests.swift",
               "function": "anArbitraryRequestBuildsTheSamePrimitivesAsTheRoadsterFixture"
+            }
+          ]
+        },
+        {
+          "id": "F09.failed-notice-card",
+          "check": "portable-failed-notice-card",
+          "acceptance": "The Claude Code Failed card shows every word of the reason. Open keeps the width of its title on a row under the reason, and that row stays inside the notch window. A longer reason scrolls inside the card instead of being replaced by an ellipsis or a more-lines line.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/FailedNoticeCardTests.swift",
+              "function": "aClaudeCodeFailedCardShowsTheWholeReasonAndKeepsOpenInsideTheWindow"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/FailedNoticeCardTests.swift",
+              "function": "aHugeFailureReasonStaysInTheCardAndScrollsInsteadOfDroppingWords"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/FailedNoticeCardTests.swift",
+              "function": "aLongWordStaysWholeWhenItIsSplitAcrossLines"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/FailedNoticeCardTests.swift",
+              "function": "openKeepsItsFullTitleOnTheRowUnderTheReason"
             }
           ]
         }

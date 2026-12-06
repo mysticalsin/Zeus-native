@@ -203,8 +203,18 @@ struct NotchView: View {
         if model.completion != nil {
             return CGSize(width: max(notch.width + 2 * shoulder + 240, 460), height: barHeight + 10 + CompletionCardView.height)
         }
-        if model.failure != nil || stalledPeek(model) != nil {
-            return CGSize(width: max(notch.width + 2 * shoulder + 240, 480), height: barHeight + 10 + AgentTroubleCard.height)
+        if let failure = model.failure {
+            let plan = AgentTroubleCard.plan(kind: .failed, sessionID: failure.sessionID, agent: failure.agent,
+                                             project: failure.project, reason: failure.reason, barHeight: barHeight)
+            return CGSize(width: max(notch.width + 2 * shoulder + 240, CGFloat(FailedNoticeCard.peekMinWidth)),
+                          height: barHeight + CGFloat(FailedNoticeCard.peekGap + plan.height))
+        }
+        if let session = stalledPeek(model) {
+            let plan = AgentTroubleCard.plan(kind: .stalled, sessionID: session.id, agent: session.agent,
+                                             project: session.project, reason: session.reason ?? "No activity for a while",
+                                             barHeight: barHeight)
+            return CGSize(width: max(notch.width + 2 * shoulder + 240, CGFloat(FailedNoticeCard.peekMinWidth)),
+                          height: barHeight + CGFloat(FailedNoticeCard.peekGap + plan.height))
         }
         if let edit = model.selectionEdit {
             return CGSize(width: max(notch.width + 2 * shoulder + 240, 520), height: barHeight + 10 + selectionEditLayout(edit, barHeight: barHeight).height)
@@ -484,13 +494,14 @@ struct NotchView: View {
                     CompletionCardView(completion: completion) { model.completion = nil; NotchControllerBridge.closePeek() }
                         .transition(.opacity.combined(with: .offset(y: -4)).animation(Motion.reducible(Motion.peekContent)))
                 } else if let failure = model.failure {
-                    AgentTroubleCard(kind: .failed, sessionID: failure.sessionID, agent: failure.agent, project: failure.project, reason: failure.reason) {
+                    AgentTroubleCard(kind: .failed, sessionID: failure.sessionID, agent: failure.agent, project: failure.project,
+                                     reason: failure.reason, barHeight: barHeight) {
                         NotchControllerBridge.dismissFailure()
                     }
                     .transition(.opacity.combined(with: .offset(y: -4)).animation(Motion.reducible(Motion.peekContent)))
                 } else if let session = stalledPeek {
                     AgentTroubleCard(kind: .stalled, sessionID: session.id, agent: session.agent, project: session.project,
-                                     reason: session.reason ?? "No activity for a while") {
+                                     reason: session.reason ?? "No activity for a while", barHeight: barHeight) {
                         model.peekSessionID = nil
                         NotchControllerBridge.closePeek()
                     }

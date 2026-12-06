@@ -32,7 +32,7 @@ enum NotchControllerBridge {
 }
 
 /// The peek card for an agent in trouble: red when its turn failed, amber when it went quiet.
-/// Says why, and offers the way back to its terminal.
+/// The reason is every word, on its own lines. Open sits under the words at the width of its title.
 struct AgentTroubleCard: View {
     enum Kind { case failed, stalled }
 
@@ -41,22 +41,138 @@ struct AgentTroubleCard: View {
     let agent: String
     let project: String
     let reason: String
+    let barHeight: CGFloat
     let dismiss: () -> Void
-
-    static var height: CGFloat { AgentCardLayout<EmptyView>.height }
 
     private var cardKind: AgentCardKind { kind == .failed ? .failed : .quiet }
 
+    /// The measured card. The peek window uses this same plan, so the frame is the card and not a clip of it.
+    @MainActor
+    static func plan(kind: Kind, sessionID: String, agent: String, project: String, reason: String,
+                     barHeight: CGFloat) -> FailedNoticeCard.Plan {
+        let hidden = MeetingState.hideDetails
+        let status = (kind == .failed ? AgentCardKind.failed : AgentCardKind.quiet).label
+        return FailedNoticeCard.plan(
+            agent: agent,
+            project: hidden || project.isEmpty ? "" : project,
+            reason: hidden ? "Details hidden (Settings > Privacy)" : reason,
+            status: status,
+            actionTitle: AgentTerminals.shared.canJump(to: sessionID) ? "Open" : nil,
+            barHeight: Double(barHeight))
+    }
+
+    private var plan: FailedNoticeCard.Plan {
+        Self.plan(kind: kind, sessionID: sessionID, agent: agent, project: project, reason: reason, barHeight: barHeight)
+    }
+
+    private func points(_ value: Double) -> CGFloat { CGFloat(value) }
+
     var body: some View {
-        AgentCardLayout(agent: agent, project: project, kind: cardKind, summary: reason, dismiss: dismiss) {
-            if AgentTerminals.shared.canJump(to: sessionID) {
-                CardButton(title: "Open", tint: cardKind.tint, filled: true) {
-                    AgentTerminals.shared.jump(to: sessionID)
-                    dismiss()
+        let plan = self.plan
+        HStack(alignment: .top, spacing: points(FailedNoticeCard.rowGap)) {
+            BotAvatarView.forAgent(agent, state: cardKind.avatarState, size: points(FailedNoticeCard.avatar))
+            VStack(alignment: .leading, spacing: 0) {
+                header(plan)
+                    .padding(.top, points(FailedNoticeCard.verticalPad))
+                if plan.contentHeight > 0 {
+                    words(plan)
+                        .padding(.top, points(FailedNoticeCard.sectionGap))
                 }
-                .accessibilityHint("Brings \(agent)'s terminal forward.")
+                if plan.actionTitle != nil {
+                    openButton
+                        .padding(.top, points(FailedNoticeCard.sectionGap))
+                }
+            }
+            .padding(.bottom, points(FailedNoticeCard.verticalPad))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            AgentCardDismissButton(action: dismiss)
+        }
+        .padding(.horizontal, points(FailedNoticeCard.cardPadX))
+        .frame(height: points(plan.height), alignment: .top)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(plan.spoken)
+    }
+
+    private func header(_ plan: FailedNoticeCard.Plan) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if plan.statusOnHeader {
+                HStack(spacing: points(FailedNoticeCard.headerGap)) {
+                    Text(plan.agent)
+                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                        .foregroundStyle(Theme.cloudPrimary)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                    Spacer(minLength: points(FailedNoticeCard.headerGap))
+                    AgentStatusChip(kind: cardKind)
+                }
+                .frame(height: points(plan.headerHeight))
+            } else {
+                ForEach(Array(plan.agentLines.enumerated()), id: \.offset) { _, line in
+                    Text(line)
+                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                        .foregroundStyle(Theme.cloudPrimary)
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .frame(height: points(FailedNoticeCard.lineHeight))
+                }
+                Color.clear.frame(height: points(FailedNoticeCard.sectionGap))
+                AgentStatusChip(kind: cardKind)
+                    .frame(height: points(FailedNoticeCard.chipHeight), alignment: .leading)
             }
         }
+        .frame(height: points(plan.headerHeight), alignment: .top)
+    }
+
+    private func words(_ plan: FailedNoticeCard.Plan) -> some View {
+        let block = wordBlock(plan)
+        return Group {
+            if plan.scrolls {
+                ScrollView { block }
+            } else {
+                block
+            }
+        }
+        .frame(height: points(plan.viewport), alignment: .top)
+    }
+
+    private func wordBlock(_ plan: FailedNoticeCard.Plan) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if !plan.projectLines.isEmpty {
+                stacked(plan.projectLines, height: FailedNoticeCard.projectLineHeight,
+                        font: .system(size: 10.5, weight: .medium, design: .rounded), color: Theme.cloudQuiet)
+            }
+            if !plan.projectLines.isEmpty, !plan.reasonLines.isEmpty {
+                Color.clear.frame(height: points(FailedNoticeCard.sectionGap))
+            }
+            if !plan.reasonLines.isEmpty {
+                stacked(plan.reasonLines, height: FailedNoticeCard.lineHeight,
+                        font: .system(size: 11, design: .rounded), color: Theme.cloudSecondary)
+            }
+        }
+        .frame(height: points(plan.contentHeight), alignment: .top)
+    }
+
+    private func stacked(_ lines: [String], height: Double, font: Font, color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                Text(line)
+                    .font(font)
+                    .foregroundStyle(color)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(height: points(height))
+            }
+        }
+    }
+
+    private var openButton: some View {
+        CardButton(title: "Open", tint: cardKind.tint, filled: true) {
+            AgentTerminals.shared.jump(to: sessionID)
+            dismiss()
+        }
+        .fixedSize(horizontal: true, vertical: true)
+        .frame(height: points(FailedNoticeCard.actionHeight), alignment: .leading)
+        .accessibilityHint("Brings \(agent)'s terminal forward.")
     }
 }
 

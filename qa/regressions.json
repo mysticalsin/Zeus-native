@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1422",
+      "failure": "The Claude Code Failed notification card cut the reason to one line and put Open on that line, so the words and the button were clipped.",
+      "features": ["F09"],
+      "check": "portable-failed-notice-card",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/FailedNoticeCardTests.swift",
+        "function": "aClaudeCodeFailedCardShowsTheWholeReasonAndKeepsOpenInsideTheWindow"
+      }
     }
   ]
 }

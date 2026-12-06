@@ -216,6 +216,10 @@ GROUPS = {
               "EarbudsModeSpeechTests", "BrowserWebURLTests", "BrowserAgentStepBeatTests", "EarbudsNotchCueTests", "FaceMatchCeilingTests",
               "EnrollmentCoachTests"),
     ),
+    "failed-notice-card": (
+        core("Alerts/FailedNoticeCard.swift"),
+        tests("FailedNoticeCardTests"),
+    ),
     "wiki-relationships": (
         core("MeetingCopilot.swift", "Scribe/ScribeCapture.swift", "Scribe/ScribeNotes.swift", "Scribe/ScribeNotesLineBox.swift",
              "Scribe/ScribeTranscript.swift", "Scribe/ScribeSourceLabelBox.swift", "Scribe/ScribeSpeakerBookModel.swift",

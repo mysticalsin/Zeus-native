@@ -23,7 +23,7 @@ cache it, and fall back to a glyph tile when it is blank (`AppIconCache`, `Alert
 | Alerts page | `TopBar/TodayPages.swift` (`NotificationsPage`) | Grouped stacks, real icons, actions, clear all, "All clear" |
 | Scribe meeting card (heads-up, offer, countdown, result) | `Scribe/ScribeMeetingCardView.swift`, `Scribe/ScribeMeetingCardPanel.swift` | One card for the whole life of a meeting, drawn from the machine's state via `AlertGlass` |
 | Brief card | `Proactive/BriefCard.swift` | Restyle only, via `AlertGlass` |
-| Agent failure / finished cards | unchanged | Already use `AgentCardLayout`; they adopt `AlertGlass` later |
+| Agent failure card | `Agents/AgentTroubleCard.swift`, `ZeusCore/Alerts/FailedNoticeCard.swift` | Claude Code Failed shows every word of the reason. Open keeps its title width on a row under the words. A reason taller than the notch window scrolls inside the card. Finished cards still use `AgentCardLayout`. |
 
 ## Shared material: `AlertGlass`
 One view modifier used by every alert surface.

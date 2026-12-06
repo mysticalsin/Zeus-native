@@ -60,6 +60,23 @@ class AlertsStyleLint(unittest.TestCase):
         # The meeting card draws its own liquid-glass slab, not the shared alert material.
         self.assertIn(".scribeCardGlass(", (ROOT / "Sources/Zeus/Scribe/ScribeMeetingCardView.swift").read_text())
 
+    def test_claude_code_failed_card_keeps_the_whole_reason(self):
+        card = (ROOT / "Sources/Zeus/Agents/AgentTroubleCard.swift").read_text()
+        notch = (ROOT / "Sources/Zeus/Notch/NotchView.swift").read_text()
+        fit = (ROOT / "Sources/ZeusCore/Alerts/FailedNoticeCard.swift").read_text()
+        window = (ROOT / "Sources/ZeusCore/TopBar/GlanceTopBar.swift").read_text()
+        position = (ROOT / "Sources/ZeusCore/TopBar/TopBarPositionBox.swift").read_text()
+        self.assertIn("FailedNoticeCard.plan", card)
+        self.assertIn("plan.reasonLines", card)
+        self.assertNotIn("truncationMode", card)
+        self.assertIn("AgentTroubleCard.plan", notch)
+        self.assertIn("showsEveryWord", fit)
+        self.assertNotIn("+\\(hidden) more", fit)
+        self.assertIn("public static let windowHeight: CGFloat = 470", window)
+        self.assertIn("public static let windowHeight = 470.0", fit)
+        self.assertIn("public static let maximum = 24.0", position)
+        self.assertIn("public static let lowestBarOffset = 24.0", fit)
+
 
 if __name__ == "__main__":
     unittest.main()
