@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-2106",
+      "failure": "Dismissing the finished task card left the long summary on the agent row, and the three-second fold could close a later peek that was not that card.",
+      "features": ["F12"],
+      "check": "portable-finished-task-card",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/FinishedTaskCardClearTests.swift",
+        "function": "aDismissClearsTheCardAndTheOldClockDoesNotFoldTheNextOne"
+      }
     }
   ]
 }

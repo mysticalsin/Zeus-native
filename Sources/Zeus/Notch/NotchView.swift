@@ -481,8 +481,13 @@ struct NotchView: View {
                     ApprovalBody(approval: approval, compact: true)
                         .transition(Motion.reduced ? .identity : .opacity.animation(.easeOut(duration: 0.2).delay(0.12)))
                 } else if let completion = model.completion {
-                    CompletionCardView(completion: completion) { model.completion = nil; NotchControllerBridge.closePeek() }
-                        .transition(.opacity.combined(with: .offset(y: -4)).animation(Motion.reducible(Motion.peekContent)))
+                    if FinishedTaskCardClear.travelsOnDismiss(reduceMotion: Motion.reduced) {
+                        CompletionCardView(completion: completion) { NotchControllerBridge.dismissFinishedTaskCard() }
+                            .transition(.opacity.combined(with: .offset(y: -4)).animation(Motion.reducible(Motion.peekContent)))
+                    } else {
+                        CompletionCardView(completion: completion) { NotchControllerBridge.dismissFinishedTaskCard() }
+                            .transition(.identity)
+                    }
                 } else if let failure = model.failure {
                     AgentTroubleCard(kind: .failed, sessionID: failure.sessionID, agent: failure.agent, project: failure.project, reason: failure.reason) {
                         NotchControllerBridge.dismissFailure()

@@ -513,14 +513,20 @@ struct AgentStatusChip: View {
 /// The round close button every peek card ends with.
 struct AgentCardDismissButton: View {
     let action: () -> Void
+    var hint: String? = nil
 
     var body: some View {
-        Button(action: action) {
+        let button = Button(action: action) {
             Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).foregroundStyle(Theme.cloudQuiet)
                 .frame(width: 22, height: 22).contentShape(Circle())
         }
         .buttonStyle(PressableStyle())
         .accessibilityLabel("Dismiss")
+        if let hint, !hint.isEmpty {
+            button.accessibilityHint(hint)
+        } else {
+            button
+        }
     }
 }
 
@@ -536,17 +542,19 @@ struct AgentCardLayout<Actions: View>: View {
     let summary: String
     let time: String?
     let spokenTime: String?
+    let dismissHint: String?
     let dismiss: () -> Void
     let actions: Actions
 
     init(agent: String, project: String, kind: AgentCardKind, summary: String, time: String? = nil, spokenTime: String? = nil,
-         dismiss: @escaping () -> Void, @ViewBuilder actions: () -> Actions) {
+         dismissHint: String? = nil, dismiss: @escaping () -> Void, @ViewBuilder actions: () -> Actions) {
         self.agent = agent
         self.project = project
         self.kind = kind
         self.summary = summary
         self.time = time
         self.spokenTime = spokenTime
+        self.dismissHint = dismissHint
         self.dismiss = dismiss
         self.actions = actions()
     }
@@ -589,7 +597,7 @@ struct AgentCardLayout<Actions: View>: View {
                     .help(shownSummary)
             }
             actions
-            AgentCardDismissButton(action: dismiss)
+            AgentCardDismissButton(action: dismiss, hint: dismissHint)
         }
         .padding(.horizontal, 2)
         .frame(minHeight: Self.height - 12)
@@ -609,6 +617,7 @@ struct CompletionCardView: View {
         AgentCardLayout(agent: completion.agent, project: completion.project, kind: .done, summary: completion.summary,
                         time: completion.duration.map(AgentCompletion.durationText),
                         spokenTime: completion.duration.map { "took \(AgentCompletion.durationText($0))" },
+                        dismissHint: "Clears the finished task",
                         dismiss: dismiss) {
             if AgentTerminals.shared.canJump(to: completion.sessionID) {
                 CardButton(title: "Open", tint: AgentCardKind.done.tint, filled: true) {
@@ -618,6 +627,7 @@ struct CompletionCardView: View {
                 .accessibilityHint("Brings \(completion.agent)'s terminal forward.")
             }
         }
+        .onExitCommand(perform: dismiss)
     }
 
     static var height: CGFloat { AgentCardLayout<EmptyView>.height }

@@ -305,7 +305,71 @@ final class NotchController {
         deferredFoldClearsCompletion = false
         if clear { model.completion = nil }
         show(.closed)
+        if clear { noteFinishedTaskCardCleared() }
         return true
+    }
+
+    /// The finished-agent card and the Done peek that has no card. One generation at a time.
+    private var finishedTaskClock = FinishedTaskCardClock()
+
+    /// The summary stays on the card. The session row keeps the short finished line.
+    @discardableResult
+    func armFinishedTaskCard(sessionID: String) -> FinishedTaskCardClear.Step {
+        retireDeferredFold()
+        let step = finishedTaskClock.showCard(sessionID: sessionID)
+        applyFinishedTaskRow(sessionID: sessionID, line: step.rowLine)
+        return step
+    }
+
+    /// The task finished with no card. The Done peek still leaves on the same three-second clock.
+    @discardableResult
+    func armFinishedStatusPeek(sessionID: String) -> FinishedTaskCardClear.Step {
+        retireDeferredFold()
+        let step = finishedTaskClock.showStatusPeek()
+        applyFinishedTaskRow(sessionID: sessionID, line: step.rowLine)
+        return step
+    }
+
+    /// A new agent peek. The previous card's clock no longer owns the island, and that card leaves.
+    func replaceFinishedTaskClock() {
+        retireDeferredFold()
+        finishedTaskClock.replace()
+        if model.completion != nil { model.completion = nil }
+    }
+
+    /// A hover that was waiting to fold the previous card must not clear the card that replaced it.
+    private func retireDeferredFold() {
+        deferredFold = false
+        deferredFoldClearsCompletion = false
+    }
+
+    var finishedTaskCardShown: Bool { finishedTaskClock.cardShown }
+
+    /// Close, Escape, or Open. Clears this card and folds the peek when nothing else is holding it.
+    func dismissFinishedTaskCard() {
+        let session = model.completion?.sessionID
+        guard finishedTaskClock.dismiss() == .clearCard else { return }
+        if let session { applyFinishedTaskRow(sessionID: session, line: FinishedTaskCardClear.rowLine) }
+        model.completion = nil
+        if model.presentation == .peek, model.approval == nil, model.failure == nil {
+            show(.closed)
+        }
+    }
+
+    func finishedTaskFold(armed: FinishedTaskCardClear.Step) -> FinishedTaskCardClear.Fold {
+        finishedTaskClock.fold(armed: armed, approvalUp: model.approval != nil,
+                               peeking: model.presentation == .peek, cardSession: model.completion?.sessionID)
+    }
+
+    func noteFinishedTaskCardCleared() {
+        finishedTaskClock.noteCardCleared()
+    }
+
+    /// The agents row for a finished session. A session that has started again keeps its new task.
+    func applyFinishedTaskRow(sessionID: String, line: String) {
+        guard let index = model.sessions.firstIndex(where: { $0.id == sessionID }),
+              model.sessions[index].status == .done else { return }
+        model.sessions[index].task = line
     }
 
     /// The dwell ended or was cancelled. A panel open clears the same flags itself and does not replay a card.
@@ -325,7 +389,10 @@ final class NotchController {
             return
         }
         if fold, model.presentation == .peek {
-            if clear { model.completion = nil }
+            if clear {
+                model.completion = nil
+                noteFinishedTaskCardCleared()
+            }
             show(.closed)
             return
         }
@@ -359,6 +426,7 @@ final class NotchController {
     var onPresentationChange: (NotchModel.Presentation) -> Void = { _ in }
 
     func startSession(id: String, agent: String, project: String, task: String) {
+        replaceFinishedTaskClock()
         halted.remove(id)
         var session = NotchModel.Session(id: id, agent: agent, project: project, task: task, status: .working, startedAt: Date())
         session.origin = .started

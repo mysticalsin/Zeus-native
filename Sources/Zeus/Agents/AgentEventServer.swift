@@ -7,6 +7,8 @@ final class AgentEventServer {
     private let notch: NotchController
     private var server: UnixSocketServer?
     private var collapseTask: Task<Void, Never>?
+    /// The finished task card's own clock. A notification peek does not share it.
+    private var finishedCardTask: Task<Void, Never>?
     /// Last answer per session, for agents that report it separately from "stop" (Cursor).
     private var lastResponse: [String: String] = [:]
     private var codexWatcher: CodexSessionWatcher?
@@ -194,24 +196,58 @@ final class AgentEventServer {
         let outcome = AgentQuietPolicy.outcome(for: .completion, fullScreen: FullScreenDetector.frontAppIsFullScreen(),
                                                quietEnabled: settings.quietInFullScreen, soundsEnabled: settings.completionSound)
         if outcome.sound { NSSound(named: NSSound.Name("Glass"))?.play() }
-        guard outcome.present else { return }
+        guard outcome.present else {
+            notch.applyFinishedTaskRow(sessionID: completion.sessionID, line: FinishedTaskCardClear.rowLine)
+            return
+        }
         guard settings.completionCards, notch.model.approval == nil else {
             // No card to show: a macOS banner (when Settings > Notifications allows it) says it finished.
             let alert = AgentAlert.finished(agent: completion.agent, project: completion.project,
                                             summary: completion.summary ?? "", session: completion.sessionID)
             Task { await SystemNotificationService.shared.deliverAgentAlert(alert) }
-            return peekBriefly(seconds: 3)
+            let step = notch.armFinishedStatusPeek(sessionID: completion.sessionID)
+            scheduleFinishedFold(step)
+            return
         }
         notch.model.completion = completion
+        let step = notch.armFinishedTaskCard(sessionID: completion.sessionID)
         NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [
             .announcement: "\(completion.agent) finished in \(completion.project)",
             .priority: NSAccessibilityPriorityLevel.medium.rawValue,
         ])
-        peekBriefly(seconds: 3)
+        scheduleFinishedFold(step)
+    }
+
+    /// The finished card, or the Done peek when there is no card, leaves on one three-second clock.
+    /// A later card or a new agent peek does not match this step, so it stays up.
+    private func scheduleFinishedFold(_ step: FinishedTaskCardClear.Step) {
+        let quiet = AgentQuietPolicy.outcome(for: .peek, fullScreen: FullScreenDetector.frontAppIsFullScreen(),
+                                             quietEnabled: AgentSettings.shared.quietInFullScreen, soundsEnabled: false)
+        guard quiet.present else { return }
+        if notch.model.presentation == .closed { notch.show(.peek) }
+        collapseTask?.cancel()
+        finishedCardTask?.cancel()
+        finishedCardTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(step.seconds))
+            guard !Task.isCancelled else { return }
+            switch self.notch.finishedTaskFold(armed: step) {
+            case .hold:
+                return
+            case .clearCard:
+                if let session = step.sessionID {
+                    self.notch.applyFinishedTaskRow(sessionID: session, line: FinishedTaskCardClear.rowLine)
+                }
+                self.notch.foldPeek(clearCompletion: true)
+            case .foldPeekOnly:
+                if self.notch.foldPeek(clearCompletion: false) {
+                    self.notch.noteFinishedTaskCardCleared()
+                }
+            }
+        }
     }
 
     /// Glance-style: show the peek, then fold back into the glowing notch. Quiet while a
-    /// full-screen app is in front.
+    /// full-screen app is in front. A finished task card keeps the island until its own clock.
     private func peekBriefly(seconds: Double = 3.5) {
         let quiet = AgentQuietPolicy.outcome(for: .peek, fullScreen: FullScreenDetector.frontAppIsFullScreen(),
                                              quietEnabled: AgentSettings.shared.quietInFullScreen, soundsEnabled: false)
@@ -220,8 +256,13 @@ final class AgentEventServer {
         collapseTask?.cancel()
         collapseTask = Task { @MainActor in
             try? await Task.sleep(for: .seconds(seconds))
-            guard !Task.isCancelled, notch.model.approval == nil, notch.model.presentation == .peek else { return }
-            notch.foldPeek(clearCompletion: true)
+            guard !Task.isCancelled else { return }
+            guard FinishedTaskCardClear.statusPeekMayFold(
+                cardShown: self.notch.finishedTaskCardShown,
+                approvalUp: self.notch.model.approval != nil,
+                peeking: self.notch.model.presentation == .peek
+            ) else { return }
+            self.notch.foldPeek(clearCompletion: false)
         }
     }
 

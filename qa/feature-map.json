@@ -31,6 +31,13 @@
       "group": "agent-choice-dismiss"
     },
     {
+      "id": "portable-finished-task-card",
+      "kind": "portable",
+      "tier": "contract",
+      "scope": "Dismiss and the three-second fold clear the finished task card. A later peek is not folded by the previous card. No window and no live agent.",
+      "group": "finished-task-card"
+    },
+    {
       "id": "portable-presentation",
       "kind": "portable",
       "tier": "contract",
@@ -7973,6 +7980,29 @@
             {
               "file": "Tests/ZeusCoreTests/AgentChoiceDismissTests.swift",
               "function": "anotherSessionsChoiceLeavesThisPopupUp"
+            }
+          ]
+        },
+        {
+          "id": "F12.finished-task-card-clear",
+          "check": "portable-finished-task-card",
+          "acceptance": "Dismiss clears the finished task card and leaves a short Finished row. The three-second fold belongs to that card: a later card, a new agent peek, an approval, or a closed notch stays up. Reduce Motion removes the card in place.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/FinishedTaskCardClearTests.swift",
+              "function": "aDismissClearsTheCardAndTheOldClockDoesNotFoldTheNextOne"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/FinishedTaskCardClearTests.swift",
+              "function": "aLaterAgentPeekKeepsTheIslandAndTheRowStaysFinished"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/FinishedTaskCardClearTests.swift",
+              "function": "anApprovalOrAClosedNotchHoldsTheFold"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/FinishedTaskCardClearTests.swift",
+              "function": "reduceMotionRemovesTheCardInPlace"
             }
           ]
         }

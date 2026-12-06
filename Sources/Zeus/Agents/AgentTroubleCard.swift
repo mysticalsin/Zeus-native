@@ -7,6 +7,7 @@ import ZeusCore
 enum NotchControllerBridge {
     static weak var controller: NotchController?
     static func dismissFailure() { controller?.dismissFailure() }
+    static func dismissFinishedTaskCard() { controller?.dismissFinishedTaskCard() }
     static func clickNotificationLine() { controller?.clickNotificationLine() }
     static func alertActions() -> AlertActions {
         AlertActions(open: { controller?.openAlert($0) }, reply: { controller?.replyAlert($0) }, dismiss: { controller?.dismissAlert($0) },

@@ -216,6 +216,11 @@ GROUPS = {
               "EarbudsModeSpeechTests", "BrowserWebURLTests", "BrowserAgentStepBeatTests", "EarbudsNotchCueTests", "FaceMatchCeilingTests",
               "EnrollmentCoachTests"),
     ),
+    # Foundation only. The finished-agent card's dismiss clock. No window and no live agent.
+    "finished-task-card": (
+        core("FinishedTaskCardClear.swift"),
+        tests("FinishedTaskCardClearTests"),
+    ),
     "wiki-relationships": (
         core("MeetingCopilot.swift", "Scribe/ScribeCapture.swift", "Scribe/ScribeNotes.swift", "Scribe/ScribeNotesLineBox.swift",
              "Scribe/ScribeTranscript.swift", "Scribe/ScribeSourceLabelBox.swift", "Scribe/ScribeSpeakerBookModel.swift",
