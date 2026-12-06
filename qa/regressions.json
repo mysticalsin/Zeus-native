@@ -9577,7 +9577,7 @@
       }
     },
     {
-      "id": "REG-1417",
+      "id": "REG-1914",
       "failure": "A whiteboard click that did not travel still left a stroke, and a full-canvas sheet could paint the desktop.",
       "features": ["F09"],
       "check": "portable-whiteboard",
