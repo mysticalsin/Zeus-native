@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1417",
+      "failure": "Murmur hold-Command played the classic cue on key-down, so the short Superwhisper start had finished before listening started. A refused start also played the stop file.",
+      "features": ["F01"],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/TaskSurfaceDismissTests.swift",
+        "function": "holdCommandPlaysSuperwhisperCueWhenListeningStarts"
+      }
     }
   ]
 }

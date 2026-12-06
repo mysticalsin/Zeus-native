@@ -28,6 +28,24 @@ import Testing
             #expect(!MurmurHoldCue.playsClassicFiles(behavior))
         }
     }
+
+    @Test func holdCommandPlaysSuperwhisperCueWhenListeningStarts() {
+        #expect(MurmurHoldCue.sound(commandHold: true, at: .keyDown) == .silent)
+        #expect(MurmurHoldCue.sound(commandHold: true, at: .listeningStarts) == .classic(.start))
+        #expect(MurmurHoldCue.classicFile(.start) == "StartClassic.m4a")
+        #expect(TalkCueFiles.startFileName == "StartClassic.m4a")
+        #expect(TalkCueFiles.startPath == "/Applications/superwhisper.app/Contents/Resources/StartClassic.m4a")
+        #expect(MurmurHoldCue.sound(commandHold: true, at: .listeningEnds) == .classic(.end))
+        #expect(MurmurHoldCue.classicFile(.end) == "StopClassic.m4a")
+        #expect(TalkCueFiles.endPath == "/Applications/superwhisper.app/Contents/Resources/StopClassic.m4a")
+        #expect(MurmurHoldCue.sound(commandHold: true, at: .cancelledAfterListening) == .classic(.end))
+        #expect(MurmurHoldCue.sound(commandHold: true, at: .startRefused) == .silent)
+        #expect(MurmurHoldCue.sound(commandHold: false, at: .keyDown) == .silent)
+        #expect(MurmurHoldCue.sound(commandHold: false, at: .listeningStarts) == .page)
+        #expect(MurmurHoldCue.sound(commandHold: false, at: .listeningEnds) == .page)
+        #expect(MurmurHoldCue.sound(commandHold: false, at: .startRefused) == .page)
+        #expect(!MurmurHoldCue.opensVolumeHUD)
+    }
 }
 
 @Suite struct NotchMorePressTests {

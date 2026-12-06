@@ -432,18 +432,14 @@ final class DictationController {
     private func handleDictationKeyPress() -> Bool {
         switch effectiveBehavior.actionOnPress(isDictating: topBar.isDictating) {
         case .begin:
-            let classic = MurmurHoldCue.playsClassicFiles(effectiveBehavior)
-            if classic { InstalledTalkCuePlayer.shared.playStart() }
-            begin(pageCue: MurmurHoldCue.playsPageCue(effectiveBehavior))
-            if classic, !flow.isListening {
-                InstalledTalkCuePlayer.shared.playEnd()
-                pageCueEnabled = true
+            if MurmurHoldCue.playsClassicFiles(effectiveBehavior) {
+                // Read the classic files now. The cue itself waits until listening starts.
+                InstalledTalkCuePlayer.shared.preload()
             }
+            begin(pageCue: MurmurHoldCue.playsPageCue(effectiveBehavior))
+            if !flow.isListening { pageCueEnabled = true }
             return flow.isListening
         case .finish:
-            if MurmurHoldCue.playsClassicFiles(effectiveBehavior) {
-                InstalledTalkCuePlayer.shared.playEnd()
-            }
             finish()
             pageCueEnabled = true
             return true
@@ -452,9 +448,6 @@ final class DictationController {
 
     private func handleDictationKeyRelease() {
         if effectiveBehavior.finishesOnRelease {
-            if MurmurHoldCue.playsClassicFiles(effectiveBehavior) {
-                InstalledTalkCuePlayer.shared.playEnd()
-            }
             finish()
             pageCueEnabled = true
         }
@@ -603,13 +596,14 @@ final class DictationController {
 
     /// Page cues are Crystal and the other Settings sounds. A Command hold plays the classic files instead.
     private var pageCueEnabled = true
+    /// True after StartClassic has played for this hold, so a later cancel can close the pair with StopClassic.
+    private var classicStartPlayed = false
 
     func begin(pageCue: Bool = true) {
+        // A refused begin must not change the cue of a turn that is already listening.
+        guard flow.canStartJob else { return }
         pageCueEnabled = pageCue
-        guard flow.canStartJob else {
-            pageCueEnabled = true
-            return
-        }
+        classicStartPlayed = false
         ExplanationAudioArbitration.yieldToNewCapture()
         fallbackNote = nil
         let real = seams.access?(speech, settings)
@@ -662,7 +656,8 @@ final class DictationController {
         }
         let turnGeneration = ownership.beginTurn()
         do {
-            // The start cue sounds first: on key down, before the microphone warms up.
+            // Listening starts: the cue sounds now, then the microphone opens.
+            // A Command hold plays StartClassic here, not on the earlier key-down.
             speechTraceGeneration = speech.noteKeyDown(path: .murmurTap)
             let sessionID = try DictationCueRule.beginCapture(cue: { cue($0) }) {
                 try seams.speechStart(speech, turnGeneration)
@@ -1250,11 +1245,32 @@ final class DictationController {
         topBar.resumeAfterDictation(source)
     }
 
-    /// Start, stop and cancel sounds (DictationCueRule says when). Played on the key press and release
-    /// themselves, not after transcription, so they mark the moment the microphone opens and closes.
+    /// Start, stop and cancel sounds (DictationCueRule says when). Played as the microphone opens and closes,
+    /// not on the key-down that precedes listening and not after transcription.
+    /// A Command hold plays the Superwhisper classic files at that boundary. Other modes keep the page cue.
     private func cue(_ phase: DictationCuePhase) {
-        guard pageCueEnabled, settings.sounds else { return }
-        DictationCuePlayer.play(phase)
+        let commandHold = !pageCueEnabled && MurmurHoldCue.playsClassicFiles(effectiveBehavior)
+        let moment: MurmurHoldCue.Moment = switch phase {
+        case .start: .listeningStarts
+        case .stop: .listeningEnds
+        case .cancel: classicStartPlayed ? .cancelledAfterListening : .startRefused
+        }
+        switch MurmurHoldCue.sound(commandHold: commandHold, at: moment) {
+        case .silent:
+            break
+        case .classic(let kind):
+            switch kind {
+            case .start:
+                InstalledTalkCuePlayer.shared.playStart()
+                classicStartPlayed = true
+            case .end:
+                InstalledTalkCuePlayer.shared.playEnd()
+                classicStartPlayed = false
+            }
+        case .page:
+            guard pageCueEnabled, settings.sounds else { return }
+            DictationCuePlayer.play(phase)
+        }
     }
 
     // MARK: History: reprocess and corrections
