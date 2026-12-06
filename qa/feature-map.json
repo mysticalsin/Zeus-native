@@ -401,7 +401,7 @@
       "kind": "portable",
       "tier": "contract",
       "group": "buddy",
-      "scope": "Actual companion pointing, flight and coordinate math; Linux Foundation geometry shim, no native display or renderer proof."
+      "scope": "Actual companion pointing, flight and coordinate math, and the three-second post-task clear. Linux Foundation geometry shim, no native display or renderer proof."
     },
     {
       "id": "portable-right-option-hold",
@@ -3358,8 +3358,20 @@
         {
           "id": "F09.buddy",
           "check": "portable-buddy",
-          "acceptance": "Display moves rebase in-flight and arrived targets consistently; reduced motion reveals the full label immediately.",
+          "acceptance": "Display moves rebase in-flight and arrived targets consistently; reduced motion reveals the full label immediately. A finished task clears its message and a stuck Playing label after three seconds, a second turn is not cleared, and a guide that is flying or on the way home is not idled.",
           "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/PostTaskStatusClearTests.swift",
+              "function": "aFinishedMessageLeavesInThreeSeconds"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/PostTaskStatusClearTests.swift",
+              "function": "playingClearsAtThreeSecondsUnlessASecondTurnOwnsIt"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/PostTaskStatusClearTests.swift",
+              "function": "aFlyingOrReturningGuideIsNotIdledWhenExplainFinishes"
+            },
             {
               "file": "Tests/ZeusCoreTests/CompanionPointingTests.swift",
               "function": "movingDisplayDuringFlightKeepsLandingAndPointingAtTheSameTarget"

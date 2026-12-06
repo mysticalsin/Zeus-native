@@ -406,6 +406,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if on(.voiceTurn) {
             voice = VoiceTurnController(buddy: buddy, notch: notch, brain: ClaudeCLIProvider())
             voice.onTurnFinished = { [weak self] in self?.dismissAfterFinishedTask() }
+            voice.onTurnStarted = { [weak self] in self?.cancelPostTaskDismiss() }
             commands = CommandCenter(voice: voice)
         }
         // The fast path: instant app, media, volume, to-do, timer, link and lock commands.
@@ -1419,27 +1420,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return false
     }
 
-    /// Floating chat leaves after three seconds. When the bolt is not always in the notch,
-    /// the open notch and the caption leave on that same clock.
+    /// Floating chat leaves after three seconds. The post-task message uses that same clock.
+    /// When the bolt is not always in the notch, a stuck "Playing" label leaves with it,
+    /// unless a second turn has started or the guide is still flying or on the way home.
     private func dismissAfterFinishedTask() {
         chatWindow?.armIdleDismiss()
+        buddy.hideCaption(after: PostTaskStatusClear.dismissSeconds)
         taskDismiss?.cancel()
-        guard TaskSurfaceDismiss.shouldAutoDismiss(boltInNotch: AvatarStatus.shared.alwaysInNotch) else { return }
         taskDismiss = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(TaskSurfaceDismiss.seconds))
+            try? await Task.sleep(for: .seconds(PostTaskStatusClear.dismissSeconds))
             guard let self, !Task.isCancelled else { return }
-            guard TaskSurfaceDismiss.shouldAutoDismiss(boltInNotch: AvatarStatus.shared.alwaysInNotch) else { return }
-            guard self.notch.model.approval == nil,
-                  self.topBar.menuOpen != true,
-                  self.topBar.tabEditing != true,
-                  self.topBar.homeCustomizing != true,
-                  self.topBar.prompterActive != true else { return }
-            self.buddy.hideCaptionNow()
-            let presentation = self.notch.model.presentation
-            if presentation == .panel || presentation == .peek {
-                self.notch.dismissAutomatically()
+            let blocked = self.notch.model.approval != nil
+                || self.topBar.menuOpen == true
+                || self.topBar.tabEditing == true
+                || self.topBar.homeCustomizing == true
+                || self.topBar.prompterActive == true
+            let decision = PostTaskStatusClear.scheduledClear(
+                alwaysOn: AvatarStatus.shared.alwaysInNotch,
+                listening: self.voice?.isListening == true,
+                turnRunning: self.voice?.turnRunning == true,
+                activity: self.buddy.postTaskActivity(),
+                blockedByChrome: blocked
+            )
+            if decision.hideCaption { self.buddy.hideCaptionNow() }
+            if decision.idleCompanion { self.buddy.idle() }
+            if decision.dismissNotch {
+                let presentation = self.notch.model.presentation
+                if presentation == .panel || presentation == .peek {
+                    self.notch.dismissAutomatically()
+                }
             }
         }
+    }
+
+    /// A new listen or typed ask owns the surface. The previous task's dismiss must not clear it.
+    private func cancelPostTaskDismiss() {
+        taskDismiss?.cancel()
+        taskDismiss = nil
     }
 
     /// Whether a turn opened: false tells the key machine nothing is listening, so no release or cancel is owed.

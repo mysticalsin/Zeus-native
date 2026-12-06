@@ -154,6 +154,9 @@ final class VoiceTurnController {
     /// A spoken turn just finished. The chat window uses this to leave after an idle wait.
     var onTurnFinished: @MainActor () -> Void = {}
 
+    /// A new listen or typed ask has started, so a dismiss armed by the previous task must not fire.
+    var onTurnStarted: @MainActor () -> Void = {}
+
     /// The Murmure engine for this turn when "Use for voice commands too" is on; nil is Apple live.
     private var turnEngine: (any TranscriptionEngine)?
 
@@ -311,7 +314,7 @@ final class VoiceTurnController {
         speaker.stop()
         seams.duckEnd()
         wakeConversationActive = false
-        buddy.model.captionVisible = false
+        buddy.hideCaptionNow()
         buddy.idle()
     }
 
@@ -403,7 +406,8 @@ final class VoiceTurnController {
         ahead.cancel()
         cancelFinishChime()
         speaker.stop()
-        buddy.model.captionVisible = false
+        buddy.hideCaptionNow()
+        onTurnStarted()
         liveWords.clear()
 
         turnEngine = DictationHub.shared.controller?.voiceEngine
@@ -548,7 +552,7 @@ final class VoiceTurnController {
         seams.duckEnd()
         liveWords.clear()
         buddy.model.audioLevel = nil
-        buddy.model.captionVisible = false
+        buddy.hideCaptionNow()
         buddy.idle()
         return true
     }
@@ -569,7 +573,8 @@ final class VoiceTurnController {
         turnTask?.cancel()
         if let turn = currentTurn { Task { await brain.cancel(turn: turn) } }
         speaker.stop()
-        buddy.model.captionVisible = false
+        buddy.hideCaptionNow()
+        onTurnStarted()
         let heardAt = ContinuousClock.now
         VoiceLatency.shared.begin(at: heardAt)
         // Only the LLM path uses these; the fast path never waits for them.
@@ -581,6 +586,7 @@ final class VoiceTurnController {
         let run = turnRun.begin()
         turnTask = Task {
             let result = await complete(transcript: request, finalAt: heardAt)
+            self.onTurnFinished()
             let live = turnRun.finish(run)
             if live, wakeConversationActive, result.error == nil, !result.cancelled {
                 handsFree()
@@ -638,6 +644,8 @@ final class VoiceTurnController {
 
     /// `zeus "..."`: a typed turn through the same fast path, brain, tags, actions and approvals as a spoken one.
     func textTurn(_ text: String, turn: UUID, deep: Bool, speak: Bool) async -> TurnResult {
+        onTurnStarted()
+        buddy.hideCaptionNow()
         var screenshots: [ScreenShot] = []
         if ScreenAwareness.isScreenQuestion(text) {
             screenshots = await ScreenCapture.captureAll()
@@ -650,12 +658,15 @@ final class VoiceTurnController {
 
     /// Show-me: the marked screenshot plus where the mark is, answered aloud.
     func annotationTurn(_ prompt: String, screenshots: [ScreenShot]) async -> TurnResult {
+        onTurnStarted()
+        buddy.hideCaptionNow()
         let turn = UUID()
         currentTurn = turn
         beginFinishChimeReply(turn)
         let result = await runTurn(transcript: prompt, screenshots: screenshots, activeTab: nil, turn: turn,
                                    deep: false, speak: true, awaitActions: false)
         if currentTurn == turn { currentTurn = nil }
+        onTurnFinished()
         return result
     }
 
@@ -1782,10 +1793,14 @@ final class VoiceTurnController {
         }
         presenter.answerFinished(token: token)
         if PostTaskStatusClear.hideCaptionWhenFinished {
-            buddy.hideCaption()
+            buddy.hideCaption(after: PostTaskStatusClear.dismissSeconds)
         }
-        if PostTaskStatusClear.shouldReturnAvatarToIdle(
-            conversationActive: wakeConversationActive, listening: listening
+        // The live activity. A flight still in the air, or already heading home, must not be idled.
+        if PostTaskStatusClear.shouldIdleAfterExplain(
+            alwaysOn: AvatarStatus.shared.alwaysInNotch,
+            listening: listening,
+            conversationActive: wakeConversationActive,
+            activity: buddy.postTaskActivity()
         ) {
             buddy.idle()
         }
@@ -2237,12 +2252,12 @@ final class VoiceTurnController {
                                 self.speaker.speak(Self.voiced(beat.spoken), onStart: { [weak self] in
                                     self?.buddy.showCaption(beat.bolt)
                                     if isLast {
-                                        self?.buddy.hideCaption(after: 4.5)
+                                        self?.buddy.hideCaption(after: PostTaskStatusClear.dismissSeconds)
                                     }
                                 })
                             }
                         } else {
-                            self.buddy.hideCaption(after: 4.5)
+                            self.buddy.hideCaption(after: PostTaskStatusClear.dismissSeconds)
                         }
                         return nil
                     }
