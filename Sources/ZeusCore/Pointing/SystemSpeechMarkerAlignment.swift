@@ -29,7 +29,9 @@ public struct SystemSpeechMarkerFact: Equatable, Sendable {
 ///
 /// A fact counts only when its kind is a word and its UTF-16 range is exactly
 /// one whitespace-delimited word. The time is the caller's measured time.
-/// A word with no word fact is left out. No time is invented from a word count.
+/// A word with no word fact is left out and does not renumber the words that
+/// follow: `wordIndex` stays the token index in `text`, so a cue for a later
+/// word still waits for that word. No time is invented from a word count.
 /// Sentence and phoneme facts are ignored. Nothing here calls the synthesizer,
 /// reads a clock, or opens a connection. The marks are not applied to playback.
 /// A blank is read from `SystemSpeechMarkerAlignmentBox`.
@@ -81,7 +83,7 @@ public enum SystemSpeechMarkerAlignment {
             }
             let start = min(max(choice.time, previousEnd), duration)
             let end = min(max(nextTime, start), duration)
-            marks.append(ExplanationAlignmentMark(wordIndex: marks.count, start: start, end: end))
+            marks.append(ExplanationAlignmentMark(wordIndex: wordIndex, start: start, end: end))
             previousEnd = end
         }
         return marks

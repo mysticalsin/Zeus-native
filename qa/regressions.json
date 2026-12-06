@@ -9575,6 +9575,36 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1417",
+      "failure": "A TTS word mark became due on the millisecond clock one sample before the playhead reached the spoken sample, so the visual led the word.",
+      "features": ["F09"],
+      "check": "portable-voice-visual",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceVisualSceneTests.swift",
+        "function": "aTTSMarkCannotBecomeDueBeforeItsSample"
+      }
+    },
+    {
+      "id": "REG-1418",
+      "failure": "A word mark that began after its phrase was scheduled inside the next phrase.",
+      "features": ["F09"],
+      "check": "portable-roadster-visuals",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
+        "function": "aWordMarkPastItsPhraseDoesNotStartInsideTheNextPhrase"
+      }
+    },
+    {
+      "id": "REG-1419",
+      "failure": "A system-speech word with no marker renumbered later marks, so a cue for the later token matched the wrong word or fell back to the phrase start.",
+      "features": ["F09"],
+      "check": "portable-explanation",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/SystemSpeechMarkerAlignmentTests.swift",
+        "function": "aSkippedWordKeepsTheLaterTokenIndex"
+      }
     }
   ]
 }

@@ -18,8 +18,18 @@ struct SystemSpeechMarkerAlignmentTests {
         )
         #expect(marks == [
             ExplanationAlignmentMark(wordIndex: 0, start: 0, end: 0.4),
-            ExplanationAlignmentMark(wordIndex: 1, start: 0.4, end: 1),
+            ExplanationAlignmentMark(wordIndex: 2, start: 0.4, end: 1),
         ])
+    }
+
+    @Test func aSkippedWordKeepsTheLaterTokenIndex() throws {
+        let text = "show the motor"
+        let marks = SystemSpeechMarkerAlignment.wordMarks(
+            text: text,
+            markers: [word(text, token: "motor", time: 0.4)],
+            duration: 1
+        )
+        #expect(marks == [ExplanationAlignmentMark(wordIndex: 2, start: 0.4, end: 1)])
     }
 
     @Test func aWordWithNoMarkerIsAbsent() throws {
@@ -29,7 +39,7 @@ struct SystemSpeechMarkerAlignmentTests {
             markers: [word(text, token: "beta", time: 0.25)],
             duration: 1
         )
-        #expect(marks == [ExplanationAlignmentMark(wordIndex: 0, start: 0.25, end: 1)])
+        #expect(marks == [ExplanationAlignmentMark(wordIndex: 1, start: 0.25, end: 1)])
     }
 
     @Test func sentenceAndPhonemeFactsAreIgnored() throws {
@@ -56,7 +66,7 @@ struct SystemSpeechMarkerAlignmentTests {
             ],
             duration: 1
         )
-        #expect(marks == [ExplanationAlignmentMark(wordIndex: 0, start: 0.5, end: 1)])
+        #expect(marks == [ExplanationAlignmentMark(wordIndex: 1, start: 0.5, end: 1)])
     }
 
     @Test func anExactTokenKeepsItsComma() throws {
@@ -131,7 +141,7 @@ struct SystemSpeechMarkerAlignmentTests {
             duration: 1
         )
         #expect(short.isEmpty)
-        #expect(full == [ExplanationAlignmentMark(wordIndex: 0, start: 0.2, end: 1)])
+        #expect(full == [ExplanationAlignmentMark(wordIndex: 1, start: 0.2, end: 1)])
     }
 
     @Test func theMarkCapDropsTheRest() {
