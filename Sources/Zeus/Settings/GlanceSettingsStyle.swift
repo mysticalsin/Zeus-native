@@ -16,7 +16,7 @@ enum WindowGlassAppearance {
 // with the page title, its subtitle, a header glyph and stacked cards of rows. Our own drawing.
 
 enum GS {
-    static let size = CGSize(width: 1080, height: 780)
+    static let size = CGSize(width: CGFloat(SettingsChromeLayout.windowWidth), height: CGFloat(SettingsChromeLayout.windowHeight))
 
     // MARK: Colour
     static var window: Color { paint(\.window) }
@@ -45,7 +45,9 @@ enum GS {
     }
 
     // MARK: Geometry
-    static let panelFrame = CGRect(x: 218.5, y: 42, width: 845, height: 722)
+    static let panelFrame = CGRect(
+        x: CGFloat(SettingsChromeLayout.panel.x), y: CGFloat(SettingsChromeLayout.panel.y),
+        width: CGFloat(SettingsChromeLayout.panel.width), height: CGFloat(SettingsChromeLayout.panel.height))
     static let panelRadius: CGFloat = 28
     static let pagePadding: CGFloat = 28.5 // panel edge to title / cards (x 247)
     static let cardRadius: CGFloat = 22

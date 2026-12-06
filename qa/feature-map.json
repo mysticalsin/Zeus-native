@@ -729,6 +729,13 @@
       "scope": "Section 13 visual rules, a general ExplainSceneBuilder for arbitrary explanation requests, and Roadster fixture A as the golden regression. The builder and the fixture share ExplainScenePlayer and the same path, arrow, card, and highlight primitives. No new geometry kind, no TalkDraw fork, no URL fetch, no live provider, no SceneKit, no capture, and no hardware frame-time claim."
     },
     {
+      "id": "portable-settings-chrome",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "settings-chrome",
+      "scope": "Settings window-band geometry, traffic-light Close clearance, palette background, and notch header disc rims. No AppKit window, no live click, and no device appearance proof."
+    },
+    {
       "id": "native-ExplanationAudioTests",
       "kind": "native-fixture",
       "tier": "native-integration",
@@ -9485,6 +9492,29 @@
             {
               "file": "Tests/ZeusAppTests/UIPolishSourceTests.swift",
               "function": "theOpenPanelIgnoresThePointerLeavingWhileVoiceOverDrives"
+            }
+          ]
+        },
+        {
+          "id": "F13.settings-chrome",
+          "check": "portable-settings-chrome",
+          "acceptance": "The Settings window band stays above the sidebar mark and the page panel, the titlebar separator stays off, and Close sits in the traffic cluster outside the drag strip. The band background is the glass palette window colour, with text contrast at least 4.5:1. Notch Settings, Close, and More stay black discs; Close has the stronger rim. This is layout math, not a live Mac window or a traffic-light click.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/SettingsChromeLayoutTests.swift",
+              "function": "theWindowBandStaysAboveTheSidebarMarkAndThePanel"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SettingsChromeLayoutTests.swift",
+              "function": "closeStaysInTheTrafficClusterAndOutOfTheDragBand"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SettingsChromeLayoutTests.swift",
+              "function": "chromeBackgroundIsThePaletteWindow"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SettingsChromeLayoutTests.swift",
+              "function": "closeDiscIsBlackAndRimmedStrongerThanSettings"
             }
           ]
         },
