@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1948",
+      "failure": "An explain ring stayed on the default sketch after a granted OCR read had already measured the subject word, and a longer line that merely contained the word could take the ring. A secret line, a word outside the display, and a read with no boxes stay on the sketch.",
+      "features": ["F09"],
+      "check": "portable-voice-visual",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceVisualExplainTests.swift",
+        "function": "aGrantedOCRWordSeatsTheExplainRingOnThatWord"
+      }
     }
   ]
 }

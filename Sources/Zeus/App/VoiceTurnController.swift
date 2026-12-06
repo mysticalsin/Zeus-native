@@ -1076,9 +1076,19 @@ final class VoiceTurnController {
             return speakInstant(local, transcript: transcript, speak: speak)
         }
         if VoiceVisualExplainRouter.handles(transcript) {
-            let words = await ScreenTextFinder.frontDisplay().map(\.text)
-            if let turn = VoiceVisualExplainRouter.plan(utterance: transcript, grounding: VoiceVisualScreenHint(words: words)) {
-                return presentProtocolExplain(turn, transcript: transcript, speak: speak)
+            // Already granted, or nothing. `frontRead` does not prompt.
+            let read = await ScreenTextFinder.frontRead()
+            let boxes = read.boxes.map { box in
+                VoiceVisualWordBox(text: box.text, minX: Double(box.frame.minX), minY: Double(box.frame.minY),
+                                   width: Double(box.frame.width), height: Double(box.frame.height))
+            }
+            let display = read.display.map { frame in
+                VoiceVisualDisplayBox(minX: Double(frame.minX), minY: Double(frame.minY),
+                                      width: Double(frame.width), height: Double(frame.height))
+            }
+            let hint = VoiceVisualScreenHint(words: read.boxes.map(\.text), boxes: boxes, display: display)
+            if let turn = VoiceVisualExplainRouter.plan(utterance: transcript, grounding: hint) {
+                return presentProtocolExplain(turn, transcript: transcript, speak: speak, display: read.display)
             }
         }
         if ExplainShowcase.plan(for: transcript) != nil {
@@ -1628,12 +1638,13 @@ final class VoiceTurnController {
     }
 
     /// Any explain request: the scene protocol is already built, then speech is queued in the same turn.
-    private func presentProtocolExplain(_ turn: VoiceVisualExplainTurn, transcript: String, speak: Bool) -> TurnResult {
+    /// `display` is the frame the granted OCR read used. The overlay is scaled onto that screen.
+    private func presentProtocolExplain(_ turn: VoiceVisualExplainTurn, transcript: String, speak: Bool, display: CGRect? = nil) -> TurnResult {
         VoiceLog.log("route", "explain-protocol")
         VoiceLog.log("brain", "engine=\(turn.usedModelDraft ? "draft" : "local") model=none first_token_ms=0 done_ms=0")
         clearDrawingForNewTurn()
         explainAudioStarts = Array(repeating: nil, count: max(turn.phrases.count, 1))
-        let shot = illustrationShot()
+        let shot = illustrationShot(on: display)
         let draw = ExplainShowcase.scaled(turn.overlay, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
         let token = UUID()
         let ready = presenter.begin(draw, shot: shot, token: token)
@@ -1833,10 +1844,18 @@ final class VoiceTurnController {
 
     /// The display under the pointer, else the main display. The frame is the one
     /// `TalkVisualPresenter` matches, so the marks land on that screen. JPEG bytes stay empty.
-    func illustrationShot() -> ScreenShot {
+    /// `on` keeps a granted OCR read on the display it measured, even if the pointer has since moved.
+    func illustrationShot(on measured: CGRect? = nil) -> ScreenShot {
         let screens = NSScreen.screens
         let pointer = NSEvent.mouseLocation
-        let chosen = screens.first { $0.frame.contains(pointer) } ?? NSScreen.main ?? screens.first
+        let matched = measured.flatMap { target in
+            screens.first { screen in
+                let frame = screen.frame
+                return abs(frame.minX - target.minX) < 1 && abs(frame.minY - target.minY) < 1
+                    && abs(frame.width - target.width) < 1 && abs(frame.height - target.height) < 1
+            }
+        }
+        let chosen = matched ?? screens.first { $0.frame.contains(pointer) } ?? NSScreen.main ?? screens.first
         let frame = chosen?.frame ?? CGRect(x: 0, y: 0, width: CGFloat(ExplainShowcase.canvasWidth), height: CGFloat(ExplainShowcase.canvasHeight))
         let scale = Double(chosen?.backingScaleFactor ?? 1)
         let pixels = VisualFlight.pixelSize(width: Double(frame.width), height: Double(frame.height), scale: scale)
