@@ -1875,6 +1875,31 @@ class SpokenProbeChromeLint(unittest.TestCase):
         self.assertTrue(alert_stack_wraps_a_probe_row(
             "struct AlertStackView: View {\nvar body: some View {\nVStack(spacing: 4) {\nZStack {}\n}\n}\nstruct AlertCapsule"))
 
+    def test_alert_cards_use_accept_and_dismiss_without_clipping_the_chrome(self):
+        views = (APP / "Alerts/AlertViews.swift").read_text(encoding="utf-8")
+        page = (APP / "Alerts/AlertsPageViews.swift").read_text(encoding="utf-8")
+        controller = (APP / "Notch/NotchController.swift").read_text(encoding="utf-8")
+        layout = (ROOT / "Sources/ZeusCore/Alerts/NotificationCardLayout.swift").read_text(encoding="utf-8")
+        capsule = views[views.index("struct AlertCapsule"): views.index("struct AlertActions")]
+        self.assertNotIn(".clipped()", capsule)
+        self.assertIn("clipShape(RoundedRectangle", capsule)
+        self.assertIn("NotificationCardActions", capsule)
+        self.assertNotIn('title: "Open"', capsule)
+        self.assertNotIn('title: "Clear"', capsule)
+        self.assertIn("acceptOnOwnRow", views)
+        self.assertIn("NotificationCardLayout.acceptTitle", page)
+        self.assertIn("NotificationCardLayout.dismissTitle", page)
+        self.assertNotIn('title: "Open"', page)
+        self.assertNotIn('title: "Clear"', page)
+        rect = controller[controller.index("private func notificationLineRect"):]
+        rect = rect[:rect.index("\n    }\n")]
+        self.assertIn("NotificationCardLayout.plan", rect)
+        self.assertIn("chromeBleed", rect)
+        self.assertIn('acceptTitle = "Accept"', layout)
+        self.assertIn('dismissTitle = "Dismiss"', layout)
+        self.assertIn("acceptOnOwnRow", layout)
+        self.assertNotIn(".clipped()", views)
+
     def test_wiki_actions_compiles_without_an_orphaned_memory_label(self):
         # ZEU-7: scripts/bundle.sh stops in WikiActions when a Say label has no view.
         text = (APP / "Wiki/WikiView.swift").read_text(encoding="utf-8")

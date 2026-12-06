@@ -119,7 +119,7 @@ public enum AlertAppGlyph {
 // MARK: Reply
 
 /// Where "Reply" goes. Only apps with a URL that opens a reply surface get one; for every other app the
-/// button is hidden, because a Reply that only opens the item would duplicate Open.
+/// button is hidden, because a Reply that only opens the item would duplicate Accept.
 /// Zeus never sends anything: the URL opens a compose box the owner finishes.
 public enum AlertReply {
     /// The URL that opens the source app focused on a reply to `item`, or nil when none is known.

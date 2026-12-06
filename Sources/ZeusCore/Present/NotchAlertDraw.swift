@@ -2,9 +2,10 @@ import Foundation
 
 /// A spoken check of the alert under the notch, and the cards drawn while Zeus answers it.
 ///
-/// With no alert, the buttons are hidden. Until you point at the front card, Open, Snooze, and Clear
-/// are waiting. Pointing shows those buttons, and Reply when that card can take one. More alerts may
-/// be waiting behind it. Titles stay unspoken. Nothing is opened, replied to, or cleared.
+/// With no alert, the buttons are hidden. Until you point at the front card, Dismiss, Snooze, and
+/// Accept are waiting. Pointing shows those buttons, and Reply when that card can take one. Accept
+/// sits on its own row when Reply makes the action row too tight. More alerts may be waiting behind
+/// it. Titles stay unspoken. Nothing is opened, replied to, or cleared.
 public enum NotchAlertAsk {
     public static let unread = "I can't read the alert under the notch."
     public static let sees = ["Away", "Quiet", "Open", "Reply"]
@@ -30,16 +31,23 @@ public enum NotchAlertAsk {
             return "There is no alert under the notch, so those buttons are hidden."
         case "Quiet":
             if more == "Waiting" {
-                return "Alerts are under the notch, more are waiting, and the buttons appear when you point at the front one."
+                return "Alerts are under the notch, more are waiting, and Dismiss, Snooze, and Accept appear when you point at the front one."
             }
-            return "An alert is under the notch, and Open, Snooze, and Clear appear when you point at it."
+            return "An alert is under the notch, and Dismiss, Snooze, and Accept appear when you point at it."
         case "Reply":
-            if more == "Waiting" { return "The front alert says Reply, Open, Snooze, and Clear, and more alerts are waiting." }
-            return "The front alert says Reply, Open, Snooze, and Clear."
+            let place = acceptPlace(showsReply: true)
+            if more == "Waiting" { return "The front alert says Reply, Dismiss, and Snooze, \(place), and more alerts are waiting." }
+            return "The front alert says Reply, Dismiss, and Snooze, and \(place)."
         default:
-            if more == "Waiting" { return "The front alert says Open, Snooze, and Clear, and more alerts are waiting." }
-            return "The front alert says Open, Snooze, and Clear."
+            if more == "Waiting" { return "The front alert says Dismiss, Snooze, and Accept, and more alerts are waiting." }
+            return "The front alert says Dismiss, Snooze, and Accept."
         }
+    }
+
+    /// Where Accept sits on the real capsule. Reply makes that row too tight, so Accept has its own row.
+    private static func acceptPlace(showsReply: Bool) -> String {
+        let plan = NotificationCardLayout.plan(body: "", showsReply: showsReply, showsSnooze: true, actionsVisible: true)
+        return plan.acceptOnOwnRow ? "Accept is on its own row" : "Accept is beside Dismiss"
     }
 
     public static func known(see: String, more: String) -> Bool {

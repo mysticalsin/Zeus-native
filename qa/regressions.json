@@ -9575,6 +9575,26 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1417",
+      "failure": "Alert and notification cards clipped their glass and cut Accept off the action row. Accept and Dismiss now share one layout, the window keeps the chrome, and Accept moves to its own row when the row is too tight.",
+      "features": ["F13"],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/NotificationCardLayoutTests.swift",
+        "function": "acceptTakesItsOwnRowWhenReplyMakesTheRowTooTight"
+      }
+    },
+    {
+      "id": "REG-1418",
+      "failure": "The notch alert and the Alerts page used different button words, and the capsule clipped its chrome with a rectangular mask.",
+      "features": ["F13"],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_source_lint.py",
+        "function": "test_alert_cards_use_accept_and_dismiss_without_clipping_the_chrome"
+      }
     }
   ]
 }

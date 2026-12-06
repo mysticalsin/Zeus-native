@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import ZeusCore
 
-/// The alert under the notch speaks Open, Snooze, Clear, and Reply when you point at it.
+/// The alert under the notch speaks Accept, Dismiss, Snooze, and Reply when you point at it.
 /// Titles stay unspoken. Nothing is opened, replied to, or cleared.
 enum NotchAlertVoice {
     @MainActor static var speakAlert: () -> Void = {}
@@ -71,9 +71,7 @@ private struct CollapseIntoNotch: ViewModifier {
 /// appears in order (icon, title, body, 60 ms apart) and a luminous edge sweeps around it once.
 /// Everything is a one-shot animation: after `AlertMotion.sweepDuration` the card owns no running animation.
 struct AlertCapsule: View {
-    static let width: CGFloat = 360
-    static let restHeight: CGFloat = 64
-    static let actionHeight: CGFloat = 104
+    static let width: CGFloat = NotificationCardLayout.cardWidth
     static let notchWidth: CGFloat = 185
     static let notchHeight: CGFloat = 32
 
@@ -100,10 +98,15 @@ struct AlertCapsule: View {
     private var showActions: Bool { hovered && isFront }
     private var accent: Color { AppIconCache.shared.entry(for: item.appID).accent }
     private var radius: CGFloat { settledLook ? 22 : 10 }
-    private var height: CGFloat { settledLook ? (showActions ? Self.actionHeight : Self.restHeight) : Self.notchHeight }
+    private var showsReply: Bool { AlertReply.supportsReply(item) }
+    /// Full card: body lines, the action rows, and no fixed height that cuts Accept off.
+    private var layout: NotificationCardLayout.Plan {
+        NotificationCardLayout.plan(body: item.body, showsReply: showsReply, showsSnooze: true, actionsVisible: showActions)
+    }
+    private var height: CGFloat { settledLook ? layout.cardHeight : Self.notchHeight }
 
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: NotificationCardLayout.rowGap) {
             HStack(spacing: 10) {
                 AlertAppIcon(bundleID: item.appID, size: 30)
                     .modifier(Stagger(index: 0, on: settledLook, reduceMotion: reduceMotion))
@@ -111,21 +114,30 @@ struct AlertCapsule: View {
                     Text(item.title.isEmpty ? item.appName : item.title)
                         .font(TopBarStyle.label(12.5, .semibold)).foregroundStyle(Theme.cloudPrimary).lineLimit(1)
                         .modifier(Stagger(index: 1, on: settledLook, reduceMotion: reduceMotion))
-                    Text(item.body)
-                        .font(TopBarStyle.label(11.5, .regular)).foregroundStyle(Theme.cloudSecondary).lineLimit(1)
-                        .modifier(Stagger(index: 2, on: settledLook, reduceMotion: reduceMotion))
+                    if !item.body.isEmpty {
+                        Text(item.body)
+                            .font(TopBarStyle.label(11.5, .regular)).foregroundStyle(Theme.cloudSecondary)
+                            .lineLimit(max(layout.bodyLines, 1))
+                            .modifier(Stagger(index: 2, on: settledLook, reduceMotion: reduceMotion))
+                    }
                 }
                 Spacer(minLength: 4)
                 badges.modifier(Stagger(index: 2, on: settledLook, reduceMotion: reduceMotion))
             }
             if showActions {
-                actionRow.transition(.opacity)
+                NotificationCardActions(showsReply: showsReply, showsSnooze: true,
+                                        contentWidth: NotificationCardLayout.contentWidth, tint: accent,
+                                        reply: { actions.reply(item.id) }, snooze: { actions.snooze(item.id) },
+                                        dismiss: { actions.dismiss(item.id) }, accept: { actions.open(item.id) })
+                    .transition(.opacity)
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.top, showActions ? 12 : 0)
-        .frame(width: settledLook ? Self.width : Self.notchWidth, height: height, alignment: showActions ? .top : .center)
-        .clipped()
+        .padding(.horizontal, NotificationCardLayout.horizontalPadding)
+        .padding(.top, NotificationCardLayout.topPadding)
+        .padding(.bottom, NotificationCardLayout.bottomPadding)
+        .frame(width: settledLook ? Self.width : Self.notchWidth, height: height, alignment: .top)
+        // Round the content to the glass. A rectangular clip cut the corner stroke.
+        .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
         .alertGlass(accent: accent, radius: radius, lifted: showActions)
         .overlay { sweepLayer.allowsHitTesting(false) }
         .contentShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
@@ -143,9 +155,10 @@ struct AlertCapsule: View {
         .accessibilityAddTraits(.isButton)
         .accessibilityHint("Opens the app.")
         .accessibilityAction { actions.open(item.id) }
-        .accessibilityAction(named: "Open") { actions.open(item.id) }
+        .accessibilityAction(named: Text(NotificationCardLayout.acceptTitle)) { actions.open(item.id) }
+        .accessibilityAction(named: Text(NotificationCardLayout.dismissTitle)) { actions.dismiss(item.id) }
         .accessibilityAction(named: "Snooze for 10 minutes") { actions.snooze(item.id) }
-        .accessibilityAction(named: "Clear") { actions.dismiss(item.id) }
+        .modifier(AlertReplyAccess(enabled: showsReply) { actions.reply(item.id) })
         .accessibilityAction(.escape) { actions.dismiss(item.id) }
     }
 
@@ -167,19 +180,6 @@ struct AlertCapsule: View {
         }
     }
 
-    private var actionRow: some View {
-        HStack(spacing: 6) {
-            if AlertReply.supportsReply(item) {
-                AlertActionButton(title: "Reply", symbol: "arrowshape.turn.up.left.fill", tint: accent) { actions.reply(item.id) }
-            }
-            AlertActionButton(title: "Open", symbol: "arrow.up.forward.app.fill", tint: accent) { actions.open(item.id) }
-            AlertActionButton(title: "Snooze", symbol: "moon.zzz.fill", tint: nil) { actions.snooze(item.id) }
-            AlertActionButton(title: "Clear", symbol: "xmark", tint: nil) { actions.dismiss(item.id) }
-                .keyboardShortcut(.cancelAction)
-            Spacer(minLength: 0)
-        }
-    }
-
     /// A conic gradient in the app accent rotates once around the card, masked to a 1.5 pt border and fading out.
     /// Rotation is the only thing animated, and the layer leaves the tree when it ends.
     @ViewBuilder private var sweepLayer: some View {
@@ -189,8 +189,8 @@ struct AlertCapsule: View {
                 .frame(width: Self.width * 2, height: Self.width * 2)
                 .rotationEffect(.degrees(sweep * 360))
                 .opacity(1 - 0.9 * sweep)
-                .frame(width: Self.width, height: Self.restHeight)
-                .mask { shape.strokeBorder(lineWidth: 1.5).frame(width: Self.width, height: Self.restHeight) }
+                .frame(width: Self.width, height: height)
+                .mask { shape.strokeBorder(lineWidth: 1.5).frame(width: Self.width, height: height) }
         }
     }
 
@@ -216,6 +216,68 @@ private struct Stagger: ViewModifier {
             .opacity(on ? 1 : 0)
             .offset(y: on || reduceMotion ? 0 : 3)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.2).delay(AlertMotion.contentDelay(index: index)), value: on)
+    }
+}
+
+/// Accept and Dismiss, plus Reply and Snooze when that card has them.
+/// Accept moves to the next row when `NotificationCardLayout` says the shared row is too tight.
+/// Reply is a VoiceOver action only when the card can open a reply. Otherwise it would duplicate Accept.
+private struct AlertReplyAccess: ViewModifier {
+    var enabled: Bool
+    var action: () -> Void
+
+    func body(content: Content) -> some View {
+        if enabled {
+            content.accessibilityAction(named: Text(NotificationCardLayout.replyTitle), action)
+        } else {
+            content
+        }
+    }
+}
+
+struct NotificationCardActions: View {
+    var showsReply = false
+    var showsSnooze = false
+    var contentWidth: CGFloat
+    var tint: Color = Theme.accent
+    var reply: () -> Void = {}
+    var snooze: () -> Void = {}
+    let dismiss: () -> Void
+    let accept: () -> Void
+
+    var body: some View {
+        let plan = NotificationCardLayout.plan(body: "", showsReply: showsReply, showsSnooze: showsSnooze,
+                                               actionsVisible: true, contentWidth: contentWidth)
+        VStack(alignment: .trailing, spacing: NotificationCardLayout.rowGap) {
+            HStack(spacing: NotificationCardLayout.actionSpacing) {
+                ForEach(plan.sharedTitles, id: \.self) { title in
+                    button(title)
+                }
+                Spacer(minLength: 0)
+            }
+            .frame(minHeight: NotificationCardLayout.actionRowHeight)
+            if plan.acceptOnOwnRow {
+                HStack(spacing: NotificationCardLayout.actionSpacing) {
+                    Spacer(minLength: 0)
+                    button(NotificationCardLayout.acceptTitle)
+                }
+                .frame(minHeight: NotificationCardLayout.actionRowHeight)
+            }
+        }
+    }
+
+    @ViewBuilder private func button(_ title: String) -> some View {
+        switch title {
+        case NotificationCardLayout.replyTitle:
+            AlertActionButton(title: title, symbol: "arrowshape.turn.up.left.fill", tint: tint, action: reply)
+        case NotificationCardLayout.snoozeTitle:
+            AlertActionButton(title: title, symbol: "moon.zzz.fill", tint: nil, action: snooze)
+        case NotificationCardLayout.dismissTitle:
+            AlertActionButton(title: title, symbol: "xmark", tint: nil, action: dismiss)
+                .keyboardShortcut(.cancelAction)
+        default:
+            AlertActionButton(title: title, symbol: "checkmark", tint: tint, action: accept)
+        }
     }
 }
 
@@ -267,6 +329,9 @@ struct AlertStackView: View {
             }
         }
         .frame(width: AlertCapsule.width, alignment: .top)
+        // The glow draws in this margin. Without it a parent clip squares the glass.
+        .padding(.horizontal, NotificationCardLayout.chromeBleed)
+        .padding(.bottom, NotificationCardLayout.chromeBleed)
         .animation(reduceMotion ? AlertStyle.crossfade(true) : AlertStyle.stretch, value: stack.visible.map(\.id))
         .onHover(perform: onHover)
     }
