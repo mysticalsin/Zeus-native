@@ -56,6 +56,66 @@ import Testing
         #expect(fallback.phrases[0].text.contains("magnets"))
     }
 
+    @Test func aLongModelMotionIsCutToTheExplainDrawBudget() throws {
+        let bread = try #require(VoiceVisualExplainRouter.plan(utterance: "explain how bread rises"))
+        let subject = try #require(cue(bread, id: "subject"))
+        let relation = try #require(cue(bread, id: "relation"))
+        let question = try #require(cue(bread, id: "question"))
+        #expect(subject.atMs == 0)
+        #expect(subject.durationMs == 400)
+        #expect(reveal(subject) == 300)
+        #expect(relation.atMs == 500)
+        #expect(relation.durationMs == 400)
+        #expect(question.atMs == 1000)
+        #expect(question.atMs + question.durationMs < ExplainDrawMotionBudget.turnBudgetMs)
+
+        let settled = try #require(VoiceVisualExplainRouter.plan(utterance: "explain how bread rises", reduceMotion: true))
+        for id in ["subject", "relation", "question"] {
+            let line = try #require(cue(settled, id: id))
+            #expect(line.durationMs == 0)
+            #expect(reveal(line) == 0)
+        }
+        #expect(try #require(cue(settled, id: "relation")).atMs == 500)
+
+        let late = """
+        [{"v":1,"sessionId":"s1","turnId":"t1","generationId":"g1","seq":0,"type":"textSegment","payload":{"text":"Too long.","phraseId":"subject"}},{"v":1,"sessionId":"s1","turnId":"t1","generationId":"g1","seq":1,"type":"visualCue","payload":{"cueId":"late","phraseId":"subject","clock":"turnAudioMs","atMs":3200,"durationMs":9000,"ops":[{"op":"upsert","object":{"id":"late-ring","revision":1,"owner":"assistant","scope":"turn","kind":"ring","anchor":{"kind":"normalized","u":0.4,"v":0.4}}},{"op":"reveal","objectId":"late-ring","durationMs":9000}]}}]
+        """
+        let cut = try #require(VoiceVisualExplainRouter.plan(utterance: "explain magnets", modelJSON: late))
+        #expect(cut.usedModelDraft)
+        let line = try #require(cue(cut, id: "late"))
+        #expect(line.atMs == 3200)
+        #expect(line.durationMs == 300)
+        #expect(line.atMs + line.durationMs == ExplainDrawMotionBudget.turnBudgetMs)
+        #expect(reveal(line) == 300)
+
+        let past = """
+        [{"v":1,"sessionId":"s1","turnId":"t1","generationId":"g1","seq":0,"type":"textSegment","payload":{"text":"Past the turn.","phraseId":"subject"}},{"v":1,"sessionId":"s1","turnId":"t1","generationId":"g1","seq":1,"type":"visualCue","payload":{"cueId":"past","phraseId":"subject","clock":"turnAudioMs","atMs":8000,"durationMs":9000,"ops":[{"op":"upsert","object":{"id":"past-ring","revision":1,"owner":"assistant","scope":"turn","kind":"ring","anchor":{"kind":"normalized","u":0.4,"v":0.4}}},{"op":"pulse","objectId":"past-ring","durationMs":9000}]}}]
+        """
+        let ended = try #require(VoiceVisualExplainRouter.plan(utterance: "explain magnets", modelJSON: past))
+        let endedCue = try #require(cue(ended, id: "past"))
+        #expect(endedCue.atMs == ExplainDrawMotionBudget.turnBudgetMs)
+        #expect(endedCue.durationMs == 0)
+        #expect(pulse(endedCue) == 0)
+    }
+
+    private func cue(_ turn: VoiceVisualExplainTurn, id: String) -> VoiceVisualCue? {
+        turn.events.compactMap(\.cue).first { $0.cueId == id }
+    }
+
+    private func reveal(_ cue: VoiceVisualCue) -> Int? {
+        for op in cue.ops {
+            if case .reveal(_, let duration) = op { return duration }
+        }
+        return nil
+    }
+
+    private func pulse(_ cue: VoiceVisualCue) -> Int? {
+        for op in cue.ops {
+            if case .pulse(_, let duration) = op { return duration }
+        }
+        return nil
+    }
+
     private func kinds(in turn: VoiceVisualExplainTurn) -> Set<VoiceVisualKind> {
         Set(turn.events.flatMap { event in
             event.cue?.ops.compactMap { op -> VoiceVisualKind? in
