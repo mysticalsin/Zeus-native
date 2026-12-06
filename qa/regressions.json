@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1754",
+      "failure": "A flaky feature-map failure could be retried into a pass when swift test exited 0 and the console log was torn, or when an earlier attempt log or xUnit file already recorded the failure.",
+      "features": ["F13"],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_gate.py",
+        "function": "test_a_recorded_feature_map_failure_cannot_become_a_pass"
+      }
     }
   ]
 }

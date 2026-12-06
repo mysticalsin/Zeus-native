@@ -392,9 +392,61 @@ def swift_log_complete(log):
 
     swift test can drop or cut console lines when the machine is loaded, even though the run
     itself passed. A log that lost lines cannot show which cases ran, so the caller reruns it.
+    A log that records a failure is not rerun; see portable_attempt_failed.
     """
     summaries = re.findall(r"Test run with (\d+) tests? in ", log)
     return len(summaries) == 1 and len(SWIFT_OUTCOME_LINE.findall(log)) == int(summaries[0])
+
+
+# Same failure signal swift_structured_results already rejects. A torn console log can
+# drop the line while swift test still exits 0; retrying that attempt would replace it.
+FAILURE_SIGNAL = re.compile(r"(?:✘|Test run .* failed|[1-9]\d* failures?)")
+XUNIT_FAILURE_SIGNAL = re.compile(
+    r"<(?:failure|error|skipped)\b|\b(?:failures|errors|skipped)\s*=\s*\"0*[1-9]",
+    re.IGNORECASE)
+ATTEMPT_EVIDENCE = ("test.attempt-*.log", "results.attempt-*.xml", "results-swift-testing.attempt-*.xml")
+
+
+def text_records_failure(log="", xunit_text=""):
+    """True when a console log or xUnit document records a failure, error, or skip."""
+    if FAILURE_SIGNAL.search(log or ""):
+        return True
+    return XUNIT_FAILURE_SIGNAL.search(xunit_text or "") is not None
+
+
+def portable_attempt_failed(log, *paths):
+    """True when this attempt already recorded a failure and must not be rerun.
+
+    Exit code 0 is not a pass. A torn log can hide a ✘ line, and the xUnit file can
+    still name the failed test. Retrying that attempt lets a later clean run become
+    the only evidence.
+    """
+    if text_records_failure(log):
+        return True
+    for raw in paths:
+        if raw is None:
+            continue
+        path = Path(raw)
+        if not path.exists():
+            continue
+        if path.is_symlink() or not path.is_file() or path.stat().st_size > XUNIT_MAX_BYTES:
+            return True
+        if text_records_failure("", path.read_text(errors="replace")):
+            return True
+    return False
+
+
+def reject_preserved_attempt_failures(directory):
+    """A passed check cannot keep an earlier attempt that already recorded a failure."""
+    directory = Path(directory)
+    for pattern in ATTEMPT_EVIDENCE:
+        for path in sorted(directory.glob(pattern)):
+            if path.is_symlink() or not path.is_file():
+                raise Invalid(f"feature-map attempt evidence is redirected: {path.name}")
+            if path.stat().st_size > XUNIT_MAX_BYTES or text_records_failure(
+                    "" if path.suffix == ".xml" else path.read_text(errors="replace"),
+                    path.read_text(errors="replace") if path.suffix == ".xml" else ""):
+                raise Invalid(f"feature-map attempt records a failure: {path.name}")
 
 
 def swift_testing_xunit_path(requested):
