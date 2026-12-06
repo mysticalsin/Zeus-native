@@ -377,7 +377,7 @@ def swift_summary(log, returncode):
     require(len(summaries) == 1, "missing or ambiguous Swift Testing summary")
     count, suites, status = summaries[0]
     require(status == "passed" and int(count) > 0 and int(suites) > 0, "zero, failed, or skipped-only tests cannot pass")
-    require(not re.search(r"(?:✘|Test run .* failed|[1-9]\d* failures?)", log), "failure diagnostic in otherwise passing log")
+    require(not swift_log_has_failure(log), "failure diagnostic in otherwise passing log")
     functions = sorted(set(re.findall(r"✔ Test ([A-Za-z_][A-Za-z_0-9]*)\([^\n]*\) passed after", log)))
     require(functions, "no passed test cases")
     return int(count), int(suites), functions
@@ -387,14 +387,42 @@ SWIFT_OUTCOME_LINE = re.compile(
     r'^(?:✔|➜|✘) Test (?:[A-Za-z_]\w*\([^\n]*?\)|"[^\n]*?") (?:passed after|skipped|failed after)\b', re.MULTILINE)
 
 
+def swift_log_has_failure(log):
+    """True when the console log itself records a failure.
+
+    A dropped outcome line is not this. A recorded failure must stay a failure.
+    """
+    return re.search(r"(?:✘|Test run .* failed|[1-9]\d* failures?)", log or "") is not None
+
+
 def swift_log_complete(log):
     """True when the log holds one outcome line for every test its summary counts.
 
-    swift test can drop or cut console lines when the machine is loaded, even though the run
-    itself passed. A log that lost lines cannot show which cases ran, so the caller reruns it.
+    swift test can drop or cut console lines when the machine is loaded. A log that lost
+    lines cannot show which cases ran. The caller may rerun only when this is false and
+    the log records no failure. An incomplete log is never a pass by itself.
     """
-    summaries = re.findall(r"Test run with (\d+) tests? in ", log)
+    summaries = re.findall(r"Test run with (\d+) tests? in ", log or "")
     return len(summaries) == 1 and len(SWIFT_OUTCOME_LINE.findall(log)) == int(summaries[0])
+
+
+def swift_xunit_records_failure(path):
+    """True when structured results record a failure, or when the file is too large to prove they do not.
+
+    A missing file is not a recorded failure. The caller still cannot pass without a complete log.
+    """
+    path = Path(path)
+    if not path.is_file() or path.is_symlink():
+        return False
+    limit = 1024 * 1024
+    with path.open("rb") as handle:
+        data = handle.read(limit + 1)
+    if len(data) > limit:
+        return True
+    text = data.decode("utf-8", errors="replace")
+    if re.search(r"<(?:failure|error|skipped)\b", text):
+        return True
+    return re.search(r'\b(?:failures|errors|skipped)="[1-9]', text) is not None
 
 
 def swift_testing_xunit_path(requested):
@@ -445,7 +473,7 @@ def swift_structured_results(text, returncode, log=""):
     reject a document whose testcases look clean.
     """
     require(type(returncode) is int and returncode == 0, f"command exited {returncode}")
-    require(not re.search(r"(?:✘|Test run .* failed|[1-9]\d* failures?)", log),
+    require(not swift_log_has_failure(log),
             "failure diagnostic in otherwise passing log")
     encoded = text.encode("utf-8")
     require(len(encoded) <= XUNIT_MAX_BYTES, "Swift Testing xUnit exceeds 32 MiB")
