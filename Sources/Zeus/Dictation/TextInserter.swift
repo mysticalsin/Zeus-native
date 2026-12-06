@@ -163,9 +163,24 @@ enum TextInserter {
     /// How long to wait before ⌘V: nothing when no modifier key is down, else the usual 60 ms.
     static func pasteSettleMs(modifiersDown: Bool) -> Int { modifiersDown ? 60 : 0 }
 
+    /// Facts about the focused field. A missing, secure, or changed field is not a place to type.
+    static func liveDestination(captured: AXUIElement? = nil) -> AssistantDictation.Destination {
+        guard let focused = focusedElement() else {
+            return .init(verified: false, secure: false, changed: captured != nil, editable: false)
+        }
+        let changed = captured.map { !CFEqual($0, focused) } ?? false
+        return .init(
+            verified: true,
+            secure: AXFinder.isSecure(focused),
+            changed: changed,
+            editable: AXFinder.isSettable(focused, kAXValueAttribute) || AXFinder.isSettable(focused, kAXSelectedTextAttribute))
+    }
+
     /// `onPasteKey` runs the moment ⌘V is posted: the text is on its way into the app.
     static func insert(_ text: String, pressReturn: Bool = false, restoreClipboard: Bool = true,
-                       deliveryCheck: DeliveryCheck? = nil, onPasteKey: (@MainActor () -> Void)? = nil) async -> Outcome {
+                       deliveryCheck: DeliveryCheck? = nil, onPasteKey: (@MainActor () -> Void)? = nil,
+                       captured: AXUIElement? = nil) async -> Outcome {
+        let decision = AssistantDictation.decide(destination: liveDestination(captured: captured), method: .clipboard)
         let board = NSPasteboard.general
         let saved = resolveSnapshot(boardChangeCount: board.changeCount, pending: pendingOriginal,
                                     read: { snapshot(board) })
@@ -174,6 +189,8 @@ enum TextInserter {
         board.setData(Data(), forType: transientType)
         let ours = board.changeCount
         pendingOriginal = PendingOriginal(changeCount: ours, saved: saved)
+        // The words stay available to copy. A secure, changed, or unverified field gets no keystrokes.
+        guard decision.inserts else { return .copiedOnly }
 
         guard AXIsProcessTrusted() else { return .copiedOnly }
         let steps = SinkSteps(

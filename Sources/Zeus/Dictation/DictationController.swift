@@ -1168,10 +1168,12 @@ final class DictationController {
         let outcome: TextInserter.Outcome
         if KeystrokeTyping.shouldType(bundleID: context.targetApp?.bundleIdentifier, alwaysType: settings.alwaysType, typedApps: settings.typedApps) {
             onTextReady?("type")
-            outcome = await TextInserter.type(text, pressReturn: pressReturn, deliveryCheck: check)
+            outcome = await TextInserter.type(text, pressReturn: pressReturn, deliveryCheck: check,
+                                              captured: context.insertionField?.element)
         } else {
             outcome = await TextInserter.insert(text, pressReturn: pressReturn, restoreClipboard: settings.restoreClipboard,
-                                                deliveryCheck: check, onPasteKey: { onTextReady?("paste") })
+                                                deliveryCheck: check, onPasteKey: { onTextReady?("paste") },
+                                                captured: context.insertionField?.element)
         }
         if outcome == .pasted, check() == .paste {
             await insertionTracker.acknowledge(text, before: before, target: context.insertionField,
@@ -1199,8 +1201,11 @@ final class DictationController {
     /// Writes into the focused field when it can take text. Does not touch the clipboard.
     private func insertFocusedField(_ text: String, context: DictationTurnContext,
                                     onTextReady: (@MainActor (String) -> Void)?) -> Bool {
+        // insert and type already refused a changed field. Do not write that new field.
+        let focusChanged = context.insertionField.map { !insertionTracker.matchesFocus($0) } ?? false
         let choice = FocusedFieldWrite.choose(turnCurrent: ownership.owns(generation: context.generation),
-                                              fieldWritable: TextInserter.focusedFieldCanTakeText())
+                                              fieldWritable: TextInserter.focusedFieldCanTakeText(),
+                                              focusChanged: focusChanged)
         guard choice == .writeField, TextInserter.writeFocusedField(text) else { return false }
         onTextReady?("field")
         return true

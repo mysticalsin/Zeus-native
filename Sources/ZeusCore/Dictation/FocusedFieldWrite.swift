@@ -11,8 +11,10 @@ public enum FocusedFieldWrite {
         case clipboard
     }
 
-    public static func choose(turnCurrent: Bool, fieldWritable: Bool) -> Choice {
-        guard turnCurrent, fieldWritable else { return .clipboard }
+    /// `focusChanged` is the field this turn started in no longer being the focused field.
+    /// A writable field that is a different field does not receive the words.
+    public static func choose(turnCurrent: Bool, fieldWritable: Bool, focusChanged: Bool = false) -> Choice {
+        guard turnCurrent, fieldWritable, !focusChanged else { return .clipboard }
         return .writeField
     }
 

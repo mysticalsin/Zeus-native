@@ -9565,6 +9565,46 @@
         "file": "Tests/ZeusCoreTests/SceneSnapshotStoreTests.swift",
         "function": "aModelClearDoesNotRemoveUserOwnedObjects"
       }
+    },
+    {
+      "id": "REG-1103",
+      "failure": "A permission grant or a partial model reply could be shown as listening or completed before capture or a full response existed.",
+      "features": ["F11"],
+      "check": "portable-assistant-surface",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantSurfaceTests.swift",
+        "function": "aPermissionGrantDoesNotStartCaptureUnlessTheUserAsked"
+      }
+    },
+    {
+      "id": "REG-1412",
+      "failure": "Pressing talk started microphone capture before the turn activated, so a typed turn already in flight orphaned startCapture.",
+      "features": ["F11"],
+      "check": "portable-assistant-surface",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantSurfaceTests.swift",
+        "function": "pressTalkActivatesBeforeCaptureAndDoesNotOrphanATypedTurn"
+      }
+    },
+    {
+      "id": "REG-1413",
+      "failure": "After insert or type refused a changed focus, dictation still wrote the new editable field.",
+      "features": ["F11"],
+      "check": "portable-assistant-surface",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantSurfaceTests.swift",
+        "function": "aSecureOrChangedDestinationKeepsDictation"
+      }
+    },
+    {
+      "id": "REG-1414",
+      "failure": "A stale or cancelled snapshot invalidate while screen capture was in progress was dropped, so the lease kept an empty reason.",
+      "features": ["F11"],
+      "check": "portable-assistant-surface",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantSurfaceTests.swift",
+        "function": "aStaleOrUncertainTargetIsNotActionableAndNeverClicks"
+      }
     }
   ]
 }

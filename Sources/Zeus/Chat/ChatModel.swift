@@ -46,6 +46,8 @@ final class ChatModel {
 
     private let store: ChatStore
     private var turn: UUID?
+    /// The in-flight typed send. A waiting or failed job is not a completed reply.
+    private var sendJob = AssistantJobMachine.State()
     /// The engine answering right now (may differ from `brain` when the router picked another).
     private var activeBrain: BrainProvider?
     private var sendTask: Task<Void, Never>?
@@ -155,6 +157,9 @@ final class ChatModel {
         let wasSending = isSending
         sendTask?.cancel()
         sendTask = nil
+        if sendJob.phase == .queued || sendJob.phase == .running || sendJob.phase == .waitingForUser {
+            sendJob = AssistantJobMachine.reduce(sendJob, .cancel).0
+        }
         // Stopped before the first word: the empty bubble says so now instead of waiting for the task to wind down.
         if let id = sendingID {
             mutate(id) { conversation in
@@ -173,11 +178,12 @@ final class ChatModel {
     func send() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !isSending else { return }
-        draft = ""
         var conversation = current
         let history = conversation.exchanges()
-        conversation.append(ChatMessage(role: .user, text: text))
+        let userMessage = ChatMessage(role: .user, text: text)
+        conversation.append(userMessage)
         if let spoken = InstantTable.spokenAnswer(for: text) {
+            draft = ""
             conversation.append(ChatMessage(role: .assistant, text: spoken, engine: "local", engineReason: "Instant"))
             upsert(conversation)
             onExchangeFinished()
@@ -186,6 +192,7 @@ final class ChatModel {
         if case .fastCommand = InstantTable.route(text), let intent = FastIntent.parse(text) {
             switch FastActions.shared.resolve(intent) {
             case .plan(let plan):
+                draft = ""
                 let ack = plan.ack ?? plan.summary
                 conversation.append(ChatMessage(role: .assistant, text: ack, engine: "local", engineReason: "Instant"))
                 upsert(conversation)
@@ -193,6 +200,7 @@ final class ChatModel {
                 Task { _ = await plan.run { } }
                 return
             case .ask(let question):
+                draft = ""
                 conversation.append(ChatMessage(role: .assistant, text: question, engine: "local", engineReason: "Instant"))
                 upsert(conversation)
                 onExchangeFinished()
@@ -209,16 +217,21 @@ final class ChatModel {
         let answering = fellBack ? RouterEngine.claude : picked
         let reply = ChatMessage(role: .assistant, text: "", engine: answering?.rawValue,
                                 engineReason: fellBack ? "\(picked!.title) isn't installed, so Claude answered." : decision.reason)
-        conversation.append(reply)
-        upsert(conversation)
-
         guard let brain = routed else {
             let message = answering == nil ? decision.reason : "Zeus isn't connected to \(answering!.title) yet. Open Setup to connect it."
-            mutate(conversation.id) { $0.update(reply.id, text: message, failed: true) }
+            conversation.messages.removeAll { $0.id == userMessage.id }
+            conversation.append(ChatMessage(role: .assistant, text: message, failed: true))
+            draft = AssistantTypedComposer.restore(current: draft, submitted: text, providerAccepted: false)
+            upsert(conversation)
             onExchangeFinished()
             return
         }
+        conversation.append(reply)
+        upsert(conversation)
+        draft = ""
         activeBrain = brain
+        sendJob = AssistantJobMachine.reduce(.init(), .queue).0
+        sendJob = AssistantJobMachine.reduce(sendJob, .start).0
         let turn = UUID()
         self.turn = turn
         isSending = true
@@ -245,15 +258,28 @@ final class ChatModel {
                 if Task.isCancelled {
                     // Stop ends the stream quietly; before the first word that is "Stopped.", not a missing answer.
                     self?.mutate(id) { $0.update(reply.id, text: final.isEmpty ? "Stopped." : final) }
+                    self?.closeSendJob(delivered: false, canceled: true)
                 } else {
                     self?.mutate(id) { $0.update(reply.id, text: final.isEmpty ? "No answer came back." : final, failed: final.isEmpty) }
+                    self?.closeSendJob(delivered: !final.isEmpty)
                 }
             } catch {
                 let partial = written.trimmingCharacters(in: .whitespacesAndNewlines)
                 if Task.isCancelled {
                     self?.mutate(id) { $0.update(reply.id, text: partial.isEmpty ? "Stopped." : partial) }
+                    self?.closeSendJob(delivered: false, canceled: true)
+                } else if partial.isEmpty {
+                    self?.mutate(id) { conversation in
+                        conversation.messages.removeAll { $0.id == userMessage.id || $0.id == reply.id }
+                        conversation.append(ChatMessage(role: .assistant, text: VoiceTurnController.spokenError(error), failed: true))
+                    }
+                    if self?.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != false {
+                        self?.draft = AssistantTypedComposer.restore(current: "", submitted: text, providerAccepted: false)
+                    }
+                    self?.closeSendJob(delivered: false)
                 } else {
                     self?.mutate(id) { $0.update(reply.id, text: VoiceTurnController.spokenError(error), failed: true) }
+                    self?.closeSendJob(delivered: false)
                 }
             }
             guard let self, self.turn == turn else { return }
@@ -261,6 +287,17 @@ final class ChatModel {
             self.sendingID = nil
             self.isSending = false
             self.onExchangeFinished()
+        }
+    }
+
+    private func closeSendJob(delivered: Bool, canceled: Bool = false) {
+        guard sendJob.phase == .queued || sendJob.phase == .running else { return }
+        if canceled {
+            sendJob = AssistantJobMachine.reduce(sendJob, .cancel).0
+        } else if delivered {
+            sendJob = AssistantJobMachine.reduce(sendJob, .complete).0
+        } else {
+            sendJob = AssistantJobMachine.reduce(sendJob, .fail("The reply did not finish.")).0
         }
     }
 
