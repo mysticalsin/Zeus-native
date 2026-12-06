@@ -69,6 +69,37 @@ public struct ExplanationModelClock: Equatable, Sendable {
     /// Call when the display stops, so the first frame after a restart does not add the idle gap.
     public mutating func suspend() { timestamp = nil }
     public mutating func reset() { self = Self() }
+
+    /// Pose at one media time. The overlay and the speech clock share this time: the same value is
+    /// the same spin and the same flow distance at any frame rate. A later or earlier time seeks.
+    /// This does not apply `maximumStep`. That cap belongs to a display link after sleep; a seek
+    /// on the speech clock is allowed to jump. A time that is not finite, or is below zero, holds
+    /// the rest pose. Reduce Motion holds it as well.
+    public static func at(presentationTime: Double, model: ExplanationModel3D, reduceMotion: Bool = false) -> ExplanationModelClock {
+        var clock = ExplanationModelClock()
+        guard presentationTime.isFinite else { return clock }
+        clock.timestamp = presentationTime
+        let rate = min(max(model.animationRate, 0), ExplanationModelLimits.animationRate)
+        guard !reduceMotion, presentationTime > 0, rate > 0 else { return clock }
+        let elapsed = presentationTime * rate
+        clock.elapsed = elapsed
+        var angles: [String: Double] = [:]
+        for part in model.parts.values {
+            guard let spin = part.spin, part.visible else { continue }
+            angles[part.id] = (spin.radiansPerSecond * elapsed).truncatingRemainder(dividingBy: 2 * Double.pi)
+        }
+        clock.spinAngles = angles
+        var progress: [String: Double] = [:]
+        for flow in model.flows.values {
+            guard flow.active, let path = model.paths[flow.pathID] else { continue }
+            let length = ExplanationFlowMath.length(of: path.points)
+            guard length > 1e-9 else { continue }
+            let moved = flow.direction.sign * flow.speed * elapsed
+            progress[flow.id] = ExplanationV3.positiveModulo(moved, length)
+        }
+        clock.flowProgress = progress
+        return clock
+    }
 }
 
 public struct ExplanationFlowMarker: Equatable, Sendable {

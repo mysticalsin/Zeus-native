@@ -14,6 +14,8 @@ final class ExplanationCardModel {
     var captionHeight: CGFloat = 0
     var accessibilitySummary = ""
     var reduceMotion = false
+    /// The overlay clock sample for this card. Nil until the first refresh.
+    var worldFrame: OverlayWorldFrame?
 }
 
 /// The card's content. The panel is click-through, so nothing here is interactive: the canvas and
@@ -62,11 +64,31 @@ struct ExplanationCardView: View {
 
     @ViewBuilder private var world: some View {
         if let scene = model.scene, model.worldHeight > 0 {
-            ExplanationSceneView(scene: scene, selection: $selection, isActive: true, isInteractive: false, compact: true)
+            worldPicture(scene)
                 .frame(height: model.worldHeight)
                 .overlay(alignment: .bottomLeading) {
-                    Text("Illustration, not to scale").font(.system(size: 10)).foregroundStyle(.secondary).padding(6)
+                    Text(model.worldFrame?.backend == .flat ? "Flat drawing, not to scale" : "Illustration, not to scale")
+                        .font(.system(size: 10)).foregroundStyle(.secondary).padding(6)
                 }
+        }
+    }
+
+    @ViewBuilder private func worldPicture(_ scene: ExplanationScene) -> some View {
+        let frame = model.worldFrame ?? OverlayWorldClock.sample(
+            scene, presentationTime: 0, reduceMotion: model.reduceMotion,
+            availability: .init(sceneKit: false, realityKit: false))
+        switch frame.backend {
+        case .flat:
+            ExplanationFlatWorldView(frame: frame)
+        case .sceneKit:
+            ExplanationSceneView(scene: scene, selection: $selection, isActive: true, isInteractive: false,
+                                 compact: true, mediaTime: frame.presentationTime, forcedReduceMotion: frame.reduceMotion)
+        case .realityKit:
+            if #available(macOS 15, *) {
+                ExplanationRealitySceneView(scene: scene, clock: frame.clock, reduceMotion: frame.reduceMotion)
+            } else {
+                ExplanationFlatWorldView(frame: frame)
+            }
         }
     }
 

@@ -31,7 +31,7 @@ public enum ExplanationCardContentBuilder {
                 }
             }
         }
-        guard !included.isEmpty else { return nil }
+        guard !included.isEmpty || scene.hasModel3D else { return nil }
         var result = scene
         result.captureID = nil
         result.objects = scene.objects.filter { included.contains($0.key) }
@@ -40,7 +40,7 @@ public enum ExplanationCardContentBuilder {
 
     public static func fit(_ scene: ExplanationScene) -> Fit {
         let objects = Array(scene.objects.values)
-        let hasWorld = objects.contains { $0.space == .world && threeD.contains($0.geometry.kind) }
+        let hasWorld = objects.contains { $0.space == .world && threeD.contains($0.geometry.kind) } || scene.hasModel3D
         var minX = Double.infinity, minY = Double.infinity, maxX = -Double.infinity, maxY = -Double.infinity
         var drawn = false, labelled = false
         for object in objects where object.space == .canvas {

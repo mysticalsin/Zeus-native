@@ -75,6 +75,28 @@ struct TalkVisualOverlayTests {
         #expect(overlay.ownedWindows.count == 1)
     }
 
+    @Test func theOverlayClockSamplesAModelAndThePanelStaysClickThrough() throws {
+        let f = try fixture(Self.marks)
+        var scene = f.scene
+        scene.model = ExplanationModel3D(parts: [
+            "motor": .init(id: "motor", kind: .recipe, recipe: .motor,
+                           spin: .init(radiansPerSecond: 1, axis: .z), accessibleDescription: "Motor"),
+        ])
+        let overlay = ExplanationOverlay()
+        defer { overlay.hide() }
+        overlay.worldAvailability = .init(sceneKit: true, realityKit: true)
+        #expect(overlay.present(scene: scene, capture: f.capture, reduceMotion: false, presentationTime: 0.5))
+        let frame = try #require(overlay.worldFrame)
+        #expect(frame.backend == .sceneKit && frame.hasWorld && frame.presentationTime == 0.5)
+        #expect(abs((frame.clock.spinAngles["motor"] ?? 0) - 0.5) < 1e-9)
+        let window = try #require(overlay.ownedWindows.first)
+        #expect(window.ignoresMouseEvents && !window.canBecomeKey && !window.canBecomeMain)
+        overlay.worldAvailability = .init(sceneKit: false, realityKit: false)
+        #expect(overlay.present(scene: scene, capture: f.capture, reduceMotion: false, presentationTime: 0.5))
+        #expect(overlay.worldFrame?.backend == .flat)
+        #expect(overlay.ownedWindows.first === window)
+    }
+
     @Test func aSceneWithNoMarkOfThisCaptureShowsNothing() throws {
         let f = try fixture(Self.marks)
         var other = f.scene
