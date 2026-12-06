@@ -23,6 +23,8 @@ final class BuddyController: NSObject {
     private var recheck: Task<Void, Never>?
     private var callExpiry: Task<Void, Never>?
     private var shownAlpha: CGFloat = -1
+    /// How long the buddy stays after the caption reason is the last one to end.
+    private var captionEndLinger = BuddyVisibility.linger
 
     var showPolicy: BuddyShow {
         get { visibility.policy }
@@ -61,7 +63,8 @@ final class BuddyController: NSObject {
         model.onModeChange = { [weak self] mode in self?.modeChanged(mode) }
         model.onCaptionChange = { [weak self] shown in
             guard let self else { return }
-            if shown { self.visibility.begin(.caption) } else { self.visibility.end(.caption, at: Date()) }
+            if shown { self.visibility.begin(.caption) }
+            else { self.visibility.end(.caption, at: Date(), linger: self.captionEndLinger) }
             self.applyVisibility()
         }
         rebuildWindows()
@@ -206,6 +209,9 @@ final class BuddyController: NSObject {
             visibility.end(.turn, at: now)
             visibility.end(.pointing, at: now)
         case .listening, .thinking:
+            // A listen or a think is not still pointing. Leaving the pointing reason up
+            // kept "Playing" (and the rest of a task label) on screen after the task ended.
+            visibility.end(.pointing, at: now)
             visibility.begin(.turn)
             callExpiry?.cancel()
             visibility.end(.call, at: now)
@@ -283,11 +289,43 @@ final class BuddyController: NSObject {
         }
     }
 
-    /// Hides the caption immediately.
-    func hideCaptionNow() {
+    /// Hides the caption immediately. `linger` applies only when the caption was the last reason to end.
+    func hideCaptionNow(linger: TimeInterval = BuddyVisibility.linger) {
         captionHide?.cancel()
         captionHide = nil
+        captionEndLinger = linger
         model.captionVisible = false
+    }
+
+    /// Drops the flight, ring, and pointing bubble left by a finished task.
+    /// A listen that is still open stays listening; otherwise the bolt goes home.
+    func clearTaskPointing(restoreListening: Bool) {
+        resetPointing()
+        if restoreListening {
+            visibility.end(.pointing, at: Date())
+            if model.mode != .listening { model.mode = .listening }
+            AvatarStatus.shared.set(\.turn, .listening)
+            applyVisibility()
+            return
+        }
+        if model.mode != .following {
+            model.mode = .following
+        } else {
+            visibility.end(.pointing, at: Date())
+            visibility.end(.turn, at: Date())
+            applyVisibility()
+        }
+        AvatarStatus.shared.set(\.turn, .idle)
+    }
+
+    /// Applies one post-task chrome decision. Surface dismiss is the caller's clock.
+    func applyTaskChrome(_ decision: TaskChromeClear.Result) {
+        if decision.clearPointing {
+            clearTaskPointing(restoreListening: decision.mode == .listening)
+        }
+        if decision.clearCaptionNow {
+            hideCaptionNow(linger: decision.captionLinger)
+        }
     }
 
     /// Glance never draws a companion over its open panel: fade the spark while the pointer

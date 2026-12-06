@@ -47,9 +47,11 @@ public struct BuddyVisibility: Equatable, Sendable {
         lingerUntil = nil
     }
 
-    public mutating func end(_ reason: Reason, at now: Date) {
+    /// `linger` is how long the buddy stays after the last reason ends.
+    /// A finished task passes `0` so the three-second dismiss is not followed by another fade.
+    public mutating func end(_ reason: Reason, at now: Date, linger: TimeInterval = Self.linger) {
         guard reasons.remove(reason) != nil else { return }
-        if reasons.isEmpty { lingerUntil = now.addingTimeInterval(Self.linger) }
+        if reasons.isEmpty { lingerUntil = now.addingTimeInterval(linger) }
     }
 
     public func isVisible(at now: Date) -> Bool {

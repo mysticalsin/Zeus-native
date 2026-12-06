@@ -154,6 +154,12 @@ final class VoiceTurnController {
     /// A spoken turn just finished. The chat window uses this to leave after an idle wait.
     var onTurnFinished: @MainActor () -> Void = {}
 
+    /// A new turn owns Zeus. The previous post-task dismiss must not clear this turn's caption.
+    var onTurnBegan: @MainActor () -> Void = {}
+
+    /// The drawing that is allowed to move the bolt. A finished or replaced task refuses later beats.
+    private var taskChromeGate = TaskChromeGate()
+
     /// The Murmure engine for this turn when "Use for voice commands too" is on; nil is Apple live.
     private var turnEngine: (any TranscriptionEngine)?
 
@@ -265,13 +271,45 @@ final class VoiceTurnController {
     }
 
     /// Hides the marks of the last answer. A turn that never drew makes no presenter call.
+    /// Closing the open generation drops task chrome when the bolt is not always in the notch,
+    /// so a cancelled "Playing" label cannot land after the next turn has started.
     func clearDrawingForNewTurn() {
+        let active = taskChromeGate.generation
         explainReveal?.cancel()
         explainReveal = nil
         explainAudioStarts = [nil, nil, nil]
+        if taskChromeGate.cancel(active) {
+            applyTaskChromeDecision(TaskChromeClear.abandoned(
+                alwaysOn: AvatarStatus.shared.alwaysInNotch, listening: listening))
+        }
         guard drawActive else { return }
         drawActive = false
         presenter.clear()
+    }
+
+    func openTaskChrome() -> Int { taskChromeGate.begin() }
+
+    func taskChromeAllows(_ generation: Int) -> Bool { taskChromeGate.accepts(generation) }
+
+    /// The turn's function has returned. A drawing that is still on screen dismisses from
+    /// `finishExplainDrawing`, when the speech and the marks are actually done.
+    func noteTurnFinished() {
+        guard !drawActive else { return }
+        onTurnFinished()
+    }
+
+    private func finishTaskChrome(generation: Int) -> TaskChromeClear.Result? {
+        guard taskChromeGate.finish(generation) else { return nil }
+        return TaskChromeClear.afterFinish(
+            mode: .pointing,
+            alwaysOn: AvatarStatus.shared.alwaysInNotch,
+            listening: listening,
+            conversationActive: wakeConversationActive)
+    }
+
+    private func applyTaskChromeDecision(_ decision: TaskChromeClear.Result) {
+        buddy.applyTaskChrome(decision)
+        if decision.dismissSurfaces { onTurnFinished() }
     }
 
     /// Draws a research answer's sources on the display under the pointer, one site at a time.
@@ -379,7 +417,8 @@ final class VoiceTurnController {
 
     @discardableResult
 
-    func press(builtinCue: Bool = true) -> Bool {
+    func press(builtinCue: Bool = true, cancelsDismiss: Bool = true) -> Bool {
+        if cancelsDismiss { onTurnBegan() }
         speechGeneration = speech.noteKeyDown(path: .talkHold)
         // A press during a live turn (a hands-free or wake turn) cuts in and restarts the capture.
         clearDrawingForNewTurn()
@@ -439,6 +478,7 @@ final class VoiceTurnController {
                     say(notice)
                 }
             }
+            noteTurnFinished()
             return false
         }
         listening = true
@@ -480,7 +520,7 @@ final class VoiceTurnController {
         let run = turnRun.begin()
         turnTask = Task {
             let result = await finishTurn()
-            self.onTurnFinished()
+            self.noteTurnFinished()
             let live = turnRun.finish(run)
             if live, wakeConversationActive, result.error == nil, !result.cancelled {
                 handsFree()
@@ -557,6 +597,7 @@ final class VoiceTurnController {
     /// voice turn at once. "Hey Zeus" alone opens a hands-free turn that ends when you stop talking.
     func wakeTurn(request: String) {
         guard !listening else { return }
+        onTurnBegan()
         clearDrawingForNewTurn()
         wakeConversationActive = true
         buddy.call()
@@ -581,6 +622,7 @@ final class VoiceTurnController {
         let run = turnRun.begin()
         turnTask = Task {
             let result = await complete(transcript: request, finalAt: heardAt)
+            self.noteTurnFinished()
             let live = turnRun.finish(run)
             if live, wakeConversationActive, result.error == nil, !result.cancelled {
                 handsFree()
@@ -597,7 +639,7 @@ final class VoiceTurnController {
 
     /// A voice turn without the key: starts listening and stops after quiet once you have spoken.
     func handsFree() {
-        guard press() else { return }
+        guard press(cancelsDismiss: false) else { return }
         handsFreeTask?.cancel()
         let opened = ContinuousClock.now
         let wakeSilenceMs = Self.milliseconds(.seconds(WakeConversationTiming.silenceAfterSpeech))
@@ -638,24 +680,27 @@ final class VoiceTurnController {
 
     /// `zeus "..."`: a typed turn through the same fast path, brain, tags, actions and approvals as a spoken one.
     func textTurn(_ text: String, turn: UUID, deep: Bool, speak: Bool) async -> TurnResult {
+        onTurnBegan()
         var screenshots: [ScreenShot] = []
         if ScreenAwareness.isScreenQuestion(text) {
             screenshots = await ScreenCapture.captureAll()
         }
         let result = await deliver(transcript: text, finalAt: .now, screenshots: screenshots, activeTab: nil, turn: turn,
                                    deep: deep, speak: speak, awaitActions: true, loadCaptures: false)
-        onTurnFinished()
+        noteTurnFinished()
         return result
     }
 
     /// Show-me: the marked screenshot plus where the mark is, answered aloud.
     func annotationTurn(_ prompt: String, screenshots: [ScreenShot]) async -> TurnResult {
+        onTurnBegan()
         let turn = UUID()
         currentTurn = turn
         beginFinishChimeReply(turn)
         let result = await runTurn(transcript: prompt, screenshots: screenshots, activeTab: nil, turn: turn,
                                    deep: false, speak: true, awaitActions: false)
         if currentTurn == turn { currentTurn = nil }
+        noteTurnFinished()
         return result
     }
 
@@ -920,11 +965,12 @@ final class VoiceTurnController {
         guard presenter.begin(draw, shot: shot, token: token) else { return }
         drawActive = true
         explainBegan = Date()
+        let generation = openTaskChrome()
         presenter.reveal(sentence: 0, token: token)
         buddy.flight(to: boltScreen(plan.guide, shot: shot), label: plan.bolt)
         explainReveal = Task { @MainActor [weak self] in
-            guard let self, !Task.isCancelled else { return }
-            await self.finishExplainDrawing(token: token, speak: speak)
+            guard let self, self.taskChromeAllows(generation) else { return }
+            await self.finishExplainDrawing(token: token, speak: speak, generation: generation)
         }
     }
 
@@ -1639,17 +1685,18 @@ final class VoiceTurnController {
         let ready = presenter.begin(draw, shot: shot, token: token)
         drawActive = ready
         explainBegan = Date()
+        let generation = ready ? openTaskChrome() : 0
         if ready {
             presenter.reveal(sentence: 0, token: token)
             let indexes = Array(Set(draw.marks.map(\.at))).sorted()
             explainReveal = Task { @MainActor [weak self] in
                 for beat in indexes.dropFirst() {
                     try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
-                    guard !Task.isCancelled else { return }
-                    self?.presenter.reveal(sentence: beat, token: token)
+                    guard let self, self.taskChromeAllows(generation) else { return }
+                    self.presenter.reveal(sentence: beat, token: token)
                 }
-                guard let self, !Task.isCancelled else { return }
-                await self.finishExplainDrawing(token: token, speak: speak)
+                guard let self, self.taskChromeAllows(generation) else { return }
+                await self.finishExplainDrawing(token: token, speak: speak, generation: generation)
             }
         }
         if speak, turn.speaksWhileDrawing {
@@ -1688,6 +1735,7 @@ final class VoiceTurnController {
         let ready = surface.begin(draw, shot: shot, token: token)
         drawActive = ready
         explainBegan = Date()
+        let generation = ready ? openTaskChrome() : 0
         VoiceLog.log("draw", "explain marks=\(draw.marks.count) pen=\(plan.stroke.count) display=\(Int(shot.displayFrame.width))x\(Int(shot.displayFrame.height))")
         // Leave listening before the pen flies. idle() clears a flight, so it has to run first.
         buddy.idle()
@@ -1697,9 +1745,12 @@ final class VoiceTurnController {
                 var shown = plan.penFrame(at: 0)?.pointCount ?? 0
                 var shownBeat = plan.penFrame(at: 0)?.beat ?? -1
                 while !Task.isCancelled {
-                    guard let self else { return }
+                    guard let self, self.taskChromeAllows(generation) else { return }
                     let elapsed = Date().timeIntervalSince(self.explainBegan)
-                    guard let frame = plan.penFrame(at: elapsed, audioStarts: self.explainAudioStarts) else { return }
+                    guard let frame = plan.penFrame(at: elapsed, audioStarts: self.explainAudioStarts) else {
+                        await self.finishExplainDrawing(token: token, speak: speak, generation: generation)
+                        return
+                    }
                     if frame.pointCount != shown || frame.beat != shownBeat {
                         shown = frame.pointCount
                         shownBeat = frame.beat
@@ -1708,8 +1759,8 @@ final class VoiceTurnController {
                     if frame.finished { break }
                     try? await Task.sleep(for: .milliseconds(40))
                 }
-                guard let self, !Task.isCancelled else { return }
-                await self.finishExplainDrawing(token: token, speak: speak)
+                guard let self, self.taskChromeAllows(generation) else { return }
+                await self.finishExplainDrawing(token: token, speak: speak, generation: generation)
             }
         } else if ready, plan.builtFrame(at: 0) != nil {
             showBuilt(plan.builtFrame(at: 0), shot: shot, token: token)
@@ -1718,7 +1769,7 @@ final class VoiceTurnController {
                 var ink = plan.builtInkCount(at: 0)
                 var beats = plan.schedule.revealed(at: 0).count
                 while !Task.isCancelled {
-                    guard let self else { return }
+                    guard let self, self.taskChromeAllows(generation) else { return }
                     let elapsed = Date().timeIntervalSince(self.explainBegan)
                     let shownBeats = plan.schedule.revealed(at: elapsed).count
                     let count = plan.builtInkCount(at: elapsed)
@@ -1734,8 +1785,8 @@ final class VoiceTurnController {
                     if shownBeats >= plan.schedule.indexes.count { break }
                     try? await Task.sleep(for: .milliseconds(40))
                 }
-                guard let self, !Task.isCancelled else { return }
-                await self.finishExplainDrawing(token: token, speak: speak)
+                guard let self, self.taskChromeAllows(generation) else { return }
+                await self.finishExplainDrawing(token: token, speak: speak, generation: generation)
             }
         } else if ready {
             let beats = plan.schedule.indexes
@@ -1744,13 +1795,13 @@ final class VoiceTurnController {
             explainReveal = Task { @MainActor [weak self] in
                 for (offset, beat) in beats.dropFirst().enumerated() {
                     try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
-                    guard !Task.isCancelled else { return }
+                    guard let self, self.taskChromeAllows(generation) else { return }
                     let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
-                    self?.presenter.reveal(sentence: beat, token: token)
-                    self?.flyGuide(plan, at: elapsed, shot: shot, label: plan.boltCaption(at: elapsed))
+                    self.presenter.reveal(sentence: beat, token: token)
+                    self.flyGuide(plan, at: elapsed, shot: shot, label: plan.boltCaption(at: elapsed))
                 }
-                guard let self, !Task.isCancelled else { return }
-                await self.finishExplainDrawing(token: token, speak: speak)
+                guard let self, self.taskChromeAllows(generation) else { return }
+                await self.finishExplainDrawing(token: token, speak: speak, generation: generation)
             }
         }
         let narration = plan.speakDraw(speakReplies: speak)
@@ -1771,24 +1822,19 @@ final class VoiceTurnController {
     }
 
     /// The marks stay up through the last spoken sentence, then the presenter keeps them a few seconds.
-    /// Also clears the bolt caption / pointing chrome so "Playing" (and other task words) do not stick
-    /// beside Zeus after the answer is done, especially when Always On (bolt in notch) is off.
-    func finishExplainDrawing(token: UUID, speak: Bool) async {
+    /// When the bolt is not always in the notch, task pointing chrome (a "Playing" label included)
+    /// comes down here, and Zeus and the chat leave together on the three-second clock.
+    func finishExplainDrawing(token: UUID, speak: Bool, generation: Int) async {
         if speak {
             while speaker.isSpeaking {
-                if Task.isCancelled { return }
+                if Task.isCancelled || !taskChromeAllows(generation) { return }
                 try? await Task.sleep(for: .milliseconds(80))
             }
         }
+        guard let decision = finishTaskChrome(generation: generation) else { return }
+        drawActive = false
         presenter.answerFinished(token: token)
-        if PostTaskStatusClear.hideCaptionWhenFinished {
-            buddy.hideCaption()
-        }
-        if PostTaskStatusClear.shouldReturnAvatarToIdle(
-            conversationActive: wakeConversationActive, listening: listening
-        ) {
-            buddy.idle()
-        }
+        applyTaskChromeDecision(decision)
     }
 
     private func flyGuide(_ plan: ExplainShowcase, at elapsed: TimeInterval, shot: ScreenShot, label: String) {
@@ -1801,8 +1847,12 @@ final class VoiceTurnController {
         let scaled = ExplainShowcase.scaled(draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
         guard presenter.showFrame(scaled, token: token) else {
             if presenter.penShouldStop(token) {
-                buddy.idle()
                 explainReveal?.cancel()
+                if let decision = finishTaskChrome(generation: taskChromeGate.generation) {
+                    drawActive = false
+                    applyTaskChromeDecision(decision)
+                }
+                buddy.idle()
             }
             return
         }
@@ -1813,8 +1863,12 @@ final class VoiceTurnController {
         let scaled = ExplainShowcase.scaled(frame.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
         guard presenter.showFrame(scaled, token: token) else {
             if presenter.penShouldStop(token) {
-                buddy.idle()
                 explainReveal?.cancel()
+                if let decision = finishTaskChrome(generation: taskChromeGate.generation) {
+                    drawActive = false
+                    applyTaskChromeDecision(decision)
+                }
+                buddy.idle()
             }
             return
         }

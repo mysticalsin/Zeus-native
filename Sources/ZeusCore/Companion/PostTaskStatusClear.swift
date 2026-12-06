@@ -1,7 +1,7 @@
 import Foundation
 
-/// When a Zeus answer finishes, the companion caption and busy avatar must clear.
-/// Sole policy for that post-task idle clear (not Always On / hands-free hold).
+/// When Always On keeps the bolt in the notch, whether the avatar may return to idle.
+/// Task pointing chrome and the three-second Zeus and chat dismiss live in `TaskChromeClear`.
 public enum PostTaskStatusClear {
     /// Hide the bolt caption after the drawn or spoken answer is done.
     public static let hideCaptionWhenFinished = true
