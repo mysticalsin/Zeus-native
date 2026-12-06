@@ -47,18 +47,20 @@ public enum ExplainSceneBuilder {
     public static func plan(for request: String, sessionID: UUID = sessionID, turnID: UUID = turnID,
                             sceneID: UUID = sceneID) -> ExplainScenePlan? {
         guard let parsed = parse(request) else { return nil }
-        let beats = beats(subject: parsed.subject, asked: parsed.asked, contrast: parsed.contrast)
-        let events = beats.enumerated().map { index, beat in
+        let built = beats(subject: parsed.subject, asked: parsed.asked, contrast: parsed.contrast)
+        let events = built.beats.enumerated().map { index, beat in
             ExplanationEvent(sessionID: sessionID, turnID: turnID, sceneID: sceneID, sequence: index,
                              baseRevision: index, revision: index + 1, beatID: beat.id,
                              speech: .init(chunkID: "\(beat.id)-speech", text: beat.speech),
-                             cues: beat.operations.isEmpty ? [] : [.init(id: "\(beat.id)-show", operations: beat.operations)],
-                             isFinal: index == beats.count - 1)
+                             cues: beat.cues.map { cue in
+                                 ExplanationCue(id: cue.id, anchor: cue.anchor, operations: cue.operations)
+                             },
+                             isFinal: index == built.beats.count - 1)
         }
-        let phrases = beats.map { PhraseSpan(beatID: $0.id, duration: 2) }
+        let phrases = built.beats.map { PhraseSpan(beatID: $0.id, duration: 2) }
         return ExplainScenePlan(request: request, sessionID: sessionID, turnID: turnID, sceneID: sceneID,
                                 canvas: canvas, events: events, phrases: phrases,
-                                subject: parsed.subject, asked: parsed.asked)
+                                alignment: built.alignment, subject: parsed.subject, asked: parsed.asked)
     }
 
     /// Patches one named mark. A larger arrow scales that arrow. Hide and recolor work on any named
@@ -103,10 +105,16 @@ public enum ExplainSceneBuilder {
         var contrast: (String, String)?
     }
 
+    private struct CueDraft {
+        var id: String
+        var anchor: ExplanationAnchor
+        var operations: [ExplanationOperation]
+    }
+
     private struct Beat {
         var id: String
         var speech: String
-        var operations: [ExplanationOperation]
+        var cues: [CueDraft]
     }
 
     private static let leads = [
@@ -138,11 +146,12 @@ public enum ExplainSceneBuilder {
         return Parsed(subject: subject, asked: asked ?? subject, contrast: contrast)
     }
 
-    private static func beats(subject: String, asked: String, contrast: (String, String)?) -> [Beat] {
+    private static func beats(subject: String, asked: String, contrast: (String, String)?) -> (beats: [Beat], alignment: [String: [ExplanationAlignmentMark]]) {
         let steps = steps(subject: subject, asked: asked)
         let line = pathPoints(steps.count)
+        let spokenSteps = steps.joined(separator: " then ")
+        let pathSpeech = "The steps are \(spokenSteps)."
         let subjectSpeech = "This sketch is about \(subject). The shapes are an illustration, not a measurement."
-        let pathSpeech = "The path marks \(steps.joined(separator: ", ")) for \(subject). It is not a measured trace."
         let arrowSpeech = "The arrow marks the direction of the question. The drawing does not prove that the end happens."
         let closeSpeech: String
         let closeOps: [ExplanationOperation]
@@ -158,20 +167,43 @@ public enum ExplainSceneBuilder {
         }
         let start = line[0]
         let end = line[line.count - 1]
-        return [
-            Beat(id: "subject", speech: subjectSpeech, operations: [
-                box("subject-body", 80, 140, 320, 72, "Subject \(subject)."),
-                highlight("subject-highlight", 80, 140, 320, 72, "Highlight around \(subject)."),
-                card("subject-card", 80, 36, clip(subject, limit: 28) ?? subject, "Card naming \(subject)."),
+        var pathCues = [
+            CueDraft(id: "path-show", anchor: .start, operations: [
+                path("mechanism-path", line, "Path for \(subject)."),
+                reveal("mechanism-path"),
             ]),
-            Beat(id: "path", speech: pathSpeech, operations: pathBeat(line, steps: steps, subject: subject)),
-            Beat(id: "arrow", speech: arrowSpeech, operations: [
-                arrow("direction-arrow", pt(start.x, start.y + 70), pt(end.x, start.y + 70), "Arrow for \(subject)."),
-                reveal("direction-arrow"),
-                label("direction-label", end.x + 16, start.y + 48, asked, "Label for the asked end."),
-            ]),
-            Beat(id: "close", speech: closeSpeech, operations: closeOps),
         ]
+        var marks: [ExplanationAlignmentMark] = []
+        for (index, step) in steps.enumerated() where index < line.count {
+            let wordIndex = 3 + index * 2
+            let onset = 0.15 + Double(index) * 0.4
+            marks.append(ExplanationAlignmentMark(wordIndex: wordIndex, start: onset, end: onset + 0.25))
+            let point = line[index]
+            pathCues.append(CueDraft(id: "step-\(index + 1)-show", anchor: .word(wordIndex), operations: [
+                card("step-\(index + 1)", point.x, point.y + 28, step, "Step \(step).", width: 120, height: 36),
+            ]))
+        }
+        let beats = [
+            Beat(id: "subject", speech: subjectSpeech, cues: [
+                CueDraft(id: "subject-show", anchor: .start, operations: [
+                    box("subject-body", 80, 140, 320, 72, "Subject \(subject)."),
+                    highlight("subject-highlight", 80, 140, 320, 72, "Highlight around \(subject)."),
+                    card("subject-card", 80, 36, clip(subject, limit: 28) ?? subject, "Card naming \(subject)."),
+                ]),
+            ]),
+            Beat(id: "path", speech: pathSpeech, cues: pathCues),
+            Beat(id: "arrow", speech: arrowSpeech, cues: [
+                CueDraft(id: "arrow-show", anchor: .start, operations: [
+                    arrow("direction-arrow", pt(start.x, start.y + 70), pt(end.x, start.y + 70), "Arrow for \(subject)."),
+                    reveal("direction-arrow"),
+                    label("direction-label", end.x + 16, start.y + 48, asked, "Label for the asked end."),
+                ]),
+            ]),
+            Beat(id: "close", speech: closeSpeech, cues: [
+                CueDraft(id: "close-show", anchor: .start, operations: closeOps),
+            ]),
+        ]
+        return (beats, ["path-speech": marks])
     }
 
     /// Content words of the subject and the asked end, at most four. One word still yields a path.
@@ -260,19 +292,6 @@ public enum ExplainSceneBuilder {
                              width: Double = 280, height: Double = 64) -> ExplanationOperation {
         object(id, .init(kind: .card, size: .init(x: width, y: height, z: 0), radius: 12),
                at: pt(x, y), text: text, description: description)
-    }
-
-    private static func pathBeat(_ line: [ExplanationVector3], steps: [String], subject: String) -> [ExplanationOperation] {
-        var operations = [
-            path("mechanism-path", line, "Path for \(subject)."),
-            reveal("mechanism-path"),
-        ]
-        for (index, step) in steps.enumerated() where index < line.count {
-            let point = line[index]
-            operations.append(card("step-\(index + 1)", point.x, point.y + 28, step, "Step \(step).",
-                                   width: 120, height: 36))
-        }
-        return operations
     }
 
     private static func path(_ id: String, _ points: [ExplanationVector3], _ description: String) -> ExplanationOperation {
