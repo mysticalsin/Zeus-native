@@ -10516,6 +10516,18 @@
         "file": "Tests/ZeusCoreTests/OpenPanelFitTests.swift",
         "function": "anApprovalShrinksThePageBeforeYieldingTheNotchDropAndStaysInsideTheWindow"
       }
+    },
+    {
+      "id": "REG-1481",
+      "failure": "Opening a notification on the notch left it on the Alerts page, and clearing it on the page left the notch capsule up. Accept and dismiss now remove the same id from both lists. Accept opens the source. Dismiss does not. A later action does not reopen or restore it.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-notification-decision",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/NotificationDecisionTests.swift",
+        "function": "acceptRemovesTheNotificationFromBothSurfacesAndOpensTheSource"
+      }
     }
   ]
 }

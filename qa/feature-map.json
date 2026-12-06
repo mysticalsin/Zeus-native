@@ -757,6 +757,13 @@
       "scope": "Coordinate contract across imagePixel, normalized, displayLogical, desktop, windowLocal, overlay, accessibility, and scene spaces; passive click-through and bounded hit-target overlay policies; capture exclusion; live/vision/labeled-mock composer grounding; and Golden Fixture B outline/pill geometry and motion. No native window, Accessibility IPC, or capture hardware."
     },
     {
+      "id": "portable-notification-decision",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "notification-decision",
+      "scope": "Accept and dismiss remove one notification id from both the notch list and the Alerts page list. Accept opens the source. Dismiss does not. A later action does not reopen or restore it. No Notification Center, no window, and no live app open."
+    },
+    {
       "id": "native-ExplanationAudioTests",
       "kind": "native-fixture",
       "tier": "native-integration",
@@ -6088,6 +6095,29 @@
             {
               "file": "Tests/ZeusCoreTests/LiveMarkAccessibilityTests.swift",
               "function": "screenPinsKeepTheirLabelsAndARingOrInkIsNamed"
+            }
+          ]
+        },
+        {
+          "id": "F09.notification-decision",
+          "check": "portable-notification-decision",
+          "acceptance": "Accept and dismiss of one notification remove that id from the notch list and the Alerts page list. Accept opens the source. Dismiss does not. A second action does not reopen or restore it. A blank or absent id is unchanged. This is a pure contract: no Notification Center write, no window, and no live app open.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/NotificationDecisionTests.swift",
+              "function": "acceptRemovesTheNotificationFromBothSurfacesAndOpensTheSource"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/NotificationDecisionTests.swift",
+              "function": "dismissRemovesItFromBothAndDoesNotOpenTheSource"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/NotificationDecisionTests.swift",
+              "function": "aLaterActionDoesNotReopenOrRestoreASettledNotification"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/NotificationDecisionTests.swift",
+              "function": "aBlankOrAbsentNotificationIsUnchanged"
             }
           ]
         }
