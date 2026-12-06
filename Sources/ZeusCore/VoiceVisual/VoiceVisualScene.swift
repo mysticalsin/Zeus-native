@@ -11,6 +11,8 @@ import CoreFoundation
 /// `ExplanationProtocol` remains the older drawing wire. This type is the
 /// contract later overlay, fixture, and scheduler work extends. Kinds are a
 /// closed list: add a case here rather than forking a second schema.
+/// Freehand ink, sticky notes, and geometric strokes are cases on this list.
+/// They share one scene with explain-draw marks. This file does not open a window.
 public enum VoiceVisualLimits {
     public static let version = 1
     public static let maxIdLength = 64
@@ -69,6 +71,26 @@ public enum VoiceVisualKind: String, Codable, Equatable, Sendable, CaseIterable 
     case point, ring, frame, highlight, path, underline, arrow, connector
     case label, badge, pill, card, chart, image
     case box, sphere, cylinder, cone, plane
+    /// User or assistant ink on the shared scene. Points are normalized, origin top-left.
+    case freehand
+    /// A short note pinned to an anchor. Text is data, not a script or a URL.
+    case sticky
+    /// A closed or straight stroke. The `shape` field says which.
+    case shape
+}
+
+public enum VoiceVisualShape: String, Codable, Equatable, Sendable, CaseIterable {
+    case rectangle, ellipse, triangle, line
+}
+
+/// Normalized width and height, each in (0, 1]. Used by rectangle and ellipse strokes.
+public struct VoiceVisualSize: Equatable, Sendable {
+    public var width: Double
+    public var height: Double
+    public init(width: Double, height: Double) {
+        self.width = width
+        self.height = height
+    }
 }
 
 public struct VoiceVisualPoint: Equatable, Sendable {
@@ -156,12 +178,19 @@ public struct VoiceVisualObject: Equatable, Sendable {
     public var zOrder: Int
     public var accessibleDescription: String
     public var motion: VoiceVisualMotion?
+    /// Present only for `kind == .shape`.
+    public var shape: VoiceVisualShape?
+    /// Present only for a rectangle or ellipse stroke.
+    public var size: VoiceVisualSize?
+    /// Path-length progress in 0...1. The model wire leaves this at 1.
+    public var reveal: Double
     public init(id: String, revision: Int, owner: VoiceVisualOwner, scope: VoiceVisualScope, kind: VoiceVisualKind,
                 anchor: VoiceVisualAnchor? = nil, style: VoiceVisualStyle? = nil, text: String? = nil,
                 points: [VoiceVisualPoint]? = nil, values: [Double]? = nil, units: String? = nil,
                 assetId: String? = nil, provenance: String? = nil, generated: Bool = false,
                 transform: VoiceVisualTransform? = nil, zOrder: Int = 0,
-                accessibleDescription: String, motion: VoiceVisualMotion? = nil) {
+                accessibleDescription: String, motion: VoiceVisualMotion? = nil,
+                shape: VoiceVisualShape? = nil, size: VoiceVisualSize? = nil, reveal: Double = 1) {
         self.id = id
         self.revision = revision
         self.owner = owner
@@ -180,6 +209,9 @@ public struct VoiceVisualObject: Equatable, Sendable {
         self.zOrder = zOrder
         self.accessibleDescription = accessibleDescription
         self.motion = motion
+        self.shape = shape
+        self.size = size
+        self.reveal = reveal
     }
 }
 
@@ -300,6 +332,49 @@ public enum VoiceVisualSceneReducer {
         try next.consume(event)
         return next
     }
+
+    /// Writes one user whiteboard stroke. The model wire cannot call this.
+    /// An existing object with the same id stays unless `object.revision` is
+    /// exactly one past the stored revision. Turn cancellation does not block
+    /// a later user stroke. A thrown error leaves `scene` unchanged.
+    public static func applyUserStroke(_ object: VoiceVisualObject, to scene: VoiceVisualScene) throws -> VoiceVisualScene {
+        try checkedWhiteboard(object)
+        guard object.owner == .user else { throw VoiceVisualFailure.outOfRange("owner") }
+        guard object.reveal.isFinite, object.reveal >= 0, object.reveal <= 1 else {
+            throw VoiceVisualFailure.outOfRange("reveal")
+        }
+        var next = scene
+        if let existing = scene.objects[object.id] {
+            guard object.revision == existing.revision + 1 else { throw VoiceVisualFailure.revisionConflict }
+        } else {
+            guard object.revision == 1 else { throw VoiceVisualFailure.revisionConflict }
+            guard scene.objects.count < VoiceVisualLimits.maxObjects else { throw VoiceVisualFailure.oversized("objects") }
+        }
+        next.objects[object.id] = object
+        return next
+    }
+
+    /// Sets stroke progress on one assistant whiteboard object. This is presentation
+    /// state. It does not bump the revision and it does not touch a user-owned object.
+    public static func setReveal(_ reveal: Double, of id: String, in scene: VoiceVisualScene) throws -> VoiceVisualScene {
+        guard reveal.isFinite, reveal >= 0, reveal <= 1 else { throw VoiceVisualFailure.outOfRange("reveal") }
+        guard var object = scene.objects[id] else { throw VoiceVisualFailure.missingField(id) }
+        guard object.owner != .user else { throw VoiceVisualFailure.userEditKept }
+        guard object.kind == .freehand || object.kind == .sticky || object.kind == .shape else {
+            throw VoiceVisualFailure.unknownKind
+        }
+        object.reveal = reveal
+        var next = scene
+        next.objects[id] = object
+        return next
+    }
+
+    private static func checkedWhiteboard(_ object: VoiceVisualObject) throws {
+        guard object.kind == .freehand || object.kind == .sticky || object.kind == .shape else {
+            throw VoiceVisualFailure.unknownKind
+        }
+        _ = try VoiceVisualDecoder.event(from: VoiceVisualEncoder.probeJSON(object))
+    }
 }
 
 extension VoiceVisualScene {
@@ -363,7 +438,8 @@ extension VoiceVisualScene {
     }
 
     /// A cue is an assistant write. Trusting `owner` from the wire would mint
-    /// `user`, and clear/cancel keep those marks. The stored owner stays the writer.
+    /// `user` on freehand, sticky, and shape, and clear/cancel keep those marks.
+    /// The stored owner stays the writer. A local user stroke uses `applyUserStroke`.
     private mutating func upsert(_ object: VoiceVisualObject) throws {
         guard object.owner == .assistant else { throw VoiceVisualFailure.outOfRange("owner") }
         if let existing = objects[object.id] {
@@ -566,10 +642,13 @@ public enum VoiceVisualDecoder {
     }
 
     private static func decodeObject(_ body: [String: Any]) throws -> VoiceVisualObject {
-        try allow(body, keys: ["id", "revision", "owner", "scope", "kind", "anchor", "style", "text", "points", "values", "units", "assetId", "provenance", "generated", "transform", "zOrder", "accessibleDescription"])
+        try allow(body, keys: ["id", "revision", "owner", "scope", "kind", "anchor", "style", "text", "points", "values", "units", "assetId", "provenance", "generated", "transform", "zOrder", "accessibleDescription", "shape", "size"])
         let id = try identifier(body["id"], name: "id")
         let revision = try integer(body["revision"], name: "revision")
         guard revision >= 1 else { throw VoiceVisualFailure.revisionConflict }
+        // Parsed so a snapshot and a local probe can still name a user stroke.
+        // A visualCue does not store this value: `upsert` requires assistant and
+        // writes assistant, so a wire `owner: user` cannot mint a sticky mark.
         guard let ownerName = body["owner"] as? String, let owner = VoiceVisualOwner(rawValue: ownerName) else {
             throw VoiceVisualFailure.outOfRange("owner")
         }
@@ -592,15 +671,20 @@ public enum VoiceVisualDecoder {
         let zOrder = body["zOrder"] == nil ? 0 : try integer(body["zOrder"], name: "zOrder")
         guard (-100...100).contains(zOrder) else { throw VoiceVisualFailure.outOfRange("zOrder") }
         let accessible = try optionalText(body["accessibleDescription"]) ?? "\(kind.rawValue) \(id)"
-        try validateKind(kind, anchor: anchor, text: text, points: points, values: values, units: units, assetId: assetId, provenance: provenance, transform: transform)
+        let shape = try optionalShape(body["shape"])
+        let size = try optionalSize(body["size"])
+        try validateKind(kind, anchor: anchor, text: text, points: points, values: values, units: units, assetId: assetId, provenance: provenance, transform: transform, shape: shape, size: size, style: style)
         return VoiceVisualObject(id: id, revision: revision, owner: owner, scope: scope, kind: kind, anchor: anchor, style: style,
                                   text: text, points: points, values: values, units: units, assetId: assetId, provenance: provenance,
-                                  generated: generated, transform: transform, zOrder: zOrder, accessibleDescription: accessible)
+                                  generated: generated, transform: transform, zOrder: zOrder, accessibleDescription: accessible,
+                                  shape: shape, size: size)
     }
 
     public static let chartProvenance = VoiceVisualProvenance.all
 
-    private static func validateKind(_ kind: VoiceVisualKind, anchor: VoiceVisualAnchor?, text: String?, points: [VoiceVisualPoint]?, values: [Double]?, units: String?, assetId: String?, provenance: String?, transform: VoiceVisualTransform?) throws {
+    private static func validateKind(_ kind: VoiceVisualKind, anchor: VoiceVisualAnchor?, text: String?, points: [VoiceVisualPoint]?, values: [Double]?, units: String?, assetId: String?, provenance: String?, transform: VoiceVisualTransform?, shape: VoiceVisualShape?, size: VoiceVisualSize?, style: VoiceVisualStyle?) throws {
+        if kind != .shape, shape != nil { throw VoiceVisualFailure.outOfRange("shape") }
+        if kind != .shape, size != nil { throw VoiceVisualFailure.outOfRange("size") }
         switch kind {
         case .point, .ring, .frame, .highlight:
             guard anchor != nil else { throw VoiceVisualFailure.missingField("anchor") }
@@ -622,7 +706,74 @@ public enum VoiceVisualDecoder {
             guard assetId != nil else { throw VoiceVisualFailure.unauthorizedAsset }
         case .box, .sphere, .cylinder, .cone, .plane:
             guard transform != nil else { throw VoiceVisualFailure.missingField("transform") }
+        case .freehand:
+            guard style != nil else { throw VoiceVisualFailure.missingField("style") }
+            guard text == nil, values == nil, assetId == nil, transform == nil else {
+                throw VoiceVisualFailure.outOfRange("freehand")
+            }
+            try requireStroke(points, minimum: 2)
+        case .sticky:
+            guard anchor != nil else { throw VoiceVisualFailure.missingField("anchor") }
+            guard text != nil else { throw VoiceVisualFailure.missingField("text") }
+            guard points == nil, values == nil, assetId == nil, transform == nil else {
+                throw VoiceVisualFailure.outOfRange("sticky")
+            }
+        case .shape:
+            guard style != nil else { throw VoiceVisualFailure.missingField("style") }
+            guard text == nil, values == nil, assetId == nil, transform == nil else {
+                throw VoiceVisualFailure.outOfRange("shape")
+            }
+            guard let shape else { throw VoiceVisualFailure.missingField("shape") }
+            switch shape {
+            case .rectangle, .ellipse:
+                guard anchor != nil else { throw VoiceVisualFailure.missingField("anchor") }
+                guard let size, size.width > 0, size.height > 0 else { throw VoiceVisualFailure.missingField("size") }
+                guard points == nil else { throw VoiceVisualFailure.outOfRange("points") }
+            case .triangle:
+                try requireStroke(points, minimum: 3, exact: 3)
+                guard size == nil else { throw VoiceVisualFailure.outOfRange("size") }
+                guard let points, triangleArea(points) != 0 else { throw VoiceVisualFailure.outOfRange("points") }
+            case .line:
+                try requireStroke(points, minimum: 2, exact: 2)
+                guard size == nil else { throw VoiceVisualFailure.outOfRange("size") }
+            }
         }
+    }
+
+    private static func requireStroke(_ points: [VoiceVisualPoint]?, minimum: Int, exact: Int? = nil) throws {
+        guard let points else { throw VoiceVisualFailure.missingField("points") }
+        if let exact {
+            guard points.count == exact else { throw VoiceVisualFailure.outOfRange("points") }
+        } else {
+            guard points.count >= minimum else { throw VoiceVisualFailure.missingField("points") }
+        }
+        guard zip(points, points.dropFirst()).contains(where: { pair in pair.0 != pair.1 }) else {
+            throw VoiceVisualFailure.outOfRange("points")
+        }
+    }
+
+    /// Twice the signed area. Zero means the three points are collinear.
+    private static func triangleArea(_ points: [VoiceVisualPoint]) -> Double {
+        let a = points[0], b = points[1], c = points[2]
+        return (b.u - a.u) * (c.v - a.v) - (b.v - a.v) * (c.u - a.u)
+    }
+
+    private static func optionalShape(_ value: Any?) throws -> VoiceVisualShape? {
+        guard let value else { return nil }
+        guard let raw = value as? String, let shape = VoiceVisualShape(rawValue: raw) else {
+            throw VoiceVisualFailure.outOfRange("shape")
+        }
+        return shape
+    }
+
+    private static func optionalSize(_ value: Any?) throws -> VoiceVisualSize? {
+        guard let value else { return nil }
+        guard let body = value as? [String: Any] else { throw VoiceVisualFailure.missingField("size") }
+        try allow(body, keys: ["width", "height"])
+        let width = try unit(body["width"], name: "width", min: 0, max: 1)
+        let height = try unit(body["height"], name: "height", min: 0, max: 1)
+        guard width > 0, height > 0 else { throw VoiceVisualFailure.outOfRange("size") }
+        return VoiceVisualSize(width: width, height: height)
     }
 
     private static func optionalAnchor(_ value: Any?) throws -> VoiceVisualAnchor? {

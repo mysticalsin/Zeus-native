@@ -9575,6 +9575,26 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1930",
+      "failure": "A whiteboard had no scene wire for sticky notes and ink, so a note could carry a URL, a zero-length stroke could be stored, and cancelling the turn could drop marks that were meant to stick.",
+      "features": ["F09"],
+      "check": "portable-whiteboard-strokes",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WhiteboardStrokeTests.swift",
+        "function": "stickyInkStaysAfterCancelAndAUrlOrADotIsRefused"
+      }
+    },
+    {
+      "id": "REG-1931",
+      "failure": "Whiteboard ink was not a scene-protocol kind, so a wire upsert could mint a user-owned freehand, sticky, or shape, and an assistant patch could overwrite a user stroke.",
+      "features": ["F09"],
+      "check": "portable-whiteboard-strokes",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WhiteboardStrokeTests.swift",
+        "function": "aWireUpsertCannotMintAUserOwnedWhiteboardStroke"
+      }
     }
   ]
 }

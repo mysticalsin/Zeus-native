@@ -722,6 +722,13 @@
       "scope": "t89u visual-scene JSON, validator, and reducer, plus a sample fake clock. No overlay, no TTS, no capture, no reference-recording parity."
     },
     {
+      "id": "portable-whiteboard-strokes",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "whiteboard-strokes",
+      "scope": "Whiteboard strokes on the existing visual scene: freehand, sticky, and shape, plus a version-1 document of sticky notes and ink. No new window, no speech, no capture, and no reference-whiteboard measurement."
+    },
+    {
       "id": "portable-roadster-visuals",
       "kind": "portable",
       "tier": "contract",
@@ -3570,6 +3577,33 @@
             {
               "file": "Tests/ZeusCoreTests/VoiceVisualExplainTests.swift",
               "function": "aModelDraftBecomesTheSceneAndGroundingReplacesItsTarget"
+            }
+          ]
+        },
+        {
+          "id": "F09.whiteboard-strokes",
+          "check": "portable-whiteboard-strokes",
+          "acceptance": "Freehand, sticky, and shape are cases on the visual scene kind list. A frame, a freehand stroke, a persistent shape, and a user sticky share one scene. Clearing the turn drops the assistant frame and keeps the user stroke and the persistent shape. A user append replaces the assistant stroke; a later assistant patch of that id is refused and the scene is unchanged. A wire upsert that names owner user is refused for freehand, sticky, and shape. A one-point stroke, a zero-length stroke, an oversized point list, a URL sticky, a rectangle without a size, a zero-length line, a collinear triangle, and an unknown kind are rejected. A version-1 whiteboard document of ink and a sticky note decodes into a persistent freehand stroke and a persistent sticky. Cancelling the turn drops a turn-scoped mark and keeps the ink and the note. A URL, a script, a zero-length stroke, an unknown role, an unknown field, a duplicate id, and a point list past 64 are refused and leave the caller's scene unchanged. This does not open a panel, play speech, or measure a reference whiteboard.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/WhiteboardStrokeTests.swift",
+              "function": "aWhiteboardOfStickyInkProjectsPersistentStrokes"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WhiteboardStrokeTests.swift",
+              "function": "stickyInkStaysAfterCancelAndAUrlOrADotIsRefused"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WhiteboardStrokeTests.swift",
+              "function": "freehandStickyAndShapeShareTheSceneAndAUserStrokeBlocksTheAssistant"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WhiteboardStrokeTests.swift",
+              "function": "aWireUpsertCannotMintAUserOwnedWhiteboardStroke"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WhiteboardStrokeTests.swift",
+              "function": "malformedWhiteboardStrokesAreRejected"
             }
           ]
         },

@@ -28,6 +28,7 @@ Linux ran the portable voice-visual tests. It did not play audio, draw an AppKit
 | Overlay, composer fixture B | Sibling slice | Not started here. |
 | PlaybackClock, CueScheduler, live TTS sync | Sibling slice. It should call `VoiceVisualFakeClock` for tests and a real player clock for device runs. | Not started here. |
 | General explain path | `Sources/ZeusCore/VoiceVisual/VoiceVisualExplain.swift` | Any explain-shaped ask becomes rings, an arrow, ink, a label, and a card, plus spoken lines in the same turn. A valid model JSON array is the scene. Its target id and capture revision are replaced by Zeus's grounding. The Roadster and composer fixtures stay regression hooks, not the only content. Live model calls are not made here. |
+| Whiteboard strokes | `Sources/ZeusCore/VoiceVisual/VoiceVisualScene.swift`, `WhiteboardStrokes.swift`, `StickyInkSceneWire.swift` | Freehand, sticky, and shape are cases on the existing scene kind list. A version-1 whiteboard document projects ink to a persistent freehand stroke and a note to a persistent sticky. No new window. A URL, a zero-length stroke, and an unknown field are refused. |
 | Walkthrough, policy, persistence | Sibling slice. Cancellation already drops turn-scoped assistant objects and keeps persistent ones and user-owned objects. | Not started here. |
 
 ## Matrix
