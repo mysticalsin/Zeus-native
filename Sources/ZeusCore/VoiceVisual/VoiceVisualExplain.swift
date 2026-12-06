@@ -55,16 +55,18 @@ public enum VoiceVisualExplainRouter {
 
     /// `modelJSON` is a JSON array of scene events. Invalid drafts fall back to the local outline.
     /// Target ids and capture revisions on the draft are replaced with `grounding` when Zeus has them.
-    public static func plan(utterance: String, grounding: VoiceVisualScreenHint = VoiceVisualScreenHint(), modelJSON: String? = nil) -> VoiceVisualExplainTurn? {
+    /// Cue and motion lengths are cut to `ExplainDrawMotionBudget` before the turn is returned.
+    /// `reduceMotion` keeps each cue onset and sets its motion length to zero.
+    public static func plan(utterance: String, grounding: VoiceVisualScreenHint = VoiceVisualScreenHint(), modelJSON: String? = nil, reduceMotion: Bool = false) -> VoiceVisualExplainTurn? {
         guard handles(utterance) else { return nil }
-        let local = localPlan(utterance, grounding: grounding)
-        guard let modelJSON, let drafted = modelPlan(modelJSON, utterance: utterance, grounding: grounding) else {
+        let local = localPlan(utterance, grounding: grounding, reduceMotion: reduceMotion)
+        guard let modelJSON, let drafted = modelPlan(modelJSON, utterance: utterance, grounding: grounding, reduceMotion: reduceMotion) else {
             return local
         }
         return drafted
     }
 
-    private static func localPlan(_ utterance: String, grounding: VoiceVisualScreenHint) -> VoiceVisualExplainTurn? {
+    private static func localPlan(_ utterance: String, grounding: VoiceVisualScreenHint, reduceMotion: Bool) -> VoiceVisualExplainTurn? {
         let key = normalize(utterance)
         guard let topic = subject(in: key) else { return nil }
         let shown = String(topic.prefix(TalkDraw.maxTextCharacters))
@@ -91,10 +93,10 @@ public enum VoiceVisualExplainRouter {
             VoiceVisualEvent(sessionId: "explain", turnId: "turn", generationId: "local", sequence: index, type: .visualCue,
                               payload: .cue(VoiceVisualCue(cueId: item.0, phraseId: item.0, atMs: item.1, durationMs: 400, ops: [.upsert(item.2), .reveal(objectId: item.2.id, durationMs: 300)])))
         }
-        return finish(phrases: phrases, events: events, usedModelDraft: false)
+        return finish(phrases: phrases, events: events, usedModelDraft: false, reduceMotion: reduceMotion)
     }
 
-    private static func modelPlan(_ json: String, utterance: String, grounding: VoiceVisualScreenHint) -> VoiceVisualExplainTurn? {
+    private static func modelPlan(_ json: String, utterance: String, grounding: VoiceVisualScreenHint, reduceMotion: Bool) -> VoiceVisualExplainTurn? {
         guard let data = json.data(using: .utf8),
               let rows = try? JSONSerialization.jsonObject(with: data) as? [Any], !rows.isEmpty else { return nil }
         var events: [VoiceVisualEvent] = []
@@ -111,11 +113,11 @@ public enum VoiceVisualExplainRouter {
             }
         }
         guard events.contains(where: { $0.cue != nil }) else { return nil }
-        if spoken.isEmpty, let local = localPlan(utterance, grounding: grounding) {
+        if spoken.isEmpty, let local = localPlan(utterance, grounding: grounding, reduceMotion: false) {
             spoken = local.phrases
         }
         guard !spoken.isEmpty else { return nil }
-        return finish(phrases: spoken, events: events, usedModelDraft: true)
+        return finish(phrases: spoken, events: events, usedModelDraft: true, reduceMotion: reduceMotion)
     }
 
     private static func rebind(_ event: VoiceVisualEvent, grounding: VoiceVisualScreenHint) -> VoiceVisualEvent {
@@ -136,7 +138,8 @@ public enum VoiceVisualExplainRouter {
         return copy
     }
 
-    private static func finish(phrases: [VoiceVisualSpokenPhrase], events: [VoiceVisualEvent], usedModelDraft: Bool) -> VoiceVisualExplainTurn {
+    private static func finish(phrases: [VoiceVisualSpokenPhrase], events: [VoiceVisualEvent], usedModelDraft: Bool, reduceMotion: Bool) -> VoiceVisualExplainTurn {
+        let events = events.map { budget($0, reduceMotion: reduceMotion) }
         let overlay = talkDraw(events: events, phrases: phrases)
         let kinds = Set(events.compactMap { event -> [VoiceVisualKind]? in
             guard let cue = event.cue else { return nil }
@@ -144,6 +147,40 @@ public enum VoiceVisualExplainRouter {
         }.flatMap { $0 })
         let draws = kinds.contains(.ring) || kinds.contains(.arrow) || kinds.contains(.path) || kinds.contains(.card) || kinds.contains(.label)
         return VoiceVisualExplainTurn(phrases: phrases, events: events, speaksWhileDrawing: draws && !phrases.isEmpty, usedModelDraft: usedModelDraft, overlay: overlay)
+    }
+
+    /// Cue onset and every motion operation on an explain draw stay inside the timing budget.
+    private static func budget(_ event: VoiceVisualEvent, reduceMotion: Bool) -> VoiceVisualEvent {
+        guard case .cue(var cue) = event.payload else { return event }
+        let fitted = ExplainDrawMotionBudget.cue(atMs: cue.atMs, durationMs: cue.durationMs, reduceMotion: reduceMotion)
+        cue.atMs = fitted.atMs
+        cue.durationMs = fitted.durationMs
+        cue.ops = cue.ops.map { budget($0, cueDurationMs: fitted.durationMs, reduceMotion: reduceMotion) }
+        var copy = event
+        copy.payload = .cue(cue)
+        return copy
+    }
+
+    private static func budget(_ op: VoiceVisualOp, cueDurationMs: Int, reduceMotion: Bool) -> VoiceVisualOp {
+        func length(_ duration: Int) -> Int {
+            ExplainDrawMotionBudget.motionDuration(milliseconds: duration, cueDurationMs: cueDurationMs, reduceMotion: reduceMotion)
+        }
+        switch op {
+        case .upsert, .patch, .remove, .clearScope:
+            return op
+        case .reveal(let id, let duration):
+            return .reveal(objectId: id, durationMs: length(duration))
+        case .fade(let id, let duration):
+            return .fade(objectId: id, durationMs: length(duration))
+        case .move(let id, let duration):
+            return .move(objectId: id, durationMs: length(duration))
+        case .rotate(let id, let duration):
+            return .rotate(objectId: id, durationMs: length(duration))
+        case .scale(let id, let duration, let factor):
+            return .scale(objectId: id, durationMs: length(duration), factor: factor)
+        case .pulse(let id, let duration):
+            return .pulse(objectId: id, durationMs: length(duration))
+        }
     }
 
     private static func talkDraw(events: [VoiceVisualEvent], phrases: [VoiceVisualSpokenPhrase]) -> TalkDraw {

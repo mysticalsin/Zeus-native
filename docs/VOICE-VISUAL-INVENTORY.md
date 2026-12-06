@@ -43,6 +43,6 @@ Zeus status is `not started`, `tested` (portable contract only), or `blocked`. `
 | F12–F21 | Point through 3D | User-described | Kinds validate. No new renderer in this slice. |
 | F22 | Roadster | User-described | Protocol hook tested: seven phrase cues, ramp jump kept separate from hypothetical hover, follow-up scales only the thrust arrow. No renderer and no recording. |
 | F23 | Composer outline | User-described. The example event decodes. A screenshot is not geometry. | Hook tested from caller-supplied bounds. Live edge error unmeasured. |
-| F24 | Speech/visual sync | Proposed budgets | Fake clock tested. Live sync unmeasured. |
+| F24 | Speech/visual sync | Quiet explain draws use a 1/240 s frame budget, a 400 ms motion budget, a 700 ms beat, and a 3.5 s turn budget. A late callback catches up to one pose. | Portable budget tested when the suite runs. Live sync unmeasured. |
 | F25–F37 | Walkthrough through performance | User-described or proposed | Not started here, except user-edit rejection and scoped clear in the reducer. |
 | F38 | Reference parity | Unmeasured | No recording in this checkout. |

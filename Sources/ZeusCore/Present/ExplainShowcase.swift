@@ -156,8 +156,10 @@ public struct ExplainShowcase: Equatable, Sendable {
         return false
     }
 
-    /// The ink visible at `elapsed`. Without audio, one new point every `ExplainBeatSchedule.gap`.
-    /// With sentence start times, points stay inside the sentence that is actually playing.
+    /// The ink visible at `elapsed`. Without audio, the next point waits one beat while the
+    /// stroke fits in the turn budget. A longer quiet stroke is compressed so its last point
+    /// lands on `ExplainDrawMotionBudget.turnBudget`. With sentence start times, points stay
+    /// inside the sentence that is actually playing.
     public func penFrame(at elapsed: TimeInterval, audioStarts: [TimeInterval?] = []) -> ExplainPenFrame? {
         guard travels, stroke.count >= 2 else { return nil }
         let steps = stroke.count - 1
@@ -183,7 +185,18 @@ public struct ExplainShowcase: Equatable, Sendable {
             let window = next.map { max($0 - start, 0.05) } ?? ExplainBeatSchedule.gap * Double(max(inBeat.count, 1))
             return start + window * Double(local) / Double(max(inBeat.count, 1))
         }
-        return Double(step) * ExplainBeatSchedule.gap
+        return ExplainDrawMotionBudget.penTime(step: step, steps: steps)
+    }
+
+    /// The overlay at a budgeted display callback.
+    /// A refused clock publishes no draw. Reduce Motion returns the settled turn.
+    /// One call returns one pose: a late callback does not fill in the frames it skipped.
+    public func budgetedDraw(previous: TimeInterval?, now: TimeInterval, reduceMotion: Bool,
+                             audioStarts: [TimeInterval?] = []) -> BudgetedExplainDraw {
+        let step = ExplainDrawMotionBudget.step(previous: previous, now: now, reduceMotion: reduceMotion)
+        guard let pose = step.pose else { return BudgetedExplainDraw(step: step, draw: nil) }
+        let draw = travels ? penFrame(at: pose, audioStarts: audioStarts)?.draw : builtFrame(at: pose)
+        return BudgetedExplainDraw(step: step, draw: draw)
     }
 
     /// The marks the talk turn puts on the overlay at `elapsed`.
@@ -639,6 +652,17 @@ public struct ExplainSpeakDraw: Equatable, Sendable {
     }
 }
 
+/// One budgeted sample of an explain draw. `draw` is nil when the clock was refused.
+public struct BudgetedExplainDraw: Equatable, Sendable {
+    public var step: ExplainDrawMotionBudget.Step
+    public var draw: TalkDraw?
+
+    public init(step: ExplainDrawMotionBudget.Step, draw: TalkDraw?) {
+        self.step = step
+        self.draw = draw
+    }
+}
+
 /// One moment of the pen: the ink drawn so far and where the bolt sits.
 public struct ExplainPenFrame: Equatable, Sendable {
     public var draw: TalkDraw
@@ -657,8 +681,10 @@ public struct ExplainPenFrame: Equatable, Sendable {
 }
 
 /// When each explain beat becomes visible. Time zero shows only the first beat.
+/// `gap` is `ExplainDrawMotionBudget.beatBudget`. A quiet stroke that would pass the turn budget
+/// is compressed there; this gap stays one beat.
 public struct ExplainBeatSchedule: Equatable, Sendable {
-    public static let gap: TimeInterval = 0.7
+    public static let gap: TimeInterval = ExplainDrawMotionBudget.beatBudget
 
     public var indexes: [Int]
 

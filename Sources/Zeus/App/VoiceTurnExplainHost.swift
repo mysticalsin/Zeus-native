@@ -42,11 +42,26 @@ extension VoiceTurnController {
             buddy.showCaption(plan.boltCaption(at: 0))
         }
         explainReveal = Task { @MainActor [weak self] in
+            let gap = ExplainDrawMotionBudget.beatBudget
+            if Motion.reduced {
+                for beat in beats.dropFirst() {
+                    guard let self, !Task.isCancelled else { return }
+                    self.presenter.reveal(sentence: beat, token: token)
+                }
+                guard let self, !Task.isCancelled else { return }
+                let settled = ExplainDrawMotionBudget.reducedElapsed(beatCount: beats.count)
+                self.flyExplainPlan(plan, at: settled, shot: shot)
+                if showStepCaptions {
+                    self.buddy.showCaption(plan.boltCaption(at: settled))
+                }
+                await self.finishExplainDrawing(token: token, speak: speak)
+                return
+            }
             for (offset, beat) in beats.dropFirst().enumerated() {
-                try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                try? await Task.sleep(for: .seconds(gap))
                 guard let self, !Task.isCancelled else { return }
                 self.presenter.reveal(sentence: beat, token: token)
-                let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                let elapsed = Double(offset + 1) * gap
                 self.flyExplainPlan(plan, at: elapsed, shot: shot)
                 if showStepCaptions {
                     self.buddy.showCaption(plan.boltCaption(at: elapsed))
