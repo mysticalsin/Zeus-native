@@ -48,7 +48,7 @@
       "id": "portable-explain-showcase",
       "kind": "portable",
       "tier": "contract",
-      "scope": "An explain request produces spoken sentences and a talk-draw plan on the existing drawing schema. A Tesla-fly explain schedules a ring, an arrow, ink, and cards, and arms those sentences on the voice path in the same turn. No model, no capture, no AppKit renderer.",
+      "scope": "An explain request produces spoken sentences and a talk-draw plan on the existing drawing schema. A Tesla-fly explain schedules a ring, an arrow, ink, and cards, and arms those sentences on the voice path in the same turn. The sentence that is playing is written on a card. No model, no capture, no AppKit renderer.",
       "group": "explain-showcase"
     },
     {
@@ -1154,7 +1154,7 @@
       "tier": "native-integration",
       "suite": "TalkVisualOverlayTests",
       "file": "Tests/ZeusAppTests/TalkVisualOverlayTests.swift",
-      "scope": "Own-process drawing panels with a synthetic or main display and capture geometry: ring, arrow and label are laid out in capture space, the panel ignores input, is excluded from capture and is removed on hide. No capture, key tap or permission."
+      "scope": "Own-process drawing panels with a synthetic or main display and capture geometry: ring, arrow and caption card are laid out in capture space, the panel ignores input, is excluded from capture and is removed on hide. No capture, key tap or permission."
     },
     {
       "id": "native-MotionAppTokensTests",
@@ -7221,11 +7221,11 @@
         {
           "id": "F11.talk-draw-overlay",
           "check": "native-TalkVisualOverlayTests",
-          "acceptance": "A ring, an arrow and a label lay out in capture space and show on the display panel, which ignores input and is gone after hide; more marks of one capture reuse the panel. Does not prove pixels on a real screen.",
+          "acceptance": "A ring, an arrow and a caption card lay out in capture space and show on the display panel, which ignores input and is gone after hide; more marks of one capture reuse the panel. Does not prove pixels on a real screen.",
           "cases": [
             {
               "file": "Tests/ZeusAppTests/TalkVisualOverlayTests.swift",
-              "function": "aRingAnArrowAndALabelAreLaidOutInCaptureSpaceAndHideLeavesNoPanel"
+              "function": "aRingAnArrowAndACardAreLaidOutInCaptureSpaceAndHideLeavesNoPanel"
             },
             {
               "file": "Tests/ZeusAppTests/TalkVisualOverlayTests.swift",
@@ -7349,7 +7349,7 @@
         {
           "id": "F11.explain-showcase",
           "check": "portable-explain-showcase",
-          "acceptance": "The sentence explain how the Tesla car can fly keeps sentence index 1 and rejects a JSON boolean. A motion ask grows an open pen one point at a time. With no audio the next point waits 0.7 seconds. With sentence start times the pen stays on the sentence that is playing. The words state the upward-force mechanism, say no source is on file, and say the drawing does not prove the end happens. How can this Tesla fly schedules the same traveling overlay: ring, arrow, ink, and a callout card, and a spoken turn arms those sentences while the opening frame is already scheduled. A point ask, a secret point, and how can I open Safari stay off this plan. Keeping the model race quiet does not build that drawing. Each pen frame still parses back to the same marks. No model call, no screenshot, and no AppKit drawing in this contract. Hearing the voice beside the ink on a Mac is not this contract.",
+          "acceptance": "The sentence explain how the Tesla car can fly keeps sentence index 1 and rejects a JSON boolean. A motion ask grows an open pen one point at a time. With no audio the next point waits 0.7 seconds. With sentence start times the pen stays on the sentence that is playing, and that sentence's caption is written on the card for that beat. The stored plan still names the asked end as fly? and does not copy the Roadster fixture. The words state the upward-force mechanism, say no source is on file, and say the drawing does not prove the end happens. How can this Tesla fly schedules the same traveling overlay: ring, arrow, ink, and a callout card, and a spoken turn arms those sentences while the opening frame is already scheduled. A point ask, a secret point, and how can I open Safari stay off this plan. Keeping the model race quiet does not build that drawing. Each pen frame still parses back to the same marks. No model call, no screenshot, and no AppKit drawing in this contract. Hearing the voice beside the ink on a Mac is not this contract.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/ExplainShowcaseTests.swift",
@@ -7386,6 +7386,10 @@
             {
               "file": "Tests/ZeusCoreTests/ExplainShowcaseTests.swift",
               "function": "thePenFrameStillParsesWithoutASecondBuild"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplainShowcaseTests.swift",
+              "function": "aSpokenCaptionSitsOnACardWhileThatSentencePlays"
             },
             {
               "file": "Tests/ZeusCoreTests/ExplainShowcaseTests.swift",

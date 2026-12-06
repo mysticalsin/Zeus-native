@@ -1902,7 +1902,7 @@ final class VoiceTurnController {
         // Leave listening before the pen flies. idle() clears a flight, so it has to run first.
         buddy.idle()
         if plan.travels, ready {
-            showPen(plan.penFrame(at: 0), shot: shot, token: token, label: plan.boltCaption(at: 0))
+            showPen(plan.penFrame(at: 0), shot: shot, token: token, label: plan.caption(forBeat: plan.penFrame(at: 0)?.beat ?? 0))
             explainReveal = Task { @MainActor [weak self] in
                 var shown = plan.penFrame(at: 0)?.pointCount ?? 0
                 var shownBeat = plan.penFrame(at: 0)?.beat ?? -1
@@ -1913,7 +1913,7 @@ final class VoiceTurnController {
                     if frame.pointCount != shown || frame.beat != shownBeat {
                         shown = frame.pointCount
                         shownBeat = frame.beat
-                        self.showPen(frame, shot: shot, token: token, label: plan.boltCaption(at: elapsed))
+                        self.showPen(frame, shot: shot, token: token, label: plan.caption(forBeat: frame.beat))
                     }
                     if frame.finished { break }
                     if speak, self.speaker.drivesSpeechClock, !self.speaker.isSpeaking {
@@ -1928,7 +1928,7 @@ final class VoiceTurnController {
                 await self.finishExplainDrawing(token: token, speak: speak)
             }
         } else if ready, plan.builtFrame(at: 0) != nil {
-            showBuilt(plan.builtFrame(at: 0), shot: shot, token: token)
+            showBuilt(plan.builtFrame(at: 0), shot: shot, token: token, caption: plan.boltCaption(at: 0))
             flyGuide(plan, at: 0, shot: shot, label: plan.boltCaption(at: 0))
             explainReveal = Task { @MainActor [weak self] in
                 var ink = plan.builtInkCount(at: 0)
@@ -1942,7 +1942,7 @@ final class VoiceTurnController {
                         let beatChanged = shownBeats != beats
                         ink = count
                         beats = shownBeats
-                        self.showBuilt(plan.builtFrame(at: elapsed), shot: shot, token: token)
+                        self.showBuilt(plan.builtFrame(at: elapsed), shot: shot, token: token, caption: plan.boltCaption(at: elapsed))
                         if beatChanged {
                             self.flyGuide(plan, at: elapsed, shot: shot, label: plan.boltCaption(at: elapsed))
                         }
@@ -2059,9 +2059,10 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: label)
     }
 
-    private func showBuilt(_ draw: TalkDraw?, shot: ScreenShot, token: UUID) {
+    private func showBuilt(_ draw: TalkDraw?, shot: ScreenShot, token: UUID, caption: String) {
         guard let draw else { return }
-        let scaled = ExplainShowcase.scaled(draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let captioned = ExplainShowcase.withSpokenCaption(draw, caption: caption)
+        let scaled = ExplainShowcase.scaled(captioned, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
         guard presenter.showFrame(scaled, token: token) else {
             if presenter.penShouldStop(token) {
                 buddy.idle()
@@ -2073,7 +2074,8 @@ final class VoiceTurnController {
 
     private func showPen(_ frame: ExplainPenFrame?, shot: ScreenShot, token: UUID, label: String) {
         guard let frame else { return }
-        let scaled = ExplainShowcase.scaled(frame.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let captioned = ExplainShowcase.withSpokenCaption(frame.draw, caption: label)
+        let scaled = ExplainShowcase.scaled(captioned, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
         guard presenter.showFrame(scaled, token: token) else {
             if presenter.penShouldStop(token) {
                 buddy.idle()

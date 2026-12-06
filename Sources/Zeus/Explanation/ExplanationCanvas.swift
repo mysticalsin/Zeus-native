@@ -433,6 +433,7 @@ enum ExplanationCanvasPainter {
             let stroke = ExplanationRenderPalette.color(object.style.stroke)
             let width = ExplanationCanvasLayout.strokeWidth(item)
             let isFlowArrow = kind == .arrow || kind == .connector
+            let captionPlate = kind == .card && TalkDrawScene.isCaptionPlate(object.style)
             let dashed = (object.style.dashed || kind == .region) && !(layout.reduceMotion && isFlowArrow)
             let style = StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round,
                                    dash: dashed ? [6, 5] : [])
@@ -463,13 +464,15 @@ enum ExplanationCanvasPainter {
                     ctx.draw(Text("Image unavailable").font(.caption), in: item.bounds.insetBy(dx: 4, dy: 4))
                 }
             } else if kind != .label && kind != .group {
+                let wash = captionPlate ? 0.92 : (kind == .highlight ? 0.24 : [.point, .badge].contains(kind) ? 0.85 : 0.14)
                 if kind != .ring && kind != .region {
-                    ctx.fill(item.path, with: .color(fill.opacity(kind == .highlight ? 0.24 : [.point, .badge].contains(kind) ? 0.85 : 0.14)))
+                    ctx.fill(item.path, with: .color(fill.opacity(wash)))
                 }
                 ctx.stroke(item.path.trimmedPath(from: 0, to: item.reveal), with: .color(stroke), style: style)
                 if [.card, .badge].contains(kind), let text = object.text {
-                    ctx.draw(Text(text).font(.system(size: kind == .badge ? 12 : 14, weight: .medium))
-                        .foregroundStyle(.primary), in: item.bounds.insetBy(dx: kind == .badge ? 2 : 10, dy: 4))
+                    let ink: Color = captionPlate ? .white : .primary
+                    ctx.draw(Text(text).font(.system(size: kind == .badge ? 12 : 14, weight: captionPlate ? .semibold : .medium))
+                        .foregroundStyle(ink), in: item.bounds.insetBy(dx: kind == .badge ? 2 : 10, dy: 4))
                 }
             }
             if object.highlighted || object.id == selectedID {

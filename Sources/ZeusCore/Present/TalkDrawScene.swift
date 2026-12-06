@@ -18,9 +18,13 @@ public enum TalkDrawScene {
                                               imageSize: size)
     }
 
-    /// The label box the renderer will measure, roughly: 8 px per character up to 230 px, plus padding.
-    public static func estimatedLabelSize(text: String) -> CGSize {
-        CGSize(width: min(230, Double(text.count) * 8) + 16, height: 28)
+    /// A talk-draw caption plate: dark fill, light stroke. Diagram cards keep the default blue fill.
+    public static func isCaptionPlate(_ style: ExplanationStyle) -> Bool {
+        style.fill == .ink && style.stroke == .white
+    }
+
+    public static func captionPlateStyle() -> ExplanationStyle {
+        ExplanationStyle(fill: .ink, stroke: .white, lineWidth: 1, opacity: 1)
     }
 
     public static func objects(_ draw: TalkDraw, shot: ScreenShot, captureID: UUID) -> [Int: [ExplanationObject]] {
@@ -57,15 +61,13 @@ public enum TalkDrawScene {
                     style: ExplanationStyle(fill: .clear, stroke: .cyan, lineWidth: 3),
                     accessibleDescription: "A line drawn on the screen")
             case .card(let origin, let text):
-                // A label, not a card geometry: a label renders in capture space and the renderer
-                // places it beside its anchor. The anchor is moved so the whole box stays on the image.
-                let size = estimatedLabelSize(text: text)
-                let x = min(max(0, origin.x), max(0, width - size.width - 14))
-                let y = min(max(size.height / 2 + 4, origin.y), max(size.height / 2 + 4, height - size.height / 2 - 4))
+                // A card, not a label beside an anchor. The plate's top-left stays inside the image.
+                let plate = TalkDrawCardPlateBuilder.plate(origin: origin, text: text, imageWidth: width, imageHeight: height)
                 object = ExplanationObject(id: id, space: .capture, captureID: captureID,
-                    geometry: ExplanationGeometry(kind: .label),
-                    transform: ExplanationTransform(position: .init(x: x, y: y)),
-                    text: text, accessibleDescription: "A label on the screen")
+                    geometry: ExplanationGeometry(kind: .card, size: .init(x: plate.width, y: plate.height), radius: 12),
+                    transform: ExplanationTransform(position: .init(x: plate.x, y: plate.y)),
+                    style: captionPlateStyle(),
+                    text: plate.text, accessibleDescription: "A card on the screen")
             }
             result[mark.at, default: []].append(object)
         }

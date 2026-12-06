@@ -5817,7 +5817,7 @@
       "check": "native-TalkVisualOverlayTests",
       "guard": {
         "file": "Tests/ZeusAppTests/TalkVisualOverlayTests.swift",
-        "function": "aRingAnArrowAndALabelAreLaidOutInCaptureSpaceAndHideLeavesNoPanel"
+        "function": "aRingAnArrowAndACardAreLaidOutInCaptureSpaceAndHideLeavesNoPanel"
       }
     },
     {
@@ -10515,6 +10515,18 @@
       "guard": {
         "file": "Tests/ZeusCoreTests/OpenPanelFitTests.swift",
         "function": "anApprovalShrinksThePageBeforeYieldingTheNotchDropAndStaysInsideTheWindow"
+      }
+    },
+    {
+      "id": "REG-1151",
+      "failure": "An explain-draw caption was a label beside the bolt. The sentence that is playing now sits on a card for that beat. The Roadster fixture stays the example script and is not this overlay.",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-explain-showcase",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ExplainShowcaseTests.swift",
+        "function": "aSpokenCaptionSitsOnACardWhileThatSentencePlays"
       }
     }
   ]
