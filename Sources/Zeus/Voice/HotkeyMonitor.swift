@@ -381,7 +381,7 @@ final class HotkeyMonitor {
         recoveredPoll = false
         recoveredHold = false
         // The machine already dropped this press, so the release sample is the modifiers still down.
-        dictationReleaseShift = role == .dictation && (live?.contains(.shift) == true)
+        dictationReleaseShift = role == .dictation && live.contains(.shift)
         onRelease?()
     }
 
