@@ -5817,7 +5817,7 @@
       "check": "native-TalkVisualOverlayTests",
       "guard": {
         "file": "Tests/ZeusAppTests/TalkVisualOverlayTests.swift",
-        "function": "aRingAnArrowAndALabelAreLaidOutInCaptureSpaceAndHideLeavesNoPanel"
+        "function": "aRingAnArrowAndACardAreLaidOutInCaptureSpaceAndHideLeavesNoPanel"
       }
     },
     {
@@ -9574,6 +9574,16 @@
       "guard": {
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
+      }
+    },
+    {
+      "id": "REG-1754",
+      "failure": "An explain caption was a one-point label the canvas tried to park beside the pen, and the ring, arrow, and ink used two colors at 3 and 4 points. The caption is now a card kept on the image and off the ring, and those three strokes share one 2 point line.",
+      "features": ["F11"],
+      "check": "portable-explain-showcase",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ExplainDrawPolishTests.swift",
+        "function": "aCaptionOnARingMovesAboveIt"
       }
     }
   ]

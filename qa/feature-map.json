@@ -6737,11 +6737,11 @@
         {
           "id": "F11.talk-draw-overlay",
           "check": "native-TalkVisualOverlayTests",
-          "acceptance": "A ring, an arrow and a label lay out in capture space and show on the display panel, which ignores input and is gone after hide; more marks of one capture reuse the panel. Does not prove pixels on a real screen.",
+          "acceptance": "A ring, an arrow and a caption card lay out in capture space and show on the display panel, which ignores input and is gone after hide; more marks of one capture reuse the panel. The card keeps its words inside itself. Does not prove pixels on a real screen.",
           "cases": [
             {
               "file": "Tests/ZeusAppTests/TalkVisualOverlayTests.swift",
-              "function": "aRingAnArrowAndALabelAreLaidOutInCaptureSpaceAndHideLeavesNoPanel"
+              "function": "aRingAnArrowAndACardAreLaidOutInCaptureSpaceAndHideLeavesNoPanel"
             },
             {
               "file": "Tests/ZeusAppTests/TalkVisualOverlayTests.swift",
@@ -6865,7 +6865,7 @@
         {
           "id": "F11.explain-showcase",
           "check": "portable-explain-showcase",
-          "acceptance": "The sentence explain how the Tesla car can fly keeps sentence index 1 and rejects a JSON boolean. A motion ask grows an open pen one point at a time. With no audio the next point waits 0.7 seconds. With sentence start times the pen stays on the sentence that is playing. The words state the upward-force mechanism, say no source is on file, and say the drawing does not prove the end happens. How can this Tesla fly schedules the same traveling overlay: ring, arrow, ink, and a callout card, and a spoken turn arms those sentences while the opening frame is already scheduled. A point ask, a secret point, and how can I open Safari stay off this plan. Keeping the model race quiet does not build that drawing. Each pen frame still parses back to the same marks. No model call, no screenshot, and no AppKit drawing in this contract. Hearing the voice beside the ink on a Mac is not this contract.",
+          "acceptance": "The sentence explain how the Tesla car can fly keeps sentence index 1 and rejects a JSON boolean. A motion ask grows an open pen one point at a time. With no audio the next point waits 0.7 seconds. With sentence start times the pen stays on the sentence that is playing. The words state the upward-force mechanism, say no source is on file, and say the drawing does not prove the end happens. How can this Tesla fly schedules the same traveling overlay: ring, arrow, ink, and a callout card, and a spoken turn arms those sentences while the opening frame is already scheduled. A point ask, a secret point, and how can I open Safari stay off this plan. Keeping the model race quiet does not build that drawing. Each pen frame still parses back to the same marks. A caption that sits on a ring moves above it and stays on the image. No model call, no screenshot, and no AppKit drawing in this contract. Hearing the voice beside the ink on a Mac is not this contract.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/ExplainShowcaseTests.swift",
@@ -6906,6 +6906,10 @@
             {
               "file": "Tests/ZeusCoreTests/ExplainShowcaseTests.swift",
               "function": "teslaFlyExplainSpeaksWhileDrawingTheOverlay"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplainDrawPolishTests.swift",
+              "function": "aCaptionOnARingMovesAboveIt"
             }
           ]
         },
