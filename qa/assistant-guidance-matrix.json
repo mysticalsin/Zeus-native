@@ -3,6 +3,9 @@
   "evidence_note": "Rows are proposed product requirements. Reference parity is unmeasured. No row is matched to a HeyClicky recording.",
   "held": [
     "Soft Digests were not added.",
+    "Soft Digests are void.",
+    "Pull 754 was not modified.",
+    "Evidence pass 2 did not capture the screen, microphone, or system audio.",
     "Cap3 was not restored.",
     "Invent remasure was not performed.",
     "Metis was not changed.",
@@ -146,13 +149,13 @@
       "id": "F38",
       "capability": "Reference parity for this slice",
       "evidence": "unmeasured",
-      "implementation": "none",
-      "normal_test": "not run",
-      "failure_test": "not run",
-      "accessibility_test": "not run",
-      "measurement": "No authorized reference recording was compared.",
+      "implementation": "qa/beat-compare/pass2.py",
+      "normal_test": "qa/closed-loop/tests/test_beat_compare_pass2.py test_absent_manifest_stays_unmeasured",
+      "failure_test": "qa/closed-loop/tests/test_beat_compare_pass2.py test_system_audio_consent_is_required_before_a_delta",
+      "accessibility_test": "unmeasured",
+      "measurement": "No authorized recording was compared. System-audio consent is not a capture. qa/beat-compare/f38-pass2-posture.json keeps F38 unmeasured. Named beats are scored only after Tony supplies files. The report does not invent a matched result.",
       "status": "unmeasured",
-      "evidence_link": ""
+      "evidence_link": "qa/beat-compare/f38-pass2-posture.json"
     }
   ]
 }
