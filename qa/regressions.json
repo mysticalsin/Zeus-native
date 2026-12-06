@@ -9577,7 +9577,7 @@
       }
     },
     {
-      "id": "REG-1420",
+      "id": "REG-1470",
       "failure": "Alerts rows left a blank 40 pt gap where the app icon belongs, and a long title was cut off. On a Mac without a notch the incoming capsule was drawn under the 9 pt pill but the click target used the 30 pt bar, so the top of the card did not take the pointer and a click did not open the app.",
       "features": [
         "F13"
