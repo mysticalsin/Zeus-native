@@ -10516,6 +10516,18 @@
         "file": "Tests/ZeusCoreTests/OpenPanelFitTests.swift",
         "function": "anApprovalShrinksThePageBeforeYieldingTheNotchDropAndStaysInsideTheWindow"
       }
+    },
+    {
+      "id": "REG-1481",
+      "failure": "A dictate recording id was used as a path, so a parent segment, a symlink, or a metadata id naming another folder could write or delete audio outside that recording.",
+      "features": [
+        "F01"
+      ],
+      "check": "portable-regressions",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DictationQAFixTests.swift",
+        "function": "aMismatchedIdDoesNotReleaseAnotherDictateAsset"
+      }
     }
   ]
 }
