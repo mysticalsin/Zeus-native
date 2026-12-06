@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-2104",
+      "failure": "Hold-Command played the long quiet Superwhisper file on key-down, before the microphone opened, and a failed or early release could play the stop file again.",
+      "features": ["F01"],
+      "check": "portable-murmur-hold-cue",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MurmurHoldCuePolishTests.swift",
+        "function": "holdCommandCuePolishPassFourPlaysAtTheMicrophone"
+      }
     }
   ]
 }

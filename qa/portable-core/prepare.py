@@ -235,6 +235,12 @@ GROUPS = {
         tests("EqualiserTypesTests", "EqualiserModelTests", "EqualiserDSPTests", "EqualiserCardRulesTests",
               "EqualiserPolicyTests", "EqualiserLifecycleTests", "EqualiserConsentTests"),
     ),
+    # Foundation only. Hold-Command cue timing and the shaped classic samples. No playback and no microphone.
+    "murmur-hold-cue": (
+        core("DictationBehavior.swift", "Dictation/MurmurHoldCue.swift", "Dictation/MurmurHoldCuePolish.swift",
+             "Voice/TalkHold.swift"),
+        tests("MurmurHoldCuePolishTests"),
+    ),
     # Foundation only. The desk decides volume, route and mute words. The writer talks to a port.
     # It does not open a device. The notch rows take their words from the readout.
     "sound-desk": (

@@ -1391,6 +1391,13 @@
       "suite": "KokoroWhisperOpenAILiveAppTests",
       "file": "Tests/ZeusAppTests/KokoroWhisperOpenAILiveAppTests.swift",
       "scope": "Isolated DictationSettings WhisperKit & engineForVoice defaults, OpenAILiveController synthetic Kokoro sentence-streaming & barge-in flush, stale generation rejection, fail-closed idle sendText, and KokoroWorker modelDir override. No network, Keychain, or audio hardware."
+    },
+    {
+      "id": "portable-murmur-hold-cue",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "murmur-hold-cue",
+      "scope": "Hold-Command cue timing, mute gates, and the shaped Superwhisper samples. Synthetic samples only. No microphone, no playback, and no Mac app."
     }
   ],
   "features": [
@@ -1618,6 +1625,25 @@
             {
               "file": "Tests/ZeusCoreTests/LinkCleanTests.swift",
               "function": "aNonLinkIsLeftAlone"
+            }
+          ]
+        },
+        {
+          "id": "F01.murmur-hold-cue-4",
+          "check": "portable-murmur-hold-cue",
+          "acceptance": "A Command hold preloads the Superwhisper classic files and plays the start cue only when the microphone is about to open. Release or cancel plays the stop cue once, and only after that start began. The shaped cue is no longer than the Crystal chime and peaks at the Crystal peak unless the lift would exceed 6x. A release while the start cue is still playing fades into the stop cue. Mute, meeting mode, sound off, and None stay quiet. Reduce Motion does not. Press to start and stop keeps the page cue. The hold does not open the volume HUD.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/MurmurHoldCuePolishTests.swift",
+              "function": "holdCommandCuePolishPassFourPlaysAtTheMicrophone"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MurmurHoldCuePolishTests.swift",
+              "function": "aQuietOrLongClassicFileStaysShortOfTheCrystalChime"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MurmurHoldCuePolishTests.swift",
+              "function": "aReleaseDuringTheStartCueFadesInsteadOfClicking"
             }
           ]
         }
