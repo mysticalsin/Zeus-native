@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1481",
+      "failure": "Holding Command to start Murmur listening played the raw StartClassic file: a quiet blip near peak 0.05 inside about 1.16 seconds of mostly silence, or nothing when the m4a did not decode. The cue did not sit with the page chime, and a refused start could still play the stop file.",
+      "features": ["F01"],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/TaskSurfaceDismissTests.swift",
+        "function": "holdCommandListenStartPlaysAShortMurmurCue"
+      }
     }
   ]
 }

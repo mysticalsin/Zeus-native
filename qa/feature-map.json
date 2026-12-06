@@ -1620,6 +1620,17 @@
               "function": "aNonLinkIsLeftAlone"
             }
           ]
+        },
+        {
+          "id": "F01.murmur-hold-polish",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "A hold that starts Murmur listening plays the bundled StartClassic file as a short cue at the Crystal peak, then the Settings volume. The long silent tail is cut. A sound switch, meeting mode, test mute, or the None style keeps it quiet. Press-to-toggle keeps the page cue. The hold does not open the volume HUD.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/TaskSurfaceDismissTests.swift",
+              "function": "holdCommandListenStartPlaysAShortMurmurCue"
+            }
+          ]
         }
       ]
     },
