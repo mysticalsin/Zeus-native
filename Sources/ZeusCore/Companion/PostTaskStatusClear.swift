@@ -31,4 +31,17 @@ public enum PostTaskStatusClear {
         case .following, .pointing, .returning: return true
         }
     }
+
+    /// Whether explain drawing may send the companion home.
+    /// A guide still in the air (`.flying`) stays up. Pretending the activity is `.pointing`
+    /// would idle the buddy and wipe that flight.
+    public static func shouldIdleAfterExplain(
+        alwaysOn: Bool, listening: Bool, conversationActive: Bool, activity: Activity
+    ) -> Bool {
+        guard activity != .flying else { return false }
+        if shouldClearPlayingWithZeus(alwaysOn: alwaysOn, listening: listening, activity: activity) {
+            return true
+        }
+        return shouldReturnAvatarToIdle(conversationActive: conversationActive, listening: listening)
+    }
 }

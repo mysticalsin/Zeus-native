@@ -29,4 +29,21 @@ import Testing
         #expect(!PostTaskStatusClear.shouldClearPlayingWithZeus(alwaysOn: false, listening: false, activity: .thinking))
         #expect(!PostTaskStatusClear.shouldClearPlayingWithZeus(alwaysOn: false, listening: false, activity: .listening))
     }
+
+    @Test func aFlyingGuideIsNotIdledWhenExplainFinishes() {
+        #expect(!PostTaskStatusClear.shouldIdleAfterExplain(
+            alwaysOn: false, listening: false, conversationActive: false, activity: .flying))
+        #expect(!PostTaskStatusClear.shouldIdleAfterExplain(
+            alwaysOn: true, listening: false, conversationActive: false, activity: .flying))
+        #expect(!PostTaskStatusClear.shouldIdleAfterExplain(
+            alwaysOn: false, listening: true, conversationActive: false, activity: .flying))
+        #expect(PostTaskStatusClear.shouldIdleAfterExplain(
+            alwaysOn: false, listening: false, conversationActive: false, activity: .pointing))
+        #expect(PostTaskStatusClear.shouldIdleAfterExplain(
+            alwaysOn: true, listening: false, conversationActive: false, activity: .following))
+        #expect(!PostTaskStatusClear.shouldIdleAfterExplain(
+            alwaysOn: true, listening: false, conversationActive: true, activity: .pointing))
+        #expect(!PostTaskStatusClear.shouldIdleAfterExplain(
+            alwaysOn: false, listening: true, conversationActive: false, activity: .pointing))
+    }
 }

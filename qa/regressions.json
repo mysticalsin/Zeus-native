@@ -9577,7 +9577,7 @@
       }
     },
     {
-      "id": "REG-1417",
+      "id": "REG-1420",
       "failure": "The gold mic bars flashed on a fake wave during silence and could stay yellow after the listen ended.",
       "features": ["F09", "F11"],
       "check": "portable-buddy",
@@ -9587,7 +9587,7 @@
       }
     },
     {
-      "id": "REG-1418",
+      "id": "REG-1421",
       "failure": "After a task finished, the post-task message stayed up, and Playing beside Zeus stayed when Always On was off.",
       "features": ["F09"],
       "check": "portable-buddy",
@@ -9597,13 +9597,23 @@
       }
     },
     {
-      "id": "REG-1419",
+      "id": "REG-1422",
       "failure": "A repeated mic level republished the gold bars, so the indicator flashed while the listen had not changed.",
       "features": ["F11"],
       "check": "portable-buddy",
       "guard": {
         "file": "Tests/ZeusCoreTests/MicIndicatorTests.swift",
         "function": "aRepeatedLevelDoesNotFlashTheYellowBars"
+      }
+    },
+    {
+      "id": "REG-1423",
+      "failure": "Finishing an explain treated the companion as pointing and idled it, which wiped a guide that was still flying.",
+      "features": ["F09"],
+      "check": "portable-buddy",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/PostTaskStatusClearTests.swift",
+        "function": "aFlyingGuideIsNotIdledWhenExplainFinishes"
       }
     }
   ]

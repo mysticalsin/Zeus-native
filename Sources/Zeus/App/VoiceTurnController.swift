@@ -1795,10 +1795,12 @@ final class VoiceTurnController {
         if PostTaskStatusClear.hideCaptionWhenFinished {
             buddy.hideCaption(after: PostTaskStatusClear.dismissSeconds)
         }
-        if PostTaskStatusClear.shouldClearPlayingWithZeus(
-            alwaysOn: AvatarStatus.shared.alwaysInNotch, listening: listening, activity: .pointing
-        ) || PostTaskStatusClear.shouldReturnAvatarToIdle(
-            conversationActive: wakeConversationActive, listening: listening
+        // The live activity, not a stand-in `.pointing`. A flight still in the air must not be idled.
+        if PostTaskStatusClear.shouldIdleAfterExplain(
+            alwaysOn: AvatarStatus.shared.alwaysInNotch,
+            listening: listening,
+            conversationActive: wakeConversationActive,
+            activity: buddy.postTaskActivity()
         ) {
             buddy.idle()
         }
