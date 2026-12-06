@@ -1,8 +1,8 @@
 {
   "slice": "sections 17-21 screenshot walkthrough, policy, records, scene persistence",
-  "evidence_note": "Rows are proposed product requirements. Reference parity is unmeasured. No row is matched to a HeyClicky recording.",
+  "evidence_note": "Rows are proposed product requirements. Reference parity is unmeasured. No row is a tip-exact pass. No row is matched to a HeyClicky recording. Live Totos runs are unmeasured.",
   "held": [
-    "Soft Digests were not added.",
+    "Soft Digests are void and were not added.",
     "Cap3 was not restored.",
     "Invent remasure was not performed.",
     "Metis was not changed.",
@@ -126,7 +126,7 @@
       "normal_test": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift reducedMotionAnnouncesImmediately",
       "failure_test": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift aStepWithoutATextAlternativeDoesNotStart",
       "accessibility_test": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift reducedMotionAnnouncesImmediately",
-      "measurement": "Reduced motion guidance is immediate and the label names pause, skip, back, and cancel. VoiceOver on a Mac was not run.",
+      "measurement": "Reduced motion guidance is immediate and the label names pause, skip, back, and cancel. VoiceOver on a Mac was not run. The synthetic device path covers the text alternative and immediate guidance. That is not a VoiceOver run.",
       "status": "tested",
       "evidence_link": "qa/feature-map.json F09.walkthrough-verification"
     },
@@ -141,6 +141,30 @@
       "measurement": "A tool payload with approved=true still needs approval. A missing target or a mixed data list is rejected. A rebuilt ledger does not execute a spent idempotency key. Instruction text is black on white at 21:1. The red mark alone is below the 4.5 body-text ratio.",
       "status": "tested",
       "evidence_link": "qa/feature-map.json F09.policy-approval and F09.scene-snapshot"
+    },
+    {
+      "id": "F39",
+      "capability": "Device-facing AX and UI-state check advances a walkthrough once",
+      "evidence": "proposed",
+      "implementation": "Sources/ZeusCore/Walkthrough/WalkthroughAXVerifier.swift",
+      "normal_test": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift anAccessibilityPressAdvancesExactlyOnce",
+      "failure_test": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift aWrongClickDoesNotAdvance",
+      "accessibility_test": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift voiceOverUsesTheTextAlternative",
+      "measurement": "Synthetic snapshots only. One receipt per verified accessibility press or resulting state change. A wrong click, scroll, window change, stale capture, stale accessibility ref, and a move to another display do not advance until the control is grounded again. A pointer inside the control does not advance. A point on a display with a negative origin does not hit a control on the other display. VoiceOver is given the text alternative. Reduce Motion from the device is immediate. No live Accessibility tree was read.",
+      "status": "tested",
+      "evidence_link": "qa/feature-map.json F09.walkthrough-ax-ui"
+    },
+    {
+      "id": "F40",
+      "capability": "Live Totos run and VoiceOver on a Mac for sections 17-21",
+      "evidence": "unmeasured",
+      "implementation": "none",
+      "normal_test": "not run",
+      "failure_test": "not run",
+      "accessibility_test": "not run",
+      "measurement": "No Totos run. VoiceOver was not started on a Mac. No live app, media, or tool was controlled. Sections 18-21 stay on the contracts from the walkthrough machine, policy, records, and scene snapshot. This row is unmeasured.",
+      "status": "unmeasured",
+      "evidence_link": ""
     },
     {
       "id": "F38",

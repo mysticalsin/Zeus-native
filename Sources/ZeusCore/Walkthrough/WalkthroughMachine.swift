@@ -319,7 +319,10 @@ public enum WalkthroughMachine {
     private static func verified(_ state: inout State, action: UserAction, targetID: String, captureRevision: Int,
                                  method: Observation, revision: Int) -> [Effect] {
         guard live(state, revision: revision) else { return [.blocked("That step already moved on.")] }
-        guard state.phase == .guiding else {
+        // A wrong click, scroll, or ambiguous match stays on the step. A later verified
+        // observation can still complete it. Permission, timeout, disappearance, a window
+        // change, and a stale capture cannot: those wait until the control is grounded again.
+        guard state.phase == .guiding || acceptsVerifiedRecovery(state.phase) else {
             return [.blocked(state.phase == .awaitingConfirmation
                              ? "This step needs you to confirm it. A click was not observed."
                              : "This step is not waiting for an action.")]
@@ -466,6 +469,15 @@ public enum WalkthroughMachine {
     private static func label(for step: Step, guide: Guide) -> String {
         let motion = guide.reduceMotion ? "Shown at once." : "Guidance only."
         return "\(step.textAlternative) \(motion) Pause, skip, back, or cancel from the keyboard."
+    }
+
+    private static func acceptsVerifiedRecovery(_ phase: Phase) -> Bool {
+        switch phase {
+        case .recovering(.wrongAction), .recovering(.scrolledAway), .recovering(.ambiguous):
+            return true
+        case .idle, .guiding, .awaitingConfirmation, .paused, .recovering, .finished, .cancelled:
+            return false
+        }
     }
 
     private static func live(_ state: State, revision: Int) -> Bool {

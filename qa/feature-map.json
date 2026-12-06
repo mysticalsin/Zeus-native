@@ -457,7 +457,7 @@
       "kind": "portable",
       "tier": "contract",
       "group": "assistant-guidance",
-      "scope": "Screenshot walkthrough verification, approval and app-control gates, scene snapshot save/load/conflict, and memory, job, routine, and result-card records. No overlay, capture, microphone, network, or live app control."
+      "scope": "Screenshot walkthrough verification, synthetic AX and UI-state observations, approval and app-control gates, scene snapshot save/load/conflict, and memory, job, routine, and result-card records. No overlay, capture, microphone, network, live Accessibility, VoiceOver, Totos run, or live app control."
     },
     {
       "id": "portable-mac-utilities",
@@ -3250,6 +3250,93 @@
             {
               "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
               "function": "unscopedAccessibilityDoesNotRun"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
+              "function": "aVerifiedActionAfterAWrongClickAdvancesOnce"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
+              "function": "aVerifiedClickDuringPermissionRecoveryDoesNotAdvance"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
+              "function": "aVerifiedClickDuringAWindowChangeDoesNotAdvance"
+            }
+          ]
+        },
+        {
+          "id": "F09.walkthrough-ax-ui",
+          "check": "portable-assistant-guidance",
+          "acceptance": "A synthetic accessibility event or resulting UI-state change advances a walkthrough once. A wrong click, a scroll, or a window change does not. A stale capture, a stale accessibility ref, or a control that moved to another display is grounded again and does not advance until the new capture is verified. A pointer inside the control is not a click. A point on another display, including a display with a negative origin, does not hit. VoiceOver is given the text alternative. Reduce Motion from the device is immediate. A live Totos run and VoiceOver on a Mac are not claimed.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift",
+              "function": "anAccessibilityPressAdvancesExactlyOnce"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift",
+              "function": "aRepeatedPressDoesNotAdvanceTheNextStep"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift",
+              "function": "aResultingStateChangeAdvancesOnce"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift",
+              "function": "aPointerInsideTheControlDoesNotAdvance"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift",
+              "function": "aWrongClickDoesNotAdvance"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift",
+              "function": "aScrollDoesNotAdvanceAClickStep"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift",
+              "function": "aWindowChangeDoesNotAdvance"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift",
+              "function": "aStaleCaptureRegroundsBeforeAVerifiedPress"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift",
+              "function": "aMoveToAnotherDisplayRegroundsWithoutAdvancing"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift",
+              "function": "aStaleAccessibilityRefRegroundsByRoleAndLabel"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift",
+              "function": "aNegativeOriginDisplayAcceptsOnlyItsOwnPress"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift",
+              "function": "voiceOverUsesTheTextAlternative"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift",
+              "function": "reduceMotionFromTheDeviceIsImmediate"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift",
+              "function": "anAmbiguousControlDoesNotAdvance"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift",
+              "function": "permissionDenialAndDisappearanceDoNotAdvance"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift",
+              "function": "aVerifiedPressAfterAWrongClickAdvancesOnce"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift",
+              "function": "anUnobservedStepDoesNotInventAClick"
             }
           ]
         },
