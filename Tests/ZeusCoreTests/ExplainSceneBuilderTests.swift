@@ -81,6 +81,48 @@ import Testing
         #expect(patched.objects["ramp"] == goldenScene.objects["ramp"])
         #expect(ExplainSceneBuilder.followUp("make the arrow larger", on: goldenScene, baseRevision: goldenScene.revision) == nil)
         #expect(ExplainSceneBuilder.followUp("make the downward arrow larger", on: goldenScene, baseRevision: goldenScene.revision) == nil)
+
+        let seed = try #require(ExplainSceneBuilder.plan(for: "Explain how a seed becomes a tree"))
+        let tide = try #require(ExplainSceneBuilder.plan(for: "What is a tide"))
+        let seedSteps = stepTexts(seed)
+        let tideSteps = stepTexts(tide)
+        #expect(seedSteps == ["seed", "becomes", "tree"])
+        #expect(tideSteps == ["tide"])
+        #expect(pathCount(seed) == 3)
+        #expect(pathCount(tide) == 2)
+        let seedSpeech = seed.events.map(\.speech.text).joined(separator: " ")
+        #expect(seedSpeech.contains("seed"))
+        #expect(seedSpeech.contains("tree"))
+        #expect(!seedSpeech.contains("roadster"))
+        #expect(!seedSpeech.contains("ramp jump"))
+        #expect(!tide.events.map(\.speech.text).joined(separator: " ").contains("seed"))
+        var seedPlayer = ExplainScenePlayer(plan: seed)
+        seedPlayer.clock.seek(to: 100)
+        let seedScene = try seedPlayer.admittedScene()
+        #expect(seedScene.objects["step-1"]?.text == "seed")
+        #expect(seedScene.objects["step-3"]?.text == "tree")
+        let hidden = try #require(ExplainSceneBuilder.followUp("hide the sketch card", on: seedScene, baseRevision: seedScene.revision))
+        let afterHide = try ExplanationSceneReducer.applying(hidden, to: seedScene, activeTurn: hidden.turnID)
+        #expect(afterHide.objects["closing-card"]?.style.opacity == 0)
+        #expect(afterHide.objects["step-1"] == seedScene.objects["step-1"])
+        let colored = try #require(ExplainSceneBuilder.followUp("make the subject card green", on: seedScene, baseRevision: seedScene.revision))
+        let afterColor = try ExplanationSceneReducer.applying(colored, to: seedScene, activeTurn: colored.turnID)
+        #expect(afterColor.objects["subject-card"]?.style.fill == .green)
+        #expect(afterColor.objects["step-2"]?.style.fill == .blue)
+    }
+
+    private func stepTexts(_ plan: ExplainScenePlan) -> [String] {
+        var texts: [String] = []
+        for event in plan.events {
+            for cue in event.cues {
+                for operation in cue.operations {
+                    if case .create(let object) = operation, object.id.hasPrefix("step-") {
+                        texts.append(object.text ?? "")
+                    }
+                }
+            }
+        }
+        return texts
     }
 
     private func pathCount(_ plan: ExplainScenePlan) -> Int {

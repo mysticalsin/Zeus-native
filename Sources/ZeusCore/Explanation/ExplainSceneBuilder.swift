@@ -61,21 +61,40 @@ public enum ExplainSceneBuilder {
                                 subject: parsed.subject, asked: parsed.asked)
     }
 
-    /// Scales one arrow already in the scene. The words have to name it when several arrows exist.
-    /// A miss returns nil and does not rebuild the other marks.
+    /// Patches one named mark. A larger arrow scales that arrow. Hide and recolor work on any named
+    /// mark. A tie or a missing name returns nil and does not rebuild the other marks.
     public static func followUp(_ request: String, on scene: ExplanationScene, turnID: UUID = followTurnID,
                                 baseRevision: Int) -> ExplanationEvent? {
         let key = normalize(request)
-        guard key.contains("larger"), key.contains("arrow") else { return nil }
-        guard let arrow = namedArrow(in: scene, request: key) else { return nil }
-        var transform = arrow.transform
-        transform.scale = .init(x: transform.scale.x * arrowScale, y: transform.scale.y * arrowScale, z: 1)
+        let operation: ExplanationOperation
+        let beat: String
+        let speech: String
+        if key.contains("larger"), key.contains("arrow") {
+            guard let arrow = namedArrow(in: scene, request: key) else { return nil }
+            var transform = arrow.transform
+            transform.scale = .init(x: transform.scale.x * arrowScale, y: transform.scale.y * arrowScale, z: 1)
+            operation = .update(id: arrow.id, patch: .init(transform: transform))
+            beat = "larger-arrow"
+            speech = "Make the arrow larger."
+        } else if key.contains("hide") {
+            guard let object = namedObject(in: scene, request: key, kind: kindHint(key)) else { return nil }
+            var style = object.style
+            style.opacity = 0
+            operation = .update(id: object.id, patch: .init(style: style))
+            beat = "hide-mark"
+            speech = "Hide that mark."
+        } else if let color = color(in: key) {
+            guard let object = namedObject(in: scene, request: key, kind: kindHint(key)) else { return nil }
+            operation = .recolor(id: object.id, color: color)
+            beat = "recolor-mark"
+            speech = "Recolor that mark."
+        } else {
+            return nil
+        }
         return ExplanationEvent(sessionID: scene.sessionID, turnID: turnID, sceneID: scene.sceneID, sequence: 0,
-                               baseRevision: baseRevision, revision: baseRevision + 1, beatID: "larger-arrow",
-                               speech: .init(chunkID: "larger-arrow-speech", text: "Make the arrow larger."),
-                               cues: [.init(id: "larger", operations: [
-                                .update(id: arrow.id, patch: .init(transform: transform)),
-                               ])], isFinal: true)
+                               baseRevision: baseRevision, revision: baseRevision + 1, beatID: beat,
+                               speech: .init(chunkID: "\(beat)-speech", text: speech),
+                               cues: [.init(id: "edit", operations: [operation])], isFinal: true)
     }
 
     private struct Parsed {
@@ -123,7 +142,7 @@ public enum ExplainSceneBuilder {
         let steps = steps(subject: subject, asked: asked)
         let line = pathPoints(steps.count)
         let subjectSpeech = "This sketch is about \(subject). The shapes are an illustration, not a measurement."
-        let pathSpeech = "The path marks \(steps.count) steps for \(subject). It is not a measured trace."
+        let pathSpeech = "The path marks \(steps.joined(separator: ", ")) for \(subject). It is not a measured trace."
         let arrowSpeech = "The arrow marks the direction of the question. The drawing does not prove that the end happens."
         let closeSpeech: String
         let closeOps: [ExplanationOperation]
@@ -145,10 +164,7 @@ public enum ExplainSceneBuilder {
                 highlight("subject-highlight", 80, 140, 320, 72, "Highlight around \(subject)."),
                 card("subject-card", 80, 36, clip(subject, limit: 28) ?? subject, "Card naming \(subject)."),
             ]),
-            Beat(id: "path", speech: pathSpeech, operations: [
-                path("mechanism-path", line, "Path for \(subject)."),
-                reveal("mechanism-path"),
-            ]),
+            Beat(id: "path", speech: pathSpeech, operations: pathBeat(line, steps: steps, subject: subject)),
             Beat(id: "arrow", speech: arrowSpeech, operations: [
                 arrow("direction-arrow", pt(start.x, start.y + 70), pt(end.x, start.y + 70), "Arrow for \(subject)."),
                 reveal("direction-arrow"),
@@ -196,6 +212,40 @@ public enum ExplainSceneBuilder {
         return arrows.first { $0.id == "direction-arrow" }
     }
 
+    private static func kindHint(_ request: String) -> ExplanationGeometry.Kind? {
+        if request.contains("arrow") { return .arrow }
+        if request.contains("highlight") { return .highlight }
+        if request.contains("card") { return .card }
+        if request.contains("path") { return .path }
+        return nil
+    }
+
+    private static func color(in request: String) -> ExplanationColor? {
+        if request.contains("blue") { return .blue }
+        if request.contains("green") { return .green }
+        if request.contains("red") { return .red }
+        if request.contains("orange") { return .orange }
+        return nil
+    }
+
+    /// Hints pick one object. A kind word limits the search. A tie returns nil.
+    private static func namedObject(in scene: ExplanationScene, request: String,
+                                   kind: ExplanationGeometry.Kind?) -> ExplanationObject? {
+        let pool = scene.objects.values.filter { kind == nil || $0.geometry.kind == kind }
+        guard !pool.isEmpty else { return nil }
+        let ignored: Set<String> = ["make", "the", "a", "an", "please", "hide", "card", "arrow", "highlight", "path",
+                                    "blue", "green", "red", "orange"]
+        let hints = request.split(separator: " ").map(String.init).filter { !ignored.contains($0) }
+        func score(_ object: ExplanationObject) -> Int {
+            let hay = (object.id + " " + (object.text ?? "") + " " + object.accessibleDescription).lowercased()
+            return hints.reduce(0) { $0 + (hay.contains($1) ? 1 : 0) }
+        }
+        let best = pool.map { ($0, score($0)) }.filter { $0.1 > 0 }.sorted { $0.1 > $1.1 }
+        if let top = best.first, best.filter({ $0.1 == top.1 }).count == 1 { return top.0 }
+        if pool.count == 1, hints.isEmpty { return pool.first }
+        return nil
+    }
+
     private static func box(_ id: String, _ x: Double, _ y: Double, _ w: Double, _ h: Double, _ description: String) -> ExplanationOperation {
         object(id, .init(kind: .roundedRectangle, size: .init(x: w, y: h, z: 0), radius: 12),
                at: pt(x, y), text: nil, description: description)
@@ -206,9 +256,23 @@ public enum ExplainSceneBuilder {
                at: pt(x, y), text: nil, style: .init(lineWidth: 8), description: description)
     }
 
-    private static func card(_ id: String, _ x: Double, _ y: Double, _ text: String, _ description: String) -> ExplanationOperation {
-        object(id, .init(kind: .card, size: .init(x: 280, y: 64, z: 0), radius: 12),
+    private static func card(_ id: String, _ x: Double, _ y: Double, _ text: String, _ description: String,
+                             width: Double = 280, height: Double = 64) -> ExplanationOperation {
+        object(id, .init(kind: .card, size: .init(x: width, y: height, z: 0), radius: 12),
                at: pt(x, y), text: text, description: description)
+    }
+
+    private static func pathBeat(_ line: [ExplanationVector3], steps: [String], subject: String) -> [ExplanationOperation] {
+        var operations = [
+            path("mechanism-path", line, "Path for \(subject)."),
+            reveal("mechanism-path"),
+        ]
+        for (index, step) in steps.enumerated() where index < line.count {
+            let point = line[index]
+            operations.append(card("step-\(index + 1)", point.x, point.y + 28, step, "Step \(step).",
+                                   width: 120, height: 36))
+        }
+        return operations
     }
 
     private static func path(_ id: String, _ points: [ExplanationVector3], _ description: String) -> ExplanationOperation {
