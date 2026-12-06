@@ -5,7 +5,8 @@ import Foundation
 /// message and the action row. The view draws what this measures; a shorter slot clips the body
 /// or the buttons.
 public enum AgentPeekCardLayout {
-    public static let bodyLineLimit = 4
+    /// As many lines as fit under the notch window with the bar, the drop, and the action row still on screen.
+    public static let bodyLineLimit = 10
     /// Taller than a 12 pt line, so the last line is not clipped inside its box.
     public static let bodyLineHeight: CGFloat = 22
     public static let titleHeight: CGFloat = 22

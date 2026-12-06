@@ -605,7 +605,7 @@ struct AgentCardLayout<Actions: View>: View {
                     .frame(minHeight: AgentPeekCardLayout.titleHeight)
                     Text(shownSummary)
                         .font(.system(size: 12, weight: .medium, design: .rounded)).foregroundStyle(Theme.cloudSecondary)
-                        .lineLimit(AgentPeekCardLayout.bodyLineLimit)
+                        .lineLimit(bodyLines)
                         .frame(maxWidth: .infinity,
                                minHeight: CGFloat(bodyLines) * AgentPeekCardLayout.bodyLineHeight,
                                maxHeight: CGFloat(bodyLines) * AgentPeekCardLayout.bodyLineHeight,
