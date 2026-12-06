@@ -46,6 +46,9 @@ One view modifier used by every alert surface.
 5. Dismiss (timeout, swipe up, Esc, Clear): the capsule collapses back toward the notch silhouette (scale toward
    185 x 32 anchored at the top, rising 6 pt, fading). This approximates matched geometry: the notch is drawn by a
    different view, so a true `matchedGeometryEffect` pair is not possible without restructuring it.
+   Open and Clear both take that alert off the capsule and off the Alerts page. Open also opens the source app.
+   Clear does not. A later Open or Clear on the same alert does not open it again. Snooze only hides the capsule
+   until it returns. Notification Center itself is never modified.
 6. Hover: pauses auto-dismiss, lifts the capsule 2 pt (shadow grows), and reveals the action row
    Reply / Open / Snooze / Clear (capsule grows to height 100 with the same spring). Leaving restarts the timer
    with at least 1.5 s left. Reply is shown only when a real reply target exists (`AlertReply.url`): Messages opens
@@ -80,7 +83,8 @@ Swipe up is a click-drag gesture; a trackpad two-finger scroll does not dismiss.
 - Rows: 22 pt icon from `AppIconCache` (brand logos via `EngineBrandLogo` for agent engines), title, one-line body,
   relative time in monospaced digits ("now", "2m", "3h", "2d"; `AlertRelativeTime`).
 - Actions: hover reveals Open and Clear on the trailing edge; swipe left (trackpad) clears; context menu and
-  VoiceOver custom actions mirror them.
+  VoiceOver custom actions mirror them. Open and Clear use the same settlement as the capsule: both hide that
+  alert on the page and on the capsule. Open also opens the app. Clear does not.
 - Clear all: header button; rows collapse into their group header with a staggered `spring`, then the page shows
   the empty state. Clear all remembers the newest id (kept across launches), a single Clear hides one alert until the
   next launch; Notification Center itself is never modified.

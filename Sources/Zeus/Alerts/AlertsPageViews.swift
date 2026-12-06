@@ -134,7 +134,7 @@ struct AlertRow: View {
             }
             Spacer(minLength: 6)
             if hovered {
-                AlertActionButton(title: "Open", symbol: "arrow.up.forward.app.fill", tint: nil) { notifications.openApp(item.app) }
+                AlertActionButton(title: "Open", symbol: "arrow.up.forward.app.fill", tint: nil) { withAnimation { notifications.accept(item.id) } }
                 AlertActionButton(title: "Clear", symbol: "xmark", tint: nil) { withAnimation { notifications.clear(item.id) } }
             } else {
                 AlertRelativeTimeText(date: item.date)
@@ -152,11 +152,12 @@ struct AlertRow: View {
                 if value.translation.width < -80 { withAnimation { notifications.clear(item.id) } }
                 withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { drag = 0 }
             })
-        .onTapGesture { notifications.openApp(item.app) }
+        .onTapGesture { withAnimation { notifications.accept(item.id) } }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(title). \(detail). \(AlertRelativeTime.text(from: item.date, now: Date()))")
         .accessibilityAddTraits(.isButton)
-        .accessibilityAction { notifications.openApp(item.app) }
+        .accessibilityAction { notifications.accept(item.id) }
+        .accessibilityAction(named: "Open") { notifications.accept(item.id) }
         .accessibilityAction(named: "Clear") { notifications.clear(item.id) }
     }
 }
