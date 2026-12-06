@@ -106,6 +106,11 @@ public enum AssistantSession {
                 break
             }
             effects += applyTurn(&state, .activate(speechEnabled: true))
+            if state.input.mode != .talk,
+               state.input.phase != .capturing, state.input.phase != .finalizing {
+                let (selected, _) = AssistantInputMachine.reduce(state.input, .select(.talk))
+                state.input = selected
+            }
             let (input, inputEffects) = AssistantInputMachine.reduce(state.input, .userRequestCapture)
             state.input = input
             effects += inputEffects.map(Effect.input)
@@ -156,14 +161,23 @@ public enum AssistantSession {
             let (input, inputEffects) = AssistantInputMachine.reduce(state.input, .endOfSpeech)
             state.input = input
             effects += inputEffects.map(Effect.input)
-            if state.input.phase == .finalizing { effects += applyTurn(&state, .speechEnded) }
+            if state.input.phase == .finalizing {
+                effects += applyTurn(&state, .speechEnded)
+            } else if inputEffects.contains(.noSubmit) {
+                effects += releaseHeardNothing(&state, reason: state.input.reason ?? "No speech was heard.")
+            }
         case .finalTranscript(let text):
             let (input, inputEffects) = AssistantInputMachine.reduce(state.input, .finalTranscript(text))
             state.input = input
             effects += inputEffects.map(Effect.input)
             if state.input.finalText != nil {
+                if state.turn.phase == .listening {
+                    effects += applyTurn(&state, .speechEnded)
+                }
                 effects += applyTurn(&state, .finalTranscript)
                 _ = state.telemetry.record("transcript")
+            } else if inputEffects.contains(.noSubmit) {
+                effects += releaseHeardNothing(&state, reason: state.input.reason ?? "No speech was recognized.")
             }
         case .recognitionUnavailable:
             let (input, inputEffects) = AssistantInputMachine.reduce(state.input, .recognitionUnavailable)
@@ -189,6 +203,10 @@ public enum AssistantSession {
                 return (state, effects)
             }
             if state.turn.acceptsNewTurn {
+                if state.input.phase != .capturing, state.input.phase != .finalizing {
+                    let (selected, _) = AssistantInputMachine.reduce(state.input, .select(.type))
+                    state.input = selected
+                }
                 effects += applyTurn(&state, .activate(speechEnabled: state.turn.speechEnabled))
             }
             effects += applyTurn(&state, .compose)
@@ -244,6 +262,14 @@ public enum AssistantSession {
                 effects += outputEffects.map(Effect.output)
             }
         case .cancel:
+            if state.turn.phase == .planning || state.turn.phase == .composing {
+                let restored = AssistantTypedComposer.restore(
+                    current: state.draft, submitted: state.submitted, providerAccepted: false)
+                if restored != state.draft {
+                    state.draft = restored
+                    effects.append(.preserveDraft(state.draft))
+                }
+            }
             if state.input.phase == .capturing || state.input.phase == .finalizing || state.input.phase == .requestingPermission {
                 let (input, inputEffects) = AssistantInputMachine.reduce(state.input, .cancel)
                 state.input = input
@@ -257,6 +283,7 @@ public enum AssistantSession {
             }
             _ = state.telemetry.record("cancel")
         case .interrupt:
+            stopOpenInput(&state, effects: &effects)
             effects += applyTurn(&state, .interrupt)
             if state.output.phase == .playing || state.output.phase == .buffering || state.output.phase == .paused {
                 let (output, outputEffects) = AssistantOutputMachine.reduce(state.output, .interrupt)
@@ -264,16 +291,15 @@ public enum AssistantSession {
                 effects += outputEffects.map(Effect.output)
             }
         case .restart:
+            stopOpenInput(&state, effects: &effects)
             effects += applyTurn(&state, .restart)
-            if state.input.showsListening {
-                let (input, inputEffects) = AssistantInputMachine.reduce(state.input, .stop)
-                state.input = input
-                effects += inputEffects.map(Effect.input)
-            }
         case .dictate(let destination, let method, let text):
             let decision = AssistantDictation.decide(destination: destination, method: method)
             state.dictation = decision
-            state.input.mode = .dictate
+            if state.input.phase != .capturing, state.input.phase != .finalizing {
+                let (selected, _) = AssistantInputMachine.reduce(state.input, .select(.dictate))
+                state.input = selected
+            }
             if decision.inserts {
                 state.draft = ""
             } else {
@@ -314,6 +340,28 @@ public enum AssistantSession {
         let (turn, effects) = AssistantTurnMachine.reduce(state.turn, event)
         state.turn = turn
         return effects.map(Effect.turn)
+    }
+
+    /// Silence and an empty transcript leave the turn, so the next press can start.
+    private static func releaseHeardNothing(_ state: inout State, reason: String) -> [Effect] {
+        switch state.turn.phase {
+        case .listening, .activating, .transcribing:
+            return applyTurn(&state, .fail(reason))
+        case .idle, .composing, .planning, .buffering, .presenting, .completed, .paused, .interrupted, .canceled, .failed:
+            return []
+        }
+    }
+
+    /// Stops a capture that is still open, including one that is only finishing or waiting on a prompt.
+    private static func stopOpenInput(_ state: inout State, effects: inout [Effect]) {
+        switch state.input.phase {
+        case .capturing, .finalizing, .requestingPermission:
+            let (input, inputEffects) = AssistantInputMachine.reduce(state.input, .cancel)
+            state.input = input
+            effects += inputEffects.map(Effect.input)
+        case .off, .ready, .stopped, .denied, .revoked, .deviceUnavailable:
+            break
+        }
     }
 
     /// A turn must not advertise listening while capture is stopped.

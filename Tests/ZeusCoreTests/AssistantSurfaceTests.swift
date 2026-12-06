@@ -589,4 +589,104 @@ struct AssistantSurfaceTests {
         let dword = URL(string: "https://2130706433/car.png")!
         #expect(AssistantAssetPolicy.admit(url: dword, redirects: [], mime: "image/png", decodedBytes: 10, elapsed: 0.1, allowedHosts: ["2130706433"]) == .refused("That host is on a private network."))
     }
+
+    @Test func silenceAfterTalkLetsTheNextPressStart() {
+        var state = AssistantSession.reduce(.init(), .pressTalk).0
+        state = AssistantSession.reduce(state, .permissionGranted).0
+        #expect(state.turn.phase == .listening)
+        let (quiet, effects) = AssistantSession.reduce(state, .endSpeech)
+        #expect(quiet.turn.phase == .failed)
+        #expect(quiet.turn.acceptsNewTurn)
+        #expect(quiet.input.showsListening == false)
+        #expect(quiet.turn.reason == "No speech was heard.")
+        #expect(effects.contains(.input(.noSubmit)))
+        let (again, _) = AssistantSession.reduce(quiet, .pressTalk)
+        #expect(again.turn.phase == .activating)
+        #expect(again.turn.generation != quiet.turn.generation)
+        let (empty, _) = AssistantSession.reduce(state, .finalTranscript("   "))
+        #expect(empty.turn.phase == .failed)
+        #expect(empty.turn.acceptsNewTurn)
+        #expect(empty.turn.reason == "No speech was recognized.")
+    }
+
+    @Test func aTranscriptWhileListeningPlansInsteadOfSticking() {
+        var state = AssistantSession.reduce(.init(), .pressTalk).0
+        state = AssistantSession.reduce(state, .permissionGranted).0
+        state = AssistantSession.reduce(state, .partial("hel")).0
+        let (heard, _) = AssistantSession.reduce(state, .finalTranscript("hello"))
+        #expect(heard.turn.phase == .planning)
+        #expect(heard.input.finalText == "hello")
+        #expect(heard.input.showsListening == false)
+        #expect(heard.turn.phase != .activating)
+    }
+
+    @Test func typingDoesNotOpenTheMicrophoneAndAGrantlessDeviceDoesNotBecomeReady() {
+        let typed = AssistantInputMachine.reduce(.init(), .select(.type)).0
+        #expect(typed.mode == .type)
+        #expect(typed.phase == .off)
+        let (capture, captureEffects) = AssistantInputMachine.reduce(typed, .beginCapture)
+        #expect(capture.phase == .off)
+        #expect(capture.showsListening == false)
+        #expect(captureEffects == [.blocked("Typing does not use the microphone.")])
+        let (ask, askEffects) = AssistantInputMachine.reduce(typed, .userRequestCapture)
+        #expect(ask.phase == .off)
+        #expect(askEffects == [.blocked("Typing does not use the microphone.")])
+        let talk = AssistantInputMachine.reduce(.init(), .select(.talk)).0
+        #expect(talk.mode == .talk)
+        #expect(talk.phase == .off)
+        #expect(talk.microphoneGranted == false)
+        let (asked, askedEffects) = AssistantInputMachine.reduce(talk, .userRequestCapture)
+        #expect(asked.phase == .requestingPermission)
+        #expect(asked.showsListening == false)
+        #expect(askedEffects == [.askSystem])
+        let lost = AssistantInputMachine.reduce(.init(), .deviceUnavailable).0
+        let back = AssistantInputMachine.reduce(lost, .deviceReady).0
+        #expect(back.phase == .off)
+        #expect(back.showsListening == false)
+        let (blocked, blockedEffects) = AssistantInputMachine.reduce(back, .beginCapture)
+        #expect(blocked.phase == .off)
+        #expect(blockedEffects == [.blocked("Capture waits until microphone permission is ready.")])
+        var granted = AssistantInputMachine.reduce(.init(), .requestPermission).0
+        granted = AssistantInputMachine.reduce(granted, .permissionGranted).0
+        #expect(granted.phase == .ready)
+        #expect(granted.microphoneGranted)
+        #expect(granted.showsListening == false)
+        let gone = AssistantInputMachine.reduce(granted, .deviceUnavailable).0
+        let returned = AssistantInputMachine.reduce(gone, .deviceReady).0
+        #expect(returned.phase == .ready)
+        #expect(returned.showsListening == false)
+    }
+
+    @Test func interruptStopsTheMicrophoneAndCancelRestoresTheTypedDraft() {
+        var live = AssistantSession.reduce(.init(), .pressTalk).0
+        live = AssistantSession.reduce(live, .permissionGranted).0
+        #expect(live.turn.phase == .listening)
+        let (interrupted, interruptEffects) = AssistantSession.reduce(live, .interrupt)
+        #expect(interrupted.turn.phase == .interrupted)
+        #expect(interrupted.input.showsListening == false)
+        #expect(interrupted.input.phase == .stopped)
+        #expect(interruptEffects.contains(.input(.stopCapture)))
+        var finishing = AssistantSession.reduce(live, .partial("hello")).0
+        finishing = AssistantSession.reduce(finishing, .endSpeech).0
+        #expect(finishing.turn.phase == .transcribing)
+        #expect(finishing.input.phase == .finalizing)
+        let (restarted, _) = AssistantSession.reduce(finishing, .restart)
+        #expect(restarted.turn.phase == .interrupted)
+        #expect(restarted.input.phase == .stopped)
+        #expect(restarted.input.showsListening == false)
+        let sent = AssistantSession.reduce(.init(), .submitTyped(text: "Message Zeus", connected: true)).0
+        #expect(sent.turn.phase == .planning)
+        #expect(sent.input.mode == .type)
+        #expect(sent.draft.isEmpty)
+        let (canceled, cancelEffects) = AssistantSession.reduce(sent, .cancel)
+        #expect(canceled.turn.phase == .canceled)
+        #expect(canceled.draft == "Message Zeus")
+        #expect(cancelEffects.contains(.preserveDraft("Message Zeus")))
+        let secure = AssistantDictation.Destination(verified: true, secure: true, changed: false, editable: true)
+        let (kept, _) = AssistantSession.reduce(live, .dictate(secure, method: .accessibility, text: "secret"))
+        #expect(kept.input.mode == .talk)
+        #expect(kept.input.showsListening)
+        #expect(kept.dictation?.inserts == false)
+        #expect(kept.draft == "secret")
+    }
 }

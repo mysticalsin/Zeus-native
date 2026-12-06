@@ -20,9 +20,13 @@ public enum AssistantInputMachine {
         public var finalText: String?
         public var reason: String?
         public var generation: UInt64
+        /// True only after a grant, or after a ready, capturing, or finalizing phase lost its device.
+        /// A device that returns before this stays off. It does not become ready to capture.
+        public var microphoneGranted: Bool
 
         public init(mode: Mode = .off, phase: Phase = .off, userAskedToCapture: Bool = false,
-                    partial: String = "", finalText: String? = nil, reason: String? = nil, generation: UInt64 = 0) {
+                    partial: String = "", finalText: String? = nil, reason: String? = nil, generation: UInt64 = 0,
+                    microphoneGranted: Bool = false) {
             self.mode = mode
             self.phase = phase
             self.userAskedToCapture = userAskedToCapture
@@ -30,6 +34,7 @@ public enum AssistantInputMachine {
             self.finalText = finalText
             self.reason = reason
             self.generation = generation
+            self.microphoneGranted = microphoneGranted
         }
 
         /// The words on screen. A final transcript replaces the partial; it is not appended.
@@ -81,8 +86,11 @@ public enum AssistantInputMachine {
                 return [.blocked("Finish or cancel capture before changing input mode.")]
             }
             state.mode = mode
-            if mode == .off { state.phase = .off; state.userAskedToCapture = false }
-            else if state.phase == .off { state.phase = .ready }
+            if mode == .off {
+                state.phase = .off
+                state.userAskedToCapture = false
+            }
+            // Choosing talk, type, or dictate is not a microphone grant.
             return []
         case .requestPermission:
             guard state.phase == .off || state.phase == .ready || state.phase == .denied || state.phase == .stopped else {
@@ -93,11 +101,15 @@ public enum AssistantInputMachine {
             state.reason = nil
             return [.askSystem]
         case .userRequestCapture:
+            if state.mode == .type {
+                return [.blocked("Typing does not use the microphone.")]
+            }
             switch state.phase {
             case .ready:
                 state.phase = .capturing
                 state.mode = state.mode == .off ? .talk : state.mode
                 state.userAskedToCapture = true
+                state.microphoneGranted = true
                 state.generation &+= 1
                 state.partial = ""
                 state.finalText = nil
@@ -121,6 +133,7 @@ public enum AssistantInputMachine {
             guard state.phase == .requestingPermission else {
                 return [.blocked("No permission request is open.")]
             }
+            state.microphoneGranted = true
             if state.userAskedToCapture {
                 state.phase = .capturing
                 state.generation &+= 1
@@ -138,29 +151,35 @@ public enum AssistantInputMachine {
             }
             state.phase = .denied
             state.userAskedToCapture = false
+            state.microphoneGranted = false
             state.reason = "Microphone access is off. You can type instead."
             return [.offerTyping]
         case .permissionRevoked:
             guard state.phase == .ready || state.phase == .capturing || state.phase == .finalizing else {
                 return [.blocked("There is no granted microphone to revoke.")]
             }
+            state.microphoneGranted = false
             return stop(&state, phase: .revoked, reason: "Microphone access was revoked. You can type instead.",
                         extra: [.offerTyping])
         case .deviceUnavailable:
-            guard state.phase == .ready || state.phase == .capturing || state.phase == .finalizing else {
-                state.phase = .deviceUnavailable
-                state.reason = "The selected input device is unavailable."
-                return []
+            if state.phase == .ready || state.phase == .capturing || state.phase == .finalizing {
+                state.microphoneGranted = true
+                return stop(&state, phase: .deviceUnavailable, reason: "The selected input device is unavailable.")
             }
-            return stop(&state, phase: .deviceUnavailable, reason: "The selected input device is unavailable.")
+            state.phase = .deviceUnavailable
+            state.reason = "The selected input device is unavailable."
+            return []
         case .deviceReady:
             guard state.phase == .deviceUnavailable else {
                 return [.blocked("No input device is missing.")]
             }
-            state.phase = .ready
+            state.phase = state.microphoneGranted ? .ready : .off
             state.reason = nil
             return []
         case .beginCapture:
+            if state.mode == .type {
+                return [.blocked("Typing does not use the microphone.")]
+            }
             guard state.phase == .ready else {
                 return [.blocked(state.phase == .capturing
                     ? "The microphone is already on."

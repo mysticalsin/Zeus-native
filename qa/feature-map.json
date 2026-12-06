@@ -7859,7 +7859,7 @@
         {
           "id": "F11.assistant-surface",
           "check": "portable-assistant-surface",
-          "acceptance": "Talk, type, and dictate stay on the conversation machines: a grant does not capture unless asked, a partial reply is not completion, a failed typed send keeps the draft, a second send while planning keeps the new draft, a missing captured field is not treated as a changed field, an unrouted send stores no failed notice, and a secure or changed dictation target is not written. Asset checks refuse spaced SVG handlers, character references, and obfuscated private addresses. Names are not resolved.",
+          "acceptance": "Talk, type, and dictate stay on the conversation machines: a grant does not capture unless asked, a partial reply is not completion, a failed typed send keeps the draft, a second send while planning keeps the new draft, a missing captured field is not treated as a changed field, an unrouted send stores no failed notice, and a secure or changed dictation target is not written. Silence or an empty transcript releases the turn. A transcript while listening plans the turn. Typing does not open the microphone. A device that returns before a grant stays off. Interrupt and restart stop an open capture. Cancel while planning restores the typed draft. A dictation decision during talk capture does not retarget that capture. Asset checks refuse spaced SVG handlers, character references, and obfuscated private addresses. Names are not resolved.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/AssistantSurfaceTests.swift",
@@ -7904,6 +7904,22 @@
             {
               "file": "Tests/ZeusCoreTests/AssistantSurfaceTests.swift",
               "function": "spacedSvgHandlersObfuscatedHostsAndUnresolvedNamesStayRefused"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantSurfaceTests.swift",
+              "function": "silenceAfterTalkLetsTheNextPressStart"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantSurfaceTests.swift",
+              "function": "aTranscriptWhileListeningPlansInsteadOfSticking"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantSurfaceTests.swift",
+              "function": "typingDoesNotOpenTheMicrophoneAndAGrantlessDeviceDoesNotBecomeReady"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantSurfaceTests.swift",
+              "function": "interruptStopsTheMicrophoneAndCancelRestoresTheTypedDraft"
             }
           ]
         }

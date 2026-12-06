@@ -9655,6 +9655,46 @@
         "file": "Tests/ZeusCoreTests/AssistantSurfaceTests.swift",
         "function": "spacedSvgHandlersObfuscatedHostsAndUnresolvedNamesStayRefused"
       }
+    },
+    {
+      "id": "REG-1602",
+      "failure": "Silence or an empty transcript after talk rewound the turn to activating, so the next press was blocked.",
+      "features": ["F11"],
+      "check": "portable-assistant-surface",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantSurfaceTests.swift",
+        "function": "silenceAfterTalkLetsTheNextPressStart"
+      }
+    },
+    {
+      "id": "REG-1603",
+      "failure": "A final transcript that arrived while the microphone was still up rewound the turn to activating and dropped the words.",
+      "features": ["F11"],
+      "check": "portable-assistant-surface",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantSurfaceTests.swift",
+        "function": "aTranscriptWhileListeningPlansInsteadOfSticking"
+      }
+    },
+    {
+      "id": "REG-1604",
+      "failure": "Typing could request or start the microphone, and a device that returned before any grant became ready to capture.",
+      "features": ["F11"],
+      "check": "portable-assistant-surface",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantSurfaceTests.swift",
+        "function": "typingDoesNotOpenTheMicrophoneAndAGrantlessDeviceDoesNotBecomeReady"
+      }
+    },
+    {
+      "id": "REG-1605",
+      "failure": "Interrupt left the microphone capturing, restart left a finishing capture running, cancel while planning dropped the typed line, and a dictation decision during talk capture retargeted that capture.",
+      "features": ["F11"],
+      "check": "portable-assistant-surface",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantSurfaceTests.swift",
+        "function": "interruptStopsTheMicrophoneAndCancelRestoresTheTypedDraft"
+      }
     }
   ]
 }
