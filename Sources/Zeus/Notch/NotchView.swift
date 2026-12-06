@@ -1057,16 +1057,22 @@ private struct NotchSizeReader<Content: View>: View {
 }
 
 /// Dims on press so custom-drawn buttons still show feedback.
+/// `growsIcon` is the top-bar click-grow. Other buttons keep the shared 2% shrink.
 struct PressableStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
     private let reduceMotionOverride: Bool?
+    private let growsIcon: Bool
 
-    init(reduceMotion: Bool? = nil) { reduceMotionOverride = reduceMotion }
+    init(reduceMotion: Bool? = nil, growsIcon: Bool = false) {
+        reduceMotionOverride = reduceMotion
+        self.growsIcon = growsIcon
+    }
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
+            .environment(\.topBarIconPressed, growsIcon && isEnabled && configuration.isPressed)
             .opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1) : 0.45)
-            .modifier(MotionEffect(active: configuration.isPressed, enabled: isEnabled, presses: true, forced: reduceMotionOverride))
+            .modifier(MotionEffect(active: configuration.isPressed, enabled: isEnabled, presses: !growsIcon, forced: reduceMotionOverride))
     }
 }
 

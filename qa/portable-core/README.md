@@ -46,6 +46,7 @@ Use `--output /path/to/new-directory` to retain artifacts at a chosen location. 
 | `display-desk` | The display desk and its tests: per-display hardware level, software shade, order, and one main display | Screen reads, display writes, the notch view, and the menu bar |
 | `text-tools` | Snippet expansion, the snippet list, and tracking-parameter removal, with their tests | The pasteboard, the clock, the network, and the notch view |
 | `color-words` | Hex, rgb, hsl and SwiftUI words for a supplied color | A screen sample, the magnifier, and the Recordly view |
+| `top-bar-click` | One click-grow curve shared by every top-bar tab glyph and the last icons (Settings, Close, and More), including Reduce Motion at rest | The SwiftUI icon, a window, and a device frame time |
 | `wiki` (optional) | Complete Wiki files/tests and the exact `ScribeMeetingRecord` declaration | Native filesystem semantics and the app's learning integration |
 | `keychain` | KeychainStore, the AI connection registry and its tests, with an in-memory backend | macOS Keychain API, the Settings card, and any live provider call |
 

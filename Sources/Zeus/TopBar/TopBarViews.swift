@@ -96,6 +96,78 @@ struct GlyphButton: View {
     }
 }
 
+struct TopBarIconPressedKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// Set by `PressableStyle(growsIcon: true)` while that button is pressed.
+    var topBarIconPressed: Bool {
+        get { self[TopBarIconPressedKey.self] }
+        set { self[TopBarIconPressedKey.self] = newValue }
+    }
+}
+
+extension View {
+    /// Grows this top-bar icon from the shared curve when its button is pressed.
+    /// Reduce Motion and snapshots stay at rest. The layout size does not change.
+    func topBarClickGrow() -> some View {
+        modifier(TopBarClickGrowEffect())
+    }
+}
+
+/// Plays `TopBarClickGrow` once per press. A second click restarts the same curve.
+/// The clock stops when the curve has returned to rest.
+private struct TopBarClickGrowEffect: ViewModifier {
+    @Environment(\.topBarIconPressed) private var pressed
+    @State private var started: Date?
+    @State private var playing = false
+
+    func body(content: Content) -> some View {
+        let resting = Motion.reduced || TopBarStyle.isSnapshot
+        TimelineView(.animation(minimumInterval: 1.0 / Double(Motion.ambientFPS), paused: resting || !playing)) { context in
+            let elapsed = started.map { context.date.timeIntervalSince($0) } ?? TopBarClickGrow.duration
+            let scale = resting ? 1.0 : TopBarClickGrow.scale(elapsed: elapsed, reduceMotion: false)
+            content
+                .scaleEffect(CGFloat(scale))
+                .onChange(of: elapsed >= TopBarClickGrow.duration) { _, done in
+                    if done { playing = false }
+                }
+        }
+        .onChange(of: pressed) { _, down in
+            guard down, !Motion.reduced, !TopBarStyle.isSnapshot else { return }
+            started = Date()
+            playing = true
+        }
+        .onChange(of: Motion.reduced) { _, reduced in
+            if reduced { playing = false }
+        }
+    }
+}
+
+/// One drawn top-bar icon. Tabs and the last controls (Settings, Close, More) all use it,
+/// so a click grows them on the same curve.
+private struct TopBarIconMark: View {
+    let symbol: String
+    var size: CGFloat
+    var weight: Font.Weight = .semibold
+    var tint: Color
+    var monochrome = false
+
+    var body: some View {
+        let mark = Image(systemName: symbol)
+            .font(.system(size: size, weight: weight))
+        Group {
+            if monochrome {
+                mark.symbolRenderingMode(.monochrome).foregroundStyle(tint)
+            } else {
+                mark.foregroundStyle(tint)
+            }
+        }
+        .topBarClickGrow()
+    }
+}
+
 /// Album tile: the real cover once it is fetched (crossfading in), over a gradient in the player's
 /// own colour that stays as the placeholder while it loads or when no cover can be found.
 struct AlbumTile: View {
@@ -339,14 +411,12 @@ struct TopBarHeader: View {
                     NotchControllerBridge.dismissExplicitly()
                 }
                 Button { MoreMenu.show(topBar: topBar) } label: {
-                    Image(systemName: "ellipsis")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(Color.white.opacity(0.85))
+                    TopBarIconMark(symbol: "ellipsis", size: 12, weight: .bold, tint: Color.white.opacity(0.85))
                         .frame(width: circleSize, height: circleSize)
                         .background(Circle().fill(GlanceTint.more))
                         .contentShape(Circle())
                 }
-                .buttonStyle(PressableStyle())
+                .buttonStyle(PressableStyle(growsIcon: true))
                 .help("More")
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("More")
@@ -367,14 +437,12 @@ struct TopBarHeader: View {
                                     size: CGFloat = GlanceTopBar.moreSize,
                                     action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 11, weight: .bold))
-                .foregroundStyle(Color.white.opacity(0.85))
+            TopBarIconMark(symbol: symbol, size: 11, weight: .bold, tint: Color.white.opacity(0.85))
                 .frame(width: size, height: size)
                 .background(Circle().fill(GlanceTint.more))
                 .contentShape(Circle())
         }
-        .buttonStyle(PressableStyle())
+        .buttonStyle(PressableStyle(growsIcon: true))
         .help(label)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
@@ -401,14 +469,11 @@ struct TopBarHeader: View {
         Button {
             topBar.selectedTab = tab
         } label: {
-            Image(systemName: tab.symbol)
-                .font(.system(size: 12, weight: .semibold))
-                .symbolRenderingMode(.monochrome)
-                .foregroundStyle(Color.white.opacity(0.78))
+            TopBarIconMark(symbol: tab.symbol, size: 12, weight: .semibold, tint: Color.white.opacity(0.78), monochrome: true)
                 .frame(width: width, height: GlanceTopBar.selectedPill.height)
                 .contentShape(Capsule())
         }
-        .buttonStyle(PressableStyle())
+        .buttonStyle(PressableStyle(growsIcon: true))
         .help(tab.help)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(tab.help)
@@ -424,10 +489,8 @@ struct TopBarHeader: View {
             topBar.selectedTab = tab
         } label: {
             HStack(spacing: selected ? 7 : 4) {
-                Image(systemName: tab.symbol)
-                    .font(.system(size: 12.5, weight: .semibold))
-                    .symbolRenderingMode(.monochrome)
-                    .foregroundStyle(Color.white.opacity(selected ? 1 : 0.78))
+                TopBarIconMark(symbol: tab.symbol, size: 12.5, weight: .semibold,
+                               tint: Color.white.opacity(selected ? 1 : 0.78), monochrome: true)
                     // A fixed 13 pt slot: symbol boxes are wider than their ink, which spread the row.
                     .frame(width: GlanceTopBar.tabIcon)
                 if selected {
@@ -468,7 +531,7 @@ struct TopBarHeader: View {
             }
             .contentShape(Capsule())
         }
-        .buttonStyle(PressableStyle())
+        .buttonStyle(PressableStyle(growsIcon: true))
         .help(tab.help)
         // One element per tab: its name (and count), whether it is the open one, and what it does.
         // Unselected tabs draw only an icon, so the name must not come from the visible text.
@@ -3181,12 +3244,12 @@ struct TabEditorRow: View {
                 }
             if !isHome {
                 Button { withAnimation(TopBarStyle.pageSpring) { topBar.removeTab(tab) } } label: {
-                    Image(systemName: "xmark").font(.system(size: 6.5, weight: .heavy)).foregroundStyle(Color.black)
+                    TopBarIconMark(symbol: "xmark", size: 6.5, weight: .heavy, tint: Color.black)
                         .frame(width: 14, height: 14).background(Circle().fill(Color.white))
                         .frame(width: 18, height: 18, alignment: .topTrailing)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressableStyle(growsIcon: true))
                 .offset(x: 4, y: -4)
                 .accessibilityLabel("Remove \(tab.title)")
             }
@@ -3207,12 +3270,12 @@ struct TabEditorRow: View {
         Button {
             TabAddMenu.show(topBar: topBar)
         } label: {
-            Image(systemName: "plus").font(.system(size: 11, weight: .bold)).foregroundStyle(Color.white.opacity(0.85))
+            TopBarIconMark(symbol: "plus", size: 11, weight: .bold, tint: Color.white.opacity(0.85))
                 .frame(width: 30, height: 26)
                 .background(Capsule().strokeBorder(Color.white.opacity(0.3), style: StrokeStyle(lineWidth: 1, dash: [3, 2])))
                 .contentShape(Capsule())
         }
-        .buttonStyle(PressableStyle())
+        .buttonStyle(PressableStyle(growsIcon: true))
         .help("Add a tab")
         .accessibilityLabel("Add a tab")
         .opacity(topBar.layout.removedTabs.isEmpty ? 0.35 : 1)

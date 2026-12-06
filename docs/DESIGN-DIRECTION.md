@@ -28,6 +28,9 @@ those sequences convey a different kind of state change.
 
 - Shared notch, settings and onboarding buttons use a restrained 2% press scale
   and the same feedback timing. Disabled controls are visibly subdued.
+- Top-bar icons are the exception: every tab glyph and the last icons (Settings,
+  Close, and More) grow on one click curve and return to rest. They do not use
+  the 2% shrink. Reduce Motion keeps those icons at rest; the press dim remains.
 - With Reduce Motion, button press state remains visible without scaling; tab,
   page, toggle and segmented-control geometry changes immediately. Tab labels
   do not blur out, and selected pills do not travel between positions.

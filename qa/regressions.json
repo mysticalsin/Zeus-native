@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1417",
+      "failure": "A click on a top-bar icon only shrank the control by 2%, and the last icons (Settings, Close, and More) did not grow on the same curve as the first tab.",
+      "features": ["F12"],
+      "check": "portable-top-bar-click",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/TopBarClickGrowTests.swift",
+        "function": "theLastIconGrowsOnTheSameCurve"
+      }
     }
   ]
 }

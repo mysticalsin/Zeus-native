@@ -32,6 +32,11 @@ public enum MotionTokens {
     public static let crossfadeDuration = 0.12
     public static let pressDuration = 0.12
     public static let pressScale = 0.98
+    /// Top-bar icons grow on click. Other buttons keep `pressScale`.
+    /// The peak is above rest. Rise and settle are seconds, and the curve never goes below rest.
+    public static let iconGrowPeak = 1.15
+    public static let iconGrowRise = 0.09
+    public static let iconGrowSettle = 0.18
     /// Window fades, with explicit AppKit timing.
     public static let windowFadeInDuration = 0.2
     public static let windowFadeOutDuration = 0.25

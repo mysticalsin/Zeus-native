@@ -1903,5 +1903,49 @@ class SpokenProbeChromeLint(unittest.TestCase):
         self.assertEqual(spoken_probe_offenders(kept), [])
 
 
+class TopBarClickGrowLint(unittest.TestCase):
+    """Every top-bar icon, including Settings, Close, and More, plays one click-grow."""
+
+    def test_the_last_icons_use_the_same_click_grow_as_the_tabs(self):
+        views = (APP / "TopBar/TopBarViews.swift").read_text(encoding="utf-8")
+        notch = (APP / "Notch/NotchView.swift").read_text(encoding="utf-8")
+        core = (ROOT / "Sources/ZeusCore/TopBar/TopBarClickGrow.swift").read_text(encoding="utf-8")
+        block = core.split("trailingSymbols = [", 1)[1].split("]", 1)[0]
+        trailing = re.findall(r'"([^"]+)"', block)
+        self.assertEqual(trailing, ["gearshape", "xmark", "ellipsis"])
+        effect = views[views.index("struct TopBarClickGrowEffect"):views.index("struct TopBarIconMark")]
+        mark = views[views.index("struct TopBarIconMark"):views.index("struct AlbumTile")]
+        self.assertEqual(mark.count(".topBarClickGrow()"), 1)
+        self.assertIn("TopBarClickGrow.scale(elapsed:", effect)
+        self.assertEqual(views.count(".topBarClickGrow()"), 1)
+        self.assertEqual(views.count("TopBarIconMark("), 6)
+        self.assertIn("environment(\\.topBarIconPressed, growsIcon && isEnabled && configuration.isPressed)", notch)
+        self.assertIn("presses: !growsIcon", notch)
+        self.assertIn("growsIcon: Bool = false", notch)
+        header = views[views.index("struct TopBarHeader"):views.index("private struct TabLabelBlur")]
+        for symbol in trailing:
+            self.assertIn(f'"{symbol}"', header, symbol)
+        for start, end in [
+            ("func headerCircleButton", "private var rowTabs"),
+            ("func quickItem", "func item("),
+            ("func item(", "private func count"),
+        ]:
+            body = header[header.index(start):header.index(end, header.index(start))]
+            self.assertIn("TopBarIconMark(", body, start)
+            self.assertIn("PressableStyle(growsIcon: true)", body, start)
+        more = header[header.index("Button { MoreMenu.show"):header.index("func headerCircleButton")]
+        self.assertIn('TopBarIconMark(symbol: "ellipsis"', more)
+        self.assertIn("PressableStyle(growsIcon: true)", more)
+        # The editor remove and the add control are icon buttons. The chip glyph is a drag handle.
+        editor = views[views.index("private func chip"):views.index("private struct TabDropDelegate")]
+        chip = editor[:editor.index("var addMenu")]
+        self.assertNotIn("TopBarIconMark(", chip.split("Button", 1)[0])
+        self.assertIn('TopBarIconMark(symbol: "xmark"', chip)
+        self.assertIn("PressableStyle(growsIcon: true)", chip)
+        add = editor[editor.index("var addMenu"):]
+        self.assertIn('TopBarIconMark(symbol: "plus"', add)
+        self.assertIn("PressableStyle(growsIcon: true)", add)
+
+
 if __name__ == "__main__":
     unittest.main()

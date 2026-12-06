@@ -807,6 +807,13 @@
       "group": "chimes"
     },
     {
+      "id": "portable-top-bar-click",
+      "kind": "portable",
+      "tier": "contract",
+      "scope": "One click-grow curve for every top-bar tab glyph and the last icons (Settings, Close, and More). The last index uses the same curve. Reduce Motion stays at rest. No SwiftUI render, no window, and no device frame time.",
+      "group": "top-bar-click"
+    },
+    {
       "id": "portable-pointing",
       "kind": "portable",
       "tier": "contract",
@@ -7973,6 +7980,37 @@
             {
               "file": "Tests/ZeusCoreTests/AgentChoiceDismissTests.swift",
               "function": "anotherSessionsChoiceLeavesThisPopupUp"
+            }
+          ]
+        },
+        {
+          "id": "F12.click-grow",
+          "check": "portable-top-bar-click",
+          "acceptance": "Every top-bar tab glyph and the last icons (Settings, Close, and More) share one click-grow: the mark goes above rest, returns to rest, never shrinks below rest, and the last index matches the first. Reduce Motion stays at rest. No window and no device frame time.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/TopBarClickGrowTests.swift",
+              "function": "everyTabIconIsInTheClickGrowSet"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TopBarClickGrowTests.swift",
+              "function": "theTrailingIconsAreTheLastAndShareThePeak"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TopBarClickGrowTests.swift",
+              "function": "theLastIconGrowsOnTheSameCurve"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TopBarClickGrowTests.swift",
+              "function": "aClickGrowsThenReturnsToRest"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TopBarClickGrowTests.swift",
+              "function": "theGrowRisesThenFallsWithoutShrinking"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TopBarClickGrowTests.swift",
+              "function": "reduceMotionKeepsTheLastIconAtRest"
             }
           ]
         }

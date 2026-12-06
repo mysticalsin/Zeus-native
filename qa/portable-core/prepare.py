@@ -313,6 +313,13 @@ GROUPS = {
         tests("WalkthroughMachineTests", "PolicyEngineTests", "SceneSnapshotStoreTests",
               "AssistantRecordsTests"),
     ),
+    # Foundation only. One click-grow curve for every top-bar icon, including the last.
+    # The tab enum is excerpted; the rest of TopBarLayout pulls in notch cues this group does not carry.
+    # No view and no window.
+    "top-bar-click": (
+        core("TopBar/MotionTokens.swift", "TopBar/TopBarClickGrow.swift"),
+        tests("TopBarClickGrowTests"),
+    ),
     # Optional: the Linux Foundation replaceItemAt limitation affects persistence tests here.
     "wiki": (
         core("MeetingCopilot.swift", "ZeusPaths.swift", "Scribe/ScribeCapture.swift", "Scribe/ScribeNotes.swift", "Scribe/ScribeNotesLineBox.swift",
@@ -419,6 +426,11 @@ def write_excerpts(root, group, manifest):
         text, evidence = section(CORE + "Scribe/ScribeLiveLogic.swift", "public enum ScribeCallDetection {",
                                  "    public static func isBrowser(_ bundleID: String) -> Bool {")
         pieces.append(text + "}\n")
+        manifest["excerpts"].append(evidence)
+    elif group == "top-bar-click":
+        # TopBarTab.symbol is the icon list. The layout and notch-cue types that follow need other files.
+        text, evidence = section(CORE + "TopBar/TopBarLayout.swift", "public enum TopBarTab:", "public struct TopBarLayout:")
+        pieces.append(text)
         manifest["excerpts"].append(evidence)
     if pieces:
         imports = ["Foundation"]
