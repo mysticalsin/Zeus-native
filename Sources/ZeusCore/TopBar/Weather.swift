@@ -173,3 +173,25 @@ public struct WeatherSnapshot: Equatable, Sendable {
         )
     }
 }
+
+/// Where the open Home bar gets a forecast when nobody has typed a city.
+/// "America/Sao_Paulo" becomes "Sao Paulo". A zone with no city ("UTC") does not.
+public enum ForecastCity {
+    public static func fromTimeZoneIdentifier(_ id: String) -> String {
+        guard let city = id.split(separator: "/").last, id.contains("/") else { return "" }
+        let name = city.replacingOccurrences(of: "_", with: " ").trimmingCharacters(in: .whitespacesAndNewlines)
+        return name
+    }
+
+    /// A typed city wins. Otherwise the time zone's city. Blank space is not a city.
+    public static func resolved(savedCity: String, timeZoneIdentifier: String) -> String {
+        let saved = savedCity.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !saved.isEmpty { return saved }
+        return fromTimeZoneIdentifier(timeZoneIdentifier)
+    }
+
+    /// Refresh when a forecast is already on screen, or when a city can be named.
+    public static func canFetch(savedCity: String, timeZoneIdentifier: String, hasSnapshot: Bool) -> Bool {
+        hasSnapshot || !resolved(savedCity: savedCity, timeZoneIdentifier: timeZoneIdentifier).isEmpty
+    }
+}

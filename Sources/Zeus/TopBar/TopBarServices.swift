@@ -60,6 +60,7 @@ final class TopBarServices {
         model.chooseOutputDevice = { [weak self] in self?.showOutputDevices() }
         model.requestCalendarAccess = { [weak self] in self?.requestCalendar() }
         model.refreshWeather = { [weak self] in self?.fetchWeather(force: true) }
+        model.refreshDailyPages = { [weak self] in self?.refreshDailyPages() }
         model.fetchEvents = { [weak self] start, end in self?.events(from: start, to: end) ?? [] }
         model.createEvent = { [weak self] parsed in await self?.saveEvent(parsed) ?? .failed("Calendar isn't available.") }
 
@@ -73,7 +74,6 @@ final class TopBarServices {
         monitor.start(volumeDevice: { [weak self] in self?.volumeDevice ?? AudioObjectID(kAudioObjectUnknown) },
                       currentVolume: { [weak self] in self?.currentVolume() })
         pollBattery()
-        refreshCalendarIfAllowed()
         updateIntakeWatcher()
         updateFlingService()
         BannerAutoDismisser.shared.update()
@@ -89,13 +89,11 @@ final class TopBarServices {
             self?.tickFocus()
             self?.checkClipboardAutoClear()
         }
+        refreshDailyPages()
         every(60) { [weak self] in
             guard let self else { return }
             self.pollBattery()
-            self.refreshCalendarIfAllowed()
-            if self.model.weather != nil || !self.model.weatherCity.isEmpty {
-                self.fetchWeather(force: false)
-            }
+            self.refreshDailyPages()
             self.updateIntakeWatcher()
             BannerAutoDismisser.shared.update()
         }
@@ -661,6 +659,16 @@ final class TopBarServices {
         return .created(id: event.eventIdentifier ?? "")
     }
 
+    /// Agenda for the open Home bar, and a forecast when a city or a snapshot is already known.
+    private func refreshDailyPages() {
+        refreshCalendarIfAllowed()
+        if ForecastCity.canFetch(savedCity: model.weatherCity,
+                                 timeZoneIdentifier: TimeZone.current.identifier,
+                                 hasSnapshot: model.weather != nil) {
+            fetchWeather(force: false)
+        }
+    }
+
     private func refreshCalendarIfAllowed() {
         let status = EKEventStore.authorizationStatus(for: .event)
         switch status {
@@ -698,7 +706,7 @@ final class TopBarServices {
     private func fetchWeather(force: Bool) {
         guard force || Date().timeIntervalSince(lastWeatherFetch) > 20 * 60 else { return }
         lastWeatherFetch = Date()
-        let city = model.weatherCity.isEmpty ? Self.cityFromTimeZone() : model.weatherCity
+        let city = ForecastCity.resolved(savedCity: model.weatherCity, timeZoneIdentifier: TimeZone.current.identifier)
         guard !city.isEmpty else { return }
         Task { @MainActor in
             do {
@@ -717,9 +725,7 @@ final class TopBarServices {
 
     /// "America/Sao_Paulo" → "Sao Paulo". Good enough for a zero-setup default.
     static func cityFromTimeZone() -> String {
-        let id = TimeZone.current.identifier
-        guard id.contains("/") else { return "" }
-        return String(id.split(separator: "/").last ?? "").replacingOccurrences(of: "_", with: " ")
+        ForecastCity.fromTimeZoneIdentifier(TimeZone.current.identifier)
     }
 
     private struct Place: Decodable {

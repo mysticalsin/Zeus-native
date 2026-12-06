@@ -40,7 +40,11 @@ struct TodoPage: View {
     let topBar: TopBarModel
     let todo: TodoController
 
-    var body: some View { list.onDisappear { todo.endVoice() } }
+    var body: some View {
+        list
+            .onAppear { if !TopBarStyle.isSnapshot { todo.refreshFromStore() } }
+            .onDisappear { todo.endVoice() }
+    }
     private var list: some View {
         VStack(spacing: 6) {
             HStack(spacing: 6) {

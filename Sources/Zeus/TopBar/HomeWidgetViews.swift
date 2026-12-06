@@ -101,7 +101,7 @@ struct HomeWidgetCard: View {
     }
 
     private func openCalendar() -> some View {
-        GlanceRoundButton(symbol: "arrow.up.right", filled: true, label: "Open Calendar") { topBar.selectedTab = .calendar }
+        GlanceRoundButton(symbol: "arrow.up.right", filled: true, label: "Open Calendar") { topBar.openDaily(.calendar) }
     }
 
     private var animatesFreely: Bool { !TopBarStyle.isSnapshot && !Motion.reduced }
@@ -258,34 +258,41 @@ struct HomeWidgetCard: View {
 
     private var weather: some View {
         GlanceCard(tint: kind.tint) {
-            if let weather = topBar.weather {
-                switch variant {
-                case "hourly": weatherHourly(weather)
-                case "days": weatherDays(weather)
-                case "feels": weatherFeels(weather)
-                case "wind": weatherWind(weather)
-                default: weatherSummary(weather)
-                }
-            } else {
-                Button { topBar.selectedTab = .weather } label: {
-                    VStack(alignment: .leading, spacing: 0) {
-                        HStack(alignment: .top) {
-                            caption("Weather", "Set location")
-                            Spacer(minLength: 4)
-                            Image(systemName: "cloud.sun.fill")
-                                .font(.system(size: 16, weight: .semibold))
-                                .foregroundStyle(Theme.bolt)
-                        }
-                        Spacer(minLength: 0)
-                        Text("Open Weather")
-                            .font(TopBarStyle.label(11, .semibold))
-                            .foregroundStyle(Theme.cloudSecondary)
-                    }
+            Button { topBar.openDaily(.weather) } label: {
+                weatherBody
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("home.weather.open")
+            .accessibilityHint("Shows Weather.")
+        }
+    }
+
+    @ViewBuilder
+    private var weatherBody: some View {
+        if let weather = topBar.weather {
+            switch variant {
+            case "hourly": weatherHourly(weather)
+            case "days": weatherDays(weather)
+            case "feels": weatherFeels(weather)
+            case "wind": weatherWind(weather)
+            default: weatherSummary(weather)
+            }
+        } else {
+            let place = ForecastCity.resolved(savedCity: topBar.weatherCity, timeZoneIdentifier: TimeZone.current.identifier)
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .top) {
+                    caption("Weather", place.isEmpty ? "Set location" : place)
+                    Spacer(minLength: 4)
+                    Image(systemName: "cloud.sun.fill")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(Theme.bolt)
                 }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("home.weather.open")
+                Spacer(minLength: 0)
+                Text(place.isEmpty ? "Open Weather" : "Loading…")
+                    .font(TopBarStyle.label(11, .semibold))
+                    .foregroundStyle(Theme.cloudSecondary)
             }
         }
     }
@@ -429,7 +436,7 @@ struct HomeWidgetCard: View {
     }
 
     private func calendarMonth(compact: Bool) -> some View {
-        MiniMonth(events: topBar.events + topBar.calendarEvents, open: { topBar.selectedTab = .calendar }, sayDate: { sayTheDate() })
+        MiniMonth(events: topBar.events + topBar.calendarEvents, open: { topBar.openDaily(.calendar) }, sayDate: { sayTheDate() })
     }
 
     private var calendarWeek: some View {
@@ -465,7 +472,10 @@ struct HomeWidgetCard: View {
     }
 
     private var calendarAgenda: some View {
-        AgendaList(events: upcoming, open: { topBar.selectedTab = .calendar }, say: { topBar.speakAgenda() })
+        AgendaList(events: upcoming,
+                   open: { topBar.openDaily(.calendar) },
+                   openEvent: { event in topBar.openDaily(.calendar, day: event.start, eventID: event.id) },
+                   say: { topBar.speakAgenda() })
     }
 
     // MARK: Clock (analog, digital, elastic, blue halo)
@@ -1116,26 +1126,39 @@ enum AgendaCardVoice {
 struct AgendaList: View {
     let events: [TopBarModel.CalendarItem]
     let open: () -> Void
+    var openEvent: (TopBarModel.CalendarItem) -> Void = { _ in }
     var say: () -> Void = {}
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Agenda").font(GlanceType.title).foregroundStyle(Color.white.opacity(0.70))
-                    Text(events.isEmpty ? "Nothing coming up" : "\(events.count) coming up").font(GlanceType.title).foregroundStyle(Color.white.opacity(0.55))
+                Button(action: open) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Agenda").font(GlanceType.title).foregroundStyle(Color.white.opacity(0.70))
+                        Text(events.isEmpty ? "Nothing coming up" : "\(events.count) coming up").font(GlanceType.title).foregroundStyle(Color.white.opacity(0.55))
+                    }
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel(events.isEmpty ? "Agenda, nothing coming up" : "Agenda, \(events.count) coming up")
+                .accessibilityHint("Shows Calendar.")
                 Spacer()
                 GlanceRoundButton(symbol: "arrow.up.right", size: 24, filled: true, label: "Open Calendar", action: open)
             }
             ForEach(events.prefix(AgendaCardAsk.shown)) { event in
-                HStack(spacing: 6) {
-                    Capsule().fill(Color(hex: event.colorHex)).frame(width: 3, height: 16)
-                    Text(event.title).font(.system(size: 12, weight: .medium)).foregroundStyle(.white).lineLimit(1)
-                    Spacer(minLength: 4)
-                    Text(event.isAllDay ? "All day" : event.start.formatted(date: .omitted, time: .shortened))
-                        .font(.system(size: 10.5).monospacedDigit()).foregroundStyle(Color.white.opacity(0.55))
+                Button { openEvent(event) } label: {
+                    HStack(spacing: 6) {
+                        Capsule().fill(Color(hex: event.colorHex)).frame(width: 3, height: 16)
+                        Text(event.title).font(.system(size: 12, weight: .medium)).foregroundStyle(.white).lineLimit(1)
+                        Spacer(minLength: 4)
+                        Text(event.isAllDay ? "All day" : event.start.formatted(date: .omitted, time: .shortened))
+                            .font(.system(size: 10.5).monospacedDigit()).foregroundStyle(Color.white.opacity(0.55))
+                    }
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Open \(event.title)")
+                .accessibilityHint("Shows that day on Calendar.")
             }
             Spacer(minLength: 0)
         }
