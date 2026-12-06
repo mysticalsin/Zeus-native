@@ -44,7 +44,8 @@ import ZeusCore
         // Fixture width: the hardware notch is 184 pt.
         #expect(notch.layoutSize.width == 184)
         #expect(size.width == max(notch.layoutSize.width + 2 * 8 + 240, 440))
-        #expect(size.height == 32 + 98 + (model.approval?.extraHeight ?? 0))
+        #expect(model.approval?.commandOnItsOwnRow == true)
+        #expect(size.height == 32 + NeedsYouPermissionCard.peekReserve(commandOnItsOwnRow: true) + (model.approval?.extraHeight ?? 0))
     }
 
     // MARK: Controller wiring

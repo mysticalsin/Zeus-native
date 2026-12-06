@@ -85,6 +85,14 @@ final class NotchModel {
                 detailHeight: detail?.height ?? 0,
                 previewHeight: previewHeight)
         }
+
+        /// The command, or the hidden-details line, is its own row above Deny and Approve.
+        /// A visible change preview already fills that slot. A plan or question draws its own actions.
+        @MainActor var commandOnItsOwnRow: Bool {
+            NeedsYouPermissionCard.commandOnItsOwnRow(
+                hasOwnActions: detail?.hasOwnActions == true,
+                isChangePreview: Self.isChangePreview(command) && !MeetingState.hideDetails)
+        }
     }
 
     /// Told after anything that decides which peek card is drawn changes; the window re-reads what it should take.

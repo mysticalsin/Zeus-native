@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1417",
+      "failure": "The Needs you permission card put the command on the same row as Deny and Approve, so a long command squeezed the actions, and Allow this whole chat was an underline. The hub hid Allow once and Deny when the preview listed nothing.",
+      "features": ["F13"],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/NeedsYouPermissionCardTests.swift",
+        "function": "theCommandSitsAboveActionsThatStayTallEnoughToUse"
+      }
     }
   ]
 }

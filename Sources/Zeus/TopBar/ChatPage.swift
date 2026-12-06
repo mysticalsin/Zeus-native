@@ -33,19 +33,19 @@ private struct AgentReplyPane: View {
     @Bindable var hub: AgentHub
     let session: NotchModel.Session
 
-    /// The glass decision row for this session. Impact is above Allow once.
+    /// The Needs you card for this session. Impact stays above Allow once when there is any.
+    /// An empty preview still shows the command and the actions.
     @ViewBuilder
     private var impactRow: some View {
         if let approval = matchingApproval {
             let impact = HubApprovalImpact.preview(tool: approval.tool, command: approval.command, input: approval.detail?.input)
-            if !impact.isEmpty {
-                HubDecisionImpactRow(
-                    impact: impact,
-                    detailsHidden: MeetingState.hideDetails,
-                    onAllowOnce: { approval.resolve(.allow) },
-                    onDeny: { approval.resolve(.deny) }
-                )
-            }
+            HubDecisionImpactRow(
+                impact: impact,
+                detailsHidden: MeetingState.hideDetails,
+                command: approval.command,
+                onAllowOnce: { approval.resolve(.allow) },
+                onDeny: { approval.resolve(.deny) }
+            )
         }
     }
 

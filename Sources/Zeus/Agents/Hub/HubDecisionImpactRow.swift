@@ -1,13 +1,19 @@
 import SwiftUI
 import ZeusCore
 
-/// Glass impact on the hub decision row, drawn before Allow once.
+/// The Needs you card on the hub.
+/// The ask is above the actions. Impact, when there is any, stays above Allow once.
 /// Monochrome hairline and the bundled face. No gradient. The allow control keeps its name.
 struct HubDecisionImpactRow: View {
     var impact: HubApprovalImpact
     var detailsHidden: Bool
+    var command: String
     var onAllowOnce: () -> Void
     var onDeny: () -> Void
+
+    private var cardTitle: String { NeedsYouPermissionCard.needsYouTitle }
+
+    private var shownCommand: String { HubApprovalCommandBox.trimmedCommand(command) }
 
     private var impactLines: some View {
         VStack(alignment: .leading, spacing: 3) {
@@ -37,23 +43,42 @@ struct HubDecisionImpactRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            impactLines
+            Text(cardTitle)
+                .font(Glass.font(13, .semibold))
+                .foregroundStyle(Glass.text)
+                .accessibilityAddTraits(.isHeader)
+            if detailsHidden {
+                Text("Details hidden")
+                    .font(Glass.caption)
+                    .foregroundStyle(Glass.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else if !shownCommand.isEmpty {
+                Text(shownCommand)
+                    .font(.system(size: 12, weight: .medium, design: .monospaced))
+                    .foregroundStyle(Glass.text)
+                    .lineLimit(3)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if !impact.isEmpty, !detailsHidden {
+                impactLines
+            }
             HStack(spacing: 8) {
-                decisionButton(
-                    title: HubApprovalImpact.allowOnceTitle,
-                    hint: "Lets this run once.",
-                    filled: true,
-                    identifier: "hub.decision.allow-once",
-                    action: onAllowOnce
-                )
-                decisionButton(
+                Spacer(minLength: 8)
+                HubDecisionButton(
                     title: HubApprovalImpact.denyTitle,
                     hint: "Stops this once.",
                     filled: false,
                     identifier: "hub.decision.deny",
                     action: onDeny
                 )
-                Spacer(minLength: 0)
+                HubDecisionButton(
+                    title: HubApprovalImpact.allowOnceTitle,
+                    hint: "Lets this run once.",
+                    filled: true,
+                    identifier: "hub.decision.allow-once",
+                    action: onAllowOnce
+                )
             }
         }
         .padding(10)
@@ -65,19 +90,38 @@ struct HubDecisionImpactRow: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("hub.decision.row")
     }
+}
 
-    private func decisionButton(title: String, hint: String, filled: Bool, identifier: String,
-                                action: @escaping () -> Void) -> some View {
+/// A verdict control that keeps its label and a 28 pt hit target.
+private struct HubDecisionButton: View {
+    var title: String
+    var hint: String
+    var filled: Bool
+    var identifier: String
+    var action: () -> Void
+    @FocusState private var focused: Bool
+
+    var body: some View {
         Button(action: action) {
             Text(title)
                 .font(Glass.font(12, .medium))
                 .foregroundStyle(filled ? Glass.canvas : Glass.text)
+                .lineLimit(1)
                 .padding(.horizontal, 12)
-                .frame(minHeight: 28)
+                .frame(minWidth: NeedsYouPermissionCard.actionMinWidth, minHeight: NeedsYouPermissionCard.actionHeight)
                 .background(Capsule().fill(filled ? Glass.text : Glass.fillRaised))
                 .overlay(Capsule().strokeBorder(Glass.hairline, lineWidth: 1))
+                .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressableStyle())
+        .fixedSize(horizontal: true, vertical: true)
+        .focused($focused)
+        .overlay {
+            Capsule()
+                .strokeBorder(Glass.text.opacity(focused ? 0.85 : 0), lineWidth: focused ? 1.5 : 0)
+                .padding(2)
+                .allowsHitTesting(false)
+        }
         .accessibilityLabel(title)
         .accessibilityHint(hint)
         .accessibilityIdentifier(identifier)
