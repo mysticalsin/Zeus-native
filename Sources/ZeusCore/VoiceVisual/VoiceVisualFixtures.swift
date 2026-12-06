@@ -244,14 +244,93 @@ public struct VoiceVisualComposerOutline: Equatable, Sendable {
     public var events: [VoiceVisualEvent]
 }
 
+/// Display-global rectangle. The outline stroke is this band minus the caller control.
+public struct VoiceVisualComposerBand: Equatable, Sendable {
+    public var x: Double
+    public var y: Double
+    public var width: Double
+    public var height: Double
+    public init(x: Double, y: Double, width: Double, height: Double) {
+        self.x = x
+        self.y = y
+        self.width = width
+        self.height = height
+    }
+
+    public func contains(x: Double, y: Double) -> Bool {
+        x >= self.x && y >= self.y && x <= self.x + width && y <= self.y + height
+    }
+}
+
+/// What a pointer does to the Message Zeus composer outline.
+/// `capturedByOutline` stays false: the mark does not take the click.
+/// `sendsMessage` stays false: the mark does not send.
+/// `reachesComposer` is true only when the point is inside the caller bounds, so the click
+/// can land on the composer underneath. A missing grounding does not invent a rectangle.
+public struct VoiceVisualComposerPointer: Equatable, Sendable {
+    public var capturedByOutline: Bool
+    public var sendsMessage: Bool
+    public var reachesComposer: Bool
+    public var onStroke: Bool
+    public var outlineShown: Bool
+    public init(capturedByOutline: Bool, sendsMessage: Bool, reachesComposer: Bool, onStroke: Bool, outlineShown: Bool) {
+        self.capturedByOutline = capturedByOutline
+        self.sendsMessage = sendsMessage
+        self.reachesComposer = reachesComposer
+        self.onStroke = onStroke
+        self.outlineShown = outlineShown
+    }
+}
+
+/// Click-through policy for the Message Zeus composer outline.
+/// Coordinates come from the caller. This does not read a screenshot, open a window, or send a message.
+/// A live AppKit overlay and a measured edge error are outside this policy.
+public enum VoiceVisualComposerClickThrough {
+    public static func frame(grounding: VoiceVisualComposerGrounding, offset: Double = VoiceVisualComposerFixture.offsetPt) -> VoiceVisualComposerBand {
+        VoiceVisualComposerBand(x: grounding.x - offset, y: grounding.y - offset,
+                                width: grounding.width + offset * 2, height: grounding.height + offset * 2)
+    }
+
+    /// Distance from each control edge to the outer stroke. The four edges are the measurement.
+    public static func edgeDeviationPt(grounding: VoiceVisualComposerGrounding, offset: Double = VoiceVisualComposerFixture.offsetPt) -> (median: Double, max: Double) {
+        let band = frame(grounding: grounding, offset: offset)
+        let edges = [
+            grounding.x - band.x,
+            (band.x + band.width) - (grounding.x + grounding.width),
+            grounding.y - band.y,
+            (band.y + band.height) - (grounding.y + grounding.height),
+        ].sorted()
+        return ((edges[1] + edges[2]) / 2, edges[3])
+    }
+
+    public static func resolve(x: Double, y: Double, grounding: VoiceVisualComposerGrounding?, displayWidth: Double, displayHeight: Double) -> VoiceVisualComposerPointer {
+        let idle = VoiceVisualComposerPointer(capturedByOutline: false, sendsMessage: false, reachesComposer: false, onStroke: false, outlineShown: false)
+        guard let grounding, displayWidth > 0, displayHeight > 0, displayWidth.isFinite, displayHeight.isFinite else { return idle }
+        guard x.isFinite, y.isFinite else {
+            return VoiceVisualComposerPointer(capturedByOutline: false, sendsMessage: false, reachesComposer: false, onStroke: false, outlineShown: true)
+        }
+        let onComposer = x >= grounding.x && y >= grounding.y && x <= grounding.x + grounding.width && y <= grounding.y + grounding.height
+        let band = frame(grounding: grounding)
+        let onStroke = band.contains(x: x, y: y) && !onComposer
+        return VoiceVisualComposerPointer(capturedByOutline: false, sendsMessage: false, reachesComposer: onComposer,
+                                           onStroke: onStroke, outlineShown: true)
+    }
+}
+
 public enum VoiceVisualComposerFixture {
     public static let offsetPt = 2.0
     public static let pillText = "Message Zeus"
     public static let stroke = "#E34242"
 
     /// The outline sits `offsetPt` outside every edge of the grounded control.
-    public static func edgeDeviationPt() -> (median: Double, max: Double) {
-        (offsetPt, offsetPt)
+    /// The distances are the frame minus the caller bounds, not a copied screenshot.
+    public static func edgeDeviationPt(grounding: VoiceVisualComposerGrounding) -> (median: Double, max: Double) {
+        VoiceVisualComposerClickThrough.edgeDeviationPt(grounding: grounding)
+    }
+
+    /// Pill center in the same display-global space as the caller bounds.
+    public static func pillGlobal(outline: VoiceVisualComposerOutline, displayWidth: Double, displayHeight: Double, originX: Double, originY: Double) -> (x: Double, y: Double) {
+        (originX + outline.pillU * displayWidth, originY + outline.pillV * displayHeight)
     }
 
     public static func outline(grounding: VoiceVisualComposerGrounding, displayWidth: Double, displayHeight: Double, originX: Double = 0, originY: Double = 0, atMs: Int = 0, sessionId: String = "s1", turnId: String = "t1", generationId: String = "g1") throws -> VoiceVisualComposerOutline {
@@ -279,9 +358,12 @@ public enum VoiceVisualComposerFixture {
             .upsert(frame), .upsert(pill), .reveal(objectId: frame.id, durationMs: 400),
         ])
         let event = VoiceVisualEvent(sessionId: sessionId, turnId: turnId, generationId: generationId, sequence: 0, type: .visualCue, payload: .cue(cue))
+        let pointer = VoiceVisualComposerClickThrough.resolve(x: grounding.x + grounding.width / 2, y: grounding.y + grounding.height / 2,
+                                                               grounding: grounding, displayWidth: displayWidth, displayHeight: displayHeight)
         return VoiceVisualComposerOutline(stroke: stroke, strokeWidthPt: 2, cornerRadiusPt: grounding.cornerRadiusPt,
                                            offsetPt: offsetPt, pillText: pillText, pillU: u, pillV: v,
-                                           passiveClickThrough: true, sendsMessage: false, events: [event])
+                                           passiveClickThrough: pointer.outlineShown && !pointer.capturedByOutline,
+                                           sendsMessage: pointer.sendsMessage, events: [event])
     }
 }
 

@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1417",
+      "failure": "The Message Zeus composer outline could take the click or send a message, and a missing grounding could be filled in from an old screenshot.",
+      "features": ["F09"],
+      "check": "portable-voice-visual",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceVisualFixtureTests.swift",
+        "function": "theComposerOutlineIsClickThroughAndDoesNotSend"
+      }
     }
   ]
 }
