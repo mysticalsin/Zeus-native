@@ -212,8 +212,19 @@ final class ExplanationScreenContext {
         if capturingNow() { throw ExplanationScreenContextFailure.busy }
         invalidate(.changed)
         guard displayID != 0 else { throw ExplanationScreenContextFailure.unavailable }
-        let allowed = permissionNow()
-        guard allowed else { throw ExplanationScreenContextFailure.permissionRequired }
+        // Share visibility is applied to the drawing and the card, not to this permission gate.
+        // Neutral flags keep a test's injected permission from reading the owner's settings.
+        let decision = CaptureSharePlan.decide(.init(
+            lane: .explain,
+            screenRecordingGranted: permissionNow(),
+            showInScreenSharing: false,
+            meetingActive: false,
+            teleprompterSessionHidden: false,
+            seeScreen: true,
+            aimedCapture: nil,
+            heldCapture: nil))
+        // The owner already granted Screen Recording, or this capture does not run. No prompt.
+        guard decision.mayCapture else { throw ExplanationScreenContextFailure.permissionRequired }
         let token = UUID()
         storeGeneration(token)
         storeCapturing(true)

@@ -11,11 +11,40 @@ enum ZeusWindowSharing {
     }
 
     static func policy(showInScreenSharing: Bool, meetingActive: Bool, teleprompterSessionHidden: Bool) -> Bool {
-        ZeusScreenSharePolicy.zeusSurfacesVisible(
+        CaptureSharePlan.decide(.init(
+            lane: .explain,
+            screenRecordingGranted: false,
             showInScreenSharing: showInScreenSharing,
             meetingActive: meetingActive,
-            teleprompterSessionHidden: teleprompterSessionHidden
-        )
+            teleprompterSessionHidden: teleprompterSessionHidden,
+            seeScreen: false,
+            aimedCapture: nil,
+            heldCapture: nil)).guidanceVisibleInShare
+    }
+
+    /// The last private-teleprompter flag passed to `refresh`. Guidance stays hidden until a refresh says otherwise.
+    private(set) static var teleprompterSessionHidden = false
+
+    struct ShareInputs: Equatable, Sendable {
+        var showInScreenSharing: Bool
+        var meetingActive: Bool
+        var teleprompterSessionHidden: Bool
+    }
+
+    static func currentShareInputs() -> ShareInputs {
+        ShareInputs(
+            showInScreenSharing: SettingsStore.shared.bool(ZeusScreenSharePolicy.showInSharingKey),
+            meetingActive: MeetingState.active,
+            teleprompterSessionHidden: teleprompterSessionHidden)
+    }
+
+    /// Explain cards, explain drawings, and the walkthrough ring use the same share decision.
+    static func guidanceVisibleInShare() -> Bool {
+        let inputs = currentShareInputs()
+        return policy(
+            showInScreenSharing: inputs.showInScreenSharing,
+            meetingActive: inputs.meetingActive,
+            teleprompterSessionHidden: inputs.teleprompterSessionHidden)
     }
 
     static func sharingType(visibleInShare: Bool, surface: Surface) -> NSWindow.SharingType {
@@ -64,11 +93,11 @@ enum ZeusWindowSharing {
         extraWindows: [NSWindow] = [],
         force: Bool = false
     ) {
+        self.teleprompterSessionHidden = teleprompterSessionHidden
         let visible = policy(
             showInScreenSharing: showInScreenSharing,
             meetingActive: meetingActive,
-            teleprompterSessionHidden: teleprompterSessionHidden
-        )
+            teleprompterSessionHidden: teleprompterSessionHidden)
         for window in NSApp.windows + extraWindows {
             if let prompter = window as? PrompterPanel {
                 apply(to: window, visibleInShare: visible, surface: .prompterOwnHide(prompter.hiddenFromCapture), force: force)
@@ -86,6 +115,7 @@ enum ZeusWindowSharing {
         TilingKeySheet.shared.applyScreenSharePolicy(visibleInShare: visible)
         PolyglotCaptionBridge.shared?.applyScreenSharePolicy(visibleInShare: visible)
         TalkVisualPresenterBridge.shared?.applyScreenSharePolicy(visibleInShare: visible)
+        ExplanationShareBridge.apply(visibleInShare: visible)
     }
 
     static func refreshFromAppState(teleprompterSessionHidden: Bool = false, force: Bool = false) {
@@ -253,4 +283,32 @@ protocol PolyglotCaptionSharing: AnyObject {
 @MainActor
 enum TalkVisualPresenterBridge {
     static weak var shared: TalkVisualPresenter?
+}
+
+/// Explain drawings and the desktop card. Each live controller registers; a refresh reaches all of them.
+@MainActor
+protocol ExplanationShareApplying: AnyObject {
+    func applyScreenSharePolicy(visibleInShare: Bool)
+}
+
+@MainActor
+enum ExplanationShareBridge {
+    private static var boxes: [WeakBox] = []
+
+    static func register(_ applier: ExplanationShareApplying) {
+        boxes.removeAll { $0.value == nil || $0.value === applier }
+        boxes.append(WeakBox(applier))
+    }
+
+    static func apply(visibleInShare: Bool) {
+        boxes.removeAll { $0.value == nil }
+        for box in boxes {
+            box.value?.applyScreenSharePolicy(visibleInShare: visibleInShare)
+        }
+    }
+
+    private final class WeakBox {
+        weak var value: ExplanationShareApplying?
+        init(_ value: ExplanationShareApplying) { self.value = value }
+    }
 }

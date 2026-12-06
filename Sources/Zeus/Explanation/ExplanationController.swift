@@ -5,7 +5,7 @@ import ZeusCore
 /// One visual conversation. Production work begins only through an explicit Chat
 /// control. Model output has no connection to FastActions or VoiceTurnController.
 @MainActor @Observable
-final class ExplanationController {
+final class ExplanationController: ExplanationShareApplying {
     enum Phase: Equatable { case idle, loading, thinking, preparingSpeech, speaking, paused, captions, completed }
     private(set) var phase: Phase = .idle
     private(set) var scene: ExplanationScene?
@@ -151,6 +151,14 @@ final class ExplanationController {
         self.diagnostics = .init(clock: diagnosticsClock); self.processSample = processSample
         player.onObservation = { [weak self] observation in self?.observed(observation) }
         screenContext.onInvalidation = { [weak self] _ in self?.overlay.hide() }
+        ExplanationShareBridge.register(self)
+        applyScreenSharePolicy(visibleInShare: ZeusWindowSharing.guidanceVisibleInShare())
+    }
+
+    /// The drawing and the desktop card follow the same share decision as the walkthrough ring.
+    func applyScreenSharePolicy(visibleInShare: Bool) {
+        overlay.applyScreenSharePolicy(visibleInShare: visibleInShare)
+        desktopCard.applyScreenSharePolicy(visibleInShare: visibleInShare)
     }
 
     var isBusy: Bool { isReceiving || [.thinking, .preparingSpeech, .speaking, .paused, .captions].contains(phase) }

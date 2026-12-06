@@ -9575,6 +9575,26 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1417",
+      "failure": "Explain and walkthrough did not share one capture and share decision. A missing Screen Recording grant could still be treated as a capture to attach, a walkthrough step could keep using a mismatched capture, and guidance could show in a share while the switch was off or a private teleprompter session was active.",
+      "features": ["F09"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/CaptureSharePlanTests.swift",
+        "function": "walkthroughWaitsForAMatchingCapture"
+      }
+    },
+    {
+      "id": "REG-1418",
+      "failure": "The explain drawing and desktop card were left off the screen-share refresh, and a walkthrough step did not consult the capture decision before pointing. A share toggle could hide the notch and still leave the explanation on screen, and the next walkthrough step kept the previous capture.",
+      "features": ["F09"],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_capture_share_path.py",
+        "function": "test_explain_and_walkthrough_use_the_capture_share_plan"
+      }
     }
   ]
 }

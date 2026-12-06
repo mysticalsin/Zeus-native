@@ -457,7 +457,7 @@
       "kind": "portable",
       "tier": "contract",
       "group": "assistant-guidance",
-      "scope": "Screenshot walkthrough verification, approval and app-control gates, scene snapshot save/load/conflict, and memory, job, routine, and result-card records. No overlay, capture, microphone, network, or live app control."
+      "scope": "Screenshot walkthrough verification, approval and app-control gates, scene snapshot save/load/conflict, memory, job, routine, and result-card records, and the explain and walkthrough capture and share decision. Capture runs only when Screen Recording is already granted. Guidance stays hidden unless the owner chose to show it, including during a meeting, and a private teleprompter session hides it. A mismatched walkthrough capture is stale. No overlay, live capture, microphone, network, or live app control."
     },
     {
       "id": "portable-mac-utilities",
@@ -3250,6 +3250,49 @@
             {
               "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
               "function": "unscopedAccessibilityDoesNotRun"
+            }
+          ]
+        },
+        {
+          "id": "F09.capture-share-path",
+          "check": "portable-assistant-guidance",
+          "acceptance": "Explain and walkthrough share one capture and share decision. Screen Recording that is off does not capture, does not ask again after a failed refresh, and does not attach pixels. An explain that may see the screen waits for a capture before attaching pixels, and stays text-only when seeing the screen is off. A walkthrough step aimed at a different capture waits for a match. Guidance stays hidden while sharing is off, including during a meeting, appears when sharing is on, and stays hidden during a private teleprompter session. Zeus pixels are excluded from the image. This decision does not capture the screen or request permission.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/CaptureSharePlanTests.swift",
+              "function": "explainWithoutScreenRecordingDoesNotCaptureOrAttach"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CaptureSharePlanTests.swift",
+              "function": "explainNeedsACaptureBeforePixelsAreAttached"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CaptureSharePlanTests.swift",
+              "function": "explainKeepsPixelsOffWhenSeeingTheScreenIsOff"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CaptureSharePlanTests.swift",
+              "function": "walkthroughWaitsForAMatchingCapture"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CaptureSharePlanTests.swift",
+              "function": "aFailedWalkthroughRefreshDoesNotAskAgainOrAttachTheOldPixels"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CaptureSharePlanTests.swift",
+              "function": "walkthroughWithoutScreenRecordingDoesNotCapture"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CaptureSharePlanTests.swift",
+              "function": "sharingOffHidesGuidanceDuringAMeeting"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CaptureSharePlanTests.swift",
+              "function": "sharingOnShowsGuidanceDuringAMeeting"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CaptureSharePlanTests.swift",
+              "function": "aPrivateTeleprompterHidesGuidance"
             }
           ]
         },

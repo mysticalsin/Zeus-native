@@ -305,12 +305,13 @@ GROUPS = {
     # Foundation only. Screenshot walkthrough verification, approval gates, scene snapshots,
     # and the memory, job, and routine records. No overlay, capture, microphone, or network.
     "assistant-guidance": (
-        core("Walkthrough/WalkthroughMachine.swift", "Policy/PolicyEngine.swift", "Policy/ApprovalLedger.swift",
+        core("Walkthrough/WalkthroughMachine.swift", "ScreenShare/ZeusScreenSharePolicy.swift",
+             "ScreenShare/CaptureSharePlan.swift", "Policy/PolicyEngine.swift", "Policy/ApprovalLedger.swift",
              "Persistence/SceneSnapshotStore.swift", "Persistence/AssistantMemoryGate.swift",
              "Persistence/AssistantJobLedger.swift", "Persistence/AssistantRoutineGate.swift",
              "Persistence/GuidancePrivacyLog.swift",
              "UserMemory.swift", "Intent/Utterance.swift", "Intent/WakePhrase.swift", "ZeusPaths.swift"),
-        tests("WalkthroughMachineTests", "PolicyEngineTests", "SceneSnapshotStoreTests",
+        tests("WalkthroughMachineTests", "CaptureSharePlanTests", "PolicyEngineTests", "SceneSnapshotStoreTests",
               "AssistantRecordsTests"),
     ),
     # Optional: the Linux Foundation replaceItemAt limitation affects persistence tests here.

@@ -271,6 +271,19 @@ struct ExplanationScreenContextTests {
                                      displayID: nil, pointer: nil)
     }
 
+    @Test func desktopCardFollowsTheScreenShareChoice() {
+        let card = makeDesktopCard()
+        let token = UUID()
+        card.begin(token: token)
+        card.applyScreenSharePolicy(visibleInShare: true)
+        card.update(cardInput(token))
+        defer { card.end() }
+        #expect(!card.ownedWindows.isEmpty)
+        #expect(card.ownedWindows.allSatisfy { $0.sharingType == .readOnly })
+        card.applyScreenSharePolicy(visibleInShare: false)
+        #expect(card.ownedWindows.allSatisfy { $0.sharingType == .none })
+    }
+
     @Test func desktopCardPanelsAreNonActivatingNeverKeyOrMainAndOnlyTheCloseControlTakesMouse() {
         let card = makeDesktopCard()
         let token = UUID()

@@ -3,11 +3,23 @@ import ScreenCaptureKit
 import ZeusCore
 
 /// Captures every display (ZEUS's own windows excluded), longest side 1280 px, JPEG 0.8,
-/// the cursor's screen first. Returns [] without Screen Recording permission.
+/// the cursor's screen first. Explain and walkthrough both use this. Returns [] without
+/// Screen Recording permission and does not request it.
 @MainActor
 enum ScreenCapture {
     static func captureAll() async -> [ScreenShot] {
-        guard CGPreflightScreenCaptureAccess() else { return [] }
+        let inputs = ZeusWindowSharing.currentShareInputs()
+        let decision = CaptureSharePlan.decide(.init(
+            lane: .explain,
+            screenRecordingGranted: CGPreflightScreenCaptureAccess(),
+            showInScreenSharing: inputs.showInScreenSharing,
+            meetingActive: inputs.meetingActive,
+            teleprompterSessionHidden: inputs.teleprompterSessionHidden,
+            seeScreen: true,
+            aimedCapture: nil,
+            heldCapture: nil))
+        // No permission prompt. A missing grant returns nothing for explain and walkthrough alike.
+        guard decision.mayCapture else { return [] }
         do {
             let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
             let ownPID = ProcessInfo.processInfo.processIdentifier
