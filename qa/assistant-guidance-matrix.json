@@ -18,7 +18,7 @@
       "normal_test": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift verifiedActionAdvancesExactlyOnce",
       "failure_test": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift wrongScrollWindowAmbiguousPermissionTimeoutAndDisappearanceDoNotAdvance",
       "accessibility_test": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift aStepWithoutATextAlternativeDoesNotStart",
-      "measurement": "One receipt per verified step. A pointer guess and an unscoped accessibility path do not advance or run. Linux portable suite, Swift 6.2.1.",
+      "measurement": "One receipt per verified step. A pointer guess and an unscoped accessibility path do not advance or run. Regrounding keeps the window where the control was found. Automation drops on decline, hand-back, and recovery.",
       "status": "tested",
       "evidence_link": "qa/feature-map.json F09.walkthrough-verification"
     },
@@ -54,7 +54,7 @@
       "normal_test": "Tests/ZeusCoreTests/PolicyEngineTests.swift aReadDoesNotAuthorizeASend",
       "failure_test": "Tests/ZeusCoreTests/PolicyEngineTests.swift changedApprovalCannotExecute",
       "accessibility_test": "unmeasured",
-      "measurement": "A card names destination, terms, and consequences. Changed terms return to awaiting approval. A timeout is outcome unknown and a cancel has no receipt.",
+      "measurement": "A card names destination, terms, and consequences. An incomplete card is not approved or executed. Changed terms return to awaiting approval. A timeout is outcome unknown, a missing receipt does not open another approval, and a cancel has no receipt.",
       "status": "tested",
       "evidence_link": "qa/feature-map.json F09.policy-approval"
     },

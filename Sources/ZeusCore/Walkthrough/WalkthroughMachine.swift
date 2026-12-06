@@ -4,6 +4,8 @@ import Foundation
 /// The in-app click tour stays in `Walkthrough` / `WalkthroughSession`. This machine
 /// advances a step only after a verified action, or after the person confirms when
 /// observation is unavailable. It never invents a click receipt and never sends a message.
+/// Automation is armed only on the step that is showing. A decline, a hand-back for
+/// confirmation, a recovery, or a new window drops that authorization.
 public enum WalkthroughMachine {
     public static let maxSteps = 15
 
@@ -166,7 +168,7 @@ public enum WalkthroughMachine {
         case skip
         case back
         case cancel
-        case regrounded(targetID: String, captureRevision: Int, revision: Int)
+        case regrounded(targetID: String, windowID: String, captureRevision: Int, revision: Int)
         case pointerGuess(revision: Int)
         case authorizeAutomation
         case authorizeScoped(AutomationPath, scoped: Bool)
@@ -229,7 +231,9 @@ public enum WalkthroughMachine {
             guard live(state, revision: revision), state.phase == .awaitingConfirmation else {
                 return [.blocked("There is nothing to confirm.")]
             }
+            disarm(&state)
             state.phase = .recovering(.ambiguous)
+            state.revision += 1
             return [.speak(state.current?.textAlternative ?? "Still on this step."), .blocked("Still waiting for that step.")]
         case .pause:
             switch state.phase {
@@ -258,22 +262,25 @@ public enum WalkthroughMachine {
             guard canMove(state), state.index > 0 else { return [.blocked("There is no earlier step.")] }
             state.index -= 1
             state.revision += 1
-            state.automationArmed = false
+            disarm(&state)
             return present(&state, keepPhase: false)
         case .cancel:
             guard state.phase != .idle, state.phase != .cancelled else { return [.blocked("Nothing is running.")] }
             state.phase = .cancelled
-            state.automationArmed = false
+            disarm(&state)
             state.revision += 1
             return [.clearGuidance, .speak("Walkthrough cancelled.")]
-        case .regrounded(let targetID, let captureRevision, let revision):
+        case .regrounded(let targetID, let windowID, let captureRevision, let revision):
             guard live(state, revision: revision) else { return [.blocked("That step already moved on.")] }
             guard case .recovering = state.phase else { return [.blocked("Nothing is waiting to be found again.")] }
             guard let target = state.current?.target, target.id == targetID else {
                 return [.blocked("That is not the step's control.")]
             }
+            let found = windowID.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !found.isEmpty else { return [.blocked("The control has no window.")] }
             state.guide.steps[state.index].target?.captureRevision = captureRevision
-            state.guide.steps[state.index].target?.windowID = target.windowID
+            state.guide.steps[state.index].target?.windowID = found
+            disarm(&state)
             state.revision += 1
             return present(&state, keepPhase: false)
         case .pointerGuess(let revision):
@@ -347,12 +354,13 @@ public enum WalkthroughMachine {
         guard state.phase == .guiding || state.phase == .awaitingConfirmation || state.phase == .recovering(reason) else {
             if case .recovering = state.phase {
                 state.phase = .recovering(reason)
+                disarm(&state)
                 return [.speak(reasonText(reason)), .blocked(reasonText(reason))]
             }
             return [.blocked("This step is not waiting for an action.")]
         }
         state.phase = .recovering(reason)
-        state.automationArmed = false
+        disarm(&state)
         var effects: [Effect] = [.speak(state.current?.textAlternative ?? reasonText(reason)), .blocked(reasonText(reason))]
         if reason == .targetGone || reason == .staleCapture || reason == .windowChanged {
             effects.append(.reground(state.current?.id ?? ""))
@@ -368,9 +376,10 @@ public enum WalkthroughMachine {
         switch state.current?.recovery ?? .stop {
         case .reground:
             state.phase = .recovering(.timedOut)
-            state.automationArmed = false
+            disarm(&state)
             return [.reground(state.current?.id ?? ""), .blocked("That step timed out.")]
         case .askToConfirm:
+            disarm(&state)
             state.phase = .awaitingConfirmation
             state.revision += 1
             guard let step = state.current else { return [.blocked("This walkthrough has no current step.")] }
@@ -379,7 +388,7 @@ public enum WalkthroughMachine {
             return advance(&state, clickVerified: false, confirmedByUser: false, skipped: true)
         case .stop:
             state.phase = .cancelled
-            state.automationArmed = false
+            disarm(&state)
             state.revision += 1
             return [.clearGuidance, .speak("Walkthrough cancelled.")]
         }
@@ -389,20 +398,28 @@ public enum WalkthroughMachine {
         guard state.automationArmed, state.automationScoped else {
             return [.refuseAutomation("Automation was not authorized for this step."), .blocked("Automation was not authorized.")]
         }
+        guard state.phase == .guiding || state.phase == .awaitingConfirmation else {
+            disarm(&state)
+            return [.refuseAutomation("Automation stays off while this step is not showing."), .blocked("Automation is not available.")]
+        }
+        if state.current?.success == .userConfirmation || state.current?.observation == .unavailable {
+            disarm(&state)
+            return [.refuseAutomation("This step waits for you. Automation did not run."), .blocked("This step waits for you.")]
+        }
         if state.automationPath == .accessibility, state.current?.needsAccessibility != true {
-            state.automationArmed = false
+            disarm(&state)
             return [.refuseAutomation("Use the app's own control for this step."), .blocked("Accessibility was not needed.")]
         }
         guard live(state, revision: revision), let step = state.current, let target = step.target else {
-            state.automationArmed = false
+            disarm(&state)
             return [.refuseAutomation("The step changed before automation ran."), .blocked("The step changed.")]
         }
         guard target.id == targetID, target.captureRevision == captureRevision else {
-            state.automationArmed = false
+            disarm(&state)
             state.phase = .recovering(.staleCapture)
             return [.refuseAutomation("The control moved. Automation did not run."), .reground(step.id), .blocked("The control moved.")]
         }
-        state.automationArmed = false
+        disarm(&state)
         return [.performAutomation(stepID: step.id, targetID: target.id, captureRevision: target.captureRevision)]
     }
 
@@ -410,10 +427,27 @@ public enum WalkthroughMachine {
         guard state.phase == .guiding || state.phase == .awaitingConfirmation else {
             return [.refuseAutomation("Automation is only armed on the current step."), .blocked("Automation is not available.")]
         }
+        guard scoped else {
+            disarm(&state)
+            return [.refuseAutomation("Automation needs a scope for this step."), .blocked("Automation was not scoped.")]
+        }
+        if state.current?.success == .userConfirmation || state.current?.observation == .unavailable {
+            disarm(&state)
+            return [.refuseAutomation("This step waits for you. Automation did not run."), .blocked("This step waits for you.")]
+        }
+        if path == .accessibility, state.current?.needsAccessibility != true {
+            disarm(&state)
+            return [.refuseAutomation("Use the app's own control for this step."), .blocked("Accessibility was not needed.")]
+        }
         state.automationArmed = true
         state.automationPath = path
-        state.automationScoped = scoped
+        state.automationScoped = true
         return []
+    }
+
+    private static func disarm(_ state: inout State) {
+        state.automationArmed = false
+        state.automationScoped = false
     }
 
     private static func advance(_ state: inout State, clickVerified: Bool, confirmedByUser: Bool, skipped: Bool) -> [Effect] {
@@ -422,7 +456,7 @@ public enum WalkthroughMachine {
             return [.clearGuidance]
         }
         state.receipts.append(Receipt(stepID: step.id, clickVerified: clickVerified, confirmedByUser: confirmedByUser, skipped: skipped))
-        state.automationArmed = false
+        disarm(&state)
         let next = state.index + 1
         state.revision += 1
         guard state.guide.steps.indices.contains(next) else {

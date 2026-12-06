@@ -3217,7 +3217,7 @@
         {
           "id": "F09.walkthrough-verification",
           "check": "portable-assistant-guidance",
-          "acceptance": "A screenshot walkthrough advances once after a verified action. A wrong click, scroll, window change, ambiguous control, permission denial, timeout, or disappearance does not advance. Unavailable observation asks for confirmation and does not invent a click receipt. Automation runs only after the current capture is revalidated. Each step has a text alternative, and reduced motion is immediate.",
+          "acceptance": "A screenshot walkthrough advances once after a verified action. A wrong click, scroll, window change, ambiguous control, permission denial, timeout, or disappearance does not advance. Unavailable observation asks for confirmation and does not invent a click receipt. Regrounding stores the window where the control was found. Automation runs only on the step that is showing, after the current capture is revalidated, and drops when the person declines, the step is handed back, or the window changes. Each step has a text alternative, and reduced motion is immediate.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
@@ -3250,13 +3250,21 @@
             {
               "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
               "function": "unscopedAccessibilityDoesNotRun"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
+              "function": "regroundKeepsTheWindowWhereTheControlWasFound"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
+              "function": "aDeclinedStepDoesNotRunAutomation"
             }
           ]
         },
         {
           "id": "F09.policy-approval",
           "check": "portable-assistant-guidance",
-          "acceptance": "A quiet read does not authorize a send. Approval is bound to the revision, target, and content hash. A change requires approval again. An unknown outcome is checked before retry, and a second execution is refused. Secrets and untrusted text cannot grant permission. App and media control report absence, denial, an unsupported command, a changed state, and a playback conflict.",
+          "acceptance": "A quiet read does not authorize a send. Approval is bound to the revision, target, and content hash, and only a card that names the destination, the terms, and the consequences can be approved or executed. A change requires approval again. An unknown outcome is checked before retry, a missing receipt does not open another approval, and a second execution is refused. Secrets and untrusted text cannot grant permission. App and media control report absence, denial, an unsupported command, a changed state, and a playback conflict.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/PolicyEngineTests.swift",
@@ -3305,6 +3313,14 @@
             {
               "file": "Tests/ZeusCoreTests/PolicyEngineTests.swift",
               "function": "cancelDuringExecutionChecksTheDestination"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/PolicyEngineTests.swift",
+              "function": "anIncompleteCardCannotBeApproved"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/PolicyEngineTests.swift",
+              "function": "aMissingReceiptDoesNotAskForApproval"
             }
           ]
         },

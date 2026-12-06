@@ -3,7 +3,8 @@ import Foundation
 /// Approval bound to one proposal revision. A changed target, content hash, or revision
 /// drops the approval. Execution runs once. An unknown outcome is checked against a
 /// receipt before any retry, and a confirmed receipt exists only after a reported success
-/// or a found receipt.
+/// or a found receipt. A card that omits the destination, the terms, or the consequences
+/// is not approved, and a missing receipt does not open another approval.
 public struct ApprovalLedger: Equatable, Sendable {
     public enum Phase: Equatable, Sendable {
         case proposed
@@ -78,6 +79,9 @@ public struct ApprovalLedger: Equatable, Sendable {
             if let record = ledger.record, record.phase == .executing || record.phase == .outcomeUnknown {
                 return [.blocked("An execution is still unresolved.")]
             }
+            if let block = PolicyEngine.approvalBlock(for: binding) {
+                return [.blocked(block)]
+            }
             ledger.record = Record(binding: binding, phase: .awaitingApproval)
             return [.requestApproval, .report(.awaitingApproval)]
         case .approve(let binding):
@@ -86,6 +90,9 @@ public struct ApprovalLedger: Equatable, Sendable {
             }
             guard record.binding == binding else {
                 return [.blocked("That approval is for a different action.")]
+            }
+            if let block = PolicyEngine.approvalBlock(for: binding) {
+                return [.blocked(block)]
             }
             record.phase = .approved
             ledger.record = record
@@ -124,6 +131,9 @@ public struct ApprovalLedger: Equatable, Sendable {
             }
             guard record.phase == .approved, !record.executed else {
                 return [.blocked(record.executed ? "This action already ran." : "Approval is required again.")]
+            }
+            if let block = PolicyEngine.approvalBlock(for: record.binding) {
+                return [.blocked(block)]
             }
             record.phase = .executing
             record.executed = true
@@ -168,7 +178,7 @@ public struct ApprovalLedger: Equatable, Sendable {
             }
             record.phase = .failed
             ledger.record = record
-            return [.requestApproval, .report(.failed)]
+            return [.report(.failed), .blocked("This action did not run. A new proposal is required.")]
         case .revise(let binding):
             guard var record = ledger.record else { return [.blocked("Nothing is open to revise.")] }
             guard record.phase == .awaitingApproval || record.phase == .approved else {
@@ -176,6 +186,9 @@ public struct ApprovalLedger: Equatable, Sendable {
             }
             guard binding.proposalID == record.binding.proposalID else {
                 return [.blocked("That revision is a different proposal.")]
+            }
+            if let block = PolicyEngine.approvalBlock(for: binding) {
+                return [.blocked(block)]
             }
             if binding == record.binding { return [.report(record.phase)] }
             record.binding = binding
