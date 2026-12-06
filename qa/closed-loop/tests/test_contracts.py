@@ -661,7 +661,7 @@ class PortableRetryTests(unittest.TestCase):
         self.assertEqual(row["passed_functions"], ["one", "two"])
 
     def test_an_exit_zero_xunit_failure_is_not_retried_into_a_pass(self):
-        """A torn console log and exit 0 must not replace an xUnit failure with a later pass."""
+        # A torn console log and exit 0 must not replace an xUnit failure with a later pass.
         torn = swift_log(["one", "two"], lost=("two",))
         calls = []
 
