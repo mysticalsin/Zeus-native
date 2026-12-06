@@ -169,6 +169,7 @@ struct MemorySettingsPage: View {
                 Text(model.note).font(Glass.caption).foregroundStyle(Glass.secondary)
             }
             AboutYouSettingsRow()
+            AssistantRecordsBoardView()
         }
         .onAppear { VaultButtonVoice.sync(linked: model.connection != nil) }
         .onDisappear { VaultButtonVoice.close() }

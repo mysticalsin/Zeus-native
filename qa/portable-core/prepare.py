@@ -308,10 +308,10 @@ GROUPS = {
         core("Walkthrough/WalkthroughMachine.swift", "Policy/PolicyEngine.swift", "Policy/ApprovalLedger.swift",
              "Persistence/SceneSnapshotStore.swift", "Persistence/AssistantMemoryGate.swift",
              "Persistence/AssistantJobLedger.swift", "Persistence/AssistantRoutineGate.swift",
-             "Persistence/GuidancePrivacyLog.swift",
+             "Persistence/AssistantRecordsBoard.swift", "Persistence/GuidancePrivacyLog.swift",
              "UserMemory.swift", "Intent/Utterance.swift", "Intent/WakePhrase.swift", "ZeusPaths.swift"),
         tests("WalkthroughMachineTests", "PolicyEngineTests", "SceneSnapshotStoreTests",
-              "AssistantRecordsTests"),
+              "AssistantRecordsTests", "AssistantRecordsBoardTests"),
     ),
     # Optional: the Linux Foundation replaceItemAt limitation affects persistence tests here.
     "wiki": (

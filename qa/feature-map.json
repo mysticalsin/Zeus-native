@@ -457,7 +457,7 @@
       "kind": "portable",
       "tier": "contract",
       "group": "assistant-guidance",
-      "scope": "Screenshot walkthrough verification, approval and app-control gates, scene snapshot save/load/conflict, and memory, job, routine, and result-card records. No overlay, capture, microphone, network, or live app control."
+      "scope": "Screenshot walkthrough verification, approval and app-control gates, scene snapshot save/load/conflict, memory, job, routine, and result-card records, and the controls that inspect and change those records. No overlay, capture, microphone, network, live app control, or opened file."
     },
     {
       "id": "portable-mac-utilities",
@@ -5685,6 +5685,57 @@
             {
               "file": "Tests/ZeusCoreTests/AssistantRecordsTests.swift",
               "function": "aWaitingJobStaysWaitingAfterReload"
+            }
+          ]
+        },
+        {
+          "id": "F10.assistant-records-surface",
+          "check": "portable-assistant-guidance",
+          "acceptance": "The records surface lists preferences, jobs, routines, and result cards from the existing gates. A staged preference is not stored until Remember. Deleting the row removes that preference and an older cache cannot put it back. Memory off still shows the preference, refuses the edit, and leaves the prompt empty. A waiting job is labeled waiting and is not done. Cancel does not confirm a result. A draft, a script destination, and a password destination have no Open control. A confirmed card shows its destination and does not open a file. A suggestion does nothing until its control is pressed, and a limitation does not start a job. Pause and an unasked change affect only the named routine. Scheduling sets the next run and does not run it. The routine row names frequency, time zone, next run, status, and the missed-run policy. Reduced motion commits the new row in the same turn. Screen text and a transcript that claims approval stay off the list. This is the control model. It does not send a message or run a live routine.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/AssistantRecordsBoardTests.swift",
+              "function": "stagingAPreferenceDoesNotStoreIt"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantRecordsBoardTests.swift",
+              "function": "aRowDeleteDoesNotReturnFromAnOlderCache"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantRecordsBoardTests.swift",
+              "function": "memoryOffStillShowsThePreferenceAndRefusesTheEdit"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantRecordsBoardTests.swift",
+              "function": "aWaitingJobIsNotShownAsDone"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantRecordsBoardTests.swift",
+              "function": "aDraftCardHasNoOpenControl"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantRecordsBoardTests.swift",
+              "function": "aSuggestionDoesNothingUntilItsControlIsPressed"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantRecordsBoardTests.swift",
+              "function": "pauseChangesOnlyTheNamedRoutine"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantRecordsBoardTests.swift",
+              "function": "schedulingDoesNotRunTheRoutine"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantRecordsBoardTests.swift",
+              "function": "theRoutineRowNamesTimezoneNextRunAndMissedPolicy"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantRecordsBoardTests.swift",
+              "function": "reducedMotionCommitsTheRowInTheSameTurn"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantRecordsBoardTests.swift",
+              "function": "screenTextAndASelfApprovedTranscriptStayOffTheList"
             }
           ]
         },

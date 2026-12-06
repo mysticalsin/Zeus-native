@@ -1,6 +1,6 @@
 {
-  "slice": "sections 17-21 screenshot walkthrough, policy, records, scene persistence",
-  "evidence_note": "Rows are proposed product requirements. Reference parity is unmeasured. No row is matched to a HeyClicky recording.",
+  "slice": "sections 17-21 screenshot walkthrough, policy, records, scene persistence, and the records controls",
+  "evidence_note": "Rows are proposed product requirements. Reference parity is unmeasured. No row is matched to a HeyClicky recording. The records controls are the interaction model on this change. They are not a tip-exact pass of f808aa66 and not a Mac window measurement.",
   "held": [
     "Soft Digests were not added.",
     "Cap3 was not restored.",
@@ -153,6 +153,18 @@
       "measurement": "No authorized reference recording was compared.",
       "status": "unmeasured",
       "evidence_link": ""
+    },
+    {
+      "id": "F39",
+      "capability": "Memory, job, routine, and result-card controls",
+      "evidence": "proposed",
+      "implementation": "Sources/ZeusCore/Persistence/AssistantRecordsBoard.swift and Sources/Zeus/Settings/AssistantRecordsBoardView.swift",
+      "normal_test": "Tests/ZeusCoreTests/AssistantRecordsBoardTests.swift stagingAPreferenceDoesNotStoreIt",
+      "failure_test": "Tests/ZeusCoreTests/AssistantRecordsBoardTests.swift aDraftCardHasNoOpenControl",
+      "accessibility_test": "Tests/ZeusCoreTests/AssistantRecordsBoardTests.swift reducedMotionCommitsTheRowInTheSameTurn",
+      "measurement": "The control model commits in the same turn. A draft has no Open control. VoiceOver on a Mac was not run. No file was opened and no routine was sent to a model. This measurement is the suite run for this change, not a pass of tip f808aa66.",
+      "status": "tested",
+      "evidence_link": "qa/feature-map.json F10.assistant-records-surface"
     }
   ]
 }
