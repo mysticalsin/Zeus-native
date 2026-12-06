@@ -378,7 +378,7 @@ final class WindowUtilitiesController {
         panel.animationBehavior = .none
         panel.isOpaque = false
         panel.backgroundColor = .clear
-        panel.ignoresMouseEvents = true
+        panel.ignoresMouseEvents = OverlayClickThrough.ignoresMouseEvents(capturingMouse: false)
         panel.hasShadow = false
         panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.floatingWindow)) + 2)
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]

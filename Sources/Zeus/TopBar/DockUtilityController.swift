@@ -393,15 +393,15 @@ final class DockUtilityController {
         } else {
             edge = .bottom
         }
-        let origin = DockUtilityPolicy.previewOrigin(
+        guard let placed = DockUtilityPolicy.previewFrame(
             anchorX: Double(screenPoint.x),
             anchorY: Double(screenPoint.y),
             panelWidth: width,
             panelHeight: height,
             screenFrame: screenFrame,
             edge: edge
-        )
-        let rect = NSRect(x: origin.x, y: origin.y, width: width, height: height)
+        ) else { return }
+        let rect = NSRect(x: placed.x, y: placed.y, width: placed.width, height: placed.height)
         let target = panel ?? makePanel(frame: rect)
         panel = target
         target.setFrame(rect, display: false)

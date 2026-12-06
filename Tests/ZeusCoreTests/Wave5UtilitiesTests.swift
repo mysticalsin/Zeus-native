@@ -99,8 +99,48 @@ struct Wave5UtilitiesTests {
 
         let screen = DisplayDesk.Frame(x: 0, y: 0, width: 1440, height: 900)
         let clamped = DockUtilityPolicy.previewOrigin(anchorX: 1430, anchorY: 20, panelWidth: 300, panelHeight: 90, screenFrame: screen, edge: .bottom)
+        #expect(clamped.x == 1132)
+        #expect(clamped.y == 34)
         #expect(clamped.x <= 1440 - 300 - 8)
         #expect(clamped.y >= 8)
+    }
+
+    @Test func aNonFiniteOrOversizedPreviewStaysInsideTheMonitor() throws {
+        let screen = DisplayDesk.Frame(x: 0, y: 0, width: 1440, height: 900)
+        let fitted = DockUtilityPolicy.previewFrame(
+            anchorX: 10, anchorY: 10, panelWidth: 4_000, panelHeight: 2_000,
+            screenFrame: screen, edge: .bottom)
+        let frame = try #require(fitted)
+        #expect(frame.x == 8)
+        #expect(frame.width == 1440 - 16)
+        #expect(frame.x + frame.width <= 1440)
+        #expect(frame.y >= 8)
+        #expect(frame.y + frame.height <= 900)
+
+        let leftScreen = DisplayDesk.Frame(x: -1920, y: 0, width: 1920, height: 1080)
+        let left = try #require(DockUtilityPolicy.previewFrame(
+            anchorX: -1800, anchorY: 400, panelWidth: 300, panelHeight: 90,
+            screenFrame: leftScreen, edge: .left))
+        #expect(left.x >= -1920 && left.y >= 0)
+        #expect(left.x + left.width <= 0)
+        #expect(left.y + left.height <= 1080)
+
+        #expect(DockUtilityPolicy.previewFrame(
+            anchorX: .nan, anchorY: 0, panelWidth: 300, panelHeight: 90,
+            screenFrame: screen, edge: .bottom) == nil)
+        #expect(DockUtilityPolicy.previewFrame(
+            anchorX: 0, anchorY: 0, panelWidth: 0, panelHeight: 90,
+            screenFrame: screen, edge: .right) == nil)
+        #expect(DockUtilityPolicy.previewFrame(
+            anchorX: 0, anchorY: 0, panelWidth: 100, panelHeight: 40,
+            screenFrame: DisplayDesk.Frame(x: .infinity, y: 0, width: 100, height: 100),
+            edge: .bottom) == nil)
+        let fallen = DockUtilityPolicy.previewOrigin(
+            anchorX: .nan, anchorY: .nan, panelWidth: .nan, panelHeight: .nan,
+            screenFrame: DisplayDesk.Frame(x: .nan, y: .nan, width: .nan, height: .nan),
+            edge: .bottom)
+        #expect(fallen.x == 0 && fallen.y == 0)
+        #expect(fallen.x.isFinite && fallen.y.isFinite)
     }
 
     @Test func mouseUtilityTransformLeavesTrackpadNativeAndTransformsMouse() {

@@ -71,7 +71,73 @@ public enum DockUtilityPolicy {
         }
     }
 
-    /// Computes a clamped preview origin in AppKit screen space so the preview strip stays inside the screen.
+    /// The preview strip in AppKit screen points. Nil when the anchor, the panel, or the monitor
+    /// frame is not a finite positive rectangle that can hold the 8 pt inset.
+    public struct PreviewFrame: Equatable, Sendable {
+        public var x: Double
+        public var y: Double
+        public var width: Double
+        public var height: Double
+
+        public init(x: Double, y: Double, width: Double, height: Double) {
+            self.x = x
+            self.y = y
+            self.width = width
+            self.height = height
+        }
+    }
+
+    /// A preview that stays inside the monitor. A panel larger than the screen is shrunk to the
+    /// inset bounds. The origin is clamped so the whole frame remains on that monitor.
+    public static func previewFrame(
+        anchorX: Double,
+        anchorY: Double,
+        panelWidth: Double,
+        panelHeight: Double,
+        screenFrame: DisplayDesk.Frame,
+        edge: DockEdge,
+        margin: Double = 14
+    ) -> PreviewFrame? {
+        let inset = 8.0
+        guard anchorX.isFinite, anchorY.isFinite,
+              panelWidth.isFinite, panelHeight.isFinite, panelWidth > 0, panelHeight > 0,
+              screenFrame.x.isFinite, screenFrame.y.isFinite,
+              screenFrame.width.isFinite, screenFrame.height.isFinite,
+              screenFrame.width > inset * 2, screenFrame.height > inset * 2,
+              margin.isFinite, margin >= 0 else { return nil }
+        let width = min(panelWidth, screenFrame.width - inset * 2)
+        let height = min(panelHeight, screenFrame.height - inset * 2)
+        guard width > 0, height > 0 else { return nil }
+        let rawX: Double
+        let rawY: Double
+        switch edge {
+        case .bottom:
+            rawX = anchorX - width / 2
+            rawY = anchorY + margin
+        case .left:
+            rawX = anchorX + margin
+            rawY = anchorY - height / 2
+        case .right:
+            rawX = anchorX - width - margin
+            rawY = anchorY - height / 2
+        }
+        let minX = screenFrame.x + inset
+        let minY = screenFrame.y + inset
+        let maxX = screenFrame.x + screenFrame.width - width - inset
+        let maxY = screenFrame.y + screenFrame.height - height - inset
+        guard rawX.isFinite, rawY.isFinite, minX.isFinite, minY.isFinite,
+              maxX.isFinite, maxY.isFinite, maxX >= minX, maxY >= minY else { return nil }
+        let x = min(maxX, max(minX, rawX))
+        let y = min(maxY, max(minY, rawY))
+        guard x.isFinite, y.isFinite,
+              x >= screenFrame.x, y >= screenFrame.y,
+              x + width <= screenFrame.x + screenFrame.width,
+              y + height <= screenFrame.y + screenFrame.height else { return nil }
+        return PreviewFrame(x: x, y: y, width: width, height: height)
+    }
+
+    /// The origin of `previewFrame`. An unusable frame returns the monitor origin when that
+    /// origin is finite, otherwise zero, and never a non-finite coordinate.
     public static func previewOrigin(
         anchorX: Double,
         anchorY: Double,
@@ -81,23 +147,12 @@ public enum DockUtilityPolicy {
         edge: DockEdge,
         margin: Double = 14
     ) -> (x: Double, y: Double) {
-        let rawX: Double
-        let rawY: Double
-        switch edge {
-        case .bottom:
-            rawX = anchorX - panelWidth / 2
-            rawY = anchorY + margin
-        case .left:
-            rawX = anchorX + margin
-            rawY = anchorY - panelHeight / 2
-        case .right:
-            rawX = anchorX - panelWidth - margin
-            rawY = anchorY - panelHeight / 2
+        if let frame = previewFrame(
+            anchorX: anchorX, anchorY: anchorY, panelWidth: panelWidth, panelHeight: panelHeight,
+            screenFrame: screenFrame, edge: edge, margin: margin
+        ) {
+            return (frame.x, frame.y)
         }
-        let minX = screenFrame.x + 8
-        let maxX = max(minX, screenFrame.x + screenFrame.width - panelWidth - 8)
-        let minY = screenFrame.y + 8
-        let maxY = max(minY, screenFrame.y + screenFrame.height - panelHeight - 8)
-        return (min(maxX, max(minX, rawX)), min(maxY, max(minY, rawY)))
+        return (screenFrame.x.isFinite ? screenFrame.x : 0, screenFrame.y.isFinite ? screenFrame.y : 0)
     }
 }

@@ -213,7 +213,7 @@ final class ExplanationDesktopCard {
     private func makeCardPanel() -> ExplanationCardPanel {
         let panel = basePanel(NSRect(x: 0, y: 0, width: 460, height: 300))
         panel.hasShadow = true
-        panel.ignoresMouseEvents = true // Click-through: only the close panel takes input.
+        panel.ignoresMouseEvents = OverlayClickThrough.ignoresMouseEvents(capturingMouse: false) // Click-through: only the close panel takes input.
         let host = NSHostingView(rootView: ExplanationCardView(model: model))
         host.sizingOptions = []
         panel.contentView = host
@@ -244,7 +244,7 @@ final class ExplanationDesktopCard {
     private func makeConnectorPanel(_ view: ExplanationCardConnectorView) -> ExplanationCardPanel {
         let panel = basePanel(NSRect(x: 0, y: 0, width: 20, height: 20))
         panel.hasShadow = false
-        panel.ignoresMouseEvents = true
+        panel.ignoresMouseEvents = OverlayClickThrough.ignoresMouseEvents(capturingMouse: false)
         let host = NSHostingView(rootView: view)
         host.sizingOptions = []
         panel.contentView = host
