@@ -1,26 +1,52 @@
 import AppKit
 import ZeusCore
 
+/// Teaches a tour one step at a time. A click advances only after a fresh Accessibility read still
+/// names the same control. A timer does not. When Accessibility cannot see one control, the step
+/// waits for Return, a spoken "next", or Escape.
 @MainActor
 final class WalkthroughController {
     static let shared = WalkthroughController()
 
-    private(set) var session: WalkthroughSession?
+    private var tour: Walkthrough?
+    private var live: WalkthroughLiveAX.State?
     private var shots: [ScreenShot] = []
     private var resolved: GuidedPresent.ResolvedTarget?
     private var clickMonitors: [Any] = []
-    private var escMonitors: [Any] = []
-    private var autoAdvance: Task<Void, Never>?
-    private var clickAdvance: Task<Void, Never>?
+    private var keyMonitors: [Any] = []
     weak var buddy: BuddyController?
     var say: ((String) -> Void)?
 
-    var isRunning: Bool { session?.state == .running }
+    var isRunning: Bool { live?.running == true }
 
     func start(_ walkthrough: Walkthrough, screenshots: [ScreenShot]) {
         stop()
-        session = WalkthroughSession(walkthrough)
+        if AccessibilityGate.trusted { AXSnapshotter.shared.capture() }
+        let outcome = WalkthroughLiveAX.start(walkthrough.steps.map(Self.liveStep), grounding: grounding())
+        guard outcome.state.running else {
+            say?(outcome.announcement?.spoken ?? Self.blocked(outcome.effects) ?? "I couldn't put that tour together.")
+            return
+        }
+        tour = walkthrough
         shots = screenshots
+        installMonitors()
+        NSLog("[ZEUS] walkthrough: start \"%@\" steps=%d", walkthrough.title, walkthrough.steps.count)
+        apply(outcome)
+    }
+
+    /// Voice: "next", "back", "stop". Returns true when the words were for the tour.
+    func handle(transcript: String) -> Bool {
+        guard isRunning, WalkthroughLiveAX.command(for: transcript) != nil, let live else { return false }
+        apply(WalkthroughLiveAX.reduce(live, .voice(transcript)))
+        return true
+    }
+
+    func cancel() {
+        guard isRunning, let live else { return }
+        apply(WalkthroughLiveAX.reduce(live, .keyboard(.cancel)))
+    }
+
+    private func installMonitors() {
         let click: (NSEvent) -> Void = { _ in
             MainActor.assumeIsolated { WalkthroughController.shared.clicked(at: NSEvent.mouseLocation) }
         }
@@ -33,115 +59,139 @@ final class WalkthroughController {
         }) {
             clickMonitors.append(local)
         }
-        let escape: (NSEvent) -> Void = { event in
-            if event.keyCode == 53 { MainActor.assumeIsolated { WalkthroughController.shared.cancel() } }
+        let key: (NSEvent) -> Void = { event in
+            MainActor.assumeIsolated { WalkthroughController.shared.keyDown(event) }
         }
         if AccessibilityGate.trusted,
-           let global = NSEvent.addGlobalMonitorForEvents(matching: .keyDown, handler: escape) {
-            escMonitors.append(global)
+           let global = NSEvent.addGlobalMonitorForEvents(matching: .keyDown, handler: key) {
+            keyMonitors.append(global)
         }
         if let local = NSEvent.addLocalMonitorForEvents(matching: .keyDown, handler: { event in
-            escape(event)
+            key(event)
             return event
         }) {
-            escMonitors.append(local)
+            keyMonitors.append(local)
         }
-        NSLog("[ZEUS] walkthrough: start \"%@\" steps=%d", walkthrough.title, walkthrough.steps.count)
-        present()
     }
 
-    /// Voice: "next", "back", "stop". Returns true when the words were for the tour.
-    func handle(transcript: String) -> Bool {
-        guard isRunning, let command = WalkthroughSession.command(for: transcript) else { return false }
-        switch command {
-        case "next": advance(force: true)
-        case "back":
-            if var s = session { s.back(); session = s }
-            present()
-        default: cancel()
+    private func keyDown(_ event: NSEvent) {
+        guard !event.isARepeat, isRunning, let live else { return }
+        let signal: WalkthroughLiveAX.Signal?
+        switch event.keyCode {
+        case 49:
+            if case .paused = live.machine.phase { signal = .keyboard(.resume) } else { signal = .keyboard(.pause) }
+        case 36, 76: signal = .keyboard(.confirm)
+        case 53: signal = .keyboard(.cancel)
+        case 123: signal = .keyboard(.back)
+        case 124: signal = .keyboard(.skip)
+        default: signal = nil
         }
-        return true
-    }
-
-    func cancel() {
-        guard isRunning else { return }
-        session?.cancel()
-        NSLog("[ZEUS] walkthrough: cancelled")
-        stop()
-        say?("Okay, tour stopped.")
+        guard let signal else { return }
+        apply(WalkthroughLiveAX.reduce(live, signal))
     }
 
     private func clicked(at point: CGPoint) {
-        guard isRunning, let target = resolved, let revision = session?.revision, clickAdvance == nil else { return }
-        guard target.waitForClick else { return }
-        guard GuidedPresent.clickHits(point, target: target) else {
-            NSLog("[ZEUS] walkthrough: ignored click outside target")
+        guard isRunning, let live, live.machine.phase == .guiding,
+              let step = live.machine.current, let control = live.grounded[step.id],
+              let target = resolved, GuidedPresent.clickHits(point, target: target) else { return }
+        guard AccessibilityGate.trusted else {
+            apply(WalkthroughLiveAX.reduce(live, .permissionDenied))
             return
         }
-        clickAdvance = Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(400))
-            guard !Task.isCancelled else { return }
-            self.clickAdvance = nil
-            self.advance(force: true, revision: revision)
-        }
+        let snapshot = AXSnapshotter.shared.capture()
+        apply(WalkthroughLiveAX.reduce(live, .clickedInside(read: Self.read(matching: control, in: snapshot))))
     }
 
-    private func advance(force: Bool, revision: UUID? = nil) {
-        guard var session else { return }
-        if let step = session.current, step.waitForClick,
-           (step.target != nil || step.targetLabel != nil), !force { return }
-        if let revision {
-            guard session.next(ifRevision: revision) else { return }
-        } else {
-            session.next()
+    private func apply(_ outcome: WalkthroughLiveAX.Outcome) {
+        live = outcome.state
+        guard let announcement = outcome.announcement else { return }
+        if announcement.spoken == "Paused." {
+            say?("Paused.")
+            return
         }
-        self.session = session
-        if session.state == .finished {
-            NSLog("[ZEUS] walkthrough: finished")
+        guard outcome.state.running else {
+            NSLog("[ZEUS] walkthrough: %@", announcement.spoken)
+            say?(announcement.spoken)
             stop()
-            say?("That's it, you're done.")
-        } else {
-            present()
+            return
         }
+        present(announcement)
     }
 
-    private func present() {
-        autoAdvance?.cancel()
-        clickAdvance?.cancel()
-        clickAdvance = nil
-        guard let session, let step = session.current else { return }
-        let snapshot = AXSnapshotter.shared.latest
-        resolved = GuidedPresent.resolve(step: step, shots: shots, snapshot: snapshot)
-        NSLog("[ZEUS] walkthrough: %@", session.progress)
-        let cue = step.cue(progress: session.progress, found: resolved != nil)
+    private func present(_ announcement: WalkthroughLiveAX.Announcement) {
+        guard let tour, let live, tour.steps.indices.contains(live.machine.index) else { return }
+        let step = tour.steps[live.machine.index]
+        resolved = GuidedPresent.resolve(step: step, shots: shots, snapshot: AXSnapshotter.shared.latest)
+        NSLog("[ZEUS] walkthrough: Step %d of %d", live.machine.index + 1, tour.steps.count)
         if let target = resolved {
-            let label = PointerGuideCaptionSplit.boltText(target.label)
-                ?? PointerGuideCaptionSplit.boltText(step.say)
-                ?? "Here"
-            buddy?.point(to: target.screenPoint, label: label, ring: target.hitRect)
-        } else if let bolt = cue.bolt {
-            buddy?.showCaption(bolt)
+            buddy?.point(to: target.screenPoint, label: announcement.ringLabel, ring: target.hitRect)
+        } else {
+            buddy?.showCaption(announcement.ringLabel)
         }
-        say?(cue.spoken)
-        if !step.holdsForClick(found: resolved != nil) {
-            let revision = session.revision
-            autoAdvance = Task { @MainActor in
-                try? await Task.sleep(for: .seconds(4 + Double(step.say.count) / 15))
-                guard !Task.isCancelled else { return }
-                self.advance(force: true, revision: revision)
-            }
-        }
+        say?(announcement.spoken)
     }
 
     private func stop() {
-        autoAdvance?.cancel()
-        clickAdvance?.cancel()
-        clickAdvance = nil
-        (clickMonitors + escMonitors).forEach(NSEvent.removeMonitor)
+        (clickMonitors + keyMonitors).forEach(NSEvent.removeMonitor)
         clickMonitors.removeAll()
-        escMonitors.removeAll()
+        keyMonitors.removeAll()
         buddy?.idle()
-        session = nil
+        tour = nil
+        live = nil
         resolved = nil
+        shots = []
+    }
+
+    private func grounding() -> WalkthroughLiveAX.Grounding {
+        let snapshot = AccessibilityGate.trusted ? AXSnapshotter.shared.latest : nil
+        let controls = snapshot?.elements.map { element in
+            WalkthroughLiveAX.Control(
+                id: element.ref.description,
+                role: element.role,
+                label: element.label ?? "",
+                windowID: snapshot?.window ?? "",
+                captureRevision: snapshot?.id ?? 0,
+                enabled: element.enabled,
+                secure: element.isSecure,
+                value: element.value ?? "")
+        } ?? []
+        return WalkthroughLiveAX.Grounding(
+            accessibilityTrusted: AccessibilityGate.trusted,
+            reduceMotion: Motion.reduced,
+            captureRevision: snapshot?.id ?? 0,
+            controls: controls)
+    }
+
+    private static func liveStep(_ step: Walkthrough.Step) -> WalkthroughLiveAX.LiveStep {
+        WalkthroughLiveAX.LiveStep(
+            say: step.say,
+            targetLabel: step.targetLabel ?? step.target?.label,
+            waitForClick: step.waitForClick)
+    }
+
+    /// One fresh element with the grounded role and label. Two matches, or none, are not that control.
+    private static func read(matching control: WalkthroughLiveAX.Control, in snapshot: AXSnapshot?) -> WalkthroughLiveAX.Read? {
+        guard let snapshot else { return nil }
+        let hits = snapshot.elements.filter { element in
+            element.role == control.role && !element.isSecure
+                && (element.label ?? "").compare(control.label, options: .caseInsensitive) == .orderedSame
+        }
+        guard hits.count == 1, let element = hits.first else { return nil }
+        return WalkthroughLiveAX.Read(
+            id: element.ref.description,
+            role: element.role,
+            label: element.label ?? "",
+            windowID: snapshot.window ?? "",
+            captureRevision: snapshot.id,
+            valueChanged: (element.value ?? "") != control.value,
+            focused: element.focused,
+            secure: element.isSecure)
+    }
+
+    private static func blocked(_ effects: [WalkthroughMachine.Effect]) -> String? {
+        for effect in effects {
+            if case .blocked(let text) = effect { return text }
+        }
+        return nil
     }
 }

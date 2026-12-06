@@ -457,7 +457,7 @@
       "kind": "portable",
       "tier": "contract",
       "group": "assistant-guidance",
-      "scope": "Screenshot walkthrough verification, approval and app-control gates, scene snapshot save/load/conflict, and memory, job, routine, and result-card records. No overlay, capture, microphone, network, or live app control."
+      "scope": "Screenshot walkthrough verification, live walkthrough accessibility classification from supplied control facts, approval and app-control gates, scene snapshot save/load/conflict, and memory, job, routine, and result-card records. No overlay, capture, microphone, network, or live app control."
     },
     {
       "id": "portable-mac-utilities",
@@ -3250,6 +3250,29 @@
             {
               "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
               "function": "unscopedAccessibilityDoesNotRun"
+            }
+          ]
+        },
+        {
+          "id": "F09.walkthrough-live-ax",
+          "check": "portable-assistant-guidance",
+          "acceptance": "A live walkthrough step grounded on one accessibility control advances once after a fresh read still names that control. A speech-length timer, a dwell, and a pointer with no read do not advance and do not invent a click receipt. An untrusted, ambiguous, or secure control asks for confirmation. Reduced motion is immediate, and each step has a text alternative and keyboard actions. No live accessibility call and no app control.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughLiveAXTests.swift",
+              "function": "aFreshReadOfTheSameControlAdvancesOnce"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughLiveAXTests.swift",
+              "function": "aTimerOrAPointerDoesNotAdvanceTheLiveWalkthrough"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughLiveAXTests.swift",
+              "function": "anUntrustedAmbiguousOrSecureControlAsksForConfirmation"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughLiveAXTests.swift",
+              "function": "reducedMotionAnnouncesTheLiveStepAtOnce"
             }
           ]
         },
