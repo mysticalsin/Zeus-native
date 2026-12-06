@@ -121,6 +121,12 @@ final class DictationTurnOwnership {
     /// True while `turn` is the current one: not cancelled, not replaced.
     func owns(generation turn: UInt64) -> Bool { turn == generation }
 
+    /// The capture session bound to `turn`, while that turn is still current.
+    func speechSessionID(for turn: UInt64) -> Int? {
+        guard let active, active.generation == turn else { return nil }
+        return active.speechSessionID
+    }
+
     /// Stops live words for `turn` once it is current. The generation is NOT bumped: the turn
     /// still owns its own finish (history, status, delivery) until it is cancelled or replaced.
     func retire(generation turn: UInt64) {
@@ -278,7 +284,9 @@ final class DictationController {
         var access: ((SpeechInput, DictationSettings) -> Access)?
         var readyEngine: (() -> (any TranscriptionEngine)?)?
         var speechStart: (SpeechInput, UInt64) throws -> Int = { try $0.start(controllerGeneration: $1) }
-        var speechStop: (SpeechInput, Bool) async -> String = { await $0.stop(waitForFinal: $1) }
+        var speechStop: (SpeechInput, Bool, Int?) async -> String = { input, wait, session in
+            await input.stop(ownedSession: session, waitForFinal: wait)
+        }
         var pauseMedia: ((TopBarModel) -> NowPlayingSource?)?
     }
     var seams = Seams()
@@ -859,6 +867,7 @@ final class DictationController {
         let audioMs = Int(Date().timeIntervalSince(startedAt) * 1000)
         let released = Date()
         let generation = context.generation
+        let speechSession = ownership.speechSessionID(for: generation)
         let traceGeneration = speechTraceGeneration
         let stream = turnStream
         // These values belong to this finish flow, never to a later controller turn.
@@ -889,7 +898,7 @@ final class DictationController {
         let flow = DictationFinishFlow(
             isCurrent: isCurrent,
             transcribe: { [self] in
-                let heard = await transcribeTurn(context: context, stream: stream, traceGeneration: traceGeneration)
+                let heard = await transcribeTurn(context: context, stream: stream, traceGeneration: traceGeneration, speechSession: speechSession)
                 transcribeMs = DictationLatency.milliseconds(from: released, to: Date())
                 return heard
             },
@@ -1012,10 +1021,12 @@ final class DictationController {
     /// Runs for `context`'s turn only: once cancelled or replaced it touches no shared state.
     private func transcribeTurn(context: DictationTurnContext,
                                 stream: (any TranscriptionStream)?,
-                                traceGeneration: Int) async -> DictationFinishFlow.Heard {
+                                traceGeneration: Int,
+                                speechSession: Int?) async -> DictationFinishFlow.Heard {
         let isCurrent: () -> Bool = { [ownership] in ownership.owns(generation: context.generation) }
         // A ready local engine makes the final text, so release does not wait for Apple's second pass.
-        let live = await seams.speechStop(speech, !(context.useLocal && context.engine != nil))
+        // `speechSession` is the capture this finish opened. A newer dictation keeps its microphone.
+        let live = await seams.speechStop(speech, !(context.useLocal && context.engine != nil), speechSession)
         guard isCurrent() else {
             speech.noteDelivered(generation: traceGeneration)
             return .init(text: "", engine: .apple, samples: [])

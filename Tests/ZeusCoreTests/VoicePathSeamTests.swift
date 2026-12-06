@@ -1,0 +1,77 @@
+import Foundation
+import Testing
+@testable import ZeusCore
+
+@Suite("Voice path seams")
+struct VoicePathSeamTests {
+    private let turn = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
+    private let other = UUID(uuidString: "00000000-0000-0000-0000-000000000002")!
+
+    @Test func blankScalarsStayTheFiveDocumentedMembers() {
+        #expect(VoicePathSeam.blankScalars == Set<Unicode.Scalar>([" ", "\t", "\n", "\r", "\u{00A0}"]))
+        #expect(!VoicePathSeam.blankScalars.contains("\u{200B}"))
+        #expect(!VoicePathSeam.blankScalars.contains("\u{000B}"))
+        #expect(!VoicePathSeam.blankScalars.contains("\u{3000}"))
+    }
+
+    @Test func asrKeepsTheHeardGenerationAndDropsAReplacement() {
+        #expect(VoicePathSeam.admitASR(transcript: " open the calculator ", ownedGeneration: 4, activeGeneration: 4, cancelled: false) == .proceed("open the calculator"))
+        #expect(VoicePathSeam.admitASR(transcript: "open the calculator", ownedGeneration: 4, activeGeneration: 5, cancelled: false) == .drop(.superseded))
+        #expect(VoicePathSeam.admitASR(transcript: "open the calculator", ownedGeneration: 4, activeGeneration: 4, cancelled: true) == .drop(.cancelled))
+        #expect(VoicePathSeam.admitASR(transcript: " \t\n\r\u{00A0}", ownedGeneration: 4, activeGeneration: 4, cancelled: false) == .drop(.empty))
+        #expect(VoicePathSeam.admitASR(transcript: "", ownedGeneration: 4, activeGeneration: 5, cancelled: true) == .drop(.cancelled))
+    }
+
+    @Test func asrStripsControlsAndKeepsAZeroWidthSpace() {
+        let zwsp = "\u{200B}"
+        #expect(VoicePathSeam.admitASR(transcript: zwsp, ownedGeneration: 1, activeGeneration: 1, cancelled: false) == .proceed(zwsp))
+        #expect(VoicePathSeam.admitASR(transcript: " \(zwsp) ", ownedGeneration: 1, activeGeneration: 1, cancelled: false) == .proceed(zwsp))
+        #expect(VoicePathSeam.admitASR(transcript: "\u{0007}open\u{000B} it\u{007F}", ownedGeneration: 1, activeGeneration: 1, cancelled: false) == .proceed("open it"))
+        #expect(VoicePathSeam.admitASR(transcript: "\u{3000}hello", ownedGeneration: 1, activeGeneration: 1, cancelled: false) == .proceed("\u{3000}hello"))
+        #expect(VoicePathSeam.admitASR(transcript: "\u{00A0}hello\u{00A0}", ownedGeneration: 1, activeGeneration: 1, cancelled: false) == .proceed("hello"))
+        #expect(VoicePathSeam.generationIsLive(owned: 2, active: 2, cancelled: false))
+        #expect(!VoicePathSeam.generationIsLive(owned: 2, active: 3, cancelled: false))
+        #expect(!VoicePathSeam.generationIsLive(owned: 2, active: 2, cancelled: true))
+    }
+
+    @Test func asrCutsARunawayTranscriptAtTheStageLimit() {
+        let long = String(repeating: "a", count: VoicePathSeam.asrLimit + 25)
+        let decision = VoicePathSeam.admitASR(transcript: long, ownedGeneration: 1, activeGeneration: 1, cancelled: false)
+        #expect(decision == .proceed(String(repeating: "a", count: VoicePathSeam.asrLimit)))
+        let scanned = String(repeating: "b", count: VoicePathSeam.scanCap + 10)
+        let cut = VoicePathSeam.cleaned(scanned, limit: VoicePathSeam.asrLimit)
+        #expect(cut.count == VoicePathSeam.asrLimit)
+    }
+
+    @Test func modelTextReachesSpeechOnlyForTheLiveTurn() {
+        #expect(VoicePathSeam.admitModel(text: " The capital is Lisbon. ", ownedTurn: turn, activeTurn: turn, cancelled: false) == .proceed("The capital is Lisbon."))
+        #expect(VoicePathSeam.admitModel(text: "The capital is Lisbon.", ownedTurn: turn, activeTurn: other, cancelled: false) == .drop(.superseded))
+        #expect(VoicePathSeam.admitModel(text: "The capital is Lisbon.", ownedTurn: turn, activeTurn: nil, cancelled: false) == .proceed("The capital is Lisbon."))
+        #expect(VoicePathSeam.admitModel(text: "The capital is Lisbon.", ownedTurn: turn, activeTurn: turn, cancelled: true) == .drop(.cancelled))
+        #expect(VoicePathSeam.admitModel(text: "\u{0007}", ownedTurn: turn, activeTurn: turn, cancelled: false) == .drop(.empty))
+        #expect(VoicePathSeam.turnIsLive(ownedTurn: turn, activeTurn: turn, cancelled: false))
+        #expect(VoicePathSeam.turnIsLive(ownedTurn: turn, activeTurn: nil, cancelled: false))
+        #expect(!VoicePathSeam.turnIsLive(ownedTurn: turn, activeTurn: other, cancelled: false))
+        #expect(!VoicePathSeam.turnIsLive(ownedTurn: turn, activeTurn: turn, cancelled: true))
+    }
+
+    @Test func ttsQueuesOnlyTheCurrentEpochAndRefusesALateCommit() {
+        #expect(VoicePathSeam.admitTTS(text: " Ready. ", ownedEpoch: 3, activeEpoch: 3, cancelled: false) == .proceed("Ready."))
+        #expect(VoicePathSeam.admitTTS(text: "Ready.", ownedEpoch: 3, activeEpoch: 4, cancelled: false) == .drop(.superseded))
+        #expect(VoicePathSeam.admitTTS(text: "Ready.", ownedEpoch: 3, activeEpoch: 3, cancelled: true) == .drop(.cancelled))
+        #expect(VoicePathSeam.admitTTS(text: " \n", ownedEpoch: 0, activeEpoch: 0, cancelled: false) == .drop(.empty))
+        #expect(VoicePathSeam.ttsMayCommit(ownedEpoch: 3, activeEpoch: 3, cancelled: false))
+        #expect(!VoicePathSeam.ttsMayCommit(ownedEpoch: 3, activeEpoch: 4, cancelled: false))
+        #expect(!VoicePathSeam.ttsMayCommit(ownedEpoch: 3, activeEpoch: 3, cancelled: true))
+        #expect(VoicePathSeam.epochIsLive(owned: 0, active: 0, cancelled: false))
+    }
+
+    @Test func aStopAndItsFlushStayOnTheSessionThatClaimedThem() {
+        #expect(VoicePathSeam.mayStopCapture(ownedSession: 7, activeSession: 7))
+        #expect(!VoicePathSeam.mayStopCapture(ownedSession: 7, activeSession: 8))
+        #expect(VoicePathSeam.mayFlushSTT(ownedGeneration: 7, activeGeneration: 7, alreadyFlushed: false))
+        #expect(!VoicePathSeam.mayFlushSTT(ownedGeneration: 7, activeGeneration: 8, alreadyFlushed: false))
+        #expect(!VoicePathSeam.mayFlushSTT(ownedGeneration: 7, activeGeneration: 7, alreadyFlushed: true))
+        #expect(!VoicePathSeam.mayFlushSTT(ownedGeneration: 0, activeGeneration: 0, alreadyFlushed: false))
+    }
+}
