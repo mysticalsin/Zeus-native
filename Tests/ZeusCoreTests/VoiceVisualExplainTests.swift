@@ -56,6 +56,63 @@ import Testing
         #expect(fallback.phrases[0].text.contains("magnets"))
     }
 
+    /// The live overlay is TalkDraw: ring, arrow, ink, and card, at most six marks.
+    /// Chart, image, and the 3D kinds become the single Question card. Speech follows the
+    /// cue kind, so a point draws a ring and does not set speaksWhileDrawing.
+    @Test func everyKindProjectsOntoTheLiveTalkDrawShapesOrAQuestionCard() throws {
+        let speechKinds: Set<VoiceVisualKind> = [.ring, .arrow, .path, .label, .card]
+        for kind in VoiceVisualKind.allCases {
+            let turned = try plan(kind)
+            #expect(turned.usedModelDraft)
+            #expect(turned.speaksWhileDrawing == speechKinds.contains(kind))
+            #expect(turned.overlay.screen == 1)
+            #expect(turned.overlay.marks.count == 1)
+            #expect(turned.overlay.marks.count <= TalkDraw.maxMarks)
+            let mark = turned.overlay.marks[0]
+            switch kind {
+            case .point, .ring, .frame, .highlight:
+                #expect(shapeName(mark) == "ring")
+            case .arrow, .connector:
+                #expect(shapeName(mark) == "arrow")
+            case .path, .underline:
+                #expect(shapeName(mark) == "ink")
+            case .label, .badge, .pill, .card:
+                #expect(shapeName(mark) == "card")
+                #expect(cardText(mark) != "Question")
+            case .chart, .image, .box, .sphere, .cylinder, .cone, .plane:
+                #expect(shapeName(mark) == "card")
+                #expect(cardText(mark) == "Question")
+            }
+        }
+        let ring = VoiceVisualKindCatalog.event(VoiceVisualKindCatalog.sample(.ring), sequence: 0)
+        let chart = VoiceVisualKindCatalog.event(VoiceVisualKindCatalog.sample(.chart), sequence: 1)
+        let mixed = "[\(try VoiceVisualEncoder.json(ring)),\(try VoiceVisualEncoder.json(chart))]"
+        let beside = try #require(VoiceVisualExplainRouter.plan(utterance: "explain magnets", modelJSON: mixed))
+        #expect(beside.speaksWhileDrawing)
+        #expect(beside.overlay.marks.count == 1)
+        #expect(shapeName(beside.overlay.marks[0]) == "ring")
+    }
+
+    private func plan(_ kind: VoiceVisualKind) throws -> VoiceVisualExplainTurn {
+        let event = VoiceVisualKindCatalog.event(VoiceVisualKindCatalog.sample(kind))
+        let draft = "[\(try VoiceVisualEncoder.json(event))]"
+        return try #require(VoiceVisualExplainRouter.plan(utterance: "explain magnets", modelJSON: draft))
+    }
+
+    private func shapeName(_ mark: TalkDraw.Mark) -> String {
+        switch mark.shape {
+        case .ring: "ring"
+        case .arrow: "arrow"
+        case .ink: "ink"
+        case .card: "card"
+        }
+    }
+
+    private func cardText(_ mark: TalkDraw.Mark) -> String {
+        if case .card(_, let text) = mark.shape { return text }
+        return ""
+    }
+
     private func kinds(in turn: VoiceVisualExplainTurn) -> Set<VoiceVisualKind> {
         Set(turn.events.flatMap { event in
             event.cue?.ops.compactMap { op -> VoiceVisualKind? in

@@ -9567,6 +9567,26 @@
       }
     },
     {
+      "id": "REG-1417",
+      "failure": "The voice-visual inventory described a generic outline and left the live ExplainDrawPlan cards uncounted, so a new card or a dropped TalkDraw kind could drift from the note.",
+      "features": ["F09"],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_voice_visual_inventory.py",
+        "function": "test_inventory_matches_live_explain_draw_plans"
+      }
+    },
+    {
+      "id": "REG-1418",
+      "failure": "A t89u kind the live overlay cannot draw was projected as if it were a TalkDraw shape, or a point set speaksWhileDrawing because its ring mark was confused with a ring kind.",
+      "features": ["F09"],
+      "check": "portable-voice-visual",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceVisualExplainTests.swift",
+        "function": "everyKindProjectsOntoTheLiveTalkDrawShapesOrAQuestionCard"
+      }
+    },
+    {
       "id": "REG-1150",
       "failure": "A Roadster explanation could not show a ramp jump as a ballistic arc distinct from a hypothetical hover, or a follow-up could rebuild the scene instead of scaling the upward arrow. The fixture clock now admits those marks in speech order and the patch keeps every other object.",
       "features": ["F09"],
