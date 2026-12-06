@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1420",
+      "failure": "The HeyClicky-like matrix could treat a supplied recording id as a measured pass or a match. The composer outline and cue onset had no named budget, and a late cue could be called on time.",
+      "features": ["F09"],
+      "check": "portable-voice-visual",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/HeyClickyParityTests.swift",
+        "function": "theParityHarnessRefusesAMeasuredPassWithoutARecording"
+      }
     }
   ]
 }

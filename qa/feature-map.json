@@ -719,7 +719,7 @@
       "kind": "portable",
       "tier": "contract",
       "group": "voice-visual",
-      "scope": "t89u visual-scene JSON, validator, and reducer, plus a sample fake clock. No overlay, no TTS, no capture, no reference-recording parity."
+      "scope": "t89u visual-scene JSON, validator, and reducer, plus a sample fake clock, the HeyClicky-like master matrix, proposed fixture budgets, and a parity harness. The harness cannot report a measured pass. No overlay, no TTS, no capture, no reference-recording parity."
     },
     {
       "id": "portable-roadster-visuals",
@@ -3570,6 +3570,29 @@
             {
               "file": "Tests/ZeusCoreTests/VoiceVisualExplainTests.swift",
               "function": "aModelDraftBecomesTheSceneAndGroundingReplacesItsTarget"
+            }
+          ]
+        },
+        {
+          "id": "F09.heyclicky-parity",
+          "check": "portable-voice-visual",
+          "acceptance": "The HeyClicky master matrix names proposed fixture budgets for composer edge offset, cue onset, and the short overlay mark cap. The parity harness scores the VoiceVisual composer hook and the Roadster fixture clock against those proposals. A phrase start is inside the onset budget. A sample past the cue window stays late. A cancelled generation drops the cue. The Roadster hook is not clipped to the six-mark overlay cap. Soft Digests, menu-bar item 754, Cap3, Metis, and invent remasure stay held. Reference status stays unmeasured, and measuredPass stays false, including when a recording id is supplied. This does not play audio, draw a window, or compare a HeyClicky recording.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/HeyClickyParityTests.swift",
+              "function": "theParityHarnessRefusesAMeasuredPassWithoutARecording"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/HeyClickyParityTests.swift",
+              "function": "aPhraseStartIsInsideTheOnsetBudgetAndALateSampleStaysLate"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/HeyClickyParityTests.swift",
+              "function": "theRoadsterHookIsNotClippedToTheShortOverlayCap"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/HeyClickyParityTests.swift",
+              "function": "theMasterMatrixKeepsEveryReferenceUnmeasured"
             }
           ]
         },
