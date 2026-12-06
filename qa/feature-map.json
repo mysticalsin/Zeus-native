@@ -729,6 +729,13 @@
       "scope": "Section 13 visual rules, a general ExplainSceneBuilder for arbitrary explanation requests, and Roadster fixture A as the golden regression. The builder and the fixture share ExplainScenePlayer and the same path, arrow, card, and highlight primitives. No new geometry kind, no TalkDraw fork, no URL fetch, no live provider, no SceneKit, no capture, and no hardware frame-time claim."
     },
     {
+      "id": "portable-whiteboard-overlay",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "whiteboard-overlay",
+      "scope": "Glass whiteboard session: clear board fill, click-through except ink and the tool chip, reference tools, arc-length reveal, reduced motion, undo, persistence, and the overlay-local projection handed to the explanation scene. Passive highlight, note, label, badge, and pill fills do not take a click. Empty glass is not an accessibility target; the chip is. A press on empty glass is tracked from a local or a global monitor and does not enter drawing until the pointer travels. No native window, capture, speech clock, or device acceptance."
+    },
+    {
       "id": "native-ExplanationAudioTests",
       "kind": "native-fixture",
       "tier": "native-integration",
@@ -5604,6 +5611,33 @@
             {
               "file": "Tests/ZeusCoreTests/ExplainSceneBuilderTests.swift",
               "function": "anArbitraryRequestBuildsTheSamePrimitivesAsTheRoadsterFixture"
+            }
+          ]
+        },
+        {
+          "id": "F09.whiteboard-overlay",
+          "check": "portable-whiteboard-overlay",
+          "acceptance": "Empty glass stays click-through while a capturing tool is armed. Mouse-down on that glass, from a local or a global monitor, does not enter drawing or accept clicks until the pointer travels into a stroke. A click that does not move leaves the glass armed and click-through. Text still places on mouse-up. Passive highlight, note, label, badge, and pill fills do not take the click. The tool chip stays an accessibility target while empty glass does not.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/WhiteboardOverlayTests.swift",
+              "function": "glassBoardHasNoFillAndEmptySpacePassesClicks"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WhiteboardOverlayTests.swift",
+              "function": "emptyGlassMouseDownWhileArmedStaysClickThroughUntilTheStrokeMoves"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WhiteboardOverlayTests.swift",
+              "function": "passiveBadgeAndPillDoNotCapture"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WhiteboardOverlayTests.swift",
+              "function": "chipStaysReachableWhileEmptyGlassDoesNot"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WhiteboardOverlayTests.swift",
+              "function": "emptyGlassPressIsTrackedFromEitherMonitor"
             }
           ]
         }

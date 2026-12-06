@@ -9575,6 +9575,46 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1104",
+      "failure": "Mouse-down on empty glass while a capturing whiteboard tool was armed entered drawing and stopped ignoring the mouse until the overlay was hidden or disarmed.",
+      "features": ["F09"],
+      "check": "portable-whiteboard-overlay",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WhiteboardOverlayTests.swift",
+        "function": "emptyGlassMouseDownWhileArmedStaysClickThroughUntilTheStrokeMoves"
+      }
+    },
+    {
+      "id": "REG-1151",
+      "failure": "A passive badge or pill took the click, so explain-draw text on the glass blocked the desktop.",
+      "features": ["F09"],
+      "check": "portable-whiteboard-overlay",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WhiteboardOverlayTests.swift",
+        "function": "passiveBadgeAndPillDoNotCapture"
+      }
+    },
+    {
+      "id": "REG-1152",
+      "failure": "VoiceOver lost the tool chip whenever empty glass ignored the mouse.",
+      "features": ["F09"],
+      "check": "portable-whiteboard-overlay",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WhiteboardOverlayTests.swift",
+        "function": "chipStaysReachableWhileEmptyGlassDoesNot"
+      }
+    },
+    {
+      "id": "REG-1153",
+      "failure": "An empty-glass stroke was recorded only from the global monitor, so a click that landed on another Zeus window behind the glass never started a stroke.",
+      "features": ["F09"],
+      "check": "portable-whiteboard-overlay",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WhiteboardOverlayTests.swift",
+        "function": "emptyGlassPressIsTrackedFromEitherMonitor"
+      }
     }
   ]
 }

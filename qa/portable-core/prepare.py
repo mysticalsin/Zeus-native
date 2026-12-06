@@ -62,6 +62,12 @@ GROUPS = {
              "Explanation/RoadsterFixture.swift", "Explanation/ExplainSceneBuilder.swift"),
         tests("RoadsterFixtureTests", "VisualPrimitiveRendererTests", "ExplainSceneBuilderTests"),
     ),
+    "whiteboard-overlay": (
+        core("Whiteboard/WhiteboardOverlayGeometry.swift", "Whiteboard/WhiteboardOverlayMotion.swift",
+             "Whiteboard/WhiteboardOverlayModel.swift", "Whiteboard/WhiteboardOverlaySession.swift",
+             "Whiteboard/WhiteboardHostTools.swift", "Whiteboard/WhiteboardExplanationDraft.swift"),
+        tests("WhiteboardOverlayTests"),
+    ),
     "socket-safety": (
         core("UnixSocket.swift", "PeerCredentials.swift", "PeerSigning.swift", "PeerBinaryRule.swift", "ZeusPaths.swift"),
         tests("UnixSocketSafetyTests", "PeerCredentialsTests", "PeerBinaryRuleTests", "PollingWait"),
