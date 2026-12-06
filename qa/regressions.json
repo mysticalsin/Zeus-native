@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1417",
+      "failure": "Music and the last four icons did not wear Home's gray pill, and Calendar, Music, To-do and Weather were not the trailing icons of the one top-bar section.",
+      "features": ["F12"],
+      "check": "portable-top-bar-section",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/TopBarSectionTests.swift",
+        "function": "musicAndTheLastFourUseHomesGrayPill"
+      }
     }
   ]
 }

@@ -246,6 +246,12 @@ GROUPS = {
         core("MenuBar/MenuBarMeters.swift", "TopBar/MachineGlance.swift"),
         tests("MachineGlanceTests"),
     ),
+    # Foundation only. One top-bar section: order, distinct leading marks, full-bar spacing,
+    # one click-grow, and the Home bar drop. No window, icon render, or notch.
+    "top-bar-section": (
+        core("TopBar/TopBarSection.swift"),
+        tests("TopBarSectionTests"),
+    ),
     # Foundation only. The desk decides per-display level and shade. It does not read a screen.
     "display-desk": (
         core("TopBar/DisplayDesk.swift"),

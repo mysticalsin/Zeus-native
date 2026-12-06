@@ -619,9 +619,16 @@ final class NotchController {
             let barHeight = max(footprint.layoutSize.height, 30)
             let size: CGSize
             if topBar != nil {
+                let home = topBar?.selectedTab == .home
+                let drop = NotchView.resolvedHomeBarDrop(screenHeight: screen.frame.height,
+                                                         notchHeight: footprint.layoutSize.height,
+                                                         hasApproval: model.approval != nil,
+                                                         extra: model.approval?.extraHeight ?? 0,
+                                                         home: home == true,
+                                                         homeStrip: topBar?.homeExtraHeight ?? 0)
                 size = NotchView.topBarPanelSize(barHeight: barHeight, hasApproval: model.approval != nil,
-                                                 extra: model.approval?.extraHeight ?? 0, home: topBar?.selectedTab == .home,
-                                                 homeStrip: topBar?.homeExtraHeight ?? 0)
+                                                 extra: model.approval?.extraHeight ?? 0, home: home == true,
+                                                 homeStrip: topBar?.homeExtraHeight ?? 0, homeBarDrop: drop)
             } else {
                 let rows = CGFloat(max(model.sessions.count, 1))
                 size = CGSize(width: 560, height: barHeight + 34 + rows * 62 + (model.approval != nil ? 110 : 0))

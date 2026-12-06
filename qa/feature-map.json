@@ -432,6 +432,13 @@
       "scope": "CPU, memory and battery rows taken from a meter reading. No live sample, graph, GPU, fan or network."
     },
     {
+      "id": "portable-top-bar-section",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "top-bar-section",
+      "scope": "One open top-bar section: Calendar, Music, To-do and Weather on the right, distinct leading marks, icons across the bar, one click-grow, and the Home bar about 2% under a housing. No window, icon render, or device."
+    },
+    {
       "id": "portable-display-desk",
       "kind": "portable",
       "tier": "contract",
@@ -7973,6 +7980,45 @@
             {
               "file": "Tests/ZeusCoreTests/AgentChoiceDismissTests.swift",
               "function": "anotherSessionsChoiceLeavesThisPopupUp"
+            }
+          ]
+        },
+        {
+          "id": "F12.top-bar-section",
+          "check": "portable-top-bar-section",
+          "acceptance": "The open top bar is one section. Calendar, Music, To-do and Weather are the last four icons. Leading marks are not lookalike logos. Every icon keeps a place and the row spans the bar. Every icon uses one click-grow that stays at or above rest. Music and those four use Home's gray pill. On a housing the Home bar sits about 2% of the screen lower, and a display without one does not move.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/TopBarSectionTests.swift",
+              "function": "calendarMusicTodoAndWeatherSitOnTheRight"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TopBarSectionTests.swift",
+              "function": "selectingMusicKeepsTheLeadingTabs"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TopBarSectionTests.swift",
+              "function": "theFirstLogosAreNotLookalikes"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TopBarSectionTests.swift",
+              "function": "iconsSpanTheFullBarWithoutDroppingAny"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TopBarSectionTests.swift",
+              "function": "everyIconUsesTheSameClickGrow"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TopBarSectionTests.swift",
+              "function": "musicAndTheLastFourUseHomesGrayPill"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TopBarSectionTests.swift",
+              "function": "theHomeBarSitsAboutTwoPercentUnderTheNotch"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TopBarSectionTests.swift",
+              "function": "aMissingScreenDoesNotMoveTheHomeBar"
             }
           ]
         }

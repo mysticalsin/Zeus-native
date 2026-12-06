@@ -145,4 +145,13 @@ struct GlanceTopBarTests {
         #expect(GlanceTopBar.bloomRim >= 8 && GlanceTopBar.bloomRim <= 10)
         #expect(GlanceTopBar.bloomDuration <= 0.4)
     }
+
+    /// The Home bar's drop uses the same row, window and page heights as this table.
+    @Test func homeBarPlacementMatchesTheGlanceRow() {
+        #expect(HomeBarPlacement.tabRowTop == Double(GlanceTopBar.tabRowTop))
+        #expect(HomeBarPlacement.windowHeight == Double(GlanceTopBar.windowHeight))
+        #expect(HomeBarPlacement.homeBody == Double(GlanceTopBar.bodyHeight(home: true)))
+        #expect(HomeBarPlacement.tallBody == Double(GlanceTopBar.bodyHeight(home: false)))
+        #expect(TopBarSection.barLimit == Double(GlanceTopBar.bodyWidth))
+    }
 }
