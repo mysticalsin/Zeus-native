@@ -36,8 +36,9 @@ public struct CueScheduleEntry: Equatable, Sendable {
 ///
 /// Named `ExplainCueScheduler` so it does not redeclare Speech `CueScheduler` from #948.
 /// That speech scheduler stays unchanged. Word anchors use a matching mark when one was
-/// supplied. A word anchor without a mark falls back to the phrase start and is labeled
-/// `.phrase`, never a guessed words-per-minute time. `staticFallback` places every cue at zero.
+/// supplied. Pass 2 hands caller-supplied marks in through this same map. A word anchor
+/// without a mark falls back to the phrase start and is labeled `.phrase`, never a guessed
+/// words-per-minute time. `staticFallback` places every cue at zero.
 public enum ExplainCueScheduler {
     public static let stubNote = PlaybackClockStub.note
 

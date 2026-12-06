@@ -352,28 +352,39 @@ public enum ExplainSceneBuilder {
     }
 }
 
-/// Admits any explanation plan on the stub playback clock. The Roadster golden events are one plan.
+/// Admits any explanation plan on the playback clock. The Roadster golden events are one plan.
+/// An empty `liveMarks` map keeps the plan's fixture word times. Pass 2 replaces a chunk
+/// only when the caller supplies a complete mark set for that chunk.
 public struct ExplainScenePlayer: Equatable, Sendable {
     public var plan: ExplainScenePlan
     public var clock: FixturePlaybackClock
     public var reduceMotion: Bool
     public var staticFallback: Bool
+    public var liveMarks: [String: [ExplanationAlignmentMark]]
     public private(set) var interruptedAt: Double?
 
     public init(plan: ExplainScenePlan, clock: FixturePlaybackClock = .init(), reduceMotion: Bool = false,
-                staticFallback: Bool = false) {
+                staticFallback: Bool = false, liveMarks: [String: [ExplanationAlignmentMark]] = [:]) {
         self.plan = plan
         self.clock = clock
         self.reduceMotion = reduceMotion
         self.staticFallback = staticFallback
+        self.liveMarks = liveMarks
     }
 
     public mutating func interrupt() {
         if interruptedAt == nil { interruptedAt = clock.sample.presentationTime }
     }
 
+    public func liveAlignment() -> PlaybackClockLiveAlignment.Report {
+        PlaybackClockLiveAlignment.apply(fixture: plan.alignment, live: liveMarks,
+                                         events: plan.events, phrases: plan.phrases).report
+    }
+
     public func schedule() throws -> [CueScheduleEntry] {
-        try ExplainCueScheduler.schedule(events: plan.events, phrases: plan.phrases, alignment: plan.alignment,
+        let alignment = PlaybackClockLiveAlignment.apply(fixture: plan.alignment, live: liveMarks,
+                                                         events: plan.events, phrases: plan.phrases).alignment
+        return try ExplainCueScheduler.schedule(events: plan.events, phrases: plan.phrases, alignment: alignment,
                                  staticFallback: staticFallback)
     }
 
