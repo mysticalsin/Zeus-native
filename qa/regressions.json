@@ -9567,6 +9567,16 @@
       }
     },
     {
+      "id": "REG-1417",
+      "failure": "Alert and notification cards cut their title and body to one line, and the Claude Code Failed card put Accept on the same row as the reason, so the words and the button were clipped.",
+      "features": ["F09"],
+      "check": "portable-alert-card-fit",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AlertCardFitTests.swift",
+        "function": "aClaudeCodeFailedCardShowsTheWholeReasonAndKeepsAcceptInsideTheWindow"
+      }
+    },
+    {
       "id": "REG-1150",
       "failure": "A Roadster explanation could not show a ramp jump as a ballistic arc distinct from a hypothetical hover, or a follow-up could rebuild the scene instead of scaling the upward arrow. The fixture clock now admits those marks in speech order and the patch keeps every other object.",
       "features": ["F09"],

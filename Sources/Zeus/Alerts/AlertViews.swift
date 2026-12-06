@@ -100,30 +100,39 @@ struct AlertCapsule: View {
     private var showActions: Bool { hovered && isFront }
     private var accent: Color { AppIconCache.shared.entry(for: item.appID).accent }
     private var radius: CGFloat { settledLook ? 22 : 10 }
-    private var height: CGFloat { settledLook ? (showActions ? Self.actionHeight : Self.restHeight) : Self.notchHeight }
+    private var shownTitle: String { item.title.isEmpty ? item.appName : item.title }
+    private var actionTitles: [String] {
+        var titles: [String] = []
+        if AlertReply.supportsReply(item) { titles.append("Reply") }
+        titles.append(contentsOf: ["Open", "Snooze", "Clear"])
+        return titles
+    }
+    /// The lines and the button rows the card draws. The frame is this height, so the text and the buttons stay inside it.
+    private var fit: AlertCardFit.Capsule {
+        AlertCardFit.capsule(title: shownTitle, body: item.body, actionTitles: actionTitles, showActions: showActions)
+    }
+    private var height: CGFloat { settledLook ? CGFloat(fit.height) : Self.notchHeight }
 
     var body: some View {
-        VStack(spacing: 8) {
-            HStack(spacing: 10) {
-                AlertAppIcon(bundleID: item.appID, size: 30)
+        VStack(alignment: .leading, spacing: CGFloat(AlertCardFit.actionGap)) {
+            HStack(alignment: .top, spacing: CGFloat(AlertCardFit.iconGap)) {
+                AlertAppIcon(bundleID: item.appID, size: CGFloat(AlertCardFit.iconSize))
                     .modifier(Stagger(index: 0, on: settledLook, reduceMotion: reduceMotion))
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(item.title.isEmpty ? item.appName : item.title)
-                        .font(TopBarStyle.label(12.5, .semibold)).foregroundStyle(Theme.cloudPrimary).lineLimit(1)
+                    fitted(fit.titleLines, font: TopBarStyle.label(12.5, .semibold), color: Theme.cloudPrimary, line: AlertCardFit.titleLineHeight)
                         .modifier(Stagger(index: 1, on: settledLook, reduceMotion: reduceMotion))
-                    Text(item.body)
-                        .font(TopBarStyle.label(11.5, .regular)).foregroundStyle(Theme.cloudSecondary).lineLimit(1)
+                    fitted(fit.bodyLines, font: TopBarStyle.label(11.5, .regular), color: Theme.cloudSecondary, line: AlertCardFit.bodyLineHeight)
                         .modifier(Stagger(index: 2, on: settledLook, reduceMotion: reduceMotion))
                 }
-                Spacer(minLength: 4)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 badges.modifier(Stagger(index: 2, on: settledLook, reduceMotion: reduceMotion))
             }
             if showActions {
-                actionRow.transition(.opacity)
+                actionRows.transition(.opacity)
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.top, showActions ? 12 : 0)
+        .padding(.horizontal, CGFloat(AlertCardFit.capsulePaddingX))
+        .padding(.vertical, CGFloat(showActions ? AlertCardFit.capsulePaddingY : AlertCardFit.capsulePaddingYRest))
         .frame(width: settledLook ? Self.width : Self.notchWidth, height: height, alignment: showActions ? .top : .center)
         .clipped()
         .alertGlass(accent: accent, radius: radius, lifted: showActions)
@@ -167,16 +176,45 @@ struct AlertCapsule: View {
         }
     }
 
-    private var actionRow: some View {
-        HStack(spacing: 6) {
-            if AlertReply.supportsReply(item) {
-                AlertActionButton(title: "Reply", symbol: "arrowshape.turn.up.left.fill", tint: accent) { actions.reply(item.id) }
+    private func fitted(_ lines: [String], font: Font, color: Color, line: Double) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(lines.enumerated()), id: \.offset) { _, lineText in
+                Text(lineText)
+                    .font(font)
+                    .foregroundStyle(color)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .frame(maxWidth: .infinity, minHeight: CGFloat(line), maxHeight: CGFloat(line), alignment: .leading)
             }
+        }
+    }
+
+    /// One row of buttons per `fit.buttonRows`. A title that does not fit starts the next row at full width.
+    private var actionRows: some View {
+        VStack(alignment: .leading, spacing: CGFloat(AlertCardFit.buttonRowGap)) {
+            ForEach(Array(fit.buttonRows.enumerated()), id: \.offset) { _, row in
+                HStack(spacing: CGFloat(AlertCardFit.buttonGap)) {
+                    ForEach(row, id: \.self) { title in
+                        actionButton(title)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .frame(minHeight: CGFloat(AlertCardFit.actionRowHeight))
+            }
+        }
+    }
+
+    @ViewBuilder private func actionButton(_ title: String) -> some View {
+        switch title {
+        case "Reply":
+            AlertActionButton(title: "Reply", symbol: "arrowshape.turn.up.left.fill", tint: accent) { actions.reply(item.id) }
+        case "Open":
             AlertActionButton(title: "Open", symbol: "arrow.up.forward.app.fill", tint: accent) { actions.open(item.id) }
+        case "Snooze":
             AlertActionButton(title: "Snooze", symbol: "moon.zzz.fill", tint: nil) { actions.snooze(item.id) }
+        default:
             AlertActionButton(title: "Clear", symbol: "xmark", tint: nil) { actions.dismiss(item.id) }
                 .keyboardShortcut(.cancelAction)
-            Spacer(minLength: 0)
         }
     }
 
@@ -189,8 +227,8 @@ struct AlertCapsule: View {
                 .frame(width: Self.width * 2, height: Self.width * 2)
                 .rotationEffect(.degrees(sweep * 360))
                 .opacity(1 - 0.9 * sweep)
-                .frame(width: Self.width, height: Self.restHeight)
-                .mask { shape.strokeBorder(lineWidth: 1.5).frame(width: Self.width, height: Self.restHeight) }
+                .frame(width: Self.width, height: CGFloat(fit.height))
+                .mask { shape.strokeBorder(lineWidth: 1.5).frame(width: Self.width, height: CGFloat(fit.height)) }
         }
     }
 
@@ -238,6 +276,8 @@ struct AlertActionButton: View {
                 .labelStyle(.titleAndIcon)
                 .font(TopBarStyle.label(10.5, .semibold))
                 .foregroundStyle(tint == nil ? Theme.cloudSecondary : Theme.cloudPrimary)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
                 .padding(.horizontal, 9).frame(height: 24)
                 .background(Capsule().fill((tint ?? Color.white).opacity(tint == nil ? 0.07 : 0.26)))
         }

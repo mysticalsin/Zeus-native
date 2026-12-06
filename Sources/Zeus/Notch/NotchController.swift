@@ -1067,8 +1067,19 @@ final class NotchController {
     /// Where the line sits, in screen coordinates: centred under the notch.
     private func notificationLineRect(_ screen: NSScreen) -> CGRect {
         let top = screen.frame.maxY - topOffset - NotchFootprintRules.closedBarHeight(footprint) - 6
-        // Room for the fanned stack and the hover actions, so the pointer stays on the capsule while it grows.
-        let height = AlertCapsule.actionHeight + 24
+        // Room for the fitted card, the fanned stack, and the hover actions, so the pointer stays on the capsule while it grows.
+        let front = model.alerts.visible.first
+        let titles = front.map { item -> [String] in
+            var names = AlertReply.supportsReply(item) ? ["Reply"] : []
+            names.append(contentsOf: ["Open", "Snooze", "Clear"])
+            return names
+        } ?? []
+        let fitted = front.map {
+            AlertCardFit.capsule(title: $0.title.isEmpty ? $0.appName : $0.title, body: $0.body,
+                                 actionTitles: titles, showActions: true)
+        }
+        let fan = CGFloat(max(0, model.alerts.visible.count - 1)) * 8
+        let height = (fitted.map { CGFloat($0.height) } ?? AlertCapsule.actionHeight) + fan + 12
         return CGRect(x: anchorFrame(screen).midX - AlertCapsule.width / 2, y: top - height, width: AlertCapsule.width, height: height)
     }
 

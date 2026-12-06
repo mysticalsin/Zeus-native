@@ -43,7 +43,9 @@ struct AgentTroubleCard: View {
     let reason: String
     let dismiss: () -> Void
 
-    static var height: CGFloat { AgentCardLayout<EmptyView>.height }
+    static func cardHeight(agent: String, project: String, reason: String, statusLabel: String) -> CGFloat {
+        AgentCardLayout<EmptyView>.cardHeight(agent: agent, project: project, summary: reason, statusLabel: statusLabel)
+    }
 
     private var cardKind: AgentCardKind { kind == .failed ? .failed : .quiet }
 

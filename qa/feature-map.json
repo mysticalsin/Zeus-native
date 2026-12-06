@@ -31,6 +31,13 @@
       "group": "agent-choice-dismiss"
     },
     {
+      "id": "portable-alert-card-fit",
+      "kind": "portable",
+      "tier": "contract",
+      "scope": "Pure layout for alert capsules, notification lines, and agent status cards. Wrapped lines stay whole, and Accept, Deny, Open, and the same buttons stay on their own row inside the notch window. No window, pointer, or notification center.",
+      "group": "alert-card-fit"
+    },
+    {
       "id": "portable-presentation",
       "kind": "portable",
       "tier": "contract",
@@ -5604,6 +5611,29 @@
             {
               "file": "Tests/ZeusCoreTests/ExplainSceneBuilderTests.swift",
               "function": "anArbitraryRequestBuildsTheSamePrimitivesAsTheRoadsterFixture"
+            }
+          ]
+        },
+        {
+          "id": "F09.alert-card-fit",
+          "check": "portable-alert-card-fit",
+          "acceptance": "An alert capsule and a Claude Code Failed card show their words as whole lines. Accept, Deny, Open, and the same buttons keep the width of their titles on a row under the words, and that row stays inside the notch window.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/AlertCardFitTests.swift",
+              "function": "aClaudeCodeFailedCardShowsTheWholeReasonAndKeepsAcceptInsideTheWindow"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AlertCardFitTests.swift",
+              "function": "aLongAlertShowsEveryWordAndKeepsTheActionRowBelowTheText"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AlertCardFitTests.swift",
+              "function": "acceptButtonsKeepTheirFullTitlesAndWrapInsteadOfShrinking"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AlertCardFitTests.swift",
+              "function": "aLongApprovalCommandKeepsAcceptInsideTheNotchWindow"
             }
           ]
         }
