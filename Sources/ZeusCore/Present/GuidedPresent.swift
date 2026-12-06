@@ -20,7 +20,9 @@ public enum GuidedPresent {
     public static func resolve(
         step: Walkthrough.Step,
         shots: [ScreenShot],
-        snapshot: AXSnapshot?
+        snapshot: AXSnapshot?,
+        words: [OCRWordBox] = [],
+        wordDisplay: CGRect? = nil
     ) -> ResolvedTarget? {
         let mapper = PresentPointMapping.mapper(from: shots)
         let wait = step.waitForClick
@@ -31,6 +33,18 @@ public enum GuidedPresent {
            let center = PresentPointMapping.screenCenter(of: element, mapper: mapper) {
             let rect = axHitRect(element: element, mapper: mapper)
             return ResolvedTarget(screenPoint: center, label: label, waitForClick: wait, hitRect: rect)
+        }
+        if let label = step.targetLabel?.trimmingCharacters(in: .whitespacesAndNewlines), !label.isEmpty,
+           let display = wordDisplay, display.width > 1, display.height > 1,
+           let hit = OCRWordPlacement.walkthroughHit(
+            label: label, words: words,
+            display: OCRRect(x: display.minX, y: display.minY, width: display.width, height: display.height)) {
+            return ResolvedTarget(
+                screenPoint: CGPoint(x: hit.centerX, y: hit.centerY),
+                label: label,
+                waitForClick: wait,
+                hitRect: CGRect(x: hit.x, y: hit.y, width: hit.width, height: hit.height)
+            )
         }
         guard let target = step.target,
               let point = PresentPointMapping.screenPoint(x: target.x, y: target.y, screen: target.screen, in: shots) else {

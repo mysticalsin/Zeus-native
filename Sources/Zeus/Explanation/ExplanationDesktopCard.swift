@@ -16,6 +16,11 @@ private final class ExplanationCardCloseButton: NSButton {
     @objc fileprivate func pressed() { onPress?() }
 }
 
+@MainActor
+enum ExplanationDesktopCardBridge {
+    static weak var card: ExplanationDesktopCard?
+}
+
 /// A desktop card for explanations that are not marks on the screen (charts, diagrams, cards, 3D)
 /// from one pointing turn. It is placed by the pure layout in ZeusCore beside, never over, what
 /// the owner pointed at; the only interactive piece is its close button, and Esc also closes it.
@@ -69,7 +74,31 @@ final class ExplanationDesktopCard {
     var ownedWindows: [NSWindow] { [cardPanel, closePanel, connectorPanel].compactMap { $0 } }
     var caption: String { model.caption }
 
+    init() {
+        ExplanationDesktopCardBridge.card = self
+        applyScreenSharePolicy(visibleInShare: Self.currentShareVisibility())
+    }
+
+    func applyScreenSharePolicy(visibleInShare: Bool) {
+        self.visibleInShare = visibleInShare
+        for window in ownedWindows {
+            ZeusWindowSharing.apply(to: window, visibleInShare: visibleInShare, surface: .zeusStandard)
+        }
+    }
+
+    private static func currentShareVisibility() -> Bool {
+        let show = SettingsStore.shared.bool(ZeusScreenSharePolicy.showInSharingKey)
+        return ZeusWindowSharing.policy(
+            showInScreenSharing: show,
+            meetingActive: MeetingState.active,
+            teleprompterSessionHidden: false
+        )
+    }
+
     isolated deinit {
+        if ExplanationDesktopCardBridge.card === self {
+            ExplanationDesktopCardBridge.card = nil
+        }
         lingerTask?.cancel()
         removeKeyMonitors()
         closeWindows()

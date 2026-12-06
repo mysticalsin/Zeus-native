@@ -7,6 +7,8 @@ final class WalkthroughController {
 
     private(set) var session: WalkthroughSession?
     private var shots: [ScreenShot] = []
+    private var words: [OCRWordBox] = []
+    private var wordDisplay: CGRect?
     private var resolved: GuidedPresent.ResolvedTarget?
     private var clickMonitors: [Any] = []
     private var escMonitors: [Any] = []
@@ -17,10 +19,13 @@ final class WalkthroughController {
 
     var isRunning: Bool { session?.state == .running }
 
-    func start(_ walkthrough: Walkthrough, screenshots: [ScreenShot]) {
+    func start(_ walkthrough: Walkthrough, screenshots: [ScreenShot], words: [OCRWordBox] = [], wordDisplay: CGRect? = nil) {
         stop()
         session = WalkthroughSession(walkthrough)
         shots = screenshots
+        self.words = words
+        self.wordDisplay = wordDisplay
+        ZeusWindowSharing.refreshFromAppState()
         let click: (NSEvent) -> Void = { _ in
             MainActor.assumeIsolated { WalkthroughController.shared.clicked(at: NSEvent.mouseLocation) }
         }
@@ -111,7 +116,7 @@ final class WalkthroughController {
         clickAdvance = nil
         guard let session, let step = session.current else { return }
         let snapshot = AXSnapshotter.shared.latest
-        resolved = GuidedPresent.resolve(step: step, shots: shots, snapshot: snapshot)
+        resolved = GuidedPresent.resolve(step: step, shots: shots, snapshot: snapshot, words: words, wordDisplay: wordDisplay)
         NSLog("[ZEUS] walkthrough: %@", session.progress)
         let cue = step.cue(progress: session.progress, found: resolved != nil)
         if let target = resolved {
@@ -143,5 +148,7 @@ final class WalkthroughController {
         buddy?.idle()
         session = nil
         resolved = nil
+        words = []
+        wordDisplay = nil
     }
 }
