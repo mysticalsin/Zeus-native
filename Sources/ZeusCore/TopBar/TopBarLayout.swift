@@ -98,8 +98,8 @@ public struct TopBarLayout: Codable, Equatable, Sendable {
     /// Home, Chat, Alerts, Clipboard, Shelf, then Zeus To-do and Murmure.
     public static let glanceSeven: [TopBarTab] = [.home, .chat, .notifications, .clipboard, .shelf, .todo, .dictation]
     /// Primary row: Home, Tiling, Agents, Chat, Alerts, Clipboard, Shelf, Murmure, Teleprompter,
-    /// Insomnia, Polyglot, Recordly and Scribe. Today/Music/Calendar/To-do/Weather join the same
-    /// top-bar capsule when omitted here, so the checklist glyph is not duplicated in the row.
+    /// Insomnia, Polyglot, Recordly and Scribe. Today, then Calendar, Music, To-do and Weather,
+    /// join the same capsule on the right when omitted here, so the checklist is not duplicated.
     public static let defaultRow: [TopBarTab] = [
         .home, .tiling, .agents, .chat, .notifications, .clipboard, .shelf, .dictation,
         .teleprompter, .insomnia, .polyglot, .recordly, .scribe,

@@ -7975,6 +7975,49 @@
               "function": "anotherSessionsChoiceLeavesThisPopupUp"
             }
           ]
+        },
+        {
+          "id": "F12.icon-strip",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "The open notch is one capsule. Calendar, Music, To-do and Weather sit on the right, the icons are monochrome system symbols rather than lookalike logos, and equal gaps fill the bar. Every icon, including those four, grows by the same amount on click. On a hardware notch the capsule, including Home, drops about 2% of the display height, and an approval still ends at the notch window. Music and the last four daily pages use Home's selected card without clipping the page or wrapping Home a second time.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/TopBarIconStripTests.swift",
+              "function": "calendarMusicTodoAndWeatherTrailTheStrip"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TopBarIconStripTests.swift",
+              "function": "iconsSpanTheOpenBarWithEqualGaps"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TopBarIconStripTests.swift",
+              "function": "everyIconGrowsOnClickByTheSameAmount"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TopBarIconStripTests.swift",
+              "function": "theStripUsesSystemSymbolsNotLookalikeLogos"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TopBarIconStripTests.swift",
+              "function": "aFittingProbeStaysCompactAndATightBarKeepsTheLastIconInside"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/OpenPanelFitTests.swift",
+              "function": "theOpenCapsuleDropsTwoPercentBelowAHardwareNotch"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/OpenPanelFitTests.swift",
+              "function": "anApprovalStillFitsTheNotchWindow"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/OpenPanelFitTests.swift",
+              "function": "aNotchlessDisplayAndAMissingHeightDoNotDropTheCapsule"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/OpenPanelFitTests.swift",
+              "function": "musicAndTheLastFourUseHomesGrayedSelection"
+            }
+          ]
         }
       ]
     },
