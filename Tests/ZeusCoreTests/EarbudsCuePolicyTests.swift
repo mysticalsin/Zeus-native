@@ -66,6 +66,18 @@ struct EarbudsCuePolicyTests {
         #expect(EarbudsCuePolicy.mayShow(show(.connected, id: "device-1"), over: .none) == true)
     }
 
+    @Test func aBlankLevelsIdDoesNotMatchTheConnectedCue() {
+        let connected = EarbudsCueOccupant.earbuds(id: "device-1", name: "Left Bud", connected: true)
+        let blanks = ["", " ", "\n", "\t", "\u{00A0}", "\u{3000}", "\u{000B}", " \n\t\u{3000}"]
+        for id in blanks {
+            #expect(EarbudsCuePolicy.mayShow(show(.levels, id: id), over: connected) == false)
+            #expect(EarbudsCuePolicyBox.mayShow(show(.levels, id: id), over: connected) == false)
+        }
+        let zero = EarbudsCueOccupant.earbuds(id: "\u{200B}device-1", name: "Left Bud", connected: true)
+        #expect(EarbudsCuePolicy.mayShow(show(.levels, id: " \u{200B}device-1 "), over: zero) == true)
+        #expect(EarbudsCuePolicy.mayShow(show(.levels, id: "\u{200B}device-1"), over: connected) == false)
+    }
+
     @Test func durationsAreFourSecondsConnectedAndThreeDisconnected() {
         #expect(EarbudsCuePolicy.duration(.connected) == 4)
         #expect(EarbudsCuePolicy.duration(.levels) == 4)

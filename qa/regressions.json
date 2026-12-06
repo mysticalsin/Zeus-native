@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1417",
+      "failure": "A blank device id published battery levels onto the top bar and could replace the connected notch cue.",
+      "features": ["F09"],
+      "check": "native-ActCanopyGuardsTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/ActCanopyGuardsTests.swift",
+        "function": "aBlankIdDoesNotPublishLevelsOrReplaceTheNotch"
+      }
     }
   ]
 }

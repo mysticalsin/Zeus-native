@@ -11,7 +11,7 @@ HeyClicky name, mark, or layout.
 - A connect over each protected cue is dropped. The occupant stays.
 - Levels stay on the connected id. After a disconnect, the next levels update is dropped.
 - A levels update for a different id is dropped.
-- A blank id is dropped. An id that is only a zero-width space plus text is kept.
+- A blank id is dropped, including a levels update over the connected cue. An id that is only a zero-width space plus text is kept.
 - A presence cue that carries levels becomes a levels update. The cue's description does not include the device name.
 
 The TopBar path calls `CanopySlot.offer` before an earbud cue is shown. Pixel proof is pending on a Mac.
