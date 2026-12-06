@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1922",
+      "failure": "Sticky letters on a clear board used the same low-contrast wash as the desktop, so the note disappeared on white and on black. The ink now stays at least 4.5 against both, with a halo, and with Reduce Transparency and no halo. The board fill stays clear.",
+      "features": ["F11"],
+      "check": "portable-sticky-glass",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/StickyGlassBoardTests.swift",
+        "function": "stickyInkStaysReadableOnClearGlass"
+      }
     }
   ]
 }

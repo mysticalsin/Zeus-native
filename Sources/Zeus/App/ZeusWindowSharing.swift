@@ -86,6 +86,7 @@ enum ZeusWindowSharing {
         TilingKeySheet.shared.applyScreenSharePolicy(visibleInShare: visible)
         PolyglotCaptionBridge.shared?.applyScreenSharePolicy(visibleInShare: visible)
         TalkVisualPresenterBridge.shared?.applyScreenSharePolicy(visibleInShare: visible)
+        StickyGlassOverlay.shared.applyScreenSharePolicy(visibleInShare: visible)
     }
 
     static func refreshFromAppState(teleprompterSessionHidden: Bool = false, force: Bool = false) {

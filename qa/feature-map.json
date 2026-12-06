@@ -38,6 +38,13 @@
       "group": "presentation"
     },
     {
+      "id": "portable-sticky-glass",
+      "kind": "portable",
+      "tier": "contract",
+      "scope": "Shapes, arrows, ink, and stickies on a clear board. Sticky ink contrast is computed. No window and no display capture.",
+      "group": "sticky-glass"
+    },
+    {
       "id": "portable-explain-showcase",
       "kind": "portable",
       "tier": "contract",
@@ -7846,6 +7853,29 @@
             {
               "file": "Tests/ZeusCoreTests/PTTIndicatorTests.swift",
               "function": "theHoldReachesTheIndicatorInTheSameSample"
+            }
+          ]
+        },
+        {
+          "id": "F11.sticky-glass",
+          "check": "portable-sticky-glass",
+          "acceptance": "A rectangle, an oval, an arrow, freehand ink, and a sticky can be placed on a board whose fill stays clear. Empty glass and the empty corner of an arrow or oval do not take the pointer. A sheet that covers the screen is refused, and clearing the marks leaves that clear buffer. Sticky ink stays at least 4.5 against white and black desktops, with the halo on and with Reduce Transparency. A sticky's words stay off the spoken label. This does not open a window.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/StickyGlassBoardTests.swift",
+              "function": "stickyInkStaysReadableOnClearGlass"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/StickyGlassBoardTests.swift",
+              "function": "shapesArrowsInkAndStickiesSitOnClearGlass"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/StickyGlassBoardTests.swift",
+              "function": "emptyGlassAndEmptyStrokeCornersStayClickThrough"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/StickyGlassBoardTests.swift",
+              "function": "aFullCanvasSheetIsRefusedAndClearingLeavesTheBufferClear"
             }
           ]
         }
