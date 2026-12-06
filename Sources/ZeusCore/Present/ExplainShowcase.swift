@@ -65,12 +65,12 @@ public struct ExplainShowcase: Equatable, Sendable {
 
     /// The short line beside the bolt for the sentence that is visible at `elapsed`.
     /// A negative or non-finite time stays on the first sentence. The line is at most 40 characters.
-    public func boltCaption(at elapsed: TimeInterval) -> String {
+    public func boltCaption(at elapsed: TimeInterval, audioStarts: [TimeInterval?] = [], speechArmed: Bool = false) -> String {
         let beat: Int
         if travels {
-            beat = penFrame(at: elapsed)?.beat ?? 0
+            beat = penFrame(at: elapsed, audioStarts: audioStarts, speechArmed: speechArmed)?.beat ?? 0
         } else {
-            beat = max(schedule.revealed(at: elapsed).count - 1, 0)
+            beat = max(schedule.revealed(at: elapsed, audioStarts: audioStarts, speechArmed: speechArmed).count - 1, 0)
         }
         guard !sentences.isEmpty else { return "Here" }
         let index = min(max(beat, 0), sentences.count - 1)
@@ -79,12 +79,12 @@ public struct ExplainShowcase: Equatable, Sendable {
 
     /// Where the bolt sits at `elapsed`. A moving ask follows the pen tip. A still ask
     /// sits on the newest mark: a ring, then an arrow, then the ink, then a card.
-    public func guideBolt(at elapsed: TimeInterval) -> TalkDraw.Point? {
+    public func guideBolt(at elapsed: TimeInterval, audioStarts: [TimeInterval?] = [], speechArmed: Bool = false) -> TalkDraw.Point? {
         if travels {
-            guard let bolt = penFrame(at: elapsed)?.bolt, Self.finite(bolt) else { return nil }
+            guard let bolt = penFrame(at: elapsed, audioStarts: audioStarts, speechArmed: speechArmed)?.bolt, Self.finite(bolt) else { return nil }
             return bolt
         }
-        let shown = Set(schedule.revealed(at: elapsed))
+        let shown = Set(schedule.revealed(at: elapsed, audioStarts: audioStarts, speechArmed: speechArmed))
         let marks = draw.marks.filter { shown.contains($0.at) }
         guard let beat = marks.map(\.at).max() else { return nil }
         let atBeat = marks.filter { $0.at == beat }
@@ -130,10 +130,11 @@ public struct ExplainShowcase: Equatable, Sendable {
     /// The still box drawn so far, plus the beats that are already due. Nil for a moving ask.
     /// The first sentence draws one side at a time. Later sentences keep the closed box and add
     /// the arrow, then the card. A negative or non-finite time stays on the first side.
-    public func builtFrame(at elapsed: TimeInterval) -> TalkDraw? {
+    /// When speech is armed, a later beat stays hidden until that sentence's audio has started.
+    public func builtFrame(at elapsed: TimeInterval, audioStarts: [TimeInterval?] = [], speechArmed: Bool = false) -> TalkDraw? {
         guard !travels, stroke.count >= 2 else { return nil }
         let time = elapsed.isFinite && elapsed > 0 ? elapsed : 0
-        let shown = Set(schedule.revealed(at: time))
+        let shown = Set(schedule.revealed(at: time, audioStarts: audioStarts, speechArmed: speechArmed))
         var marks = draw.marks.filter { shown.contains($0.at) && !Self.isInk($0) }
         let count = builtInkCount(at: time)
         marks.insert(.init(shape: .ink(Array(stroke.prefix(count))), at: 0), at: 0)
@@ -158,10 +159,14 @@ public struct ExplainShowcase: Equatable, Sendable {
 
     /// The ink visible at `elapsed`. Without audio, one new point every `ExplainBeatSchedule.gap`.
     /// With sentence start times, points stay inside the sentence that is actually playing.
-    public func penFrame(at elapsed: TimeInterval, audioStarts: [TimeInterval?] = []) -> ExplainPenFrame? {
+    /// A sentence that has not started yet does not receive ink, including when an earlier
+    /// sentence has started and the wall clock has already passed the silent gap.
+    /// `speechArmed` keeps the pen on the opening sentence until the first audio start,
+    /// so a slow voice cannot draw the climb before that sentence is playing.
+    public func penFrame(at elapsed: TimeInterval, audioStarts: [TimeInterval?] = [], speechArmed: Bool = false) -> ExplainPenFrame? {
         guard travels, stroke.count >= 2 else { return nil }
         let steps = stroke.count - 1
-        let due = (0..<steps).filter { stepTime($0, steps: steps, audioStarts: audioStarts) <= max(0, elapsed) }
+        let due = (0..<steps).filter { stepTime($0, steps: steps, audioStarts: audioStarts, speechArmed: speechArmed) <= max(0, elapsed) }
         let step = due.max() ?? 0
         let count = min(stroke.count, step + 2)
         let shown = Array(stroke.prefix(count))
@@ -174,13 +179,25 @@ public struct ExplainShowcase: Equatable, Sendable {
                                finished: count == stroke.count)
     }
 
-    private func stepTime(_ step: Int, steps: Int, audioStarts: [TimeInterval?]) -> TimeInterval {
+    private func stepTime(_ step: Int, steps: Int, audioStarts: [TimeInterval?], speechArmed: Bool) -> TimeInterval {
         let beat = min(2, step * 3 / steps)
+        let heard = audioStarts.contains(where: { $0 != nil })
+        // Until the first audio start, keep the opening segment only. A later point drawn
+        // on the wall clock would disappear when that start is stamped at the current time.
+        if speechArmed && !heard { return step == 0 ? 0 : .infinity }
         let inBeat = (0..<steps).filter { min(2, $0 * 3 / steps) == beat }
         let local = inBeat.firstIndex(of: step) ?? 0
-        if audioStarts.contains(where: { $0 != nil }), beat < audioStarts.count, let start = audioStarts[beat] {
+        if heard {
+            guard beat < audioStarts.count, let start = audioStarts[beat], start.isFinite, start >= 0 else {
+                return .infinity
+            }
             let next = beat + 1 < audioStarts.count ? audioStarts[beat + 1] : nil
-            let window = next.map { max($0 - start, 0.05) } ?? ExplainBeatSchedule.gap * Double(max(inBeat.count, 1))
+            let window: TimeInterval
+            if let next, next.isFinite, next >= start {
+                window = max(next - start, 0.05)
+            } else {
+                window = ExplainBeatSchedule.gap * Double(max(inBeat.count, 1))
+            }
             return start + window * Double(local) / Double(max(inBeat.count, 1))
         }
         return Double(step) * ExplainBeatSchedule.gap
@@ -680,5 +697,11 @@ public struct ExplainBeatSchedule: Equatable, Sendable {
         let steps = Int(raw.rounded(.down))
         let count = min(indexes.count, steps + 1)
         return Array(indexes.prefix(max(count, 1)))
+    }
+
+    /// Speech-armed turns keep the opening beat, then each later beat whose audio start has
+    /// arrived. Wall time does not reveal those later beats. A silent turn matches `revealed(at:)`.
+    public func revealed(at elapsed: TimeInterval, audioStarts: [TimeInterval?], speechArmed: Bool) -> [Int] {
+        SimultaneousVoiceDraw.marksVisible(at: elapsed, audioStarts: audioStarts, speechArmed: speechArmed, beats: indexes)
     }
 }

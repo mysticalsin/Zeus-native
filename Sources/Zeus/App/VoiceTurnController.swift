@@ -47,6 +47,10 @@ final class VoiceTurnController {
     /// Sentence start times for the explain pen. Nil until that sentence's audio starts.
     private var explainAudioStarts: [TimeInterval?] = [nil, nil, nil]
 
+    /// Which explain marks may appear while speech and drawing share a turn.
+    /// Retired when the next turn clears, so a late audio start cannot stamp that turn.
+    private var voiceDraw = SimultaneousVoiceDraw()
+
     var explainBegan = Date()
 
     /// What one turn really sent, for the tests: the brain request, the route it asked for, and every capture the
@@ -268,10 +272,25 @@ final class VoiceTurnController {
     func clearDrawingForNewTurn() {
         explainReveal?.cancel()
         explainReveal = nil
+        voiceDraw.retire()
         explainAudioStarts = [nil, nil, nil]
         guard drawActive else { return }
         drawActive = false
         presenter.clear()
+    }
+
+    private func revealAdmitted(_ indexes: [Int], token: UUID) {
+        for index in indexes {
+            presenter.reveal(sentence: index, token: token)
+        }
+    }
+
+    /// Records a sentence start for this generation only, and returns the marks that start admits.
+    private func noteExplainAudio(generation: UInt64, index: Int, minimumStarts: Int) -> [Int]? {
+        let time = Date().timeIntervalSince(explainBegan)
+        guard let fresh = voiceDraw.noteAudioStart(generation: generation, index: index, at: time) else { return nil }
+        explainAudioStarts = voiceDraw.paddedStarts(minimum: minimumStarts)
+        return fresh
     }
 
     /// Draws a research answer's sources on the display under the pointer, one site at a time.
@@ -1628,35 +1647,45 @@ final class VoiceTurnController {
     }
 
     /// Any explain request: the scene protocol is already built, then speech is queued in the same turn.
+    /// The opening mark is shown as the lines are queued. Each later mark waits for that sentence's
+    /// audio start. A silent turn still steps on the gap. A late start from a cleared turn is ignored.
     private func presentProtocolExplain(_ turn: VoiceVisualExplainTurn, transcript: String, speak: Bool) -> TurnResult {
         VoiceLog.log("route", "explain-protocol")
         VoiceLog.log("brain", "engine=\(turn.usedModelDraft ? "draft" : "local") model=none first_token_ms=0 done_ms=0")
         clearDrawingForNewTurn()
-        explainAudioStarts = Array(repeating: nil, count: max(turn.phrases.count, 1))
         let shot = illustrationShot()
         let draw = ExplainShowcase.scaled(turn.overlay, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let spokenTurn = speak && turn.speaksWhileDrawing
+        let markBeats = Array(Set(draw.marks.map(\.at))).sorted()
+        let beats = markBeats.isEmpty ? [0] : markBeats
+        let sentenceCount = max(turn.phrases.count, (beats.max() ?? 0) + 1, 1)
+        voiceDraw.begin(sentenceCount: sentenceCount, speak: spokenTurn, beats: beats)
+        let voiceGeneration = voiceDraw.generation
+        explainAudioStarts = voiceDraw.paddedStarts(minimum: max(sentenceCount, 3))
         let token = UUID()
         let ready = presenter.begin(draw, shot: shot, token: token)
         drawActive = ready
         explainBegan = Date()
         if ready {
-            presenter.reveal(sentence: 0, token: token)
-            let indexes = Array(Set(draw.marks.map(\.at))).sorted()
+            revealAdmitted(voiceDraw.noteElapsed(0), token: token)
             explainReveal = Task { @MainActor [weak self] in
-                for beat in indexes.dropFirst() {
-                    try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
-                    guard !Task.isCancelled else { return }
-                    self?.presenter.reveal(sentence: beat, token: token)
+                if !spokenTurn {
+                    while let self, !Task.isCancelled, !self.voiceDraw.isComplete {
+                        try? await Task.sleep(for: .seconds(SimultaneousVoiceDraw.gap))
+                        guard let self, !Task.isCancelled else { return }
+                        let fresh = self.voiceDraw.noteElapsed(Date().timeIntervalSince(self.explainBegan))
+                        self.revealAdmitted(fresh, token: token)
+                    }
                 }
                 guard let self, !Task.isCancelled else { return }
                 await self.finishExplainDrawing(token: token, speak: speak)
             }
         }
-        if speak, turn.speaksWhileDrawing {
+        if spokenTurn {
             for (index, phrase) in turn.phrases.enumerated() {
                 speaker.speak(Self.voiced(phrase.text), onStart: { [weak self] in
-                    guard let self, index < self.explainAudioStarts.count else { return }
-                    self.explainAudioStarts[index] = Date().timeIntervalSince(self.explainBegan)
+                    guard let self, let fresh = self.noteExplainAudio(generation: voiceGeneration, index: index, minimumStarts: max(sentenceCount, 3)) else { return }
+                    if ready { self.revealAdmitted(fresh, token: token) }
                 })
             }
         }
@@ -1672,15 +1701,21 @@ final class VoiceTurnController {
     /// Beat 0 is shown first. The voice lines from `ExplainShowcase.speakDraw` are queued
     /// after that frame, so the narration plays while the pen is already moving. A moving ask
     /// grows the pen, then the upward arrow, then the asked-end card. A still ask draws the box
-    /// one side at a time during the first sentence, then the arrow, then the card. Later beats
-    /// follow `ExplainBeatSchedule` even when no voice engine starts, so the sequence is not
-    /// spoken-only and not painted all at once. No new capture and no model request.
+    /// one side at a time during the first sentence, then the arrow, then the card. With speech
+    /// off, later beats follow `ExplainBeatSchedule`. With speech on, a later beat waits until
+    /// that sentence's audio starts, and a stopped turn cannot stamp the next clock.
+    /// No new capture and no model request.
     /// `talk.drawOnScreen` still gates a screenshot sent to an engine. This path does not send one.
     private func presentExplain(_ plan: ExplainShowcase, transcript: String, speak: Bool) -> TurnResult {
         VoiceLog.log("route", "explain-showcase")
         VoiceLog.log("brain", "engine=local model=none first_token_ms=0 done_ms=0")
         clearDrawingForNewTurn()
-        explainAudioStarts = Array(repeating: nil, count: max(plan.sentences.count, 3))
+        let narration = plan.speakDraw(speakReplies: speak)
+        let speechArmed = narration?.speaksWhileDrawing == true
+        let sentenceCount = max(plan.sentences.count, 3)
+        voiceDraw.begin(sentenceCount: sentenceCount, speak: speechArmed, beats: plan.schedule.indexes)
+        let voiceGeneration = voiceDraw.generation
+        explainAudioStarts = voiceDraw.paddedStarts(minimum: sentenceCount)
         let shot = illustrationShot()
         let draw = plan.scaled(toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
         let token = UUID()
@@ -1692,46 +1727,48 @@ final class VoiceTurnController {
         // Leave listening before the pen flies. idle() clears a flight, so it has to run first.
         buddy.idle()
         if plan.travels, ready {
-            showPen(plan.penFrame(at: 0), shot: shot, token: token, label: plan.boltCaption(at: 0))
+            showPen(plan.penFrame(at: 0, audioStarts: explainAudioStarts, speechArmed: speechArmed), shot: shot, token: token, label: plan.boltCaption(at: 0))
             explainReveal = Task { @MainActor [weak self] in
-                var shown = plan.penFrame(at: 0)?.pointCount ?? 0
-                var shownBeat = plan.penFrame(at: 0)?.beat ?? -1
+                var shown = plan.penFrame(at: 0, speechArmed: speechArmed)?.pointCount ?? 0
+                var shownBeat = plan.penFrame(at: 0, speechArmed: speechArmed)?.beat ?? -1
                 while !Task.isCancelled {
                     guard let self else { return }
                     let elapsed = Date().timeIntervalSince(self.explainBegan)
-                    guard let frame = plan.penFrame(at: elapsed, audioStarts: self.explainAudioStarts) else { return }
+                    guard let frame = plan.penFrame(at: elapsed, audioStarts: self.explainAudioStarts, speechArmed: speechArmed) else { return }
                     if frame.pointCount != shown || frame.beat != shownBeat {
                         shown = frame.pointCount
                         shownBeat = frame.beat
-                        self.showPen(frame, shot: shot, token: token, label: plan.boltCaption(at: elapsed))
+                        self.showPen(frame, shot: shot, token: token, label: plan.boltCaption(at: elapsed, audioStarts: self.explainAudioStarts, speechArmed: speechArmed))
                     }
                     if frame.finished { break }
+                    if speechArmed, !self.speaker.isSpeaking { break }
                     try? await Task.sleep(for: .milliseconds(40))
                 }
                 guard let self, !Task.isCancelled else { return }
                 await self.finishExplainDrawing(token: token, speak: speak)
             }
         } else if ready, plan.builtFrame(at: 0) != nil {
-            showBuilt(plan.builtFrame(at: 0), shot: shot, token: token)
+            showBuilt(plan.builtFrame(at: 0, audioStarts: explainAudioStarts, speechArmed: speechArmed), shot: shot, token: token)
             flyGuide(plan, at: 0, shot: shot, label: plan.boltCaption(at: 0))
             explainReveal = Task { @MainActor [weak self] in
                 var ink = plan.builtInkCount(at: 0)
-                var beats = plan.schedule.revealed(at: 0).count
+                var beats = plan.schedule.revealed(at: 0, audioStarts: [], speechArmed: speechArmed).count
                 while !Task.isCancelled {
                     guard let self else { return }
                     let elapsed = Date().timeIntervalSince(self.explainBegan)
-                    let shownBeats = plan.schedule.revealed(at: elapsed).count
+                    let shownBeats = plan.schedule.revealed(at: elapsed, audioStarts: self.explainAudioStarts, speechArmed: speechArmed).count
                     let count = plan.builtInkCount(at: elapsed)
                     if count != ink || shownBeats != beats {
                         let beatChanged = shownBeats != beats
                         ink = count
                         beats = shownBeats
-                        self.showBuilt(plan.builtFrame(at: elapsed), shot: shot, token: token)
+                        self.showBuilt(plan.builtFrame(at: elapsed, audioStarts: self.explainAudioStarts, speechArmed: speechArmed), shot: shot, token: token)
                         if beatChanged {
-                            self.flyGuide(plan, at: elapsed, shot: shot, label: plan.boltCaption(at: elapsed))
+                            self.flyGuide(plan, at: elapsed, shot: shot, label: plan.boltCaption(at: elapsed, audioStarts: self.explainAudioStarts, speechArmed: speechArmed), audioStarts: self.explainAudioStarts, speechArmed: speechArmed)
                         }
                     }
                     if shownBeats >= plan.schedule.indexes.count { break }
+                    if speechArmed, !self.speaker.isSpeaking { break }
                     try? await Task.sleep(for: .milliseconds(40))
                 }
                 guard let self, !Task.isCancelled else { return }
@@ -1739,26 +1776,39 @@ final class VoiceTurnController {
             }
         } else if ready {
             let beats = plan.schedule.indexes
-            if let first = beats.first { surface.reveal(sentence: first, token: token) }
+            let opening = plan.schedule.revealed(at: 0, audioStarts: [], speechArmed: speechArmed)
+            if let first = opening.first { surface.reveal(sentence: first, token: token) }
             flyGuide(plan, at: 0, shot: shot, label: plan.boltCaption(at: 0))
             explainReveal = Task { @MainActor [weak self] in
-                for (offset, beat) in beats.dropFirst().enumerated() {
-                    try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
-                    guard !Task.isCancelled else { return }
-                    let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
-                    self?.presenter.reveal(sentence: beat, token: token)
-                    self?.flyGuide(plan, at: elapsed, shot: shot, label: plan.boltCaption(at: elapsed))
+                var shown = opening
+                while !Task.isCancelled {
+                    guard let self else { return }
+                    let elapsed = Date().timeIntervalSince(self.explainBegan)
+                    let visible = plan.schedule.revealed(at: elapsed, audioStarts: self.explainAudioStarts, speechArmed: speechArmed)
+                    if visible.count > shown.count {
+                        for beat in visible.dropFirst(shown.count) {
+                            self.presenter.reveal(sentence: beat, token: token)
+                        }
+                        shown = visible
+                        self.flyGuide(plan, at: elapsed, shot: shot, label: plan.boltCaption(at: elapsed, audioStarts: self.explainAudioStarts, speechArmed: speechArmed), audioStarts: self.explainAudioStarts, speechArmed: speechArmed)
+                    }
+                    if shown.count >= beats.count { break }
+                    if speechArmed, !self.speaker.isSpeaking { break }
+                    if !speechArmed {
+                        try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                    } else {
+                        try? await Task.sleep(for: .milliseconds(40))
+                    }
                 }
                 guard let self, !Task.isCancelled else { return }
                 await self.finishExplainDrawing(token: token, speak: speak)
             }
         }
-        let narration = plan.speakDraw(speakReplies: speak)
         if let narration, narration.speaksWhileDrawing {
             for (index, sentence) in narration.lines.enumerated() {
                 speaker.speak(Self.voiced(sentence), onStart: { [weak self] in
-                    guard let self, index < self.explainAudioStarts.count else { return }
-                    self.explainAudioStarts[index] = Date().timeIntervalSince(self.explainBegan)
+                    guard let self else { return }
+                    _ = self.noteExplainAudio(generation: voiceGeneration, index: index, minimumStarts: sentenceCount)
                 })
             }
         }
@@ -1791,8 +1841,8 @@ final class VoiceTurnController {
         }
     }
 
-    private func flyGuide(_ plan: ExplainShowcase, at elapsed: TimeInterval, shot: ScreenShot, label: String) {
-        guard let bolt = plan.guideBolt(at: elapsed) else { return }
+    private func flyGuide(_ plan: ExplainShowcase, at elapsed: TimeInterval, shot: ScreenShot, label: String, audioStarts: [TimeInterval?] = [], speechArmed: Bool = false) {
+        guard let bolt = plan.guideBolt(at: elapsed, audioStarts: audioStarts, speechArmed: speechArmed) else { return }
         buddy.flight(to: boltScreen(bolt, shot: shot), label: label)
     }
 
