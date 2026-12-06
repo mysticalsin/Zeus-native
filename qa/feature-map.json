@@ -719,7 +719,7 @@
       "kind": "portable",
       "tier": "contract",
       "group": "voice-visual",
-      "scope": "t89u visual-scene JSON, validator, and reducer, plus a sample fake clock. No overlay, no TTS, no capture, no reference-recording parity."
+      "scope": "t89u visual-scene JSON, validator, and reducer, plus a sample fake clock. A non-fixture explain stamps cue times and overlay marks from that same playhead. No TTS, no capture, no reference-recording parity."
     },
     {
       "id": "native-ExplanationAudioTests",
@@ -3506,7 +3506,7 @@
         {
           "id": "F09.voice-visual-scene",
           "check": "portable-voice-visual",
-          "acceptance": "A t89u visualCue decodes only known fields, kinds, and operations. A sequence gap, a conflicting duplicate, a nonfinite number, an unknown operation, a URL asset, and a chart with no values do not change the scene. An assistant patch of a user-owned object is refused. A wire upsert cannot mint or escalate owner user, so clear and cancel do not keep that mark. An event past the byte limit is refused. Clearing the turn scope keeps a user mark and a persistent mark. Cancellation drops later cues. The fake clock advances only by samples: a phrase starts at its sample boundary, pause holds the playhead, a late cue reports lateness, and a cancelled generation drops the cue. A bare why question is not a local explain, so a speculative brain run can revise it; explain why still draws. This does not play audio, draw a window, or measure HeyClicky.",
+          "acceptance": "A t89u visualCue decodes only known fields, kinds, and operations. A sequence gap, a conflicting duplicate, a nonfinite number, an unknown operation, a URL asset, and a chart with no values do not change the scene. An assistant patch of a user-owned object is refused. A wire upsert cannot mint or escalate owner user, so clear and cancel do not keep that mark. An event past the byte limit is refused. Clearing the turn scope keeps a user mark and a persistent mark. Cancellation drops later cues. The fake clock advances only by samples: a phrase starts at its sample boundary, pause holds the playhead, a late cue reports lateness, and a cancelled generation drops the cue. A bare why question is not a local explain, so a speculative brain run can revise it; explain why still draws. An explain that is not the Roadster, composer, or Tesla-fly fixture schedules each cue at the playback-clock millisecond of its phrase, and the overlay marks for that phrase become visible at the same playhead. A ring-only draft still gains an arrow, ink, and a card on those spoken phrases. Placeholder milliseconds are not the clock. This does not play audio, draw a window, or measure HeyClicky.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/VoiceVisualSceneTests.swift",
@@ -3563,6 +3563,10 @@
             {
               "file": "Tests/ZeusCoreTests/VoiceVisualExplainTests.swift",
               "function": "aModelDraftBecomesTheSceneAndGroundingReplacesItsTarget"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceVisualExplainTests.swift",
+              "function": "aNonFixtureExplainSchedulesCuesAndMarksOnThePlaybackClock"
             }
           ]
         },

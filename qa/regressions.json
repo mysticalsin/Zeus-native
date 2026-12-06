@@ -9565,6 +9565,16 @@
         "file": "Tests/ZeusCoreTests/SceneSnapshotStoreTests.swift",
         "function": "aModelClearDoesNotRemoveUserOwnedObjects"
       }
+    },
+    {
+      "id": "REG-1417",
+      "failure": "An arbitrary explain kept guessed cue times and could finish as voice only or a single ring. The Roadster, Message Zeus, and Tesla-fly fixtures were the paths that lined speech up with several marks. The general path now stamps cue times from the sample clock and shows the ring, arrow, ink, and card with those phrases.",
+      "features": ["F09"],
+      "check": "portable-voice-visual",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceVisualExplainTests.swift",
+        "function": "aNonFixtureExplainSchedulesCuesAndMarksOnThePlaybackClock"
+      }
     }
   ]
 }
