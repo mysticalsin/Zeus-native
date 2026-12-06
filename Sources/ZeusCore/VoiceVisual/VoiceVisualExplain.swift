@@ -37,6 +37,22 @@ public struct VoiceVisualExplainTurn: Equatable, Sendable {
         self.usedModelDraft = usedModelDraft
         self.overlay = overlay
     }
+
+    /// Marks already due when the spoken lines are armed. A lone ring is not this frame.
+    public var openingOverlay: TalkDraw { scheduledOverlay(at: 0) }
+
+    /// Marks whose sentence is due at `elapsed`.
+    /// Recorded sentence starts hold a later beat. With no starts, each beat waits `TalkDrawTiming.beatGap`.
+    /// This does not play audio.
+    public func scheduledOverlay(at elapsed: TimeInterval, audioStarts: [TimeInterval?] = []) -> TalkDraw {
+        let due = Set(dueSentenceIndexes(at: elapsed, audioStarts: audioStarts))
+        return TalkDraw(screen: overlay.screen, marks: overlay.marks.filter { due.contains($0.at) })
+    }
+
+    public func dueSentenceIndexes(at elapsed: TimeInterval, audioStarts: [TimeInterval?] = []) -> [Int] {
+        let maxBeat = overlay.marks.map(\.at).max() ?? 0
+        return ExplainDrawClock.dueSentenceIndexes(maxBeat: maxBeat, elapsed: elapsed, audioStarts: audioStarts)
+    }
 }
 
 /// Any explain request becomes a scene protocol turn. A model draft is accepted only when it validates.
@@ -57,11 +73,15 @@ public enum VoiceVisualExplainRouter {
     /// Target ids and capture revisions on the draft are replaced with `grounding` when Zeus has them.
     public static func plan(utterance: String, grounding: VoiceVisualScreenHint = VoiceVisualScreenHint(), modelJSON: String? = nil) -> VoiceVisualExplainTurn? {
         guard handles(utterance) else { return nil }
-        let local = localPlan(utterance, grounding: grounding)
+        guard let local = localPlan(utterance, grounding: grounding) else { return nil }
         guard let modelJSON, let drafted = modelPlan(modelJSON, utterance: utterance, grounding: grounding) else {
             return local
         }
-        return drafted
+        guard !meetsDrawBar(drafted) else { return drafted }
+        let events = supplement(drafted.events, local: local.events)
+        let phrases = drafted.phrases.isEmpty ? local.phrases : drafted.phrases
+        let completed = finish(phrases: phrases, events: events, usedModelDraft: true)
+        return meetsDrawBar(completed) ? completed : local
     }
 
     private static func localPlan(_ utterance: String, grounding: VoiceVisualScreenHint) -> VoiceVisualExplainTurn? {
@@ -82,9 +102,9 @@ public enum VoiceVisualExplainRouter {
         }
         let objects: [(String, Int, VoiceVisualObject)] = [
             ("subject", 0, VoiceVisualObject(id: "subject-ring", revision: 1, owner: .assistant, scope: .turn, kind: .ring, anchor: ringAnchor, accessibleDescription: "Ring on the subject")),
-            ("subject", 0, VoiceVisualObject(id: "subject-label", revision: 1, owner: .assistant, scope: .turn, kind: .label, anchor: VoiceVisualAnchor(kind: .normalized, u: 0.34, v: 0.34), text: shown, accessibleDescription: shown)),
-            ("relation", 500, VoiceVisualObject(id: "relation-ink", revision: 1, owner: .assistant, scope: .turn, kind: .path, points: [VoiceVisualPoint(u: 0.28, v: 0.62), VoiceVisualPoint(u: 0.62, v: 0.48)], accessibleDescription: "Outline")),
-            ("relation", 500, VoiceVisualObject(id: "relation-arrow", revision: 1, owner: .assistant, scope: .turn, kind: .arrow, points: [VoiceVisualPoint(u: 0.28, v: 0.62), VoiceVisualPoint(u: 0.62, v: 0.48)], accessibleDescription: "Arrow")),
+            ("subject", 0, VoiceVisualObject(id: "subject-label", revision: 1, owner: .assistant, scope: .turn, kind: .label, anchor: VoiceVisualAnchor(kind: .normalized, u: 0.56, v: 0.28), text: shown, accessibleDescription: shown)),
+            ("subject", 0, VoiceVisualObject(id: "relation-ink", revision: 1, owner: .assistant, scope: .turn, kind: .path, points: [VoiceVisualPoint(u: 0.22, v: 0.62), VoiceVisualPoint(u: 0.30, v: 0.74), VoiceVisualPoint(u: 0.40, v: 0.68)], accessibleDescription: "Outline")),
+            ("relation", 500, VoiceVisualObject(id: "relation-arrow", revision: 1, owner: .assistant, scope: .turn, kind: .arrow, points: [VoiceVisualPoint(u: 0.40, v: 0.42), VoiceVisualPoint(u: 0.74, v: 0.22)], accessibleDescription: "Arrow")),
             ("question", 1000, VoiceVisualObject(id: "question-card", revision: 1, owner: .assistant, scope: .turn, kind: .card, text: shown, accessibleDescription: "Question")),
         ]
         let events = objects.enumerated().map { index, item in
@@ -106,8 +126,11 @@ public enum VoiceVisualExplainRouter {
                   let event = try? VoiceVisualDecoder.event(from: text) else { return nil }
             let grounded = rebind(event, grounding: grounding)
             events.append(grounded)
-            if case .text(let line, _) = grounded.payload {
-                spoken.append(VoiceVisualSpokenPhrase(id: "model-\(spoken.count)", text: line))
+            if case .text(let line, let phraseId) = grounded.payload {
+                let id = phraseId.flatMap { $0.isEmpty ? nil : $0 } ?? "model-\(spoken.count)"
+                if !spoken.contains(where: { $0.id == id }) {
+                    spoken.append(VoiceVisualSpokenPhrase(id: id, text: line))
+                }
             }
         }
         guard events.contains(where: { $0.cue != nil }) else { return nil }
@@ -138,19 +161,89 @@ public enum VoiceVisualExplainRouter {
 
     private static func finish(phrases: [VoiceVisualSpokenPhrase], events: [VoiceVisualEvent], usedModelDraft: Bool) -> VoiceVisualExplainTurn {
         let overlay = talkDraw(events: events, phrases: phrases)
-        let kinds = Set(events.compactMap { event -> [VoiceVisualKind]? in
-            guard let cue = event.cue else { return nil }
-            return cue.ops.compactMap { if case .upsert(let object) = $0 { return object.kind }; return nil }
-        }.flatMap { $0 })
-        let draws = kinds.contains(.ring) || kinds.contains(.arrow) || kinds.contains(.path) || kinds.contains(.card) || kinds.contains(.label)
-        return VoiceVisualExplainTurn(phrases: phrases, events: events, speaksWhileDrawing: draws && !phrases.isEmpty, usedModelDraft: usedModelDraft, overlay: overlay)
+        let probe = VoiceVisualExplainTurn(phrases: phrases, events: events, speaksWhileDrawing: false, usedModelDraft: usedModelDraft, overlay: overlay)
+        return VoiceVisualExplainTurn(phrases: phrases, events: events, speaksWhileDrawing: meetsDrawBar(probe), usedModelDraft: usedModelDraft, overlay: overlay)
+    }
+
+    /// Speech is armed only when the opening frame already has a ring, ink, and a card,
+    /// and the finished overlay also has an arrow. A lone ring does not pass.
+    private static func meetsDrawBar(_ turn: VoiceVisualExplainTurn) -> Bool {
+        guard !turn.phrases.isEmpty, turn.openingOverlay.marks.count > 1 else { return false }
+        let open = shapeNames(turn.openingOverlay)
+        let done = shapeNames(turn.overlay)
+        return open.isSuperset(of: ["ring", "ink", "card"])
+            && open != Set(["ring"])
+            && !open.contains("arrow")
+            && done.isSuperset(of: ["ring", "arrow", "ink", "card"])
+    }
+
+    private static func shapeNames(_ draw: TalkDraw) -> Set<String> {
+        var names: Set<String> = []
+        for mark in draw.marks {
+            switch mark.shape {
+            case .ring: names.insert("ring")
+            case .arrow: names.insert("arrow")
+            case .ink: names.insert("ink")
+            case .card: names.insert("card")
+            }
+        }
+        return names
+    }
+
+    /// A draft that is only a ring, or that has no drawable marks, gains the missing
+    /// opening ink and card, the arrow, and the later card from the local outline.
+    /// Fixture object ids from Roadster and the composer example are not this outline.
+    private static func supplement(_ events: [VoiceVisualEvent], local: [VoiceVisualEvent]) -> [VoiceVisualEvent] {
+        var merged = events
+        var have = coveredMarks(merged)
+        var next = (merged.map(\.sequence).max() ?? -1) + 1
+        for event in local {
+            guard let cue = event.cue else { continue }
+            let keys = markKeys(cue)
+            let needed = keys.filter { requiredMarks.contains($0) && !have.contains($0) }
+            guard !needed.isEmpty else { continue }
+            var copy = event
+            copy.sequence = next
+            next += 1
+            merged.append(copy)
+            have.formUnion(keys)
+            if requiredMarks.allSatisfy({ have.contains($0) }) { break }
+        }
+        return merged
+    }
+
+    private static let requiredMarks = ["ring@0", "ink@0", "card@0", "arrow@1", "card@2"]
+
+    private static func coveredMarks(_ events: [VoiceVisualEvent]) -> Set<String> {
+        var keys: Set<String> = []
+        for event in events {
+            guard let cue = event.cue else { continue }
+            keys.formUnion(markKeys(cue))
+        }
+        return keys
+    }
+
+    private static func markKeys(_ cue: VoiceVisualCue) -> Set<String> {
+        let beat = cue.atMs < 500 ? 0 : (cue.atMs < 1000 ? 1 : 2)
+        var keys: Set<String> = []
+        for op in cue.ops {
+            guard case .upsert(let object) = op else { continue }
+            switch object.kind {
+            case .ring, .point, .frame, .highlight: keys.insert("ring@\(beat)")
+            case .arrow, .connector: keys.insert("arrow@\(beat)")
+            case .path, .underline: keys.insert("ink@\(beat)")
+            case .label, .badge, .pill, .card: keys.insert("card@\(beat)")
+            case .chart, .image, .box, .sphere, .cylinder, .cone, .plane: break
+            }
+        }
+        return keys
     }
 
     private static func talkDraw(events: [VoiceVisualEvent], phrases: [VoiceVisualSpokenPhrase]) -> TalkDraw {
         var marks: [TalkDraw.Mark] = []
         for event in events {
             guard let cue = event.cue else { continue }
-            let beat = min(max(phrases.firstIndex { $0.id == cue.phraseId } ?? marks.count, 0), TalkDraw.maxSentenceIndex)
+            let beat = beat(for: cue, phrases: phrases)
             for op in cue.ops {
                 guard case .upsert(let object) = op, marks.count < TalkDraw.maxMarks else { continue }
                 if let mark = mark(object, at: beat) { marks.append(mark) }
@@ -160,6 +253,17 @@ public enum VoiceVisualExplainRouter {
             marks.append(TalkDraw.Mark(shape: .card(origin: TalkDraw.Point(x: 180, y: 160), text: "Question"), at: 0))
         }
         return TalkDraw(screen: 1, marks: marks)
+    }
+
+    /// A matching spoken line keeps the mark on that sentence. Otherwise `atMs` picks the beat,
+    /// so an unmatched ring does not push the ink and the arrow onto later sentences by itself.
+    private static func beat(for cue: VoiceVisualCue, phrases: [VoiceVisualSpokenPhrase]) -> Int {
+        if let phraseId = cue.phraseId, let index = phrases.firstIndex(where: { $0.id == phraseId }) {
+            return min(max(index, 0), TalkDraw.maxSentenceIndex)
+        }
+        if cue.atMs < 500 { return 0 }
+        if cue.atMs < 1000 { return 1 }
+        return min(2, TalkDraw.maxSentenceIndex)
     }
 
     private static func mark(_ object: VoiceVisualObject, at beat: Int) -> TalkDraw.Mark? {
@@ -186,9 +290,23 @@ public enum VoiceVisualExplainRouter {
         case .label, .badge, .pill, .card:
             let text = String((object.text ?? object.accessibleDescription).prefix(TalkDraw.maxTextCharacters))
             guard !text.isEmpty else { return nil }
-            return TalkDraw.Mark(shape: .card(origin: point(0.18, beat == 0 ? 0.22 : 0.12), text: text), at: beat)
+            let origin = cardOrigin(kind: object.kind, beat: beat)
+            return TalkDraw.Mark(shape: .card(origin: point(origin.u, origin.v), text: text), at: beat)
         case .chart, .image, .box, .sphere, .cylinder, .cone, .plane:
             return nil
+        }
+    }
+
+    /// The subject card sits beside the ring. The question card sits below it.
+    /// Two cards in one explain do not share an origin.
+    private static func cardOrigin(kind: VoiceVisualKind, beat: Int) -> (u: Double, v: Double) {
+        switch kind {
+        case .card:
+            return beat >= 2 ? (0.18, 0.72) : (0.56, 0.58)
+        case .label, .badge, .pill:
+            return (0.56, 0.28)
+        default:
+            return (0.18, 0.22)
         }
     }
 

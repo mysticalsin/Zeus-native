@@ -3,6 +3,94 @@ import Foundation
 import CoreFoundation
 #endif
 
+/// Spacing between explain beats when no sentence has started.
+/// This is not a measured audio duration and not a hardware percentile.
+public enum TalkDrawTiming {
+    public static let beatGap: TimeInterval = 0.7
+}
+
+/// Which sentence indexes are due for rings, arrows, ink, and cards.
+/// Beat 0 is due immediately. Once any sentence start is recorded, a later beat
+/// is due only after that sentence's own start. Wall time cannot skip ahead.
+/// With no starts, beat N is due at `TalkDrawTiming.beatGap` times N.
+public enum ExplainDrawClock {
+    public static func dueSentenceIndexes(maxBeat: Int, elapsed: TimeInterval, audioStarts: [TimeInterval?] = []) -> [Int] {
+        let time = (elapsed.isFinite && elapsed > 0) ? elapsed : 0
+        let last = max(0, maxBeat)
+        let heard = audioStarts.contains { $0 != nil }
+        var due: [Int] = []
+        for beat in 0...last {
+            if beat == 0 {
+                due.append(0)
+                continue
+            }
+            if heard {
+                if beat < audioStarts.count, let start = audioStarts[beat], start.isFinite, start >= 0, start <= time {
+                    due.append(beat)
+                }
+            } else if time + 0.000_001 >= TalkDrawTiming.beatGap * Double(beat) {
+                due.append(beat)
+            }
+        }
+        return due
+    }
+
+    /// Starts the drawing clock should use.
+    /// Before any sentence starts, the first beat gap holds later marks when speech was requested.
+    /// After speech has gone idle past the last recorded start, an empty list lets the gap schedule finish.
+    /// While a sentence start is recorded, the caller keeps those starts so wall time cannot skip ahead.
+    public static func startsForDrawing(recorded: [TimeInterval?], elapsed: TimeInterval, speak: Bool, speechIdle: Bool) -> [TimeInterval?] {
+        let time = (elapsed.isFinite && elapsed > 0) ? elapsed : 0
+        let heard = recorded.contains { $0 != nil }
+        if speechIdle, let last = recorded.compactMap({ $0 }).filter(\.isFinite).max(), time >= last + TalkDrawTiming.beatGap {
+            return []
+        }
+        if speak, !heard, time < TalkDrawTiming.beatGap {
+            return [0]
+        }
+        return recorded
+    }
+}
+
+/// Sentence-start times for one explain turn.
+/// `beginTurn` retires the previous generation so a late TTS callback cannot stamp the next drawing.
+public struct ExplainAudioLedger: Equatable, Sendable {
+    public private(set) var generation: UInt64
+    public private(set) var starts: [TimeInterval?]
+
+    public init(generation: UInt64 = 0, count: Int = 3) {
+        self.generation = generation
+        let width = max(count, 1)
+        self.starts = Array(repeating: nil, count: width)
+    }
+
+    /// Drops the recorded starts and moves the generation forward.
+    public mutating func beginTurn(count: Int) {
+        generation &+= 1
+        let width = max(count, 1)
+        starts = Array(repeating: nil, count: width)
+    }
+
+    /// Changes the sentence count without retiring the generation.
+    public mutating func resize(count: Int) {
+        let width = max(count, 1)
+        guard starts.count != width else { return }
+        starts = Array(repeating: nil, count: width)
+    }
+
+    /// Records a sentence start for the generation that queued the line.
+    /// A retired generation, a bad index, or a non-finite time leaves the ledger unchanged.
+    @discardableResult
+    public mutating func note(index: Int, elapsed: TimeInterval, generation: UInt64) -> Bool {
+        guard generation == self.generation, starts.indices.contains(index) else { return false }
+        guard elapsed.isFinite, elapsed >= 0 else { return false }
+        if starts[index] == nil {
+            starts[index] = elapsed
+        }
+        return true
+    }
+}
+
 /// What a talk reply asks the screen to show: marks in screenshot pixels (top-left origin, as
 /// `[POINT]`), each tied to the spoken sentence it appears with. Wire form, leading in the reply:
 /// `[DRAW:{"s":1,"m":[{"k":"ring","x":412,"y":88,"r":24,"at":0}]}]`.

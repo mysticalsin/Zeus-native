@@ -370,6 +370,40 @@ private func elapsedShowcaseNanos(_ work: () -> Void) -> Double {
         }
     }
 
+    @Test func teslaFlyClaimsTheVoiceTurnBeforeAGeneralExplain() throws {
+        for phrase in ["how can this Tesla fly", "How can this Tesla fly?", "explain how the Tesla car can fly", "explain why the sky is blue"] {
+            #expect(ExplainShowcase.claimsVoiceTurn(phrase))
+            let showcase = try #require(ExplainShowcase.plan(for: phrase))
+            let narration = try #require(showcase.speakDraw(speakReplies: true))
+            #expect(narration.speaksWhileDrawing)
+            #expect(narration.opening.marks.count > 1)
+            #expect(shapeKinds(narration.opening) != Set(["ring"]))
+            #expect(shapeKinds(narration.finished).isSuperset(of: ["ring", "arrow", "ink", "card"]))
+        }
+        for other in ["what is a mutex", "how does photosynthesis work", "point at the password", "point at the ring", "how can I open Safari"] {
+            #expect(ExplainShowcase.claimsVoiceTurn(other) == false)
+            #expect(ExplainShowcase.plan(for: other) == nil)
+        }
+    }
+
+    @Test func aLaterSentenceMarkWaitsUntilThatSentenceStarts() throws {
+        let still = try #require(ExplainShowcase.plan(for: "explain how photosynthesis works"))
+        let held = try #require(still.builtFrame(at: 2, audioStarts: [0, nil, nil]))
+        #expect(hasShape(held, ring: true))
+        #expect(!hasShape(held, arrow: true))
+        #expect(!cardTexts(held).contains("works?"))
+        let arrow = try #require(still.builtFrame(at: 2, audioStarts: [0, 1.5, nil]))
+        #expect(hasShape(arrow, arrow: true))
+        #expect(!cardTexts(arrow).contains("works?"))
+        let moving = try #require(ExplainShowcase.plan(for: Self.tesla))
+        let pen = try #require(moving.penFrame(at: 2, audioStarts: [0, nil, nil]))
+        #expect(pen.beat == 0)
+        #expect(pen.finished == false)
+        #expect(!shapeKinds(pen.draw).contains("arrow"))
+        let quiet = try #require(moving.penFrame(at: 2))
+        #expect(quiet.pointCount > pen.pointCount)
+    }
+
     @Test func teslaFlyExplainSpeaksWhileDrawingTheOverlay() throws {
         let known = try #require(ExplainShowcase.plan(for: Self.tesla))
         let phrases = [

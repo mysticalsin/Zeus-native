@@ -38,6 +38,13 @@ public struct ExplainShowcase: Equatable, Sendable {
 
     public var explanation: String { sentences.joined(separator: " ") }
 
+    /// The voice turn asks this before the general protocol plan.
+    /// True when this request already has the traveling or still overlay, including
+    /// "how can this Tesla fly". A what-is question, a non-motion how, and a point ask stay false.
+    public static func claimsVoiceTurn(_ request: String) -> Bool {
+        plan(for: request) != nil
+    }
+
     /// Nil for a command, or for "explain" with no subject.
     /// A spoken "draw on my screen" or "annotate" uses this same plan, so the overlay
     /// is the one "explain how a car can fly" already draws. "how can this Tesla fly"
@@ -65,12 +72,12 @@ public struct ExplainShowcase: Equatable, Sendable {
 
     /// The short line beside the bolt for the sentence that is visible at `elapsed`.
     /// A negative or non-finite time stays on the first sentence. The line is at most 40 characters.
-    public func boltCaption(at elapsed: TimeInterval) -> String {
+    public func boltCaption(at elapsed: TimeInterval, audioStarts: [TimeInterval?] = []) -> String {
         let beat: Int
         if travels {
-            beat = penFrame(at: elapsed)?.beat ?? 0
+            beat = penFrame(at: elapsed, audioStarts: audioStarts)?.beat ?? 0
         } else {
-            beat = max(schedule.revealed(at: elapsed).count - 1, 0)
+            beat = max(revealedBeats(at: elapsed, audioStarts: audioStarts).count - 1, 0)
         }
         guard !sentences.isEmpty else { return "Here" }
         let index = min(max(beat, 0), sentences.count - 1)
@@ -79,12 +86,12 @@ public struct ExplainShowcase: Equatable, Sendable {
 
     /// Where the bolt sits at `elapsed`. A moving ask follows the pen tip. A still ask
     /// sits on the newest mark: a ring, then an arrow, then the ink, then a card.
-    public func guideBolt(at elapsed: TimeInterval) -> TalkDraw.Point? {
+    public func guideBolt(at elapsed: TimeInterval, audioStarts: [TimeInterval?] = []) -> TalkDraw.Point? {
         if travels {
-            guard let bolt = penFrame(at: elapsed)?.bolt, Self.finite(bolt) else { return nil }
+            guard let bolt = penFrame(at: elapsed, audioStarts: audioStarts)?.bolt, Self.finite(bolt) else { return nil }
             return bolt
         }
-        let shown = Set(schedule.revealed(at: elapsed))
+        let shown = Set(revealedBeats(at: elapsed, audioStarts: audioStarts))
         let marks = draw.marks.filter { shown.contains($0.at) }
         guard let beat = marks.map(\.at).max() else { return nil }
         let atBeat = marks.filter { $0.at == beat }
@@ -130,23 +137,31 @@ public struct ExplainShowcase: Equatable, Sendable {
     /// The still box drawn so far, plus the beats that are already due. Nil for a moving ask.
     /// The first sentence draws one side at a time. Later sentences keep the closed box and add
     /// the arrow, then the card. A negative or non-finite time stays on the first side.
-    public func builtFrame(at elapsed: TimeInterval) -> TalkDraw? {
+    public func builtFrame(at elapsed: TimeInterval, audioStarts: [TimeInterval?] = []) -> TalkDraw? {
         guard !travels, stroke.count >= 2 else { return nil }
         let time = elapsed.isFinite && elapsed > 0 ? elapsed : 0
-        let shown = Set(schedule.revealed(at: time))
+        let shown = Set(revealedBeats(at: time, audioStarts: audioStarts))
         var marks = draw.marks.filter { shown.contains($0.at) && !Self.isInk($0) }
-        let count = builtInkCount(at: time)
+        let count = builtInkCount(at: time, audioStarts: audioStarts)
         marks.insert(.init(shape: .ink(Array(stroke.prefix(count))), at: 0), at: 0)
         return TalkDrawParser.parse(TalkDraw(screen: draw.screen, marks: marks).json)
     }
 
     /// How many box corners are on screen at `elapsed`. Two at the start of the first sentence,
     /// the whole box by the end of that sentence.
-    public func builtInkCount(at elapsed: TimeInterval) -> Int {
+    public func builtInkCount(at elapsed: TimeInterval, audioStarts: [TimeInterval?] = []) -> Int {
         guard !travels, stroke.count >= 2 else { return 0 }
         let time = elapsed.isFinite && elapsed > 0 ? elapsed : 0
         let steps = stroke.count - 1
-        let span = min(time, ExplainBeatSchedule.gap)
+        let span: TimeInterval
+        if audioStarts.contains(where: { $0 != nil }) {
+            guard let start = audioStarts.first ?? nil, start.isFinite, start >= 0, start <= time else {
+                return 2
+            }
+            span = min(time - start, ExplainBeatSchedule.gap)
+        } else {
+            span = min(time, ExplainBeatSchedule.gap)
+        }
         let done = Int((span / ExplainBeatSchedule.gap * Double(steps)).rounded(.down))
         return min(stroke.count, max(2, done + 2))
     }
@@ -178,12 +193,26 @@ public struct ExplainShowcase: Equatable, Sendable {
         let beat = min(2, step * 3 / steps)
         let inBeat = (0..<steps).filter { min(2, $0 * 3 / steps) == beat }
         let local = inBeat.firstIndex(of: step) ?? 0
-        if audioStarts.contains(where: { $0 != nil }), beat < audioStarts.count, let start = audioStarts[beat] {
+        if audioStarts.contains(where: { $0 != nil }) {
+            guard beat < audioStarts.count, let start = audioStarts[beat], start.isFinite, start >= 0 else {
+                return .infinity
+            }
             let next = beat + 1 < audioStarts.count ? audioStarts[beat + 1] : nil
             let window = next.map { max($0 - start, 0.05) } ?? ExplainBeatSchedule.gap * Double(max(inBeat.count, 1))
             return start + window * Double(local) / Double(max(inBeat.count, 1))
         }
         return Double(step) * ExplainBeatSchedule.gap
+    }
+
+    /// Beats visible at `elapsed`. Recorded sentence starts hold a later beat.
+    /// With no starts, the wall-clock schedule still steps on `ExplainBeatSchedule.gap`.
+    public func revealedBeats(at elapsed: TimeInterval, audioStarts: [TimeInterval?] = []) -> [Int] {
+        if audioStarts.contains(where: { $0 != nil }) {
+            let maxBeat = schedule.indexes.max() ?? 0
+            return ExplainDrawClock.dueSentenceIndexes(maxBeat: maxBeat, elapsed: elapsed, audioStarts: audioStarts)
+                .filter { schedule.indexes.contains($0) }
+        }
+        return schedule.revealed(at: elapsed)
     }
 
     /// The marks the talk turn puts on the overlay at `elapsed`.
@@ -658,7 +687,7 @@ public struct ExplainPenFrame: Equatable, Sendable {
 
 /// When each explain beat becomes visible. Time zero shows only the first beat.
 public struct ExplainBeatSchedule: Equatable, Sendable {
-    public static let gap: TimeInterval = 0.7
+    public static let gap: TimeInterval = TalkDrawTiming.beatGap
 
     public var indexes: [Int]
 

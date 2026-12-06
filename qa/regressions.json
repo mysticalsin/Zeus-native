@@ -9567,6 +9567,36 @@
       }
     },
     {
+      "id": "REG-1417",
+      "failure": "A general explain, including a model draft that was only a ring, spoke with a lone point ring or drew the arrow before that sentence started. Roadster and Message Zeus stayed examples. The same turn now opens with a ring, ink, and a card, then holds the arrow and the later card until that sentence's audio start. Wall time cannot skip ahead once a sentence has started. This does not measure a recording.",
+      "features": ["F09", "F11"],
+      "check": "portable-voice-visual",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceVisualExplainTests.swift",
+        "function": "aGeneralExplainSpeaksWhileDrawingRingsArrowInkAndCards"
+      }
+    },
+    {
+      "id": "REG-1418",
+      "failure": "A Tesla-fly explain was handled as a general protocol turn, so the voice path never scheduled the traveling overlay. The showcase now claims that voice turn before the general plan. A what-is question and a point ask stay off that claim. No recording is treated as parity.",
+      "features": ["F11"],
+      "check": "portable-explain-showcase",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ExplainShowcaseTests.swift",
+        "function": "teslaFlyClaimsTheVoiceTurnBeforeAGeneralExplain"
+      }
+    },
+    {
+      "id": "REG-1419",
+      "failure": "A stopped explain turn could write its late audio start into the next turn, and wall time could reveal a later mark after an earlier sentence had already started. A retired generation now leaves the next clock empty, and a missing sentence start does not become due from the wall clock.",
+      "features": ["F09", "F11"],
+      "check": "portable-voice-visual",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceVisualExplainTests.swift",
+        "function": "aRetiredAudioStartCannotStampTheNextTurn"
+      }
+    },
+    {
       "id": "REG-1150",
       "failure": "A Roadster explanation could not show a ramp jump as a ballistic arc distinct from a hypothetical hover, or a follow-up could rebuild the scene instead of scaling the upward arrow. The fixture clock now admits those marks in speech order and the patch keeps every other object.",
       "features": ["F09"],
