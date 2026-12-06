@@ -12,19 +12,20 @@ Each tip:
 
 That is the portable development gate. Native fixtures stay not-run. macOS `swift test` / `xcodebuild` / UI are unmeasured.
 
-Soft Digests are void and are not evidence. **#754 is HOLD and is never merged.** Tony authorized a merge only after `./tools/check.sh development` exits 0 on that exact tip. Every finished tip has exited 1, so nothing has been merged.
+Soft Digests are void and are not evidence. **#754 is HOLD and is never merged.** This run does not merge. Tip-exact GitHub `macos-15` (`app` and `feature-map`) is Hydra’s merge gate. A Linux `./tools/check.sh development` exit 1 caused only by Darwin-only groups is a Linux-host limitation. It is not a passing result, and it does not authorize a merge.
 
-GitHub `app` and `feature-map` run on `macos-15`. Both were **QUEUED** on every tip checked. They were not started or cancelled from this VM.
+GitHub `app` and `feature-map` run on `macos-15`. On the tips checked so far they were **QUEUED**. They were not started or cancelled from this VM.
 
-Shared Linux failures (same sources as `main`, not introduced by these PRs):
+Linux-host limitations (same sources as `main`; not counted as a pass, and not treated as a PR regression):
 
-| Suite | Cause |
+| Suite | What Linux cannot do |
 | --- | --- |
-| portable-equaliser | `import Darwin` in `EqualiserDSP.swift` |
+| portable-equaliser | `import Darwin` and `os_unfair_lock` in `EqualiserDSP.swift` |
 | portable-mac-utilities, portable-pocket-jarvis | `UsageLimits.swift` uses Darwin `autoreleasepool` and pointer types |
 | portable-socket-safety | Peer-signature tests need a Darwin audit token (`peer executable unknown`) |
-| portable-bridge-transport | `PeerSigning.captureOwnIdentity()` is `canImport(Darwin)` |
-| closed-loop-selftests | unittest can be OK (518) while the strict parser rejects 6 lines that print a diagnostic on the same line as `... ok` |
+| portable-bridge-transport | `PeerSigning.captureOwnIdentity()` is compiled only with `canImport(Darwin)` |
+
+Separate from those limits: closed-loop selftests can be unittest OK (518) while the strict parser rejects 6 lines that print a diagnostic on the same line as `... ok`. `portable-pointing` fails to compile on tips that do not contain the #947 ring-file fix. Those are recorded as measured failures, not as passes.
 
 ## #947 — not READY_TO_MERGE
 
