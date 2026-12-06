@@ -10516,6 +10516,78 @@
         "file": "Tests/ZeusCoreTests/OpenPanelFitTests.swift",
         "function": "anApprovalShrinksThePageBeforeYieldingTheNotchDropAndStaysInsideTheWindow"
       }
+    },
+    {
+      "id": "REG-2301",
+      "failure": "A letter that was already down with Right Option showed the talk bar when that letter lifted, while Right Option stayed down.",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-right-option-hold",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/RightOptionHoldTests.swift",
+        "function": "aLetterDownFromTheFirstPressDoesNotShowTheBarWhenItLifts"
+      }
+    },
+    {
+      "id": "REG-2302",
+      "failure": "A Control-Option talk hold that picked up Shift, Command, or Function sent the turn, or armed again while one of those modifiers was still down.",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-right-option-hold",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/TalkHoldTests.swift",
+        "function": "aSpoiledTalkHoldDoesNotSendOrRearmUntilBothModifiersAreUp"
+      }
+    },
+    {
+      "id": "REG-2303",
+      "failure": "A talk cue could open a path that was not an approved file, including a Sounds suffix, a dot-dot segment, an empty segment, a URL, or a symlink to a different path.",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-right-option-hold",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/TalkHoldTests.swift",
+        "function": "aCuePathOutsideTheApprovedListOrWithADotDotSegmentIsRefused"
+      }
+    },
+    {
+      "id": "REG-2304",
+      "failure": "A visual scene asset id containing dot-dot, a trailing dot, or a dot lookalike was stored, so a later path join could leave the approved asset.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-voice-visual",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceVisualSceneTests.swift",
+        "function": "aDotDotOrLookalikeAssetIdDoesNotEnterTheScene"
+      }
+    },
+    {
+      "id": "REG-2305",
+      "failure": "A type run wrote a null, a line break, or a piece longer than 20 UTF-16 units into the field.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-regressions",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DriveTypingFlowTests.swift",
+        "function": "aNullLineBreakOrOversizedPieceIsNotTyped"
+      }
+    },
+    {
+      "id": "REG-2306",
+      "failure": "A dictate counted as landed when the field already held those words and this write did not add another copy.",
+      "features": [
+        "F01"
+      ],
+      "check": "portable-dictation-insertion",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WarmFieldInsertBoxTests.swift",
+        "function": "anAlreadyPresentFieldDoesNotCountAsANewLanding"
+      }
     }
   ]
 }

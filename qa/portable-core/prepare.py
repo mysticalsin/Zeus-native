@@ -125,7 +125,7 @@ GROUPS = {
         core("Dictation/TextInsertionReceipt.swift", "Dictation/WarmFieldInsert.swift", "Dictation/WarmFieldInsertBox.swift",
              "Dictation/DictationWingText.swift",
              "Edit/SelectionEdit.swift", "Edit/SelectionEditBox.swift"),
-        tests("TextInsertionReceiptTests", "WarmFieldInsertTests", "SelectionEditBoxTests", "DictationWingTextTests"),
+        tests("TextInsertionReceiptTests", "WarmFieldInsertTests", "WarmFieldInsertBoxTests", "SelectionEditBoxTests", "DictationWingTextTests"),
     ),
     "polyglot": (
         core("Polyglot/PolyglotModels.swift", "Polyglot/PolyglotPinPolicy.swift", "Polyglot/PolyglotPipeline.swift",
@@ -244,8 +244,8 @@ GROUPS = {
               "PointingWave3Tests"),
     ),
     "right-option-hold": (
-        core("Shortcut.swift", "ChatHotkey.swift", "VoiceKey.swift", "Voice/RightOptionHold.swift"),
-        tests("RightOptionHoldTests"),
+        core("Shortcut.swift", "ChatHotkey.swift", "VoiceKey.swift", "Voice/RightOptionHold.swift", "Voice/TalkHold.swift"),
+        tests("RightOptionHoldTests", "TalkHoldTests"),
     ),
     "buddy": (
         core("BuddyVisibility.swift", "Present/CompanionPointing.swift", "Present/CompanionMotion.swift", "Present/CompanionMotionBox.swift", "Present/CoordinateMapper.swift",

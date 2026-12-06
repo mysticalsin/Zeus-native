@@ -59,9 +59,21 @@ public enum WarmFieldInsertBox {
 
     /// The write landed only when the field actually holds the words.
     /// A body of only named blanks is not a landing. A zero-width space is.
-    public static func landed(fieldValue: String?, selectedText: String?, expected: String) -> Bool {
+    /// When `before` is the field value from before the write, words that were already there
+    /// are not a new landing unless this write added another copy or the selection is those words.
+    public static func landed(fieldValue: String?, selectedText: String?, expected: String, before: String? = nil) -> Bool {
         let body = trimmed(expected)
         guard !body.isEmpty else { return false }
+        let selectedIsBody = selectedText.map { trimmed($0) == body } ?? false
+        if let before {
+            if before.contains(body), !selectedIsBody {
+                let beforeCount = before.components(separatedBy: body).count
+                let afterCount = (fieldValue ?? "").components(separatedBy: body).count
+                guard afterCount > beforeCount else { return false }
+            }
+            let valueChanged = fieldValue != nil && fieldValue != before
+            guard valueChanged || selectedIsBody else { return false }
+        }
         if let fieldValue, fieldValue.contains(body) { return true }
         if let selectedText, selectedText.contains(body) { return true }
         return false

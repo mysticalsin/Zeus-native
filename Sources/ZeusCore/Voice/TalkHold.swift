@@ -38,13 +38,19 @@ public struct TalkHold: Equatable, Sendable {
     public init() {}
 
     /// `flagsChanged`. Exact Control+Option arms the hold. Anything else, including Option alone,
-    /// releases it.
+    /// releases it. A chord that already included Shift, Command, or Function, or a hold that
+    /// has left the exact pair, stays down until Control and Option are both up.
     public mutating func flags(_ modifiers: TalkModifiers, at time: TimeInterval) -> [Signal] {
+        let pairTouch = modifiers.contains(.control) || modifiers.contains(.option)
         if suppressUntilRelease {
-            guard modifiers != .controlOption else { return [] }
+            guard !pairTouch else { return [] }
             suppressUntilRelease = false
         }
         let exact = modifiers == .controlOption
+        let foreign = !modifiers.intersection([.shift, .command, .function]).isEmpty
+        if foreign && pairTouch {
+            return finish(modifiers, abortTalk: true)
+        }
         switch phase {
         case .idle:
             guard exact else { return [] }
@@ -52,12 +58,28 @@ public struct TalkHold: Equatable, Sendable {
             return [.preload, .schedule(at: time + Self.debounce)]
         case .pending:
             guard !exact else { return [] }
-            phase = .idle
-            return [.cancelSchedule]
+            return finish(modifiers, abortTalk: false)
         case .talking:
             guard !exact else { return [] }
-            phase = .idle
-            return [.end]
+            return finish(modifiers, abortTalk: foreign)
+        }
+    }
+
+    /// Leave a pending or open hold. A foreign modifier aborts the turn. Control or Option
+    /// still down keeps the next exact chord from arming.
+    private mutating func finish(_ modifiers: TalkModifiers, abortTalk: Bool) -> [Signal] {
+        let was = phase
+        phase = .idle
+        if modifiers.contains(.control) || modifiers.contains(.option) {
+            suppressUntilRelease = true
+        }
+        switch was {
+        case .idle:
+            return []
+        case .pending:
+            return [.cancelSchedule]
+        case .talking:
+            return [abortTalk ? .abort : .end]
         }
     }
 
@@ -160,17 +182,62 @@ public enum TalkCueFiles {
     }
 
     public static func path(_ kind: TalkCueKind) -> String {
-        for candidate in candidates(kind) where FileManager.default.isReadableFile(atPath: candidate) {
+        let approved = candidates(kind)
+        for candidate in approved where mayOpen(candidate, approved: approved, isRegularFile: regularFile, resolvedPath: resolvedFile) {
             return candidate
         }
         return kind == .start ? startPath : endPath
     }
 
-    public static func resolve(_ kind: TalkCueKind, readable: (String) -> Bool) -> TalkCueSource {
-        for candidate in candidates(kind) where readable(candidate) {
+    private static func regularFile(_ path: String) -> Bool {
+        let url = URL(fileURLWithPath: path)
+        guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]) else { return false }
+        return values.isRegularFile == true && values.isSymbolicLink != true
+    }
+
+    private static func resolvedFile(_ path: String) -> String? {
+        URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+    }
+
+    public static func resolve(_ kind: TalkCueKind, readable: (String) -> Bool,
+                               isRegularFile: (String) -> Bool = { _ in true },
+                               resolvedPath: ((String) -> String?)? = nil) -> TalkCueSource {
+        let approved = candidates(kind)
+        let resolved = resolvedPath ?? { $0 }
+        for candidate in approved where readable(candidate) {
+            guard CueFileAdmission.admits(path: candidate, approved: approved,
+                                          isRegularFile: isRegularFile, resolvedPath: resolved) else { continue }
             return .file(candidate)
         }
         return .system(fallbackSystemSound)
+    }
+
+    /// The cue opens only when `path` is one exact member of `approved`, a regular file, and
+    /// its resolved path is that same path.
+    public static func mayOpen(_ path: String, approved: [String]? = nil, isRegularFile: (String) -> Bool,
+                               resolvedPath: (String) -> String?) -> Bool {
+        let list = approved ?? (candidates(.start) + candidates(.end))
+        return CueFileAdmission.admits(path: path, approved: list,
+                                       isRegularFile: isRegularFile, resolvedPath: resolvedPath)
+    }
+}
+
+/// A talk or Murmur cue file may be opened only as one exact approved path.
+/// A URL, a backslash, an empty segment, a `.` segment, a `..` segment, a directory,
+/// or a symlink whose target is a different path is refused.
+public enum CueFileAdmission {
+    public static func admits(path: String, approved: [String], isRegularFile: (String) -> Bool,
+                              resolvedPath: (String) -> String?) -> Bool {
+        guard approved.contains(path) else { return false }
+        guard path.hasPrefix("/") else { return false }
+        if path.contains("\u{0000}") || path.contains("\\") || path.lowercased().contains("://") { return false }
+        var parts = path.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+        guard parts.first == "" else { return false }
+        parts.removeFirst()
+        if parts.isEmpty || parts.contains("") || parts.contains(".") || parts.contains("..") { return false }
+        guard isRegularFile(path) else { return false }
+        guard let resolved = resolvedPath(path), resolved == path, approved.contains(resolved) else { return false }
+        return true
     }
 }
 
@@ -188,6 +255,8 @@ public struct TalkCuePlay: Equatable, Sendable {
 public struct TalkRehearsal: Sendable {
     public private(set) var hold = TalkHold()
     public private(set) var plays: [TalkCuePlay] = []
+    /// `.end` sends the turn. `.abort` closes the cue and leaves the turn unsent.
+    public private(set) var closures: [TalkHold.Signal] = []
     public private(set) var preloaded = false
     public var fileIsReadable: @Sendable (String) -> Bool
 
@@ -226,6 +295,7 @@ public struct TalkRehearsal: Sendable {
             case .begin:
                 plays.append(TalkCuePlay(kind: .start, source: TalkCueFiles.resolve(.start, readable: fileIsReadable)))
             case .end, .abort:
+                closures.append(signal)
                 plays.append(TalkCuePlay(kind: .end, source: TalkCueFiles.resolve(.end, readable: fileIsReadable)))
             }
         }

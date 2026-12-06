@@ -82,4 +82,25 @@ struct RightOptionHoldTests {
         #expect(again.isEmpty)
         #expect(hold.phase == .shown(since: 0))
     }
+
+    @Test func aLetterDownFromTheFirstPressDoesNotShowTheBarWhenItLifts() {
+        var held = RightOptionHold()
+        let joined = held.observe(deviceKeys: [right], ordinaryKeys: [letter], at: 0)
+        #expect(joined.isEmpty)
+        #expect(held.phase == .idle)
+        let lifted = held.observe(deviceKeys: [right], ordinaryKeys: [], at: 0.1)
+        #expect(lifted.isEmpty)
+        #expect(held.phase == .idle)
+        let up = held.observe(deviceKeys: [], ordinaryKeys: [], at: 0.2)
+        #expect(up.isEmpty)
+        let again = held.observe(deviceKeys: [right], ordinaryKeys: [], at: 0.3)
+        #expect(again == [.showBar])
+
+        var shown = RightOptionHold()
+        _ = shown.observe(deviceKeys: [right], ordinaryKeys: [], at: 0)
+        #expect(shown.observe(deviceKeys: [right], ordinaryKeys: [letter], at: 0.05) == [.hideBar])
+        #expect(shown.observe(deviceKeys: [right], ordinaryKeys: [], at: 0.1).isEmpty)
+        #expect(shown.phase == .idle)
+        #expect(shown.observe(deviceKeys: [right], ordinaryKeys: [], at: RightOptionHold.listenConfirm + 0.2).isEmpty)
+    }
 }

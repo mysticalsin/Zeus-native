@@ -89,4 +89,13 @@ struct WarmFieldInsertBoxTests {
         #expect(!WarmFieldInsertBox.landed(fieldValue: "hi", selectedText: nil, expected: "\u{200B}"))
         #expect(WarmFieldInsert.landed(fieldValue: "hello again", selectedText: nil, expected: "again"))
     }
+
+    @Test func anAlreadyPresentFieldDoesNotCountAsANewLanding() {
+        #expect(!WarmFieldInsertBox.landed(fieldValue: "hello", selectedText: nil, expected: "hello", before: "hello"))
+        #expect(WarmFieldInsertBox.landed(fieldValue: "hello again", selectedText: nil, expected: "again", before: "hello"))
+        #expect(!WarmFieldInsertBox.landed(fieldValue: "hello again!", selectedText: nil, expected: "again", before: "hello again"))
+        #expect(WarmFieldInsertBox.landed(fieldValue: "hello again again", selectedText: nil, expected: "again", before: "hello again"))
+        #expect(WarmFieldInsertBox.landed(fieldValue: "hello", selectedText: "hello", expected: "hello", before: "hello"))
+        #expect(WarmFieldInsert.landed(fieldValue: "hello", selectedText: nil, expected: "hello", before: "hello") == false)
+    }
 }

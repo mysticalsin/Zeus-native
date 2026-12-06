@@ -422,7 +422,7 @@
       "kind": "portable",
       "tier": "contract",
       "group": "right-option-hold",
-      "scope": "Right Option hold: the bar is requested at the key-down and listening starts once the hold is still alone. No microphone, no AppKit, no notch window."
+      "scope": "Right Option hold and the Control-Option talk cue hold. The bar is requested at the key-down. Listening starts once the hold is still alone. A letter that starts with the key, or a spoiled talk chord, stays down until that key is up. A cue opens only as one approved regular file. No microphone, no AppKit, no notch window."
     },
     {
       "id": "portable-equaliser",
@@ -1444,7 +1444,7 @@
         {
           "id": "F01.receipt",
           "check": "portable-dictation-insertion",
-          "acceptance": "Only an acknowledged exact field/text/caret receipt permits cross-turn replacement; changed ownership and unconfirmed writes never retry.",
+          "acceptance": "Only an acknowledged exact field/text/caret receipt permits cross-turn replacement; changed ownership and unconfirmed writes never retry. Words already in the field are not a new dictation landing unless this write added another copy.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/TextInsertionReceiptTests.swift",
@@ -1457,6 +1457,10 @@
             {
               "file": "Tests/ZeusCoreTests/TextInsertionReceiptTests.swift",
               "function": "setterFailureIsUnconfirmedNeverRetries"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WarmFieldInsertBoxTests.swift",
+              "function": "anAlreadyPresentFieldDoesNotCountAsANewLanding"
             }
           ]
         },
@@ -3722,7 +3726,7 @@
         },
         {
           "check": "portable-regressions",
-          "acceptance": "Typing yields before replacement and on focus changes.",
+          "acceptance": "Typing yields before replacement and on focus changes. A null, a line break, or a piece past 20 UTF-16 units is not typed. A CRLF is one Return, and the text after a null stays untyped.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/DriveTypingFlowTests.swift",
@@ -3731,6 +3735,10 @@
             {
               "file": "Tests/ZeusCoreTests/DriveTypingFlowTests.swift",
               "function": "focusDriftBetweenChunksStopsBeforeWritingIntoTheNewField"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DriveTypingFlowTests.swift",
+              "function": "aNullLineBreakOrOversizedPieceIsNotTyped"
             }
           ],
           "id": "F09.2"
@@ -3750,7 +3758,7 @@
         {
           "id": "F09.voice-visual-scene",
           "check": "portable-voice-visual",
-          "acceptance": "A t89u visualCue decodes only known fields, kinds, and operations. A sequence gap, a conflicting duplicate, a nonfinite number, an unknown operation, a URL asset, and a chart with no values do not change the scene. An assistant patch of a user-owned object is refused. A wire upsert cannot mint or escalate owner user, so clear and cancel do not keep that mark. An event past the byte limit is refused. Clearing the turn scope keeps a user mark and a persistent mark. Cancellation drops later cues. The fake clock advances only by samples: a phrase starts at its sample boundary, pause holds the playhead, a late cue reports lateness, and a cancelled generation drops the cue. A bare why question is not a local explain, so a speculative brain run can revise it; explain why still draws. An explain that is not the Roadster, composer, or Tesla-fly fixture schedules each cue at the playback-clock millisecond of its phrase, and the overlay marks for that phrase become visible at the same playhead. A ring-only draft still gains an arrow, ink, and a card on those spoken phrases. Placeholder milliseconds are not the clock. This does not play audio, draw a window, or measure HeyClicky.",
+          "acceptance": "A t89u visualCue decodes only known fields, kinds, and operations. A sequence gap, a conflicting duplicate, a nonfinite number, an unknown operation, a URL asset, an asset id containing dot-dot or a dot lookalike, and a chart with no values do not change the scene. An assistant patch of a user-owned object is refused. A wire upsert cannot mint or escalate owner user, so clear and cancel do not keep that mark. An event past the byte limit is refused. Clearing the turn scope keeps a user mark and a persistent mark. Cancellation drops later cues. The fake clock advances only by samples: a phrase starts at its sample boundary, pause holds the playhead, a late cue reports lateness, and a cancelled generation drops the cue. A bare why question is not a local explain, so a speculative brain run can revise it; explain why still draws. An explain that is not the Roadster, composer, or Tesla-fly fixture schedules each cue at the playback-clock millisecond of its phrase, and the overlay marks for that phrase become visible at the same playhead. A ring-only draft still gains an arrow, ink, and a card on those spoken phrases. Placeholder milliseconds are not the clock. This does not play audio, draw a window, or measure HeyClicky.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/VoiceVisualSceneTests.swift",
@@ -3771,6 +3779,10 @@
             {
               "file": "Tests/ZeusCoreTests/VoiceVisualSceneTests.swift",
               "function": "aWireUpsertCannotMintAUserOwnerAndAnOversizedEventIsRefused"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceVisualSceneTests.swift",
+              "function": "aDotDotOrLookalikeAssetIdDoesNotEnterTheScene"
             },
             {
               "file": "Tests/ZeusCoreTests/VoiceVisualSceneTests.swift",
@@ -7459,7 +7471,7 @@
         {
           "id": "F11.right-option-hold",
           "check": "portable-right-option-hold",
-          "acceptance": "Right Option alone shows the bar at the key-down. The same hold listens once it is still alone after the typing window. A letter or a release inside that window hides the bar and does not listen. Left Option does nothing.",
+          "acceptance": "Right Option alone shows the bar at the key-down. The same hold listens once it is still alone after the typing window. A letter or a release inside that window hides the bar and does not listen. A letter that is already down on the first press keeps the bar down after that letter lifts, until Right Option itself is up. A Control-Option hold that includes Shift, Command, or Function aborts and stays down until both modifiers are up. A cue path outside the approved list, or one with a dot-dot segment, an empty segment, a URL, or a symlink to another path, stays closed. Left Option does nothing.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/RightOptionHoldTests.swift",
@@ -7480,6 +7492,18 @@
             {
               "file": "Tests/ZeusCoreTests/RightOptionHoldTests.swift",
               "function": "leftOptionShowsNothingAndDoesNotListen"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/RightOptionHoldTests.swift",
+              "function": "aLetterDownFromTheFirstPressDoesNotShowTheBarWhenItLifts"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TalkHoldTests.swift",
+              "function": "aSpoiledTalkHoldDoesNotSendOrRearmUntilBothModifiersAreUp"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TalkHoldTests.swift",
+              "function": "aCuePathOutsideTheApprovedListOrWithADotDotSegmentIsRefused"
             }
           ]
         },
