@@ -1,0 +1,55 @@
+{
+  "beatCompare": {
+    "claimParity": false,
+    "deltas": [],
+    "exactClone": false,
+    "f38": {
+      "evidence": "unmeasured",
+      "id": "F38",
+      "status": "unmeasured"
+    },
+    "matched": false,
+    "missingBeats": 0,
+    "preliminary": true,
+    "pull754": "untouched",
+    "pull953Harness": "not-used",
+    "recordingsSupplied": false,
+    "schema": 1,
+    "softDigests": "void",
+    "studyVerdict": "unmeasured",
+    "tipExact": "not-run",
+    "tipExactPass": false,
+    "uncertainty": "No authorized Zeus or reference recording was supplied. This checkout does not score reference parity."
+  },
+  "beatCompareModule": "qa/beat-compare/report.py",
+  "capturePerformed": false,
+  "captureRefused": "This tool does not capture the screen, the microphone, or system audio.",
+  "captureRequested": false,
+  "channels": {
+    "microphone": "not-authorized",
+    "screen": "not-authorized",
+    "systemAudio": "not-authorized"
+  },
+  "claimParity": false,
+  "consentIsNotARecording": true,
+  "deltas": [],
+  "exactClone": false,
+  "f38": {
+    "evidence": "unmeasured",
+    "id": "F38",
+    "status": "unmeasured"
+  },
+  "matched": false,
+  "missingBeats": 0,
+  "preliminary": true,
+  "pull754": "untouched",
+  "pull953Harness": "not-used",
+  "recordingsSupplied": false,
+  "rejectedBeatIDs": [],
+  "schema": 1,
+  "softDigests": "void",
+  "studyVerdict": "unmeasured",
+  "tipExact": "not-run",
+  "tipExactPass": false,
+  "uncertainty": "No authorized capture was performed and no recording was supplied. This checkout does not score reference parity."
+}
