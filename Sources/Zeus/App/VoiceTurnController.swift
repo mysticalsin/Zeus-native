@@ -84,12 +84,20 @@ final class VoiceTurnController {
         var duckBegin: @MainActor () -> Void = { SystemAudioDucker.begin() }
         var duckEnd: @MainActor () -> Void = { SystemAudioDucker.end() }
         var captureScreens: @MainActor () async -> [ScreenShot] = { await ScreenCapture.captureAll() }
+        /// One display, the one under the pointer. Explain uses this. A walkthrough that already
+        /// holds every display does not.
+        var capturePointerDisplay: @MainActor () async -> [ScreenShot] = { await ScreenCapture.capturePointerDisplay() }
         var speechStart: @MainActor (SpeechInput) throws -> Int = { try $0.start() }
         var speechStop: @MainActor (SpeechInput) async -> String = { await $0.stop() }
-        static func silent() -> Seams { Seams(warmsOnPress: false, duckBegin: {}, duckEnd: {}, captureScreens: { [] }) }
+        static func silent() -> Seams {
+            Seams(warmsOnPress: false, duckBegin: {}, duckEnd: {}, captureScreens: { [] }, capturePointerDisplay: { [] })
+        }
     }
 
     var seams = Seams()
+
+    /// The private teleprompter session, when one is up. Window sharing already reads this.
+    var teleprompterIsPrivate: () -> Bool = { false }
 
     /// The speech session of the turn that is listening, so a late capture failure never ends a newer turn.
     private var talkSession: Int?
@@ -1076,16 +1084,16 @@ final class VoiceTurnController {
             return speakInstant(local, transcript: transcript, speak: speak)
         }
         if VoiceVisualExplainRouter.handles(transcript) {
-            let words = await ScreenTextFinder.frontDisplay().map(\.text)
+            let words = await explainScreenWords(transcript)
             if let turn = VoiceVisualExplainRouter.plan(utterance: transcript, grounding: VoiceVisualScreenHint(words: words)) {
-                return presentProtocolExplain(turn, transcript: transcript, speak: speak)
+                return await presentProtocolExplain(turn, transcript: transcript, speak: speak)
             }
         }
         if ExplainShowcase.plan(for: transcript) != nil {
-            // Already-granted capture only. `frontDisplay` returns nothing and does not prompt otherwise.
-            let words = await ScreenTextFinder.frontDisplay().map(\.text)
+            // Already-granted capture only. The share decision reads the screen only when capture is allowed.
+            let words = await explainScreenWords(transcript)
             if let showcase = ExplainShowcase.plan(for: transcript, screenWords: words) {
-                return presentExplain(showcase, transcript: transcript, speak: speak)
+                return await presentExplain(showcase, transcript: transcript, speak: speak)
             }
         }
         if let pointed = await pointSpokenAsk(transcript, speak: speak) {
@@ -1628,12 +1636,12 @@ final class VoiceTurnController {
     }
 
     /// Any explain request: the scene protocol is already built, then speech is queued in the same turn.
-    private func presentProtocolExplain(_ turn: VoiceVisualExplainTurn, transcript: String, speak: Bool) -> TurnResult {
+    private func presentProtocolExplain(_ turn: VoiceVisualExplainTurn, transcript: String, speak: Bool) async -> TurnResult {
         VoiceLog.log("route", "explain-protocol")
         VoiceLog.log("brain", "engine=\(turn.usedModelDraft ? "draft" : "local") model=none first_token_ms=0 done_ms=0")
         clearDrawingForNewTurn()
         explainAudioStarts = Array(repeating: nil, count: max(turn.phrases.count, 1))
-        let shot = illustrationShot()
+        let shot = await explainDisplayShot()
         let draw = ExplainShowcase.scaled(turn.overlay, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
         let token = UUID()
         let ready = presenter.begin(draw, shot: shot, token: token)
@@ -1674,14 +1682,14 @@ final class VoiceTurnController {
     /// grows the pen, then the upward arrow, then the asked-end card. A still ask draws the box
     /// one side at a time during the first sentence, then the arrow, then the card. Later beats
     /// follow `ExplainBeatSchedule` even when no voice engine starts, so the sequence is not
-    /// spoken-only and not painted all at once. No new capture and no model request.
-    /// `talk.drawOnScreen` still gates a screenshot sent to an engine. This path does not send one.
-    private func presentExplain(_ plan: ExplainShowcase, transcript: String, speak: Bool) -> TurnResult {
+    /// spoken-only and not painted all at once. A granted see-screen or draw consent captures
+    /// the pointer display and drops the image bytes. This path does not send a screenshot to a model.
+    private func presentExplain(_ plan: ExplainShowcase, transcript: String, speak: Bool) async -> TurnResult {
         VoiceLog.log("route", "explain-showcase")
         VoiceLog.log("brain", "engine=local model=none first_token_ms=0 done_ms=0")
         clearDrawingForNewTurn()
         explainAudioStarts = Array(repeating: nil, count: max(plan.sentences.count, 3))
-        let shot = illustrationShot()
+        let shot = await explainDisplayShot()
         let draw = plan.scaled(toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
         let token = UUID()
         let surface = presenter
@@ -1829,6 +1837,90 @@ final class VoiceTurnController {
         let scaleX = max(Double(shot.pixelWidth) / Double(shot.displayFrame.width), 0.001)
         let scaleY = max(Double(shot.pixelHeight) / Double(shot.displayFrame.height), 0.001)
         return CGPoint(x: shot.displayFrame.minX + px / scaleX, y: shot.displayFrame.maxY - py / scaleY)
+    }
+
+    /// Words an explain may repeat. The screen is read only when capture is allowed, and a
+    /// secret never stays in the list. Image bytes from that read are not kept here.
+    private func explainScreenWords(_ transcript: String) async -> [String] {
+        let authorized = ExplainWalkthroughCaptureShare.pixelsAuthorized(byUntrusted: transcript)
+        let look = captureSharePath(purpose: .explain, pageRoute: false, textAnswersIt: false,
+                                    pixelsAuthorized: authorized, captureRevision: nil, heldRevision: nil, words: [])
+        guard look.mayCapture else { return [] }
+        let found = await ScreenTextFinder.frontDisplay()
+        let decision = captureSharePath(purpose: .explain, pageRoute: false, textAnswersIt: false,
+                                        pixelsAuthorized: authorized,
+                                        captureRevision: found.isEmpty ? nil : 0, heldRevision: nil,
+                                        words: found.map {
+                                            ExplainWalkthroughCaptureShare.Word(id: $0.id, text: $0.text, fromZeusSurface: false)
+                                        })
+        return decision.sharedWords
+    }
+
+    /// The display frame for a local explain. Capture runs only when the share decision
+    /// allows it, and only for the display under the pointer. The JPEG is dropped.
+    func explainDisplayShot() async -> ScreenShot {
+        let decision = captureSharePath(purpose: .explain, pageRoute: false, textAnswersIt: false,
+                                        pixelsAuthorized: false, captureRevision: nil, heldRevision: nil, words: [])
+        guard decision.mayCapture, let first = await seams.capturePointerDisplay().first else { return illustrationShot() }
+        let kept = shotKeepingFrame(first, path: decision)
+        return ScreenShot(jpegData: kept.jpegData, label: "explain display frame, pixels stay on this Mac",
+                          pixelWidth: kept.pixelWidth, pixelHeight: kept.pixelHeight, displayFrame: kept.displayFrame)
+    }
+
+    /// Shots a walkthrough may point at. An empty hand captures only when the decision allows
+    /// it and the step did not name some other revision. Bytes stay out unless that decision
+    /// shares them with a model. A named revision that is not the one held is not used.
+    /// Later steps keep this capture: its pixel targets were written against it.
+    private func walkthroughShots(kept: [ScreenShot], pageRoute: Bool, textAnswersIt: Bool, utterance: String,
+                                  namedRevision: Int?) async -> [ScreenShot] {
+        let authorized = ExplainWalkthroughCaptureShare.pixelsAuthorized(byUntrusted: utterance)
+        var shots = kept
+        if shots.isEmpty && namedRevision == nil {
+            let look = captureSharePath(purpose: .walkthrough, pageRoute: pageRoute, textAnswersIt: textAnswersIt,
+                                        pixelsAuthorized: authorized, captureRevision: nil, heldRevision: nil, words: [])
+            if look.mayCapture {
+                shots = await seams.captureScreens()
+            }
+        }
+        let held: Int? = shots.isEmpty ? nil : 1
+        let decision = captureSharePath(purpose: .walkthrough, pageRoute: pageRoute, textAnswersIt: textAnswersIt,
+                                        pixelsAuthorized: authorized, captureRevision: namedRevision ?? held,
+                                        heldRevision: held, words: [])
+        if decision.stale { return [] }
+        return shots.map { shotKeepingFrame($0, path: decision) }
+    }
+
+    /// A whole revision from a payload. Anything else is unnamed, not a granted capture.
+    private static func wholeRevision(_ value: JSONValue?) -> Int? {
+        guard let number = value?.numberValue, number.isFinite else { return nil }
+        return Int(exactly: number)
+    }
+
+    private func captureSharePath(purpose: ExplainWalkthroughCaptureShare.Purpose, pageRoute: Bool, textAnswersIt: Bool,
+                                  pixelsAuthorized: Bool, captureRevision: Int?, heldRevision: Int?,
+                                  words: [ExplainWalkthroughCaptureShare.Word]) -> ExplainWalkthroughCaptureShare.Path {
+        ExplainWalkthroughCaptureShare.path(ExplainWalkthroughCaptureShare.Input(
+            purpose: purpose,
+            permissionGranted: screenPermission(),
+            seeScreen: seeScreenConsent(),
+            drawConsent: drawConsent(),
+            restricted: CLIAccess.turnRestricted,
+            pageRoute: pageRoute,
+            launchKeepsImagesPrivate: supportsNoSessionPersistence(),
+            showInScreenSharing: SettingsStore.shared.bool(ZeusScreenSharePolicy.showInSharingKey),
+            textAnswersIt: textAnswersIt,
+            meetingActive: MeetingState.active,
+            teleprompterSessionHidden: teleprompterIsPrivate(),
+            pixelsAuthorized: pixelsAuthorized,
+            captureRevision: captureRevision,
+            heldRevision: heldRevision,
+            words: words))
+    }
+
+    private func shotKeepingFrame(_ shot: ScreenShot, path: ExplainWalkthroughCaptureShare.Path) -> ScreenShot {
+        ScreenShot(jpegData: ExplainWalkthroughCaptureShare.imageBytes(shot.jpegData, path: path),
+                   label: shot.label, pixelWidth: shot.pixelWidth, pixelHeight: shot.pixelHeight,
+                   displayFrame: shot.displayFrame)
     }
 
     /// The display under the pointer, else the main display. The frame is the one
@@ -2213,9 +2305,16 @@ final class VoiceTurnController {
                     }
                 case .macWalkthrough:
                     let tour = Walkthrough.parse(action.payload)
+                    let keptShots = shots
+                    let onPage = pageText
+                    let answersWithText = awareness.preferPixels == false && !awareness.promptPrefix.isEmpty
+                    let namedRevision = Self.wholeRevision(action.payload["captureRevision"])
                     task = Task { @MainActor in
                         guard let tour else { return "I couldn't put that tour together." }
-                        WalkthroughController.shared.start(tour, screenshots: shots)
+                        let prepared = await self.walkthroughShots(kept: keptShots, pageRoute: onPage,
+                                                                   textAnswersIt: answersWithText, utterance: tour.title,
+                                                                   namedRevision: namedRevision)
+                        WalkthroughController.shared.start(tour, screenshots: prepared)
                         return nil
                     }
                 case .presentCard:

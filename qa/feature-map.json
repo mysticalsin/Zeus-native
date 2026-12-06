@@ -457,7 +457,7 @@
       "kind": "portable",
       "tier": "contract",
       "group": "assistant-guidance",
-      "scope": "Screenshot walkthrough verification, approval and app-control gates, scene snapshot save/load/conflict, and memory, job, routine, and result-card records. No overlay, capture, microphone, network, or live app control."
+      "scope": "Screenshot walkthrough verification, approval and app-control gates, scene snapshot save/load/conflict, memory, job, routine, and result-card records, and the explain and walkthrough capture-and-share decision. The decision does not capture, prompt, upload, or open a window."
     },
     {
       "id": "portable-mac-utilities",
@@ -3250,6 +3250,49 @@
             {
               "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
               "function": "unscopedAccessibilityDoesNotRun"
+            }
+          ]
+        },
+        {
+          "id": "F09.capture-share-polish",
+          "check": "portable-assistant-guidance",
+          "acceptance": "Explain and walkthrough capture nothing when Screen Recording is off, command-line control is off, the turn is a page, or seeing and drawing are both off. A granted explain keeps pixels on this Mac even when attachment was requested. A walkthrough attaches pixels only when the launch keeps images private, attachment was authorized outside the model text, and the step's capture revision matches. A mismatched revision is not the current control and is not shared. A later step does not replace that capture. Secret words and Zeus words stay out of the share while Zeus is hidden, including during a private teleprompter. A meeting does not hide surfaces when the share switch is on. Untrusted text cannot authorize pixels or a click. This decision does not capture a display or open a window.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/ExplainWalkthroughCaptureShareTests.swift",
+              "function": "permissionOffWithholdsCaptureForExplainAndWalkthrough"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplainWalkthroughCaptureShareTests.swift",
+              "function": "explainKeepsGrantedPixelsOffTheModel"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplainWalkthroughCaptureShareTests.swift",
+              "function": "seeingAndDrawingOffDoesNotCapture"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplainWalkthroughCaptureShareTests.swift",
+              "function": "aRestrictedOrPageTurnCapturesNothing"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplainWalkthroughCaptureShareTests.swift",
+              "function": "walkthroughSharesPixelsOnlyWhenTheLaunchIsPrivateAndAttachmentIsAuthorized"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplainWalkthroughCaptureShareTests.swift",
+              "function": "aMismatchedWalkthroughCaptureIsStaleAndIsNotTheCurrentControl"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplainWalkthroughCaptureShareTests.swift",
+              "function": "aSecretOrHiddenZeusWordStaysOutOfTheShare"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplainWalkthroughCaptureShareTests.swift",
+              "function": "aPrivateTeleprompterHidesSurfacesAndAMeetingDoesNot"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplainWalkthroughCaptureShareTests.swift",
+              "function": "untrustedTextCannotAuthorizePixelsOrAClick"
             }
           ]
         },

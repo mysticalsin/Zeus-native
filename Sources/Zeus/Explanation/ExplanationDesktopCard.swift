@@ -45,6 +45,11 @@ final class ExplanationDesktopCard {
     /// Match the pointing overlay: above menus. Chat-owned surfaces never use this card.
     var windowLevel: NSWindow.Level = .floating
     var visibleInShare = false
+
+    init() {
+        visibleInShare = ExplainSurfaceShare.visibleInShare
+        ExplainSurfaceShare.track(self)
+    }
     /// The owner closed the card (button or Esc).
     var onDismissed: (() -> Void)?
     /// The display's visible frame and the bands to keep clear. Live by default; fixtures inject a fixed frame.
@@ -70,6 +75,7 @@ final class ExplanationDesktopCard {
     var caption: String { model.caption }
 
     isolated deinit {
+        ExplainSurfaceShare.untrack(card: self)
         lingerTask?.cancel()
         removeKeyMonitors()
         closeWindows()
@@ -208,6 +214,14 @@ final class ExplanationDesktopCard {
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         ZeusWindowSharing.apply(to: panel, visibleInShare: visibleInShare, surface: .zeusStandard)
         return panel
+    }
+
+    func applyScreenSharePolicy(visibleInShare: Bool) {
+        self.visibleInShare = visibleInShare
+        for panel in [cardPanel, closePanel, connectorPanel] {
+            guard let panel else { continue }
+            ZeusWindowSharing.apply(to: panel, visibleInShare: visibleInShare, surface: .zeusStandard)
+        }
     }
 
     private func makeCardPanel() -> ExplanationCardPanel {

@@ -9575,6 +9575,26 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1436",
+      "failure": "An explain or a walkthrough captured with Screen Recording off, attached a local explain's pixels to a model, or kept a password or a hidden Zeus word in the text it would hand onward.",
+      "features": ["F09"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ExplainWalkthroughCaptureShareTests.swift",
+        "function": "aSecretOrHiddenZeusWordStaysOutOfTheShare"
+      }
+    },
+    {
+      "id": "REG-1437",
+      "failure": "A walkthrough treated a stale capture as the current control, replaced that capture on a later step, or treated model text as permission to attach pixels or as a verified click.",
+      "features": ["F09"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ExplainWalkthroughCaptureShareTests.swift",
+        "function": "aMismatchedWalkthroughCaptureIsStaleAndIsNotTheCurrentControl"
+      }
     }
   ]
 }

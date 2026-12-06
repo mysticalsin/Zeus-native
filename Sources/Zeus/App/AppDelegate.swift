@@ -405,6 +405,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Push-to-talk → Claude CLI → spoken, captioned answer + spark.
         if on(.voiceTurn) {
             voice = VoiceTurnController(buddy: buddy, notch: notch, brain: ClaudeCLIProvider())
+            voice.teleprompterIsPrivate = { [weak self] in self?.teleprompterPrivate ?? false }
             voice.onTurnFinished = { [weak self] in self?.dismissAfterFinishedTask() }
             commands = CommandCenter(voice: voice)
         }

@@ -32,6 +32,11 @@ final class ExplanationOverlay {
     private var invalidationObservation: ExplanationScreenObservation?
     private var captureID: UUID?
     private var visibleInShare = false
+
+    init() {
+        visibleInShare = ExplainSurfaceShare.visibleInShare
+        ExplainSurfaceShare.track(self)
+    }
     /// While an accessibility probe is in progress, a full-screen panel must not be the element
     /// under the pointer, and a present queued by the run loop inside `orderOut` is dropped.
     private var hitTestDepth = 0
@@ -45,6 +50,7 @@ final class ExplanationOverlay {
     var ownedWindows: [NSWindow] { Array(panels.values) }
 
     isolated deinit {
+        ExplainSurfaceShare.untrack(overlay: self)
         invalidationObservation?.cancel()
         for panel in panels.values { panel.orderOut(nil); panel.contentView = nil; panel.close() }
     }
