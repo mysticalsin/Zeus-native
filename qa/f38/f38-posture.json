@@ -1,0 +1,33 @@
+{
+  "capturePerformed": false,
+  "channels": {
+    "microphone": "not-authorized",
+    "screen": "not-authorized",
+    "systemAudio": "not-authorized"
+  },
+  "claimParity": false,
+  "completeTakes": 0,
+  "deltaSeconds": [],
+  "deviceConditions": "not-a-device",
+  "devicePercentile": false,
+  "deviceProven": false,
+  "distribution": null,
+  "evidencePass": 3,
+  "exactClone": false,
+  "f38Status": "unmeasured",
+  "matched": false,
+  "measuredPass": false,
+  "preliminary": true,
+  "reasons": [
+    "no-recording"
+  ],
+  "referenceSha256": null,
+  "rejectedBeatIDs": [],
+  "softDigest": "void",
+  "studyVerdict": "unmeasured",
+  "takeCount": 0,
+  "takeHashes": [],
+  "tipExact": "not-run",
+  "uncertaintySeconds": null,
+  "zeusSha256": null
+}

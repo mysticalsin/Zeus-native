@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-3847",
+      "failure": "An F38 report could claim a measured pass, or a digest, a consent flag, or a capture request could stand in for an authorized recording.",
+      "features": ["F09"],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_f38_authorized_parity.py",
+        "function": "test_checkout_without_a_recording_stays_unmeasured"
+      }
     }
   ]
 }

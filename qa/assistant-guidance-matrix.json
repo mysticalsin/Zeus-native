@@ -146,13 +146,13 @@
       "id": "F38",
       "capability": "Reference parity for this slice",
       "evidence": "unmeasured",
-      "implementation": "none",
-      "normal_test": "not run",
-      "failure_test": "not run",
+      "implementation": "qa/f38/authorized_parity.py",
+      "normal_test": "qa/closed-loop/tests/test_f38_authorized_parity.py test_checkout_without_a_recording_stays_unmeasured",
+      "failure_test": "qa/closed-loop/tests/test_f38_authorized_parity.py test_a_verdict_field_cannot_measure_a_pass",
       "accessibility_test": "not run",
-      "measurement": "No authorized reference recording was compared.",
+      "measurement": "No authorized reference recording was compared. The evidence path refuses capture. A digest without the recording bytes is void. This checkout stays unmeasured.",
       "status": "unmeasured",
-      "evidence_link": ""
+      "evidence_link": "qa/f38/f38-posture.json"
     }
   ]
 }

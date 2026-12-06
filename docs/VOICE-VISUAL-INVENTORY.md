@@ -16,6 +16,7 @@ Checked against this branch on 2026-12-05. Evidence labels follow the spec: **Ob
 | Local Tesla sketch | `ExplainShowcase` on this branch speaks a short lift explanation and draws a pen, rings, an arrow, and cards. It is not the t89u scene protocol and it is not a measured HeyClicky match. | Observed |
 | Microphone copy | `Resources/Info.plist` has `NSMicrophoneUsageDescription`. | Observed |
 | Reference recording | No authorized HeyClicky or Zeus comparison video is in this checkout. | Unmeasured |
+| F38 evidence path | `qa/f38/authorized_parity.py` refuses screen, microphone, and system-audio capture. It subtracts onsets only for files the caller already supplied. A digest without those bytes is void. The committed report is unmeasured. | Observed path. Unmeasured result. |
 
 Linux ran the portable voice-visual tests. It did not play audio, draw an AppKit overlay, grant Screen Recording, or capture a display.
 
@@ -45,4 +46,4 @@ Zeus status is `not started`, `tested` (portable contract only), or `blocked`. `
 | F23 | Composer outline | User-described. The example event decodes. A screenshot is not geometry. | Hook tested from caller-supplied bounds. Live edge error unmeasured. |
 | F24 | Speech/visual sync | Proposed budgets | Fake clock tested. Live sync unmeasured. |
 | F25–F37 | Walkthrough through performance | User-described or proposed | Not started here, except user-edit rejection and scoped clear in the reducer. |
-| F38 | Reference parity | Unmeasured | No recording in this checkout. |
+| F38 | Reference parity | Unmeasured | Evidence path is present. No recording in this checkout, so the report stays unmeasured. |
