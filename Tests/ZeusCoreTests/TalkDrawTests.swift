@@ -85,19 +85,46 @@ import Testing
         let cards = TalkDrawScene.objects(draw, shot: shot, captureID: UUID())[0] ?? []
         #expect(cards.count == 2)
         for card in cards {
-            #expect(card.geometry.kind == .label)
+            #expect(card.geometry.kind == .card)
             let size = TalkDrawScene.estimatedLabelSize(text: card.text ?? "")
             let p = card.transform.position
             #expect(p.x >= 0 && p.x + size.width <= 1280)
-            #expect(p.y - size.height / 2 >= 0 && p.y + size.height / 2 <= 800)
+            #expect(p.y >= 0 && p.y + size.height <= 800)
         }
     }
 
     @Test func aCardInsideTheImageIsLeftWhereItWas() {
         let shot = Self.shot(frame: CGRect(x: 0, y: 0, width: 1280, height: 800), pixels: (1280, 800))
         let card = TalkDrawScene.objects(Self.draw(#"{"k":"card","x":440,"y":120,"t":"Export as PDF"}"#), shot: shot, captureID: UUID())[0]?.first
+        #expect(card?.geometry.kind == .card)
         #expect(card?.transform.position.x == 440 && card?.transform.position.y == 120)
         #expect(card?.text == "Export as PDF")
+    }
+
+    @Test func explainMarksShareOneStrokeAndACaptionClearsTheRing() {
+        let shot = Self.shot(frame: CGRect(x: 0, y: 0, width: 1280, height: 800), pixels: (1280, 800))
+        let draw = Self.draw("""
+        {"k":"ring","x":100,"y":100,"r":20,"at":0},
+        {"k":"arrow","from":[300,200],"to":[500,200],"at":0},
+        {"k":"ink","pts":[[20,400],[80,400]],"at":0},
+        {"k":"card","x":80,"y":80,"t":"Hi","at":0}
+        """)
+        let objects = TalkDrawScene.objects(draw, shot: shot, captureID: UUID())[0] ?? []
+        let strokes = objects.filter { [.ring, .arrow, .path].contains($0.geometry.kind) }
+        #expect(strokes.count == 3)
+        for mark in strokes {
+            #expect(mark.style.stroke == .orange)
+            #expect(mark.style.lineWidth == ExplainDrawPolish.markLineWidth)
+        }
+        let card = objects.first { $0.geometry.kind == .card }
+        #expect(card?.style.lineWidth == ExplainDrawPolish.cardLineWidth)
+        #expect(card?.geometry.radius == ExplainDrawPolish.cardCornerRadius)
+        #expect(card?.text == "Hi")
+        let placed = ExplainDrawPolish.placeCard(origin: .init(x: 80, y: 80), text: "Hi",
+            blocked: ExplainDrawPolish.strokeBoxes(marks: draw.marks), imageWidth: 1280, imageHeight: 800)
+        #expect(card?.transform.position.x == placed.x)
+        #expect(card?.transform.position.y == placed.y)
+        #expect(placed.y + placed.height <= 100 - 20 - ExplainDrawPolish.clearance)
     }
 
     // MARK: Mapping

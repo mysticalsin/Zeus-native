@@ -18,9 +18,10 @@ public enum TalkDrawScene {
                                               imageSize: size)
     }
 
-    /// The label box the renderer will measure, roughly: 8 px per character up to 230 px, plus padding.
+    /// The caption card, in pixels: the same box `ExplainDrawPolish.cardSize` gives.
     public static func estimatedLabelSize(text: String) -> CGSize {
-        CGSize(width: min(230, Double(text.count) * 8) + 16, height: 28)
+        let size = ExplainDrawPolish.cardSize(text: text)
+        return CGSize(width: size.width, height: size.height)
     }
 
     public static func objects(_ draw: TalkDraw, shot: ScreenShot, captureID: UUID) -> [Int: [ExplanationObject]] {
@@ -29,6 +30,8 @@ public enum TalkDrawScene {
         func vector(_ p: TalkDraw.Point) -> ExplanationVector3 { .init(x: p.x, y: p.y) }
         func relative(_ p: TalkDraw.Point, to origin: TalkDraw.Point) -> ExplanationVector3 { .init(x: p.x - origin.x, y: p.y - origin.y) }
         var result: [Int: [ExplanationObject]] = [:]
+        let stroke = ExplanationStyle(fill: .clear, stroke: .orange, lineWidth: ExplainDrawPolish.markLineWidth)
+        var blocked = ExplainDrawPolish.strokeBoxes(marks: draw.marks)
         for (index, mark) in draw.marks.enumerated() {
             let id = "td\(index)"
             var object: ExplanationObject
@@ -38,14 +41,14 @@ public enum TalkDrawScene {
                 object = ExplanationObject(id: id, space: .capture, captureID: captureID,
                     geometry: ExplanationGeometry(kind: .ring, radius: radius),
                     transform: ExplanationTransform(position: vector(center)),
-                    style: ExplanationStyle(fill: .clear, stroke: .orange, lineWidth: 4),
+                    style: stroke,
                     accessibleDescription: "A ring around a spot on the screen")
             case .arrow(let from, let to):
                 guard inside(from), inside(to), from != to else { continue }
                 object = ExplanationObject(id: id, space: .capture, captureID: captureID,
                     geometry: ExplanationGeometry(kind: .arrow, points: [.zero, relative(to, to: from)]),
                     transform: ExplanationTransform(position: vector(from)),
-                    style: ExplanationStyle(fill: .clear, stroke: .orange, lineWidth: 4),
+                    style: stroke,
                     accessibleDescription: "An arrow pointing at a spot on the screen")
             case .ink(let points):
                 guard points.allSatisfy(inside), let first = points.first else { continue }
@@ -54,18 +57,21 @@ public enum TalkDrawScene {
                 object = ExplanationObject(id: id, space: .capture, captureID: captureID,
                     geometry: ExplanationGeometry(kind: .path, points: relativePoints),
                     transform: ExplanationTransform(position: vector(first)),
-                    style: ExplanationStyle(fill: .clear, stroke: .cyan, lineWidth: 3),
+                    style: stroke,
                     accessibleDescription: "A line drawn on the screen")
             case .card(let origin, let text):
-                // A label, not a card geometry: a label renders in capture space and the renderer
-                // places it beside its anchor. The anchor is moved so the whole box stays on the image.
-                let size = estimatedLabelSize(text: text)
-                let x = min(max(0, origin.x), max(0, width - size.width - 14))
-                let y = min(max(size.height / 2 + 4, origin.y), max(size.height / 2 + 4, height - size.height / 2 - 4))
+                // The caption is the card. Its top-left is the requested point, moved only
+                // to stay on the image and off the ring, the arrow, and the ink.
+                let box = ExplainDrawPolish.placeCard(origin: origin, text: text, blocked: blocked,
+                                                      imageWidth: width, imageHeight: height)
+                blocked.append(ExplainDrawPolish.Box(x: box.x, y: box.y, width: box.width, height: box.height))
                 object = ExplanationObject(id: id, space: .capture, captureID: captureID,
-                    geometry: ExplanationGeometry(kind: .label),
-                    transform: ExplanationTransform(position: .init(x: x, y: y)),
-                    text: text, accessibleDescription: "A label on the screen")
+                    geometry: ExplanationGeometry(kind: .card,
+                        size: ExplanationVector3(x: box.width, y: box.height, z: 0),
+                        radius: ExplainDrawPolish.cardCornerRadius),
+                    transform: ExplanationTransform(position: .init(x: box.x, y: box.y)),
+                    style: ExplanationStyle(fill: .white, stroke: .ink, lineWidth: ExplainDrawPolish.cardLineWidth),
+                    text: text, accessibleDescription: "A card on the screen")
             }
             result[mark.at, default: []].append(object)
         }

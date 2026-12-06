@@ -452,6 +452,8 @@ enum ExplanationCanvasPainter {
                 }
             } else if kind == .chart || kind == .timeline {
                 drawData(item, context: &ctx)
+            } else if kind == .card {
+                drawCard(item, context: &ctx)
             } else if kind == .image {
                 if let id = object.assetID, let image = images[id], image.size.width > 0, image.size.height > 0,
                    image.size.width <= 4096, image.size.height <= 4096, let size = object.geometry.size {
@@ -467,9 +469,9 @@ enum ExplanationCanvasPainter {
                     ctx.fill(item.path, with: .color(fill.opacity(kind == .highlight ? 0.24 : [.point, .badge].contains(kind) ? 0.85 : 0.14)))
                 }
                 ctx.stroke(item.path.trimmedPath(from: 0, to: item.reveal), with: .color(stroke), style: style)
-                if [.card, .badge].contains(kind), let text = object.text {
-                    ctx.draw(Text(text).font(.system(size: kind == .badge ? 12 : 14, weight: .medium))
-                        .foregroundStyle(.primary), in: item.bounds.insetBy(dx: kind == .badge ? 2 : 10, dy: 4))
+                if kind == .badge, let text = object.text {
+                    ctx.draw(Text(text).font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.primary), in: item.bounds.insetBy(dx: 2, dy: 4))
                 }
             }
             if object.highlighted || object.id == selectedID {
@@ -481,6 +483,21 @@ enum ExplanationCanvasPainter {
                 ctx.draw(Text(text).font(.system(size: 14, weight: .medium)).foregroundStyle(.primary),
                          in: label.insetBy(dx: 8, dy: 6))
             }
+        }
+    }
+
+    /// A caption card is the whole chip at once. The pen still reveals; the words do not draw on as a partial outline.
+    /// Reduce Motion keeps this same pose.
+    private static func drawCard(_ item: ExplanationCanvasLayout.Item, context: inout GraphicsContext) {
+        let radius = min(item.object.geometry.radius ?? ExplainDrawPolish.cardCornerRadius,
+                         min(item.bounds.width, item.bounds.height) / 2)
+        let chip = Path(roundedRect: item.bounds, cornerRadius: max(0, radius))
+        context.fill(chip, with: .color(Color(nsColor: .textBackgroundColor).opacity(0.94)))
+        context.stroke(chip, with: .color(Color.primary.opacity(0.16)),
+                       style: StrokeStyle(lineWidth: 1, lineCap: .round, lineJoin: .round))
+        if let text = item.object.text, !text.isEmpty {
+            context.draw(Text(text).font(.system(size: 13, weight: .medium)).foregroundStyle(.primary),
+                         in: item.bounds.insetBy(dx: 10, dy: 6))
         }
     }
 
