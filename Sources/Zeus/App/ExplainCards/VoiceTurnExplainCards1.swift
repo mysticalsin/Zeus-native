@@ -1662,6 +1662,27 @@ extension VoiceTurnController {
         FaceAsk.line(word: faceWord())
     }
 
+    /// A spoken "is Face ID on" says macOS has no Face ID and that Zeus holds no login password.
+    /// The three words are fixed. Nothing is read from the Keychain and nothing unlocks.
+    func sayFaceAuth() {
+        presentFaceAuth(speak: true)
+    }
+
+    func answerFaceAuth(speak: Bool) -> TurnResult {
+        presentFaceAuth(speak: speak)
+        return TurnResult(spoken: faceAuthLine())
+    }
+
+    private func presentFaceAuth(speak: Bool) {
+        let line = faceAuthLine()
+        let plan = FaceAuthDraw.plan(face: FaceAuthAsk.face, held: FaceAuthAsk.held, unlock: FaceAuthAsk.unlock)
+        deliverExplainPlan(plan, line: line, speak: speak)
+    }
+
+    private func faceAuthLine() -> String {
+        FaceAuthAsk.line(face: FaceAuthAsk.face, held: FaceAuthAsk.held, unlock: FaceAuthAsk.unlock)
+    }
+
     /// The Continuity tab, or a spoken "where's my keyboard", says where the input is.
     func sayBeamerPlace() {
         presentBeamerPlace(speak: true)
