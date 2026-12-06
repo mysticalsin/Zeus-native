@@ -1058,15 +1058,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if on(.cliInstall) { CLIInstaller.install() }
         if on(.assistantKeyImport) { AssistantKeyImporter.importDefaultIfNeeded() }
         if on(.talkHotkey) {
-            // The monitor plays the installed talk cues. This path does not also play listenStart.
-            hotkey.onPress = { [weak self] in self?.talkKeyPressed(builtinCue: false) ?? false }
+            // The monitor plays the Murmur hold cue. Push-to-talk does not also play the page listen cue.
+            hotkey.onPress = { [weak self] in
+                self?.talkKeyPressed(builtinCue: MurmurHoldCue.playsPageCue(.pushToTalk)) ?? false
+            }
             // Right Option shows the bar at the key-down. The microphone still opens in talkKeyPressed, when the hold
             // has stayed alone through the typing window.
             hotkey.onHoldAppear = { [weak self] in self?.buddy.call() }
             hotkey.onHoldHide = { [weak self] in self?.buddy.releaseUnansweredCall() }
             hotkey.onRelease = { [weak self] in
                 WakeWordController.shared.talkKeyHeld = false
-                self?.voice?.release(builtinCue: false)
+                self?.voice?.release(builtinCue: MurmurHoldCue.playsPageCue(.pushToTalk))
             }
             // Right Command is Murmur, owned by the dictation monitor. This talk monitor must not start a second session.
             hotkey.onListenAccessMissing = { [weak self] in
@@ -1444,11 +1446,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Whether a turn opened: false tells the key machine nothing is listening, so no release or cancel is owed.
     private func talkKeyPressed(builtinCue: Bool = true) -> Bool {
-        guard on(.talkHotkey), voice != nil else { return false }
+        guard on(.talkHotkey), voice != nil else {
+            closeUnstartedTalkHold()
+            return false
+        }
         switch CommandHotkeyAccess.press(voice: hotkeyVoice(VoicePermissions.access)) {
         case .start:
             return beginTalkHold(builtinCue: builtinCue)
         case .ask:
+            // The opening cue stays up while access is in flight. A recover that listens keeps it; any other result closes it.
             ExplanationAudioArbitration.yieldToNewCapture()
             WakeWordController.shared.talkKeyHeld = true
             buddy.call()
@@ -1462,22 +1468,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     if !self.beginTalkHold(builtinCue: builtinCue) { self.hotkey.cancelRecoveredHold() }
                 case .degradeVoice:
                     WakeWordController.shared.talkKeyHeld = false
+                    self.closeUnstartedTalkHold()
                 case .wait:
                     WakeWordController.shared.talkKeyHeld = false
+                    self.closeUnstartedTalkHold()
                     if access == .ready {
                         self.topBar.show(.hint("Zeus can hear you now: hold Control + Option again"))
                     }
                 case .ask:
                     WakeWordController.shared.talkKeyHeld = false
+                    self.closeUnstartedTalkHold()
                 }
             }
             return false
         case .degradeVoice:
             WakeWordController.shared.talkKeyHeld = false
+            closeUnstartedTalkHold()
             Task { @MainActor in _ = await VoicePermissions.ensure(explicit: true) }
             return false
         case .wait:
             WakeWordController.shared.talkKeyHeld = false
+            closeUnstartedTalkHold()
             return false
         }
     }
@@ -1492,15 +1503,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Opens the talk hold. False means the microphone did not start.
     private func beginTalkHold(builtinCue: Bool) -> Bool {
-        guard on(.talkHotkey), voice != nil else { return false }
+        guard on(.talkHotkey), voice != nil else {
+            closeUnstartedTalkHold()
+            return false
+        }
         ExplanationAudioArbitration.yieldToNewCapture()
         WakeWordController.shared.talkKeyHeld = true
         buddy.call()
         VoiceLog.log("key", "talk shortcut pressed (access \(VoicePermissions.access))")
         NotificationCenter.default.post(name: Speaker.talkKeyPressed, object: nil)
         let took = voice?.press(builtinCue: builtinCue) ?? false
-        if !took { WakeWordController.shared.talkKeyHeld = false }
+        if !took {
+            WakeWordController.shared.talkKeyHeld = false
+            closeUnstartedTalkHold()
+        }
         return took
+    }
+
+    /// The talk monitor already played the Murmur opening file. Play the matching end when listening will not start.
+    private func closeUnstartedTalkHold() {
+        if let cues = hotkey.cues {
+            MurmurHoldCuePlayback.play(MurmurHoldCue.closing(.pushToTalk), on: cues)
+        }
     }
 
     /// Desktop pointing: on by default (`docs/FIRST-RUN-DEFAULTS.md`). Starting it only installs the key

@@ -520,8 +520,9 @@ final class HotkeyMonitor {
                 VoiceLog.log("key", "\(role == .talk ? "talk" : "dictation") shortcut down (\(heard.key?.title ?? "none"))")
                 if role == .talk {
                     rightCommand.noteSession(listening: true)
-                    cues?.preload()
-                    cues?.playStart()
+                    let opening = MurmurHoldCue.opening(.pushToTalk)
+                    if !opening.isEmpty { cues?.preload() }
+                    playTalkHold(opening)
                 }
                 if onPress?() == false { send(.abandon(turn: turn)) }
             case .send:
@@ -536,7 +537,7 @@ final class HotkeyMonitor {
                 }
                 if role == .talk {
                     rightCommand.noteSession(listening: false)
-                    cues?.playEnd()
+                    playTalkHold(MurmurHoldCue.closing(.pushToTalk))
                 }
             case .cancel:
                 launcherSpaceSeen = false
@@ -544,7 +545,7 @@ final class HotkeyMonitor {
                 onCancel?()
                 if role == .talk {
                     rightCommand.noteSession(listening: false)
-                    cues?.playEnd()
+                    playTalkHold(MurmurHoldCue.closing(.pushToTalk))
                 }
             case .refused:
                 onBlocked?("VoiceOver is using Control and Option. Record another shortcut in ZEUS Settings.")
@@ -554,5 +555,11 @@ final class HotkeyMonitor {
                 }
             }
         }
+    }
+
+    /// Push-to-talk uses the same classic files as a dictation hold. Dictation plays its own lane.
+    private func playTalkHold(_ sounds: [MurmurHoldCue.Sound]) {
+        guard role == .talk, let cues else { return }
+        MurmurHoldCuePlayback.play(sounds, on: cues)
     }
 }

@@ -12,6 +12,20 @@ protocol TalkCuePlaying: AnyObject {
     func playEnd()
 }
 
+/// Plays the classic files `MurmurHoldCue` names. The page cue stays on the dictation player
+/// and on the talk listen sound, which a push-to-talk hold leaves off.
+@MainActor
+enum MurmurHoldCuePlayback {
+    static func play(_ sounds: [MurmurHoldCue.Sound], on player: any TalkCuePlaying) {
+        for sound in sounds {
+            switch sound {
+            case .classicStart: player.playStart()
+            case .classicEnd: player.playEnd()
+            }
+        }
+    }
+}
+
 @MainActor
 final class InstalledTalkCuePlayer: TalkCuePlaying {
     static let shared = InstalledTalkCuePlayer()

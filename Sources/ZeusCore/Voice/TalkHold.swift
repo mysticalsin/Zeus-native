@@ -211,9 +211,13 @@ public struct TalkRehearsal: Sendable {
             case .schedule, .cancelSchedule:
                 break
             case .begin:
-                plays.append(TalkCuePlay(kind: .start, source: TalkCueFiles.resolve(.start, readable: fileIsReadable)))
+                if MurmurHoldCue.opening(.pushToTalk).contains(.classicStart) {
+                    plays.append(TalkCuePlay(kind: .start, source: TalkCueFiles.resolve(.start, readable: fileIsReadable)))
+                }
             case .end, .abort:
-                plays.append(TalkCuePlay(kind: .end, source: TalkCueFiles.resolve(.end, readable: fileIsReadable)))
+                if MurmurHoldCue.closing(.pushToTalk).contains(.classicEnd) {
+                    plays.append(TalkCuePlay(kind: .end, source: TalkCueFiles.resolve(.end, readable: fileIsReadable)))
+                }
             }
         }
     }
