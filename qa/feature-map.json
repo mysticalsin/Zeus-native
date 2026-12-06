@@ -9127,6 +9127,33 @@
           ]
         },
         {
+          "id": "F13.needs-you-card",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "A permission card puts Approve and Deny on their own row under the message, wraps a long command instead of one ellipsized line, names that choice when details are hidden without showing the command, and reserves a notch shoulder wide enough for the full Needs you label. The stacked card stays inside the notch window.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/NeedsYouCardLayoutTests.swift",
+              "function": "aPermissionCardKeepsTheActionAndTheNeedsYouLabel"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/NeedsYouCardLayoutTests.swift",
+              "function": "aLongCommandWrapsInsteadOfOneEllipsizedLine"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/NeedsYouCardLayoutTests.swift",
+              "function": "aHiddenPermissionNamesTheChoiceAndDropsTheCommand"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/NeedsYouCardLayoutTests.swift",
+              "function": "theNeedsYouShoulderFitsBesideAHardwareNotch"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/NeedsYouCardLayoutTests.swift",
+              "function": "theStackedPermissionCardStaysInsideTheNotchWindow"
+            }
+          ]
+        },
+        {
           "id": "F13.peek-click-through-wiring",
           "check": "native-NotchPeekClickThroughTests",
           "acceptance": "The notch controller re-reads click-through when a completion, failure, recap, selection edit, work-behind card or stalled session appears under a peek and when an approval is answered, without a mouse move; a bar-only peek follows the closed rule.",

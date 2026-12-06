@@ -67,23 +67,34 @@ final class NotchModel {
             return ["Send", "Trash", "Buy", "Change"].contains(String(first))
         }
 
-        /// Height a change preview adds above the buttons: up to 8 wrapped monospaced lines
-        /// (about 55 characters each at 12 pt), 7 pt padding each side and 8 pt spacing. 0 otherwise.
+        /// Height a change preview adds above the buttons. A long path wraps, and the line box is the
+        /// one the permission card measures, plus the padding around the block. 0 otherwise.
         @MainActor var previewHeight: CGFloat {
             guard detail?.hasOwnActions != true, !MeetingState.hideDetails, Self.isChangePreview(command) else { return 0 }
-            let wrapped = command.split(separator: "\n", omittingEmptySubsequences: false)
-                .reduce(0) { $0 + max(1, ($1.count + 54) / 55) }
-            return CGFloat(min(wrapped, 8)) * 15 + 14 + 8
+            let lines = NeedsYouCardLayout.bodyLines(CommandDisplay.plain(command))
+            return CGFloat(lines) * NeedsYouCardLayout.bodyLineHeight + 14 + 8
         }
 
         /// Everything the card grows by beyond the plain one-line layout.
         /// Privacy-hidden plan/question cards stay compact (Accept/Deny only).
+        /// A plain permission puts Approve and Deny under the message, so that row is reserved too.
         @MainActor var extraHeight: CGFloat {
-            ApprovalHiddenDetailCard.extraHeight(
-                detailsHidden: MeetingState.hideDetails,
-                hasOwnActions: detail?.hasOwnActions == true,
+            let hidden = MeetingState.hideDetails
+            let ownActions = detail?.hasOwnActions == true
+            let base = ApprovalHiddenDetailCard.extraHeight(
+                detailsHidden: hidden,
+                hasOwnActions: ownActions,
                 detailHeight: detail?.height ?? 0,
                 previewHeight: previewHeight)
+            guard !ownActions else { return base }
+            // A change preview already measures its block above the buttons.
+            if !hidden, Self.isChangePreview(command) { return base }
+            let shown = NeedsYouCardLayout.body(
+                command: CommandDisplay.plain(command),
+                detailsHidden: hidden,
+                inMeeting: MeetingState.active,
+                offersAccept: false)
+            return base + NeedsYouCardLayout.commandExtra(text: shown)
         }
     }
 

@@ -197,8 +197,10 @@ struct NotchView: View {
         let shoulder: CGFloat = 8
         if let approval = model.approval {
             let wide = (approval.detail?.height ?? 0) > 0
-            // 6 pt more than before for the avatar header row of the shared card grammar.
-            return CGSize(width: max(notch.width + 2 * shoulder + 240, wide ? 520 : 440), height: barHeight + 98 + approval.extraHeight)
+            let floor = max(notch.width + 2 * shoulder + 240, wide ? 520 : 440)
+            // Each side of the hardware notch holds the full "Needs you" status.
+            return CGSize(width: NeedsYouCardLayout.islandWidth(notchWidth: notch.width, floor: floor),
+                          height: barHeight + 98 + approval.extraHeight)
         }
         if model.completion != nil {
             return CGSize(width: max(notch.width + 2 * shoulder + 240, 460), height: barHeight + 10 + CompletionCardView.height)
@@ -543,6 +545,7 @@ struct NotchView: View {
                     .font(.system(size: 12, weight: .semibold, design: .rounded))
                     .foregroundStyle(Theme.cloudPrimary)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.75)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Color.clear.frame(width: hasNotch ? notch.width + 8 : 12, height: 1)
@@ -558,6 +561,8 @@ struct NotchView: View {
                         .font(.system(size: 12, weight: .semibold, design: .rounded))
                         .foregroundStyle(status.color)
                         .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .layoutPriority(2)
                 }
                 if let session = model.peekSession, model.approval == nil, session.status == .working {
                     ElapsedText(since: session.startedAt)
@@ -745,34 +750,31 @@ private struct ApprovalBody: View {
                 ApprovalDetailView(detail: detail, agent: approval.agent, resolve: approval.resolve)
             }
             if approval.detail?.hasOwnActions != true {
-                let preview = NotchModel.Approval.isChangePreview(approval.command) && !MeetingState.hideDetails
-                if preview {
-                    Text(CommandDisplay.plain(approval.command))
-                        .accessibilityLabel(approval.command)
-                        .font(.system(size: 12, weight: .medium, design: .monospaced))
-                        .foregroundStyle(Theme.cloudPrimary)
-                        .lineLimit(8)
+                let hidden = MeetingState.hideDetails
+                let shown = NeedsYouCardLayout.body(
+                    command: CommandDisplay.plain(approval.command),
+                    detailsHidden: hidden,
+                    inMeeting: MeetingState.active,
+                    offersAccept: false)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(shown)
+                        .accessibilityLabel(hidden ? shown : approval.command)
+                        .font(.system(size: 12, weight: .medium, design: hidden ? .rounded : .monospaced))
+                        .foregroundStyle(hidden ? Theme.cloudSecondary : Theme.cloudPrimary)
+                        .lineLimit(NeedsYouCardLayout.bodyLineLimit)
+                        .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 10).padding(.vertical, 7)
                         .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                }
-                HStack(spacing: 8) {
-                    if !preview {
-                        Text(MeetingState.hideDetails ? (MeetingState.active ? "Details hidden (Meeting mode)" : "Details hidden (Settings > Privacy)") : CommandDisplay.plain(approval.command))
-                            .accessibilityLabel(MeetingState.hideDetails ? "Details hidden" : approval.command)
-                            .font(.system(size: 12, weight: .medium, design: .monospaced))
-                            .foregroundStyle(Theme.cloudPrimary)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 10).padding(.vertical, 7)
-                            .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    }
                     // Neither button is the default: approving shouldn't be one reflexive keypress.
-                    NotchButton(title: "Deny", tint: Theme.cloudSecondary, filled: false) { approval.resolve(.deny) }
-                        .accessibilityHint("Stops \(approval.agent) from running this.")
-                    NotchButton(title: "Approve", tint: Theme.ember, filled: true) { approval.resolve(.allow) }
-                        .accessibilityHint("Lets \(approval.agent) run this once.")
+                    // They sit under the message so a long command cannot squeeze the words off the card.
+                    HStack(spacing: 8) {
+                        Spacer(minLength: 0)
+                        NotchButton(title: NeedsYouCardLayout.denyTitle, tint: Theme.cloudSecondary, filled: false) { approval.resolve(.deny) }
+                            .accessibilityHint("Stops \(approval.agent) from running this.")
+                        NotchButton(title: NeedsYouCardLayout.approveTitle, tint: Theme.ember, filled: true) { approval.resolve(.allow) }
+                            .accessibilityHint("Lets \(approval.agent) run this once.")
+                    }
                 }
             }
             HStack(spacing: 6) {
@@ -825,6 +827,9 @@ private struct NotchButton: View {
             Text(title)
                 .font(.system(size: 12, weight: .semibold, design: .rounded))
                 .foregroundStyle(filled ? Theme.storm : tint)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+                .frame(minWidth: NeedsYouCardLayout.actionLabelWidth)
                 .padding(.horizontal, 14)
                 .frame(minHeight: 28)
                 .background(
