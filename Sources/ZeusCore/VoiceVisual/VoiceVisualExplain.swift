@@ -40,6 +40,7 @@ public struct VoiceVisualExplainTurn: Equatable, Sendable {
 }
 
 /// Any explain request becomes a scene protocol turn. A model draft is accepted only when it validates.
+/// Cue `atMs` values here are placeholders. `VoiceVisualExplainScheduler` replaces them from the playback clock.
 public enum VoiceVisualExplainRouter {
     public static func handles(_ utterance: String) -> Bool {
         let key = normalize(utterance)
@@ -80,18 +81,18 @@ public enum VoiceVisualExplainRouter {
         } else {
             ringAnchor = VoiceVisualAnchor(kind: .normalized, u: 0.34, v: 0.46)
         }
-        let objects: [(String, Int, VoiceVisualObject)] = [
-            ("subject", 0, VoiceVisualObject(id: "subject-ring", revision: 1, owner: .assistant, scope: .turn, kind: .ring, anchor: ringAnchor, accessibleDescription: "Ring on the subject")),
-            ("subject", 0, VoiceVisualObject(id: "subject-label", revision: 1, owner: .assistant, scope: .turn, kind: .label, anchor: VoiceVisualAnchor(kind: .normalized, u: 0.34, v: 0.34), text: shown, accessibleDescription: shown)),
-            ("relation", 500, VoiceVisualObject(id: "relation-ink", revision: 1, owner: .assistant, scope: .turn, kind: .path, points: [VoiceVisualPoint(u: 0.28, v: 0.62), VoiceVisualPoint(u: 0.62, v: 0.48)], accessibleDescription: "Outline")),
-            ("relation", 500, VoiceVisualObject(id: "relation-arrow", revision: 1, owner: .assistant, scope: .turn, kind: .arrow, points: [VoiceVisualPoint(u: 0.28, v: 0.62), VoiceVisualPoint(u: 0.62, v: 0.48)], accessibleDescription: "Arrow")),
-            ("question", 1000, VoiceVisualObject(id: "question-card", revision: 1, owner: .assistant, scope: .turn, kind: .card, text: shown, accessibleDescription: "Question")),
+        let objects: [(String, VoiceVisualObject)] = [
+            ("subject", VoiceVisualObject(id: "subject-ring", revision: 1, owner: .assistant, scope: .turn, kind: .ring, anchor: ringAnchor, accessibleDescription: "Ring on the subject")),
+            ("subject", VoiceVisualObject(id: "subject-label", revision: 1, owner: .assistant, scope: .turn, kind: .label, anchor: VoiceVisualAnchor(kind: .normalized, u: 0.34, v: 0.34), text: shown, accessibleDescription: shown)),
+            ("relation", VoiceVisualObject(id: "relation-ink", revision: 1, owner: .assistant, scope: .turn, kind: .path, points: [VoiceVisualPoint(u: 0.28, v: 0.62), VoiceVisualPoint(u: 0.62, v: 0.48)], accessibleDescription: "Outline")),
+            ("relation", VoiceVisualObject(id: "relation-arrow", revision: 1, owner: .assistant, scope: .turn, kind: .arrow, points: [VoiceVisualPoint(u: 0.28, v: 0.62), VoiceVisualPoint(u: 0.62, v: 0.48)], accessibleDescription: "Arrow")),
+            ("question", VoiceVisualObject(id: "question-card", revision: 1, owner: .assistant, scope: .turn, kind: .card, text: shown, accessibleDescription: "Question")),
         ]
         let events = objects.enumerated().map { index, item in
             VoiceVisualEvent(sessionId: "explain", turnId: "turn", generationId: "local", sequence: index, type: .visualCue,
-                              payload: .cue(VoiceVisualCue(cueId: item.0, phraseId: item.0, atMs: item.1, durationMs: 400, ops: [.upsert(item.2), .reveal(objectId: item.2.id, durationMs: 300)])))
+                              payload: .cue(VoiceVisualCue(cueId: item.1.id, phraseId: item.0, atMs: 0, durationMs: 400, ops: [.upsert(item.1), .reveal(objectId: item.1.id, durationMs: 300)])))
         }
-        return finish(phrases: phrases, events: events, usedModelDraft: false)
+        return finish(phrases: phrases, events: events, usedModelDraft: false, shown: shown)
     }
 
     private static func modelPlan(_ json: String, utterance: String, grounding: VoiceVisualScreenHint) -> VoiceVisualExplainTurn? {
@@ -106,8 +107,8 @@ public enum VoiceVisualExplainRouter {
                   let event = try? VoiceVisualDecoder.event(from: text) else { return nil }
             let grounded = rebind(event, grounding: grounding)
             events.append(grounded)
-            if case .text(let line, _) = grounded.payload {
-                spoken.append(VoiceVisualSpokenPhrase(id: "model-\(spoken.count)", text: line))
+            if case .text(let line, let phraseId) = grounded.payload {
+                spoken.append(VoiceVisualSpokenPhrase(id: uniquePhraseId(phraseId, taken: spoken.map(\.id), fallback: "model-\(spoken.count)"), text: line))
             }
         }
         guard events.contains(where: { $0.cue != nil }) else { return nil }
@@ -115,7 +116,8 @@ public enum VoiceVisualExplainRouter {
             spoken = local.phrases
         }
         guard !spoken.isEmpty else { return nil }
-        return finish(phrases: spoken, events: events, usedModelDraft: true)
+        let shown = String((subject(in: normalize(utterance)) ?? "the question").prefix(TalkDraw.maxTextCharacters))
+        return finish(phrases: spoken, events: events, usedModelDraft: true, shown: shown)
     }
 
     private static func rebind(_ event: VoiceVisualEvent, grounding: VoiceVisualScreenHint) -> VoiceVisualEvent {
@@ -136,14 +138,66 @@ public enum VoiceVisualExplainRouter {
         return copy
     }
 
-    private static func finish(phrases: [VoiceVisualSpokenPhrase], events: [VoiceVisualEvent], usedModelDraft: Bool) -> VoiceVisualExplainTurn {
-        let overlay = talkDraw(events: events, phrases: phrases)
-        let kinds = Set(events.compactMap { event -> [VoiceVisualKind]? in
+    private static func finish(phrases: [VoiceVisualSpokenPhrase], events: [VoiceVisualEvent], usedModelDraft: Bool, shown: String) -> VoiceVisualExplainTurn {
+        let detailed = usedModelDraft ? fillMissingMarks(events, phrases: phrases, shown: shown) : events
+        let overlay = talkDraw(events: detailed, phrases: phrases)
+        let kinds = objectKinds(in: detailed)
+        let draws = kinds.contains(.ring) || kinds.contains(.point) || kinds.contains(.arrow) || kinds.contains(.path) || kinds.contains(.card) || kinds.contains(.label)
+        let detailedDraw = draws && kinds.contains(.arrow) && kinds.contains(.path) && kinds.contains(.card) && (kinds.contains(.ring) || kinds.contains(.point))
+        return VoiceVisualExplainTurn(phrases: phrases, events: detailed, speaksWhileDrawing: detailedDraw && !phrases.isEmpty, usedModelDraft: usedModelDraft, overlay: overlay)
+    }
+
+    /// A draft that is only a ring, or only speech, still leaves the turn with an arrow, ink, and a card.
+    private static func fillMissingMarks(_ events: [VoiceVisualEvent], phrases: [VoiceVisualSpokenPhrase], shown: String) -> [VoiceVisualEvent] {
+        guard let base = events.last, !phrases.isEmpty else { return events }
+        let present = objectKinds(in: events)
+        var taken = Set(events.flatMap { event in
+            event.cue?.ops.compactMap { op -> String? in
+                if case .upsert(let object) = op { return object.id }
+                return nil
+            } ?? []
+        })
+        func phraseId(at index: Int) -> String {
+            phrases[min(max(index, 0), phrases.count - 1)].id
+        }
+        var extra: [(String, VoiceVisualObject)] = []
+        let text = String(shown.prefix(TalkDraw.maxTextCharacters))
+        if !present.contains(.ring) && !present.contains(.point) && !present.contains(.frame) && !present.contains(.highlight),
+           taken.insert("subject-ring").inserted {
+            extra.append((phraseId(at: 0), VoiceVisualObject(id: "subject-ring", revision: 1, owner: .assistant, scope: .turn, kind: .ring, anchor: VoiceVisualAnchor(kind: .normalized, u: 0.34, v: 0.46), accessibleDescription: "Ring on the subject")))
+        }
+        if !present.contains(.path) && !present.contains(.underline), taken.insert("relation-ink").inserted {
+            extra.append((phraseId(at: 1), VoiceVisualObject(id: "relation-ink", revision: 1, owner: .assistant, scope: .turn, kind: .path, points: [VoiceVisualPoint(u: 0.28, v: 0.62), VoiceVisualPoint(u: 0.62, v: 0.48)], accessibleDescription: "Outline")))
+        }
+        if !present.contains(.arrow) && !present.contains(.connector), taken.insert("relation-arrow").inserted {
+            extra.append((phraseId(at: 1), VoiceVisualObject(id: "relation-arrow", revision: 1, owner: .assistant, scope: .turn, kind: .arrow, points: [VoiceVisualPoint(u: 0.28, v: 0.62), VoiceVisualPoint(u: 0.62, v: 0.48)], accessibleDescription: "Arrow")))
+        }
+        if !present.contains(.card), taken.insert("question-card").inserted {
+            extra.append((phraseId(at: phrases.count - 1), VoiceVisualObject(id: "question-card", revision: 1, owner: .assistant, scope: .turn, kind: .card, text: text, accessibleDescription: "Question")))
+        }
+        guard !extra.isEmpty else { return events }
+        let added = extra.enumerated().map { offset, item in
+            VoiceVisualEvent(sessionId: base.sessionId, turnId: base.turnId, generationId: base.generationId,
+                              sequence: events.count + offset, type: .visualCue,
+                              payload: .cue(VoiceVisualCue(cueId: item.1.id, phraseId: item.0, atMs: 0, durationMs: 400,
+                                                           ops: [.upsert(item.1), .reveal(objectId: item.1.id, durationMs: 300)])))
+        }
+        return events + added
+    }
+
+    private static func objectKinds(in events: [VoiceVisualEvent]) -> Set<VoiceVisualKind> {
+        Set(events.compactMap { event -> [VoiceVisualKind]? in
             guard let cue = event.cue else { return nil }
             return cue.ops.compactMap { if case .upsert(let object) = $0 { return object.kind }; return nil }
         }.flatMap { $0 })
-        let draws = kinds.contains(.ring) || kinds.contains(.arrow) || kinds.contains(.path) || kinds.contains(.card) || kinds.contains(.label)
-        return VoiceVisualExplainTurn(phrases: phrases, events: events, speaksWhileDrawing: draws && !phrases.isEmpty, usedModelDraft: usedModelDraft, overlay: overlay)
+    }
+
+    private static func uniquePhraseId(_ preferred: String?, taken: [String], fallback: String) -> String {
+        let candidate = preferred.flatMap { $0.isEmpty ? nil : $0 } ?? fallback
+        if !taken.contains(candidate) { return candidate }
+        var suffix = 2
+        while taken.contains("\(candidate)-\(suffix)") { suffix += 1 }
+        return "\(candidate)-\(suffix)"
     }
 
     private static func talkDraw(events: [VoiceVisualEvent], phrases: [VoiceVisualSpokenPhrase]) -> TalkDraw {
@@ -216,5 +270,77 @@ public enum VoiceVisualExplainRouter {
             CharacterSet.alphanumerics.contains(scalar) ? Character(scalar) : " "
         }
         return String(spaced).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+}
+
+/// One general explain, with cue times taken from measured phrase samples.
+///
+/// `sampleCounts` are playback lengths. They are not guessed from the words.
+/// Overlay marks use the same phrase index as those cues, so a playhead reveals
+/// the line and its marks together. Pause holds the playhead. Cancel drops cues
+/// whose phrase has not started and leaves marks already reached.
+public struct VoiceVisualExplainSchedule: Equatable, Sendable {
+    public var phrases: [VoiceVisualSpokenPhrase]
+    public var spans: [VoiceVisualPhraseSpan]
+    public var events: [VoiceVisualEvent]
+    public var overlay: TalkDraw
+    public var clock: VoiceVisualFakeClock
+
+    public func cues(for phraseId: String) -> [VoiceVisualCue] {
+        events.compactMap(\.cue).filter { $0.phraseId == phraseId }
+    }
+
+    public func marks(for phraseId: String) -> [TalkDraw.Mark] {
+        guard let index = phrases.firstIndex(where: { $0.id == phraseId }) else { return [] }
+        return overlay.marks.filter { $0.at == index }
+    }
+
+    public func timing(for phraseId: String) -> VoiceVisualCueTiming? {
+        guard let cue = cues(for: phraseId).first else { return nil }
+        return clock.timing(atMs: cue.atMs, durationMs: cue.durationMs)
+    }
+
+    /// Marks whose phrase has reached its first sample. Later phrases stay hidden.
+    public func visibleMarks() -> [TalkDraw.Mark] {
+        let admitted = Set(spans.filter { $0.startSample <= clock.playhead }.map(\.id))
+        return overlay.marks.filter { mark in
+            guard phrases.indices.contains(mark.at) else { return false }
+            return admitted.contains(phrases[mark.at].id)
+        }
+    }
+}
+
+public enum VoiceVisualExplainScheduler {
+    /// Stamps every cue at the playback-clock millisecond of its phrase.
+    /// A count of zero, a missing phrase, or a count that does not match the spoken lines is refused.
+    public static func schedule(
+        _ turn: VoiceVisualExplainTurn,
+        sampleCounts: [Int],
+        sampleRate: Int = VoiceVisualFakeClock.defaultSampleRate,
+        generationId: String
+    ) throws -> VoiceVisualExplainSchedule {
+        guard sampleCounts.count == turn.phrases.count, !turn.phrases.isEmpty else {
+            throw VoiceVisualFailure.missingField("sampleCount")
+        }
+        let clock = try VoiceVisualFakeClock(sampleRate: sampleRate, generationId: generationId)
+        let spans = try VoiceVisualFakeClock.spans(zip(turn.phrases, sampleCounts).map { ($0.0.id, $0.1) })
+        let startMs = Dictionary(uniqueKeysWithValues: spans.map { ($0.id, clock.milliseconds(for: $0.startSample)) })
+        var events: [VoiceVisualEvent] = []
+        events.reserveCapacity(turn.events.count)
+        for event in turn.events {
+            guard let cue = event.cue else {
+                events.append(event)
+                continue
+            }
+            guard let phraseId = cue.phraseId, let atMs = startMs[phraseId] else {
+                throw VoiceVisualFailure.missingField("phraseId")
+            }
+            var stamped = cue
+            stamped.atMs = atMs
+            var copy = event
+            copy.payload = .cue(stamped)
+            events.append(copy)
+        }
+        return VoiceVisualExplainSchedule(phrases: turn.phrases, spans: spans, events: events, overlay: turn.overlay, clock: clock)
     }
 }
