@@ -68,7 +68,8 @@ enum GlanceTint {
     static let capsule = Color.black
     static let capsuleRim = LinearGradient(colors: [.white.opacity(0.16), .white.opacity(0.075)], startPoint: .top, endPoint: .bottom)
     /// Selected pill (53,53,55) with a highlight along its top edge (96).
-    static let pill = Color(red: 53 / 255, green: 53 / 255, blue: 55 / 255)
+    /// The same gray Home uses, shared with the right-side Calendar, To-do, and Weather marks.
+    static let pill = Color(red: DailySideMarks.homePillRed, green: DailySideMarks.homePillGreen, blue: DailySideMarks.homePillBlue)
     static let pillRim = LinearGradient(colors: [.white.opacity(0.21), .clear], startPoint: .top, endPoint: .center)
     /// The 30 pt "more" circle (24).
     static let more = Color.black

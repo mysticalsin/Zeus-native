@@ -432,6 +432,13 @@
       "scope": "CPU, memory and battery rows taken from a meter reading. No live sample, graph, GPU, fan or network."
     },
     {
+      "id": "portable-daily-side-marks",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "daily-side-marks",
+      "scope": "Calendar, To-do, and Weather logos, the gap between them, and Home's gray pill numbers. No notch view, click, or rendered frame."
+    },
+    {
       "id": "portable-display-desk",
       "kind": "portable",
       "tier": "contract",
@@ -7954,6 +7961,25 @@
             {
               "file": "Tests/ZeusCoreTests/AgentHubTests.swift",
               "function": "offeredAgentsFollowTheIntegrationToggles"
+            }
+          ]
+        },
+        {
+          "id": "F12.daily-side-marks",
+          "check": "portable-daily-side-marks",
+          "acceptance": "Calendar, To-do, and Weather on the right of the one capsule use three different logos, stay spaced when the row is crowded, and select with Home's gray pill. This contract does not draw the notch.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/DailySideMarksTests.swift",
+              "function": "calendarWeatherAndTodoUseDistinctLogos"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DailySideMarksTests.swift",
+              "function": "rightSideIconsStaySpaced"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DailySideMarksTests.swift",
+              "function": "selectionUsesTheHomeGrayPill"
             }
           ]
         },

@@ -62,9 +62,11 @@ public enum TopBarTab: String, Codable, CaseIterable, Identifiable, Sendable {
         case .home: "square.grid.2x2.fill"
         case .agents: "bolt.fill"
         case .music: "music.note"
-        case .calendar: "calendar"
-        case .todo: "checklist"
-        case .weather: "cloud.sun.fill"
+        // Right-side cluster: a calendar page, a square check, and a cloud with a sun.
+        // They do not share Home's grid, Today's horizon, or the old checklist.
+        case .calendar: DailySideMarks.logo("calendar")
+        case .todo: DailySideMarks.logo("todo")
+        case .weather: DailySideMarks.logo("weather")
         case .clipboard: "list.clipboard.fill"
         case .shelf: "tray.fill"
         case .focus: "timer"

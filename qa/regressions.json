@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1417",
+      "failure": "Calendar, To-do, and Weather on the right of the one top-bar capsule shared a crushed gap and no gray selected pill, and To-do used the same checklist glyph as a list.",
+      "features": ["F12"],
+      "check": "portable-daily-side-marks",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DailySideMarksTests.swift",
+        "function": "calendarWeatherAndTodoUseDistinctLogos"
+      }
     }
   ]
 }
