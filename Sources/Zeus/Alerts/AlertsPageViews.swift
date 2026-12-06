@@ -3,7 +3,8 @@ import SwiftUI
 import ZeusCore
 
 /// The Alerts tab's list: one stack per app (newest first), real app icons, relative times in monospaced
-/// digits, hover actions, and a Clear all that collapses the stacks. Notification Center is never modified.
+/// digits, a full card with Accept and Dismiss, and a Clear all that collapses the stacks.
+/// Notification Center is never modified.
 struct AlertsGroupedList: View {
     @Bindable var notifications: NotificationsController
     @State private var expandedOverride: [String: Bool] = [:]
@@ -125,23 +126,40 @@ struct AlertRow: View {
     var body: some View {
         let detail = [item.subtitle, item.body].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " \u{00B7} ")
         let title = item.title.isEmpty ? notifications.appName(item.app) : item.title
-        HStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title).font(TopBarStyle.label(11.5, .medium)).foregroundStyle(Theme.cloudPrimary).lineLimit(1)
-                if !detail.isEmpty {
-                    Text(detail).font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudQuiet).lineLimit(1)
+        VStack(alignment: .leading, spacing: AlertCardChrome.contentGap) {
+            HStack(alignment: .top, spacing: AlertCardChrome.contentGap) {
+                AlertAppIcon(bundleID: item.app, size: AlertCardChrome.pageIcon)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(TopBarStyle.label(11.5, .medium)).foregroundStyle(Theme.cloudPrimary)
+                        .lineLimit(AlertCardChrome.maxTitleLines).truncationMode(.tail)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if !detail.isEmpty {
+                        Text(detail).font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudQuiet)
+                            .lineLimit(AlertCardChrome.maxBodyLines).truncationMode(.tail)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
                 }
-            }
-            Spacer(minLength: 6)
-            if hovered {
-                AlertActionButton(title: "Open", symbol: "arrow.up.forward.app.fill", tint: nil) { notifications.openApp(item.app) }
-                AlertActionButton(title: "Clear", symbol: "xmark", tint: nil) { withAnimation { notifications.clear(item.id) } }
-            } else {
                 AlertRelativeTimeText(date: item.date)
             }
+            HStack(spacing: AlertCardChrome.contentGap) {
+                Spacer(minLength: 0)
+                AlertActionButton(title: AlertCardChrome.acceptTitle, symbol: "arrow.up.forward.app.fill", tint: nil) {
+                    notifications.openApp(item.app)
+                }
+                .frame(minWidth: AlertCardChrome.acceptButtonWidth)
+                .fixedSize(horizontal: true, vertical: true)
+                AlertActionButton(title: AlertCardChrome.dismissTitle, symbol: "xmark", tint: nil) {
+                    withAnimation { notifications.clear(item.id) }
+                }
+                .frame(minWidth: AlertCardChrome.dismissButtonWidth)
+                .fixedSize(horizontal: true, vertical: true)
+            }
+            .frame(minHeight: AlertCardChrome.buttonHeight)
         }
-        .padding(.leading, 40).padding(.trailing, 8)
-        .frame(minHeight: 32)
+        .padding(AlertCardChrome.verticalPadding)
+        .frame(maxWidth: .infinity, minHeight: AlertCardChrome.pageHeight(title: title, body: detail), alignment: .topLeading)
         .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.white.opacity(hovered ? 0.08 : 0)))
         .contentShape(Rectangle())
         .offset(x: drag)
@@ -152,12 +170,15 @@ struct AlertRow: View {
                 if value.translation.width < -80 { withAnimation { notifications.clear(item.id) } }
                 withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { drag = 0 }
             })
+        .contextMenu {
+            Button(AlertCardChrome.acceptTitle) { notifications.openApp(item.app) }
+            Button(AlertCardChrome.dismissTitle) { notifications.clear(item.id) }
+        }
         .onTapGesture { notifications.openApp(item.app) }
-        .accessibilityElement(children: .ignore)
+        .accessibilityElement(children: .contain)
         .accessibilityLabel("\(title). \(detail). \(AlertRelativeTime.text(from: item.date, now: Date()))")
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction { notifications.openApp(item.app) }
-        .accessibilityAction(named: "Clear") { notifications.clear(item.id) }
+        .accessibilityAction(named: AlertCardChrome.acceptTitle) { notifications.openApp(item.app) }
+        .accessibilityAction(named: AlertCardChrome.dismissTitle) { notifications.clear(item.id) }
     }
 }
 

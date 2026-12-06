@@ -1064,12 +1064,17 @@ final class NotchController {
         }
     }
 
-    /// Where the line sits, in screen coordinates: centred under the notch.
+    /// Where the stack sits, in screen coordinates: centred under the closed body that is actually drawn.
     private func notificationLineRect(_ screen: NSScreen) -> CGRect {
-        let top = screen.frame.maxY - topOffset - NotchFootprintRules.closedBarHeight(footprint) - 6
-        // Room for the fanned stack and the hover actions, so the pointer stays on the capsule while it grows.
-        let height = AlertCapsule.actionHeight + 24
-        return CGRect(x: anchorFrame(screen).midX - AlertCapsule.width / 2, y: top - height, width: AlertCapsule.width, height: height)
+        let wings = topBar.map { ClosedWingsFacts(of: $0) } ?? .noWings
+        let body = NotchFootprintRules.closedHeight(footprint, wings: wings)
+        let cards = model.alerts.visible.map {
+            AlertCardMeasure(title: $0.title.isEmpty ? $0.appName : $0.title, body: $0.body)
+        }
+        // Actions stay on, so Accept and Dismiss remain inside the rect when the card grows on hover.
+        let height = AlertCardChrome.stackHeight(cards, showsActions: true)
+        return AlertCardChrome.hitRect(screenMaxY: screen.frame.maxY, anchorMidX: anchorFrame(screen).midX,
+                                       closedBodyHeight: body, topOffset: topOffset, height: height)
     }
 
     // MARK: Keyboard agent picker

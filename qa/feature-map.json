@@ -8120,6 +8120,10 @@
             {
               "file": "Tests/ZeusCoreTests/ScribeMuteReadSchedulerTests.swift",
               "function": "blockedReadersCannotKeepStaleEvidenceFreshOrLetLateUnmutedReplaceNewerMute"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AlertCardChromeTests.swift",
+              "function": "aFullAlertCardKeepsAcceptAndDismissInsideTheCard"
             }
           ]
         },

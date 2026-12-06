@@ -9575,6 +9575,18 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1518",
+      "failure": "Notification cards and the notch alert stack were a single clipped line, so Accept and Dismiss were cut off or used different words on each surface. The full card now keeps that pair on its own row, inside the card, hung from the body that is actually drawn.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AlertCardChromeTests.swift",
+        "function": "aFullAlertCardKeepsAcceptAndDismissInsideTheCard"
+      }
     }
   ]
 }
