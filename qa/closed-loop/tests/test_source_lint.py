@@ -1903,5 +1903,42 @@ class SpokenProbeChromeLint(unittest.TestCase):
         self.assertEqual(spoken_probe_offenders(kept), [])
 
 
+class TopBarClickGrowLint(unittest.TestCase):
+    """Every top-bar icon button plays the shared click-grow. Decorative marks stay still."""
+
+    def test_the_press_reaches_the_icon_and_the_curve_is_the_shared_one(self):
+        views = (APP / "TopBar/TopBarViews.swift").read_text(encoding="utf-8")
+        notch = (APP / "Notch/NotchView.swift").read_text(encoding="utf-8")
+        core = (ROOT / "Sources/ZeusCore/TopBar/TopBarClickGrow.swift").read_text(encoding="utf-8")
+        block = core.split("chromeSymbols = [", 1)[1].split("]", 1)[0]
+        symbols = re.findall(r'"([^"]+)"', block)
+        self.assertGreaterEqual(len(symbols), 7)
+        self.assertEqual(len(symbols), len(set(symbols)))
+        missing = [name for name in symbols if f'"{name}"' not in views]
+        self.assertEqual(missing, [])
+        self.assertIn("environment(\\.topBarIconPressed, isEnabled && configuration.isPressed)", notch)
+        self.assertIn("TopBarClickGrow.scale(elapsed:", views)
+        self.assertNotIn("scaleEffect(1.15", views)
+        for start, end in [
+            ("struct GlyphButton", "private struct TopBarIconPressedKey"),
+            ("func headerCircleButton", "private var rowTabs"),
+            ("func quickItem", "func item("),
+            ("func item(", "private func count"),
+            ("struct OutputDeviceMenu", "enum CalendarPageVoice"),
+            ("func navButton", "func dayCell"),
+            ("var addMenu", "private struct TabDropDelegate"),
+        ]:
+            body = views[views.index(start):views.index(end, views.index(start))]
+            self.assertIn(".topBarClickGrow()", body, start)
+        # More, the snippet pin, pencil and delete, and the editor remove are icon buttons too.
+        for mark in ['"ellipsis"', 'snippet.pinned ? "pin.fill"', '"pencil"', '"plus"']:
+            at = views.index(mark)
+            self.assertIn(".topBarClickGrow()", views[at:at + 500], mark)
+        # The editor chip is a drag handle. Its glyph is the same tab symbol the row already grows.
+        chip = views[views.index("private func chip"):views.index("var addMenu")]
+        self.assertNotIn(".topBarClickGrow()", chip.split("Button", 1)[0])
+        self.assertGreaterEqual(views.count(".topBarClickGrow()"), 12)
+
+
 if __name__ == "__main__":
     unittest.main()
