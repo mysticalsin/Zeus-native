@@ -719,7 +719,7 @@
       "kind": "portable",
       "tier": "contract",
       "group": "voice-visual",
-      "scope": "t89u visual-scene JSON, validator, and reducer, plus a sample fake clock. No overlay, no TTS, no capture, no reference-recording parity."
+      "scope": "t89u visual-scene JSON, validator, and reducer, a sample fake clock, and the F38 beat-compare path. The path stays unmeasured when no authorized recording is supplied, and a verdict field cannot become a pass. No overlay, no TTS, no capture, and no reference-recording parity."
     },
     {
       "id": "portable-roadster-visuals",
@@ -3570,6 +3570,29 @@
             {
               "file": "Tests/ZeusCoreTests/VoiceVisualExplainTests.swift",
               "function": "aModelDraftBecomesTheSceneAndGroundingReplacesItsTarget"
+            }
+          ]
+        },
+        {
+          "id": "F09.voice-visual-beat-compare",
+          "check": "portable-voice-visual",
+          "acceptance": "F38 compares Zeus sample-clock onsets with an authorized recording manifest and records deltas only when both traces share a beat id. No recording, a withheld grant, an empty beat list, a Zeus trace with no beats, a verdict field, or a caller pass label stays unmeasured. The checkout bundles no recording. A zero delta is not a measured pass and not reference parity. This does not play audio, open a recording, or draw a window.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/VoiceVisualBeatCompareTests.swift",
+              "function": "noRecordingStaysUnmeasured"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceVisualBeatCompareTests.swift",
+              "function": "aVerdictFieldCannotAuthorizeAMeasurement"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceVisualBeatCompareTests.swift",
+              "function": "authorizedBeatsRecordDeltasAndDoNotPass"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceVisualBeatCompareTests.swift",
+              "function": "checkoutHasNoBundledRecording"
             }
           ]
         },

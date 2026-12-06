@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1417",
+      "failure": "F38 could be reported as a measured pass when no authorized recording was compared, or a verdict field on a manifest could count as parity.",
+      "features": ["F09"],
+      "check": "portable-voice-visual",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceVisualBeatCompareTests.swift",
+        "function": "noRecordingStaysUnmeasured"
+      }
     }
   ]
 }

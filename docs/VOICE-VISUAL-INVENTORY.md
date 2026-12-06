@@ -15,7 +15,7 @@ Checked against this branch on 2026-12-05. Evidence labels follow the spec: **Ob
 | Point ring and 3s dismiss | `#946` point path and `TalkVisualPresenter.autoHideSeconds` (3). Not changed in the protocol slice. | Observed |
 | Local Tesla sketch | `ExplainShowcase` on this branch speaks a short lift explanation and draws a pen, rings, an arrow, and cards. It is not the t89u scene protocol and it is not a measured HeyClicky match. | Observed |
 | Microphone copy | `Resources/Info.plist` has `NSMicrophoneUsageDescription`. | Observed |
-| Reference recording | No authorized HeyClicky or Zeus comparison video is in this checkout. | Unmeasured |
+| Reference recording | No authorized HeyClicky or Zeus comparison video is in this checkout. The checkout verdict is unmeasured. A supplied manifest can record onset deltas, and those deltas are not a pass. | Unmeasured |
 
 Linux ran the portable voice-visual tests. It did not play audio, draw an AppKit overlay, grant Screen Recording, or capture a display.
 
@@ -29,6 +29,7 @@ Linux ran the portable voice-visual tests. It did not play audio, draw an AppKit
 | PlaybackClock, CueScheduler, live TTS sync | Sibling slice. It should call `VoiceVisualFakeClock` for tests and a real player clock for device runs. | Not started here. |
 | General explain path | `Sources/ZeusCore/VoiceVisual/VoiceVisualExplain.swift` | Any explain-shaped ask becomes rings, an arrow, ink, a label, and a card, plus spoken lines in the same turn. A valid model JSON array is the scene. Its target id and capture revision are replaced by Zeus's grounding. The Roadster and composer fixtures stay regression hooks, not the only content. Live model calls are not made here. |
 | Walkthrough, policy, persistence | Sibling slice. Cancellation already drops turn-scoped assistant objects and keeps persistent ones and user-owned objects. | Not started here. |
+| Beat compare, F38 | `Sources/ZeusCore/VoiceVisual/VoiceVisualBeatCompare.swift` | The checkout verdict is unmeasured. No recording is bundled. Onset deltas from a supplied authorized manifest are not a pass. |
 
 ## Matrix
 
@@ -45,4 +46,4 @@ Zeus status is `not started`, `tested` (portable contract only), or `blocked`. `
 | F23 | Composer outline | User-described. The example event decodes. A screenshot is not geometry. | Hook tested from caller-supplied bounds. Live edge error unmeasured. |
 | F24 | Speech/visual sync | Proposed budgets | Fake clock tested. Live sync unmeasured. |
 | F25–F37 | Walkthrough through performance | User-described or proposed | Not started here, except user-edit rejection and scoped clear in the reducer. |
-| F38 | Reference parity | Unmeasured | No recording in this checkout. |
+| F38 | Reference parity | Unmeasured | Beat-compare path exists. No recording in this checkout, so the verdict stays unmeasured. |
