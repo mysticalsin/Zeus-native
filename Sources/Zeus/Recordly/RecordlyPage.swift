@@ -229,50 +229,72 @@ private struct RecordlyCapture: View {
     let topBar: TopBarModel
     private var reduceMotion: Bool { Motion.reduced }
 
+    /// The preferred experience is the fixed grid. A stored scroll token cannot select another layout.
+    private var experience: RecordExperience {
+        RecordExperience.resolve(SettingsStore.shared.string(RecordExperience.settingID))
+    }
+
+    /// The fixed top bar offers `innerHeight`. The card scrolls only when that room is really shorter.
+    private var columnScrolls: Bool {
+        RecordExperience.scrolls(
+            offeredHeight: Double(RecordlyPageLayout.innerHeight),
+            minimumHeight: Double(RecordlyRecordLayout.minimumHeight)
+        )
+    }
+
     var body: some View {
-        HStack(alignment: .top, spacing: 16) {
-            RecordlyStage(recordly: recordly)
-                .frame(width: 340)
-            VStack(alignment: .leading, spacing: 10) {
-                RecordlyScroll {
-                    if recordly.showsRunning {
-                        RecordlyLiveCapsule(recordly: recordly).transition(.opacity)
-                    } else {
-                        RecordlyIdleColumn(recordly: recordly)
-                    }
-                }
-                .layoutPriority(1)
-                RecordlyControlRow(recordly: recordly, topBar: topBar)
+        VStack(alignment: .leading, spacing: RecordlyRecordLayout.sectionGap) {
+            HStack(spacing: 8) {
+                RecordlySourceSwitcher(recordly: recordly)
+                Spacer(minLength: 4)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .frame(height: RecordlyRecordLayout.headerHeight, alignment: .leading)
+            HStack(alignment: .top, spacing: RecordlyRecordLayout.sectionGap) {
+                RecordlyStage(recordly: recordly)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                sideColumn
+                    .frame(width: RecordlyRecordLayout.sideColumnWidth, alignment: .topLeading)
+            }
         }
         .animation(reduceMotion ? .easeInOut(duration: Motion.crossfadeDuration) : .easeInOut(duration: 0.25),
                    value: recordly.showsRunning)
-        .onAppear {
-            WindowButtonVoice.detailOpen = false
-            PageButtonVoice.close()
-        }
+        .onAppear { WindowButtonVoice.detailOpen = false }
         .onDisappear {
             WindowButtonVoice.detailOpen = false
             PageButtonVoice.close()
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("record.captureSurface")
+        .accessibilityValue(experience.rawValue)
     }
-}
 
-/// ImageRenderer cannot draw scroll views, so the offscreen snapshots lay the content out flat.
-private struct RecordlyScroll<Content: View>: View {
-    @ViewBuilder var content: Content
-
-    var body: some View {
-        if TopBarStyle.isSnapshot {
-            content.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        } else {
-            ScrollView(showsIndicators: false) {
-                content.frame(maxWidth: .infinity, alignment: .topLeading)
+    /// Options and the control stay in the side column. Windows live on the stage, paged.
+    private var sideColumn: some View {
+        Group {
+            if columnScrolls {
+                ScrollView(showsIndicators: false) { sideStack }
+            } else {
+                sideStack
             }
         }
+    }
+
+    private var sideStack: some View {
+        VStack(alignment: .leading, spacing: RecordlyRecordLayout.sectionGap) {
+            if recordly.showsRunning {
+                RecordlyLiveCapsule(recordly: recordly).transition(.opacity)
+            } else {
+                if recordly.sourceKind == .display {
+                    RecordlyDisplayLegend(recordly: recordly)
+                }
+                RecordlyNotices(recordly: recordly)
+                RecordlyOptionChips(recordly: recordly)
+                    .recordlyEntrance(.chips)
+            }
+            Spacer(minLength: 0)
+            RecordlyControlRow(recordly: recordly, topBar: topBar)
+        }
+        .frame(maxHeight: .infinity, alignment: .topLeading)
     }
 }
 
@@ -282,36 +304,6 @@ private enum RecordlySurface {
     }
     static func stage(_ reduceTransparency: Bool) -> Color {
         reduceTransparency ? Color(hex: 0x171A21) : Color.black.opacity(0.28)
-    }
-}
-
-private struct RecordlyIdleColumn: View {
-    let recordly: RecordlyController
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            VStack(alignment: .leading, spacing: 8) {
-                RecordlySourceSwitcher(recordly: recordly)
-                sourceDetail
-            }
-            .recordlyEntrance(.picker)
-            RecordlyNotices(recordly: recordly)
-            RecordlyOptionChips(recordly: recordly)
-                .recordlyEntrance(.chips)
-        }
-    }
-
-    @ViewBuilder
-    private var sourceDetail: some View {
-        switch recordly.sourceKind {
-        case .display:
-            RecordlyDisplayLegend(recordly: recordly)
-        case .window:
-            RecordlyWindowList(recordly: recordly)
-        case .region:
-            Text("Area recording isn't available yet.")
-                .font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudSecondary)
-        }
     }
 }
 
@@ -475,6 +467,7 @@ private struct RecordlyDisplayLegend: View {
 
 private struct RecordlyWindowList: View {
     let recordly: RecordlyController
+    @State private var page = 0
 
     var body: some View {
         switch recordly.pickerState {
@@ -510,40 +503,93 @@ private struct RecordlyWindowList: View {
 
     @ViewBuilder
     private func rows(_ snapshot: RecordlySourcePicker.CatalogSnapshot) -> some View {
-        VStack(alignment: .leading, spacing: RecordlyPageLayout.rowSpacing) {
-            if snapshot.windows.isEmpty {
+        let items = snapshot.windows
+        let paging = RecordlySourceGridPaging(columns: RecordExperience.windowPageColumns, rows: RecordExperience.windowPageRows)
+        let current = paging.clamp(page, items: items.count)
+        let range = paging.range(page: current, items: items.count)
+        let pages = paging.pageCount(items: items.count)
+        let slice = Array(items[range])
+        VStack(alignment: .leading, spacing: RecordlyRecordLayout.gridSpacing) {
+            if items.isEmpty {
                 HStack(spacing: 8) {
                     Text("No eligible owned windows available.").font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudSecondary)
                     quietButton("Refresh") { Task { await recordly.loadSourceCatalog() } }
                 }
             }
-            ForEach(snapshot.windows, id: \.identityToken) { window in
-                let intent = RecordlySourceSelection.SelectionIntent.window(number: window.number, identityToken: window.identityToken)
-                let title = window.title?.trimmingCharacters(in: .whitespacesAndNewlines)
-                let owner = window.ownerName?.trimmingCharacters(in: .whitespacesAndNewlines)
-                let displayTitle = title.flatMap { $0.isEmpty ? nil : $0 } ?? "Untitled window"
-                let ownerLabel = owner.flatMap { $0.isEmpty ? nil : $0 } ?? "Owned app"
-                let selected = recordly.isSelected(intent)
-                Button { recordly.selectSource(intent) } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: selected ? "checkmark.circle.fill" : "macwindow")
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(displayTitle).font(TopBarStyle.label(10)).lineLimit(1)
-                            Text("\(ownerLabel) \u{00B7} Window \(window.number)").font(TopBarStyle.label(9)).lineLimit(1)
-                        }
+            ForEach(Array(stride(from: 0, to: slice.count, by: paging.columns)), id: \.self) { start in
+                HStack(spacing: RecordlyRecordLayout.gridSpacing) {
+                    ForEach(Array(slice[start..<min(start + paging.columns, slice.count)]), id: \.identityToken) { window in
+                        windowTile(window)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .foregroundStyle(selected ? Theme.accent : Theme.cloudSecondary)
+                    if start + paging.columns > slice.count {
+                        Spacer(minLength: 0)
+                    }
                 }
-                .buttonStyle(.plain)
-                .disabled(window.number <= 0 || !window.isPresent || !recordly.canChooseSource)
-                .accessibilityAddTraits(selected ? .isSelected : [])
-                .accessibilityIdentifier("record.source.window.\(window.number)")
             }
-            if !snapshot.windows.isEmpty {
-                quietButton("Refresh windows") { Task { await recordly.loadSourceCatalog() } }
-                    .disabled(!recordly.canChooseSource)
+            HStack(spacing: 8) {
+                if pages > 1 {
+                    Button { page = paging.clamp(current - 1, items: items.count) } label: {
+                        Image(systemName: "chevron.left").font(.system(size: 11, weight: .semibold))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(current == 0)
+                    .accessibilityLabel("Previous page")
+                    Text("\(current + 1) / \(pages)")
+                        .font(TopBarStyle.label(10, .semibold).monospacedDigit())
+                        .foregroundStyle(Theme.cloudSecondary)
+                    Button { page = paging.clamp(current + 1, items: items.count) } label: {
+                        Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(current >= pages - 1)
+                    .accessibilityLabel("Next page")
+                }
+                Spacer(minLength: 0)
+                if !items.isEmpty {
+                    quietButton("Refresh") { Task { await recordly.loadSourceCatalog() } }
+                        .disabled(!recordly.canChooseSource)
+                }
             }
+            .frame(height: RecordlyRecordLayout.pagerHeight)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .onAppear { publishPager(pages: pages, current: current) }
+        .onChange(of: items.count) {
+            let next = paging.clamp(page, items: items.count)
+            page = next
+            publishPager(pages: paging.pageCount(items: items.count), current: next)
+        }
+    }
+
+    private func publishPager(pages: Int, current: Int) {
+        PageButtonVoice.sync(pages: pages, current: current)
+    }
+
+    private func windowTile(_ window: RecordlySourcePicker.CatalogSnapshot.Window) -> some View {
+        let intent = RecordlySourceSelection.SelectionIntent.window(number: window.number, identityToken: window.identityToken)
+        let title = window.title?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let owner = window.ownerName?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let displayTitle = title.flatMap { $0.isEmpty ? nil : $0 } ?? "Untitled window"
+        let ownerLabel = owner.flatMap { $0.isEmpty ? nil : $0 } ?? "Owned app"
+        let selected = recordly.isSelected(intent)
+        return Button { recordly.selectSource(intent) } label: {
+            HStack(spacing: 6) {
+                Image(systemName: selected ? "checkmark.circle.fill" : "macwindow")
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(displayTitle).font(TopBarStyle.label(10)).lineLimit(1)
+                    Text("\(ownerLabel) \u{00B7} Window \(window.number)").font(TopBarStyle.label(9)).lineLimit(1)
+                }
+            }
+            .foregroundStyle(selected ? Theme.accent : Theme.cloudSecondary)
+            .padding(.horizontal, 8)
+            .frame(maxWidth: .infinity, minHeight: RecordlyRecordLayout.windowTileHeight, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(selected ? 0.10 : 0.05)))
+        }
+        .buttonStyle(.plain)
+        .disabled(window.number <= 0 || !window.isPresent || !recordly.canChooseSource)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier("record.source.window.\(window.number)")
     }
 }
 
@@ -678,11 +724,14 @@ private struct RecordlyStage: View {
         switch recordly.sourceKind {
         case .display:
             RecordlyDisplayDiagram(recordly: recordly)
-        case .window, .region:
+        case .window:
+            RecordlyWindowList(recordly: recordly)
+                .padding(RecordlyRecordLayout.stagePadding)
+        case .region:
             VStack(spacing: 8) {
-                Image(systemName: recordly.sourceKind == .window ? "macwindow" : "rectangle.dashed")
+                Image(systemName: "rectangle.dashed")
                     .font(.system(size: 34, weight: .light)).foregroundStyle(Theme.cloudSecondary)
-                Text(recordly.sourceKind == .window ? (recordly.selectedSourceName ?? "Choose a window") : "Area recording isn't available yet.")
+                Text("Area recording isn't available yet.")
                     .font(TopBarStyle.label(11, .semibold)).foregroundStyle(Theme.cloudPrimary)
                     .multilineTextAlignment(.center).padding(.horizontal, 16)
             }
@@ -1080,6 +1129,22 @@ struct RecordlyControlStyle: ButtonStyle {
             .scaleEffect(reduceMotion ? 1 : (configuration.isPressed ? 0.97 : (hovering ? 1.02 : 1)))
             .animation(reduceMotion ? nil : .spring(response: 0.25, dampingFraction: 0.8), value: configuration.isPressed)
             .animation(reduceMotion ? nil : .spring(response: 0.25, dampingFraction: 0.8), value: hovering)
+    }
+}
+
+/// The editor's export column. ImageRenderer cannot draw a scroll view, so snapshots stay flat.
+/// The capture page does not use this: the preferred Record experience keeps that column fixed.
+private struct RecordlyScroll<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        if TopBarStyle.isSnapshot {
+            content.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        } else {
+            ScrollView(showsIndicators: false) {
+                content.frame(maxWidth: .infinity, alignment: .topLeading)
+            }
+        }
     }
 }
 
