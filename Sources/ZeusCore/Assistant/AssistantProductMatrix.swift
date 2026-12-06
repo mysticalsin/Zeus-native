@@ -169,3 +169,22 @@ public enum AssistantProductMatrix {
 public enum AssistantMatrixError: Error, Equatable {
     case undecodable
 }
+
+/// Totos and any Mac host cannot satisfy this delivery record.
+public enum AssistantProofHost {
+    public static func isForbidden(hardware: String, operatingSystem: String) -> Bool {
+        let blob = (hardware + " " + operatingSystem).lowercased()
+        return blob.contains("totos") || blob.contains("mac")
+    }
+}
+
+/// General explain is the required product. Roadster and Message Zeus prompts stay fixtures.
+public enum AssistantExplainScope {
+    public static func satisfiesRequiredExplain(_ request: String) -> Bool {
+        let key = request.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        let asks = key == "explain" || key.hasPrefix("explain ") || key.contains(" explain ")
+        guard asks, key != "explain", key != "explain how" else { return false }
+        if key.contains("roadster") || key.contains("message zeus") { return false }
+        return true
+    }
+}

@@ -87,6 +87,13 @@ public enum AssistantParityStudy {
     public static let measured = "measured"
 
     public static func study(_ input: ParityStudyInput) -> ParityStudyReport {
+        if AssistantProofHost.isForbidden(hardware: input.conditions.hardware,
+                                          operatingSystem: input.conditions.operatingSystem) {
+            return ParityStudyReport(
+                verdict: unmeasured, exactClone: false, claimParity: false, preliminary: true,
+                deltas: [], uncertainty: "Totos and Mac hosts are not proof for this record.",
+                missingBeats: 0)
+        }
         let blocked = !input.authorized
             || input.referenceRecordingPath?.isEmpty != false
             || input.zeusRecordingPath?.isEmpty != false

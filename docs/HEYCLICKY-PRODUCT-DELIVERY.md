@@ -2,7 +2,7 @@
 
 This record covers sections 22–27 of the product specification. It is the checklist for this branch. It is not a device acceptance receipt and not a reference-parity claim.
 
-General explain anything is required. The path is `ExplainShowcase.plan`, which builds a local explanation for an explain subject. The Roadster scene and the Message Zeus composer outline are golden fixtures. A fixture pass does not replace explain anything. Soft Digests are void. Pull #754 is hold.
+General explain anything is required. The path is `ExplainShowcase.plan`, which builds a local explanation for an explain subject. The Roadster scene and the Message Zeus composer outline are golden fixtures. A fixture pass does not replace explain anything. Soft Digests are void. Pull #754 is hold. Totos and Mac hosts are not proof for this record.
 
 Sibling pull requests #947–#952 stay on their own branches. This branch does not rewrite their files. The clock adapter in `AssistantClockBridge` is the seam those branches can call.
 
@@ -41,7 +41,7 @@ Portable contract:
 python3 qa/portable-core/prepare.py --group assistant-delivery --output /tmp/zeus-assistant-delivery-NEW --run --jobs 4
 ```
 
-Observed on this Linux host with Swift 6.2.1: `Test run with 39 tests in 1 suite passed` (`/tmp/zeus-assistant-delivery-5`). `contracts.validate_map` and `contracts.validate_registry` accepted the feature map and `REG-1300`.
+Observed on this Linux host with Swift 6.2.1: `Test run with 41 tests in 1 suite passed` (`/tmp/zeus-assistant-delivery-6`). This host is not Totos and not a Mac. `contracts.validate_map` and `contracts.validate_registry` accepted the feature map and `REG-1300`.
 
 The Zeus app target does not build on Linux. A passing portable suite does not prove a permission prompt, a live provider, or reference parity.
 

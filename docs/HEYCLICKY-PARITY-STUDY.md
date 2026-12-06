@@ -24,4 +24,4 @@ Conditions to store with a real run: hardware, macOS version, display scale, ref
 
 ## What was not done
 
-No reference recording and no Zeus recording were captured. F38 in `qa/heyclicky-product-matrix.json` stays blocked. A passing budget test is not this study.
+No reference recording and no Zeus recording were captured. F38 in `qa/heyclicky-product-matrix.json` stays blocked. A passing budget test is not this study. A host named Totos, or any Mac, stays unmeasured.

@@ -21,7 +21,7 @@
 python3 qa/portable-core/prepare.py --group assistant-delivery --output /tmp/zeus-assistant-delivery-NEW --run --jobs 4
 ```
 
-Observed: 39 tests in 1 suite passed on Swift 6.2.1, Linux, output `/tmp/zeus-assistant-delivery-5`.
+Observed: 41 tests in 1 suite passed on Swift 6.2.1, Linux, output `/tmp/zeus-assistant-delivery-6`. Totos and Mac were not used.
 
 ## Not run
 

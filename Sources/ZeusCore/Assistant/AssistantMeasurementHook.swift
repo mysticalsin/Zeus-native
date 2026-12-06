@@ -57,6 +57,7 @@ public struct AssistantMeasurementHook: Equatable, Sendable {
         let preliminary = [cue, ack, frames].contains { $0?.preliminary == true }
             || cue == nil || ack == nil || frames == nil || !conditions.complete
         let device = sampledOnDevice && conditions.devicePercentile && conditions.complete && !preliminary
+            && !AssistantProofHost.isForbidden(hardware: conditions.hardware, operatingSystem: conditions.operatingSystem)
         return Verdict(
             fakeClockPass: AssistantTimingBudget.meetsFakeClockBudget(cueErrors),
             acknowledgementPass: AssistantTimingBudget.meetsAcknowledgement(acknowledgement),
@@ -68,8 +69,8 @@ public struct AssistantMeasurementHook: Equatable, Sendable {
     }
 }
 
-/// Whether sections 22–27 have a checked-in artifact. `deviceProven` stays false
-/// until a Mac run supplies permissions, playback, and an authorized recording.
+/// Whether sections 22–27 have a checked-in artifact. `deviceProven` stays false.
+/// Totos and Mac hosts are not proof.
 public struct AssistantSpecSection: Equatable, Sendable {
     public var section: String
     public var artifact: String

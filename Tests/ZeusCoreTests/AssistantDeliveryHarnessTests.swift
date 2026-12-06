@@ -426,9 +426,32 @@ struct AssistantDeliveryHarnessTests {
         var named = hook
         named.conditions = MeasurementConditions(hardware: "test-mac", operatingSystem: "macOS",
                                                   displayScale: "2x", refreshHz: 60, provider: "fixture", network: "none")
-        #expect(!named.verdict().devicePercentile)
         named.sampledOnDevice = true
+        #expect(!named.verdict().devicePercentile)
+        named.conditions = MeasurementConditions(hardware: "lab-host", operatingSystem: "fixture",
+                                                  displayScale: "1x", refreshHz: 60, provider: "fixture", network: "none")
         #expect(named.verdict().devicePercentile)
+    }
+
+    @Test func totosAndMacHostsStayUnmeasured() {
+        let takes = (1...10).map { take($0, reference: 1, zeus: 1.02) }
+        let totos = MeasurementConditions(hardware: "Totos", operatingSystem: "fixture",
+                                          displayScale: "2x", refreshHz: 60, provider: "fixture", network: "none")
+        let input = ParityStudyInput(
+            authorized: true, referenceRecordingPath: "/tmp/reference.mov", zeusRecordingPath: "/tmp/zeus.mov",
+            systemAudioConsent: true, takes: takes, conditions: totos)
+        let report = AssistantParityStudy.study(input)
+        #expect(report.verdict == AssistantParityStudy.unmeasured)
+        #expect(report.deltas.isEmpty)
+        #expect(!report.claimParity)
+        #expect(AssistantProofHost.isForbidden(hardware: "studio", operatingSystem: "macOS"))
+    }
+
+    @Test func aGeneralExplainSubjectStaysRequired() {
+        #expect(AssistantExplainScope.satisfiesRequiredExplain("explain how photosynthesis works"))
+        #expect(!AssistantExplainScope.satisfiesRequiredExplain("explain how a Tesla Roadster could appear to fly"))
+        #expect(!AssistantExplainScope.satisfiesRequiredExplain("Message Zeus"))
+        #expect(!AssistantExplainScope.satisfiesRequiredExplain("explain"))
     }
 
     @Test func specSectionsTwentyTwoThroughTwentySevenAreAddressed() throws {

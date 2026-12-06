@@ -7932,6 +7932,14 @@
             {
               "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
               "function": "generalExplainIsRequiredAndTheGoldenFixturesAreNotTheProduct"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
+              "function": "totosAndMacHostsStayUnmeasured"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
+              "function": "aGeneralExplainSubjectStaysRequired"
             }
           ]
         }
