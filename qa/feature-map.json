@@ -722,6 +722,13 @@
       "scope": "t89u visual-scene JSON, validator, and reducer, plus a sample fake clock. No overlay, no TTS, no capture, no reference-recording parity."
     },
     {
+      "id": "portable-voice-path-seams",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "voice-path-seams",
+      "scope": "ASR, model, and TTS handoffs drop a cancelled or replaced turn, strip C0 controls, and keep a stop on the capture session that claimed it. Apple recognition restart stays on the Apple speech input and only while that session still wants it. No microphone, model request, or audio."
+    },
+    {
       "id": "portable-roadster-visuals",
       "kind": "portable",
       "tier": "contract",
@@ -6264,6 +6271,41 @@
           ]
         },
         {
+          "id": "F11.voice-path-seams",
+          "check": "portable-voice-path-seams",
+          "acceptance": "A recogniser transcript enters the model only for the generation that heard it. A model sentence is spoken only while that turn is still current. A TTS line is queued and its audio is committed only for the speak epoch that asked. A stop closes only the capture session it was given, and its latency flush writes only that speech-to-text generation. Apple recognition restart stays on the Apple speech input and runs only while that session still wants Apple recognition. Blank edges are space, tab, newline, carriage return, and no-break space. A zero-width space stays. Other C0 controls and DEL are removed. No microphone, model request, network, or audio.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/VoicePathSeamTests.swift",
+              "function": "blankScalarsStayTheFiveDocumentedMembers"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoicePathSeamTests.swift",
+              "function": "asrKeepsTheHeardGenerationAndDropsAReplacement"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoicePathSeamTests.swift",
+              "function": "asrStripsControlsAndKeepsAZeroWidthSpace"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoicePathSeamTests.swift",
+              "function": "asrCutsARunawayTranscriptAtTheStageLimit"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoicePathSeamTests.swift",
+              "function": "modelTextReachesSpeechOnlyForTheLiveTurn"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoicePathSeamTests.swift",
+              "function": "ttsQueuesOnlyTheCurrentEpochAndRefusesALateCommit"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoicePathSeamTests.swift",
+              "function": "aStopAndItsFlushStayOnTheSessionThatClaimedThem"
+            }
+          ]
+        },
+        {
           "id": "F11.openai-speech-retirement",
           "check": "native-ZeusCoreTests",
           "acceptance": "From 2027-01-06T00:00:00Z the five listed OpenAI speech model ids (exact ids, no prefix matching) on OpenAI's own endpoint count as retired: the engine router never selects OpenAI and falls through to the same engines as when no key is saved (ElevenLabs, Kokoro, Mac voice), the picker lists no OpenAI voices, and a saved OpenAI choice is kept with a line naming the engine that speaks instead. A custom OpenAI-compatible base URL is never retired and gets no note. Before the date routing is unchanged and Settings shows one note about the end date. Checked with an injected clock on pure functions; no network call or audio is made, and the Settings view layout and its 30 second refresh are not rendered.",
@@ -7029,7 +7071,7 @@
         {
           "id": "F11.capture-engine-lifecycle-race",
           "check": "native-CaptureEngineLifecycleRaceTests",
-          "acceptance": "A late stop or cancel closes the engine of the turn it belongs to and never a newer turn's engine or configuration observer, and an engine that finished starting after its turn was stopped is closed again so the microphone is not left running, a stopped turn keeps no live configuration observer and reports no late failure, and a tap installed after a stop is removed. Fake capture engines: no audio hardware or speech recognition.",
+          "acceptance": "A late stop or cancel closes the engine of the turn it belongs to and never a newer turn's engine or configuration observer. A stop that names the session it started leaves a newer session's engine running, and still closes the engine when that session is current. An engine that finished starting after its turn was stopped is closed again so the microphone is not left running, a stopped turn keeps no live configuration observer and reports no late failure, and a tap installed after a stop is removed. Fake capture engines: no audio hardware or speech recognition. Apple recognition restart is not moved into this fixture.",
           "cases": [
             {
               "file": "Tests/ZeusAppTests/CaptureEngineLifecycleRaceTests.swift",
@@ -7070,6 +7112,14 @@
             {
               "file": "Tests/ZeusAppTests/CaptureEngineLifecycleRaceTests.swift",
               "function": "aStopBetweenTheOwnershipCheckAndTheTapInstallLeavesNoTapOnTheStoppedEngine"
+            },
+            {
+              "file": "Tests/ZeusAppTests/CaptureEngineLifecycleRaceTests.swift",
+              "function": "aStopNamedForAnOlderSessionLeavesTheNewerEngineRunning"
+            },
+            {
+              "file": "Tests/ZeusAppTests/CaptureEngineLifecycleRaceTests.swift",
+              "function": "aStopNamedForTheCurrentSessionStillClosesThatEngine"
             }
           ]
         },

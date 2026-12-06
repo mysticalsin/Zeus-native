@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1417",
+      "failure": "A voice turn that had already been replaced could still stop the new microphone, send the old transcript to a model, and speak the old reply. The ASR, model, and TTS handoffs now drop a cancelled or superseded turn before the next stage runs. Apple recognition restart stays on the Apple speech input.",
+      "features": ["F11"],
+      "check": "portable-voice-path-seams",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoicePathSeamTests.swift",
+        "function": "aStopAndItsFlushStayOnTheSessionThatClaimedThem"
+      }
     }
   ]
 }

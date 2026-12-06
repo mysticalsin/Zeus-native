@@ -52,6 +52,31 @@ struct CaptureEngineLifecycleRaceTests {
         #expect(input.hasConfigurationObserverForTesting)
     }
 
+    @Test func aStopNamedForAnOlderSessionLeavesTheNewerEngineRunning() async {
+        let input = SpeechInput()
+        let old = FakeEngine(running: true)
+        let fresh = FakeEngine(running: true)
+        let owned = input.beginSessionForTesting(requestFormat: nil, engine: old)
+        _ = input.beginSessionForTesting(requestFormat: nil, engine: fresh)
+        let text = await input.stop(ownedSession: owned, waitForFinal: false)
+        #expect(text == "")
+        #expect(old.calls.isEmpty, "the replaced engine is not closed again: \(old.calls)")
+        #expect(fresh.calls.isEmpty, "the newer turn's engine must be untouched: \(fresh.calls)")
+        #expect(fresh.isRunning)
+        #expect(input.hasConfigurationObserverForTesting)
+    }
+
+    @Test func aStopNamedForTheCurrentSessionStillClosesThatEngine() async {
+        let input = SpeechInput()
+        let engine = FakeEngine(running: true)
+        let owned = input.beginSessionForTesting(requestFormat: nil, engine: engine)
+        let text = await input.stop(ownedSession: owned, waitForFinal: false)
+        #expect(text == "")
+        #expect(engine.calls == ["stop", "removeTap"], "\(engine.calls)")
+        #expect(!engine.isRunning)
+        #expect(!input.hasConfigurationObserverForTesting)
+    }
+
     @Test func aStopWithNoRaceStillClosesTheEngineAndDropsTheObserver() async {
         let input = SpeechInput()
         let engine = FakeEngine(running: true)

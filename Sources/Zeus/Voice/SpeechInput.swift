@@ -527,6 +527,9 @@ final class SpeechInput: @unchecked Sendable {
     /// person released the key) or -- when they're still holding it and Apple just ended this
     /// utterance on its own -- folds the text into `finalizedText` and opens a fresh request/task
     /// so the rest of the hold still gets heard (see the stored properties' comment).
+    ///
+    /// That restart is Apple recognition only, and only while this session still wants it.
+    /// A local engine, a stop, or a newer session does not get another Apple task.
     private func beginRecognition(request: SFSpeechAudioBufferRecognitionRequest, recognizer: SFSpeechRecognizer, turn: RecognitionTurn) {
         let newTask = recognizer.recognitionTask(with: request) { [weak self] result, error in
             guard let self else { return }
@@ -567,7 +570,7 @@ final class SpeechInput: @unchecked Sendable {
                     if effects.contains(.finishTurn) {
                         self.finish(ifSession: turn.sessionID, recognizerFinished: true, owner: self.armedGeneration)
                     } else if effects.contains(.restart) {
-                        let stillOpen = self.lock.withLock { !self.stopRequested && self.generation == turn.sessionID }
+                        let stillOpen = self.lock.withLock { self.recognizesFlag && !self.stopRequested && self.generation == turn.sessionID }
                         if stillOpen {
                             self.beginRecognition(request: nextRequest, recognizer: recognizer, turn: turn.restarted())
                         } else {
@@ -596,7 +599,7 @@ final class SpeechInput: @unchecked Sendable {
                     let owner = self.lock.withLock { self.armedGeneration }
                     self.finish(ifSession: turn.sessionID, recognizerFinished: false, owner: owner)
                 } else if effects.contains(.restart) {
-                    let stillOpen = self.lock.withLock { !self.stopRequested && self.generation == turn.sessionID }
+                    let stillOpen = self.lock.withLock { self.recognizesFlag && !self.stopRequested && self.generation == turn.sessionID }
                     if stillOpen {
                         self.beginRecognition(request: nextRequest, recognizer: recognizer, turn: turn.restarted())
                     } else {
@@ -747,32 +750,70 @@ final class SpeechInput: @unchecked Sendable {
         }
     }
 
+    /// One stop that still owns the capture it took. A newer session is not a member.
+    private struct StopClaim {
+        var session: Int
+        var sttGeneration: Int
+        var capture: Capture
+        var owner: Int
+        var request: SFSpeechAudioBufferRecognitionRequest?
+        var task: SFSpeechRecognitionTask?
+    }
+
     /// Stops listening and returns the transcript.
     /// The wait after `endAudio` is `STTSessionPolicy.production.endpointToFinalMs`.
     /// A recognizer that never sends `isFinal` is cancelled then, and the latest partial is returned.
     /// Without Apple recognition it returns at once with an empty transcript.
     /// `waitForFinal: false` returns Apple's latest partial words at once (a local model makes the
     /// final text, so release must not wait for Apple's second pass).
-    func stop(waitForFinal: Bool = true) async -> String {
-        defer { flushSTTLines(cancelled: false, externalTranscriber: !waitForFinal) }
-        let (session, capture, owner) = lock.withLock { () -> (Int, Capture, Int) in
+    /// `ownedSession` is the session the caller started. When a newer start has already taken the
+    /// microphone, this stop returns without closing that capture, ending its request, or flushing
+    /// its latency line. Nil still stops whatever session is current.
+    func stop(ownedSession: Int? = nil, waitForFinal: Bool = true) async -> String {
+        let claim: StopClaim? = lock.withLock { () -> StopClaim? in
+            if let ownedSession, !VoicePathSeam.mayStopCapture(ownedSession: ownedSession, activeSession: generation) {
+                return nil
+            }
+            let stt = sttGeneration
             stopRequested = true
-            return (generation, takeCapture(), armedGeneration)
+            return StopClaim(session: generation, sttGeneration: stt, capture: takeCapture(), owner: armedGeneration,
+                             request: request, task: task)
         }
+        guard let claim else { return "" }
+        defer { flushSTTLines(ownedGeneration: claim.sttGeneration, cancelled: false, externalTranscriber: !waitForFinal) }
+        let session = claim.session
+        let capture = claim.capture
+        let owner = claim.owner
         beforeStopAudioForTesting?()
         markTrace(.endpointFired, owner: owner)
         release(capture)
+        // A newer start already owns the microphone. End only the request and task this stop captured,
+        // so Apple recovery on the replacement session keeps its engine and its recogniser.
+        guard lock.withLock({ generation == session }) else {
+            claim.request?.endAudio()
+            claim.task?.cancel()
+            return ""
+        }
         guard recognizes else {
             noteFinal(recognizerFinished: false, owner: owner)
             return ""
         }
-        let (alreadyDone, text) = lock.withLock { () -> (Bool, String) in
-            request?.endAudio()
-            return (finished, latest)
+        let (alreadyDone, text, stillOwned) = lock.withLock { () -> (Bool, String, Bool) in
+            guard generation == session else { return (true, "", false) }
+            claim.request?.endAudio()
+            return (finished, latest, true)
+        }
+        guard stillOwned else {
+            claim.request?.endAudio()
+            claim.task?.cancel()
+            return ""
         }
         if alreadyDone || !waitForFinal {
             if !alreadyDone {
-                cancelRecognitionTask()
+                if STTSessionPolicy.production.cancelsTaskWhenAudioEnds {
+                    claim.task?.cancel()
+                    lock.withLock { if task === claim.task { task = nil } }
+                }
                 noteFinal(recognizerFinished: false, owner: owner)
             }
             return text
@@ -780,6 +821,7 @@ final class SpeechInput: @unchecked Sendable {
 
         return await withCheckedContinuation { continuation in
             let doneText: String? = lock.withLock {
+                guard generation == session else { return "" }
                 if finished { return latest }
                 waiters.append(continuation)
                 return nil
@@ -1087,9 +1129,14 @@ final class SpeechInput: @unchecked Sendable {
 
     /// Writes `stt-latency` and `stt-failure` into voice.log before returning.
     /// One generation writes once. Generation zero writes nothing.
-    private func flushSTTLines(cancelled: Bool, externalTranscriber: Bool = false) {
+    /// `ownedGeneration` limits the write to the generation a stop claimed, so a newer turn is left alone.
+    private func flushSTTLines(ownedGeneration: Int? = nil, cancelled: Bool, externalTranscriber: Bool = false) {
         let lines: [STTVoiceLogLine]? = lock.withLock {
-            guard sttGeneration > 0, !sttFlushed else { return nil }
+            if let ownedGeneration {
+                guard VoicePathSeam.mayFlushSTT(ownedGeneration: ownedGeneration, activeGeneration: sttGeneration, alreadyFlushed: sttFlushed) else { return nil }
+            } else {
+                guard sttGeneration > 0, !sttFlushed else { return nil }
+            }
             sttFlushed = true
             let transcript = latest.trimmingCharacters(in: .whitespacesAndNewlines)
             let textLanded = !recognizesFlag || externalTranscriber || !transcript.isEmpty

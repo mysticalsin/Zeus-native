@@ -85,7 +85,10 @@ final class VoiceTurnController {
         var duckEnd: @MainActor () -> Void = { SystemAudioDucker.end() }
         var captureScreens: @MainActor () async -> [ScreenShot] = { await ScreenCapture.captureAll() }
         var speechStart: @MainActor (SpeechInput) throws -> Int = { try $0.start() }
-        var speechStop: @MainActor (SpeechInput) async -> String = { await $0.stop() }
+        /// The second value is the session `speechStart` returned. A stop for that session leaves a newer one running.
+        var speechStop: @MainActor (SpeechInput, Int?) async -> String = { input, session in
+            await input.stop(ownedSession: session)
+        }
         static func silent() -> Seams { Seams(warmsOnPress: false, duckBegin: {}, duckEnd: {}, captureScreens: { [] }) }
     }
 
@@ -260,8 +263,11 @@ final class VoiceTurnController {
     /// One answered turn driven by a scripted reply, for the tests that watch what the turn asks of the voice and the drawing.
     func runScriptedTurn(transcript: String, screenshots: [ScreenShot], replay: (id: String, events: AsyncThrowingStream<BrainEvent, Error>)? = nil,
                          replaySawScreen: Bool = true) async -> TurnResult {
-        await runTurn(transcript: transcript, screenshots: screenshots, activeTab: nil, turn: UUID(), deep: false,
-                      speak: true, awaitActions: false, replay: replay, replaySawScreen: replaySawScreen)
+        let turn = UUID()
+        currentTurn = turn
+        defer { if currentTurn == turn { currentTurn = nil } }
+        return await runTurn(transcript: transcript, screenshots: screenshots, activeTab: nil, turn: turn, deep: false,
+                             speak: true, awaitActions: false, replay: replay, replaySawScreen: replaySawScreen)
     }
 
     /// Hides the marks of the last answer. A turn that never drew makes no presenter call.
@@ -298,6 +304,16 @@ final class VoiceTurnController {
         showExplainPlan(plan, line: line, speak: speak)
     }
 
+    /// A newer press, a wake, or Stop Speaking owns the slot. The interrupted turn's id is cancelled,
+    /// and the slot changes so a late sentence cannot speak into the gap before the next turn claims it.
+    private func supersedeTurn() {
+        let interrupted = currentTurn
+        currentTurn = UUID()
+        if let interrupted {
+            Task { await brain.cancel(turn: interrupted) }
+        }
+    }
+
     /// Menu › Stop Speaking (pressing the talk key also interrupts).
     func stopSpeaking() {
         cancelFinishChime()
@@ -306,7 +322,7 @@ final class VoiceTurnController {
         PersistentClaudeSession.shared.abortBusy()
         turnRun.invalidate()
         turnTask?.cancel()
-        if let turn = currentTurn { Task { await brain.cancel(turn: turn) } }
+        supersedeTurn()
         ahead.cancel()
         speaker.stop()
         seams.duckEnd()
@@ -399,7 +415,7 @@ final class VoiceTurnController {
             Task { RouterSettings.shared.noteOllamaHTTPReachable(await OllamaHTTPProbe.isReachable()) }
         }
         turnTask?.cancel()
-        if let turn = currentTurn { Task { await brain.cancel(turn: turn) } }
+        supersedeTurn()
         ahead.cancel()
         cancelFinishChime()
         speaker.stop()
@@ -468,6 +484,7 @@ final class VoiceTurnController {
         }
         listening = false
         speech.onCaptureFailure = nil
+        let ownedSession = talkSession
         talkSession = nil
         turnReleasedAt = .now
         VoiceLatency.shared.begin()
@@ -479,7 +496,7 @@ final class VoiceTurnController {
         buddy.think()
         let run = turnRun.begin()
         turnTask = Task {
-            let result = await finishTurn()
+            let result = await finishTurn(ownedSession: ownedSession)
             self.onTurnFinished()
             let live = turnRun.finish(run)
             if live, wakeConversationActive, result.error == nil, !result.cancelled {
@@ -567,7 +584,7 @@ final class VoiceTurnController {
         fastRace?.cancel()
         ahead.cancel()
         turnTask?.cancel()
-        if let turn = currentTurn { Task { await brain.cancel(turn: turn) } }
+        supersedeTurn()
         speaker.stop()
         buddy.model.captionVisible = false
         let heardAt = ContinuousClock.now
@@ -638,6 +655,8 @@ final class VoiceTurnController {
 
     /// `zeus "..."`: a typed turn through the same fast path, brain, tags, actions and approvals as a spoken one.
     func textTurn(_ text: String, turn: UUID, deep: Bool, speak: Bool) async -> TurnResult {
+        currentTurn = turn
+        defer { if currentTurn == turn { currentTurn = nil } }
         var screenshots: [ScreenShot] = []
         if ScreenAwareness.isScreenQuestion(text) {
             screenshots = await ScreenCapture.captureAll()
@@ -653,7 +672,13 @@ final class VoiceTurnController {
         let turn = UUID()
         currentTurn = turn
         beginFinishChimeReply(turn)
-        let result = await runTurn(transcript: prompt, screenshots: screenshots, activeTab: nil, turn: turn,
+        let heard = VoicePathSeam.cleaned(prompt, limit: VoicePathSeam.asrLimit)
+        guard !heard.isEmpty else {
+            if currentTurn == turn { currentTurn = nil }
+            buddy.idle()
+            return .nothingHeard
+        }
+        let result = await runTurn(transcript: heard, screenshots: screenshots, activeTab: nil, turn: turn,
                                    deep: false, speak: true, awaitActions: false)
         if currentTurn == turn { currentTurn = nil }
         return result
@@ -663,26 +688,52 @@ final class VoiceTurnController {
         Task { await brain.cancel(turn: turn) }
     }
 
-    private func finishTurn() async -> TurnResult {
+    private func finishTurn(ownedSession: Int?) async -> TurnResult {
         let generation = speechGeneration
-        var transcript = await seams.speechStop(speech).trimmingCharacters(in: .whitespacesAndNewlines)
+        let raw = await seams.speechStop(speech, ownedSession)
+        guard VoicePathSeam.generationIsLive(owned: generation, active: speechGeneration, cancelled: Task.isCancelled) else {
+            turnEngine = nil
+            buddy.model.audioLevel = nil
+            speech.noteDelivered(generation: generation)
+            return TurnResult(cancelled: true)
+        }
+        var transcript = raw
         if let engine = turnEngine, let dictation = DictationHub.shared.controller {
+            guard VoicePathSeam.generationIsLive(owned: generation, active: speechGeneration, cancelled: Task.isCancelled) else {
+                turnEngine = nil
+                buddy.model.audioLevel = nil
+                speech.noteDelivered(generation: generation)
+                return TurnResult(cancelled: true)
+            }
             let samples = speech.takeSamples()
             transcript = await dictation.transcribeVoice(samples: samples, live: transcript, with: engine)
-                .trimmingCharacters(in: .whitespacesAndNewlines)
+            guard VoicePathSeam.generationIsLive(owned: generation, active: speechGeneration, cancelled: Task.isCancelled) else {
+                turnEngine = nil
+                buddy.model.audioLevel = nil
+                speech.noteDelivered(generation: generation)
+                return TurnResult(cancelled: true)
+            }
         }
         turnEngine = nil
         buddy.model.audioLevel = nil
         speech.noteDelivered(generation: generation)
-        return await complete(transcript: transcript, finalAt: .now)
+        switch VoicePathSeam.admitASR(transcript: transcript, ownedGeneration: generation, activeGeneration: speechGeneration, cancelled: Task.isCancelled) {
+        case .proceed(let text):
+            return await complete(transcript: text, finalAt: .now)
+        case .drop(.empty):
+            return await complete(transcript: "", finalAt: .now)
+        case .drop:
+            return TurnResult(cancelled: true)
+        }
     }
 
     /// A finished transcript: approval answers, walkthrough steering, the fast path, then the LLM.
-    private func complete(transcript: String, finalAt: ContinuousClock.Instant) async -> TurnResult {
+    private func complete(transcript raw: String, finalAt: ContinuousClock.Instant) async -> TurnResult {
         guard !Task.isCancelled else {
             spokenApprovalCardID = nil
             return TurnResult(cancelled: true)
         }
+        let transcript = VoicePathSeam.cleaned(raw, limit: VoicePathSeam.asrLimit)
         guard !transcript.isEmpty else {
             spokenApprovalCardID = nil
             VoiceLog.log("transcript", "(\(speech.diagnostics.nothingHeardSummary))")
@@ -780,9 +831,14 @@ final class VoiceTurnController {
     }
 
     /// Instant answers, then the fast path, then the brain. Screenshots load only when a model is needed.
-    private func deliver(transcript: String, finalAt: ContinuousClock.Instant, screenshots: [ScreenShot],
+    private func deliver(transcript raw: String, finalAt: ContinuousClock.Instant, screenshots: [ScreenShot],
                          activeTab: TabContext?, turn: UUID, deep: Bool, speak: Bool, awaitActions: Bool,
                          loadCaptures: Bool) async -> TurnResult {
+        let transcript = VoicePathSeam.cleaned(raw, limit: VoicePathSeam.asrLimit)
+        guard !transcript.isEmpty else {
+            buddy.idle()
+            return .nothingHeard
+        }
         beginFinishChimeReply(turn)
         let route = InstantTable.route(transcript)
         if case .files(let query) = route {
@@ -2144,6 +2200,7 @@ final class VoiceTurnController {
         // (see `ResponseSanitizer`'s own doc comment). Once a hallucinated turn is found, every
         // later chunk of this same reply is the model talking to itself, not to Tony.
         var haltedForHallucination = false
+        var haltedForReplacement = false
         let releasedAt = turnReleasedAt ?? .now
         turnReleasedAt = nil
         var timingFirstToken: Int?
@@ -2270,7 +2327,11 @@ final class VoiceTurnController {
                     presenter.reveal(sentence: index, token: drawToken)
                 }
             case .text(let text):
-                guard !haltedForHallucination, !haltedForPersonaLimit else { break }
+                guard !haltedForHallucination, !haltedForPersonaLimit, !haltedForReplacement else { break }
+                guard VoicePathSeam.turnIsLive(ownedTurn: turn, activeTurn: currentTurn, cancelled: Task.isCancelled) else {
+                    haltedForReplacement = true
+                    break
+                }
                 var sanitizedDelta = ResponseSanitizer.stripArtifacts(text)
                 // Checked against the full `spoken + sanitizedDelta` string so a hallucinated
                 // "\nUser:"/"\nTony:" marker split across two streamed chunks is still caught.
@@ -2301,7 +2362,12 @@ final class VoiceTurnController {
                     if speak {
                         let index = spokenSentenceCount - 1
                         let reveal = revealCallback(index, token: drawBegun ? drawToken : nil)
-                        speaker.speak(Self.voiced(sentence), onStart: reveal)
+                        switch speakTurnLine(sentence, turn: turn, onStart: reveal) {
+                        case .halted:
+                            haltedForReplacement = true
+                        case .spoke, .skipped:
+                            break
+                        }
                     } else if let index = TalkDrawReveal.sentenceReady(index: spokenSentenceCount - 1, speak: false, drawingReady: drawBegun) {
                         presenter.reveal(sentence: index, token: drawToken)
                     }
@@ -2372,7 +2438,7 @@ final class VoiceTurnController {
                     deepTier: deepTier, deepReason: deepReason,
                     callbacks: FastRaceRun.Callbacks(
                         filler: { [weak self] in
-                            guard speak, let self, fillerGate.take() else { return }
+                            guard speak, let self, VoicePathSeam.turnIsLive(ownedTurn: turn, activeTurn: self.currentTurn, cancelled: Task.isCancelled), fillerGate.take() else { return }
                             let line = AckLines.filler(personality: ZeusPersonality.current())
                             VoiceLog.log("timing", "filler at \(msSinceRelease()) ms, nothing streamed yet")
                             if drawing, let visual = ThinkingDraw.plan(line: line) {
@@ -2402,7 +2468,8 @@ final class VoiceTurnController {
                             BrainLatencyBook.shared.record(id, firstTokenMs: Double(ms))
                         },
                         deliverDeep: { [weak self] text in
-                            self?.deliverDeepAnswer(text, transcript: transcript, speak: speak)
+                            guard let self, VoicePathSeam.turnIsLive(ownedTurn: turn, activeTurn: self.currentTurn, cancelled: Task.isCancelled) else { return }
+                            self.deliverDeepAnswer(text, transcript: transcript, speak: speak)
                         }))
                 }
                 var race = makeRace(primary, request, deepTier: keepsDeep ? deepTier : nil, deepReason: keepsDeep ? deepReason : nil)
@@ -2458,18 +2525,26 @@ final class VoiceTurnController {
                 VoiceLog.log("brain", "engine=\(race.winnerID ?? "?") done_ms=\(max(0, Int(Date().timeIntervalSince(started) * 1000)))")
             }
             parser.finish().forEach(handle)
-            if let rest = splitter.flush() {
+            if !haltedForReplacement, let rest = splitter.flush() {
                 let index = spokenSentenceCount
                 spokenSentenceCount += 1
                 if speak {
                     let reveal = revealCallback(index, token: drawBegun ? drawToken : nil)
-                    speaker.speak(Self.voiced(rest), onStart: reveal)
+                    switch speakTurnLine(rest, turn: turn, onStart: reveal) {
+                    case .halted:
+                        haltedForReplacement = true
+                    case .spoke, .skipped:
+                        break
+                    }
                 } else if let ready = TalkDrawReveal.sentenceReady(index: index, speak: false, drawingReady: drawBegun) {
                     presenter.reveal(sentence: ready, token: drawToken)
                 }
             }
             buddy.showCaption(Self.captionTail(spoken))
             buddy.hideCaption()
+            guard !haltedForReplacement, VoicePathSeam.turnIsLive(ownedTurn: turn, activeTurn: currentTurn, cancelled: Task.isCancelled) else {
+                return TurnResult(cancelled: true)
+            }
             // No Screen Recording: one log line and one plain notice per launch, never a permission prompt mid-turn.
             let sightLine = owesSightNotice ? sightNotice.take(permissionGranted: false) : nil
             if sightLine != nil {
@@ -2507,7 +2582,9 @@ final class VoiceTurnController {
                 if history.count > 10 { history.removeFirst(history.count - 10) }
             }
         } catch {
-            guard !Task.isCancelled else { return TurnResult(cancelled: true) }
+            guard VoicePathSeam.turnIsLive(ownedTurn: turn, activeTurn: currentTurn, cancelled: Task.isCancelled) else {
+                return TurnResult(cancelled: true)
+            }
             buddy.idle()
             let message = Self.spokenError(error)
             VoiceLog.logContent("error", error.localizedDescription, prefix: "brain: ")
@@ -2753,6 +2830,21 @@ final class VoiceTurnController {
         }
         buddy.showCaption(text)
         buddy.hideCaption()
+    }
+
+    private enum SpokenLine { case spoke, skipped, halted }
+
+    /// Speaks one model sentence only while `turn` is still current. A replacement or a cancel halts.
+    private func speakTurnLine(_ text: String, turn: UUID, onStart: (@MainActor () -> Void)? = nil) -> SpokenLine {
+        switch VoicePathSeam.admitModel(text: text, ownedTurn: turn, activeTurn: currentTurn, cancelled: Task.isCancelled) {
+        case .proceed(let line):
+            speaker.speak(Self.voiced(line), onStart: onStart)
+            return .spoke
+        case .drop(.empty):
+            return .skipped
+        case .drop:
+            return .halted
+        }
     }
 
     /// What the voice is handed: no ominous trailing hedge, and no ellipsis in an Ultron reply.
