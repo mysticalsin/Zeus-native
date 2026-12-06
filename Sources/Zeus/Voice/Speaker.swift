@@ -266,6 +266,7 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
         if let fraction = decision.duckFraction {
             chain.duckPlayback(fraction: fraction)
         }
+        chain.invalidateMediaClock()
         _ = speechCues.closeOpenChunk(atFrame: chain.scheduledFrames, sampleRate: chain.outputSampleRate)
         spokenPhraseCount = 0
         _ = speechCues.bargeIn(policy: .duck)

@@ -7453,6 +7453,10 @@
             {
               "file": "Tests/ZeusCoreTests/SpeechCueSchedulerTests.swift",
               "function": "anyExplainScriptUsesTheSamePhraseClock"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SpeechCueSchedulerTests.swift",
+              "function": "bargeInClockAndEchoStayOnTheLiveListenPath"
             }
           ]
         },
