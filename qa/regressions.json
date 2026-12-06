@@ -9567,6 +9567,16 @@
       }
     },
     {
+      "id": "REG-1417",
+      "failure": "An explain or a walkthrough captured with Screen Recording off, attached a local explain's pixels to a model, or treated a mismatched walkthrough capture as shareable.",
+      "features": ["F09"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ExplainWalkthroughCaptureShareTests.swift",
+        "function": "permissionOffWithholdsCaptureForExplainAndWalkthrough"
+      }
+    },
+    {
       "id": "REG-1150",
       "failure": "A Roadster explanation could not show a ramp jump as a ballistic arc distinct from a hypothetical hover, or a follow-up could rebuild the scene instead of scaling the upward arrow. The fixture clock now admits those marks in speech order and the patch keeps every other object.",
       "features": ["F09"],

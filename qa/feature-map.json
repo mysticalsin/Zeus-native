@@ -457,7 +457,7 @@
       "kind": "portable",
       "tier": "contract",
       "group": "assistant-guidance",
-      "scope": "Screenshot walkthrough verification, approval and app-control gates, scene snapshot save/load/conflict, and memory, job, routine, and result-card records. No overlay, capture, microphone, network, or live app control."
+      "scope": "Screenshot walkthrough verification, approval and app-control gates, scene snapshot save/load/conflict, memory, job, routine, and result-card records, and the explain and walkthrough capture-and-share decision. The decision does not capture, prompt, upload, or open a window."
     },
     {
       "id": "portable-mac-utilities",
@@ -3250,6 +3250,41 @@
             {
               "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
               "function": "unscopedAccessibilityDoesNotRun"
+            }
+          ]
+        },
+        {
+          "id": "F09.capture-share",
+          "check": "portable-assistant-guidance",
+          "acceptance": "Explain and walkthrough capture nothing when Screen Recording is off, command-line control is off, the turn is a page, or seeing and drawing are both off. A granted explain keeps pixels on this Mac and does not mark them shareable with a model. A walkthrough shares pixels only when the launch keeps images private and the step's capture revision matches. A mismatched revision is stale and is not shared. Surfaces stay hidden from an outward screen share until that switch is on, and a private teleprompter hides them again. A meeting does not hide them when the switch is on. This decision does not capture a display or open a window.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/ExplainWalkthroughCaptureShareTests.swift",
+              "function": "permissionOffWithholdsCaptureForExplainAndWalkthrough"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplainWalkthroughCaptureShareTests.swift",
+              "function": "explainKeepsGrantedPixelsOffTheModel"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplainWalkthroughCaptureShareTests.swift",
+              "function": "seeingAndDrawingOffDoesNotCapture"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplainWalkthroughCaptureShareTests.swift",
+              "function": "aRestrictedOrPageTurnCapturesNothing"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplainWalkthroughCaptureShareTests.swift",
+              "function": "walkthroughSharesOnlyWhenTheLaunchKeepsImagesPrivate"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplainWalkthroughCaptureShareTests.swift",
+              "function": "aMismatchedWalkthroughCaptureIsStale"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplainWalkthroughCaptureShareTests.swift",
+              "function": "aPrivateTeleprompterHidesExplainAndWalkthroughSurfaces"
             }
           ]
         },

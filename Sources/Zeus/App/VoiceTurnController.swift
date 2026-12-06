@@ -1078,14 +1078,14 @@ final class VoiceTurnController {
         if VoiceVisualExplainRouter.handles(transcript) {
             let words = await ScreenTextFinder.frontDisplay().map(\.text)
             if let turn = VoiceVisualExplainRouter.plan(utterance: transcript, grounding: VoiceVisualScreenHint(words: words)) {
-                return presentProtocolExplain(turn, transcript: transcript, speak: speak)
+                return await presentProtocolExplain(turn, transcript: transcript, speak: speak)
             }
         }
         if ExplainShowcase.plan(for: transcript) != nil {
             // Already-granted capture only. `frontDisplay` returns nothing and does not prompt otherwise.
             let words = await ScreenTextFinder.frontDisplay().map(\.text)
             if let showcase = ExplainShowcase.plan(for: transcript, screenWords: words) {
-                return presentExplain(showcase, transcript: transcript, speak: speak)
+                return await presentExplain(showcase, transcript: transcript, speak: speak)
             }
         }
         if let pointed = await pointSpokenAsk(transcript, speak: speak) {
@@ -1628,12 +1628,12 @@ final class VoiceTurnController {
     }
 
     /// Any explain request: the scene protocol is already built, then speech is queued in the same turn.
-    private func presentProtocolExplain(_ turn: VoiceVisualExplainTurn, transcript: String, speak: Bool) -> TurnResult {
+    private func presentProtocolExplain(_ turn: VoiceVisualExplainTurn, transcript: String, speak: Bool) async -> TurnResult {
         VoiceLog.log("route", "explain-protocol")
         VoiceLog.log("brain", "engine=\(turn.usedModelDraft ? "draft" : "local") model=none first_token_ms=0 done_ms=0")
         clearDrawingForNewTurn()
         explainAudioStarts = Array(repeating: nil, count: max(turn.phrases.count, 1))
-        let shot = illustrationShot()
+        let shot = await explainDisplayShot()
         let draw = ExplainShowcase.scaled(turn.overlay, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
         let token = UUID()
         let ready = presenter.begin(draw, shot: shot, token: token)
@@ -1674,14 +1674,15 @@ final class VoiceTurnController {
     /// grows the pen, then the upward arrow, then the asked-end card. A still ask draws the box
     /// one side at a time during the first sentence, then the arrow, then the card. Later beats
     /// follow `ExplainBeatSchedule` even when no voice engine starts, so the sequence is not
-    /// spoken-only and not painted all at once. No new capture and no model request.
-    /// `talk.drawOnScreen` still gates a screenshot sent to an engine. This path does not send one.
-    private func presentExplain(_ plan: ExplainShowcase, transcript: String, speak: Bool) -> TurnResult {
+    /// spoken-only and not painted all at once. A granted see-screen or draw consent captures
+    /// the display frame through the turn seam and drops the image bytes. This path does not
+    /// send a screenshot to a model.
+    private func presentExplain(_ plan: ExplainShowcase, transcript: String, speak: Bool) async -> TurnResult {
         VoiceLog.log("route", "explain-showcase")
         VoiceLog.log("brain", "engine=local model=none first_token_ms=0 done_ms=0")
         clearDrawingForNewTurn()
         explainAudioStarts = Array(repeating: nil, count: max(plan.sentences.count, 3))
-        let shot = illustrationShot()
+        let shot = await explainDisplayShot()
         let draw = plan.scaled(toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
         let token = UUID()
         let surface = presenter
@@ -1829,6 +1830,51 @@ final class VoiceTurnController {
         let scaleX = max(Double(shot.pixelWidth) / Double(shot.displayFrame.width), 0.001)
         let scaleY = max(Double(shot.pixelHeight) / Double(shot.displayFrame.height), 0.001)
         return CGPoint(x: shot.displayFrame.minX + px / scaleX, y: shot.displayFrame.maxY - py / scaleY)
+    }
+
+    /// The display frame for a local explain. Capture runs only when the share decision
+    /// allows it, and the JPEG is dropped so this path cannot attach pixels to a model.
+    /// Without that consent, the pointer display is used and nothing is captured.
+    func explainDisplayShot() async -> ScreenShot {
+        let decision = explainWalkthroughPath(purpose: .explain, pageRoute: false, textAnswersIt: false,
+                                              stepRevision: nil, heldRevision: nil)
+        guard decision.capture, decision.pixels != .model else { return illustrationShot() }
+        guard let first = await seams.captureScreens().first else { return illustrationShot() }
+        return ScreenShot(jpegData: Data(), label: "explain display frame, pixels stay on this Mac",
+                          pixelWidth: first.pixelWidth, pixelHeight: first.pixelHeight, displayFrame: first.displayFrame)
+    }
+
+    private func explainWalkthroughPath(purpose: ExplainWalkthroughCaptureShare.Purpose, pageRoute: Bool,
+                                        textAnswersIt: Bool, stepRevision: Int?, heldRevision: Int?) -> ExplainWalkthroughCaptureShare.Path {
+        ExplainWalkthroughCaptureShare.path(ExplainWalkthroughCaptureShare.Input(
+            purpose: purpose,
+            permissionGranted: screenPermission(),
+            seeScreen: seeScreenConsent(),
+            drawConsent: drawConsent(),
+            restricted: CLIAccess.turnRestricted,
+            pageRoute: pageRoute,
+            launchKeepsImagesPrivate: supportsNoSessionPersistence(),
+            showInScreenSharing: SettingsStore.shared.bool(ZeusScreenSharePolicy.showInSharingKey),
+            textAnswersIt: textAnswersIt,
+            meetingActive: MeetingState.active,
+            teleprompterSessionHidden: false,
+            stepRevision: stepRevision,
+            heldRevision: heldRevision))
+    }
+
+    /// Shots a walkthrough may point at. A withheld decision takes nothing new and
+    /// leaves whatever this turn already held. An allowed decision uses those shots,
+    /// or takes one when the turn has none, and refreshes after each step.
+    private func walkthroughShots(kept: [ScreenShot], pageRoute: Bool, textAnswersIt: Bool) async -> (shots: [ScreenShot], refreshAfterStep: Bool) {
+        let held: Int? = kept.isEmpty ? nil : 1
+        let decision = explainWalkthroughPath(purpose: .walkthrough, pageRoute: pageRoute, textAnswersIt: textAnswersIt,
+                                              stepRevision: nil, heldRevision: held)
+        guard decision.capture else { return (kept, false) }
+        var shots = kept
+        if shots.isEmpty {
+            shots = await seams.captureScreens()
+        }
+        return (shots, !shots.isEmpty)
     }
 
     /// The display under the pointer, else the main display. The frame is the one
@@ -2213,9 +2259,13 @@ final class VoiceTurnController {
                     }
                 case .macWalkthrough:
                     let tour = Walkthrough.parse(action.payload)
+                    let keptShots = shots
+                    let onPage = pageText
+                    let answersWithText = awareness.preferPixels == false && !awareness.promptPrefix.isEmpty
                     task = Task { @MainActor in
                         guard let tour else { return "I couldn't put that tour together." }
-                        WalkthroughController.shared.start(tour, screenshots: shots)
+                        let prepared = await self.walkthroughShots(kept: keptShots, pageRoute: onPage, textAnswersIt: answersWithText)
+                        WalkthroughController.shared.start(tour, screenshots: prepared.shots, refreshAfterStep: prepared.refreshAfterStep)
                         return nil
                     }
                 case .presentCard:
