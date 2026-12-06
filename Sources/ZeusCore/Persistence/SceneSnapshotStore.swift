@@ -174,7 +174,10 @@ public enum SceneSnapshotStore {
         var rebuilt = Document(sessionID: document.sessionID, audioMetadataID: document.audioMetadataID,
                                assetIDs: document.assetIDs, retainRawMedia: document.retainRawMedia)
         for event in ordered {
-            switch apply(event, to: rebuilt) {
+            // The log already carries the actor stamped at apply time. Replay must not
+            // treat a stored user edit as a model write.
+            let actor = Actor(rawValue: event.origin) ?? .model
+            switch apply(event, to: rebuilt, actor: actor) {
             case .applied(let next), .conflict(let next, _, _):
                 rebuilt = next
                 rebuilt.undo = []

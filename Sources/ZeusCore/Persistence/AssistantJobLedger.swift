@@ -35,10 +35,29 @@ public enum AssistantJobLedger {
         public func openedDestination() -> String? {
             guard resolvesLink, let destination else { return nil }
             let trimmed = destination.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty else { return nil }
-            let lower = trimmed.lowercased()
-            if lower.hasPrefix("javascript:") || lower.contains("password") || lower.contains("otp") { return nil }
+            guard !trimmed.isEmpty, Self.isLocalPath(trimmed) else { return nil }
             return trimmed
+        }
+
+        /// A result card opens a local path. A scheme, a scheme-relative URL, a UNC path,
+        /// a control character, and those same forms after percent-decoding stay closed.
+        /// An undecodable percent sequence stays closed too.
+        private static func isLocalPath(_ value: String) -> Bool {
+            var current = value
+            for _ in 0..<8 {
+                if Self.hasClosedForm(current) { return false }
+                let lower = current.lowercased()
+                if lower.contains("password") || lower.contains("otp") { return false }
+                guard let decoded = current.removingPercentEncoding else { return false }
+                guard decoded != current else { return true }
+                current = decoded
+            }
+            return false
+        }
+
+        private static func hasClosedForm(_ value: String) -> Bool {
+            if value.contains(":") || value.hasPrefix("//") || value.hasPrefix("\\") { return true }
+            return value.unicodeScalars.contains { $0.value < 0x20 || $0.value == 0x7F }
         }
     }
 

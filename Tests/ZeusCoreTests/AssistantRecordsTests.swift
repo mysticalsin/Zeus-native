@@ -214,6 +214,15 @@ import Testing
         #expect(draft.openedDestination() == nil)
         let script = AssistantJobLedger.ResultCard(kind: .file, title: "Bad", detail: "No", destination: "javascript:alert(1)")
         #expect(script.openedDestination() == nil)
+        for scheme in ["data:text/html,hi", "file:///etc/passwd", "https://example.com/notes", "http://example.com/notes",
+                       "//example.com/notes", "\\\\server\\share", "javascript%3Aalert(1)", "javascript%253Aalert(1)",
+                       "javascript%25253Aalert(1)", "%2F%2Fexample.com/notes", "java\nscript:alert(1)",
+                       "javascript%3Aalert(1)%", "pass%77ord.txt"] {
+            let card = AssistantJobLedger.ResultCard(kind: .file, title: "Bad", detail: "No", destination: scheme)
+            #expect(card.openedDestination() == nil)
+        }
+        let encodedSpace = AssistantJobLedger.ResultCard(kind: .file, title: "Notes", detail: "Saved", destination: "/tmp/notes%20copy.txt")
+        #expect(encodedSpace.openedDestination() == "/tmp/notes%20copy.txt")
     }
 
     @Test func theSummaryNamesTimezoneNextRunAndMissedPolicy() {

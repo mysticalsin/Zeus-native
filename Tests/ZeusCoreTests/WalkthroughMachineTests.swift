@@ -184,6 +184,49 @@ import Testing
         #expect(click.state.index == 0)
     }
 
+    @Test func regroundKeepsTheNewWindowAndDoesNotAdvance() {
+        let state = started([clickStep()])
+        let changed = WalkthroughMachine.reduce(state, .windowChanged(windowID: "other", revision: state.revision))
+        #expect(changed.state.index == 0)
+        #expect(changed.state.guide.steps[0].target?.windowID == "win")
+        #expect(changed.state.guide.steps[0].target?.captureRevision == 3)
+        if case .recovering(.windowChanged) = changed.state.phase {} else { Issue.record("a new window should wait") }
+        let blank = WalkthroughMachine.reduce(changed.state, .regrounded(targetID: "composer", captureRevision: 4, windowID: " ", revision: changed.state.revision))
+        #expect(blank.state.guide.steps[0].target?.windowID == "win")
+        #expect(blank.state.guide.steps[0].target?.captureRevision == 3)
+        let hidden = WalkthroughMachine.reduce(changed.state, .regrounded(targetID: "composer", captureRevision: 4, windowID: "oth\u{0001}er", revision: changed.state.revision))
+        #expect(hidden.state.guide.steps[0].target?.windowID == "win")
+        let stale = WalkthroughMachine.reduce(changed.state, .regrounded(targetID: "composer", captureRevision: 3, windowID: "other", revision: changed.state.revision))
+        #expect(stale.state.guide.steps[0].target?.windowID == "win")
+        #expect(stale.state.guide.steps[0].target?.captureRevision == 3)
+        let oldWindow = WalkthroughMachine.reduce(changed.state, .regrounded(targetID: "composer", captureRevision: 4, windowID: " win ", revision: changed.state.revision))
+        #expect(oldWindow.state.guide.steps[0].target?.windowID == "win")
+        #expect(oldWindow.state.guide.steps[0].target?.captureRevision == 3)
+        if case .recovering(.windowChanged) = oldWindow.state.phase {} else { Issue.record("the old window should keep waiting") }
+        #expect(oldWindow.state.receipts.isEmpty)
+        #expect(oldWindow.effects.contains(.blocked("The control was not found again.")))
+        let found = WalkthroughMachine.reduce(changed.state, .regrounded(targetID: "composer", captureRevision: 4, windowID: " other ", revision: changed.state.revision))
+        #expect(found.state.index == 0)
+        #expect(found.state.receipts.isEmpty)
+        #expect(found.state.phase == .guiding)
+        #expect(found.state.guide.steps[0].target?.windowID == "other")
+        #expect(found.state.guide.steps[0].target?.captureRevision == 4)
+        let sameWindow = WalkthroughMachine.reduce(found.state, .windowChanged(windowID: "other", revision: found.state.revision))
+        #expect(sameWindow.state.phase == .guiding)
+        #expect(sameWindow.effects.isEmpty)
+        let click = WalkthroughMachine.reduce(found.state, .verified(action: .click, targetID: "composer", captureRevision: 4,
+                                                                     method: .accessibilityEvent, revision: found.state.revision))
+        #expect(click.state.phase == .finished)
+        #expect(click.state.receipts.count == 1)
+        let gone = WalkthroughMachine.reduce(state, .targetDisappeared(revision: state.revision))
+        let samePlace = WalkthroughMachine.reduce(gone.state, .regrounded(targetID: "composer", captureRevision: 5, windowID: "win", revision: gone.state.revision))
+        #expect(samePlace.state.index == 0)
+        #expect(samePlace.state.receipts.isEmpty)
+        #expect(samePlace.state.phase == .guiding)
+        #expect(samePlace.state.guide.steps[0].target?.windowID == "win")
+        #expect(samePlace.state.guide.steps[0].target?.captureRevision == 5)
+    }
+
     @Test func unscopedAccessibilityDoesNotRun() {
         var step = clickStep()
         step.needsAccessibility = false
