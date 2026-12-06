@@ -136,4 +136,49 @@ struct Wave4CaptureMediaTests {
         #expect(!MediaToolsPolicy.isSupportedOCRFile(extension: "dmg"))
         #expect(MediaToolsPolicy.outputFilename(stem: "My Clip 1!", suffix: "compressed", fileExtension: "MP4") == "My-Clip-1-compressed.mp4")
     }
+
+    @Test func whiteboardToolsFloatOnAClearOverlayWithAContrastingSelection() {
+        #expect(WhiteboardToolOverlay.placement == .clearOverlay)
+        #expect(WhiteboardToolOverlay.minimumHit >= 28)
+        #expect(WhiteboardToolOverlay.fillOpacity(reduceTransparency: false) < 1)
+        #expect(WhiteboardToolOverlay.fillOpacity(reduceTransparency: false) > 0)
+        #expect(WhiteboardToolOverlay.fillOpacity(reduceTransparency: true) == 1)
+
+        let chips = WhiteboardToolOverlay.palette.chips
+        #expect(chips.map(\.tool) == ScreenshotTool.allCases)
+        #expect(Set(chips.map(\.key)).count == chips.count)
+        #expect(WhiteboardToolOverlay.chips(in: .mark).map(\.tool) == [
+            .arrow, .rect, .ellipse, .highlight, .freehand, .text, .stepBadge,
+        ])
+        #expect(WhiteboardToolOverlay.chips(in: .cover).map(\.tool) == [
+            .blurRedact, .pixelateRedact, .crop,
+        ])
+        #expect(WhiteboardToolOverlay.chip(forKey: "5")?.tool == .freehand)
+        #expect(WhiteboardToolOverlay.chip(forKey: "0")?.tool == .crop)
+        #expect(WhiteboardToolOverlay.chip(forKey: "a") == nil)
+        #expect(WhiteboardToolOverlay.chip(forKey: "10") == nil)
+
+        for chip in chips {
+            #expect(!chip.title.isEmpty)
+            #expect(!chip.gesture.isEmpty)
+            #expect(chip.symbol == chip.tool.symbol)
+            let spoken = WhiteboardToolOverlay.announces(chip.tool)
+            #expect(spoken.hasPrefix(chip.title + ". "))
+            #expect(spoken.contains(chip.gesture))
+            #expect(!spoken.contains("#"))
+        }
+
+        let swatches = WhiteboardToolOverlay.palette.swatches
+        #expect(swatches.contains { $0.hex == "#FFFFFF" && $0.ring == .dark })
+        #expect(swatches.contains { $0.hex == "#111827" && $0.ring == .light })
+        for swatch in swatches {
+            #expect(swatch.ring == WhiteboardToolOverlay.ring(forHex: swatch.hex))
+            #expect(swatch.ring.hex.caseInsensitiveCompare(swatch.hex) != .orderedSame)
+        }
+
+        let strokes = WhiteboardToolOverlay.palette.strokes
+        #expect(strokes.map(\.points) == [2, 3, 5])
+        #expect(strokes.map(\.title) == ["Fine", "Medium", "Bold"])
+        #expect(WhiteboardToolOverlay.announces(.freehand) == "Pen. Draw the stroke.")
+    }
 }

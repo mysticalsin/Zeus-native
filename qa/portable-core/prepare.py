@@ -284,7 +284,7 @@ GROUPS = {
              "TopBar/KeyboardUtilityPolicies.swift", "TopBar/WindowUtilitiesPolicies.swift",
              "TopBar/FinderUtility.swift", "TopBar/MaintenanceModels.swift",
              "TopBar/Wave3UtilitiesPolicies.swift", "UsageLimits.swift",
-             "TopBar/ColorWords.swift", "TopBar/CaptureEditorPolicy.swift", "TopBar/MediaToolsPolicy.swift"),
+             "TopBar/ColorWords.swift", "TopBar/CaptureEditorPolicy.swift", "TopBar/WhiteboardToolOverlay.swift", "TopBar/MediaToolsPolicy.swift"),
         tests("Wave4UtilitiesTests", "Wave5UtilitiesTests", "Wave1RustUtilitiesTests", "Wave2UtilitiesTests", "Wave3UtilitiesTests", "Wave4CaptureMediaTests", "Wave5AppManagementTests"),
     ),
     # Foundation + POSIX socket/MCP framing. Pure CLI parsing, CLIGate rules, MCP JSON-RPC 2.0 server,

@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1417",
+      "failure": "Screenshot whiteboard tools sat in a solid bar, and a white swatch was selected with a white ring, so the active tool and color were not readable on the clear overlay.",
+      "features": ["F13"],
+      "check": "portable-mac-utilities",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/Wave4CaptureMediaTests.swift",
+        "function": "whiteboardToolsFloatOnAClearOverlayWithAContrastingSelection"
+      }
     }
   ]
 }
