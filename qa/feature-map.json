@@ -1434,6 +1434,13 @@
       "tier": "contract",
       "group": "windows-path",
       "scope": "Shared support-folder layout for a Mac home and a Windows roaming app-data root. The macOS app target, its Package.swift executable, and Apple-only transports are not in this package. Not a tip-exact pass of any other commit."
+    },
+    {
+      "id": "portable-weather-agenda-bar",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "weather-agenda-bar",
+      "scope": "Pass 2 layout for the weather page and the Home agenda list: separate fact chips, night hour symbols, a reserved agenda time column, and two agenda rows. No forecast fetch, no Calendar prompt, no notch window, and no device frame."
     }
   ],
   "features": [
@@ -3122,6 +3129,21 @@
             {
               "file": "Tests/ZeusAppTests/ScribeIncomingWordTests.swift",
               "function": "longBatchLaysOutOnlyTheActualEligiblePrefix"
+            }
+          ]
+        },
+        {
+          "id": "F07.weather-agenda-bar-2",
+          "check": "portable-weather-agenda-bar",
+          "acceptance": "Weather facts stay in order as separate chips, a night hour uses a night symbol, and the agenda list keeps two rows with a reserved time column. This does not draw the notch or fetch a forecast.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/WeatherAgendaBarLayoutTests.swift",
+              "function": "weatherFactsStayInOrderAndANightHourUsesTheMoon"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WeatherAgendaBarLayoutTests.swift",
+              "function": "agendaKeepsTwoRowsAndReservesTheTime"
             }
           ]
         }

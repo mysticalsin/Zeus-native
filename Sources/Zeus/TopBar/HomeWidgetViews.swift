@@ -1120,23 +1120,29 @@ struct AgendaList: View {
     var say: () -> Void = {}
 
     var body: some View {
+        let kept = WeatherAgendaBarLayout.keptTitleIndexes(events.map(\.title))
+        let shown = Array(kept.prefix(WeatherAgendaBarLayout.agendaRows))
         VStack(alignment: .leading, spacing: 5) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Agenda").font(GlanceType.title).foregroundStyle(Color.white.opacity(0.70))
-                    Text(events.isEmpty ? "Nothing coming up" : "\(events.count) coming up").font(GlanceType.title).foregroundStyle(Color.white.opacity(0.55))
+                    Text(WeatherAgendaBarLayout.agendaTitle).font(GlanceType.media).foregroundStyle(Color.white.opacity(0.92))
+                    Text(WeatherAgendaBarLayout.countLine(kept: kept.count)).font(GlanceType.title).foregroundStyle(Color.white.opacity(0.55))
                 }
                 Spacer()
                 GlanceRoundButton(symbol: "arrow.up.right", size: 24, filled: true, label: "Open Calendar", action: open)
             }
-            ForEach(events.prefix(AgendaCardAsk.shown)) { event in
+            ForEach(shown, id: \.self) { index in
+                let event = events[index]
                 HStack(spacing: 6) {
                     Capsule().fill(Color(hex: event.colorHex)).frame(width: 3, height: 16)
-                    Text(event.title).font(.system(size: 12, weight: .medium)).foregroundStyle(.white).lineLimit(1)
+                    Text(event.title).font(.system(size: 12, weight: .medium)).foregroundStyle(.white).lineLimit(1).layoutPriority(1)
                     Spacer(minLength: 4)
                     Text(event.isAllDay ? "All day" : event.start.formatted(date: .omitted, time: .shortened))
                         .font(.system(size: 10.5).monospacedDigit()).foregroundStyle(Color.white.opacity(0.55))
+                        .lineLimit(1)
+                        .frame(minWidth: WeatherAgendaBarLayout.agendaTimeWidth, alignment: .trailing)
                 }
+                .accessibilityElement(children: .combine)
             }
             Spacer(minLength: 0)
         }

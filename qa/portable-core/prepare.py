@@ -375,6 +375,11 @@ GROUPS = {
              "Assistant/AssistantMeasurementHook.swift", "Assistant/AssistantDeliveryHarness.swift"),
         tests("AssistantDeliveryHarnessTests"),
     ),
+    # Weather page facts and the Home agenda list. Foundation only. No fetch and no notch window.
+    "weather-agenda-bar": (
+        core("TopBar/Weather.swift", "TopBar/WeatherAgendaBarLayout.swift"),
+        tests("WeatherAgendaBarLayoutTests"),
+    ),
     # Optional: the Linux Foundation replaceItemAt limitation affects persistence tests here.
     "wiki": (
         core("MeetingCopilot.swift", "ZeusPaths.swift", "Scribe/ScribeCapture.swift", "Scribe/ScribeNotes.swift", "Scribe/ScribeNotesLineBox.swift",

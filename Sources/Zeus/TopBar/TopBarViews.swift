@@ -1345,8 +1345,9 @@ private struct CalendarDayList: View {
         let events = topBar.events(on: topBar.calendarDay)
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
-                Text(topBar.calendarDay.formatted(ZeusDates.style.weekday(.wide).day().month(.wide)).uppercased())
-                    .font(TopBarStyle.label(9.5, .bold)).foregroundStyle(Theme.ember)
+                Text(topBar.calendarDay.formatted(ZeusDates.style.weekday(.wide).day().month(.wide)))
+                    .font(TopBarStyle.label(12, .semibold)).foregroundStyle(Theme.cloudPrimary)
+                    .lineLimit(1)
                 Spacer(minLength: 0)
             }
             if events.isEmpty {
@@ -1386,6 +1387,7 @@ private struct CalendarDayList: View {
                         }
                         .buttonStyle(.plain)
                         .accessibilityHint("Shows the details.")
+                        .accessibilityAddTraits(topBar.calendarDetailID == event.id ? .isSelected : [])
                     }
                 }
             }
@@ -1481,7 +1483,7 @@ private struct EventRow: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(event.title).font(TopBarStyle.label(11.5, .semibold)).foregroundStyle(Theme.cloudPrimary).lineLimit(1)
                 Text(event.isAllDay ? "All day" : "\(event.start.formatted(ZeusDates.style.hour().minute())) - \(event.end.formatted(ZeusDates.style.hour().minute()))")
-                    .font(TopBarStyle.label(10).monospacedDigit()).foregroundStyle(Theme.cloudQuiet)
+                    .font(TopBarStyle.label(10).monospacedDigit()).foregroundStyle(Theme.cloudQuiet).lineLimit(1)
             }
             Spacer(minLength: 0)
             if let url = event.meetingURL {
@@ -1496,7 +1498,50 @@ private struct EventRow: View {
         }
         .padding(.horizontal, 6).padding(.vertical, 3)
         .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(selected ? Color.white.opacity(0.08) : Color.clear))
+        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.white.opacity(selected ? 0.28 : 0), lineWidth: 1))
         .contentShape(Rectangle())
+    }
+}
+
+/// Place, feels-like, humidity, and wind as their own chips. One row when they fit, two when they do not.
+private struct WeatherFactBand: View {
+    let facts: [WeatherAgendaBarLayout.Fact]
+
+    var body: some View {
+        if facts.isEmpty {
+            EmptyView()
+        } else if facts.count <= 2 {
+            factLine(facts)
+        } else {
+            ViewThatFits(in: .horizontal) {
+                factLine(facts)
+                VStack(alignment: .leading, spacing: 6) {
+                    let first = WeatherAgendaBarLayout.split(facts.count)
+                    factLine(Array(facts.prefix(first)))
+                    factLine(Array(facts.dropFirst(first)))
+                }
+            }
+        }
+    }
+
+    private func factLine(_ facts: [WeatherAgendaBarLayout.Fact]) -> some View {
+        HStack(spacing: 6) {
+            ForEach(Array(facts.enumerated()), id: \.offset) { _, fact in
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(fact.label).font(TopBarStyle.label(9, .semibold)).foregroundStyle(Theme.cloudQuiet)
+                    Text(fact.value)
+                        .font(TopBarStyle.label(12, .semibold).monospacedDigit())
+                        .foregroundStyle(Theme.cloudPrimary)
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 5)
+                .background(TopBarStyle.tile, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(fact.spoken)
+            }
+        }
     }
 }
 
@@ -1521,16 +1566,28 @@ struct WeatherPage: View {
     var body: some View {
         if let weather = topBar.weather {
             VStack(alignment: .leading, spacing: 8) {
+                let band = WeatherAgendaBarLayout.facts(
+                    place: topBar.weatherPlace,
+                    feels: topBar.temperature(weather.apparent),
+                    humidity: weather.humidity,
+                    windKilometersPerHour: weather.wind)
                 HStack(alignment: .center, spacing: 14) {
                     Image(systemName: weather.symbol).symbolRenderingMode(.multicolor).font(.system(size: 40))
+                        .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("\(topBar.temperature(weather.temperature))  \(weather.phrase)")
                             .font(TopBarStyle.label(18, .bold).monospacedDigit()).foregroundStyle(Theme.cloudPrimary)
-                        Text("\(topBar.weatherPlace) · feels \(topBar.temperature(weather.apparent)) · humidity \(weather.humidity)% · wind \(Int(weather.wind)) km/h")
-                            .font(TopBarStyle.label(11).monospacedDigit()).foregroundStyle(Theme.cloudSecondary).lineLimit(1)
+                        if let range = WeatherAgendaBarLayout.rangeLine(
+                            high: topBar.temperature(weather.high), low: topBar.temperature(weather.low)) {
+                            Text(range)
+                                .font(TopBarStyle.label(11).monospacedDigit()).foregroundStyle(Theme.cloudSecondary)
+                        }
                     }
                     Spacer()
                     GlyphButton(symbol: "arrow.clockwise", size: 11, tint: Theme.cloudSecondary, label: "Refresh weather") { topBar.refreshWeather() }
+                }
+                if !band.isEmpty {
+                    WeatherFactBand(facts: band)
                 }
                 if let rain = weather.rainSoon() {
                     Label("Rain likely around \(rain.time.formatted(ZeusDates.style.hour()))", systemImage: "umbrella.fill")
@@ -1538,10 +1595,12 @@ struct WeatherPage: View {
                 }
                 HStack(spacing: 6) {
                     ForEach(Array(weather.hours.prefix(HourStripAsk.shown).enumerated()), id: \.offset) { _, hour in
+                        let hourOfDay = ZeusDates.calendar().component(.hour, from: hour.time)
                         VStack(spacing: 4) {
                             Text(hour.time.formatted(ZeusDates.style.hour())).font(TopBarStyle.label(9.5).monospacedDigit()).foregroundStyle(Theme.cloudQuiet)
-                            Image(systemName: WeatherSnapshot.symbol(for: hour.sky, isDay: true))
+                            Image(systemName: WeatherAgendaBarLayout.hourSymbol(sky: hour.sky, hour: hourOfDay))
                                 .symbolRenderingMode(.multicolor).font(.system(size: 15))
+                                .accessibilityHidden(true)
                             Text(topBar.temperature(hour.temperature)).font(TopBarStyle.label(11, .semibold).monospacedDigit()).foregroundStyle(Theme.cloudPrimary)
                         }
                         .frame(maxWidth: .infinity)
