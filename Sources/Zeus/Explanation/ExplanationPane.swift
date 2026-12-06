@@ -189,7 +189,8 @@ struct ExplanationPane: View {
                         Group {
                             if showing3D {
                                 ExplanationSceneView(scene: scene, selection: $controller.selection,
-                                    isActive: visible, isInteractive: controller.canInteract && !controller.isBusy && !controller.isReplaying, onEdit: controller.edit)
+                                    isActive: visible, isInteractive: controller.canInteract && !controller.isBusy && !controller.isReplaying,
+                                    presentationTime: controller.presentationTime, onEdit: controller.edit)
                             } else {
                                 ExplanationCanvas(scene: scene, selection: $controller.selection,
                                     captureContext: controller.screenContext.snapshot?.frozenCanvasContext,

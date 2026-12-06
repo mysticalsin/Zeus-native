@@ -32,6 +32,8 @@ final class ExplanationDesktopCard {
         var anchors: PointingCardAnchors
         var displayID: UInt32?
         var pointer: CGPoint?
+        /// Overlay-clock sample that admitted `scene`.
+        var presentationTime: Double = 0
     }
 
     private struct Signature: Equatable {
@@ -157,6 +159,7 @@ final class ExplanationDesktopCard {
         model.caption = input.caption
         model.accessibilitySummary = shifted.objects.values.filter { $0.geometry.kind != .group }
             .sorted { $0.id < $1.id }.map(\.accessibleDescription).joined(separator: ". ")
+        model.presentationTime = input.presentationTime
     }
 
     // MARK: Windows

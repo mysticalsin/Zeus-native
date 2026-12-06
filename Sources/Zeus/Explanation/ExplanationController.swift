@@ -168,6 +168,8 @@ final class ExplanationController {
     }
     var currentDuration: Double { playback?.currentEvent.flatMap { prepared[$0.beatID]?.chunk.duration } ?? 0 }
     var position: Double { playback?.position ?? 0 }
+    /// Cumulative media time of the admitted scene. The flat overlay records this when SceneKit cannot draw.
+    var presentationTime: Double { playback?.presentationTime ?? 0 }
 
     func open(conversationID id: UUID) async {
         requestedConversationID = id
@@ -470,7 +472,8 @@ final class ExplanationController {
             pointer: pointing.pointer.map { ExplanationVector3(x: $0.x, y: $0.y) },
             inputArea: pointing.inputArea.map { ExplanationRect(x: $0.minX, y: $0.minY, width: $0.width, height: $0.height) })
         desktopCard.update(.init(token: generation, scene: scene, caption: caption, beatIDs: beatObjectIDs,
-                                 anchors: anchors, displayID: pointing.displayID, pointer: pointing.pointer))
+                                 anchors: anchors, displayID: pointing.displayID, pointer: pointing.pointer,
+                                 presentationTime: playback?.presentationTime ?? 0))
     }
 
     /// Barge-in during speech: stops audio/stream immediately and keeps the current overlay frame frozen in place.

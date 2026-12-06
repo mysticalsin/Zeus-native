@@ -428,6 +428,13 @@ public struct ExplainScenePlayer: Equatable, Sendable {
                                heldForBuffering: clock.sample.buffering)
     }
 
+    /// F21 solids at the admitted overlay-clock sample. SceneKit is not started.
+    /// `sceneKitCanDraw` false parks the frame on the flat overlay.
+    public func overlayClockFrame(sceneKitCanDraw: Bool) throws -> OverlayClockFrame {
+        OverlayClockDraw.frame(scene: try admittedScene(), presentationTime: audibleSample().presentationTime,
+                               sceneKitCanDraw: sceneKitCanDraw)
+    }
+
     private func audibleSample() -> PlaybackClockSample {
         var sample = clock.sample
         if let interruptedAt { sample.presentationTime = min(sample.presentationTime, interruptedAt) }

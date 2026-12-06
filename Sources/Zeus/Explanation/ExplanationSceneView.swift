@@ -42,8 +42,14 @@ struct ExplanationSceneView: View {
     /// Render only: no camera controls, provenance line or object list (the desktop card).
     var compact = false
     var registry: ExplanationRegistry = .empty
+    /// Overlay-clock sample already admitted into `scene`. Used when SceneKit cannot draw.
+    var presentationTime: Double = 0
     var onEdit: (ExplanationOperation) -> Void = { _ in }
     private var reduceMotion: Bool { Motion.reduced }
+    /// Admitted F21 solids when SceneKit cannot draw. Empty when the clock sample is not finite.
+    private var flatPark: OverlayClockFrame {
+        OverlayClockDraw.frame(scene: scene, presentationTime: presentationTime, sceneKitCanDraw: false)
+    }
     @State private var pauseMotion = false
     @State private var frozenScene: ExplanationScene?
     @State private var resetCamera = ExplanationCamera()
@@ -53,6 +59,10 @@ struct ExplanationSceneView: View {
             if (try? ExplanationSceneReducer.validate(scene, registry: registry)) == nil {
                 ContentUnavailableView("Scene unavailable", systemImage: "exclamationmark.triangle",
                     description: Text("The scene did not pass geometry validation."))
+            } else if !ExplanationSceneCapability.hasMetalDevice, flatPark.parked, !flatPark.primitives.isEmpty {
+                ExplanationFlatPrimitiveOverlay(frame: flatPark, viewport: scene.canvasSize)
+                    .frame(maxWidth: .infinity, minHeight: compact ? 160 : 260)
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
             } else if !ExplanationSceneCapability.hasMetalDevice {
                 ContentUnavailableView("3D rendering unavailable", systemImage: "cube",
                     description: Text("The objects and their descriptions remain available below."))

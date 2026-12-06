@@ -267,4 +267,7 @@ public struct RoadsterPlayer: Equatable, Sendable {
     public func schedule() throws -> [CueScheduleEntry] { try player.schedule() }
     public func admittedScene() throws -> ExplanationScene { try player.admittedScene() }
     public func frame() throws -> VisualDrawFrame { try player.frame() }
+    public func overlayClockFrame(sceneKitCanDraw: Bool) throws -> OverlayClockFrame {
+        try player.overlayClockFrame(sceneKitCanDraw: sceneKitCanDraw)
+    }
 }

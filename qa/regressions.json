@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1151",
+      "failure": "F21 solids on the overlay clock were left undrawn when SceneKit could not draw, or a projected solid escaped the viewport.",
+      "features": ["F09"],
+      "check": "portable-roadster-visuals",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/OverlayClockDrawTests.swift",
+        "function": "sceneKitCannotDrawParksBoundedPrimitivesOnTheFlatOverlay"
+      }
     }
   ]
 }

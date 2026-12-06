@@ -14,6 +14,8 @@ final class ExplanationCardModel {
     var captionHeight: CGFloat = 0
     var accessibilitySummary = ""
     var reduceMotion = false
+    /// Playback sample that admitted `scene`. The flat overlay records it when SceneKit cannot draw.
+    var presentationTime: Double = 0
 }
 
 /// The card's content. The panel is click-through, so nothing here is interactive: the canvas and
@@ -62,7 +64,8 @@ struct ExplanationCardView: View {
 
     @ViewBuilder private var world: some View {
         if let scene = model.scene, model.worldHeight > 0 {
-            ExplanationSceneView(scene: scene, selection: $selection, isActive: true, isInteractive: false, compact: true)
+            ExplanationSceneView(scene: scene, selection: $selection, isActive: true, isInteractive: false,
+                                 compact: true, presentationTime: model.presentationTime)
                 .frame(height: model.worldHeight)
                 .overlay(alignment: .bottomLeading) {
                     Text("Illustration, not to scale").font(.system(size: 10)).foregroundStyle(.secondary).padding(6)
