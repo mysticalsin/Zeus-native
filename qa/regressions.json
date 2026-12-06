@@ -9727,6 +9727,16 @@
         "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
         "function": "aStubClockCannotBecomeTheDeliveryClock"
       }
+    },
+    {
+      "id": "REG-1423",
+      "failure": "Holding Command to start Murmur listening did not play the bundled Murmur sound. The classic file was asked for before the microphone opened, and the player could not decode the m4a, so the hold was silent or a system tink.",
+      "features": ["F01"],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/TaskSurfaceDismissTests.swift",
+        "function": "holdCommandListenStartPlaysTheBundledMurmurSound"
+      }
     }
   ]
 }

@@ -1656,6 +1656,17 @@
               "function": "aNonLinkIsLeftAlone"
             }
           ]
+        },
+        {
+          "id": "F01.murmur-hold-sound",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "A hold that starts Murmur listening plays the bundled Murmur file Sources/Zeus/Sounds/StartClassic.m4a. Press-to-toggle keeps the Settings page cue. The hold does not open the volume HUD.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/TaskSurfaceDismissTests.swift",
+              "function": "holdCommandListenStartPlaysTheBundledMurmurSound"
+            }
+          ]
         }
       ]
     },
