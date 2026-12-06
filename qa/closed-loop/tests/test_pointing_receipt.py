@@ -1,5 +1,7 @@
 """Selftests for the pointing receipt validator. No app is launched."""
+from contextlib import redirect_stdout
 import copy
+import io
 import json
 from pathlib import Path
 import sys
@@ -47,7 +49,8 @@ class PointingReceiptValidatorTests(unittest.TestCase):
         path = Path(self.id() + ".json")
         try:
             path.write_text(json.dumps(good_receipt()))
-            self.assertEqual(pointing_receipt.main(["x", str(path), "--rc", "0"]), 0)
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(pointing_receipt.main(["x", str(path), "--rc", "0"]), 0)
         finally:
             path.unlink(missing_ok=True)
 
@@ -91,7 +94,8 @@ class PointingReceiptValidatorTests(unittest.TestCase):
         path = Path(self.id() + ".json")
         try:
             path.write_text(json.dumps(receipt))
-            self.assertEqual(pointing_receipt.main(["x", str(path), "--rc", "3"]), 3)
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(pointing_receipt.main(["x", str(path), "--rc", "3"]), 3)
         finally:
             path.unlink(missing_ok=True)
 
