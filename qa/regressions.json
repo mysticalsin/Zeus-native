@@ -9575,6 +9575,36 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1417",
+      "failure": "One accessibility activation advanced the live walkthrough twice, including when a second activation name arrived for the same generation.",
+      "features": ["F09"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/LiveWalkthroughAccessibilityTests.swift",
+        "function": "accessibilityActivationAdvancesOnce"
+      }
+    },
+    {
+      "id": "REG-1418",
+      "failure": "A pointer position, a focus or move notification, or a different element advanced the live walkthrough.",
+      "features": ["F09"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/LiveWalkthroughAccessibilityTests.swift",
+        "function": "aPointerFocusMoveOrOtherElementDoesNotAdvance"
+      }
+    },
+    {
+      "id": "REG-1419",
+      "failure": "An accessibility event from the previous step advanced the next live walkthrough step.",
+      "features": ["F09"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/LiveWalkthroughAccessibilityTests.swift",
+        "function": "aLateGenerationDoesNotAdvanceTheNextStep"
+      }
     }
   ]
 }

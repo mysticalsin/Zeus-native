@@ -153,6 +153,18 @@
       "measurement": "No authorized reference recording was compared.",
       "status": "unmeasured",
       "evidence_link": ""
+    },
+    {
+      "id": "F39",
+      "capability": "Live walkthrough advances once on an accessibility activation",
+      "evidence": "proposed",
+      "implementation": "Sources/ZeusCore/Walkthrough/LiveWalkthroughAccessibility.swift and Sources/Zeus/Mac/WalkthroughAccessibilityWatch.swift",
+      "normal_test": "Tests/ZeusCoreTests/LiveWalkthroughAccessibilityTests.swift accessibilityActivationAdvancesOnce",
+      "failure_test": "Tests/ZeusCoreTests/LiveWalkthroughAccessibilityTests.swift aPointerFocusMoveOrOtherElementDoesNotAdvance",
+      "accessibility_test": "Tests/ZeusCoreTests/LiveWalkthroughAccessibilityTests.swift aLateGenerationDoesNotAdvanceTheNextStep",
+      "measurement": "One armed generation advances on the first activation name and stays on the second. A pointer, focus, move, destroyed element, or other element stays, and that generation can still advance once afterward. A late generation does not advance the next step. The Mac observer was not executed. This is not a device pass.",
+      "status": "tested",
+      "evidence_link": "qa/feature-map.json F09.walkthrough-verification"
     }
   ]
 }

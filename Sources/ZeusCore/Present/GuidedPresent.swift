@@ -8,12 +8,15 @@ public enum GuidedPresent {
         public var label: String
         public var waitForClick: Bool
         public var hitRect: CGRect?
+        /// Accessibility ref for the snapped control, when the snapshot named it.
+        public var elementID: String?
 
-        public init(screenPoint: CGPoint, label: String, waitForClick: Bool, hitRect: CGRect? = nil) {
+        public init(screenPoint: CGPoint, label: String, waitForClick: Bool, hitRect: CGRect? = nil, elementID: String? = nil) {
             self.screenPoint = screenPoint
             self.label = label
             self.waitForClick = waitForClick
             self.hitRect = hitRect
+            self.elementID = elementID
         }
     }
 
@@ -30,7 +33,8 @@ public enum GuidedPresent {
             ?? snapshot.elements.first(where: { ($0.label ?? "").localizedCaseInsensitiveContains(label) }),
            let center = PresentPointMapping.screenCenter(of: element, mapper: mapper) {
             let rect = axHitRect(element: element, mapper: mapper)
-            return ResolvedTarget(screenPoint: center, label: label, waitForClick: wait, hitRect: rect)
+            return ResolvedTarget(screenPoint: center, label: label, waitForClick: wait, hitRect: rect,
+                                  elementID: element.ref.description)
         }
         guard let target = step.target,
               let point = PresentPointMapping.screenPoint(x: target.x, y: target.y, screen: target.screen, in: shots) else {

@@ -1,7 +1,8 @@
 import Foundation
 
 /// `[ACTION:{"type":"mac.walkthrough",...}]`: ZEUS teaches instead of doing. Each step points at
-/// something and says what to do; it moves on when you click there (or say "next").
+/// something and says what to do. A step that waits moves on when an accessibility activation
+/// is observed for that control, or when you say "next". A pointer position does not finish it.
 public struct Walkthrough: Equatable, Sendable {
     public struct Step: Equatable, Sendable {
         public var say: String
@@ -81,7 +82,8 @@ public struct Walkthrough: Equatable, Sendable {
     }
 }
 
-/// Where you are in a walkthrough. Pure state, driven by clicks, voice and Esc.
+/// Where you are in a walkthrough. Pure state. The Mac tour moves it for an
+/// accessibility activation, a spoken command, or Esc. A pointer position does not.
 public struct WalkthroughSession: Equatable, Sendable {
     public enum State: Equatable, Sendable { case running, finished, cancelled }
 

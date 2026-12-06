@@ -3217,7 +3217,7 @@
         {
           "id": "F09.walkthrough-verification",
           "check": "portable-assistant-guidance",
-          "acceptance": "A screenshot walkthrough advances once after a verified action. A wrong click, scroll, window change, ambiguous control, permission denial, timeout, or disappearance does not advance. Unavailable observation asks for confirmation and does not invent a click receipt. Automation runs only after the current capture is revalidated. Each step has a text alternative, and reduced motion is immediate.",
+          "acceptance": "A screenshot walkthrough advances once after a verified action. A wrong click, scroll, window change, ambiguous control, permission denial, timeout, or disappearance does not advance. Unavailable observation asks for confirmation and does not invent a click receipt. Automation runs only after the current capture is revalidated. Each step has a text alternative, and reduced motion is immediate. The live walkthrough gate advances once when an accessibility activation names the armed element and generation. A second activation, a late generation, another element, a focus or move notification, or a pointer position does not advance.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
@@ -3250,6 +3250,18 @@
             {
               "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
               "function": "unscopedAccessibilityDoesNotRun"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/LiveWalkthroughAccessibilityTests.swift",
+              "function": "accessibilityActivationAdvancesOnce"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/LiveWalkthroughAccessibilityTests.swift",
+              "function": "aLateGenerationDoesNotAdvanceTheNextStep"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/LiveWalkthroughAccessibilityTests.swift",
+              "function": "aPointerFocusMoveOrOtherElementDoesNotAdvance"
             }
           ]
         },

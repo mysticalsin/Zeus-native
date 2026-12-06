@@ -11,7 +11,8 @@ final class WalkthroughController {
     private var clickMonitors: [Any] = []
     private var escMonitors: [Any] = []
     private var autoAdvance: Task<Void, Never>?
-    private var clickAdvance: Task<Void, Never>?
+    private var accessibility = LiveWalkthroughAccessibility()
+    private let accessibilityWatch = WalkthroughAccessibilityWatch()
     weak var buddy: BuddyController?
     var say: ((String) -> Void)?
 
@@ -71,19 +72,11 @@ final class WalkthroughController {
         say?("Okay, tour stopped.")
     }
 
+    /// A pointer position is not the step. Accessibility activations are the only observed advance.
     private func clicked(at point: CGPoint) {
-        guard isRunning, let target = resolved, let revision = session?.revision, clickAdvance == nil else { return }
-        guard target.waitForClick else { return }
-        guard GuidedPresent.clickHits(point, target: target) else {
-            NSLog("[ZEUS] walkthrough: ignored click outside target")
-            return
-        }
-        clickAdvance = Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(400))
-            guard !Task.isCancelled else { return }
-            self.clickAdvance = nil
-            self.advance(force: true, revision: revision)
-        }
+        guard isRunning, let generation = session?.revision.uuidString else { return }
+        _ = accessibility.decide(.pointer(generation: generation))
+        NSLog("[ZEUS] walkthrough: pointer %@ does not complete the step", NSStringFromPoint(point))
     }
 
     private func advance(force: Bool, revision: UUID? = nil) {
@@ -107,8 +100,7 @@ final class WalkthroughController {
 
     private func present() {
         autoAdvance?.cancel()
-        clickAdvance?.cancel()
-        clickAdvance = nil
+        accessibilityWatch.stop()
         guard let session, let step = session.current else { return }
         let snapshot = AXSnapshotter.shared.latest
         resolved = GuidedPresent.resolve(step: step, shots: shots, snapshot: snapshot)
@@ -122,8 +114,23 @@ final class WalkthroughController {
         } else if let bolt = cue.bolt {
             buddy?.showCaption(bolt)
         }
-        say?(cue.spoken)
-        if !step.holdsForClick(found: resolved != nil) {
+        var spoken = cue.spoken
+        if step.holdsForClick(found: resolved != nil), let target = resolved {
+            let revision = session.revision
+            let generation = revision.uuidString
+            let elementID = target.elementID ?? "step-\(session.index)"
+            accessibility.arm(.init(stepID: "\(session.index)", elementID: elementID, generation: generation))
+            let started = accessibilityWatch.start(elementRef: target.elementID, point: target.screenPoint) { [weak self] name in
+                guard let self else { return }
+                let decision = self.accessibility.decide(.accessibility(elementID: elementID, name: name, generation: generation))
+                guard case .advance = decision else { return }
+                self.advance(force: true, revision: revision)
+            }
+            if !started {
+                spoken += " I can't see that control change, so say next when you've done it."
+            }
+        } else {
+            accessibility.disarm()
             let revision = session.revision
             autoAdvance = Task { @MainActor in
                 try? await Task.sleep(for: .seconds(4 + Double(step.say.count) / 15))
@@ -131,12 +138,13 @@ final class WalkthroughController {
                 self.advance(force: true, revision: revision)
             }
         }
+        say?(spoken)
     }
 
     private func stop() {
         autoAdvance?.cancel()
-        clickAdvance?.cancel()
-        clickAdvance = nil
+        accessibilityWatch.stop()
+        accessibility = LiveWalkthroughAccessibility()
         (clickMonitors + escMonitors).forEach(NSEvent.removeMonitor)
         clickMonitors.removeAll()
         escMonitors.removeAll()
