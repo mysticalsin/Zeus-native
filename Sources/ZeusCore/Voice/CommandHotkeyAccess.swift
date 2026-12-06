@@ -53,7 +53,8 @@ public enum CommandHotkeyAccess {
 ///
 /// Missing access announces once and does not arm. A later grant arms the monitors and
 /// clears a press that got stuck while no events could arrive. A second grant does not
-/// arm again.
+/// arm again. Clearing that stuck press is not a release of a voice hold the prompt
+/// just opened: `HotkeyPermissionPass.releasesRecoveredHold` is what the monitor applies.
 public struct KeyListenRecovery: Equatable, Sendable {
     public private(set) var armed = false
     public private(set) var announcedMissing = false
@@ -151,5 +152,108 @@ public enum CommandPressReadout {
         let extra = trimmedNote(note)
         if extra.isEmpty { return head }
         return "\(head) \(extra)"
+    }
+}
+
+/// Second pass for a talk press that has to ask for the microphone.
+///
+/// Pass 1 answers one press. This pass keeps one prompt for every press that arrives
+/// while that prompt is up, and only the latest of those presses may start when the
+/// answer arrives. A second call with the same answer does not start again. A press
+/// that already found the microphone ready owns the turn, and the older answer stays quiet.
+///
+/// A key-listen grant still clears a press the machine got stuck on. It does not release
+/// a hold this answer opened. Sleep and wake do.
+public struct HotkeyPermissionPass: Equatable, Sendable {
+    public enum Effect: Equatable, Sendable {
+        /// Raise the microphone prompt. A later press while it is up does not ask again.
+        case ask
+        /// A prompt is already up. This press is the one the answer belongs to.
+        case joined
+        /// Start listening. `recovered` is a hold the key machine does not own.
+        case start(recovered: Bool)
+        /// Voice was refused. Do not start and do not ask.
+        case degrade
+        /// Nothing starts. `hint` is the line that says to hold the key again.
+        case wait(hint: Bool)
+        /// This answer is not the current press. Leave that press alone.
+        case superseded
+    }
+
+    public enum HoldRelease: Equatable, Sendable {
+        /// Accessibility or Input Monitoring just armed the global monitors.
+        case keyGrant
+        /// Sleep or wake. An open hold ends.
+        case sleepOrWake
+    }
+
+    private var generation: UInt64 = 0
+    /// The press the in-flight prompt belongs to. Nil when nothing is asking.
+    private var asking: UInt64?
+    /// The token `recover` may redeem once. A newer ready press clears it.
+    private var answerToken: UInt64?
+    /// The generation whose release the monitor still owes. Nil when it does not.
+    private var recovered: UInt64?
+
+    public init() {}
+
+    public var isAsking: Bool { asking != nil }
+    public var hasRecoveredHold: Bool { recovered != nil }
+
+    public mutating func press(voice: CommandHotkeyAccess.Voice) -> Effect {
+        generation &+= 1
+        let mine = generation
+        switch CommandHotkeyAccess.press(voice: voice) {
+        case .start:
+            asking = nil
+            answerToken = nil
+            recovered = nil
+            return .start(recovered: false)
+        case .ask:
+            let already = asking != nil
+            asking = mine
+            answerToken = mine
+            recovered = nil
+            return already ? .joined : .ask
+        case .degradeVoice:
+            return .degrade
+        case .wait:
+            return .wait(hint: false)
+        }
+    }
+
+    /// The prompt returned. The first call redeems the latest press. A second call,
+    /// or an answer whose press was replaced by a ready one, does nothing.
+    public mutating func recover(voice: CommandHotkeyAccess.Voice, keyStillDown: Bool) -> Effect {
+        guard let token = answerToken else { return .superseded }
+        answerToken = nil
+        guard token == generation else {
+            asking = nil
+            return .superseded
+        }
+        asking = nil
+        switch CommandHotkeyAccess.recover(voice: voice, keyStillDown: keyStillDown) {
+        case .start:
+            recovered = token
+            return .start(recovered: true)
+        case .degradeVoice:
+            return .degrade
+        case .wait, .ask:
+            return .wait(hint: voice == .ready)
+        }
+    }
+
+    /// The microphone did not start. A later release is not owed.
+    public mutating func cancelRecovered() {
+        recovered = nil
+    }
+
+    /// A key-listen grant clears a stuck machine press and leaves a recovered voice hold up.
+    /// Sleep and wake release that hold.
+    public static func releasesRecoveredHold(_ reason: HoldRelease) -> Bool {
+        switch reason {
+        case .keyGrant: false
+        case .sleepOrWake: true
+        }
     }
 }

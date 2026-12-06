@@ -9655,6 +9655,76 @@
         "file": "Tests/ZeusCoreTests/AssistantSurfaceTests.swift",
         "function": "spacedSvgHandlersObfuscatedHostsAndUnresolvedNamesStayRefused"
       }
+    },
+    {
+      "id": "REG-1417",
+      "failure": "Releasing a letter while Right Option stayed down showed the talk bar again and could listen, after that letter had already cancelled the hold.",
+      "features": ["F11"],
+      "check": "portable-right-option-hold",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/RightOptionHoldTests.swift",
+        "function": "aLetterReleaseWhileRightOptionStaysDownDoesNotShowTheBarAgain"
+      }
+    },
+    {
+      "id": "REG-1418",
+      "failure": "Another modifier during a Control-Option talk hold armed the hold again when that modifier came up, and a modifier that joined an open talk sent the turn.",
+      "features": ["F11"],
+      "check": "portable-right-option-hold",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/TalkHoldTests.swift",
+        "function": "anExtraModifierDuringTalkAbortsAndDoesNotSend"
+      }
+    },
+    {
+      "id": "REG-1419",
+      "failure": "A talk cue could open a path that was not an approved file, including a dot-dot segment, a URL, or a symlink to a different path.",
+      "features": ["F11"],
+      "check": "portable-right-option-hold",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/TalkHoldTests.swift",
+        "function": "aCuePathOutsideTheApprovedFileOrASymlinkIsRefused"
+      }
+    },
+    {
+      "id": "REG-1420",
+      "failure": "A visual scene asset id containing dot-dot was stored, so a later path join could leave the approved asset.",
+      "features": ["F09"],
+      "check": "portable-voice-visual",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceVisualSceneTests.swift",
+        "function": "aDotDotAssetIdDoesNotEnterTheScene"
+      }
+    },
+    {
+      "id": "REG-1421",
+      "failure": "A type run wrote a null, a line break, or a piece longer than 20 UTF-16 units into the field.",
+      "features": ["F09"],
+      "check": "portable-regressions",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DriveTypingFlowTests.swift",
+        "function": "aNullOrOversizedPieceIsNotTyped"
+      }
+    },
+    {
+      "id": "REG-1422",
+      "failure": "A dictate counted as landed when the field still held the same words it held before the write.",
+      "features": ["F01"],
+      "check": "portable-dictation-insertion",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WarmFieldInsertBoxTests.swift",
+        "function": "anUnchangedFieldDoesNotCountAsLanded"
+      }
+    },
+    {
+      "id": "REG-17542",
+      "failure": "A second talk press while the microphone prompt was up started a second hold, and a later answer from the first press could start again over a press that was already allowed. Returning from a key-listen grant also released the hold the voice answer had just opened.",
+      "features": ["F11"],
+      "check": "portable-regressions",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/CommandDictatePathTests.swift",
+        "function": "aSecondPressWhileThePromptIsUpAsksOnceAndStartsOnce"
+      }
     }
   ]
 }

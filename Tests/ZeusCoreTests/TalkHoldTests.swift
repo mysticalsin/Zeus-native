@@ -158,4 +158,48 @@ struct TalkHoldTests {
         }
         #expect(hits.isEmpty)
     }
+
+    @Test func anExtraKeyDuringThePendingHoldDoesNotStartWhenThatKeyComesUp() {
+        var session = TalkRehearsal()
+        session.flags(.controlOption, at: 0)
+        session.flags([.control, .option, .command], at: 0.05)
+        session.flags(.controlOption, at: 0.1)
+        session.advance(at: 0.3)
+        #expect(session.plays.isEmpty)
+        #expect(session.hold.phase == .idle)
+        session.flags([], at: 0.4)
+        session.flags(.controlOption, at: 0.5)
+        session.advance(at: 0.5 + TalkHold.debounce)
+        #expect(session.plays.map(\.kind) == [.start])
+    }
+
+    @Test func anExtraModifierDuringTalkAbortsAndDoesNotSend() {
+        var session = TalkRehearsal()
+        session.flags(.controlOption, at: 0)
+        session.advance(at: TalkHold.debounce)
+        session.flags([.control, .option, .command], at: 0.4)
+        #expect(session.closures == [.abort])
+        session.flags(.controlOption, at: 0.5)
+        session.advance(at: 0.8)
+        #expect(session.closures == [.abort])
+        #expect(session.plays.map(\.kind) == [.start, .end])
+    }
+
+    @Test func aCuePathOutsideTheApprovedFileOrASymlinkIsRefused() {
+        let approved = ["/Applications/superwhisper.app/Contents/Resources/StartClassic.m4a"]
+        #expect(CueFileAdmission.admits(path: approved[0], approved: approved,
+                                        isRegularFile: { _ in true }, resolvedPath: { $0 }))
+        let escaped = "/tmp/Sounds/../StartClassic.m4a"
+        #expect(!CueFileAdmission.admits(path: escaped, approved: [escaped],
+                                         isRegularFile: { _ in true }, resolvedPath: { $0 }))
+        #expect(!CueFileAdmission.admits(path: "https://evil.example/StartClassic.m4a",
+                                         approved: ["https://evil.example/StartClassic.m4a"],
+                                         isRegularFile: { _ in true }, resolvedPath: { $0 }))
+        let linked = "/tmp/Sounds/StartClassic.m4a"
+        #expect(!CueFileAdmission.admits(path: linked, approved: [], isRegularFile: { _ in true },
+                                         resolvedPath: { _ in "/etc/passwd" }))
+        #expect(CueFileAdmission.admits(path: linked, approved: [], isRegularFile: { _ in true }, resolvedPath: { $0 }))
+        #expect(!CueFileAdmission.admits(path: "/tmp/other.m4a", approved: [],
+                                         isRegularFile: { _ in true }, resolvedPath: { $0 }))
+    }
 }

@@ -20,8 +20,8 @@ public enum WarmFieldInsert {
     }
 
     /// The write landed only when the field actually holds the words.
-    public static func landed(fieldValue: String?, selectedText: String?, expected: String) -> Bool {
-        WarmFieldInsertBox.landed(fieldValue: fieldValue, selectedText: selectedText, expected: expected)
+    public static func landed(fieldValue: String?, selectedText: String?, expected: String, before: String? = nil) -> Bool {
+        WarmFieldInsertBox.landed(fieldValue: fieldValue, selectedText: selectedText, expected: expected, before: before)
     }
 
     /// Words for the write `steps` already chose. The dictated text is not spoken.

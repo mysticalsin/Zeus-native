@@ -44,7 +44,7 @@ final class InstalledTalkCuePlayer: TalkCuePlaying {
         }
         var seen = Set<String>()
         paths = paths.filter { seen.insert($0).inserted }
-        for path in paths where FileManager.default.isReadableFile(atPath: path) {
+        for path in paths where Self.mayOpen(path) {
             if let sound = NSSound(contentsOfFile: path, byReference: true) {
                 return sound
             }
@@ -57,5 +57,14 @@ final class InstalledTalkCuePlayer: TalkCuePlaying {
         }
         _ = fallbackPath
         return NSSound(named: NSSound.Name(TalkCueFiles.fallbackSystemSound))
+    }
+
+    /// The cue is one approved file, a regular file, and not a symlink to a different path.
+    private static func mayOpen(_ path: String) -> Bool {
+        let url = URL(fileURLWithPath: path)
+        let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+        let regular = values?.isRegularFile == true && values?.isSymbolicLink != true
+        let resolved = url.resolvingSymlinksInPath().path
+        return TalkCueFiles.mayOpen(path, isRegularFile: { _ in regular }, resolvedPath: { _ in resolved })
     }
 }

@@ -43,7 +43,7 @@ enum WarmFieldWriter {
             guard wrote else { continue }
             if WarmFieldInsert.landed(fieldValue: AXFinder.string(element, kAXValueAttribute),
                                      selectedText: AXFinder.string(element, kAXSelectedTextAttribute),
-                                     expected: trimmed) {
+                                     expected: trimmed, before: current) {
                 return true
             }
         }

@@ -408,7 +408,7 @@
       "kind": "portable",
       "tier": "contract",
       "group": "right-option-hold",
-      "scope": "Right Option hold: the bar is requested at the key-down and listening starts once the hold is still alone. No microphone, no AppKit, no notch window."
+      "scope": "Right Option hold and the Control-Option talk cue hold: the bar is requested at the key-down, listening starts once the hold is still alone, and a spoiled hold does not arm again until the chord is up. Cue files open only as an approved regular file. No microphone, no AppKit, no notch window."
     },
     {
       "id": "portable-equaliser",
@@ -1408,7 +1408,7 @@
         {
           "id": "F01.receipt",
           "check": "portable-dictation-insertion",
-          "acceptance": "Only an acknowledged exact field/text/caret receipt permits cross-turn replacement; changed ownership and unconfirmed writes never retry.",
+          "acceptance": "Only an acknowledged exact field/text/caret receipt permits cross-turn replacement; changed ownership and unconfirmed writes never retry. A dictate into a field that already held the same words is not a new landing.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/TextInsertionReceiptTests.swift",
@@ -1421,6 +1421,10 @@
             {
               "file": "Tests/ZeusCoreTests/TextInsertionReceiptTests.swift",
               "function": "setterFailureIsUnconfirmedNeverRetries"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WarmFieldInsertBoxTests.swift",
+              "function": "anUnchangedFieldDoesNotCountAsLanded"
             }
           ]
         },
@@ -3492,7 +3496,7 @@
         },
         {
           "check": "portable-regressions",
-          "acceptance": "Typing yields before replacement and on focus changes.",
+          "acceptance": "Typing yields before replacement and on focus changes. A null, a line break, or a piece past 20 UTF-16 units is not typed.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/DriveTypingFlowTests.swift",
@@ -3501,6 +3505,10 @@
             {
               "file": "Tests/ZeusCoreTests/DriveTypingFlowTests.swift",
               "function": "focusDriftBetweenChunksStopsBeforeWritingIntoTheNewField"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DriveTypingFlowTests.swift",
+              "function": "aNullOrOversizedPieceIsNotTyped"
             }
           ],
           "id": "F09.2"
@@ -3520,7 +3528,7 @@
         {
           "id": "F09.voice-visual-scene",
           "check": "portable-voice-visual",
-          "acceptance": "A t89u visualCue decodes only known fields, kinds, and operations. A sequence gap, a conflicting duplicate, a nonfinite number, an unknown operation, a URL asset, and a chart with no values do not change the scene. An assistant patch of a user-owned object is refused. A wire upsert cannot mint or escalate owner user, so clear and cancel do not keep that mark. An event past the byte limit is refused. Clearing the turn scope keeps a user mark and a persistent mark. Cancellation drops later cues. The fake clock advances only by samples: a phrase starts at its sample boundary, pause holds the playhead, a late cue reports lateness, and a cancelled generation drops the cue. A bare why question is not a local explain, so a speculative brain run can revise it; explain why still draws. This does not play audio, draw a window, or measure HeyClicky.",
+          "acceptance": "A t89u visualCue decodes only known fields, kinds, and operations. A sequence gap, a conflicting duplicate, a nonfinite number, an unknown operation, a URL asset, an asset id containing dot-dot, and a chart with no values do not change the scene. An assistant patch of a user-owned object is refused. A wire upsert cannot mint or escalate owner user, so clear and cancel do not keep that mark. An event past the byte limit is refused. Clearing the turn scope keeps a user mark and a persistent mark. Cancellation drops later cues. The fake clock advances only by samples: a phrase starts at its sample boundary, pause holds the playhead, a late cue reports lateness, and a cancelled generation drops the cue. A bare why question is not a local explain, so a speculative brain run can revise it; explain why still draws. This does not play audio, draw a window, or measure HeyClicky.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/VoiceVisualSceneTests.swift",
@@ -3541,6 +3549,10 @@
             {
               "file": "Tests/ZeusCoreTests/VoiceVisualSceneTests.swift",
               "function": "aWireUpsertCannotMintAUserOwnerAndAnOversizedEventIsRefused"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceVisualSceneTests.swift",
+              "function": "aDotDotAssetIdDoesNotEnterTheScene"
             },
             {
               "file": "Tests/ZeusCoreTests/VoiceVisualSceneTests.swift",
@@ -5987,6 +5999,37 @@
           "id": "F11.1"
         },
         {
+          "id": "F11.hotkey-permission-pass-2",
+          "check": "portable-regressions",
+          "acceptance": "A second talk press while the microphone prompt is up joins that prompt and starts one recovered hold when the answer is ready and the key is still down. A newer press that is already allowed owns the turn, and the older answer stays quiet. A key that came up does not start. A denial does not start or ask again. A key-listen grant does not release the recovered hold. Sleep and wake do. No microphone, prompt, or event tap is opened.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/CommandDictatePathTests.swift",
+              "function": "aSecondPressWhileThePromptIsUpAsksOnceAndStartsOnce"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CommandDictatePathTests.swift",
+              "function": "aNewerReadyPressClaimsTheTurnAndTheOldAnswerStaysQuiet"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CommandDictatePathTests.swift",
+              "function": "aGrantWhoseKeyAlreadyCameUpWaitsAndDoesNotStart"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CommandDictatePathTests.swift",
+              "function": "aDeniedAnswerDoesNotStartOrAskAgain"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CommandDictatePathTests.swift",
+              "function": "aFailedRecoveredStartDropsTheHold"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CommandDictatePathTests.swift",
+              "function": "aKeyGrantLeavesTheRecoveredHoldAndSleepReleasesIt"
+            }
+          ]
+        },
+        {
           "id": "F11.pocket-jarvis",
           "check": "portable-pocket-jarvis",
           "acceptance": "Zeus CLI subcommands (stop, voice, stt, utility, settings), CLIGate sensitivity and capture rules, ZeusControlMCPServer 15-tool JSON-RPC 2.0 mapping and ZEUS_INTERNAL recursion guard, Gemini CLI ~/.gemini/settings.json MCP registration, and ~/.gemini/.env key parsing hold across synthetic fixtures.",
@@ -6982,7 +7025,7 @@
         {
           "id": "F11.right-option-hold",
           "check": "portable-right-option-hold",
-          "acceptance": "Right Option alone shows the bar at the key-down. The same hold listens once it is still alone after the typing window. A letter or a release inside that window hides the bar and does not listen. Left Option does nothing.",
+          "acceptance": "Right Option alone shows the bar at the key-down. The same hold listens once it is still alone after the typing window. A letter or a release inside that window hides the bar and does not listen, and releasing that letter while Right Option stays down does not show the bar again. A Control-Option hold spoiled by another modifier does not arm again until Control and Option are both up, and that modifier aborts the turn instead of sending it. A cue path with dot-dot, a URL, or a symlink to a different file is not opened. Left Option does nothing.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/RightOptionHoldTests.swift",
@@ -7003,6 +7046,22 @@
             {
               "file": "Tests/ZeusCoreTests/RightOptionHoldTests.swift",
               "function": "leftOptionShowsNothingAndDoesNotListen"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/RightOptionHoldTests.swift",
+              "function": "aLetterReleaseWhileRightOptionStaysDownDoesNotShowTheBarAgain"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TalkHoldTests.swift",
+              "function": "anExtraKeyDuringThePendingHoldDoesNotStartWhenThatKeyComesUp"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TalkHoldTests.swift",
+              "function": "anExtraModifierDuringTalkAbortsAndDoesNotSend"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TalkHoldTests.swift",
+              "function": "aCuePathOutsideTheApprovedFileOrASymlinkIsRefused"
             }
           ]
         },

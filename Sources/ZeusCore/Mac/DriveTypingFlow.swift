@@ -30,7 +30,7 @@ public enum DriveTypingFlow {
         }
         var typed = 0
         for chunk in chunks {
-            guard mayEmit() else { return .interrupted(piecesTyped: typed) }
+            guard mayEmit(), TypePieceSafety.admits(chunk) else { return .interrupted(piecesTyped: typed) }
             type(chunk)
             typed += 1
             await sleep(12)
@@ -42,6 +42,20 @@ public enum DriveTypingFlow {
     /// A run that never started stays quiet.
     public nonisolated static func typingReadout(started: Bool, outcome: Outcome, note: String = "") -> String {
         DriveTypingReadout.title(started: started, outcome: outcome, note: note)
+    }
+}
+
+/// One keyboard piece. macOS drops a chunk past 20 UTF-16 units. A null or a line break is not a piece:
+/// line breaks are their own Return press, and a null must not be typed into the field.
+public enum TypePieceSafety {
+    public static let maxUnits = 20
+
+    public static func admits(_ text: String) -> Bool {
+        guard !text.isEmpty, text.utf16.count <= maxUnits else { return false }
+        for scalar in text.unicodeScalars {
+            if scalar == "\u{0000}" || scalar == "\n" || scalar == "\r" { return false }
+        }
+        return true
     }
 }
 
