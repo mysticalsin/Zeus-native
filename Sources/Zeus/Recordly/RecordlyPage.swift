@@ -115,6 +115,8 @@ struct RecordlyPage: View {
     let recordly: RecordlyController
     private var reduceMotion: Bool { Motion.reduced }
 
+    @State private var recordNavigation = RecordlyRecordNavigation()
+
     private var isEditor: Bool { if case .editor = recordly.phase { true } else { false } }
 
     var body: some View {
@@ -125,10 +127,11 @@ struct RecordlyPage: View {
                 ZStack(alignment: .topLeading) {
                     RecordlyCardBeam(recordly: recordly)
                     Group {
-                        if isEditor {
+                        switch RecordlyCaptureChrome.result(editorOpen: isEditor) {
+                        case .savedEditor:
                             RecordlyEditor(recordly: recordly).transition(.opacity)
-                        } else {
-                            RecordlyCapture(recordly: recordly, topBar: topBar).transition(.opacity)
+                        case .capture:
+                            RecordlyCapture(recordly: recordly, topBar: topBar, navigation: $recordNavigation).transition(.opacity)
                         }
                     }
                     .padding(CardFinish.inset)
@@ -141,6 +144,13 @@ struct RecordlyPage: View {
         .onAppear { recordly.pageAppeared(); publishNoticeButtons() }
         .onDisappear { recordly.pageDisappeared() }
         .onChange(of: noticeToken) { publishNoticeButtons() }
+        .onChange(of: isEditor) { editor in
+            // A saved clip returns source navigation to the grid while the editor is open.
+            var navigation = recordNavigation
+            let available = navigation.detailSource.map { recordly.isAvailable($0) } ?? true
+            navigation.reconcile(sourceAvailable: available, capturing: !recordly.canChooseSource, editor: editor)
+            recordNavigation = navigation
+        }
     }
 
     /// Try again and Open Screen Recording settings as the capture screen draws them. Reading this does not retry.
@@ -222,42 +232,112 @@ private struct RecordlyCardBeam: View {
 
 // MARK: Capture page (idle, countdown, starting, recording, stopping)
 
-/// One stable layout for every capture state: the preview stage on the left, options and the capture control on the
-/// right. Only the content of the right column changes, so nothing jumps when the state does.
+/// Two screens in the same card, both sized to the top bar page with no scroll view (docs/RECORD-LAYOUT.md):
+/// the source grid, and a setup screen that a display click or a window double click opens. Both keep the options and the
+/// capture control in the same side column, so nothing jumps when the capture state changes.
 private struct RecordlyCapture: View {
     let recordly: RecordlyController
     let topBar: TopBarModel
+    @Binding var navigation: RecordlyRecordNavigation
+    /// The staggered entrance plays once, when the page opens, not again after Back.
+    @State private var entranceDone = TopBarStyle.isSnapshot
     private var reduceMotion: Bool { Motion.reduced }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 16) {
-            RecordlyStage(recordly: recordly)
-                .frame(width: 340)
-            VStack(alignment: .leading, spacing: 10) {
-                RecordlyScroll {
-                    if recordly.showsRunning {
-                        RecordlyLiveCapsule(recordly: recordly).transition(.opacity)
-                    } else {
-                        RecordlyIdleColumn(recordly: recordly)
+        RecordlyFitOrScroll(minimumHeight: RecordlyRecordLayout.minimumHeight, resetToken: navigation.openCount) {
+            ZStack(alignment: .topLeading) {
+                if let intent = navigation.detailSource {
+                    RecordlyDetail(recordly: recordly, topBar: topBar, intent: intent) { navigation.back() }
+                        // A new identity per open: the setup screen always starts at its top.
+                        .id(navigation.openCount)
+                        .transition(RecordlyPush.detail(reduceMotion: reduceMotion))
+                } else {
+                    RecordlyGrid(recordly: recordly, topBar: topBar, entrance: !entranceDone) { intent, count in
+                        click(intent, count: count)
                     }
+                    .transition(RecordlyPush.grid(reduceMotion: reduceMotion))
                 }
-                .layoutPriority(1)
-                RecordlyControlRow(recordly: recordly, topBar: topBar)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
-        .animation(reduceMotion ? .easeInOut(duration: Motion.crossfadeDuration) : .easeInOut(duration: 0.25),
-                   value: recordly.showsRunning)
-        .onAppear {
-            WindowButtonVoice.detailOpen = false
-            PageButtonVoice.close()
+        .animation(RecordlyPush.motion(reduceMotion: reduceMotion), value: navigation)
+        .onChange(of: detailSourceAvailable) { reconcile() }
+        .onChange(of: recordly.canChooseSource) { reconcile() }
+        .onAppear { WindowButtonVoice.detailOpen = navigation.detailSource != nil }
+        .onDisappear { WindowButtonVoice.detailOpen = false }
+        .onChange(of: navigation.detailSource != nil) { WindowButtonVoice.detailOpen = navigation.detailSource != nil }
+    }
+
+    private var detailSourceAvailable: Bool {
+        navigation.detailSource.map { recordly.isAvailable($0) } ?? true
+    }
+
+    private func reconcile() {
+        navigation.reconcile(sourceAvailable: detailSourceAvailable, capturing: !recordly.canChooseSource, editor: false)
+    }
+
+    private func click(_ intent: RecordlySourceSelection.SelectionIntent, count: Int) {
+        let effect = navigation.click(intent, count: count, canChoose: recordly.canChooseSource,
+                                      isSelected: recordly.isSelected(intent))
+        switch effect {
+        case .select:
+            recordly.selectSource(intent)
+        case .selectAndOpen:
+            entranceDone = true
+            recordly.selectSource(intent)
+        case .open:
+            entranceDone = true
+        case .none:
+            break
         }
-        .onDisappear {
-            WindowButtonVoice.detailOpen = false
-            PageButtonVoice.close()
+    }
+}
+
+/// Grid and setup screen slide a short way past each other: the setup screen comes in from the trailing side,
+/// the grid leaves toward the leading side, and Back reverses it. Reduce Motion: a plain cross-fade.
+private enum RecordlyPush {
+    static let distance: CGFloat = 28
+
+    static func motion(reduceMotion: Bool) -> Animation {
+        reduceMotion ? .easeInOut(duration: Motion.crossfadeDuration) : .spring(response: 0.3, dampingFraction: 0.9)
+    }
+
+    static func detail(reduceMotion: Bool) -> AnyTransition {
+        reduceMotion ? .opacity : .opacity.combined(with: .offset(x: distance))
+    }
+
+    static func grid(reduceMotion: Bool) -> AnyTransition {
+        reduceMotion ? .opacity : .opacity.combined(with: .offset(x: -distance))
+    }
+}
+
+/// Lays the content out at the room it gets. A measured room under `minimumHeight` keeps that
+/// height inside a vertical scroll view, which a new `resetToken` returns to the top. A zero
+/// offer is an unfinished pass, and the top bar page is never that short, so neither scrolls.
+/// ImageRenderer cannot draw scroll views, so snapshots always lay out flat.
+private struct RecordlyFitOrScroll<Content: View>: View {
+    let minimumHeight: CGFloat
+    let resetToken: Int
+    @ViewBuilder var content: Content
+
+    private static var topID: String { "recordly.top" }
+
+    var body: some View {
+        GeometryReader { proxy in
+            if TopBarStyle.isSnapshot || !RecordlyPageFit.scrolls(offeredHeight: proxy.size.height, minimumHeight: minimumHeight) {
+                content.frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
+            } else {
+                ScrollViewReader { reader in
+                    ScrollView(.vertical) {
+                        content
+                            .frame(width: proxy.size.width, height: minimumHeight, alignment: .topLeading)
+                            .id(Self.topID)
+                    }
+                    .onAppear { reader.scrollTo(Self.topID, anchor: .top) }
+                    .onChange(of: resetToken) { reader.scrollTo(Self.topID, anchor: .top) }
+                }
+            }
         }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("record.captureSurface")
     }
 }
 
@@ -285,33 +365,133 @@ private enum RecordlySurface {
     }
 }
 
-private struct RecordlyIdleColumn: View {
-    let recordly: RecordlyController
+/// The click count of the mouse event that triggered a button: 2 on the second click of a double click.
+/// Keyboard and VoiceOver activation count as one click (they have their own "Open setup" action).
+@MainActor
+private enum RecordlyClick {
+    static func count() -> Int {
+        guard let event = NSApp.currentEvent else { return 1 }
+        switch event.type {
+        case .leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp, .otherMouseDown, .otherMouseUp:
+            return max(1, event.clickCount)
+        default:
+            return 1
+        }
+    }
+}
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            VStack(alignment: .leading, spacing: 8) {
-                RecordlySourceSwitcher(recordly: recordly)
-                sourceDetail
-            }
-            .recordlyEntrance(.picker)
-            RecordlyNotices(recordly: recordly)
-            RecordlyOptionChips(recordly: recordly)
-                .recordlyEntrance(.chips)
+private extension RecordlyController {
+    /// The windows of the current or last known catalog.
+    var catalogWindows: [RecordlySourceSelection.CatalogSnapshot.Window] {
+        switch pickerState {
+        case .loaded(let snapshot, _): snapshot.windows
+        case .stale(let snapshot, _, _): snapshot?.windows ?? []
+        case .notLoaded, .loading, .denied, .failed: []
         }
     }
 
-    @ViewBuilder
-    private var sourceDetail: some View {
+    /// Whether a source can still be shown on its setup screen. A catalog that is reloading counts as available,
+    /// so a refresh never throws the person back to the grid.
+    func isAvailable(_ intent: RecordlySourceSelection.SelectionIntent) -> Bool {
+        switch intent {
+        case .display(let id):
+            return displays.contains { $0.id == id }
+        case .window(let number, let token):
+            if case .loading = pickerState { return true }
+            return catalogWindows.contains { $0.number == number && $0.identityToken == token && $0.isPresent }
+        case .region:
+            return false
+        }
+    }
+}
+
+// MARK: Grid screen
+
+private struct RecordlyGrid: View {
+    let recordly: RecordlyController
+    let topBar: TopBarModel
+    let entrance: Bool
+    let onClick: (RecordlySourceSelection.SelectionIntent, Int) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: RecordlyRecordLayout.sectionGap) {
+            HStack(spacing: 10) {
+                RecordlySourceSwitcher(recordly: recordly)
+                Spacer(minLength: 8)
+                if !recordly.screenRecordingGranted {
+                    RecordlyPermissionPill(recordly: recordly, compact: false).transition(.opacity)
+                }
+            }
+            .frame(height: RecordlyRecordLayout.headerHeight)
+            .recordlyEntrance(.picker, enabled: entrance)
+            HStack(alignment: .top, spacing: 12) {
+                RecordlyStageFrame(recordly: recordly) {
+                    RecordlySourceStage(recordly: recordly, onClick: onClick)
+                }
+                .recordlyEntrance(.preview, enabled: entrance)
+                RecordlySideColumn(recordly: recordly, topBar: topBar, showsPermission: false, entrance: entrance)
+                    .frame(width: RecordlyRecordLayout.sideColumnWidth)
+            }
+            .frame(maxHeight: .infinity, alignment: .top)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(RecordlyCaptureChrome.gridIdentifier)
+    }
+}
+
+/// What the stage holds on the grid screen: the displays to scale, the window tiles, or the Area note.
+private struct RecordlySourceStage: View {
+    let recordly: RecordlyController
+    let onClick: (RecordlySourceSelection.SelectionIntent, Int) -> Void
+
+    var body: some View {
         switch recordly.sourceKind {
         case .display:
-            RecordlyDisplayLegend(recordly: recordly)
+            RecordlyDisplayDiagram(recordly: recordly, onClick: onClick)
         case .window:
-            RecordlyWindowList(recordly: recordly)
+            RecordlyWindowGrid(recordly: recordly, onClick: onClick)
+                .padding(RecordlyRecordLayout.stagePadding)
         case .region:
             Text("Area recording isn't available yet.")
-                .font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudSecondary)
+                .font(TopBarStyle.label(11, .semibold)).foregroundStyle(Theme.cloudSecondary)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+    }
+}
+
+// MARK: Side column (options, notices, capture control)
+
+private struct RecordlySideColumn: View {
+    let recordly: RecordlyController
+    let topBar: TopBarModel
+    let showsPermission: Bool
+    let entrance: Bool
+    private var reduceMotion: Bool { Motion.reduced }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: RecordlyRecordLayout.sectionGap) {
+            Group {
+                switch RecordlyCaptureChrome.column(for: recordly.controlVisual.chrome) {
+                case .feedback:
+                    RecordlyLiveCapsule(recordly: recordly)
+                        .frame(maxHeight: .infinity, alignment: .top)
+                        .transition(.opacity)
+                case .setup:
+                    VStack(alignment: .leading, spacing: RecordlyRecordLayout.sectionGap) {
+                        RecordlyOptionChips(recordly: recordly)
+                            .frame(height: RecordlyRecordLayout.optionsHeight, alignment: .top)
+                            .recordlyEntrance(.chips, enabled: entrance)
+                        RecordlyNotices(recordly: recordly, showsPermission: showsPermission)
+                            .frame(maxHeight: .infinity, alignment: .topLeading)
+                    }
+                    .transition(.opacity)
+                }
+            }
+            .frame(maxHeight: .infinity, alignment: .top)
+            RecordlyControlRow(recordly: recordly, topBar: topBar, entrance: entrance)
+        }
+        .animation(reduceMotion ? .easeInOut(duration: Motion.crossfadeDuration) : .easeInOut(duration: 0.25),
+                   value: recordly.showsRunning)
     }
 }
 
@@ -384,123 +564,58 @@ private struct RecordlySourceSwitcher: View {
     }
 }
 
-// MARK: Display legend
+// MARK: Window grid (Screen Recording permission is needed to list windows)
 
-private struct RecordlyDisplayLegend: View {
+/// Window tiles in pages that fit the stage: never a scroll view. Opens on the page that holds the selection.
+private struct RecordlyWindowGrid: View {
     let recordly: RecordlyController
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-
-    var body: some View {
-        let displays = recordly.displays
-        if displays.isEmpty {
-            Text("No displays found.").font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudSecondary)
-        } else if displays.count == 1, let only = displays.first {
-            compactRow(only)
-        } else {
-            HStack(spacing: 6) {
-                ForEach(Array(displays.enumerated()), id: \.element.id) { index, display in
-                    chip(display, position: index)
-                }
-            }
-        }
-    }
-
-    private func isSelected(_ display: RecordlySourceSelection.CatalogSnapshot.Display) -> Bool {
-        recordly.isSelected(.display(id: display.id))
-    }
-
-    /// One display: a single selected row, "Built-in Retina Display, Main".
-    private func compactRow(_ display: RecordlySourceSelection.CatalogSnapshot.Display) -> some View {
-        let selected = isSelected(display)
-        return HStack(spacing: 7) {
-            Image(systemName: "display").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.cloudPrimary)
-            Text(RecordlyDisplayChoice.compactLine(display, position: 0))
-                .font(TopBarStyle.label(11, .semibold)).foregroundStyle(Theme.cloudPrimary).lineLimit(1)
-            Text(RecordlyDisplayChoice.size(display))
-                .font(TopBarStyle.label(10).monospacedDigit()).foregroundStyle(Theme.cloudSecondary).lineLimit(1)
-            if selected {
-                Image(systemName: "checkmark.circle.fill").font(.system(size: 11)).foregroundStyle(Theme.accent)
-            }
-        }
-        .padding(.horizontal, 10).frame(height: 26)
-        .background(Capsule().fill(selected ? Theme.accent.opacity(reduceTransparency ? 0.4 : 0.18) : RecordlySurface.soft(reduceTransparency)))
-        .overlay(Capsule().strokeBorder(selected ? Theme.accent : Color.clear, lineWidth: 1))
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(RecordlyDisplayChoice.spokenLabel(display, position: 0))
-        .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-
-    private func mainTag(_ selected: Bool) -> some View {
-        Text("Main").font(TopBarStyle.label(8, .bold)).foregroundStyle(selected ? Theme.storm : Theme.cloudSecondary)
-            .padding(.horizontal, 5).padding(.vertical, 1.5)
-            .background(Capsule().fill(selected ? Theme.accent : Color.white.opacity(0.12)))
-    }
-
-    private func chip(_ display: RecordlySourceSelection.CatalogSnapshot.Display, position: Int) -> some View {
-        let selected = isSelected(display)
-        return Button {
-            recordly.selectSource(.display(id: display.id))
-        } label: {
-            HStack(spacing: 5) {
-                Text("\(position + 1)")
-                    .font(TopBarStyle.label(9, .bold).monospacedDigit())
-                    .foregroundStyle(selected ? Theme.storm : Theme.cloudPrimary)
-                    .frame(width: 15, height: 15)
-                    .background(Circle().fill(selected ? Theme.accent : Color.white.opacity(0.14)))
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(RecordlyDisplayChoice.title(display, position: position))
-                        .font(TopBarStyle.label(10, .semibold)).foregroundStyle(Theme.cloudPrimary).lineLimit(1)
-                    Text(RecordlyDisplayChoice.size(display))
-                        .font(TopBarStyle.label(9).monospacedDigit()).foregroundStyle(Theme.cloudSecondary).lineLimit(1)
-                }
-                if display.isMain { mainTag(selected) }
-            }
-            .padding(.horizontal, 8).padding(.vertical, 4)
-            .shadow(color: Theme.accent.opacity(selected && !reduceTransparency ? 0.4 : 0), radius: 7)
-            .background(RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .fill(selected ? Theme.accent.opacity(reduceTransparency ? 0.4 : 0.18) : RecordlySurface.soft(reduceTransparency)))
-            .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .strokeBorder(selected ? Theme.accent : Color.clear, lineWidth: 1))
-            .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .disabled(!recordly.canChooseSource)
-        .accessibilityLabel(RecordlyDisplayChoice.spokenLabel(display, position: position))
-        .accessibilityAddTraits(selected ? .isSelected : [])
-        .accessibilityIdentifier("record.legend.display.\(position + 1)")
-    }
-}
-
-// MARK: Window list (Screen Recording permission is needed to list windows)
-
-private struct RecordlyWindowList: View {
-    let recordly: RecordlyController
+    let onClick: (RecordlySourceSelection.SelectionIntent, Int) -> Void
+    @State private var page = 0
+    private var reduceMotion: Bool { Motion.reduced }
 
     var body: some View {
         switch recordly.pickerState {
         case .notLoaded:
-            quietButton("Load windows") { Task { await recordly.loadSourceCatalog() } }
+            centered { quietButton("Load windows") { Task { await recordly.loadSourceCatalog() } } }
         case .loading:
-            HStack(spacing: 8) {
-                ProgressView().controlSize(.small)
-                Text("Loading windows").font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudSecondary)
-                quietButton("Cancel") { recordly.cancelLoading() }
-                    .accessibilityLabel("Cancel loading sources")
+            centered {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text("Loading windows").font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudSecondary)
+                    quietButton("Cancel") { recordly.cancelLoading() }
+                        .accessibilityLabel("Cancel loading sources")
+                }
             }
         case .loaded(let snapshot, _):
-            rows(snapshot)
+            grid(snapshot.windows, notice: nil)
         case .stale(let snapshot, _, let reason):
-            Text(reason).font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudSecondary).fixedSize(horizontal: false, vertical: true)
-            quietButton("Refresh") { Task { await recordly.loadSourceCatalog() } }
-            if let snapshot { rows(snapshot) }
+            grid(snapshot?.windows ?? [], notice: reason)
         case .denied(let reason):
             if recordly.screenRecordingGranted {
-                Text(reason).font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudSecondary).fixedSize(horizontal: false, vertical: true)
-                quietButton("Check again") { Task { await recordly.loadSourceCatalog() } }
+                message(reason, button: "Check again")
+            } else {
+                centered {
+                    Text("Windows show here once Screen Recording is on.")
+                        .font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudSecondary)
+                }
             }
         case .failed(let reason):
-            Text(reason).font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudSecondary).fixedSize(horizontal: false, vertical: true)
-            quietButton("Refresh") { Task { await recordly.loadSourceCatalog() } }
+            message(reason, button: "Refresh")
+        }
+    }
+
+    private func centered<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        content().frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func message(_ text: String, button: String) -> some View {
+        centered {
+            VStack(spacing: 6) {
+                Text(text).font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudSecondary)
+                    .multilineTextAlignment(.center).lineLimit(3)
+                quietButton(button) { Task { await recordly.loadSourceCatalog() } }
+            }
+            .padding(.horizontal, 16)
         }
     }
 
@@ -508,89 +623,347 @@ private struct RecordlyWindowList: View {
         Button(title, action: action).buttonStyle(.plain).font(TopBarStyle.label(9, .semibold)).foregroundStyle(Theme.cloudPrimary)
     }
 
-    @ViewBuilder
-    private func rows(_ snapshot: RecordlySourcePicker.CatalogSnapshot) -> some View {
-        VStack(alignment: .leading, spacing: RecordlyPageLayout.rowSpacing) {
-            if snapshot.windows.isEmpty {
-                HStack(spacing: 8) {
-                    Text("No eligible owned windows available.").font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudSecondary)
-                    quietButton("Refresh") { Task { await recordly.loadSourceCatalog() } }
-                }
-            }
-            ForEach(snapshot.windows, id: \.identityToken) { window in
-                let intent = RecordlySourceSelection.SelectionIntent.window(number: window.number, identityToken: window.identityToken)
-                let title = window.title?.trimmingCharacters(in: .whitespacesAndNewlines)
-                let owner = window.ownerName?.trimmingCharacters(in: .whitespacesAndNewlines)
-                let displayTitle = title.flatMap { $0.isEmpty ? nil : $0 } ?? "Untitled window"
-                let ownerLabel = owner.flatMap { $0.isEmpty ? nil : $0 } ?? "Owned app"
-                let selected = recordly.isSelected(intent)
-                Button { recordly.selectSource(intent) } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: selected ? "checkmark.circle.fill" : "macwindow")
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(displayTitle).font(TopBarStyle.label(10)).lineLimit(1)
-                            Text("\(ownerLabel) \u{00B7} Window \(window.number)").font(TopBarStyle.label(9)).lineLimit(1)
+    private func grid(_ windows: [RecordlySourceSelection.CatalogSnapshot.Window], notice: String?) -> some View {
+        GeometryReader { proxy in
+            let layout = RecordlyRecordLayout.self
+            let paging = RecordlySourceGridPaging(
+                width: Double(proxy.size.width),
+                height: Double(proxy.size.height - layout.pagerHeight - layout.gridSpacing),
+                minTileWidth: Double(layout.windowTileMinWidth), tileHeight: Double(layout.windowTileHeight),
+                spacing: Double(layout.gridSpacing))
+            let current = paging.clamp(page, items: windows.count)
+            let range = paging.range(page: current, items: windows.count)
+            let rows = (range.count + paging.columns - 1) / paging.columns
+            VStack(alignment: .leading, spacing: layout.gridSpacing) {
+                VStack(spacing: layout.gridSpacing) {
+                    ForEach(0..<rows, id: \.self) { row in
+                        HStack(spacing: layout.gridSpacing) {
+                            ForEach(0..<paging.columns, id: \.self) { column in
+                                let index = range.lowerBound + row * paging.columns + column
+                                if index < range.upperBound {
+                                    tile(windows[index])
+                                } else {
+                                    Color.clear.frame(maxWidth: .infinity).frame(height: layout.windowTileHeight)
+                                }
+                            }
                         }
                     }
-                    .foregroundStyle(selected ? Theme.accent : Theme.cloudSecondary)
                 }
-                .buttonStyle(.plain)
-                .disabled(window.number <= 0 || !window.isPresent || !recordly.canChooseSource)
-                .accessibilityAddTraits(selected ? .isSelected : [])
-                .accessibilityIdentifier("record.source.window.\(window.number)")
+                .id(current)
+                .transition(.opacity)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                footer(empty: windows.isEmpty, notice: notice, pages: paging.pageCount(items: windows.count), current: current)
+                    .frame(height: layout.pagerHeight)
             }
-            if !snapshot.windows.isEmpty {
-                quietButton("Refresh windows") { Task { await recordly.loadSourceCatalog() } }
-                    .disabled(!recordly.canChooseSource)
+            .onAppear {
+                // Open on the page that holds the selected window.
+                if let index = windows.firstIndex(where: {
+                    recordly.isSelected(.window(number: $0.number, identityToken: $0.identityToken))
+                }) {
+                    page = paging.page(of: index)
+                }
             }
         }
+    }
+
+    private func footer(empty: Bool, notice: String?, pages: Int, current: Int) -> some View {
+        HStack(spacing: 8) {
+            if let text = notice ?? (empty ? "No eligible owned windows available." : nil) {
+                Text(text).font(TopBarStyle.label(9)).foregroundStyle(Theme.cloudSecondary).lineLimit(1).help(text)
+            }
+            Spacer(minLength: 4)
+            if pages > 1 {
+                pagerButton("chevron.left", label: "Previous page", enabled: current > 0) { turn(to: current - 1) }
+                Text("\(current + 1) / \(pages)")
+                    .font(TopBarStyle.label(9, .semibold).monospacedDigit()).foregroundStyle(Theme.cloudSecondary)
+                    .accessibilityLabel("Page \(current + 1) of \(pages)")
+                pagerButton("chevron.right", label: "Next page", enabled: current < pages - 1) { turn(to: current + 1) }
+            }
+            quietButton("Refresh") { Task { await recordly.loadSourceCatalog() } }
+                .disabled(!recordly.canChooseSource)
+                .accessibilityLabel("Refresh windows")
+        }
+        .onAppear { PageButtonVoice.sync(pages: pages, current: current) }
+        .onDisappear { PageButtonVoice.close() }
+        .onChange(of: pages) { PageButtonVoice.sync(pages: pages, current: current) }
+        .onChange(of: current) { PageButtonVoice.sync(pages: pages, current: current) }
+    }
+
+    private func turn(to target: Int) {
+        withAnimation(reduceMotion ? .easeInOut(duration: Motion.crossfadeDuration) : .easeOut(duration: 0.2)) {
+            page = target
+        }
+    }
+
+    private func pagerButton(_ symbol: String, label: String, enabled: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: 9, weight: .bold))
+                .foregroundStyle(Theme.cloudPrimary)
+                .frame(width: 18, height: 18)
+                .background(Circle().fill(Color.white.opacity(0.08)))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.35)
+        .accessibilityLabel(label)
+    }
+
+    private func tile(_ window: RecordlySourceSelection.CatalogSnapshot.Window) -> some View {
+        let intent = RecordlySourceSelection.SelectionIntent.window(number: window.number, identityToken: window.identityToken)
+        let title = window.title?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let owner = window.ownerName?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let displayTitle = title.flatMap { $0.isEmpty ? nil : $0 } ?? "Untitled window"
+        let ownerLabel = owner.flatMap { $0.isEmpty ? nil : $0 } ?? "Owned app"
+        let selected = recordly.isSelected(intent)
+        return Button { onClick(intent, RecordlyClick.count()) } label: {
+            RecordlyWindowTile(title: displayTitle, detail: "\(ownerLabel) \u{00B7} Window \(window.number)",
+                               selected: selected, dimmed: !recordly.canChooseSource && !selected)
+        }
+        .buttonStyle(PressableStyle())
+        .disabled(window.number <= 0 || !window.isPresent)
+        .frame(maxWidth: .infinity)
+        .frame(height: RecordlyRecordLayout.windowTileHeight)
+        .help("Click to choose, double-click to set up this window")
+        .accessibilityLabel("\(displayTitle), \(ownerLabel)")
+        .accessibilityHint("Double-click to open its recording setup")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityAction(named: "Open setup") { onClick(intent, 2) }
+        .accessibilityIdentifier("record.source.window.\(window.number)")
     }
 }
 
-// MARK: Banner, notices
-
-private struct RecordlyNotices: View {
-    let recordly: RecordlyController
+private struct RecordlyWindowTile: View {
+    let title: String
+    let detail: String
+    let selected: Bool
+    let dimmed: Bool
+    @State private var hovering = false
+    private var reduceMotion: Bool { Motion.reduced }
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            if !recordly.screenRecordingGranted {
-                banner
+        let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
+        HStack(spacing: 7) {
+            Image(systemName: selected ? "checkmark.circle.fill" : "macwindow")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(selected ? Theme.accent : Theme.cloudSecondary)
+                .frame(width: 16)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(TopBarStyle.label(10, .semibold)).foregroundStyle(Theme.cloudPrimary).lineLimit(1)
+                Text(detail).font(TopBarStyle.label(9)).foregroundStyle(Theme.cloudSecondary).lineLimit(1)
             }
-            ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
-                Text(line).font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 9)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(shape.fill(fill))
+        .overlay(shape.strokeBorder(selected ? Theme.accent : Color.white.opacity(hovering ? 0.16 : 0.06), lineWidth: 1))
+        .shadow(color: Theme.accent.opacity(selected && !reduceTransparency ? 0.35 : 0), radius: 6)
+        .opacity(dimmed ? 0.55 : 1)
+        .contentShape(shape)
+        .onHover { hovering = $0 }
+        .animation(reduceMotion ? .easeInOut(duration: Motion.crossfadeDuration) : .spring(response: 0.25, dampingFraction: 0.85),
+                   value: selected)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: hovering)
+    }
+
+    private var fill: Color {
+        if selected { return Theme.accent.opacity(reduceTransparency ? 0.4 : 0.18) }
+        if hovering { return reduceTransparency ? Color(hex: 0x2E3440) : Color.white.opacity(0.11) }
+        return RecordlySurface.soft(reduceTransparency)
+    }
+}
+
+// MARK: Detail screen (a display click, or a window double click)
+
+/// The setup screen for one source: Back, a large preview, then the same options and capture control.
+private struct RecordlyDetail: View {
+    let recordly: RecordlyController
+    let topBar: TopBarModel
+    let intent: RecordlySourceSelection.SelectionIntent
+    let onBack: () -> Void
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: RecordlyRecordLayout.sectionGap) {
+            header.frame(height: RecordlyRecordLayout.headerHeight)
+            HStack(alignment: .top, spacing: 12) {
+                RecordlyStageFrame(recordly: recordly) { preview }
+                    .frame(width: RecordlyRecordLayout.detailPreviewWidth)
+                RecordlySideColumn(recordly: recordly, topBar: topBar, showsPermission: true, entrance: false)
+                    .frame(maxWidth: .infinity)
             }
-            if recordly.failureReason != nil {
-                Button("Try again") { recordly.retry() }.buttonStyle(.plain)
-                    .font(TopBarStyle.label(10, .semibold)).foregroundStyle(Theme.cloudPrimary)
+            .frame(maxHeight: .infinity, alignment: .top)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(RecordlyCaptureChrome.detailIdentifier)
+    }
+
+    private var header: some View {
+        HStack(spacing: 10) {
+            Button(action: onBack) {
+                HStack(spacing: 4) {
+                    Image(systemName: "chevron.left").font(.system(size: 10, weight: .bold))
+                    Text("Back").font(TopBarStyle.label(11, .semibold))
+                }
+                .foregroundStyle(Theme.cloudPrimary)
+                .padding(.horizontal, 10).frame(height: 24)
+                .background(Capsule().fill(RecordlySurface.soft(reduceTransparency)))
+                .contentShape(Capsule())
+            }
+            .buttonStyle(PressableStyle())
+            .keyboardShortcut("[", modifiers: .command)
+            .help("Back to sources")
+            .accessibilityLabel("Back to sources")
+            .accessibilityIdentifier("record.back")
+            Text(title).font(TopBarStyle.label(13, .semibold)).foregroundStyle(Theme.cloudPrimary).lineLimit(1)
+            Spacer(minLength: 8)
+            if let subtitle {
+                Text(subtitle).font(TopBarStyle.label(10).monospacedDigit()).foregroundStyle(Theme.cloudSecondary)
+                    .lineLimit(1).truncationMode(.middle)
             }
         }
     }
 
-    private var lines: [String] {
-        [recordly.displayNotice, recordly.actionNotice, recordly.selectionNotice, recordly.failureReason].compactMap { $0 }
+    private var title: String {
+        switch intent {
+        case .display: "Record this display"
+        case .window: "Record this window"
+        case .region: "Record an area"
+        }
     }
 
-    /// Inline permission banner: icon, one sentence, one button. Never prompts; the button opens System Settings.
-    private var banner: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "lock.shield").font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.bolt)
-            Text("Screen Recording is off for Zeus.")
-                .font(TopBarStyle.label(10, .medium)).foregroundStyle(Theme.cloudPrimary).lineLimit(2)
-            Spacer(minLength: 4)
+    private var display: (RecordlySourceSelection.CatalogSnapshot.Display, Int)? {
+        guard case .display(let id) = intent,
+              let index = recordly.displays.firstIndex(where: { $0.id == id }) else { return nil }
+        return (recordly.displays[index], index)
+    }
+
+    private var window: RecordlySourceSelection.CatalogSnapshot.Window? {
+        guard case .window(let number, let token) = intent else { return nil }
+        return recordly.catalogWindows.first { $0.number == number && $0.identityToken == token }
+    }
+
+    private var windowTitle: String {
+        let title = window?.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return title.isEmpty ? "Untitled window" : title
+    }
+
+    private var windowOwner: String {
+        let owner = window?.ownerName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return owner.isEmpty ? "Owned app" : owner
+    }
+
+    private var subtitle: String? {
+        if let pair = display {
+            let main = pair.0.isMain ? "Main, " : ""
+            return "\(RecordlyDisplayChoice.title(pair.0, position: pair.1)), \(main)\(RecordlyDisplayChoice.size(pair.0))"
+        }
+        if case .window(let number, _) = intent { return "\(windowOwner) \u{00B7} Window \(number)" }
+        return nil
+    }
+
+    @ViewBuilder
+    private var preview: some View {
+        switch intent {
+        case .display:
+            if recordly.isSelected(intent), let thumbnail = recordly.thumbnail {
+                Color.clear
+                    .overlay { Image(decorative: thumbnail, scale: 1).resizable().scaledToFill() }
+                    .clipped()
+                    .accessibilityHidden(true)
+            } else {
+                placeholder(symbol: "display", title: display.map { RecordlyDisplayChoice.title($0.0, position: $0.1) } ?? "Display",
+                            detail: display.map { RecordlyDisplayChoice.size($0.0) })
+            }
+        case .window:
+            placeholder(symbol: "macwindow", title: windowTitle, detail: windowOwner)
+        case .region:
+            placeholder(symbol: "rectangle.dashed", title: "Area recording isn't available yet.", detail: nil)
+        }
+    }
+
+    private func placeholder(symbol: String, title: String, detail: String?) -> some View {
+        VStack(spacing: 6) {
+            Image(systemName: symbol).font(.system(size: 34, weight: .light)).foregroundStyle(Theme.cloudSecondary)
+            Text(title).font(TopBarStyle.label(12, .semibold)).foregroundStyle(Theme.cloudPrimary)
+                .multilineTextAlignment(.center).lineLimit(2)
+            if let detail {
+                Text(detail).font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudSecondary).lineLimit(1)
+            }
+        }
+        .padding(.horizontal, 16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+// MARK: Notices
+
+/// Display, action, selection and failure notices in one compact slot: two lines, the full text in the tooltip.
+private struct RecordlyNotices: View {
+    let recordly: RecordlyController
+    let showsPermission: Bool
+
+    var body: some View {
+        let needsPermission = showsPermission && !recordly.screenRecordingGranted
+        VStack(alignment: .leading, spacing: 4) {
+            if needsPermission {
+                RecordlyPermissionPill(recordly: recordly, compact: true)
+            }
+            if let summary {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(summary).font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudSecondary)
+                        .lineLimit(needsPermission ? 1 : 2)
+                        .help(summary)
+                    if recordly.failureReason != nil {
+                        Button("Try again") { recordly.retry() }.buttonStyle(.plain)
+                            .font(TopBarStyle.label(10, .semibold)).foregroundStyle(Theme.cloudPrimary)
+                            .fixedSize()
+                    }
+                }
+                .transition(.opacity)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .animation(.easeOut(duration: 0.2), value: summary)
+    }
+
+    private var summary: String? {
+        let lines = [recordly.displayNotice, recordly.actionNotice, recordly.selectionNotice, recordly.failureReason].compactMap { $0 }
+        return lines.isEmpty ? nil : lines.joined(separator: " ")
+    }
+}
+
+/// Inline permission prompt: never prompts by itself; the button opens System Settings.
+private struct RecordlyPermissionPill: View {
+    let recordly: RecordlyController
+    let compact: Bool
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    var body: some View {
+        HStack(spacing: 7) {
+            Image(systemName: "lock.shield").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.bolt)
+            if !compact {
+                Text("Screen Recording is off for Zeus.")
+                    .font(TopBarStyle.label(10, .medium)).foregroundStyle(Theme.cloudPrimary).lineLimit(1)
+            }
             Button { recordly.openScreenRecordingSettings() } label: {
                 Text("Open Screen Recording settings")
-                    .font(TopBarStyle.label(10, .semibold)).foregroundStyle(Theme.storm)
-                    .padding(.horizontal, 10).frame(height: 24)
+                    .font(TopBarStyle.label(10, .semibold)).foregroundStyle(Theme.storm).lineLimit(1)
+                    .padding(.horizontal, 9).frame(height: 20)
                     .background(Capsule().fill(Theme.cloudPrimary))
             }
             .buttonStyle(PressableStyle())
+            .help("Screen Recording is off for Zeus.")
         }
-        .padding(.horizontal, 10).padding(.vertical, 6)
-        .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(RecordlySurface.soft(reduceTransparency)))
+        .padding(.leading, 9).padding(.trailing, 2)
+        .frame(height: 24)
+        .background(Capsule().fill(RecordlySurface.soft(reduceTransparency)))
+        .overlay(Capsule().strokeBorder(Theme.bolt.opacity(0.4), lineWidth: 1))
+        .fixedSize()
         .accessibilityElement(children: .contain)
+        .accessibilityLabel("Screen Recording is off for Zeus.")
     }
 }
 
@@ -644,10 +1017,13 @@ private struct RecordlyOptionChips: View {
     }
 }
 
-// MARK: Preview stage
+// MARK: Stage
 
-private struct RecordlyStage: View {
+/// The glass stage around the source grid or a source preview: dims during the countdown, shows the 3 2 1
+/// numeral, and wears the live frame while capturing.
+private struct RecordlyStageFrame<Content: View>: View {
     let recordly: RecordlyController
+    @ViewBuilder var content: Content
     private var reduceMotion: Bool { Motion.reduced }
 
     var body: some View {
@@ -660,6 +1036,7 @@ private struct RecordlyStage: View {
                 RecordlyCountdownNumeral(remaining: remaining, beganAt: recordly.countdownBeganAt)
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .clipShape(shape)
         .overlay {
             if tokens.liveFrameOpacity > 0 {
@@ -670,29 +1047,14 @@ private struct RecordlyStage: View {
                             glowOpacity: recordly.showsRunning ? 0.14 : 0.18)
         .animation(reduceMotion ? .easeInOut(duration: Motion.crossfadeDuration) : .easeInOut(duration: 0.25),
                    value: recordly.visualPhase)
-        .recordlyEntrance(.preview)
-    }
-
-    @ViewBuilder
-    private var content: some View {
-        switch recordly.sourceKind {
-        case .display:
-            RecordlyDisplayDiagram(recordly: recordly)
-        case .window, .region:
-            VStack(spacing: 8) {
-                Image(systemName: recordly.sourceKind == .window ? "macwindow" : "rectangle.dashed")
-                    .font(.system(size: 34, weight: .light)).foregroundStyle(Theme.cloudSecondary)
-                Text(recordly.sourceKind == .window ? (recordly.selectedSourceName ?? "Choose a window") : "Area recording isn't available yet.")
-                    .font(TopBarStyle.label(11, .semibold)).foregroundStyle(Theme.cloudPrimary)
-                    .multilineTextAlignment(.center).padding(.horizontal, 16)
-            }
-        }
     }
 }
 
 /// The connected displays as rectangles to scale, placed like System Settings > Displays.
+/// One click selects a display and opens its setup screen. The main display is chosen already.
 private struct RecordlyDisplayDiagram: View {
     let recordly: RecordlyController
+    let onClick: (RecordlySourceSelection.SelectionIntent, Int) -> Void
 
     var body: some View {
         GeometryReader { proxy in
@@ -707,13 +1069,13 @@ private struct RecordlyDisplayDiagram: View {
             ZStack(alignment: .topLeading) {
                 ForEach(Array(displays.enumerated()), id: \.element.id) { index, display in
                     if let tile = tiles.first(where: { $0.id == display.id }) {
+                        let intent = RecordlySourceSelection.SelectionIntent.display(id: display.id)
                         RecordlyDisplayTile(
                             display: display, position: index, size: tile.rect.size,
-                            selected: recordly.isSelected(.display(id: display.id)),
+                            selected: recordly.isSelected(intent),
                             live: recordly.showsRunning,
-                            selectable: recordly.canChooseSource,
                             thumbnail: recordly.thumbnail
-                        ) { recordly.selectSource(.display(id: display.id)) }
+                        ) { count in onClick(intent, count) }
                         .position(x: inset + tile.rect.midX, y: inset + tile.rect.midY)
                     }
                 }
@@ -728,34 +1090,28 @@ private struct RecordlyDisplayTile: View {
     let size: CGSize
     let selected: Bool
     let live: Bool
-    let selectable: Bool
     let thumbnail: CGImage?
-    let action: () -> Void
+    let action: (Int) -> Void
+    @State private var hovering = false
     private var reduceMotion: Bool { Motion.reduced }
 
     var body: some View {
-        if selectable {
-            Button(action: action) { tile }
-                .buttonStyle(.plain)
-                .help("Click to preview this display")
-                .accessibilityLabel(RecordlyDisplayChoice.spokenLabel(display, position: position))
-                .accessibilityHint("Refreshes the live still of this display")
-                .accessibilityAddTraits(selected ? .isSelected : [])
-                .accessibilityIdentifier("record.source.display.\(position + 1)")
-        } else {
-            tile
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(RecordlyDisplayChoice.spokenLabel(display, position: position))
-                .accessibilityAddTraits(selected ? .isSelected : [])
-                .accessibilityIdentifier("record.source.display.\(position + 1)")
-        }
+        Button { action(RecordlyClick.count()) } label: { tile }
+            .buttonStyle(.plain)
+            .onHover { hovering = $0 }
+            .help("Click to open this display's setup")
+            .accessibilityLabel(RecordlyDisplayChoice.spokenLabel(display, position: position))
+            .accessibilityHint("Opens this display's recording setup")
+            .accessibilityAddTraits(selected ? .isSelected : [])
+            .accessibilityAction(named: "Open setup") { action(2) }
+            .accessibilityIdentifier("record.source.display.\(position + 1)")
     }
 
     private var tile: some View {
         let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
-        let outline = selected ? (live ? Color.white.opacity(0.35) : Theme.accent) : Color.white.opacity(0.2)
+        let outline = selected ? (live ? Color.white.opacity(0.35) : Theme.accent) : Color.white.opacity(hovering ? 0.32 : 0.2)
         return ZStack {
-            shape.fill(selected ? Theme.accent.opacity(0.30) : Color.white.opacity(0.07))
+            shape.fill(selected ? Theme.accent.opacity(0.30) : Color.white.opacity(hovering ? 0.11 : 0.07))
             if selected, let thumbnail {
                 Image(decorative: thumbnail, scale: 1).resizable().scaledToFill()
                     .frame(width: size.width, height: size.height).clipShape(shape)
@@ -768,6 +1124,7 @@ private struct RecordlyDisplayTile: View {
         .shadow(color: Theme.accent.opacity(selected && !live ? 0.55 : 0), radius: 10)
         .contentShape(shape)
         .animation(reduceMotion ? .easeInOut(duration: Motion.crossfadeDuration) : .spring(response: 0.3, dampingFraction: 0.85), value: selected)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: hovering)
     }
 
     @ViewBuilder
@@ -802,6 +1159,16 @@ enum RecordlyControlVisual: Equatable {
 
 extension RecordlyControlVisual {
     var visualPhase: RecordlyVisualPhase {
+        switch self {
+        case .idle: .idle
+        case .countdown(let n): .countdown(n)
+        case .starting: .starting
+        case .recording: .recording
+        case .stopping: .stopping
+        }
+    }
+
+    var chrome: RecordlyCaptureChrome.Phase {
         switch self {
         case .idle: .idle
         case .countdown(let n): .countdown(n)
@@ -864,43 +1231,25 @@ private struct RecordlyControlRow: View {
     }
 
     private func enabled(_ visual: RecordlyControlVisual) -> Bool {
-        switch visual {
-        case .idle: recordly.canRecord
-        case .countdown, .starting, .recording: true
-        case .stopping: false
-        }
+        RecordlyCaptureChrome.controlEnabled(visual.chrome, canRecord: recordly.canRecord)
     }
 
     private func activate(_ visual: RecordlyControlVisual) {
-        switch visual {
-        case .idle: recordly.pressRecord(topBar: topBar)
-        case .countdown: recordly.cancelCountdown()
-        case .starting: Task { await recordly.cancelStart() }
-        case .recording: Task { await recordly.stop() }
-        case .stopping: break
+        switch RecordlyCaptureChrome.press(visual.chrome) {
+        case .start: recordly.pressRecord(topBar: topBar)
+        case .cancelCountdown: recordly.cancelCountdown()
+        case .cancelStart: Task { await recordly.cancelStart() }
+        case .stop: Task { await recordly.stop() }
+        case .ignore: break
         }
     }
 
     private func headline(_ visual: RecordlyControlVisual) -> String {
-        switch visual {
-        case .idle: "Record"
-        case .countdown(let n): "Starting in \(n)"
-        case .starting: "Starting"
-        case .recording: "Stop"
-        case .stopping: "Saving"
-        }
+        RecordlyCaptureChrome.headline(visual.chrome)
     }
 
     private func caption(_ visual: RecordlyControlVisual) -> String {
-        switch visual {
-        case .idle:
-            if let reason = disabledReason { return reason }
-            return "Records \(recordly.selectedSourceName ?? "the selected source")"
-        case .countdown: return "Press Esc or the button to cancel"
-        case .starting: return "Checking the source"
-        case .recording: return "Saves when you stop"
-        case .stopping: return "Finishing the file"
-        }
+        RecordlyCaptureChrome.caption(visual.chrome, sourceName: recordly.selectedSourceName, blockedReason: disabledReason)
     }
 }
 
@@ -963,7 +1312,7 @@ struct RecordlyCaptureControl: View {
         .accessibilityLabel(accessibilityLabel)
         .accessibilityValue(spokenSource ?? "")
         .accessibilityHint(enabled || help.isEmpty ? "" : help)
-        .accessibilityIdentifier("record.capture")
+        .accessibilityIdentifier(RecordlyCaptureChrome.controlIdentifier)
     }
 
     /// A calm, static halo behind the button. No animation, so it costs nothing at rest.
@@ -976,13 +1325,7 @@ struct RecordlyCaptureControl: View {
     }
 
     private var accessibilityLabel: String {
-        switch visual {
-        case .idle: idleLabel
-        case .countdown(let n): "Cancel countdown, \(n)"
-        case .starting: "Cancel starting the recording"
-        case .recording: stopLabel
-        case .stopping: "Stopping, unavailable"
-        }
+        RecordlyCaptureChrome.spokenLabel(visual.chrome, idle: idleLabel, stop: stopLabel)
     }
 
     // MARK: Glyph
@@ -1009,7 +1352,7 @@ struct RecordlyCaptureControl: View {
         case .idle: enabled ? Theme.cloudPrimary : Color.white.opacity(0.3)
         case .starting, .countdown: Theme.cloudPrimary.opacity(0.5)
         case .recording: TopBarStyle.rec
-        case .stopping: TopBarStyle.rec.opacity(0.5)
+        case .stopping: Theme.cloudPrimary.opacity(0.5)
         }
     }
 
@@ -1021,7 +1364,9 @@ struct RecordlyCaptureControl: View {
                 Circle().fill(Theme.cloudPrimary).frame(width: 30, height: 30)
                     .opacity(visual == .idle && idleSymbol == nil ? (enabled ? 1 : 0.3) : 0)
                 RoundedRectangle(cornerRadius: 6, style: .continuous).fill(TopBarStyle.rec).frame(width: 20, height: 20)
-                    .opacity(visual == .recording ? 1 : (visual == .stopping ? 0.5 : 0))
+                    .opacity(visual == .recording ? 1 : 0)
+                RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Theme.cloudPrimary).frame(width: 20, height: 20)
+                    .opacity(visual == .stopping ? 0.5 : 0)
             } else {
                 RoundedRectangle(cornerRadius: shapeRadius, style: .continuous)
                     .fill(shapeColor).frame(width: shapeSide, height: shapeSide)
