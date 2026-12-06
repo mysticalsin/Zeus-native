@@ -23,11 +23,13 @@ enum ScreenCapture {
                 configuration.width = Int(frame.width * scale)
                 configuration.height = Int(frame.height * scale)
                 configuration.showsCursor = false
-                // Zeus windows stay out of the model shot. Overlay windows are also refused as exceptions,
-                // so a later caller cannot put the transparent marks back into the image.
+                // Zeus windows stay out of the model shot. The overlay's own window numbers are the
+                // candidate list, and the filter removes every one of them, so the transparent marks
+                // cannot be excepted back into the image.
+                let overlayIDs = GuidanceOverlayRegistry.shared.windowIDs
                 let exceptedIDs = GuidanceCaptureFilter.exceptedContentWindows(
-                    candidates: [],
-                    overlayIDs: GuidanceOverlayRegistry.shared.windowIDs)
+                    candidates: Array(overlayIDs),
+                    overlayIDs: overlayIDs)
                 let excepted = content.windows.filter { exceptedIDs.contains(Int($0.windowID)) }
                 let filter = SCContentFilter(display: display, excludingApplications: ownApps, exceptingWindows: excepted)
                 let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration)

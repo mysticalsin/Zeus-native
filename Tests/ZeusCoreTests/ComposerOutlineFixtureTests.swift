@@ -217,7 +217,9 @@ import Testing
         #expect(ComposerOutlineMotion.trim(at: 1.2, cue: cue, reduceMotion: false) == 0)
         #expect(abs(ComposerOutlineMotion.trim(at: 1.4, cue: cue, reduceMotion: false) - 0.5) < 0.001)
         #expect(ComposerOutlineMotion.trim(at: 1.6, cue: cue, reduceMotion: false) == 1)
-        #expect(ComposerOutlineMotion.trim(at: 0, cue: cue, reduceMotion: true) == 1)
+        // Reduce Motion still waits for the phrase, then shows the whole stroke.
+        #expect(ComposerOutlineMotion.trim(at: 0, cue: cue, reduceMotion: true) == 0)
+        #expect(ComposerOutlineMotion.trim(at: 1.2, cue: cue, reduceMotion: true) == 1)
         #expect(ComposerOutlineMotion.trim(at: 0, cue: .staticFallback, reduceMotion: false) == 1)
     }
 

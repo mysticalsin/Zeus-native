@@ -1,4 +1,5 @@
 import AppKit
+import QuartzCore
 import SwiftUI
 import ZeusCore
 
@@ -16,6 +17,8 @@ final class GuidanceOverlayController {
     private var animation: Task<Void, Never>?
     private var announced: String?
     private(set) var policy = GuidanceOverlayPolicy.passive()
+    /// A bounded hit control reports here. The full-screen mark does not.
+    var onHit: ((GuidanceHitTarget) -> Void)?
 
     var passiveWindows: [NSWindow] { panels.values.sorted { $0.displayID < $1.displayID } }
     var hitWindows: [NSWindow] { hitPanels.values.sorted { $0.frame.minX < $1.frame.minX } }
@@ -23,6 +26,7 @@ final class GuidanceOverlayController {
 
     isolated deinit {
         animation?.cancel()
+        GuidanceOverlayRegistry.shared.replace([])
         for panel in panels.values { panel.orderOut(nil) }
         for panel in hitPanels.values { panel.orderOut(nil) }
     }
@@ -36,7 +40,8 @@ final class GuidanceOverlayController {
         let firstShow = announced == nil && (!store.frames.isEmpty || !store.pills.isEmpty)
         self.policy = policy
         let phraseTimed = cue.source == .phraseOnset && cue.onsetSeconds != nil
-        render(screens: screens, reduceMotion: reduceMotion, animate: firstShow && !reduceMotion && phraseTimed, cue: cue)
+        // Reduce Motion still waits for the phrase, then shows the finished stroke.
+        render(screens: screens, reduceMotion: reduceMotion, animate: firstShow && phraseTimed, cue: cue)
         if let announcement, announcement != announced, !store.frames.isEmpty || !store.pills.isEmpty {
             announced = announcement
             NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [
@@ -106,7 +111,7 @@ final class GuidanceOverlayController {
                 model.opacity = 0
             }
             startAnimation(reduceMotion: false, cue: cue)
-        } else if reduceMotion || animation == nil || cue.source == .staticFallback {
+        } else if cue.source != .phraseOnset {
             for model in models.values {
                 model.trim = 1
                 model.opacity = 1
@@ -131,7 +136,9 @@ final class GuidanceOverlayController {
             applyCaptureExclusion(panel)
             let view = (panel.contentView as? GuidanceHitView) ?? GuidanceHitView(frame: CGRect(origin: .zero, size: frame.size))
             view.frame = CGRect(origin: .zero, size: frame.size)
-            view.onClick = { [weak self] in self?.hitPanels[target.id]?.onHit?(target) }
+            view.onClick = { [weak self] in
+                MainActor.assumeIsolated { self?.onHit?(target) }
+            }
             view.setAccessibilityElement(true)
             view.setAccessibilityLabel(target.accessibilityLabel)
             view.setAccessibilityRole(.button)
