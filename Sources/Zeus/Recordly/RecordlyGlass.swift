@@ -204,8 +204,9 @@ struct RecordlyLiveMeters: View {
 
 // MARK: Live capsule
 
-/// Glass capsule while capturing: live dot, "Recording", the timer in monospaced digits, then the meters.
-/// Red is only the dot and the timer.
+/// Glass capsule for Starting, Recording, and Saving.
+/// Starting and Saving use a quiet dot and leave the meters off. Recording adds the red dot, the red timer, and the meters.
+/// Red stays off until a recording is running.
 struct RecordlyLiveCapsule: View {
     let recordly: RecordlyController
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -213,21 +214,28 @@ struct RecordlyLiveCapsule: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
-                RecordlyPulseDotView()
-                Text(recordly.isStopping ? "Saving" : "Recording")
+                if recordly.isRecording {
+                    RecordlyPulseDotView()
+                } else {
+                    Circle().fill(Theme.cloudPrimary.opacity(0.45)).frame(width: 9, height: 9)
+                        .frame(width: 20, height: 20)
+                        .accessibilityLabel(recordly.isStopping ? "Saving" : "Starting")
+                }
+                Text(recordly.isStopping ? "Saving" : (recordly.isStarting ? "Starting" : "Recording"))
                     .font(TopBarStyle.label(12, .semibold)).foregroundStyle(Theme.cloudPrimary)
-                if recordly.isStopping { ProgressView().controlSize(.small) }
+                if recordly.isStarting || recordly.isStopping { ProgressView().controlSize(.small) }
                 Spacer(minLength: 6)
                 timer
             }
             if let name = recordly.selectedSourceName {
                 Text(name).font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudSecondary).lineLimit(1)
             }
-            if !recordly.isStopping { RecordlyLiveMeters(recordly: recordly) }
+            if recordly.isRecording { RecordlyLiveMeters(recordly: recordly) }
         }
         .padding(.horizontal, 14).padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .recordlyGlassFrame(radius: 18, glow: TopBarStyle.rec, glowOpacity: reduceTransparency ? 0 : 0.12)
+        .recordlyGlassFrame(radius: 18, glow: recordly.isRecording ? TopBarStyle.rec : Theme.accent,
+                            glowOpacity: reduceTransparency ? 0 : 0.12)
     }
 
     /// A run-loop tick twice a second (so the seconds turn over on time) that stops when the window is hidden and
@@ -237,7 +245,7 @@ struct RecordlyLiveCapsule: View {
             let seconds = recordly.startedAt.map { max(0, context.date.timeIntervalSince($0)) } ?? recordly.elapsed
             Text(RecordlyElapsed.format(seconds))
                 .font(TopBarStyle.label(26, .bold).monospacedDigit())
-                .foregroundStyle(TopBarStyle.rec)
+                .foregroundStyle(recordly.isRecording ? TopBarStyle.rec : Theme.cloudPrimary)
                 .contentTransition(.numericText())
                 .accessibilityLabel("Elapsed time")
                 .accessibilityValue(RecordlyElapsed.spoken(seconds))
