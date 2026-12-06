@@ -9928,6 +9928,174 @@
         "file": "qa/closed-loop/tests/test_beat_compare.py",
         "function": "test_absent_manifest_stays_unmeasured"
       }
+    },
+    {
+      "id": "REG-1432",
+      "failure": "A verified accessibility press advanced the same walkthrough step twice, or the same revision advanced the next step.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift",
+        "function": "anAccessibilityPressAdvancesExactlyOnce"
+      }
+    },
+    {
+      "id": "REG-1433",
+      "failure": "A repeated press on the control that finished the previous step advanced the next step.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift",
+        "function": "aRepeatedPressDoesNotAdvanceTheNextStep"
+      }
+    },
+    {
+      "id": "REG-1434",
+      "failure": "A pointer inside the grounded control was treated as a completed click.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift",
+        "function": "aPointerInsideTheControlDoesNotAdvance"
+      }
+    },
+    {
+      "id": "REG-1435",
+      "failure": "A wrong click advanced a walkthrough step.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift",
+        "function": "aWrongClickDoesNotAdvance"
+      }
+    },
+    {
+      "id": "REG-1436",
+      "failure": "A scroll advanced a walkthrough step that was waiting for a click.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift",
+        "function": "aScrollDoesNotAdvanceAClickStep"
+      }
+    },
+    {
+      "id": "REG-1437",
+      "failure": "A window change advanced a walkthrough step.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift",
+        "function": "aWindowChangeDoesNotAdvance"
+      }
+    },
+    {
+      "id": "REG-1438",
+      "failure": "A stale capture advanced a walkthrough step before the control was grounded again.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift",
+        "function": "aStaleCaptureRegroundsBeforeAVerifiedPress"
+      }
+    },
+    {
+      "id": "REG-1439",
+      "failure": "A control that moved to another display advanced on the old grounding.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift",
+        "function": "aMoveToAnotherDisplayRegroundsWithoutAdvancing"
+      }
+    },
+    {
+      "id": "REG-1440",
+      "failure": "A stale accessibility ref advanced a step, or a press on the relocated control never counted.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift",
+        "function": "aStaleAccessibilityRefRegroundsByRoleAndLabel"
+      }
+    },
+    {
+      "id": "REG-1441",
+      "failure": "A click on another display, including one whose origin is negative, counted as a hit on the grounded control.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift",
+        "function": "aNegativeOriginDisplayAcceptsOnlyItsOwnPress"
+      }
+    },
+    {
+      "id": "REG-1442",
+      "failure": "VoiceOver lost the step's text alternative, or a hover advanced the step while VoiceOver was on.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift",
+        "function": "voiceOverUsesTheTextAlternative"
+      }
+    },
+    {
+      "id": "REG-1443",
+      "failure": "Reduce Motion reported by the device still waited on an animation before showing the step.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift",
+        "function": "reduceMotionFromTheDeviceIsImmediate"
+      }
+    },
+    {
+      "id": "REG-1444",
+      "failure": "A click during permission recovery advanced the step.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
+        "function": "aVerifiedClickDuringPermissionRecoveryDoesNotAdvance"
+      }
+    },
+    {
+      "id": "REG-1445",
+      "failure": "A click while the window was still changing advanced the step.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
+        "function": "aVerifiedClickDuringAWindowChangeDoesNotAdvance"
+      }
     }
   ]
 }
