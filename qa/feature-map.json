@@ -719,7 +719,7 @@
       "kind": "portable",
       "tier": "contract",
       "group": "voice-visual",
-      "scope": "t89u visual-scene JSON, validator, and reducer, plus a sample fake clock. No overlay, no TTS, no capture, no reference-recording parity."
+      "scope": "t89u visual-scene JSON, validator, and reducer, plus a sample fake clock and a speech playhead that advances only to phrase and word boundaries. No overlay, no TTS, no capture, no reference-recording parity."
     },
     {
       "id": "portable-roadster-visuals",
@@ -3513,7 +3513,7 @@
         {
           "id": "F09.voice-visual-scene",
           "check": "portable-voice-visual",
-          "acceptance": "A t89u visualCue decodes only known fields, kinds, and operations. A sequence gap, a conflicting duplicate, a nonfinite number, an unknown operation, a URL asset, and a chart with no values do not change the scene. An assistant patch of a user-owned object is refused. A wire upsert cannot mint or escalate owner user, so clear and cancel do not keep that mark. An event past the byte limit is refused. Clearing the turn scope keeps a user mark and a persistent mark. Cancellation drops later cues. The fake clock advances only by samples: a phrase starts at its sample boundary, pause holds the playhead, a late cue reports lateness, and a cancelled generation drops the cue. A bare why question is not a local explain, so a speculative brain run can revise it; explain why still draws. This does not play audio, draw a window, or measure HeyClicky.",
+          "acceptance": "A t89u visualCue decodes only known fields, kinds, and operations. A sequence gap, a conflicting duplicate, a nonfinite number, an unknown operation, a URL asset, and a chart with no values do not change the scene. An assistant patch of a user-owned object is refused. A wire upsert cannot mint or escalate owner user, so clear and cancel do not keep that mark. An event past the byte limit is refused. Clearing the turn scope keeps a user mark and a persistent mark. Cancellation drops later cues. The fake clock advances only by samples: a phrase starts at its sample boundary, pause holds the playhead, a late cue reports lateness, and a cancelled generation drops the cue. The speech playhead advances only to a phrase start, a phrase end, a word start, or a word end supplied by alignment. A sample between those boundaries is refused. Pause holds that playhead. A cancelled generation does not take a later boundary. A word outside its phrase, an overlap, and a repeated word index are refused. Audio metadata does not invent a boundary. No duration is guessed from a word count. A bare why question is not a local explain, so a speculative brain run can revise it; explain why still draws. This does not play audio, draw a window, or measure HeyClicky.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/VoiceVisualSceneTests.swift",
@@ -3570,6 +3570,14 @@
             {
               "file": "Tests/ZeusCoreTests/VoiceVisualExplainTests.swift",
               "function": "aModelDraftBecomesTheSceneAndGroundingReplacesItsTarget"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceVisualSceneTests.swift",
+              "function": "theSpeechPlayheadAdvancesOnlyOnPhraseAndWordBoundaries"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceVisualSceneTests.swift",
+              "function": "aWordOutsideItsPhraseOrARepeatedIndexIsRefused"
             }
           ]
         },

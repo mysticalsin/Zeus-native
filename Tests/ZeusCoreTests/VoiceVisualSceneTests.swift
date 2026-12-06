@@ -162,3 +162,137 @@ import Testing
         }
     }
 }
+
+@Suite struct VoiceVisualSpeechPlayheadTests {
+    @Test func theSpeechPlayheadAdvancesOnlyOnPhraseAndWordBoundaries() throws {
+        let question = try VoiceVisualDecoder.event(from: """
+        {"v":1,"sessionId":"s1","turnId":"t1","generationId":"g1","seq":0,"type":"alignment","payload":{"phraseId":"question","startSample":0,"sampleCount":16000,"words":[{"wordIndex":0,"startSample":0,"sampleCount":3200},{"wordIndex":2,"startSample":4800,"sampleCount":3200}]}}
+        """)
+        let ramp = try VoiceVisualDecoder.event(from: """
+        {"v":1,"sessionId":"s1","turnId":"t1","generationId":"g1","seq":1,"type":"alignment","payload":{"phraseId":"ramp","startSample":16000,"sampleCount":8000}}
+        """)
+        #expect(try VoiceVisualDecoder.event(from: VoiceVisualEncoder.json(question)) == question)
+        #expect(try VoiceVisualEncoder.json(ramp).contains("\"words\"") == false)
+        var scene = VoiceVisualScene(sessionId: "s1", turnId: "t1", generationId: "g1")
+        scene = try VoiceVisualSceneReducer.apply(question, to: scene)
+        scene = try VoiceVisualSceneReducer.apply(ramp, to: scene)
+        #expect(scene.objects.isEmpty)
+        #expect(scene.nextSequence == 2)
+
+        var head = try VoiceVisualSpeechPlayhead(generationId: "g1")
+        try head.install(question)
+        try head.install(ramp)
+        #expect(head.boundaries.contains { $0.wordIndex == 1 } == false)
+        let phrase = head.advance()
+        #expect(phrase?.kind == .phraseStart && phrase?.sample == 0)
+        #expect(head.advance()?.kind == .wordStart)
+        let firstWordEnd = head.advance()
+        #expect(firstWordEnd?.kind == .wordEnd && firstWordEnd?.sample == 3200)
+        #expect(head.playheadMs == 200)
+        #expect(head.timing(atMs: 210, durationMs: 40) == .waiting)
+        let secondWord = head.advance()
+        #expect(secondWord?.kind == .wordStart && secondWord?.wordIndex == 2 && secondWord?.sample == 4800)
+        #expect(head.playheadMs == 300)
+        #expect(head.timing(atMs: 210, durationMs: 40) == .late(latenessMs: 50))
+        #expect(head.timing(atMs: 300, durationMs: 400) == .due(onsetErrorMs: 0))
+        #expect(head.advance()?.kind == .wordEnd)
+        #expect(head.advance()?.kind == .phraseEnd && head.playheadMs == 1000)
+        #expect(head.advance()?.phraseId == "ramp" && head.playhead == 16_000)
+        #expect(head.advance()?.kind == .phraseEnd && head.playhead == 24_000 && head.playheadMs == 1500)
+        #expect(head.advance() == nil)
+
+        var held = try VoiceVisualSpeechPlayhead(generationId: "g1")
+        try held.install(question)
+        held.pause()
+        #expect(held.advance() == nil)
+        #expect(throws: VoiceVisualFailure.outOfRange("boundary")) { _ = try held.advance(to: 4000) }
+        #expect(try held.advance(to: 4800) == nil)
+        #expect(held.playhead == 0)
+        #expect(held.timing(atMs: 0, durationMs: 400) == .waiting)
+        held.resume()
+        let jumped = try held.advance(to: 4800)
+        #expect(jumped?.kind == .wordStart && jumped?.wordIndex == 2 && held.playhead == 4800)
+        #expect(throws: VoiceVisualFailure.outOfRange("playhead")) { _ = try held.advance(to: 3200) }
+        #expect(held.playhead == 4800)
+        #expect(try held.advance(to: 4800)?.sample == 4800)
+        held.cancelGeneration()
+        #expect(held.advance() == nil)
+        #expect(try held.advance(to: 8000) == nil)
+        #expect(held.playhead == 4800)
+        #expect(held.timing(atMs: 300, durationMs: 400) == .dropped)
+        #expect(throws: VoiceVisualFailure.completed) {
+            try held.install(phraseId: "later", startSample: 16_000, sampleCount: 10, words: [])
+        }
+        held.resume()
+        #expect(held.advance() == nil && held.playhead == 4800)
+
+        var fresh = try VoiceVisualSpeechPlayhead(generationId: "g1")
+        let metadata = VoiceVisualEvent(sessionId: "s1", turnId: "t1", generationId: "g1", sequence: 0, type: .audioMetadata,
+                                        payload: .audioMetadata(phraseId: "question", sampleRate: 16_000, sampleCount: 16_000))
+        #expect(throws: VoiceVisualFailure.missingField("alignment")) { try fresh.install(metadata) }
+        var stale = question
+        stale.generationId = "g2"
+        #expect(throws: VoiceVisualFailure.staleGeneration) { try fresh.install(stale) }
+        #expect(fresh.boundaries.isEmpty)
+        #expect(fresh.advance() == nil)
+    }
+
+    @Test func aWordOutsideItsPhraseOrARepeatedIndexIsRefused() throws {
+        #expect(throws: VoiceVisualFailure.outOfRange("sampleCount")) {
+            try VoiceVisualDecoder.event(from: """
+            {"v":1,"sessionId":"s1","turnId":"t1","generationId":"g1","seq":0,"type":"alignment","payload":{"phraseId":"question","startSample":0,"sampleCount":100,"words":[{"wordIndex":0,"startSample":0,"sampleCount":200}]}}
+            """)
+        }
+        #expect(throws: VoiceVisualFailure.outOfRange("startSample")) {
+            try VoiceVisualDecoder.event(from: """
+            {"v":1,"sessionId":"s1","turnId":"t1","generationId":"g1","seq":0,"type":"alignment","payload":{"phraseId":"question","startSample":0,"sampleCount":1000,"words":[{"wordIndex":0,"startSample":0,"sampleCount":100},{"wordIndex":1,"startSample":50,"sampleCount":10}]}}
+            """)
+        }
+        #expect(throws: VoiceVisualFailure.conflictingDuplicate) {
+            try VoiceVisualDecoder.event(from: """
+            {"v":1,"sessionId":"s1","turnId":"t1","generationId":"g1","seq":0,"type":"alignment","payload":{"phraseId":"question","startSample":0,"sampleCount":1000,"words":[{"wordIndex":1,"startSample":0,"sampleCount":10},{"wordIndex":1,"startSample":10,"sampleCount":10}]}}
+            """)
+        }
+        #expect(throws: VoiceVisualFailure.unknownField("guess")) {
+            try VoiceVisualDecoder.event(from: """
+            {"v":1,"sessionId":"s1","turnId":"t1","generationId":"g1","seq":0,"type":"alignment","payload":{"phraseId":"question","startSample":0,"sampleCount":1000,"words":[{"wordIndex":0,"startSample":0,"sampleCount":10,"guess":1}]}}
+            """)
+        }
+        var words = "["
+        for index in 0..<65 {
+            if index > 0 { words += "," }
+            words += "{\"wordIndex\":\(index),\"startSample\":\(index),\"sampleCount\":1}"
+        }
+        words += "]"
+        #expect(throws: VoiceVisualFailure.oversized("words")) {
+            try VoiceVisualDecoder.event(from: """
+            {"v":1,"sessionId":"s1","turnId":"t1","generationId":"g1","seq":0,"type":"alignment","payload":{"phraseId":"question","startSample":0,"sampleCount":128,"words":\(words)}}
+            """)
+        }
+        #expect(throws: VoiceVisualFailure.outOfRange("wordIndex")) {
+            try VoiceVisualDecoder.event(from: """
+            {"v":1,"sessionId":"s1","turnId":"t1","generationId":"g1","seq":0,"type":"alignment","payload":{"phraseId":"question","startSample":0,"sampleCount":10,"words":[{"wordIndex":4097,"startSample":0,"sampleCount":1}]}}
+            """)
+        }
+
+        var head = try VoiceVisualSpeechPlayhead(generationId: "g1")
+        try head.install(phraseId: "question", startSample: 0, sampleCount: 16_000, words: [
+            VoiceVisualAlignmentWord(wordIndex: 0, startSample: 0, sampleCount: 3200),
+        ])
+        let saved = head.boundaries
+        #expect(throws: VoiceVisualFailure.outOfRange("phrase")) {
+            try head.install(phraseId: "early", startSample: 15_999, sampleCount: 10, words: [])
+        }
+        #expect(throws: VoiceVisualFailure.conflictingDuplicate) {
+            try head.install(phraseId: "question", startSample: 16_000, sampleCount: 10, words: [])
+        }
+        #expect(throws: VoiceVisualFailure.executableContent) {
+            try head.install(phraseId: "http://no", startSample: 16_000, sampleCount: 10, words: [])
+        }
+        #expect(throws: VoiceVisualFailure.outOfRange("sampleRate")) {
+            try VoiceVisualSpeechPlayhead(sampleRate: 1000, generationId: "g1")
+        }
+        #expect(head.boundaries == saved)
+        #expect(head.playhead == 0)
+    }
+}

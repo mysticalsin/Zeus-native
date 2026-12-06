@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1067",
+      "failure": "The speech playhead could move by an arbitrary sample count or a guessed word duration, so a cue could fire between phrase and word boundaries.",
+      "features": ["F09"],
+      "check": "portable-voice-visual",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceVisualSceneTests.swift",
+        "function": "theSpeechPlayheadAdvancesOnlyOnPhraseAndWordBoundaries"
+      }
     }
   ]
 }
