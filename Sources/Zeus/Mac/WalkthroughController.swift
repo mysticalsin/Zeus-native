@@ -74,10 +74,30 @@ final class WalkthroughController {
     private func clicked(at point: CGPoint) {
         guard isRunning, let target = resolved, let revision = session?.revision, clickAdvance == nil else { return }
         guard target.waitForClick else { return }
-        guard GuidedPresent.clickHits(point, target: target) else {
+        guard GuidedPresent.clickHits(point, target: target, displays: GuidedPresent.displayFrames(from: shots)) else {
             NSLog("[ZEUS] walkthrough: ignored click outside target")
             return
         }
+        scheduleAdvance(revision: revision)
+    }
+
+    /// VoiceOver or another accessibility client activated the control this step is showing.
+    /// The same step advances once. A repeat, another display, or another label does not.
+    func accessibilityActivated(display: Int, label: String, revision: UUID) {
+        guard isRunning, let target = resolved, let current = session?.revision else { return }
+        guard target.waitForClick else { return }
+        guard WalkthroughAccessibilityAdvance.accepts(
+            display: display, label: label, stepDisplay: target.displayID, stepLabel: target.label,
+            revision: revision, currentRevision: current, alreadyAdvancing: clickAdvance != nil
+        ) else {
+            NSLog("[ZEUS] walkthrough: ignored accessibility activation")
+            return
+        }
+        scheduleAdvance(revision: revision)
+    }
+
+    private func scheduleAdvance(revision: UUID) {
+        guard clickAdvance == nil else { return }
         clickAdvance = Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(400))
             guard !Task.isCancelled else { return }
@@ -114,11 +134,20 @@ final class WalkthroughController {
         resolved = GuidedPresent.resolve(step: step, shots: shots, snapshot: snapshot)
         NSLog("[ZEUS] walkthrough: %@", session.progress)
         let cue = step.cue(progress: session.progress, found: resolved != nil)
+        buddy?.clearWalkthroughStep()
         if let target = resolved {
             let label = PointerGuideCaptionSplit.boltText(target.label)
                 ?? PointerGuideCaptionSplit.boltText(step.say)
                 ?? "Here"
             buddy?.point(to: target.screenPoint, label: label, ring: target.hitRect)
+            let revision = session.revision
+            let display = target.displayID
+            let stepLabel = target.label
+            let activate: (@MainActor () -> Void)? = step.holdsForClick(found: true) ? {
+                WalkthroughController.shared.accessibilityActivated(display: display, label: stepLabel, revision: revision)
+            } : nil
+            buddy?.placeWalkthroughStep(displayFrame: target.displayFrame, spoken: activate == nil ? nil : cue.spoken,
+                                        onActivate: activate)
         } else if let bolt = cue.bolt {
             buddy?.showCaption(bolt)
         }

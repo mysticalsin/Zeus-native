@@ -565,6 +565,23 @@ final class BuddyController: NSObject {
         model.bubbleVisible = false
         model.ringFrame = nil
         ring.clearOnUserInput()
+        clearWalkthroughStep()
+    }
+
+    /// The ring and its accessibility step stay on this display. `spoken` is the VoiceOver label.
+    /// `onActivate` is nil when the step does not wait for the person.
+    func placeWalkthroughStep(displayFrame: CGRect, spoken: String?, onActivate: (@MainActor () -> Void)?) {
+        model.ringDisplayFrame = displayFrame
+        model.walkthroughStepLabel = spoken
+        model.onWalkthroughActivate = onActivate
+    }
+
+    func clearWalkthroughStep() {
+        model.ringDisplayFrame = nil
+        model.walkthroughStepLabel = nil
+        model.onWalkthroughActivate = nil
+        model.ringFrame = nil
+        ring.clearOnUserInput()
     }
 
     private func startPointingClickMonitor() {

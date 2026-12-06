@@ -57,6 +57,68 @@ import Testing
         #expect(!told.holdsForClick(found: true))
     }
 
+    @Test func aStepStaysOnItsDisplayAndAccessibilityActivationAdvancesOnce() {
+        let payload: [String: JSONValue] = [
+            "title": .string("Share"),
+            "steps": .array([
+                .object([
+                    "say": .string("Click Share"),
+                    "target": .string("Share"),
+                    "screen": .number(2),
+                    "wait": .bool(true),
+                ]),
+            ]),
+        ]
+        let parsed = Walkthrough.parse(payload)
+        #expect(parsed?.steps.first?.screen == 2)
+        #expect(parsed?.steps.first?.target == nil)
+        #expect(parsed?.steps.first?.targetLabel == "Share")
+        #expect(WalkthroughStepDisplay.named(2, displayCount: 2) == 2)
+        #expect(WalkthroughStepDisplay.named(3, displayCount: 2) == nil)
+        #expect(WalkthroughStepDisplay.named(nil, displayCount: 2) == nil)
+        let frames = [
+            WalkthroughStepDisplay.Frame(id: 1, minX: 0, minY: 0, maxX: 1920, maxY: 1080),
+            WalkthroughStepDisplay.Frame(id: 2, minX: 1920, minY: 0, maxX: 3840, maxY: 1080),
+        ]
+        #expect(WalkthroughStepDisplay.owner(x: 100, y: 100, among: frames) == 1)
+        #expect(WalkthroughStepDisplay.owner(x: 2000, y: 100, among: frames) == 2)
+        #expect(WalkthroughStepDisplay.owner(x: 1920, y: 100, among: frames) == 2)
+        #expect(WalkthroughStepDisplay.owner(x: 3840, y: 100, among: frames) == 2)
+        #expect(!WalkthroughStepDisplay.shows(
+            windowMinX: 0, windowMinY: 0, windowMaxX: 1920, windowMaxY: 1080,
+            stepMinX: 1920, stepMinY: 0, stepMaxX: 3840, stepMaxY: 1080))
+        #expect(WalkthroughStepDisplay.shows(
+            windowMinX: 1920, windowMinY: 0, windowMaxX: 3840, windowMaxY: 1080,
+            stepMinX: 1920, stepMinY: 0, stepMaxX: 3840, stepMaxY: 1080))
+
+        var session = WalkthroughSession(Walkthrough(title: "Share", steps: [
+            .init(say: "Click Share", targetLabel: "Share", waitForClick: true, screen: 2),
+            .init(say: "Send it"),
+        ]))
+        let revision = session.revision
+        #expect(WalkthroughAccessibilityAdvance.accepts(
+            display: 2, label: " share ", stepDisplay: 2, stepLabel: "Share",
+            revision: revision, currentRevision: session.revision, alreadyAdvancing: false))
+        #expect(!WalkthroughAccessibilityAdvance.accepts(
+            display: 1, label: "Share", stepDisplay: 2, stepLabel: "Share",
+            revision: revision, currentRevision: revision, alreadyAdvancing: false))
+        #expect(!WalkthroughAccessibilityAdvance.accepts(
+            display: 2, label: "Save", stepDisplay: 2, stepLabel: "Share",
+            revision: revision, currentRevision: revision, alreadyAdvancing: false))
+        #expect(!WalkthroughAccessibilityAdvance.accepts(
+            display: 2, label: "Share", stepDisplay: 2, stepLabel: "Share",
+            revision: revision, currentRevision: revision, alreadyAdvancing: true))
+        let advanced = session.next(ifRevision: revision)
+        #expect(advanced)
+        #expect(session.index == 1)
+        #expect(!WalkthroughAccessibilityAdvance.accepts(
+            display: 2, label: "Share", stepDisplay: 2, stepLabel: "Share",
+            revision: revision, currentRevision: session.revision, alreadyAdvancing: false))
+        let again = session.next(ifRevision: revision)
+        #expect(!again)
+        #expect(session.index == 1)
+    }
+
     @Test func stoppedAndEmptyToursCannotAdvance() {
         var session = WalkthroughSession(tour)
         let timer = session.revision

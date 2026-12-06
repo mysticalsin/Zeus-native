@@ -10516,6 +10516,18 @@
         "file": "Tests/ZeusCoreTests/OpenPanelFitTests.swift",
         "function": "anApprovalShrinksThePageBeforeYieldingTheNotchDropAndStaysInsideTheWindow"
       }
+    },
+    {
+      "id": "REG-1481",
+      "failure": "A walkthrough step was shown on another display, and an accessibility activation advanced the live tour twice or on the wrong display.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-presentation",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughRevisionTests.swift",
+        "function": "aStepStaysOnItsDisplayAndAccessibilityActivationAdvancesOnce"
+      }
     }
   ]
 }

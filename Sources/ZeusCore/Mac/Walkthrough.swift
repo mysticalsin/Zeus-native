@@ -10,12 +10,16 @@ public struct Walkthrough: Equatable, Sendable {
         public var targetLabel: String?
         /// When true, the tour waits for a click on the target before "next" advances it.
         public var waitForClick: Bool
+        /// 1-based display this step stays on. Nil leaves the choice to the control that is found.
+        /// A number this turn does not have is not moved onto another display.
+        public var screen: Int?
 
-        public init(say: String, target: PointTarget? = nil, targetLabel: String? = nil, waitForClick: Bool = false) {
+        public init(say: String, target: PointTarget? = nil, targetLabel: String? = nil, waitForClick: Bool = false, screen: Int? = nil) {
             self.say = say
             self.target = target
             self.targetLabel = targetLabel
             self.waitForClick = waitForClick
+            self.screen = screen ?? target?.screen
         }
 
         /// A click wait needs a ring on screen. A missing control does not hold the tour.
@@ -74,7 +78,7 @@ public struct Walkthrough: Equatable, Sendable {
             }
             let label = item["target"]?.stringValue ?? item["label"]?.stringValue
             let wait = item["wait"]?.boolValue ?? item["waitForClick"]?.boolValue ?? (target != nil)
-            return Step(say: say, target: target, targetLabel: label, waitForClick: wait)
+            return Step(say: say, target: target, targetLabel: label, waitForClick: wait, screen: screen)
         }
         guard steps.count == raw.count else { return nil }
         return Walkthrough(title: payload["title"]?.stringValue ?? "", steps: steps)
@@ -168,5 +172,108 @@ public enum WalkthroughCommandBox {
 
     private static func drops(_ scalar: Unicode.Scalar) -> Bool {
         blankScalars.contains(scalar) || CharacterSet.punctuationCharacters.contains(scalar)
+    }
+}
+
+/// Which display one walkthrough step belongs to.
+///
+/// A named screen stays on that screen. A screen this turn does not have is not moved.
+/// A point on a shared edge stays with the display whose minimum edge it is, so the step is not drawn twice.
+/// This type does not read a screen, a window, or a clock.
+public enum WalkthroughStepDisplay {
+    public struct Frame: Equatable, Sendable {
+        public var id: Int
+        public var minX: Double
+        public var minY: Double
+        public var maxX: Double
+        public var maxY: Double
+
+        public init(id: Int, minX: Double, minY: Double, maxX: Double, maxY: Double) {
+            self.id = id
+            self.minX = minX
+            self.minY = minY
+            self.maxX = maxX
+            self.maxY = maxY
+        }
+    }
+
+    /// The 1-based display a step named. Nil when the step did not name one.
+    /// A number outside `1...displayCount` is nil, and is not remapped onto display 1.
+    public static func named(_ screen: Int?, displayCount: Int) -> Int? {
+        guard let screen, displayCount > 0, (1...displayCount).contains(screen) else { return nil }
+        return screen
+    }
+
+    /// The one display that owns this point. Nil when none do, or when more than one does.
+    public static func owner(x: Double, y: Double, among frames: [Frame]) -> Int? {
+        guard x.isFinite, y.isFinite else { return nil }
+        let hits = frames.filter { covers($0, x: x, y: y, among: frames) }
+        guard hits.count == 1 else { return nil }
+        return hits[0].id
+    }
+
+    /// True when this window is the step's display. A half-point gap still matches; another display does not.
+    public static func shows(
+        windowMinX: Double, windowMinY: Double, windowMaxX: Double, windowMaxY: Double,
+        stepMinX: Double, stepMinY: Double, stepMaxX: Double, stepMaxY: Double
+    ) -> Bool {
+        abs(windowMinX - stepMinX) < 0.5 && abs(windowMinY - stepMinY) < 0.5
+            && abs(windowMaxX - stepMaxX) < 0.5 && abs(windowMaxY - stepMaxY) < 0.5
+    }
+
+    private static func covers(_ frame: Frame, x: Double, y: Double, among frames: [Frame]) -> Bool {
+        guard frame.maxX > frame.minX, frame.maxY > frame.minY else { return false }
+        guard x >= frame.minX, x <= frame.maxX, y >= frame.minY, y <= frame.maxY else { return false }
+        let onFarEdge = x == frame.maxX || y == frame.maxY
+        guard onFarEdge else { return true }
+        return !frames.contains { other in
+            other.id != frame.id && x >= other.minX && x < other.maxX && y >= other.minY && y < other.maxY
+        }
+    }
+}
+
+/// An accessibility activation of the control the live tour is showing.
+///
+/// The same revision advances once. A second activation, another display, or another label does not.
+/// This type does not press a control, post an event, or read a screen.
+public enum WalkthroughAccessibilityAdvance {
+    /// Space, tab, newline, carriage return, and no-break space.
+    /// A zero-width space stays. Linux `CharacterSet.whitespaces` treats U+200B as blank, so a label is not asked of that set.
+    public static let blankScalars: Set<Unicode.Scalar> = [" ", "\t", "\n", "\r", "\u{00A0}"]
+
+    /// True when this activation is the step on screen and that step has not already started to advance.
+    public static func accepts(
+        display: Int,
+        label: String,
+        stepDisplay: Int,
+        stepLabel: String,
+        revision: UUID,
+        currentRevision: UUID,
+        alreadyAdvancing: Bool
+    ) -> Bool {
+        guard !alreadyAdvancing, revision == currentRevision, display == stepDisplay else { return false }
+        let asked = trimmed(label)
+        let shown = trimmed(stepLabel)
+        guard !asked.isEmpty, !shown.isEmpty else { return false }
+        return asked.caseInsensitiveCompare(shown) == .orderedSame
+    }
+
+    /// Leading and trailing members of `blankScalars` only. A zero-width space stays.
+    public static func trimmed(_ raw: String) -> String {
+        let scalars = raw.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, blankScalars.contains(scalars[start]) {
+            start = scalars.index(after: start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            if blankScalars.contains(scalars[previous]) {
+                end = previous
+            } else {
+                break
+            }
+        }
+        return String(String.UnicodeScalarView(scalars[start..<end]))
     }
 }

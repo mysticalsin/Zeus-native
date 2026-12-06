@@ -3707,8 +3707,12 @@
         },
         {
           "check": "portable-presentation",
-          "acceptance": "Old tour callbacks and late word timings cannot revive cancelled/replaced work.",
+          "acceptance": "Old tour callbacks and late word timings cannot revive cancelled/replaced work. A walkthrough step stays on the display it names, and one accessibility activation of that step advances the live tour once.",
           "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughRevisionTests.swift",
+              "function": "aStepStaysOnItsDisplayAndAccessibilityActivationAdvancesOnce"
+            },
             {
               "file": "Tests/ZeusCoreTests/WalkthroughRevisionTests.swift",
               "function": "lateClickCannotAdvanceAReplacementTourAtTheSameIndex"

@@ -21,15 +21,17 @@ struct BuddyOverlayView: View {
         let micOn = MicIndicator.showsYellowBars(listening: model.mode == .listening, level: model.audioLevel)
         let micLevel = MicIndicator.liveLevel(listening: model.mode == .listening, level: model.audioLevel)
 
+        let stepHere = walkthroughStepIsOnThisDisplay
         ZStack(alignment: .topLeading) {
-            if let ring = model.ringFrame {
-                let origin = local(CGPoint(x: ring.minX, y: ring.maxY))
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .stroke(Theme.bolt.opacity(marker.ringOpacity), lineWidth: CGFloat(marker.ringWidth))
-                    .frame(width: ring.width, height: ring.height)
-                    .shadow(color: Theme.bolt.opacity(ringGlow > 0 ? 0.8 : 0), radius: CGFloat(ringGlow))
-                    .offset(x: origin.x, y: origin.y)
-            }
+            Group {
+                if let ring = model.ringFrame, stepHere {
+                    let origin = local(CGPoint(x: ring.minX, y: ring.maxY))
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .stroke(Theme.bolt.opacity(marker.ringOpacity), lineWidth: CGFloat(marker.ringWidth))
+                        .frame(width: ring.width, height: ring.height)
+                        .shadow(color: Theme.bolt.opacity(ringGlow > 0 ? 0.8 : 0), radius: CGFloat(ringGlow))
+                        .offset(x: origin.x, y: origin.y)
+                }
 
             if model.strikeProgress < 1 {
                 let diameter = 4 + 36 * model.strikeProgress
@@ -86,11 +88,37 @@ struct BuddyOverlayView: View {
                 .opacity(model.captionVisible ? 1 : 0)
                 .animation(Motion.reducible(.easeOut(duration: 0.25)), value: model.captionVisible)
                 .offset(x: captionX(spark.x), y: spark.y + (model.bubbleVisible ? 46 : 18))
+            }
+            .accessibilityHidden(true)
+            .allowsHitTesting(false)
+
+            if let ring = model.ringFrame, stepHere,
+               let spoken = model.walkthroughStepLabel, model.onWalkthroughActivate != nil {
+                let origin = local(CGPoint(x: ring.minX, y: ring.maxY))
+                Button {
+                    model.onWalkthroughActivate?()
+                } label: {
+                    Color.clear
+                        .frame(width: ring.width, height: ring.height)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(spoken)
+                .offset(x: origin.x, y: origin.y)
+            }
         }
+        .accessibilityElement(children: .contain)
         .frame(width: screenFrame.width, height: screenFrame.height, alignment: .topLeading)
-        .allowsHitTesting(false)
-        // Decorative: what ZEUS says is spoken and captioned; VoiceOver reads approvals in the notch.
-        .accessibilityHidden(true)
+    }
+
+    /// A walkthrough ring stays on the display that owns the step. Other pointing rings are unchanged.
+    private var walkthroughStepIsOnThisDisplay: Bool {
+        guard let owned = model.ringDisplayFrame else { return true }
+        return WalkthroughStepDisplay.shows(
+            windowMinX: Double(screenFrame.minX), windowMinY: Double(screenFrame.minY),
+            windowMaxX: Double(screenFrame.maxX), windowMaxY: Double(screenFrame.maxY),
+            stepMinX: Double(owned.minX), stepMinY: Double(owned.minY),
+            stepMaxX: Double(owned.maxX), stepMaxY: Double(owned.maxY))
     }
 }
 
