@@ -26,12 +26,14 @@ func runCanopy() -> [CaseReport] {
     var clear = CanopyNotchOffer()
     let admitted = clear.offer(show(.connected), visible: .none)
     let direct = CanopySlot.offer(show(.connected), over: .none)
+    let namedNote = CanopySlot.dropReadout(show(.connected), over: .none, note: "Quiet")
     record(
         &cases, "canopy.connect-over-clear",
         admitted == direct && admitted.shown && admitted.duration == 4 && admitted.queued == 0
+            && admitted.reason == "" && namedNote == ""
             && admitted.occupant == .earbuds(id: "bud-1", name: "Quiet", connected: true)
             && clear.occupant == admitted.occupant,
-        "shown 4s queued 0"
+        "shown 4s queued 0 quiet"
     )
 
     var protectedGate = CanopyNotchOffer()
@@ -39,12 +41,18 @@ func runCanopy() -> [CaseReport] {
     for cue in EarbudsProtectedCue.allCases {
         let decision = protectedGate.offer(show(.connected), visible: .protected(cue))
         let directDecision = CanopySlot.offer(show(.connected), over: .protected(cue))
-        if decision != directDecision || decision.shown || decision.queued != 0
-            || decision.occupant != .protected(cue) || protectedGate.occupant != .none {
+        let levels = CanopySlot.offer(show(.levels), over: .protected(cue))
+        let blankLevels = CanopySlot.offer(show(.levels, id: " \n"), over: .protected(cue))
+        let hold = CanopyHoldReadout.title(over: .protected(cue)) ?? ""
+        if decision != directDecision || decision.shown || decision.queued != 0 || decision.reason != ""
+            || decision.occupant != .protected(cue) || protectedGate.occupant != .none
+            || hold.isEmpty || levels.shown || levels.reason != hold
+            || blankLevels.shown || blankLevels.reason != "Blank"
+            || levels.reason.contains("Quiet") || blankLevels.reason.contains("Quiet") {
             protectedOK = false
         }
     }
-    record(&cases, "canopy.connect-refused-over-protected", protectedOK, "9 protected cues dropped")
+    record(&cases, "canopy.connect-refused-over-protected", protectedOK, "9 protected cues dropped; levels named; blank says Blank")
 
     var journey = CanopyNotchOffer()
     let connected = journey.offer(show(.connected), visible: .none)
@@ -58,8 +66,10 @@ func runCanopy() -> [CaseReport] {
     let journeyOK = connected == directConnected && levels == directLevels && gone == directGone
         && after == directAfter && levels.shown && levels.duration == 4 && gone.shown && gone.duration == 3
         && gone.occupant == .earbuds(id: "bud-1", name: "Quiet", connected: false)
-        && after.shown == false && after.queued == 0 && after.occupant == gone.occupant
-    record(&cases, "canopy.levels-then-disconnect-blocks-levels", journeyOK, "shown shown shown refused queued 0")
+        && after.shown == false && after.queued == 0 && after.reason == "Disconnected"
+        && after.occupant == gone.occupant && levels.reason == "" && gone.reason == ""
+        && CanopySlot.dropReadout(show(.levels), over: directGone.occupant, note: "\u{200B}") == "Disconnected \u{200B}"
+    record(&cases, "canopy.levels-then-disconnect-blocks-levels", journeyOK, "shown shown shown Disconnected queued 0")
 
     var same = CanopyNotchOffer()
     _ = same.offer(show(.connected), visible: .none)
@@ -68,23 +78,28 @@ func runCanopy() -> [CaseReport] {
     let directJumped = CanopySlot.offer(show(.levels, id: "bud-2"), over: other)
     record(
         &cases, "canopy.levels-same-id-only",
-        jumped == directJumped && jumped.shown == false && jumped.occupant == other && same.occupant == other,
-        "other id refused"
+        jumped == directJumped && jumped.shown == false && jumped.reason == "Different"
+            && jumped.reason.contains("Quiet") == false && jumped.occupant == other && same.occupant == other
+            && CanopySlot.dropReadout(show(.levels, id: "bud-2"), over: other, note: "\u{3000}") == "Different \u{3000}",
+        "other id says Different"
     )
 
     var blankGate = CanopyNotchOffer()
     let blank = blankGate.offer(show(.connected, id: " \n"), visible: .none)
     record(
         &cases, "canopy.blank-id-refused",
-        blank.shown == false && blank.occupant == .none && blankGate.occupant == .none,
-        "blank dropped"
+        blank.shown == false && blank.reason == "Blank" && blank.reason.contains("Quiet") == false
+            && blank.occupant == .none && blankGate.occupant == .none
+            && CanopySlot.dropReadout(show(.connected, id: " \n"), over: .none, note: "\u{200B}") == "Blank \u{200B}",
+        "blank says Blank"
     )
 
     var keptGate = CanopyNotchOffer()
     let kept = keptGate.offer(show(.connected, id: "\u{200B}bud-1"), visible: .none)
     record(
         &cases, "canopy.zero-width-id-kept",
-        kept.shown && kept.occupant == .earbuds(id: "\u{200B}bud-1", name: "Quiet", connected: true)
+        kept.shown && kept.reason == ""
+            && kept.occupant == .earbuds(id: "\u{200B}bud-1", name: "Quiet", connected: true)
             && keptGate.occupant == kept.occupant,
         "zero-width id kept"
     )
@@ -99,7 +114,7 @@ func runCanopy() -> [CaseReport] {
     record(
         &cases, "canopy.presence-cue-maps-levels",
         mapped.kind == .levels && mapped.id == "bud-1" && mappedDecision == directMapped
-            && mappedDecision.shown && mappedDecision.queued == 0
+            && mappedDecision.shown && mappedDecision.reason == "" && mappedDecision.queued == 0
             && described == "earbuds" && described.contains("Quiet") == false,
         "levels update; description omits the name"
     )

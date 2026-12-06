@@ -4180,6 +4180,17 @@
           ]
         },
         {
+          "id": "F09.canopy-drop-reason",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "A blank id says Blank. A levels update with no connected device says Disconnected. Another connected id says Different. A protected slot names that cue. A zero-width id is kept and the reason stays empty. The device name is not in the reason. This does not draw the notch or open Bluetooth.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/CanopySlotTests.swift",
+              "function": "aBlankIdOrLevelsUpdateSaysWhyItWasDropped"
+            }
+          ]
+        },
+        {
           "id": "F09.ExplanationAudioTests",
           "check": "native-ExplanationAudioTests",
           "acceptance": "Synthetic PCM, fake writer/player and owned temporary files: selected-voice snapshot and missing-voice rejection, cancellation, duration, resource limits and media-clock identity. No sound output, models, network or capture.",
