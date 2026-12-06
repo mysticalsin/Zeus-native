@@ -29,6 +29,12 @@ struct EndToEndFeatureProofTests {
             "finder.cutPaste",
             "finder.dmgInstall",
             "machine.alerts",
+            "menuPattern.mixer",
+            "menuPattern.monitor",
+            "menuPattern.switcher",
+            "menuPattern.shelf",
+            "menuPattern.island",
+            "menuPattern.capture",
         ]
         for id in utilityToggles {
             let option = SettingsCatalog.option(id)

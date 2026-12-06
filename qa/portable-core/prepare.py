@@ -287,6 +287,11 @@ GROUPS = {
              "TopBar/ColorWords.swift", "TopBar/CaptureEditorPolicy.swift", "TopBar/MediaToolsPolicy.swift"),
         tests("Wave4UtilitiesTests", "Wave5UtilitiesTests", "Wave1RustUtilitiesTests", "Wave2UtilitiesTests", "Wave3UtilitiesTests", "Wave4CaptureMediaTests", "Wave5AppManagementTests"),
     ),
+    # Foundation only. Six Zeus menu-bar patterns. No device, sample, capture, or second status item.
+    "menu-patterns": (
+        core("TopBar/MenuBarPatterns.swift"),
+        tests("MenuBarPatternsTests"),
+    ),
     # Foundation + POSIX socket/MCP framing. Pure CLI parsing, CLIGate rules, MCP JSON-RPC 2.0 server,
     # Gemini CLI settings.json MCP registration, and ~/.gemini/.env key parsing.
     "pocket-jarvis": (

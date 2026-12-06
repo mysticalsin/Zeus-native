@@ -335,6 +335,8 @@ final class SettingsStore {
         "capture.expiringLink.enabled",
         "utils.cleaner.reminder",
         "machine.alerts",
+        "menuPattern.mixer", "menuPattern.monitor", "menuPattern.switcher",
+        "menuPattern.shelf", "menuPattern.island", "menuPattern.capture",
     ]
     /// Text/URL options an imported file may never set, because they direct outbound network requests.
     static let neverImportedOptionIDs: Set<String> = [
