@@ -1065,6 +1065,7 @@ struct PressableStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
+            .environment(\.topBarIconPressed, isEnabled && configuration.isPressed)
             .opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1) : 0.45)
             .modifier(MotionEffect(active: configuration.isPressed, enabled: isEnabled, presses: true, forced: reduceMotionOverride))
     }

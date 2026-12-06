@@ -807,6 +807,13 @@
       "group": "chimes"
     },
     {
+      "id": "portable-top-bar-click",
+      "kind": "portable",
+      "tier": "contract",
+      "scope": "The shared click-grow curve for every top-bar tab glyph and the chrome icons beside them. Reduce Motion stays at rest. No SwiftUI render, no window, and no device frame time.",
+      "group": "top-bar-click"
+    },
+    {
       "id": "portable-pointing",
       "kind": "portable",
       "tier": "contract",
@@ -7973,6 +7980,37 @@
             {
               "file": "Tests/ZeusCoreTests/AgentChoiceDismissTests.swift",
               "function": "anotherSessionsChoiceLeavesThisPopupUp"
+            }
+          ]
+        },
+        {
+          "id": "F12.click-grow",
+          "check": "portable-top-bar-click",
+          "acceptance": "Every top-bar tab glyph and chrome icon shares one click-grow: the mark goes above rest, returns to rest, never shrinks below rest, and stays at rest under Reduce Motion. No window and no device frame time.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/TopBarClickGrowTests.swift",
+              "function": "everyTabIconIsInTheClickGrowSet"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TopBarClickGrowTests.swift",
+              "function": "everyChromeIconIsInTheClickGrowSet"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TopBarClickGrowTests.swift",
+              "function": "everyIconSharesOnePeakAboveRest"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TopBarClickGrowTests.swift",
+              "function": "aClickGrowsThenReturnsToRest"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TopBarClickGrowTests.swift",
+              "function": "theGrowRisesThenFallsWithoutShrinking"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TopBarClickGrowTests.swift",
+              "function": "reduceMotionKeepsEveryIconAtRest"
             }
           ]
         }

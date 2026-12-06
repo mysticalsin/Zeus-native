@@ -82,6 +82,7 @@ struct GlyphButton: View {
             Image(systemName: symbol)
                 .font(.system(size: size, weight: .semibold))
                 .foregroundStyle(active ? Theme.cloudPrimary : tint)
+                .topBarClickGrow()
                 .frame(width: max(28, size + 16), height: max(28, size + 16))
                 .background(Capsule().fill(Color.white.opacity(ToggleOnLook.fill(active: active))))
                 .overlay(Capsule().strokeBorder(Color.white.opacity(ToggleOnLook.stroke(active: active)), lineWidth: 1))
@@ -93,6 +94,47 @@ struct GlyphButton: View {
         .accessibilityAddTraits(active ? .isSelected : [])
         .accessibilityValue(value ?? "")
         .accessibilityIdentifier(identifier ?? "")
+    }
+}
+
+private struct TopBarIconPressedKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// Set by a top-bar button while it is pressed, so only its icon plays the click-grow.
+    var topBarIconPressed: Bool {
+        get { self[TopBarIconPressedKey.self] }
+        set { self[TopBarIconPressedKey.self] = newValue }
+    }
+}
+
+extension View {
+    /// Grows this top-bar icon from the shared curve when its button is pressed.
+    /// Reduce Motion and snapshots stay at rest. The layout size does not change.
+    func topBarClickGrow() -> some View {
+        modifier(TopBarClickGrowEffect())
+    }
+}
+
+/// Plays `TopBarClickGrow` once per press. A second click restarts the same curve.
+private struct TopBarClickGrowEffect: ViewModifier {
+    @Environment(\.topBarIconPressed) private var pressed
+    @State private var progress: CGFloat = 1
+
+    func body(content: Content) -> some View {
+        let resting = Motion.reduced || TopBarStyle.isSnapshot
+        let elapsed = Double(progress) * TopBarClickGrow.duration
+        let scale = resting ? 1 : TopBarClickGrow.scale(elapsed: elapsed, reduceMotion: false)
+        content
+            .scaleEffect(scale)
+            .onChange(of: pressed) { _, down in
+                guard down, !Motion.reduced, !TopBarStyle.isSnapshot else { return }
+                var jump = Transaction()
+                jump.disablesAnimations = true
+                withTransaction(jump) { progress = 0 }
+                withAnimation(.linear(duration: TopBarClickGrow.duration)) { progress = 1 }
+            }
     }
 }
 
@@ -342,6 +384,7 @@ struct TopBarHeader: View {
                     Image(systemName: "ellipsis")
                         .font(.system(size: 12, weight: .bold))
                         .foregroundStyle(Color.white.opacity(0.85))
+                        .topBarClickGrow()
                         .frame(width: circleSize, height: circleSize)
                         .background(Circle().fill(GlanceTint.more))
                         .contentShape(Circle())
@@ -370,6 +413,7 @@ struct TopBarHeader: View {
             Image(systemName: symbol)
                 .font(.system(size: 11, weight: .bold))
                 .foregroundStyle(Color.white.opacity(0.85))
+                .topBarClickGrow()
                 .frame(width: size, height: size)
                 .background(Circle().fill(GlanceTint.more))
                 .contentShape(Circle())
@@ -405,6 +449,7 @@ struct TopBarHeader: View {
                 .font(.system(size: 12, weight: .semibold))
                 .symbolRenderingMode(.monochrome)
                 .foregroundStyle(Color.white.opacity(0.78))
+                .topBarClickGrow()
                 .frame(width: width, height: GlanceTopBar.selectedPill.height)
                 .contentShape(Capsule())
         }
@@ -428,6 +473,7 @@ struct TopBarHeader: View {
                     .font(.system(size: 12.5, weight: .semibold))
                     .symbolRenderingMode(.monochrome)
                     .foregroundStyle(Color.white.opacity(selected ? 1 : 0.78))
+                    .topBarClickGrow()
                     // A fixed 13 pt slot: symbol boxes are wider than their ink, which spread the row.
                     .frame(width: GlanceTopBar.tabIcon)
                 if selected {
@@ -1037,6 +1083,7 @@ struct OutputDeviceMenu: View {
             Image(systemName: "hifispeaker.and.homepod.fill")
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(Theme.cloudSecondary)
+                .topBarClickGrow()
                 .frame(width: 30, height: 30)
                 .contentShape(Rectangle())
         }
@@ -1184,6 +1231,7 @@ private struct CalendarMonthGrid: View {
     private func navButton(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol).font(.system(size: 9.5, weight: .bold)).foregroundStyle(Theme.cloudSecondary)
+                .topBarClickGrow()
                 .frame(width: 22, height: 20).background(Capsule().fill(Color.white.opacity(0.08)))
         }
         .buttonStyle(PressableStyle())
@@ -1614,10 +1662,11 @@ struct ClipboardPage: View {
                                                 Image(systemName: snippet.pinned ? "pin.fill" : "pin")
                                                     .font(.system(size: 8.5, weight: .semibold))
                                                     .foregroundStyle(snippet.pinned ? Theme.accent : Theme.cloudQuiet)
+                                                    .topBarClickGrow()
                                                     .frame(width: 22, height: 22)
                                                     .contentShape(Rectangle())
                                             }
-                                            .buttonStyle(.plain)
+                                            .buttonStyle(PressableStyle())
                                             .accessibilityLabel(snippet.pinned ? "Unpin snippet \(snippet.trigger)" : "Pin snippet \(snippet.trigger)")
                                             Button(snippet.trigger) {
                                                 let expanded = SnippetStore.shared.expand(trigger: snippet.trigger) ?? snippet.body
@@ -1641,10 +1690,11 @@ struct ClipboardPage: View {
                                                 Image(systemName: "pencil")
                                                     .font(.system(size: 8.5, weight: .semibold))
                                                     .foregroundStyle(Theme.cloudQuiet)
+                                                    .topBarClickGrow()
                                                     .frame(width: 22, height: 22)
                                                     .contentShape(Rectangle())
                                             }
-                                            .buttonStyle(.plain)
+                                            .buttonStyle(PressableStyle())
                                             .accessibilityLabel("Edit snippet \(snippet.trigger)")
                                             Button {
                                                 SnippetStore.shared.remove(trigger: snippet.trigger)
@@ -1652,10 +1702,11 @@ struct ClipboardPage: View {
                                                 Image(systemName: "xmark")
                                                     .font(.system(size: 8, weight: .bold))
                                                     .foregroundStyle(Theme.cloudQuiet)
+                                                    .topBarClickGrow()
                                                     .frame(width: 22, height: 22)
                                                     .contentShape(Rectangle())
                                             }
-                                            .buttonStyle(.plain)
+                                            .buttonStyle(PressableStyle())
                                             .accessibilityLabel("Delete snippet \(snippet.trigger)")
                                         }
                                         .padding(.horizontal, 6)
@@ -3182,11 +3233,12 @@ struct TabEditorRow: View {
             if !isHome {
                 Button { withAnimation(TopBarStyle.pageSpring) { topBar.removeTab(tab) } } label: {
                     Image(systemName: "xmark").font(.system(size: 6.5, weight: .heavy)).foregroundStyle(Color.black)
+                        .topBarClickGrow()
                         .frame(width: 14, height: 14).background(Circle().fill(Color.white))
                         .frame(width: 18, height: 18, alignment: .topTrailing)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressableStyle())
                 .offset(x: 4, y: -4)
                 .accessibilityLabel("Remove \(tab.title)")
             }
@@ -3208,6 +3260,7 @@ struct TabEditorRow: View {
             TabAddMenu.show(topBar: topBar)
         } label: {
             Image(systemName: "plus").font(.system(size: 11, weight: .bold)).foregroundStyle(Color.white.opacity(0.85))
+                .topBarClickGrow()
                 .frame(width: 30, height: 26)
                 .background(Capsule().strokeBorder(Color.white.opacity(0.3), style: StrokeStyle(lineWidth: 1, dash: [3, 2])))
                 .contentShape(Capsule())

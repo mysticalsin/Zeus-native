@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1417",
+      "failure": "Top-bar icons had no shared click-grow: a press only shrank the whole control by 2%, so a click on a tab, Settings, Close, or More did not grow the icon, and a new tab glyph could skip the curve.",
+      "features": ["F12"],
+      "check": "portable-top-bar-click",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/TopBarClickGrowTests.swift",
+        "function": "everyIconSharesOnePeakAboveRest"
+      }
     }
   ]
 }
