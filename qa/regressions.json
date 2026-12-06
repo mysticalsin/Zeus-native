@@ -9345,6 +9345,16 @@
         "file": "Tests/ZeusCoreTests/VoiceVisualFixtureTests.swift",
         "function": "theRoadsterHookKeepsTheJumpAndOnlyScalesTheThrustArrow"
       }
+    },
+    {
+      "id": "REG-1048",
+      "failure": "A wire visualCue could store owner user, so the mark stayed after clear and cancel, and the decoder accepted an event larger than maxEventBytes.",
+      "features": ["F09"],
+      "check": "portable-voice-visual",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceVisualSceneTests.swift",
+        "function": "aWireUpsertCannotMintAUserOwnerAndAnOversizedEventIsRefused"
+      }
     }
   ]
 }

@@ -362,7 +362,10 @@ extension VoiceVisualScene {
         }
     }
 
+    /// A cue is an assistant write. Trusting `owner` from the wire would mint
+    /// `user`, and clear/cancel keep those marks. The stored owner stays the writer.
     private mutating func upsert(_ object: VoiceVisualObject) throws {
+        guard object.owner == .assistant else { throw VoiceVisualFailure.outOfRange("owner") }
         if let existing = objects[object.id] {
             if existing.owner == .user { throw VoiceVisualFailure.userEditKept }
             guard object.revision == existing.revision + 1 else { throw VoiceVisualFailure.revisionConflict }
@@ -370,7 +373,9 @@ extension VoiceVisualScene {
             guard object.revision == 1 else { throw VoiceVisualFailure.revisionConflict }
             guard objects.count < VoiceVisualLimits.maxObjects else { throw VoiceVisualFailure.oversized("objects") }
         }
-        objects[object.id] = object
+        var stored = object
+        stored.owner = .assistant
+        objects[object.id] = stored
     }
 
     private mutating func patch(id: String, expectedRevision: Int, text: String?, stroke: String?, strokeWidthPt: Double?, cornerRadiusPt: Double?, opacity: Double?) throws {
@@ -407,8 +412,9 @@ extension VoiceVisualScene {
 
 public enum VoiceVisualDecoder {
     public static func event(from json: String) throws -> VoiceVisualEvent {
-        guard let data = json.data(using: .utf8),
-              let root = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+        let data = Data(json.utf8)
+        guard data.count <= VoiceVisualLimits.maxEventBytes else { throw VoiceVisualFailure.oversized("event") }
+        guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw VoiceVisualFailure.missingField("event")
         }
         try allow(root, keys: ["v", "sessionId", "turnId", "generationId", "seq", "type", "payload"])

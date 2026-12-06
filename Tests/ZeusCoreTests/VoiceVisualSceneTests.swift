@@ -82,6 +82,35 @@ import Testing
         }
     }
 
+    @Test func aWireUpsertCannotMintAUserOwnerAndAnOversizedEventIsRefused() throws {
+        let scene = VoiceVisualScene(sessionId: "s1", turnId: "t1", generationId: "g1")
+        let minted = try VoiceVisualDecoder.event(from: ownedFrame(seq: 0, id: "sticky", revision: 1, owner: "user"))
+        #expect(throws: VoiceVisualFailure.outOfRange("owner")) {
+            try VoiceVisualSceneReducer.apply(minted, to: scene)
+        }
+        #expect(scene.objects.isEmpty)
+        let drawn = try VoiceVisualSceneReducer.apply(try VoiceVisualDecoder.event(from: cue(seq: 0, id: "frame-a")), to: scene)
+        #expect(drawn.objects["frame-a"]?.owner == .assistant)
+        let escalated = try VoiceVisualDecoder.event(from: ownedFrame(seq: 1, id: "frame-a", revision: 2, owner: "user"))
+        #expect(throws: VoiceVisualFailure.outOfRange("owner")) {
+            try VoiceVisualSceneReducer.apply(escalated, to: drawn)
+        }
+        #expect(drawn.objects["frame-a"]?.owner == .assistant)
+        let cleared = try VoiceVisualDecoder.event(from: #"{"v":1,"sessionId":"s1","turnId":"t1","generationId":"g1","seq":1,"type":"visualCue","payload":{"cueId":"c","clock":"turnAudioMs","atMs":0,"durationMs":10,"ops":[{"op":"clearScope","scope":"turn"}]}}"#)
+        let open = try VoiceVisualSceneReducer.apply(cleared, to: drawn)
+        #expect(open.objects["frame-a"] == nil)
+        #expect(throws: VoiceVisualFailure.oversized("event")) {
+            try VoiceVisualDecoder.event(from: String(repeating: "x", count: VoiceVisualLimits.maxEventBytes + 1))
+        }
+    }
+
+    private func ownedFrame(seq: Int, id: String, revision: Int, owner: String) -> String {
+        let color = "#E34242"
+        return """
+        {"v":1,"sessionId":"s1","turnId":"t1","generationId":"g1","seq":\(seq),"type":"visualCue","payload":{"cueId":"c","clock":"turnAudioMs","atMs":0,"durationMs":10,"ops":[{"op":"upsert","object":{"id":"\(id)","revision":\(revision),"owner":"\(owner)","scope":"turn","kind":"frame","anchor":{"kind":"target","targetId":"message-composer","captureRevision":7},"style":{"stroke":"\(color)","strokeWidthPt":2,"cornerRadiusPt":16}}}]}}
+        """
+    }
+
     private func cue(seq: Int, id: String) -> String {
         let color = "#E34242"
         return """
