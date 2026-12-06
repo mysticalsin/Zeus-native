@@ -814,6 +814,13 @@
       "scope": "Pointing key gesture and spoil rule, session state machine with generation tokens, bounded trace, AX to image coordinate round trips on mixed scales and negative origins, protocol v2 targetID, v3 chart axis wire additions and scene resolver, desktop card anchors, Anthropic stream envelope, ElevenLabs timestamp parsing, provider selection and error classes. Synthetic data; no capture, key tap, provider request or device acceptance."
     },
     {
+      "id": "portable-music-play-pause",
+      "kind": "portable",
+      "tier": "contract",
+      "scope": "Music bar play and pause glyph, optical nudge, hit size, and reduced-motion swap. No player, no artwork, and no device acceptance.",
+      "group": "music-play-pause"
+    },
+    {
       "id": "native-PointingHotkeyMonitorTests",
       "kind": "native-fixture",
       "tier": "native-integration",
@@ -9902,6 +9909,37 @@
             {
               "file": "Tests/ZeusAppTests/AboutPageTests.swift",
               "function": "githubLinkIsThePublicRepo"
+            }
+          ]
+        },
+        {
+          "id": "F13.music-play-pause",
+          "check": "portable-music-play-pause",
+          "acceptance": "The music bar play control is pause with no nudge while a track plays, and play with a rightward nudge of at most 2 pt while paused. The music page keeps the skip-button hit size. A home disc glyph is 40 percent of its diameter. Reduced motion swaps the glyph in place. Nothing starts a player.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/MusicPlayPauseLookTests.swift",
+              "function": "playingDrawsPauseWithNoNudge"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MusicPlayPauseLookTests.swift",
+              "function": "pausedDrawsPlayAndNudgesTheTriangleRight"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MusicPlayPauseLookTests.swift",
+              "function": "aGlyphThatCannotBeDrawnIsNotNudged"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MusicPlayPauseLookTests.swift",
+              "function": "theMusicPageKeepsTheSkipButtonHitSize"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MusicPlayPauseLookTests.swift",
+              "function": "aHomeDiscUsesFortyPercentOfItsDiameter"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MusicPlayPauseLookTests.swift",
+              "function": "reducedMotionSwapsTheGlyphInPlace"
             }
           ]
         }
