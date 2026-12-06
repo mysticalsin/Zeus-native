@@ -314,6 +314,12 @@ import Testing
         #expect(VisualCapabilityMatrix.rows.contains { $0.id == "spec-F23" && $0.status == "notStarted" })
         #expect(VisualCapabilityMatrix.protocolMergeNotes.joined(separator: " ").contains("947"))
         #expect(VisualCapabilityMatrix.protocolMergeNotes.joined(separator: " ").contains("No geometry kind was added"))
+        #expect(VisualCapabilityMatrix.standingHolds == [
+            "Soft Digests are void.",
+            "Menu-bar toolkit item 754 is not implemented.",
+        ])
+        #expect(VisualCapabilityBudgets.cueOnsetErrorSeconds == 0)
+        #expect(VisualCapabilityBudgets.staticFallbackPresentationTime == 0)
         #expect(PlaybackClockStub.note.contains("not run") || PlaybackClockStub.note.contains("not an") || PlaybackClockStub.note.contains("Live provider"))
     }
 }

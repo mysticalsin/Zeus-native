@@ -34,6 +34,34 @@ public struct VisualCapabilityRow: Equatable, Sendable {
     }
 }
 
+/// Fixture-clock budgets for the visual matrix. These are not hardware percentiles.
+public enum VisualCapabilityBudgets {
+    /// Largest absolute onset error, in seconds, between a scheduled cue and its phrase or word mark.
+    public static let cueOnsetErrorSeconds = 0.0
+    /// Static fallback shows the finished diagram at this presentation time.
+    public static let staticFallbackPresentationTime = 0.0
+}
+
+/// Measures the matrix budgets on a fixture schedule. It does not play audio.
+public enum VisualCapabilityHarness {
+    /// Largest absolute onset error for the expected cue ids. Nil when an id or a time is missing.
+    public static func maxOnsetError(_ schedule: [CueScheduleEntry], expected: [String: Double]) -> Double? {
+        guard !expected.isEmpty else { return nil }
+        var maxError = 0.0
+        for (id, onset) in expected {
+            guard onset.isFinite, let scheduled = schedule.first(where: { $0.cueID == id })?.onset, scheduled.isFinite else {
+                return nil
+            }
+            maxError = max(maxError, abs(scheduled - onset))
+        }
+        return maxError
+    }
+
+    public static func onsetWithinBudget(_ error: Double) -> Bool {
+        error.isFinite && error <= VisualCapabilityBudgets.cueOnsetErrorSeconds
+    }
+}
+
 public enum VisualCapabilityMatrix {
     /// Geometry kinds already on main. This slice adds none.
     public static let geometryKindsOnMain = [
@@ -52,6 +80,12 @@ public enum VisualCapabilityMatrix {
         "Composer Fixture B, the live overlay, and the base protocol belong to other slices.",
     ]
 
+    /// Standing holds for this slice. Soft Digests stay void. Menu-bar toolkit item 754 stays out.
+    public static let standingHolds = [
+        "Soft Digests are void.",
+        "Menu-bar toolkit item 754 is not implemented.",
+    ]
+
     public static let rows: [VisualCapabilityRow] = [
         row("spec-F12", "Point and ring stay centered and click-through, and clear without the other marks",
             "VisualPrimitiveRenderer; remove by id",
@@ -67,7 +101,7 @@ public enum VisualCapabilityMatrix {
             "VisualPathMath and VisualResize",
             "underline, path", "section13CapabilitiesAreGeneralSceneRules",
             "theBuildEventsRoundTripAndRejectABrokenPath", "ramp description",
-            "normalized path is unchanged when canvas and points scale together; a prefix that lands on a vertex does not duplicate it", "tested"),
+            "local arc-length prefix, then the transform; a non-uniform scale keeps that portion; a prefix on a vertex is not duplicated", "tested"),
         row("spec-F15", "Straight and curved arrows, arrowheads, labels, and anchored connectors",
             "VisualArrowhead; path text is a curved arrow; connector endpoints",
             "arrow, path, connector", "section13CapabilitiesAreGeneralSceneRules",
@@ -119,12 +153,12 @@ public enum VisualCapabilityMatrix {
         row("spec-F24", "Pause, seek, buffering, and cue onset on the shared clock", "FixturePlaybackClock + ExplainCueScheduler",
             "cue anchor start, end, word", "pauseSeekAndBufferingDoNotAdvanceTheFixtureClock",
             "staticFallbackLabelsEveryCueAndShowsTheFinalDiagram", "order of labels follows speech",
-            "pause and buffering hold the playhead; interrupt cancels later cues; fixture cue error is 0; not a hardware p95", "tested"),
+            "pause and buffering hold the playhead; rotation interpolates; static fallback is the finished diagram at time 0; cue onset error budget is 0 seconds; not a hardware percentile", "tested"),
         row("spec-F26", "Move, recolor, relabel, hide, add, and the larger-arrow follow-up",
             "ExplanationSceneReducer operations",
             "move, recolor, label, update, remove, create", "section13CapabilitiesAreGeneralSceneRules",
             "a user hide rejects a stale model patch", "hidden object stays in the scene and leaves the draw list",
-            "thrust length ratio 1.75; unrelated ids stay equal", "tested"),
+            "thrust length ratio 1.75; unrelated ids stay equal; several unnamed arrows are not guessed", "tested"),
         row("spec-guidance", "Scroll, hover, and click guidance that does not perform the action",
             "VisualGuidance and VisualMarkPolicy",
             "badge text; no new wire kind", "section13CapabilitiesAreGeneralSceneRules",
