@@ -1793,9 +1793,11 @@ final class VoiceTurnController {
         }
         presenter.answerFinished(token: token)
         if PostTaskStatusClear.hideCaptionWhenFinished {
-            buddy.hideCaption()
+            buddy.hideCaption(after: PostTaskStatusClear.dismissSeconds)
         }
-        if PostTaskStatusClear.shouldReturnAvatarToIdle(
+        if PostTaskStatusClear.shouldClearPlayingWithZeus(
+            alwaysOn: AvatarStatus.shared.alwaysInNotch, listening: listening, activity: .pointing
+        ) || PostTaskStatusClear.shouldReturnAvatarToIdle(
             conversationActive: wakeConversationActive, listening: listening
         ) {
             buddy.idle()
@@ -2248,12 +2250,12 @@ final class VoiceTurnController {
                                 self.speaker.speak(Self.voiced(beat.spoken), onStart: { [weak self] in
                                     self?.buddy.showCaption(beat.bolt)
                                     if isLast {
-                                        self?.buddy.hideCaption(after: 4.5)
+                                        self?.buddy.hideCaption(after: PostTaskStatusClear.dismissSeconds)
                                     }
                                 })
                             }
                         } else {
-                            self.buddy.hideCaption(after: 4.5)
+                            self.buddy.hideCaption(after: PostTaskStatusClear.dismissSeconds)
                         }
                         return nil
                     }
