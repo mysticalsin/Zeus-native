@@ -178,8 +178,25 @@ public struct InkToolMark: Equatable, Sendable, Identifiable {
         guard rx > 0.1, ry > 0.1 else { return false }
         let nx = abs(point.x - (box.minX + box.maxX) / 2) / rx
         let ny = abs(point.y - (box.minY + box.maxY) / 2) / ry
-        let band = max(0, slop) / min(rx, ry)
-        return nx + ny <= 1 + band
+        if nx + ny <= 1 { return true }
+        // The box corner sits at L1 distance 2. Keep the slop inside the gap
+        // between the diamond edge and that corner, even when the diamond is smaller than the slop.
+        let clearance = (rx * ry) / (rx * rx + ry * ry).squareRoot()
+        let allowed = min(max(0, slop), clearance * 0.85)
+        return diamondOutlineDistance(point) <= allowed
+    }
+
+    private func diamondOutlineDistance(_ point: InkToolPoint) -> Double {
+        let box = bounds
+        let midX = (box.minX + box.maxX) / 2
+        let midY = (box.minY + box.maxY) / 2
+        let corners = [
+            InkToolPoint(x: midX, y: box.minY),
+            InkToolPoint(x: box.maxX, y: midY),
+            InkToolPoint(x: midX, y: box.maxY),
+            InkToolPoint(x: box.minX, y: midY),
+        ]
+        return polylineDistance(corners + [corners[0]], to: point)
     }
 
     private func outlineDistance(_ point: InkToolPoint) -> Double {
@@ -245,6 +262,7 @@ public struct WhiteboardToolSession: Sendable {
 
     public mutating func selectTool(_ tool: WhiteboardTool) {
         cancelGesture()
+        if editingMarkID != nil { finishEditing(commit: true) }
         self.tool = tool
     }
 
@@ -336,7 +354,14 @@ public struct WhiteboardToolSession: Sendable {
         case .moving:
             let dx = point.x - anchor.x
             let dy = point.y - anchor.y
-            guard (dx * dx + dy * dy).squareRoot() >= 2 else { return }
+            if (dx * dx + dy * dy).squareRoot() < 2 {
+                if pushedThisGesture {
+                    marks = baselineMarks()
+                    if undoStack.last == marks { undoStack.removeLast() }
+                    pushedThisGesture = false
+                }
+                return
+            }
             if !pushedThisGesture {
                 pushUndo(baselineMarks())
                 pushedThisGesture = true
@@ -367,10 +392,12 @@ public struct WhiteboardToolSession: Sendable {
             commitDraft()
         case .marquee:
             if let marquee {
-                selection = marks.filter { boxesIntersect($0.bounds, marquee) }.map(\.id)
+                selection = marks.filter { selected($0, by: marquee) }.map(\.id)
             }
             self.marquee = nil
-        case .moving, .erasing, .placingText, .idle:
+        case .placingText:
+            finishEditing(commit: true)
+        case .moving, .erasing, .idle:
             break
         }
         baselines = [:]
@@ -424,6 +451,7 @@ public struct WhiteboardToolSession: Sendable {
         selection = []
         editingMarkID = nil
         draft = nil
+        removeEmptyTextMarks()
     }
 
     public mutating func redo() {
@@ -431,6 +459,9 @@ public struct WhiteboardToolSession: Sendable {
         undoStack.append(marks)
         marks = next
         selection = []
+        editingMarkID = nil
+        draft = nil
+        removeEmptyTextMarks()
     }
 
     public func renderCommands() -> [WhiteboardDrawCommand] {
@@ -540,6 +571,36 @@ public struct WhiteboardToolSession: Sendable {
 
     private func boxesIntersect(_ a: InkToolBox, _ b: InkToolBox) -> Bool {
         a.minX <= b.maxX && b.minX <= a.maxX && a.minY <= b.maxY && b.minY <= a.maxY
+    }
+
+    /// A diamond or ellipse is not selected by a click on its box corner.
+    private func selected(_ mark: InkToolMark, by marquee: InkToolBox) -> Bool {
+        guard boxesIntersect(mark.bounds, marquee) else { return false }
+        switch mark.tool {
+        case .diamond, .ellipse:
+            if marquee.width < 1, marquee.height < 1 {
+                return mark.hit(marquee.start, slop: max(6, mark.style.weight))
+            }
+            let center = InkToolPoint(
+                x: (mark.bounds.minX + mark.bounds.maxX) / 2,
+                y: (mark.bounds.minY + mark.bounds.maxY) / 2
+            )
+            return marquee.contains(center)
+        default:
+            return true
+        }
+    }
+
+    private mutating func removeEmptyTextMarks() {
+        let empty = marks.filter {
+            $0.tool == .text && $0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }.map(\.id)
+        guard !empty.isEmpty else { return }
+        marks.removeAll { empty.contains($0.id) }
+        selection.removeAll { empty.contains($0) }
+        if let editingMarkID, empty.contains(editingMarkID) {
+            self.editingMarkID = nil
+        }
     }
 }
 

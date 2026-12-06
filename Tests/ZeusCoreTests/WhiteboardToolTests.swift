@@ -76,8 +76,10 @@ struct WhiteboardToolTests {
         var text = WhiteboardToolSession(tool: .text)
         text.reduceMotion = true
         text.begin(.init(x: 16, y: 16))
+        let wroteH = text.handleKey("H")
+        let wroteI = text.handleKey("i")
         text.end(.init(x: 16, y: 16))
-        text.commitText("Hi")
+        #expect(wroteH && wroteI)
         #expect(text.marks.first?.text == "Hi")
         text.clearSelection()
         let textFrame = harness.render(text, width: width, height: height)
@@ -279,10 +281,61 @@ struct WhiteboardToolTests {
         #expect(!session.canUndo)
         session.begin(.init(x: 20, y: 20))
         session.end(.init(x: 20, y: 20))
-        session.begin(.init(x: 40, y: 40))
-        session.end(.init(x: 40, y: 40))
+        #expect(session.marks.isEmpty)
+        #expect(session.editingMarkID == nil)
+        session.selectTool(.ink)
+        let armedArrow = session.handleKey("A")
+        #expect(armedArrow)
+        #expect(session.tool == .arrow)
+        #expect(session.marks.isEmpty)
+    }
+
+    @Test func releasingThePointerDropsEmptyTextAndRedoDoesNotRestoreIt() {
+        var session = WhiteboardToolSession(tool: .text)
+        session.begin(.init(x: 16, y: 16))
+        let typed = session.handleKey("H")
+        let deleted = session.handleKey("\u{7f}")
+        #expect(typed && deleted)
+        session.undo()
+        session.redo()
+        #expect(session.marks.isEmpty)
+        #expect(session.editingMarkID == nil)
+        session.end(.init(x: 16, y: 16))
+        session.begin(.init(x: 30, y: 30))
+        let kept = session.handleKey("H")
+        #expect(kept)
+        session.end(.init(x: 30, y: 30))
         #expect(session.marks.count == 1)
-        #expect(session.marks[0].start.x == 40)
+        #expect(session.marks[0].text == "H")
+        #expect(session.editingMarkID == nil)
+    }
+
+    @Test func aSelectionDragReturnsWhenThePointerReturns() {
+        var session = WhiteboardToolSession(tool: .rect)
+        session.reduceMotion = true
+        draw(&session, from: .init(x: 10, y: 10), to: .init(x: 40, y: 30))
+        let origin = session.marks[0].start
+        session.selectTool(.selection)
+        session.begin(.init(x: 20, y: 20))
+        session.move(.init(x: 32, y: 20))
+        #expect(session.marks[0].start.x == origin.x + 12)
+        session.end(.init(x: 21, y: 20))
+        #expect(session.marks[0].start.x == origin.x)
+        #expect(session.marks[0].start.y == origin.y)
+    }
+
+    @Test func aDiamondBoxCornerDoesNotSelectTheDiamond() {
+        var session = WhiteboardToolSession(tool: .diamond)
+        session.reduceMotion = true
+        draw(&session, from: .init(x: 20, y: 20), to: .init(x: 80, y: 80))
+        session.selectTool(.selection)
+        session.begin(.init(x: 20, y: 20))
+        session.end(.init(x: 20, y: 20))
+        #expect(session.selection.isEmpty)
+        var tiny = WhiteboardToolSession(tool: .diamond)
+        tiny.reduceMotion = true
+        draw(&tiny, from: .init(x: 10, y: 10), to: .init(x: 13, y: 13))
+        #expect(!tiny.marks[0].hit(.init(x: 10, y: 10), slop: 6))
     }
 
     @Test func marqueeSelectsBothShapesAndADragMovesThem() {
