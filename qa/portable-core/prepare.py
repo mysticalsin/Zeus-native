@@ -49,6 +49,11 @@ GROUPS = {
         core("JSONValue.swift", "Present/TalkDraw.swift", "VoiceVisual/VoiceVisualScene.swift", "VoiceVisual/VoiceVisualFakeClock.swift", "VoiceVisual/VoiceVisualFixtures.swift", "VoiceVisual/VoiceVisualExplain.swift"),
         tests("VoiceVisualSceneTests", "VoiceVisualFixtureTests", "VoiceVisualExplainTests"),
     ),
+    "desk-glass": (
+        core("JSONValue.swift", "VoiceVisual/VoiceVisualScene.swift", "VoiceVisual/VoiceVisualFixtures.swift",
+             "VoiceVisual/VoiceVisualFakeClock.swift", "DeskGlass/DeskGlassBoard.swift"),
+        tests("DeskGlassBoardTests"),
+    ),
     "roadster-visuals": (
         core("Explanation/ExplanationProtocol.swift", "Explanation/ExplanationReducer.swift",
              "Explanation/ExplanationModel3D.swift", "Explanation/ExplanationModelReducer.swift",

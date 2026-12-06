@@ -722,6 +722,13 @@
       "scope": "t89u visual-scene JSON, validator, and reducer, plus a sample fake clock. No overlay, no TTS, no capture, no reference-recording parity."
     },
     {
+      "id": "portable-desk-glass",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "desk-glass",
+      "scope": "Shapes, arrows, freehand ink, and stickies on a clear buffer: click-through until a stroke travels, hollow outlines, a translucent sticky, move, resize, nudge, undo, and connectors. No AppKit panel, no Accessibility prompt, no screen capture, and no reference-recording parity."
+    },
+    {
       "id": "portable-roadster-visuals",
       "kind": "portable",
       "tier": "contract",
@@ -3509,6 +3516,77 @@
           "acceptance": "Automated native multi-display/scale/Spaces/removal traces, velocity continuity, speech-to-drawing motion and exact targets; optional physical actions remain disabled by default.",
           "cases": [],
           "id": "F09.4"
+        },
+        {
+          "id": "F09.desk-glass",
+          "check": "portable-desk-glass",
+          "acceptance": "Shapes, arrows, freehand ink, and stickies draw on a clear buffer. A full-canvas sheet is dropped. A dotted stroke keeps a gap, and a heavier stroke covers more. A diamond and a small ellipse miss the box corner. An arrow head sits off the shaft, and a sticky wash stays translucent until Reduce Transparency, which opacifies the card and leaves the glass clear. The eraser removes marks and does not paint. Empty text drops on tool change, a later click, and undo. A selection drag that returns inside two points restores the mark. Empty glass stays click-through on a local or global monitor until the pointer travels four points. Text is placed on mouse-up, and editing leaves empty glass click-through while the editor can be key. The chip sits above the Dock and stays in the accessibility map while the glass is hidden. Adopting g1 makes the next stroke g2. A passive pill does not capture. A future cue stays off the glass, and reduced motion draws the straight segment. A user stroke stays user-owned. A URL sticky, a collinear triangle, a zero-length line, and an oversized point list are refused. A selected mark moves, resizes, nudges, undoes, snaps, and a connector follows. Number shortcuts and nudge stay off while a sticky is edited, and the selection ring is not a swatch color. This does not open a panel or claim a tip-exact pass.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/DeskGlassBoardTests.swift",
+              "function": "inkToolsLeaveTheBackdropClearAndAPaperFillIsDropped"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DeskGlassBoardTests.swift",
+              "function": "aHeavyDottedStrokeKeepsAWiderGapAndAHeavierStrokeCoversMore"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DeskGlassBoardTests.swift",
+              "function": "aDiamondAndASmallEllipseMissTheBoxCorner"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DeskGlassBoardTests.swift",
+              "function": "anArrowHeadSitsOffTheShaftAndAStickyWashIsNotOpaque"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DeskGlassBoardTests.swift",
+              "function": "anEraserClearsInkAndDoesNotPaintWhite"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DeskGlassBoardTests.swift",
+              "function": "emptyTextDropsOnToolChangeLaterClickAndUndo"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DeskGlassBoardTests.swift",
+              "function": "aSelectionDragReturnsInsideTwoPoints"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DeskGlassBoardTests.swift",
+              "function": "emptyGlassStaysClickThroughUntilThePointerTravelsOnEitherMonitor"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DeskGlassBoardTests.swift",
+              "function": "textLandsOnMouseUpAndEditingLeavesEmptyGlassClickThrough"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DeskGlassBoardTests.swift",
+              "function": "theChipSitsInTheVisibleFrameAndStaysReachableWhileGlassIsHidden"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DeskGlassBoardTests.swift",
+              "function": "adoptClaimsG1AndThePillDoesNotCapture"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DeskGlassBoardTests.swift",
+              "function": "aFutureCueStaysOffTheGlassAndReducedMotionDrawsStraight"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DeskGlassBoardTests.swift",
+              "function": "aUserStrokeStaysLockedAndAURLStickyIsRefused"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DeskGlassBoardTests.swift",
+              "function": "aSelectedMarkMovesResizesNudgesUndoesAndAConnectorFollows"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DeskGlassBoardTests.swift",
+              "function": "shortcutsStayOffWhileEditingAndTheRingIsNotTheSwatch"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DeskGlassBoardTests.swift",
+              "function": "reduceTransparencyOpacifiesTheCardAndLeavesTheGlassClear"
+            }
+          ]
         },
         {
           "id": "F09.voice-visual-scene",

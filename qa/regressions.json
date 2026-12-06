@@ -9575,6 +9575,66 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-5787",
+      "failure": "Arming a glass tool captured the desktop on mouse-down, so a click that never moved stopped passing through on either monitor.",
+      "features": ["F09"],
+      "check": "portable-desk-glass",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DeskGlassBoardTests.swift",
+        "function": "emptyGlassStaysClickThroughUntilThePointerTravelsOnEitherMonitor"
+      }
+    },
+    {
+      "id": "REG-5788",
+      "failure": "A diamond or a very small ellipse treated its box corner as a hit, so selection and erase grabbed the shape from the empty corner.",
+      "features": ["F09"],
+      "check": "portable-desk-glass",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DeskGlassBoardTests.swift",
+        "function": "aDiamondAndASmallEllipseMissTheBoxCorner"
+      }
+    },
+    {
+      "id": "REG-5789",
+      "failure": "The tool chip sat in the Dock band, and hiding the glass from the pointer also hid the tool buttons from accessibility.",
+      "features": ["F09"],
+      "check": "portable-desk-glass",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DeskGlassBoardTests.swift",
+        "function": "theChipSitsInTheVisibleFrameAndStaysReachableWhileGlassIsHidden"
+      }
+    },
+    {
+      "id": "REG-5790",
+      "failure": "Adopting an existing g1 mark let the next stroke reuse that id, and a passive pill took the click.",
+      "features": ["F09"],
+      "check": "portable-desk-glass",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DeskGlassBoardTests.swift",
+        "function": "adoptClaimsG1AndThePillDoesNotCapture"
+      }
+    },
+    {
+      "id": "REG-5791",
+      "failure": "A selected mark could not move, resize, nudge, or undo, and an arrow attached to a shape stayed behind when the shape moved.",
+      "features": ["F09"],
+      "check": "portable-desk-glass",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DeskGlassBoardTests.swift",
+        "function": "aSelectedMarkMovesResizesNudgesUndoesAndAConnectorFollows"
+      }
+    },
+    {
+      "id": "REG-5792",
+      "failure": "Number shortcuts and nudge still fired while a sticky was being edited, and a white swatch was selected with a white ring.",
+      "features": ["F09"],
+      "check": "portable-desk-glass",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DeskGlassBoardTests.swift",
+        "function": "shortcutsStayOffWhileEditingAndTheRingIsNotTheSwatch"
+      }
     }
   ]
 }

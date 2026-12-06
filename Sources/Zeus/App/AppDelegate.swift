@@ -183,6 +183,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         CaptureEditorController.shared.closeEditor()
         CaptureEditorController.shared.stopScrollingCapture()
         CaptureEditorController.shared.closeAllPinned()
+        DeskGlassOverlay.shared.hide()
         MediaToolsController.shared.close()
         MaintenanceController.shared.closeWindow()
         MaintenanceController.shared.syncCleanerReminder(topBar: nil)
@@ -1750,6 +1751,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(withTitle: "Play Demo", action: #selector(playDemoFromMenu), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Chat with ZEUS…", action: #selector(openChatFromMenu), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Teleprompter Window", action: #selector(openPrompterFromMenu), keyEquivalent: "").target = self
+        if on(.panelUI) {
+            menu.addItem(withTitle: "Draw on the glass", action: #selector(toggleDeskGlassFromMenu), keyEquivalent: "").target = self
+        }
         // menuBarAppSwitcher: visible apps the user can bring forward. Left click stays the Zeus panel.
         if let menuBarAppSwitcher {
             menu.addItem(.separator())
@@ -1817,6 +1821,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func openPrompterFromMenu() {
         guard on(.teleprompter) else { return }
         PrompterHub.shared.toggle()
+    }
+    @objc private func toggleDeskGlassFromMenu() {
+        guard on(.panelUI) else { return }
+        DeskGlassOverlay.shared.toggle()
     }
     @objc private func stopSpeakingFromMenu() { pointing?.interrupt(); explanation?.stop(); voice?.stopSpeaking() }
     @objc private func openSettingsFromMenu() { showSettings() }
