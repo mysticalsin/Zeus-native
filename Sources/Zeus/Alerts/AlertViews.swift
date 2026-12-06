@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import ZeusCore
 
-/// The alert under the notch speaks Open, Snooze, Clear, and Reply when you point at it.
+/// The alert under the notch speaks Open, Snooze, Clear, Reply, and Accept when you point at it.
 /// Titles stay unspoken. Nothing is opened, replied to, or cleared.
 enum NotchAlertVoice {
     @MainActor static var speakAlert: () -> Void = {}
@@ -73,7 +73,8 @@ private struct CollapseIntoNotch: ViewModifier {
 struct AlertCapsule: View {
     static let width: CGFloat = 360
     static let restHeight: CGFloat = 64
-    static let actionHeight: CGFloat = 104
+    /// Full card: the secondary actions, then Accept on its own row.
+    static let actionHeight: CGFloat = 140
     static let notchWidth: CGFloat = 185
     static let notchHeight: CGFloat = 32
 
@@ -120,6 +121,7 @@ struct AlertCapsule: View {
             }
             if showActions {
                 actionRow.transition(.opacity)
+                acceptRow.transition(.opacity)
             }
         }
         .padding(.horizontal, 14)
@@ -144,6 +146,7 @@ struct AlertCapsule: View {
         .accessibilityHint("Opens the app.")
         .accessibilityAction { actions.open(item.id) }
         .accessibilityAction(named: "Open") { actions.open(item.id) }
+        .accessibilityAction(named: "Accept") { actions.accept(item.id) }
         .accessibilityAction(named: "Snooze for 10 minutes") { actions.snooze(item.id) }
         .accessibilityAction(named: "Clear") { actions.dismiss(item.id) }
         .accessibilityAction(.escape) { actions.dismiss(item.id) }
@@ -178,6 +181,15 @@ struct AlertCapsule: View {
                 .keyboardShortcut(.cancelAction)
             Spacer(minLength: 0)
         }
+    }
+
+    /// Full card only. Accept is the only control on this row, under Reply, Open, Snooze, and Clear.
+    private var acceptRow: some View {
+        HStack(spacing: 0) {
+            Spacer(minLength: 0)
+            AlertActionButton(title: "Accept", symbol: "checkmark", tint: accent) { actions.accept(item.id) }
+        }
+        .frame(height: ApprovalHiddenDetailCard.acceptRowHeight)
     }
 
     /// A conic gradient in the app accent rotates once around the card, masked to a 1.5 pt border and fading out.
@@ -224,6 +236,8 @@ struct AlertActions {
     var reply: (String) -> Void = { _ in }
     var dismiss: (String) -> Void = { _ in }
     var snooze: (String) -> Void = { _ in }
+    /// Acknowledge the alert and take it down. It does not open the app.
+    var accept: (String) -> Void = { _ in }
 }
 
 struct AlertActionButton: View {

@@ -236,10 +236,14 @@ final class ApprovalDetail {
     /// Extra height the card needs, so the notch window grows to fit.
     var height: CGFloat {
         switch kind {
-        case .plan: 150 + 40
+        case .plan:
+            return 150 + 40 + ApprovalHiddenDetailCard.acceptOwnRowExtra
         case .questions(let questions):
-            min(questions.reduce(0) { $0 + 22 + CGFloat($1.options.count) * 30 } + 40, 300)
-        case .diff(let diff): 24 + CGFloat(diff.lines.count) * 15 + (diff.hiddenLines > 0 ? 14 : 0)
+            // The list stays under the cap so Accept, on its own row, still fits the notch window.
+            let list = questions.reduce(CGFloat(0)) { $0 + 22 + CGFloat($1.options.count) * 30 }
+            return min(list, 220) + 40 + ApprovalHiddenDetailCard.acceptOwnRowExtra
+        case .diff(let diff):
+            return 24 + CGFloat(diff.lines.count) * 15 + (diff.hiddenLines > 0 ? 14 : 0)
         }
     }
 
@@ -304,9 +308,13 @@ struct ApprovalDetailView: View {
                     resolve(.deny)
                 }
                 .accessibilityHint("Sends the plan back to \(agent) to keep working on it.")
+            }
+            HStack(spacing: 0) {
+                Spacer(minLength: 0)
                 CardButton(title: "Approve Plan", tint: Theme.leaf, filled: true) { resolve(.allow) }
                     .accessibilityHint("Lets \(agent) start on this plan.")
             }
+            .frame(minHeight: ApprovalHiddenDetailCard.acceptRowHeight)
         }
     }
 
@@ -327,15 +335,19 @@ struct ApprovalDetailView: View {
                     }
                 }
             }
-            .frame(maxHeight: 250)
+            .frame(maxHeight: 220)
             HStack(spacing: 8) {
                 terminalButton(title: "Answer in Terminal")
                 Spacer()
-                if questions.count > 1 || questions.contains(where: \.multiSelect) {
+            }
+            if questions.count > 1 || questions.contains(where: \.multiSelect) {
+                HStack(spacing: 0) {
+                    Spacer(minLength: 0)
                     CardButton(title: "Send Answers", tint: Theme.accent, filled: true) { detail.answer(resolve) }
                         .disabled(!detail.isComplete(questions))
                         .opacity(detail.isComplete(questions) ? 1 : 0.5)
                 }
+                .frame(minHeight: ApprovalHiddenDetailCard.acceptRowHeight)
             }
         }
     }
