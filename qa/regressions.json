@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1151",
+      "failure": "Drawings followed the wall clock or only onStart, so a phrase or word boundary did not move the sample playhead and a stale cue could survive pause, seek, or barge-in.",
+      "features": ["F11"],
+      "check": "portable-speech-cues",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/SpeechBoundaryPlayheadTests.swift",
+        "function": "providerAlignmentAdvancesThePlayheadAheadOfSampleCounts"
+      }
     }
   ]
 }

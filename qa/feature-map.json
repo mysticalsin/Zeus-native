@@ -45,6 +45,13 @@
       "group": "explain-showcase"
     },
     {
+      "id": "portable-speech-cues",
+      "kind": "portable",
+      "tier": "contract",
+      "scope": "Phrase and word boundaries advance a fake playback clock. Provider alignment wins, then sample counts, then a labeled best-effort boundary, then a static fallback. No audio device, display, or live speech provider.",
+      "group": "speech-cues"
+    },
+    {
       "id": "portable-recordly-geometry",
       "kind": "portable",
       "tier": "contract",
@@ -7023,6 +7030,53 @@
             {
               "file": "Tests/ZeusAppTests/SpeechInputRecoveryTests.swift",
               "function": "aMissingConverterForADifferentFormatEndsTheTurnInsteadOfFeedingTheWrongFormat"
+            }
+          ]
+        },
+        {
+          "id": "F11.speech-boundary-clock",
+          "check": "portable-speech-cues",
+          "acceptance": "Phrase and word boundaries advance the sample playhead. Provider alignment wins over sample counts, a bare callback is labeled best-effort, and missing timing is a static fallback that does not move the playhead. Pause, seek, rate, buffering, and barge-in reject a stale boundary. Live speech-to-cue error is not measured here.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/SpeechBoundaryPlayheadTests.swift",
+              "function": "providerAlignmentAdvancesThePlayheadAheadOfSampleCounts"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SpeechBoundaryPlayheadTests.swift",
+              "function": "sampleCountsAdvanceWhenTheProviderHasNoAlignment"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SpeechBoundaryPlayheadTests.swift",
+              "function": "aBestEffortBoundaryIsLabeledAndDoesNotPretendToBeAlignment"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SpeechBoundaryPlayheadTests.swift",
+              "function": "missingTimingUsesAStaticFallbackAndDoesNotMoveThePlayhead"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SpeechBoundaryPlayheadTests.swift",
+              "function": "aMissingWordMarkDoesNotInventATime"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SpeechBoundaryPlayheadTests.swift",
+              "function": "pauseRejectsABoundaryAndKeepsThePlayhead"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SpeechBoundaryPlayheadTests.swift",
+              "function": "seekDropsCuesAfterThePlayheadAndRejectsAStaleBoundary"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SpeechBoundaryPlayheadTests.swift",
+              "function": "rateChangeDoesNotMoveThePlayheadOrCueTimes"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SpeechBoundaryPlayheadTests.swift",
+              "function": "bufferingHoldsThePlayheadAndSkipsCuesPastAudibleAudio"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SpeechBoundaryPlayheadTests.swift",
+              "function": "bargeInRejectsAStaleBoundaryAndDropsTurnCues"
             }
           ]
         },

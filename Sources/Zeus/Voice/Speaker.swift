@@ -9,10 +9,31 @@ protocol LineSpeaking: AnyObject {
     var engineDescription: String { get }
     func speak(_ text: String, onStart: (@MainActor () -> Void)?)
     func stop()
+    /// A new input turn. Stop or duck follows `Speaker.bargeInChoice`. Fakes stop.
+    func bargeInFromUser()
+    /// Menu stop. Ends this generation and does not open another. Fakes stop.
+    func cancelSpeechCues()
+    /// The latest sample-clock frame. It does not read the wall clock.
+    func sampleSpeechCues() -> CueFrame
+    /// Arms phrase cues for the sentences this explain will speak.
+    func armExplainCues(_ lines: [ExplainLine])
+    func pauseSpeechCues()
+    func resumeSpeechCues()
+    func seekSpeechCues(to mediaTime: Double) -> CueFrame
+    /// True when drawings must follow `sampleSpeechCues` instead of a wall clock.
+    var drivesSpeechClock: Bool { get }
 }
 
 extension LineSpeaking {
     func speak(_ text: String) { speak(text, onStart: nil) }
+    func bargeInFromUser() { stop() }
+    func cancelSpeechCues() { stop() }
+    func sampleSpeechCues() -> CueFrame { .idle }
+    func armExplainCues(_ lines: [ExplainLine]) {}
+    func pauseSpeechCues() {}
+    func resumeSpeechCues() {}
+    func seekSpeechCues(to mediaTime: Double) -> CueFrame { .idle }
+    var drivesSpeechClock: Bool { false }
 }
 
 /// Speaks reply sentences. `UltronEngineRouter` picks the engine (ElevenLabs, OpenAI, Kokoro, then the
@@ -41,6 +62,17 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
     private let synthesizer = AVSpeechSynthesizer()
     private let voice: AVSpeechSynthesisVoice?
     private let chain = UltronAudioChain()
+    /// Phrase and word boundaries advance this clock. `onStart` does not.
+    let speechCues = SpeechCueSession()
+    /// Stop is the default. Duck keeps the player running at `SpeechBargeInDecision.duckFraction`.
+    var bargeInChoice: BargeInPolicy = .stop
+    private var spokenPhraseCount = 0
+    private var activePhraseID = ""
+    private var phraseStartFrame = 0
+    private var phraseEndFrames: [String: Int] = [:]
+    private var boundaryTurn = SpeechBoundaryTurn(generation: .idle, epoch: 0)
+    private let markerLog = SpeechMarkerLog()
+    private var markerBytesPerFrame = 0
     private var queue: [(text: String, onStart: (@MainActor () -> Void)?)] = []
     /// Fires when the line now being spoken starts to play; cleared after it fires, so it runs once per line.
     private var lineOnStart: (@MainActor () -> Void)?
@@ -77,6 +109,11 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
 
     init(languageCode: String) {
         voice = Self.bestVoice(for: languageCode)
+        chain.onHeardSample = { [weak self] frames, rate, epoch, bytesPerFrame in
+            guard let self, epoch == self.chain.heardEpoch else { return }
+            self.markerBytesPerFrame = bytesPerFrame
+            self.applyHeard(completedFrames: frames, sampleRate: rate)
+        }
         talkKeyObserver = NotificationCenter.default.addObserver(forName: Self.talkKeyPressed, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.prewarm() }
         }
@@ -131,7 +168,8 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
             while let self, !Task.isCancelled {
                 if ProviderSentencePump.canDequeue(queueEmpty: self.queue.isEmpty, providerPlaying: ProviderPlaybackGate.shared.isPlaying) {
                     let line = self.queue.removeFirst()
-                    _ = await self.speakLine(line.text, onStart: line.onStart)
+                    let played = await self.speakLine(line.text, onStart: line.onStart)
+                    if played == nil { _ = self.speechCues.useStaticFallback() }
                 } else if ProviderSentencePump.holds(chainPlaying: self.chain.isPlaying, systemRendering: self.systemRendering, providerPlaying: ProviderPlaybackGate.shared.isPlaying) {
                     try? await Task.sleep(for: .milliseconds(40))
                 } else {
@@ -198,6 +236,71 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
     }
 
     func stop() {
+        haltAudio()
+        _ = speechCues.bargeIn(policy: .stop)
+        rememberBoundaryTurn()
+        endAnswer()
+    }
+
+    func bargeInFromUser() {
+        speechCues.reducedMotion = Motion.reduced
+        let decision = SpeechBargeInDecision.decide(bargeInChoice)
+        if decision.stopsPlayback {
+            stop()
+            return
+        }
+        if let fraction = decision.duckFraction {
+            chain.duckPlayback(fraction: fraction)
+        }
+        chain.invalidateHeardSamples()
+        _ = speechCues.bargeIn(policy: .duck)
+        rememberBoundaryTurn()
+        endAnswer()
+    }
+
+    func cancelSpeechCues() {
+        haltAudio()
+        _ = speechCues.cancel()
+        boundaryTurn = SpeechBoundaryTurn(generation: .idle, epoch: speechCues.boundaryEpoch)
+        activePhraseID = ""
+        spokenPhraseCount = 0
+        endAnswer()
+    }
+
+    func sampleSpeechCues() -> CueFrame {
+        speechCues.reducedMotion = Motion.reduced
+        return speechCues.sample()
+    }
+
+    func armExplainCues(_ lines: [ExplainLine]) {
+        speechCues.armExplain(lines)
+        rememberBoundaryTurn()
+    }
+
+    func pauseSpeechCues() {
+        chain.invalidateHeardSamples()
+        chain.pausePlayback()
+        _ = speechCues.pause()
+        rememberBoundaryTurn()
+    }
+
+    func resumeSpeechCues() {
+        _ = speechCues.resume()
+        chain.resumePlayback()
+    }
+
+    @discardableResult
+    func seekSpeechCues(to mediaTime: Double) -> CueFrame {
+        chain.invalidateHeardSamples()
+        chain.pausePlayback()
+        let frame = speechCues.seek(to: mediaTime)
+        rememberBoundaryTurn()
+        return frame
+    }
+
+    var drivesSpeechClock: Bool { true }
+
+    private func haltAudio() {
         queue.removeAll()
         // Cancel the in-flight provider utterance before the pump task resumes and plays it.
         PluginVoiceBridge.cancelSpeaking()
@@ -210,7 +313,14 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
         synthesizer.stopSpeaking(at: .immediate)
         PluginAudioPlay.stop()
         systemRendering = false
-        endAnswer()
+        activePhraseID = ""
+        spokenPhraseCount = 0
+        phraseEndFrames.removeAll()
+        markerLog.reset()
+    }
+
+    private func rememberBoundaryTurn() {
+        boundaryTurn = SpeechBoundaryTurn(generation: speechCues.generation, epoch: speechCues.boundaryEpoch)
     }
 
     // MARK: Choosing and playing
@@ -220,6 +330,7 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
         let settings = VoiceSettings.shared
         lineOnStart = onStart
         lineBase = chain.ledger.scheduled
+        beginPhrase()
         defer { lineOnStart = nil }
         if let attemptOverride {
             guard let voiceName = await attemptOverride(text) else { return nil }
@@ -406,9 +517,56 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
     }
 
     func markAudioReady() {
+        notePhraseStart()
         armLineStart()
         if audioReadyAt == nil { audioReadyAt = Date() }
         VoiceLatency.shared.mark(.firstAudio)
+    }
+
+    /// The line has audio. The playhead moves from alignment or sample counts, not from `Date()`.
+    /// A start with neither is a labeled best-effort boundary at the current sample playhead.
+    private func notePhraseStart() {
+        if chain.completedFrames > phraseStartFrame {
+            applyHeard(completedFrames: chain.completedFrames, sampleRate: chain.outputSampleRate)
+            return
+        }
+        guard boundaryTurn.generation == speechCues.generation, boundaryTurn.epoch == speechCues.boundaryEpoch else { return }
+        let report = SpeechBoundaryReport(phraseID: activePhraseID, edge: .start, generation: boundaryTurn.generation,
+                                           epoch: boundaryTurn.epoch, boundaryHint: speechCues.clock.sample.playhead)
+        _ = speechCues.advancePlayhead(report)
+    }
+
+    private func beginPhrase() {
+        let scheduled = chain.scheduledFrames
+        if !activePhraseID.isEmpty {
+            phraseEndFrames[activePhraseID] = max(0, scheduled - phraseStartFrame)
+        }
+        if speechCues.generation == .idle || boundaryTurn.generation != speechCues.generation || boundaryTurn.epoch != speechCues.boundaryEpoch {
+            boundaryTurn = speechCues.openForBoundaries()
+        }
+        phraseStartFrame = scheduled
+        spokenPhraseCount += 1
+        activePhraseID = speechCues.takeLivePhraseID(fallback: spokenPhraseCount)
+        markerLog.reset()
+        markerBytesPerFrame = 0
+    }
+
+    private func applyHeard(completedFrames: Int, sampleRate: Double) {
+        guard !activePhraseID.isEmpty else { return }
+        guard boundaryTurn.generation == speechCues.generation, boundaryTurn.epoch == speechCues.boundaryEpoch else { return }
+        guard completedFrames >= phraseStartFrame, sampleRate > 0 else { return }
+        let shift = Double(phraseStartFrame) / sampleRate
+        let marks = markerLog.wordMarks(bytesPerFrame: markerBytesPerFrame, sampleRate: sampleRate, shift: shift)
+        let phraseFrames = max(0, completedFrames - phraseStartFrame)
+        if !marks.isEmpty {
+            speechCues.installAlignment(phraseID: activePhraseID, marks: marks, sampleStart: phraseStartFrame,
+                                         sampleCount: max(phraseFrames, 1), sampleRate: sampleRate)
+        }
+        let end = phraseEndFrames[activePhraseID].map { phraseStartFrame + $0 }
+        let report = SpeechOutputBoundaries.report(phraseID: activePhraseID, edge: .end, generation: boundaryTurn.generation,
+                                                    epoch: boundaryTurn.epoch, wordMarks: marks, heardFrames: completedFrames,
+                                                    sampleRate: sampleRate, phraseEndFrames: end, boundaryHint: nil)
+        _ = speechCues.advancePlayhead(report)
     }
 
     /// One `engine=... voice=... reason=...` line in voice.log for the reply that is actually spoken.
@@ -918,8 +1076,10 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
         }
         let (stream, continuation) = AsyncStream<SystemVoiceRender.Box>.makeStream()
         systemRendering = true
+        let markers = markerLog
         SystemVoiceRender.render(utterance(), with: synthesizer,
-                                 deliver: { continuation.yield($0) }, finished: { continuation.finish() })
+                                 deliver: { continuation.yield($0) }, finished: { continuation.finish() },
+                                 mark: { markers.add($0) })
         var gotAudio = false
         let watchdog = Task { @MainActor in
             try? await Task.sleep(for: .seconds(3))
@@ -934,6 +1094,9 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
         }
         watchdog.cancel()
         systemRendering = false
+        if gotAudio {
+            applyHeard(completedFrames: chain.completedFrames, sampleRate: chain.outputSampleRate)
+        }
         if !gotAudio, !Task.isCancelled {
             // The effect engine holds the output. Release it before the Mac voice speaks,
             // or the direct utterance is silent.
