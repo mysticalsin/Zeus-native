@@ -78,12 +78,22 @@ final class NotchModel {
 
         /// Everything the card grows by beyond the plain one-line layout.
         /// Privacy-hidden plan/question cards stay compact (Accept/Deny only).
+        /// A command card adds room for the wrapped message and a separate Approve/Deny row.
         @MainActor var extraHeight: CGFloat {
-            ApprovalHiddenDetailCard.extraHeight(
-                detailsHidden: MeetingState.hideDetails,
-                hasOwnActions: detail?.hasOwnActions == true,
+            let hidden = MeetingState.hideDetails
+            let own = detail?.hasOwnActions == true
+            let base = ApprovalHiddenDetailCard.extraHeight(
+                detailsHidden: hidden,
+                hasOwnActions: own,
                 detailHeight: detail?.height ?? 0,
                 previewHeight: previewHeight)
+            if ApprovalHiddenDetailCard.showsAcceptWithDeny(detailsHidden: hidden, hasOwnActions: own) {
+                return base
+            }
+            if Self.isChangePreview(command) && !hidden { return base }
+            let body = AgentPeekCardLayout.approvalBody(
+                command: CommandDisplay.plain(command), detailsHidden: hidden, inMeeting: MeetingState.active, offersAccept: false)
+            return base + AgentPeekCardLayout.stackedCommandExtra(text: body)
         }
     }
 
