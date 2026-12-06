@@ -8062,6 +8062,10 @@
             {
               "file": "Tests/ZeusCoreTests/ScribeMuteReadSchedulerTests.swift",
               "function": "blockedReadersCannotKeepStaleEvidenceFreshOrLetLateUnmutedReplaceNewerMute"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AlertSurfaceFitTests.swift",
+              "function": "anIdlePillAlertSitsOnTheDrawnBodyAndARowIconFillsTheGap"
             }
           ]
         },

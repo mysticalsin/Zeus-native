@@ -74,21 +74,25 @@ struct AlertGroupStack: View {
         let accent = AppIconCache.shared.entry(for: group.appID).accent
         VStack(spacing: 0) {
             Button(action: toggle) {
-                HStack(spacing: 8) {
-                    AlertAppIcon(bundleID: group.appID, size: 22)
-                    Text(group.appName).font(TopBarStyle.label(11.5, .semibold)).foregroundStyle(Theme.cloudPrimary).lineLimit(1)
+                HStack(spacing: AlertSurfaceFit.rowGap) {
+                    AlertAppIcon(bundleID: group.appID, size: AlertSurfaceFit.rowIcon)
+                    Text(group.appName).font(TopBarStyle.label(11.5, .semibold)).foregroundStyle(Theme.cloudPrimary)
+                        .lineLimit(1).truncationMode(.tail).frame(minWidth: 0).layoutPriority(1)
                     Text("\(group.items.count)").font(TopBarStyle.label(10, .semibold).monospacedDigit())
                         .foregroundStyle(Theme.cloudPrimary)
                         .padding(.horizontal, 6).padding(.vertical, 1)
                         .background(Capsule().fill(accent.opacity(0.28)))
+                        .fixedSize()
                     if !expanded, let first = group.items.first {
-                        Text(Self.line(first)).font(TopBarStyle.label(10.5)).foregroundStyle(Theme.cloudQuiet).lineLimit(1)
+                        Text(Self.line(first)).font(TopBarStyle.label(10.5)).foregroundStyle(Theme.cloudQuiet)
+                            .lineLimit(1).truncationMode(.tail).frame(minWidth: 0).layoutPriority(-1)
                     }
                     Spacer(minLength: 6)
                     Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.cloudQuiet)
                         .rotationEffect(.degrees(expanded ? 90 : 0))
+                        .fixedSize()
                 }
-                .padding(.horizontal, 10).frame(minHeight: 34)
+                .padding(.horizontal, AlertSurfaceFit.rowInset).frame(minHeight: 34)
                 .contentShape(Rectangle())
             }
             .buttonStyle(PressableStyle())
@@ -125,22 +129,26 @@ struct AlertRow: View {
     var body: some View {
         let detail = [item.subtitle, item.body].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " \u{00B7} ")
         let title = item.title.isEmpty ? notifications.appName(item.app) : item.title
-        HStack(spacing: 8) {
+        HStack(spacing: AlertSurfaceFit.rowGap) {
+            AlertAppIcon(bundleID: item.app, size: AlertSurfaceFit.rowIcon)
             VStack(alignment: .leading, spacing: 1) {
-                Text(title).font(TopBarStyle.label(11.5, .medium)).foregroundStyle(Theme.cloudPrimary).lineLimit(1)
+                Text(title).font(TopBarStyle.label(11.5, .medium)).foregroundStyle(Theme.cloudPrimary)
+                    .lineLimit(1).truncationMode(.tail)
                 if !detail.isEmpty {
-                    Text(detail).font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudQuiet).lineLimit(1)
+                    Text(detail).font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudQuiet)
+                        .lineLimit(1).truncationMode(.tail)
                 }
             }
-            Spacer(minLength: 6)
+            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+            AlertRelativeTimeText(date: item.date)
             if hovered {
                 AlertActionButton(title: "Open", symbol: "arrow.up.forward.app.fill", tint: nil) { notifications.openApp(item.app) }
+                    .fixedSize(horizontal: true, vertical: false)
                 AlertActionButton(title: "Clear", symbol: "xmark", tint: nil) { withAnimation { notifications.clear(item.id) } }
-            } else {
-                AlertRelativeTimeText(date: item.date)
+                    .fixedSize(horizontal: true, vertical: false)
             }
         }
-        .padding(.leading, 40).padding(.trailing, 8)
+        .padding(.horizontal, AlertSurfaceFit.rowInset)
         .frame(minHeight: 32)
         .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.white.opacity(hovered ? 0.08 : 0)))
         .contentShape(Rectangle())
@@ -153,6 +161,10 @@ struct AlertRow: View {
                 withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { drag = 0 }
             })
         .onTapGesture { notifications.openApp(item.app) }
+        .contextMenu {
+            Button("Open") { notifications.openApp(item.app) }
+            Button("Clear") { withAnimation { notifications.clear(item.id) } }
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(title). \(detail). \(AlertRelativeTime.text(from: item.date, now: Date()))")
         .accessibilityAddTraits(.isButton)
@@ -168,7 +180,7 @@ private struct AlertRelativeTimeText: View {
     var body: some View {
         Text(AlertRelativeTime.text(from: date, now: Date()))
             .font(TopBarStyle.label(10, .medium).monospacedDigit()).foregroundStyle(Theme.cloudQuiet)
-            .frame(minWidth: 34, alignment: .trailing)
+            .frame(minWidth: AlertSurfaceFit.timeColumn, alignment: .trailing)
     }
 }
 
