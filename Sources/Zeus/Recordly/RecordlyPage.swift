@@ -131,7 +131,7 @@ struct RecordlyPage: View {
                         case .savedEditor:
                             RecordlyEditor(recordly: recordly).transition(.opacity)
                         case .capture:
-                            RecordlyCapture(recordly: recordly, topBar: topBar, navigation: $recordNavigation).transition(.opacity)
+                            RecordlyCapture(recordly: recordly, topBar: topBar, navigation: $recordNavigation, editorOpen: isEditor).transition(.opacity)
                         }
                     }
                     .padding(CardFinish.inset)
@@ -239,6 +239,8 @@ private struct RecordlyCapture: View {
     let recordly: RecordlyController
     let topBar: TopBarModel
     @Binding var navigation: RecordlyRecordNavigation
+    /// True while the saved editor is open, including during the fade that still has this screen in the tree.
+    let editorOpen: Bool
     /// The staggered entrance plays once, when the page opens, not again after Back.
     @State private var entranceDone = TopBarStyle.isSnapshot
     private var reduceMotion: Bool { Motion.reduced }
@@ -263,6 +265,7 @@ private struct RecordlyCapture: View {
         .animation(RecordlyPush.motion(reduceMotion: reduceMotion), value: navigation)
         .onChange(of: detailSourceAvailable) { reconcile() }
         .onChange(of: recordly.canChooseSource) { reconcile() }
+        .onChange(of: editorOpen) { reconcile() }
         .onAppear { WindowButtonVoice.detailOpen = navigation.detailSource != nil }
         .onDisappear { WindowButtonVoice.detailOpen = false }
         .onChange(of: navigation.detailSource != nil) { WindowButtonVoice.detailOpen = navigation.detailSource != nil }
@@ -273,7 +276,7 @@ private struct RecordlyCapture: View {
     }
 
     private func reconcile() {
-        navigation.reconcile(sourceAvailable: detailSourceAvailable, capturing: !recordly.canChooseSource, editor: false)
+        navigation.reconcile(sourceAvailable: detailSourceAvailable, capturing: !recordly.canChooseSource, editor: editorOpen)
     }
 
     private func click(_ intent: RecordlySourceSelection.SelectionIntent, count: Int) {
@@ -491,7 +494,7 @@ private struct RecordlySideColumn: View {
             RecordlyControlRow(recordly: recordly, topBar: topBar, entrance: entrance)
         }
         .animation(reduceMotion ? .easeInOut(duration: Motion.crossfadeDuration) : .easeInOut(duration: 0.25),
-                   value: recordly.showsRunning)
+                   value: recordly.showsFeedback)
     }
 }
 

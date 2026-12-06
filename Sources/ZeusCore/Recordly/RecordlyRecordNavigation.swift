@@ -121,7 +121,7 @@ public enum RecordlyRecordLayout {
     public static let optionsHeight: CGFloat = 58
     public static let noticeHeight: CGFloat = 28
     public static let controlHeight: CGFloat = 58
-    /// The live capsule that replaces options and notices while capturing.
+    /// The live capsule that replaces options and notices while starting, recording, or saving.
     public static let liveCapsuleHeight: CGFloat = 100
     public static let stagePadding: CGFloat = 10
     public static let windowTileMinWidth: CGFloat = 150
@@ -174,7 +174,7 @@ public enum RecordlyCaptureChrome {
     public enum Column: Equatable, Sendable {
         /// Options and the notice slot.
         case setup
-        /// Live capsule: dot, timer and meters.
+        /// Live capsule. Starting and Saving stay quiet. Recording adds the red dot, timer, and meters.
         case feedback
     }
 
@@ -256,5 +256,21 @@ public enum RecordlyCaptureChrome {
         case .recording: .stop
         case .stopping: .ignore
         }
+    }
+}
+
+/// Red recording treatment versus the live capsule.
+///
+/// Starting shows the capsule and stays quiet: no red frame, no red dot, no meters.
+/// The red treatment is a recording that is running, or a save that follows one that started.
+/// A save that never started stays quiet, the same as Starting.
+public enum RecordlyRunningTreatment {
+    public static func showsRunning(recording: Bool, stoppingAfterStart: Bool) -> Bool {
+        recording || stoppingAfterStart
+    }
+
+    /// Starting, recording, and saving. The countdown and idle keep the options.
+    public static func showsFeedback(starting: Bool, recording: Bool, stopping: Bool) -> Bool {
+        starting || recording || stopping
     }
 }

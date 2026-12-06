@@ -3192,7 +3192,7 @@
         {
           "id": "F08.capture-chrome",
           "check": "native-ZeusCoreTests",
-          "acceptance": "Record start, stop and saving stay distinct. While a capture is running the live capsule replaces the options, and a saved clip opens the editor and returns source navigation to the grid. The control stays in the side column. No capture, microphone or window.",
+          "acceptance": "Record start, stop and saving stay distinct. Starting shows the live capsule without the red frame or meters. While a capture is running the live capsule replaces the options, and a saved clip opens the editor and returns source navigation to the grid even while the capture screen is still in the fade. The control stays in the side column. No capture, microphone or window.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/RecordlyRecordNavigationTests.swift",
@@ -3205,6 +3205,14 @@
             {
               "file": "Tests/ZeusCoreTests/RecordlyRecordNavigationTests.swift",
               "function": "aSavedClipOpensTheEditorAndReturnsToTheGrid"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/RecordlyRecordNavigationTests.swift",
+              "function": "theEditorClosesDetailEvenWhileCaptureLooksInFlight"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/RecordlyVisualsTests.swift",
+              "function": "startingShowsTheCapsuleWithoutTheRedTreatment"
             }
           ]
         },

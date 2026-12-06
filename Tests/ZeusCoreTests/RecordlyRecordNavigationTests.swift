@@ -182,6 +182,16 @@ struct RecordlyRecordNavigationTests {
         #expect(RecordlyCaptureChrome.controlIdentifier == "record.capture")
     }
 
+    @Test func theEditorClosesDetailEvenWhileCaptureLooksInFlight() {
+        var navigation = RecordlyRecordNavigation()
+        navigation.open(display)
+        navigation.reconcile(sourceAvailable: true, capturing: true, editor: true)
+        #expect(navigation.screen == .grid)
+        navigation.open(window)
+        navigation.reconcile(sourceAvailable: false, capturing: true, editor: true)
+        #expect(navigation.screen == .grid)
+    }
+
     @Test func aSavedClipOpensTheEditorAndReturnsToTheGrid() {
         #expect(RecordlyCaptureChrome.result(editorOpen: false) == .capture)
         #expect(RecordlyCaptureChrome.result(editorOpen: true) == .savedEditor)

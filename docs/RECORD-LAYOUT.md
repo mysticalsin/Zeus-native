@@ -24,7 +24,8 @@ or a double click on a window, opens a setup screen of its own.
                       flexible                                   264
 ```
 
-While recording, the options and notice slot are replaced by the live capsule (dot, timer, meters).
+While starting, recording, or saving, the options and notice slot are replaced by the live capsule.
+Starting and saving stay quiet. Recording adds the red dot, the red timer, and the meters.
 The capture control stays in the same place in every state.
 
 ## Detail screen (a display click, or a window double click)
@@ -49,7 +50,9 @@ The capture control stays in the same place in every state.
 | idle | tiles selectable, options live | same options, Record enabled when allowed |
 | no Screen Recording | header pill with "Open Screen Recording settings" | same pill in the notice slot |
 | countdown | stage dims, 3 2 1 numeral, ring around the control, Esc cancels | same, over the preview |
-| starting / recording / stopping | live frame on the stage, live capsule replaces options | live frame on the preview, live capsule replaces options |
+| starting | quiet capsule replaces options, no red frame | same, over the preview |
+| recording | red frame, red dot, timer, and meters; capsule replaces options | same, over the preview |
+| stopping | quiet capsule, frame fades, meters off | same, over the preview |
 | saved | editor (clip card left, export options right) | navigation resets to the grid |
 
 ## Navigation

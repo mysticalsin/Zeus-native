@@ -1962,6 +1962,37 @@ class RecordPageGridLint(unittest.TestCase):
         claimed = "private struct RecordlyDisplayTile: View {\n.help(\"double-click to set up\")\n}\nprivate struct Next: View {\n}\n"
         self.assertTrue(display_tile_claims_a_double_click(claimed))
 
+    def test_record_starting_shows_the_capsule_without_the_red_treatment(self):
+        box = (ROOT / "Sources/ZeusCore/Recordly/RecordlyVisualsBox.swift").read_text(encoding="utf-8")
+        start = box.index("case .starting:")
+        recording = box.index("case .recording:", start)
+        starting = box[start:recording]
+        self.assertIn("showsLiveCapsule: true", starting)
+        self.assertIn("showsMeters: false", starting)
+        self.assertIn("liveFrameOpacity: 0", starting)
+
+        page = (APP / "Recordly/RecordlyPage.swift").read_text(encoding="utf-8")
+        side = _type_body(page, "RecordlySideColumn")
+        self.assertIn("value: recordly.showsFeedback", side)
+        self.assertNotIn("value: recordly.showsRunning", side)
+        capture = _type_body(page, "RecordlyCapture")
+        self.assertIn("editor: editorOpen", capture)
+        self.assertNotIn("editor: false", capture)
+        self.assertIn("let editorOpen: Bool", capture)
+
+        glass = (APP / "Recordly/RecordlyGlass.swift").read_text(encoding="utf-8")
+        self.assertIn("Glass capsule for Starting, Recording, and Saving.", glass)
+        self.assertIn("Starting and Saving use a quiet dot", glass)
+
+        controller = (APP / "Recordly/RecordlyController.swift").read_text(encoding="utf-8")
+        self.assertIn("RecordlyRunningTreatment.showsRunning", controller)
+        self.assertIn("RecordlyRunningTreatment.showsFeedback", controller)
+
+        rules = (ROOT / "Sources/ZeusCore/Recordly/RecordlyRecordNavigation.swift").read_text(encoding="utf-8")
+        self.assertIn("enum RecordlyRunningTreatment", rules)
+        self.assertIn("recording || stoppingAfterStart", rules)
+        self.assertIn("starting || recording || stopping", rules)
+
 
 if __name__ == "__main__":
     unittest.main()
