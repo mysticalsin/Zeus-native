@@ -8,14 +8,17 @@ struct WhiteboardCanvas: View {
 
     var body: some View {
         let motion = reduceMotion || Motion.reduced
+        let marks = model.session.marks
+        let draft = model.session.draft
+        let selectedID = model.selectedNote?.id
         ZStack(alignment: .topLeading) {
             Color.clear
             Canvas { context, _ in
-                for mark in model.session.marks {
-                    draw(mark, reduceMotion: motion, in: &context)
+                for mark in marks {
+                    paintMark(mark, selectedID: selectedID, reduceMotion: motion, in: &context)
                 }
-                if let draft = model.session.draft {
-                    draw(draft, reduceMotion: motion, in: &context)
+                if let draft {
+                    paintMark(draft, selectedID: selectedID, reduceMotion: motion, in: &context)
                 }
             }
             .allowsHitTesting(false)
@@ -85,58 +88,60 @@ struct WhiteboardCanvas: View {
         .position(x: WhiteboardChrome.chip.midX, y: WhiteboardChrome.chip.midY)
     }
 
-    private func draw(_ mark: WhiteboardMark, reduceMotion: Bool, in context: inout GraphicsContext) {
-        let color = Color(.sRGB, red: mark.ink.red, green: mark.ink.green, blue: mark.ink.blue, opacity: 1)
-        switch mark.body {
-        case .sticky(let rect, let text):
-            let card = CGRect(x: rect.x, y: rect.y, width: rect.width, height: rect.height)
-            let wash = Double(WhiteboardBackdrop.stickyWash) / 255
-            context.fill(Path(roundedRect: card, cornerRadius: 8), with: .color(color.opacity(wash)))
-            stroke(rectSegments(rect), ink: mark.ink, color: color, in: &context)
-            if model.selectedNote?.id != mark.id, !text.isEmpty {
-                context.draw(
-                    Text(text).font(TopBarStyle.label(13)).foregroundStyle(Theme.cloudPrimary),
-                    in: CGRect(x: rect.x + 8, y: rect.y + 26, width: max(rect.width - 16, 8), height: max(rect.height - 34, 8))
-                )
-            }
-        case .arrow(let from, let to):
-            let parts = WhiteboardGeometry.arrow(from: from, to: to, weight: mark.ink.weight)
-            let shaft = WhiteboardGeometry.bowed(from: parts.shaftStart, to: parts.shaftEnd, reduceMotion: reduceMotion)
-            stroke(pairs(shaft), ink: mark.ink, color: color, in: &context)
-            var head = Path()
-            head.move(to: CGPoint(x: parts.tip.x, y: parts.tip.y))
-            head.addLine(to: CGPoint(x: parts.left.x, y: parts.left.y))
-            head.addLine(to: CGPoint(x: parts.right.x, y: parts.right.y))
-            head.closeSubpath()
-            context.fill(head, with: .color(color))
-        case .shape, .ink:
-            stroke(WhiteboardGeometry.shapeSegments(mark.body, reduceMotion: reduceMotion), ink: mark.ink, color: color, in: &context)
-        }
-    }
+}
 
-    private func stroke(_ segments: [(BoardPoint, BoardPoint)], ink: WhiteboardInk, color: Color, in context: inout GraphicsContext) {
-        var path = Path()
-        for (start, end) in segments {
-            path.move(to: CGPoint(x: start.x, y: start.y))
-            path.addLine(to: CGPoint(x: end.x, y: end.y))
+/// Painting stays off the view so the canvas renderer does not touch the main-actor model.
+private func paintMark(_ mark: WhiteboardMark, selectedID: UUID?, reduceMotion: Bool, in context: inout GraphicsContext) {
+    let color = Color(.sRGB, red: mark.ink.red, green: mark.ink.green, blue: mark.ink.blue, opacity: 1)
+    switch mark.body {
+    case .sticky(let rect, let text):
+        let card = CGRect(x: rect.x, y: rect.y, width: rect.width, height: rect.height)
+        let wash = Double(WhiteboardBackdrop.stickyWash) / 255
+        context.fill(Path(roundedRect: card, cornerRadius: 8), with: .color(color.opacity(wash)))
+        paintStroke(stickyEdges(rect), ink: mark.ink, color: color, in: &context)
+        if selectedID != mark.id, !text.isEmpty {
+            context.draw(
+                Text(text).font(TopBarStyle.label(13)).foregroundStyle(Theme.cloudPrimary),
+                in: CGRect(x: rect.x + 8, y: rect.y + 26, width: max(rect.width - 16, 8), height: max(rect.height - 34, 8))
+            )
         }
-        var style = StrokeStyle(lineWidth: CGFloat(ink.weight), lineCap: .round, lineJoin: .round)
-        if let dash = ink.dash {
-            style.dash = [CGFloat(dash.on), CGFloat(dash.off)]
-        }
-        context.stroke(path, with: .color(color), style: style)
+    case .arrow(let from, let to):
+        let parts = WhiteboardGeometry.arrow(from: from, to: to, weight: mark.ink.weight)
+        let shaft = WhiteboardGeometry.bowed(from: parts.shaftStart, to: parts.shaftEnd, reduceMotion: reduceMotion)
+        paintStroke(pointPairs(shaft), ink: mark.ink, color: color, in: &context)
+        var head = Path()
+        head.move(to: CGPoint(x: parts.tip.x, y: parts.tip.y))
+        head.addLine(to: CGPoint(x: parts.left.x, y: parts.left.y))
+        head.addLine(to: CGPoint(x: parts.right.x, y: parts.right.y))
+        head.closeSubpath()
+        context.fill(head, with: .color(color))
+    case .shape, .ink:
+        paintStroke(WhiteboardGeometry.shapeSegments(mark.body, reduceMotion: reduceMotion), ink: mark.ink, color: color, in: &context)
     }
+}
 
-    private func pairs(_ points: [BoardPoint]) -> [(BoardPoint, BoardPoint)] {
-        guard points.count >= 2 else { return [] }
-        return (1..<points.count).map { (points[$0 - 1], points[$0]) }
+private func paintStroke(_ segments: [(BoardPoint, BoardPoint)], ink: WhiteboardInk, color: Color, in context: inout GraphicsContext) {
+    var path = Path()
+    for (start, end) in segments {
+        path.move(to: CGPoint(x: start.x, y: start.y))
+        path.addLine(to: CGPoint(x: end.x, y: end.y))
     }
+    var style = StrokeStyle(lineWidth: CGFloat(ink.weight), lineCap: .round, lineJoin: .round)
+    if let dash = ink.dash {
+        style.dash = [CGFloat(dash.on), CGFloat(dash.off)]
+    }
+    context.stroke(path, with: .color(color), style: style)
+}
 
-    private func rectSegments(_ rect: BoardRect) -> [(BoardPoint, BoardPoint)] {
-        let a = BoardPoint(x: rect.x, y: rect.y)
-        let b = BoardPoint(x: rect.x + rect.width, y: rect.y)
-        let c = BoardPoint(x: rect.x + rect.width, y: rect.y + rect.height)
-        let d = BoardPoint(x: rect.x, y: rect.y + rect.height)
-        return [(a, b), (b, c), (c, d), (d, a)]
-    }
+private func pointPairs(_ points: [BoardPoint]) -> [(BoardPoint, BoardPoint)] {
+    guard points.count >= 2 else { return [] }
+    return (1..<points.count).map { (points[$0 - 1], points[$0]) }
+}
+
+private func stickyEdges(_ rect: BoardRect) -> [(BoardPoint, BoardPoint)] {
+    let a = BoardPoint(x: rect.x, y: rect.y)
+    let b = BoardPoint(x: rect.x + rect.width, y: rect.y)
+    let c = BoardPoint(x: rect.x + rect.width, y: rect.y + rect.height)
+    let d = BoardPoint(x: rect.x, y: rect.y + rect.height)
+    return [(a, b), (b, c), (c, d), (d, a)]
 }
