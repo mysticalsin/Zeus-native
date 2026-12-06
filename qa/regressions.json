@@ -9577,7 +9577,7 @@
       }
     },
     {
-      "id": "REG-1103",
+      "id": "REG-1810",
       "failure": "A permission grant or a partial model reply could be shown as listening or completed before capture or a full response existed.",
       "features": ["F11"],
       "check": "portable-assistant-surface",
@@ -9587,7 +9587,7 @@
       }
     },
     {
-      "id": "REG-1412",
+      "id": "REG-1811",
       "failure": "Pressing talk started microphone capture before the turn activated, so a typed turn already in flight orphaned startCapture.",
       "features": ["F11"],
       "check": "portable-assistant-surface",
@@ -9597,7 +9597,7 @@
       }
     },
     {
-      "id": "REG-1413",
+      "id": "REG-1812",
       "failure": "After insert or type refused a changed focus, dictation still wrote the new editable field.",
       "features": ["F11"],
       "check": "portable-assistant-surface",
@@ -9607,7 +9607,7 @@
       }
     },
     {
-      "id": "REG-1414",
+      "id": "REG-1813",
       "failure": "A stale or cancelled snapshot invalidate while screen capture was in progress was dropped, so the lease kept an empty reason.",
       "features": ["F11"],
       "check": "portable-assistant-surface",
@@ -9617,7 +9617,7 @@
       }
     },
     {
-      "id": "REG-1481",
+      "id": "REG-1814",
       "failure": "A second connected submit while the turn was planning cleared the composer and replaced the line already accepted.",
       "features": ["F11"],
       "check": "portable-assistant-surface",
