@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1417",
+      "failure": "A whiteboard click that did not travel still left a stroke, and a full-canvas sheet could paint the desktop.",
+      "features": ["F09"],
+      "check": "portable-whiteboard",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WhiteboardBoardTests.swift",
+        "function": "aClickThatDoesNotMoveLeavesTheGlassClear"
+      }
     }
   ]
 }

@@ -243,6 +243,13 @@ struct StickiesSettingsPage: View {
                     }
                 }
                 GlassDivider()
+                GlassRow(title: "Whiteboard", note: "Shapes, arrows, ink, and stickies on clear glass.") {
+                    Button(WhiteboardOverlay.shared.shown ? "Hide board" : "Show board") {
+                        WhiteboardOverlay.shared.toggle()
+                    }
+                    .buttonStyle(GlassButtonStyle(kind: .secondary, compact: true))
+                }
+                GlassDivider()
                 GlassRow(title: "Save to second brain", note: "Uses your Memory vault inbox when connected.") {
                     GlassStatus(ok: TodoController.shared.connection != nil,
                                 text: TodoController.shared.connection == nil ? "Connect a vault in Memory" : "Ready")
