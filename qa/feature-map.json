@@ -460,6 +460,13 @@
       "scope": "Screenshot walkthrough verification, approval and app-control gates, scene snapshot save/load/conflict, and memory, job, routine, and result-card records. No overlay, capture, microphone, network, or live app control."
     },
     {
+      "id": "portable-glass-board-chips",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "glass-board-chips",
+      "scope": "The glass board tool chip row is placed above the Dock in AppKit points. A passive pill and empty glass take no click. Reduce Motion does not travel the selection. No window, no strokes, and no screen read."
+    },
+    {
       "id": "portable-mac-utilities",
       "kind": "portable",
       "tier": "contract",
@@ -5604,6 +5611,49 @@
             {
               "file": "Tests/ZeusCoreTests/ExplainSceneBuilderTests.swift",
               "function": "anArbitraryRequestBuildsTheSamePrimitivesAsTheRoadsterFixture"
+            }
+          ]
+        },
+        {
+          "id": "F09.glass-board-chips",
+          "check": "portable-glass-board-chips",
+          "acceptance": "The tool chip row sits above a bottom Dock by at least 12 points, and Done stays on that row. A left or right Dock leaves the row clear of that edge. An auto-hidden Dock still reserves a band under the row. A narrow screen wraps later chips upward so Done remains above the Dock. The Glass pill and the empty board take no click. Escape clears a press and does not change the tool. Arrow keys move focus, and Done dismisses. A selected tool shows a check. Reduce Motion keeps the selection travel at 0; otherwise travel is the distance between chip centers. The panel level is 25. This does not open a window, draw a stroke, or show the glass on a Mac.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/GlassBoardChipRowTests.swift",
+              "function": "theChipRowSitsAboveABottomDock"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GlassBoardChipRowTests.swift",
+              "function": "aSideDockLeavesTheRowClear"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GlassBoardChipRowTests.swift",
+              "function": "anAutoHiddenDockStillClearsDone"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GlassBoardChipRowTests.swift",
+              "function": "aNarrowScreenWrapsUpwardAndDoneStaysAboveTheDock"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GlassBoardChipRowTests.swift",
+              "function": "aPassivePillAndEmptyGlassDoNotTakeTheClick"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GlassBoardChipRowTests.swift",
+              "function": "escapeClearsAPressWithoutChangingTheTool"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GlassBoardChipRowTests.swift",
+              "function": "arrowKeysMoveAndDoneDismisses"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GlassBoardChipRowTests.swift",
+              "function": "reduceMotionDoesNotTravelTheSelection"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GlassBoardChipRowTests.swift",
+              "function": "aDockTallerThanTheScreenHasNoRow"
             }
           ]
         }
