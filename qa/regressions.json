@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1417",
+      "failure": "A beat-compare report scored reference parity without an authorized recording, or copied a tip-exact result, a matched score, or a soft digest.",
+      "features": ["F13"],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_beat_compare.py",
+        "function": "test_absent_manifest_stays_unmeasured"
+      }
     }
   ]
 }
