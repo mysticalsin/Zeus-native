@@ -4687,7 +4687,7 @@
         {
           "id": "F09.pointing-contracts",
           "check": "portable-pointing",
-          "acceptance": "Holding the pointing keys begins at once, release ends, any extra key cancels with no request; sessions drop late callbacks; coordinates round-trip within tolerance on Retina, negative-origin and mixed-scale displays and out-of-image points are rejected, never clamped; v2 targetID is accepted only for app-issued candidates and ungrounded marks are dropped before render; vendor streams are strict and bounded. Phase 2: a drawn circle or underline maps to the control it encloses or crosses, else to its region; pointing words resolve to a candidate; a mark whose target moved, resized, changed or closed is hidden and re-resolved or the user is asked; the Fn+Control dictation preset and double-Control text entry warn about collisions and are off by default. Slice S1: the pointer path while the keys are held is the ink (near-duplicates dropped, pauses split shapes, corners kept); a missed key release, sleep, wake and a display change each end or cancel a hold through an explicit transition; the ring lands on the candidate on 1x, 2x and negative-origin displays; the per-turn trace line carries offsets only.",
+          "acceptance": "Holding the pointing keys begins at once, release ends, any extra key cancels with no request; sessions drop late callbacks; coordinates round-trip within tolerance on Retina, negative-origin and mixed-scale displays and out-of-image points are rejected, never clamped; a rect whose corners land on two displays is not one overlay rect; a display with a non-finite frame, a non-positive size, a non-positive scale, or a repeated id does not move a point; accessibility conversion uses only the main display whose AppKit origin is (0, 0); a passive overlay stays click-through, ink takes the pointer only while a stroke is captured, and a remembered mouse flag cannot open that hole; v2 targetID is accepted only for app-issued candidates and ungrounded marks are dropped before render; vendor streams are strict and bounded. Phase 2: a drawn circle or underline maps to the control it encloses or crosses, else to its region; pointing words resolve to a candidate; a mark whose target moved, resized, changed or closed is hidden and re-resolved or the user is asked; the Fn+Control dictation preset and double-Control text entry warn about collisions and are off by default. Slice S1: the pointer path while the keys are held is the ink (near-duplicates dropped, pauses split shapes, corners kept); a missed key release, sleep, wake and a display change each end or cancel a hold through an explicit transition; the ring lands on the candidate on 1x, 2x and negative-origin displays; the per-turn trace line carries offsets only.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/PointingKeyGestureTests.swift",
@@ -4844,6 +4844,30 @@
             {
               "file": "Tests/ZeusCoreTests/PointingCoordinateTests.swift",
               "function": "candidateLabelsAreTruncatedToOneHundredTwentyEightBytes"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/PointingCoordinateTests.swift",
+              "function": "aRectCrossingTwoDisplaysIsNotOneOverlay"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/PointingCoordinateTests.swift",
+              "function": "anUnusableOrRepeatedDisplayDoesNotMoveAPoint"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/PointingCoordinateTests.swift",
+              "function": "accessibilityUsesOnlyTheDisplayAtTheAppKitOrigin"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/OverlayClickThroughTests.swift",
+              "function": "aPassiveOverlayNeverTakesThePointer"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/OverlayClickThroughTests.swift",
+              "function": "inkTakesThePointerOnlyWhileAStrokeIsCaptured"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/OverlayClickThroughTests.swift",
+              "function": "restoringAPassiveOverlayStaysClickThrough"
             },
             {
               "file": "Tests/ZeusCoreTests/ExplanationProtocolV2Tests.swift",
@@ -10088,6 +10112,25 @@
             }
           ],
           "id": "S04.2"
+        },
+        {
+          "id": "S04.monitor-preview",
+          "check": "portable-recordly-geometry",
+          "acceptance": "Monitor preview tiles stay finite and inside the stage. A non-finite or out-of-range size does not trap an integer conversion. An infinite stage, a negative gap, and a repeated display id do not invent a second frame.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/RecordlyDisplayChoiceBoxTests.swift",
+              "function": "aNonFiniteSizeDoesNotTrap"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/RecordlyDisplayChoiceBoxTests.swift",
+              "function": "anInfiniteStageOrNegativeGapDrawsNoTiles"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/RecordlyDisplayChoiceBoxTests.swift",
+              "function": "aRepeatedDisplayKeepsTheFirstFrame"
+            }
+          ]
         },
         {
           "check": "native-RecordlyDebugWiringTests",

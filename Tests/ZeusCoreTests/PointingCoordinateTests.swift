@@ -148,4 +148,43 @@ struct PointingCoordinateTests {
         let candidate = PointingTargetCandidate(id: "t2", role: "AXButton", label: String(repeating: "é", count: 200))
         #expect((candidate.label?.utf8.count ?? 0) <= 128)
     }
+
+    @Test func aRectCrossingTwoDisplaysIsNotOneOverlay() {
+        let desk = ScreenCoordinateMapper(displays: [Self.main, Self.left, Self.above], mainDisplayID: 1)
+        // x = 0 is the seam: the left display owns the points below it, the main display owns x >= 0.
+        let crossed = desk.convert(CGRect(x: -20, y: 100, width: 40, height: 20), from: .screen, to: .overlay, context: MapContext())
+        #expect(crossed == nil)
+        let named = desk.convert(
+            CGRect(x: -20, y: 100, width: 40, height: 20),
+            from: .screen, to: .overlay, context: MapContext(displayID: 1))
+        #expect(named == CGRect(x: -20, y: 780, width: 40, height: 20))
+        let inside = desk.convert(CGRect(x: 100, y: 100, width: 40, height: 20), from: .screen, to: .overlay, context: MapContext())
+        #expect(inside == CGRect(x: 100, y: 780, width: 40, height: 20))
+    }
+
+    @Test func anUnusableOrRepeatedDisplayDoesNotMoveAPoint() {
+        let broken = DisplayMap(id: 9, frame: CGRect(x: 0, y: 0, width: CGFloat.nan, height: 100), scale: 1)
+        let zeroScale = DisplayMap(id: 8, frame: CGRect(x: 0, y: 0, width: 100, height: 100), scale: 0)
+        let mapper = ScreenCoordinateMapper(displays: [broken, zeroScale], mainDisplayID: 9)
+        #expect(mapper.convert(CGPoint(x: 10, y: 10), from: .screen, to: .overlay, context: MapContext(displayID: 9)) == nil)
+        #expect(mapper.convert(CGPoint(x: 10, y: 10), from: .screen, to: .pixel, context: MapContext(displayID: 8)) == nil)
+        #expect(mapper.convert(CGPoint(x: 1, y: 1), from: .screen, to: .ax, context: MapContext()) == nil)
+        #expect(mapper.display(containing: CGPoint(x: 10, y: 10)) == nil)
+        #expect(mapper.ringPointTolerance(displayID: 8) == nil)
+
+        let first = DisplayMap(id: 1, frame: CGRect(x: 0, y: 0, width: 100, height: 80), scale: 1)
+        let again = DisplayMap(id: 1, frame: CGRect(x: 0, y: 0, width: 200, height: 80), scale: 2)
+        let ambiguous = ScreenCoordinateMapper(displays: [first, again], mainDisplayID: 1)
+        #expect(ambiguous.convert(CGPoint(x: 10, y: 10), from: .screen, to: .overlay, context: MapContext(displayID: 1)) == nil)
+        #expect(ambiguous.display(containing: CGPoint(x: 10, y: 10)) == nil)
+    }
+
+    @Test func accessibilityUsesOnlyTheDisplayAtTheAppKitOrigin() {
+        let shifted = ScreenCoordinateMapper(displays: [
+            DisplayMap(id: 2, frame: CGRect(x: -1920, y: 0, width: 1920, height: 1080), scale: 1),
+        ], mainDisplayID: 2)
+        #expect(shifted.convert(CGPoint(x: 10, y: 20), from: .ax, to: .screen, context: MapContext()) == nil)
+        let overlay = shifted.convert(CGPoint(x: 10, y: 20), from: .screen, to: .overlay, context: MapContext(displayID: 2))
+        #expect(overlay == CGPoint(x: 1930, y: 1060))
+    }
 }

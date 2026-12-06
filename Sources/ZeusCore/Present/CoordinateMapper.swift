@@ -164,6 +164,12 @@ extension CoordinateMapping {
 }
 
 /// Value-type mapper. Callers pass display frames in. It does not read `NSScreen` and it does not move the pointer.
+///
+/// A display is usable only when its frame is finite and positive and its scale is finite and greater than zero.
+/// Two usable displays that share an id are ambiguous, so a conversion that names that id returns nil.
+/// Accessibility conversion uses the named main display only when its AppKit origin is `(0, 0)`, the bottom-left
+/// of the display whose top-left is the Quartz origin. A rect in a per-display space is one display's rect:
+/// corners that land on different displays return nil unless the caller already named one display, window, or capture.
 public struct ScreenCoordinateMapper: CoordinateMapping {
     public let displays: [DisplayMap]
     public let mainDisplayID: Int
@@ -181,7 +187,9 @@ public struct ScreenCoordinateMapper: CoordinateMapping {
 
     public func display(containing screenPoint: CGPoint) -> DisplayMap? {
         guard screenPoint.x.isFinite, screenPoint.y.isFinite else { return nil }
-        return displays.first { $0.frame.contains(screenPoint) }
+        guard let hit = displays.first(where: { usable($0) && $0.frame.contains(screenPoint) }) else { return nil }
+        guard display(id: hit.id) != nil else { return nil }
+        return hit
     }
 
     public func ringPixelTolerance(displayID: Int) -> Double? {
@@ -203,22 +211,68 @@ public struct ScreenCoordinateMapper: CoordinateMapping {
     public func convert(_ point: CGPoint, from source: CoordinateSpace, to destination: CoordinateSpace, context: MapContext) -> CGPoint? {
         guard point.x.isFinite, point.y.isFinite else { return nil }
         guard let screen = toScreen(point, from: source, context: context) else { return nil }
+        guard screen.x.isFinite, screen.y.isFinite else { return nil }
         if destination == .screen { return screen }
-        return fromScreen(screen, to: destination, context: context)
+        guard let mapped = fromScreen(screen, to: destination, context: context) else { return nil }
+        guard mapped.x.isFinite, mapped.y.isFinite else { return nil }
+        return mapped
     }
 
     public func convert(_ rect: CGRect, from source: CoordinateSpace, to destination: CoordinateSpace, context: MapContext) -> CGRect? {
         guard rect.origin.x.isFinite, rect.origin.y.isFinite, rect.width.isFinite, rect.height.isFinite else { return nil }
+        var context = context
+        if context.displayID == nil, localSpace(source) || localSpace(destination) {
+            if let bound = boundDisplayID(source: source, destination: destination, context: context) {
+                context.displayID = bound
+            } else if let shared = sharedDisplayID(for: rect, from: source, context: context) {
+                context.displayID = shared
+            } else {
+                return nil
+            }
+        }
         let origin = rect.origin
         let far = CGPoint(x: rect.origin.x + rect.width, y: rect.origin.y + rect.height)
         guard let start = convert(origin, from: source, to: destination, context: context),
               let end = convert(far, from: source, to: destination, context: context) else { return nil }
-        return CGRect(
+        let result = CGRect(
             x: min(start.x, end.x),
             y: min(start.y, end.y),
             width: abs(end.x - start.x),
             height: abs(end.y - start.y)
         )
+        guard result.origin.x.isFinite, result.origin.y.isFinite, result.width.isFinite, result.height.isFinite else { return nil }
+        return result
+    }
+
+    /// Per-display spaces. Screen and accessibility are global. A window is one frame, not a display inference.
+    private func localSpace(_ space: CoordinateSpace) -> Bool {
+        switch space {
+        case .display, .overlay, .pixel: true
+        case .screen, .ax, .window: false
+        }
+    }
+
+    /// A capture or a window already names one display. Both corners of a rect stay on that display.
+    private func boundDisplayID(source: CoordinateSpace, destination: CoordinateSpace, context: MapContext) -> Int? {
+        if source == .pixel || destination == .pixel, let id = context.capture?.displayID, display(id: id) != nil {
+            return id
+        }
+        if source == .window || destination == .window, let id = context.window?.displayID, display(id: id) != nil {
+            return id
+        }
+        return nil
+    }
+
+    /// Both corners, in AppKit global points, must sit on the same usable display.
+    private func sharedDisplayID(for rect: CGRect, from source: CoordinateSpace, context: MapContext) -> Int? {
+        let origin = rect.origin
+        let far = CGPoint(x: rect.origin.x + rect.width, y: rect.origin.y + rect.height)
+        guard let start = toScreen(origin, from: source, context: context),
+              let end = toScreen(far, from: source, context: context),
+              let first = display(containing: start),
+              let second = display(containing: end),
+              first.id == second.id else { return nil }
+        return first.id
     }
 
     // MARK: - Axes
@@ -275,11 +329,26 @@ public struct ScreenCoordinateMapper: CoordinateMapping {
     }
 
     private var mainDisplay: DisplayMap? {
-        displays.first { $0.id == mainDisplayID }
+        guard let main = display(id: mainDisplayID), main.frame.minX == 0, main.frame.minY == 0 else { return nil }
+        return main
     }
 
+    /// The one usable display with this id. A repeated id, or a frame or scale that is not finite and positive, is nil.
     private func display(id: Int) -> DisplayMap? {
-        displays.first { $0.id == id }
+        var found: DisplayMap?
+        for display in displays where display.id == id && usable(display) {
+            if found != nil { return nil }
+            found = display
+        }
+        return found
+    }
+
+    private func usable(_ display: DisplayMap) -> Bool {
+        let frame = display.frame
+        return frame.origin.x.isFinite && frame.origin.y.isFinite
+            && frame.width.isFinite && frame.height.isFinite
+            && frame.width > 0 && frame.height > 0
+            && display.scale.isFinite && display.scale > 0
     }
 
     /// Local spaces need a display. An explicit id wins. Otherwise a capture or a window can name it.
@@ -306,10 +375,10 @@ public struct ScreenCoordinateMapper: CoordinateMapping {
             guard capture.displayID == display.id, capture.pixelWidth > 0, capture.pixelHeight > 0 else { return nil }
             return CGSize(width: capture.pixelWidth, height: capture.pixelHeight)
         }
-        let scale = display.scale > 0 ? display.scale : 1
-        let width = display.frame.width * scale
-        let height = display.frame.height * scale
-        guard width > 0, height > 0 else { return nil }
+        guard usable(display) else { return nil }
+        let width = display.frame.width * display.scale
+        let height = display.frame.height * display.scale
+        guard width.isFinite, height.isFinite, width > 0, height > 0 else { return nil }
         return CGSize(width: width, height: height)
     }
 }

@@ -191,8 +191,9 @@ final class MarkOverlay {
     /// The stored array is copied first, so it is not borrowed across `orderFront`.
     private func bringFront() {
         let shown = Array(panels)
+        let ignore = OverlayClickThrough.decision(.ink(capturing: capturesMouse)).ignoresMouseEvents
         for panel in shown {
-            panel.ignoresMouseEvents = !capturesMouse
+            panel.ignoresMouseEvents = ignore
             panel.orderFrontRegardless()
         }
     }
@@ -248,6 +249,7 @@ final class MarkOverlay {
         panel.animationBehavior = .none
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
+        panel.ignoresMouseEvents = OverlayClickThrough.decision(.ink(capturing: false)).ignoresMouseEvents
         panel.level = .screenSaver
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         panel.setAccessibilityElement(false)
@@ -308,7 +310,8 @@ private final class MarkPanel: NSPanel {
 private final class MarkCaptureView: NSView {
     weak var owner: MarkOverlay?
     override func hitTest(_ point: NSPoint) -> NSView? {
-        bounds.contains(convert(point, from: superview)) ? self : nil
+        guard OverlayClickThrough.claimsPointer(.ink(capturing: owner?.capturesMouse == true)) else { return nil }
+        return bounds.contains(convert(point, from: superview)) ? self : nil
     }
     override func mouseDown(with event: NSEvent) { owner?.mouse(.leftMouseDown) }
     override func mouseDragged(with event: NSEvent) { owner?.mouse(.leftMouseDragged) }

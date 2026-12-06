@@ -106,9 +106,11 @@ public enum RecordlyDisplayChoiceBox {
         return trimmed.isEmpty ? "Display \(position + 1)" : trimmed
     }
 
-    /// "1512 x 982" using the multiplication sign. Halves round away from zero.
+    /// "1512 × 982" using the multiplication sign. Halves round away from zero.
+    /// A non-finite value, or one that does not fit in an `Int`, is an em dash. The conversion does not trap.
     public static func size(width: Double, height: Double) -> String {
-        "\(Int(width.rounded())) \u{00D7} \(Int(height.rounded()))"
+        guard let width = whole(width), let height = whole(height) else { return "\u{2014}" }
+        return "\(width) \u{00D7} \(height)"
     }
 
     /// The compact single-display row: "Built-in Retina Display, Main".
@@ -125,15 +127,24 @@ public enum RecordlyDisplayChoiceBox {
 
     /// Rectangles proportional to the frames, centred in the bounds. Frames use a top-left origin.
     /// Each tile is inset by `gap / 2`, and never by more than a quarter of the tile.
+    /// A non-finite or non-positive stage, a negative or non-finite gap, and a union that overflows
+    /// draw nothing. A repeated id keeps the first finite frame.
     public static func arrangement(displays: [Frame], boundsWidth: Double, boundsHeight: Double, gap: Double = 3) -> [Tile] {
+        guard boundsWidth.isFinite, boundsHeight.isFinite, boundsWidth > 0, boundsHeight > 0,
+              gap.isFinite, gap >= 0 else { return [] }
+        var seen: Set<UInt32> = []
         let usable = displays.filter { frame in
-            frame.id != 0 && frame.width > 0 && frame.height > 0
-                && frame.x.isFinite && frame.y.isFinite
-                && frame.width.isFinite && frame.height.isFinite
+            guard frame.id != 0,
+                  frame.x.isFinite, frame.y.isFinite, frame.width.isFinite, frame.height.isFinite,
+                  frame.width > 0, frame.height > 0,
+                  seen.insert(frame.id).inserted else { return false }
+            return true
         }
-        guard let first = usable.first, boundsWidth > 0, boundsHeight > 0 else { return [] }
+        guard let first = usable.first else { return [] }
         let combined = usable.dropFirst().reduce(rect(first)) { united($0, rect($1)) }
+        guard combined.width.isFinite, combined.height.isFinite, combined.width > 0, combined.height > 0 else { return [] }
         let scale = min(boundsWidth / combined.width, boundsHeight / combined.height)
+        guard scale.isFinite, scale > 0 else { return [] }
         let offsetX = (boundsWidth - combined.width * scale) / 2
         let offsetY = (boundsHeight - combined.height * scale) / 2
         return usable.map { display in
@@ -145,6 +156,14 @@ public enum RecordlyDisplayChoiceBox {
             let inset = min(gap / 2, placed.width / 4, placed.height / 4)
             return Tile(id: display.id, rect: insetBy(placed, dx: inset, dy: inset))
         }
+    }
+
+    /// A finite integer the label can print. `Int(_:)` of a non-finite or out-of-range value traps, so this does not call it.
+    private static func whole(_ value: Double) -> Int? {
+        guard value.isFinite else { return nil }
+        let rounded = value.rounded()
+        guard rounded >= Double(Int.min), rounded <= Double(Int.max) else { return nil }
+        return Int(exactly: rounded)
     }
 
     private static func rect(_ frame: Frame) -> Rect {

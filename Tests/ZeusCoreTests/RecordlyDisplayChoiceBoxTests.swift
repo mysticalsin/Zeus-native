@@ -241,4 +241,37 @@ struct RecordlyDisplayChoiceBoxTests {
             boundsWidth: 64,
             boundsHeight: 64).isEmpty)
     }
+
+    @Test func aNonFiniteSizeDoesNotTrap() {
+        #expect(RecordlyDisplayChoiceBox.size(width: .nan, height: 10) == "\u{2014}")
+        #expect(RecordlyDisplayChoiceBox.size(width: .infinity, height: 1) == "\u{2014}")
+        #expect(RecordlyDisplayChoiceBox.size(width: -1e20, height: 1e20) == "\u{2014}")
+        #expect(RecordlyDisplayChoiceBox.spokenLabel(name: nil, position: 0, width: .nan, height: 10, isMain: false)
+            == "Display 1, \u{2014}")
+    }
+
+    @Test func anInfiniteStageOrNegativeGapDrawsNoTiles() {
+        let one = frame(5, 0, 0, 64, 64)
+        #expect(RecordlyDisplayChoiceBox.arrangement(displays: [one], boundsWidth: .infinity, boundsHeight: 64, gap: 0).isEmpty)
+        #expect(RecordlyDisplayChoiceBox.arrangement(displays: [one], boundsWidth: 64, boundsHeight: 64, gap: -0.5).isEmpty)
+        #expect(RecordlyDisplayChoiceBox.arrangement(displays: [one], boundsWidth: 64, boundsHeight: 64, gap: .nan).isEmpty)
+        #expect(RecordlyDisplayChoiceBox.arrangement(
+            displays: [frame(1, 1e308, 0, 1e308, 10), frame(2, 0, 0, 10, 10)],
+            boundsWidth: 100, boundsHeight: 100, gap: 0).isEmpty)
+    }
+
+    @Test func aRepeatedDisplayKeepsTheFirstFrame() {
+        let tiles = RecordlyDisplayChoiceBox.arrangement(
+            displays: [
+                frame(4, 0, 0, 80, 40),
+                frame(4, 400, 0, 10, 10),
+                frame(0, 0, 0, 1000, 1000),
+            ],
+            boundsWidth: 80,
+            boundsHeight: 40,
+            gap: 0)
+        #expect(tiles.count == 1)
+        #expect(tiles.first?.id == 4)
+        #expect(tiles.first?.rect == .init(x: 0, y: 0, width: 80, height: 40))
+    }
 }

@@ -9575,6 +9575,36 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1417",
+      "failure": "A screen rect whose corners sat on two displays became one overlay rect, and a non-finite frame, a non-positive scale, a repeated display id, or a main display that is not at the AppKit origin still moved a point.",
+      "features": ["F09"],
+      "check": "portable-pointing",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/PointingCoordinateTests.swift",
+        "function": "aRectCrossingTwoDisplaysIsNotOneOverlay"
+      }
+    },
+    {
+      "id": "REG-1418",
+      "failure": "A passive overlay could take the pointer, and restoring a remembered mouse flag could open that hole while ink was not capturing a stroke.",
+      "features": ["F09"],
+      "check": "portable-pointing",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/OverlayClickThroughTests.swift",
+        "function": "aPassiveOverlayNeverTakesThePointer"
+      }
+    },
+    {
+      "id": "REG-1419",
+      "failure": "A monitor preview size that was not a finite integer trapped the conversion, and an infinite stage, a negative gap, or a repeated display id still produced a tile.",
+      "features": ["S04"],
+      "check": "portable-recordly-geometry",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/RecordlyDisplayChoiceBoxTests.swift",
+        "function": "aNonFiniteSizeDoesNotTrap"
+      }
     }
   ]
 }
