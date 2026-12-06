@@ -357,6 +357,7 @@ struct TopBarHeader: View {
             }
         }
         .frame(height: GlanceTopBar.tabRowHeight)
+        .ownedJourneyControl("notch.homeBar")
         // N9 (parity/N9-glance-switch): new label appears at once; pill slides about 3 frames later
         // (~50 ms) and settles by about 420 ms. Labels use a blur-out removal, not a shared spring.
         .animation(nil, value: topBar.selectedTab)

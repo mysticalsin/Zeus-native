@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1417",
+      "failure": "The open Home bar started at the camera housing, so the notch hid the top of it, and the open capsule's hits were not kept inside the notch window.",
+      "features": ["F13"],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/HomeBarPlacementTests.swift",
+        "function": "theHomeBarClearsTheHousingByAboutTwoPercentOnEveryScreen"
+      }
     }
   ]
 }
