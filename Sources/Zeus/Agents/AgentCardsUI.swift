@@ -238,7 +238,8 @@ final class ApprovalDetail {
         switch kind {
         case .plan: 150 + 40
         case .questions(let questions):
-            min(questions.reduce(0) { $0 + 22 + CGFloat($1.options.count) * 30 } + 40, 300)
+            // The extra 34 pt is Send Answers on its own row under the choices.
+            min(questions.reduce(0) { $0 + 22 + CGFloat($1.options.count) * 30 } + 74, 300)
         case .diff(let diff): 24 + CGFloat(diff.lines.count) * 15 + (diff.hiddenLines > 0 ? 14 : 0)
         }
     }
@@ -293,18 +294,23 @@ struct ApprovalDetailView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(10)
             }
-            .frame(height: 150)
+            .frame(height: 116)
             .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             .accessibilityLabel("Plan")
             HStack(spacing: 8) {
                 terminalButton(title: "Edit in Terminal")
-                Spacer()
+                Spacer(minLength: 8)
                 CardButton(title: "Keep Planning", tint: Theme.cloudSecondary, filled: false) {
                     detail.denyMessage = AgentPlan.feedbackMessage("")
                     resolve(.deny)
                 }
+                .fixedSize(horizontal: true, vertical: false)
                 .accessibilityHint("Sends the plan back to \(agent) to keep working on it.")
+            }
+            HStack(spacing: 8) {
+                Spacer(minLength: 0)
                 CardButton(title: "Approve Plan", tint: Theme.leaf, filled: true) { resolve(.allow) }
+                    .fixedSize(horizontal: true, vertical: false)
                     .accessibilityHint("Lets \(agent) start on this plan.")
             }
         }
@@ -327,12 +333,18 @@ struct ApprovalDetailView: View {
                     }
                 }
             }
-            .frame(maxHeight: 250)
-            HStack(spacing: 8) {
-                terminalButton(title: "Answer in Terminal")
-                Spacer()
-                if questions.count > 1 || questions.contains(where: \.multiSelect) {
+            .frame(maxHeight: 210)
+            if AgentTerminals.shared.canJump(to: detail.session) {
+                HStack(spacing: 8) {
+                    terminalButton(title: "Answer in Terminal")
+                    Spacer(minLength: 0)
+                }
+            }
+            if questions.count > 1 || questions.contains(where: \.multiSelect) {
+                HStack(spacing: 8) {
+                    Spacer(minLength: 0)
                     CardButton(title: "Send Answers", tint: Theme.accent, filled: true) { detail.answer(resolve) }
+                        .fixedSize(horizontal: true, vertical: false)
                         .disabled(!detail.isComplete(questions))
                         .opacity(detail.isComplete(questions) ? 1 : 0.5)
                 }
@@ -649,6 +661,7 @@ struct CardButton: View {
             Text(title)
                 .font(.system(size: 11.5, weight: .semibold, design: .rounded))
                 .foregroundStyle(filled ? Theme.storm : tint)
+                .lineLimit(1)
                 .padding(.horizontal, 12)
                 .frame(minHeight: 26)
                 .background(Capsule().fill(filled ? tint : Color.white.opacity(0.12)))

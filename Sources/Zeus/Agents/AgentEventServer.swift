@@ -250,7 +250,7 @@ final class AgentEventServer {
     }
 
     static func command(tool: String?, input: JSONValue?) -> String {
-        if let command = input?["command"]?.stringValue { return oneLine(command) }
+        if let command = input?["command"]?.stringValue { return ClaudePromptCardLayout.displayCopy(command) }
         if let path = input?["file_path"]?.stringValue { return "\(tool ?? "Edit") \(URL(fileURLWithPath: path).lastPathComponent)" }
         if let url = input?["url"]?.stringValue { return "\(tool ?? "Fetch") \(url)" }
         return tool ?? "tool call"

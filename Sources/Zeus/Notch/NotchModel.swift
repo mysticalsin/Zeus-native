@@ -77,13 +77,25 @@ final class NotchModel {
         }
 
         /// Everything the card grows by beyond the plain one-line layout.
+        /// A command prompt grows with its message so Accept or Approve stays under it.
         /// Privacy-hidden plan/question cards stay compact (Accept/Deny only).
         @MainActor var extraHeight: CGFloat {
-            ApprovalHiddenDetailCard.extraHeight(
-                detailsHidden: MeetingState.hideDetails,
-                hasOwnActions: detail?.hasOwnActions == true,
-                detailHeight: detail?.height ?? 0,
-                previewHeight: previewHeight)
+            if detail?.hasOwnActions == true {
+                return ApprovalHiddenDetailCard.extraHeight(
+                    detailsHidden: MeetingState.hideDetails,
+                    hasOwnActions: true,
+                    detailHeight: detail?.height ?? 0,
+                    previewHeight: 0)
+            }
+            if let detail, !MeetingState.hideDetails, case .diff = detail.kind {
+                return detail.height + CGFloat(ClaudePromptCardLayout.diffActionExtra)
+            }
+            let copy = ClaudePromptCopy.message(command: command, hidden: MeetingState.hideDetails,
+                                                meeting: MeetingState.active, ownAccept: false)
+            return CGFloat(ClaudePromptCardLayout.fit(
+                message: copy.text, primary: copy.primary, secondary: copy.secondary,
+                monospaced: copy.monospaced, contentWidth: ClaudePromptCopy.narrowContent, barHeight: 32
+            ).extra)
         }
     }
 

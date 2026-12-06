@@ -38,6 +38,20 @@ import ZeusCore
         #expect(!takes(model, x: screen.minX + 2, fromTop: 40))
     }
 
+    @Test func aLongClaudePromptKeepsAcceptInsideTheNotchWindow() {
+        let model = NotchModel()
+        model.approval = NotchModel.Approval(
+            id: "a", agent: "Claude Code", project: "zeus", tool: "Bash",
+            command: "rm -rf " + String(repeating: "/Users/tony/Projects/Zeus-native/Sources", count: 8),
+            risk: .high, resolve: { _ in })
+        model.presentation = .peek
+        let size = NotchView.peekSize(model: model, footprint: notch)
+        #expect(size.height == 32 + 98 + (model.approval?.extraHeight ?? 0))
+        #expect(lowestOffset + size.height <= GlanceTopBar.windowHeight)
+        #expect(takes(model, x: screen.midX, fromTop: size.height - 16))
+        #expect(!takes(model, x: screen.midX, fromTop: size.height + 40))
+    }
+
     @Test func approvalCardSizeMatchesWhatTheViewDraws() {
         let model = approvalModel()
         let size = NotchView.peekSize(model: model, footprint: notch)

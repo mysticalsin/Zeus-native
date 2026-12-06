@@ -539,7 +539,7 @@ final class NotchController {
             model.recap = nil
             // VoiceOver users hear the request even though the notch never takes focus.
             NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [
-                .announcement: detail.map { "\(agent) \($0.announcement)" } ?? "\(agent) needs approval: \(command)",
+                .announcement: detail.map { "\(agent) \($0.announcement)" } ?? "\(agent) needs approval: \(ClaudePromptCardLayout.spoken(command))",
                 .priority: NSAccessibilityPriorityLevel.high.rawValue,
             ])
             if model.presentation == .closed { show(.peek) }
@@ -792,22 +792,31 @@ final class NotchController {
         localDragEndMonitor = nil
     }
 
-    /// Where the Approve button sits on screen while an approval peek is open (global AppKit coordinates).
+    /// Where Accept or Approve sits on screen while an approval peek is open (global AppKit coordinates).
     var approveButtonPoint: CGPoint? {
-        guard let screen else { return nil }
-        // Mirrors NotchView's approval peek: a diff card is 520 wide, the plain one 440. The button row
-        // sits 10 pt under the bar, after the 22 pt header row and 8 pt of spacing (its centre is about 55 pt
-        // below the bar); a diff detail above the buttons pushes them down by its height plus 8 pt, and a
-        // multi-line change preview by its own height.
-        let hiddenOwn = ApprovalHiddenDetailCard.showsAcceptWithDeny(
-            detailsHidden: MeetingState.hideDetails,
-            hasOwnActions: model.approval?.detail?.hasOwnActions == true
-        )
-        let detailHeight = hiddenOwn ? ApprovalHiddenDetailCard.compactExtraHeight : (model.approval?.detail?.height ?? 0)
-        let wide = (model.approval?.detail?.height ?? 0) > 0
-        let peekWidth = max(footprint.layoutSize.width + 16 + 240, wide ? 520 : 440)
-        let rowOffset: CGFloat = 55 + (hiddenOwn ? 24 : (detailHeight > 0 ? detailHeight + 8 : 0)) + (hiddenOwn ? 0 : (model.approval?.previewHeight ?? 0))
-        return CGPoint(x: anchorFrame(screen).midX + peekWidth / 2 - 60, y: screen.frame.maxY - topOffset - max(footprint.layoutSize.height, 30) - rowOffset)
+        guard let screen, let approval = model.approval else { return nil }
+        let notch = footprint.layoutSize
+        let bar = max(notch.height, 30)
+        let wide = (approval.detail?.height ?? 0) > 0
+        let peekWidth = max(notch.width + 16 + 240, wide ? 520 : 440)
+        let content = max(ClaudePromptCopy.narrowContent, Double(peekWidth) - 2 * ClaudePromptCardLayout.horizontalInset)
+        let copy = ClaudePromptCopy.message(command: approval.command, hidden: MeetingState.hideDetails,
+                                            meeting: MeetingState.active, ownAccept: approval.detail?.hasOwnActions == true)
+        let fit = ClaudePromptCardLayout.fit(message: copy.text, primary: copy.primary, secondary: copy.secondary,
+                                             monospaced: copy.monospaced, contentWidth: content, barHeight: Double(bar))
+        let fromTop: CGFloat
+        if approval.detail?.hasOwnActions == true && !MeetingState.hideDetails {
+            // Approve Plan or Send Answers is the last row of the detail, under the text.
+            fromTop = bar + CGFloat(ClaudePromptCardLayout.barGap + ClaudePromptCardLayout.header + ClaudePromptCardLayout.gap)
+                + (approval.detail?.height ?? 0) - 13
+        } else if let detail = approval.detail, !MeetingState.hideDetails, case .diff = detail.kind {
+            fromTop = bar + CGFloat(ClaudePromptCardLayout.barGap + ClaudePromptCardLayout.header + ClaudePromptCardLayout.gap
+                + ClaudePromptCardLayout.gap + ClaudePromptCardLayout.actionRow / 2) + detail.height
+        } else {
+            fromTop = CGFloat(fit.primaryCenterY)
+        }
+        let x = anchorFrame(screen).midX - peekWidth / 2 + CGFloat(fit.primaryCenterX)
+        return CGPoint(x: x, y: screen.frame.maxY - topOffset - fromTop)
     }
 
     // MARK: Window

@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1742",
+      "failure": "A Claude Code prompt put the command on the same row as Approve, so a long line squeezed the buttons, and Accept on a hidden plan could sit against a status outline that clipped the card.",
+      "features": ["F13"],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ClaudePromptCardLayoutTests.swift",
+        "function": "theAcceptButtonSitsOnItsOwnRowUnderTheMessage"
+      }
     }
   ]
 }

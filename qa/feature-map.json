@@ -9108,6 +9108,17 @@
           ]
         },
         {
+          "id": "F13.claude-prompt-card",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "A Claude Code prompt keeps Accept or Approve on its own row under the message, inside the notch window, with the title at full width. The command is not cut down to an ellipsis on the card. This is not a Mac screenshot of the notch.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/ClaudePromptCardLayoutTests.swift",
+              "function": "theAcceptButtonSitsOnItsOwnRowUnderTheMessage"
+            }
+          ]
+        },
+        {
           "id": "F13.peek-click-through",
           "check": "native-ZeusCoreTests",
           "acceptance": "While a peek or an approval card is up, the full-width notch window takes the mouse only over the card and 6 pt of slack; below and beside it clicks reach the app underneath.",
