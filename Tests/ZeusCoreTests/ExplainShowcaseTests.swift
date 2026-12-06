@@ -70,6 +70,27 @@ private func elapsedShowcaseNanos(_ work: () -> Void) -> Double {
         #expect(showcase.penFrame(at: 0)?.finished == false)
     }
 
+    @Test func aLaterBeatWaitsWhenItsSentenceHasNotStarted() throws {
+        let showcase = try #require(ExplainShowcase.plan(for: Self.tesla))
+        #expect(SimultaneousVoiceDraw.gap == ExplainBeatSchedule.gap)
+        let quiet = try #require(showcase.penFrame(at: 1.5))
+        let held = try #require(showcase.penFrame(at: 1.5, audioStarts: [0, nil, nil]))
+        let armed = try #require(showcase.penFrame(at: 1.5, audioStarts: [], speechArmed: true))
+        #expect(quiet.beat >= 1)
+        #expect(quiet.pointCount > held.pointCount)
+        #expect(held.beat == 0)
+        #expect(armed.beat == 0)
+        #expect(armed.pointCount == 2)
+        #expect(armed.pointCount < quiet.pointCount)
+        let wall = showcase.schedule.revealed(at: 1.5)
+        let same = showcase.schedule.revealed(at: 1.5, audioStarts: [0, 0.4, 0.8], speechArmed: false)
+        #expect(wall == same)
+        #expect(wall == showcase.schedule.revealed(at: 1.5))
+        let spoken = showcase.schedule.revealed(at: 1.5, audioStarts: [0, nil, nil], speechArmed: true)
+        #expect(spoken == [showcase.schedule.indexes[0]])
+        #expect(spoken.count < wall.count)
+    }
+
     @Test func theTeslaRequestNamesTheMechanismAndDoesNotClaimFlight() throws {
         let showcase = try #require(ExplainShowcase.plan(for: "Explain how the Tesla car can fly."))
         let spoken = showcase.explanation.lowercased()

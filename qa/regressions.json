@@ -9575,6 +9575,26 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1151",
+      "failure": "A spoken explanation revealed later marks on the wall clock while an earlier sentence was still playing, and a stopped turn's late audio start could stamp the next turn's drawing clock.",
+      "features": ["F09"],
+      "check": "portable-voice-visual",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/SimultaneousVoiceDrawTests.swift",
+        "function": "aLateAudioStartCannotStampTheNextTurnAndWallTimeCannotSkipAheadOfSpeech"
+      }
+    },
+    {
+      "id": "REG-1152",
+      "failure": "After the first sentence started, the pen still entered the next beat on the 0.7 second wall clock while that sentence had no audio start.",
+      "features": ["F11"],
+      "check": "portable-explain-showcase",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ExplainShowcaseTests.swift",
+        "function": "aLaterBeatWaitsWhenItsSentenceHasNotStarted"
+      }
     }
   ]
 }
