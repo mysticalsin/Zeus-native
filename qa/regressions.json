@@ -9347,7 +9347,7 @@
       }
     },
     {
-      "id": "REG-1048",
+      "id": "REG-1065",
       "failure": "A wire visualCue could store owner user, so the mark stayed after clear and cancel, and the decoder accepted an event larger than maxEventBytes.",
       "features": ["F09"],
       "check": "portable-voice-visual",
