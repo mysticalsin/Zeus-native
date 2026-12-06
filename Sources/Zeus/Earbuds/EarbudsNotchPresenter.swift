@@ -2,7 +2,8 @@ import Foundation
 import ZeusCore
 
 /// Puts an earbud connect, disconnect, or battery level update on the closed notch and says the sentence.
-/// The TopBar offer asks Canopy. A refusal leaves the notch unchanged. A blank device id is dropped.
+/// The TopBar offer asks Canopy. A refusal leaves the notch unchanged.
+/// A blank device id is dropped. The decision says why a blank id or a levels update was dropped.
 @MainActor
 final class EarbudsNotchPresenter {
     weak var topBar: TopBarModel?

@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1417",
+      "failure": "A blank id or a levels update was dropped with no words for why. A blank id now says Blank, a levels update with no connected device says Disconnected, another connected id says Different, and a protected slot names that cue. A zero-width id is kept and stays quiet. The device name is not in the reason.",
+      "features": ["F09"],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/CanopySlotTests.swift",
+        "function": "aBlankIdOrLevelsUpdateSaysWhyItWasDropped"
+      }
     }
   ]
 }
