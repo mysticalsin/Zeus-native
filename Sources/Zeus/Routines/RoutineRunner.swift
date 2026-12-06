@@ -99,8 +99,10 @@ final class RoutineRunner {
     func runDue() {
         let now = Date()
         for routine in RoutinePlanner.due(routines, now: now) where !running.contains(routine.id) {
-            guard let slot = routine.schedule.missed(lastRun: routine.lastRun, created: routine.created, now: now),
-                  relaunchGuard.shouldRun(routine: routine, scheduled: slot) else { continue }
+            guard let slot = routine.schedule.missed(lastRun: routine.lastRun, created: routine.created, now: now) else { continue }
+            let slotID = String(slot.timeIntervalSince1970)
+            let alreadyRan = !relaunchGuard.shouldRun(routine: routine, scheduled: slot)
+            guard AssistantRoutineAdmission.allows(slotID: slotID, timeZoneID: TimeZone.current.identifier, alreadyRan: alreadyRan) else { continue }
             relaunchGuard.markRan(routineID: routine.id, scheduled: slot)
             run(routine)
         }

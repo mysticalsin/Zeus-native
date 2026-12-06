@@ -15,10 +15,18 @@ extension TextInserter {
     /// never touched. Needs Accessibility; without it the text is copied instead.
     /// `deliveryCheck` is asked before every piece (see `TextInserter.runType`); nil is ungated.
     static func type(_ text: String, pressReturn: Bool = false,
-                     deliveryCheck: DeliveryCheck? = nil) async -> Outcome {
+                     deliveryCheck: DeliveryCheck? = nil, captured: AXUIElement? = nil,
+                     comparesCapture: Bool = false) async -> Outcome {
         let copy = {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(text, forType: .string)
+        }
+        let decision = AssistantDictation.decide(
+            destination: TextInserter.liveDestination(captured: captured, comparesCapture: comparesCapture),
+            method: .accessibility)
+        guard decision.inserts else {
+            copy()
+            return .copiedOnly
         }
         guard AXIsProcessTrusted() else {
             copy()
